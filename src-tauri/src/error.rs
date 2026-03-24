@@ -31,3 +31,40 @@ pub enum MyBarError {
 }
 
 pub type Result<T> = std::result::Result<T, MyBarError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_error_display() {
+        let err = MyBarError::PlatformUnsupported("Unknown".to_string());
+        assert!(err.to_string().contains("Platform not supported"));
+
+        let err = MyBarError::ConfigInvalid("missing field".to_string());
+        assert!(err.to_string().contains("Config validation failed"));
+    }
+
+    #[test]
+    fn test_module_error() {
+        let err = MyBarError::ModuleFailed {
+            module: "clock".to_string(),
+            reason: "failed to initialize".to_string(),
+        };
+        assert!(err.to_string().contains("clock"));
+    }
+
+    #[test]
+    fn test_io_error_conversion() {
+        let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "file not found");
+        let err: MyBarError = io_err.into();
+        assert!(matches!(err, MyBarError::Io(_)));
+    }
+
+    #[test]
+    fn test_json_error_conversion() {
+        let json_err = serde_json::from_str::<serde_json::Value>("invalid json").unwrap_err();
+        let err: MyBarError = json_err.into();
+        assert!(matches!(err, MyBarError::Json(_)));
+    }
+}
