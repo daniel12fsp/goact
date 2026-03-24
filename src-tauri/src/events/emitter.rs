@@ -1,4 +1,4 @@
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tokio::sync::broadcast;
 use tracing::{debug, error};
 
@@ -15,7 +15,7 @@ impl EventEmitter {
     pub fn emit<T: serde::Serialize>(&self, app: &AppHandle, event_name: &str, data: T) {
         match serde_json::to_value(&data) {
             Ok(value) => {
-                if let Err(e) = app.emit_all(event_name, &value) {
+                if let Err(e) = app.emit(event_name, &value) {
                     error!("Failed to emit event {}: {}", event_name, e);
                 } else {
                     debug!("Emitted event: {}", event_name);

@@ -8,11 +8,10 @@ mod config;
 mod window;
 mod modules;
 
-use error::MyBarError;
 use logging::setup_logging;
 use platform::detect_display_server;
 use state::AppState;
-use tauri::Manager;
+use tauri::Emitter;
 use tracing::{info, warn};
 
 pub fn run() {
@@ -40,7 +39,7 @@ pub fn run() {
                 }
             };
             
-            app_handle.emit_all("platform:detected", platform)?;
+            app_handle.emit("platform:detected", platform)?;
             
             shutdown::setup_shutdown_handler(app_handle.clone());
             
@@ -69,7 +68,7 @@ fn get_config() -> Result<String, String> {
 
 #[tauri::command]
 fn set_config(config: String) -> Result<(), String> {
-    let config: config::Config = serde_json::from_str(&config)
+    let config: state::Config = serde_json::from_str(&config)
         .map_err(|e| format!("Invalid JSON: {}", e))?;
     config::save_config(&config)
         .map_err(|e| e.to_string())

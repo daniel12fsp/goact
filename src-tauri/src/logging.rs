@@ -12,12 +12,13 @@ pub fn setup_logging() {
     let log_file = log_dir.join("mybar.log");
 
     let file_appender = tracing_subscriber::fmt::layer()
-        .with_writer(move || {
+        .with_writer(move || -> Box<dyn std::io::Write> {
             std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&log_file)
-                .unwrap_or_else(|_| std::io::sink().into())
+                .map(|f| Box::new(f) as Box<dyn std::io::Write>)
+                .unwrap_or_else(|_| Box::new(std::io::sink()))
         })
         .with_ansi(false);
 

@@ -10,7 +10,7 @@ pub struct SystemInfo {
 }
 
 pub fn read_cpu_usage() -> f32 {
-    if let Ok(content) = fs::read_to_string("/proc/stat") {
+    if let Ok(_content) = fs::read_to_string("/proc/stat") {
         debug!("Reading CPU usage from /proc/stat");
         0.0
     } else {
@@ -19,7 +19,7 @@ pub fn read_cpu_usage() -> f32 {
 }
 
 pub fn read_memory_usage() -> (u64, u64) {
-    if let Ok(content) = fs::read_to_string("/proc/meminfo") {
+    if let Ok(_content) = fs::read_to_string("/proc/meminfo") {
         debug!("Reading memory usage from /proc/meminfo");
         (0, 0)
     } else {

@@ -1,4 +1,4 @@
-use tracing::{info, warn, debug};
+use tracing::{info, debug};
 use crate::error::Result;
 
 const SNW_SERVICE: &str = "org.kde.StatusNotifierWatcher";

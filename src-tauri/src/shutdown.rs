@@ -1,5 +1,5 @@
 use tokio::signal;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tracing::info;
 
 pub fn setup_shutdown_handler(app: AppHandle) {
@@ -20,7 +20,7 @@ pub fn setup_shutdown_handler(app: AppHandle) {
             },
         }
         
-        app.emit_all("shutdown", ()).ok();
+        app.emit("shutdown", ()).ok();
         app.exit(0);
     });
 }

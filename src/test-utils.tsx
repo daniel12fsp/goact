@@ -15,18 +15,18 @@ export const mockTauriAPI = {
 };
 
 vi.mock('@tauri-apps/api', () => ({
-  invoke: (...args: unknown[]) => mockTauriAPI.invoke(...args),
-  listen: (...args: unknown[]) => mockTauriAPI.listen(...args),
-  emit: (...args: unknown[]) => mockTauriAPI.emit(...args),
+  invoke: mockTauriAPI.invoke,
+  listen: mockTauriAPI.listen,
+  emit: mockTauriAPI.emit,
 }));
 
 vi.mock('@tauri-apps/api/tauri', () => ({
-  invoke: (...args: unknown[]) => mockTauriAPI.invoke(...args),
+  invoke: mockTauriAPI.invoke,
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: (...args: unknown[]) => mockTauriAPI.listen(...args),
-  emit: (...args: unknown[]) => mockTauriAPI.emit(...args),
+  listen: mockTauriAPI.listen,
+  emit: mockTauriAPI.emit,
 }));
 
 export { render, screen, fireEvent, waitFor } from '@testing-library/react';

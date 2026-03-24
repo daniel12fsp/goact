@@ -1,4 +1,4 @@
-use crate::error::{MyBarError, Result};
+use crate::error::Result;
 use crate::state::Config;
 use std::fs;
 use std::path::PathBuf;

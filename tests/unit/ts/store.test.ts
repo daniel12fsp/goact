@@ -1,6 +1,6 @@
 import { expect, test, describe } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { useAppStore } from '../src/store';
+import { useAppStore } from '../../../src/store';
 
 describe('Store', () => {
   test('should initialize with default values', () => {

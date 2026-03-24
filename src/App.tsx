@@ -2,7 +2,7 @@ import React from 'react';
 import Bar from '@components/Bar';
 import Section from '@components/Section';
 import Clock from '@modules/Clock';
-import { useAppStore } from '@store';
+import { useAppStore } from '@store/index';
 
 const App: React.FC = () => {
   const platform = useAppStore((state) => state.ui.platform);
