@@ -1,0 +1,66 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Tauri
+target/
+src-tauri/target/
+Cargo.lock
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Testing
+coverage/
+*.lcov
+
+# Misc
+.cache/
+temp/
+tmp/
+*.tmp
+*.temp
+
+# OS
+Thumbs.db
+
+# Rust
+*.rs.bk
+*.pdb
+
+# IDEs
+*.iml
+.classpath
+.project
+.settings/
+
+# Local config (optional - may want to track this)
+# config.json
