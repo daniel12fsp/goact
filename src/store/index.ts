@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from './middleware/persist';
 
 export interface ConfigState {
   position: 'top' | 'bottom' | 'left' | 'right';
@@ -34,18 +34,33 @@ export interface SystemState {
   cpuUsage: number;
   memoryUsage: number;
   batteryLevel?: number;
+  error?: string | null;
 }
 
 export interface WorkspacesState {
   workspaces: WorkspaceData[];
   focusedWorkspace: number | null;
+  isAvailable: boolean;
+  isConnected: boolean;
+  error: string | null;
 }
 
 export interface WorkspaceData {
   id: number;
   name: string;
-  isActive: boolean;
-  isUrgent: boolean;
+  num: number | null;
+  is_active: boolean;
+  is_urgent: boolean;
+  is_focused: boolean;
+  output: string;
+  window_count: number;
+}
+
+export interface WindowData {
+  id: number;
+  title: string;
+  app_name: string;
+  class: string;
 }
 
 export interface TrayState {
@@ -54,9 +69,15 @@ export interface TrayState {
 
 export interface TrayItem {
   id: string;
-  iconName: string;
+  service?: string;
+  object_path?: string;
+  iconName?: string;
+  iconPixmap?: number[];
   tooltip?: string;
   status: string;
+  menuPath?: string;
+  title?: string;
+  category?: string;
 }
 
 export interface ModulesState {
@@ -115,10 +136,14 @@ const defaultModules: ModulesState = {
   system: {
     cpuUsage: 0,
     memoryUsage: 0,
+    error: null,
   },
   workspaces: {
     workspaces: [],
     focusedWorkspace: null,
+    isAvailable: false,
+    isConnected: false,
+    error: null,
   },
   tray: {
     items: [],
@@ -149,7 +174,6 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'mybar-config',
-      storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ config: state.config }),
     }
   )

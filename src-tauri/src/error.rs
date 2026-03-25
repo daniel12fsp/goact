@@ -28,6 +28,21 @@ pub enum MyBarError {
 
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
+
+    #[error("X11 error: {0}")]
+    X11Error(String),
+
+    #[error("Wayland error: {0}")]
+    WaylandError(String),
+
+    #[error("Dock error: {0}")]
+    DockError(String),
+
+    #[error("Invalid dock position: {0}")]
+    InvalidDockPosition(String),
+
+    #[error("Monitor error: {0}")]
+    MonitorError(String),
 }
 
 pub type Result<T> = std::result::Result<T, MyBarError>;

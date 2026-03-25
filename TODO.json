@@ -122,18 +122,27 @@
         }
       ],
       "error_types": [
-        { "name": "PlatformUnsupported", "description": "Display server not supported" },
-        { "name": "IpcSocketNotFound", "description": "i3/Sway socket not found" },
+        {
+          "name": "PlatformUnsupported",
+          "description": "Display server not supported"
+        },
+        {
+          "name": "IpcSocketNotFound",
+          "description": "i3/Sway socket not found"
+        },
         { "name": "DbusError", "description": "D-Bus connection failed" },
         { "name": "ConfigInvalid", "description": "Config validation failed" },
-        { "name": "ModuleFailed", "description": "Module initialization error" },
-        { "name": "ResourceUnavailable", "description": "System resource not accessible" }
+        {
+          "name": "ModuleFailed",
+          "description": "Module initialization error"
+        },
+        {
+          "name": "ResourceUnavailable",
+          "description": "System resource not accessible"
+        }
       ],
       "validation": {
-        "commands": [
-          "cargo test error_handling",
-          "cargo tauri dev"
-        ],
+        "commands": ["cargo test error_handling", "cargo tauri dev"],
         "criteria": [
           "Error types compile and work correctly",
           "Logs written to file and console",
@@ -174,10 +183,7 @@
         "ui": "UI state (platform, errors, loading)"
       },
       "validation": {
-        "commands": [
-          "npm run test:store",
-          "cargo tauri dev"
-        ],
+        "commands": ["npm run test:store", "cargo tauri dev"],
         "criteria": [
           "Store initializes correctly",
           "Config persists across restarts",
@@ -220,11 +226,7 @@
         "integration": "tests/integration/"
       },
       "validation": {
-        "commands": [
-          "npm run test",
-          "cargo test",
-          "npm run test:coverage"
-        ],
+        "commands": ["npm run test", "cargo test", "npm run test:coverage"],
         "criteria": [
           "Vitest runs successfully",
           "Rust tests pass",
@@ -345,10 +347,7 @@
         }
       },
       "validation": {
-        "commands": [
-          "npm run test:ui",
-          "npm run build"
-        ],
+        "commands": ["npm run test:ui", "npm run build"],
         "criteria": [
           "All components render without errors",
           "TypeScript compiles without type errors",
@@ -388,7 +387,11 @@
         "Debouncing for high-frequency updates (CPU, memory)"
       ],
       "event_types": [
-        { "name": "WorkspaceUpdate", "module": "i3", "frequency": "event-driven" },
+        {
+          "name": "WorkspaceUpdate",
+          "module": "i3",
+          "frequency": "event-driven"
+        },
         { "name": "TimeUpdate", "module": "clock", "frequency": "1s" },
         { "name": "SystemInfo", "module": "system", "frequency": "2s" },
         { "name": "TrayUpdate", "module": "tray", "frequency": "event-driven" },
@@ -396,10 +399,7 @@
         { "name": "Error", "module": "any", "frequency": "error" }
       ],
       "validation": {
-        "commands": [
-          "cargo test event_bridge",
-          "cargo tauri dev"
-        ],
+        "commands": ["cargo test event_bridge", "cargo tauri dev"],
         "criteria": [
           "Unit tests pass for event system",
           "React receives events from Rust",
@@ -458,9 +458,7 @@
           "Frontend receives shutdown event"
         ]
       },
-      "files_created": [
-        "src-tauri/src/shutdown.rs"
-      ],
+      "files_created": ["src-tauri/src/shutdown.rs"],
       "commit_message": "task-16: Add graceful shutdown and lifecycle management"
     },
     {
@@ -503,10 +501,7 @@
         "onUpdate": "(time: string) => void"
       },
       "validation": {
-        "commands": [
-          "cargo test clock",
-          "cargo tauri dev"
-        ],
+        "commands": ["cargo test clock", "cargo tauri dev"],
         "criteria": [
           "Clock displays correct local time",
           "Updates every second by default",
@@ -583,10 +578,7 @@
         }
       },
       "validation": {
-        "commands": [
-          "cargo test system_info",
-          "cargo tauri dev"
-        ],
+        "commands": ["cargo test system_info", "cargo tauri dev"],
         "criteria": [
           "CPU percentage matches top/htop within 5%",
           "Memory usage matches free command",
@@ -650,7 +642,12 @@
         }
       ],
       "socket_detection": {
-        "priority": ["SWAYSOCK env var", "I3SOCK env var", "/run/user/{uid}/sway-ipc.*", "/run/user/{uid}/i3/ipc-socket.*"]
+        "priority": [
+          "SWAYSOCK env var",
+          "I3SOCK env var",
+          "/run/user/{uid}/sway-ipc.*",
+          "/run/user/{uid}/i3/ipc-socket.*"
+        ]
       },
       "props": {
         "i3WorkspacesProps": {
@@ -679,10 +676,7 @@
         }
       },
       "validation": {
-        "commands": [
-          "cargo test i3_ipc",
-          "cargo tauri dev (in i3/Sway)"
-        ],
+        "commands": ["cargo test i3_ipc", "cargo tauri dev (in i3/Sway)"],
         "criteria": [
           "Shows all current workspaces",
           "Active workspace visually highlighted",
@@ -707,7 +701,7 @@
       "phase": "Core Modules",
       "title": "System Tray Module",
       "description": "Display system tray icons via D-Bus StatusNotifierItem protocol with graceful fallback",
-      "status": "completed",
+      "status": "pending",
       "priority": "high",
       "estimated_hours": 14,
       "dependencies": ["task-4"],
@@ -785,10 +779,7 @@
         }
       },
       "validation": {
-        "commands": [
-          "cargo test tray",
-          "cargo tauri dev"
-        ],
+        "commands": ["cargo test tray", "cargo tauri dev"],
         "criteria": [
           "Discord/Slack/nm-applet icons appear when apps run",
           "nm-applet icon displays",
@@ -876,9 +867,7 @@
           "Different DPI monitors position correctly"
         ]
       },
-      "files_created": [
-        "src-tauri/src/window/monitor.rs"
-      ],
+      "files_created": ["src-tauri/src/window/monitor.rs"],
       "commit_message": "task-9: Implement multi-monitor support with hot-plug handling"
     },
     {
@@ -905,10 +894,7 @@
         "useConfig": "() => ConfigState"
       },
       "validation": {
-        "commands": [
-          "npm run test:hooks",
-          "npm run build"
-        ],
+        "commands": ["npm run test:hooks", "npm run build"],
         "criteria": [
           "Custom module receives data correctly",
           "Renders correctly in bar layout",
@@ -983,10 +969,7 @@
         "modules": "ModuleConfig[]"
       },
       "validation": {
-        "commands": [
-          "cargo test config",
-          "cargo tauri dev"
-        ],
+        "commands": ["cargo test config", "cargo tauri dev"],
         "criteria": [
           "Config changes apply within 500ms",
           "Invalid config: helpful error with path",
@@ -1013,7 +996,19 @@
       "status": "pending",
       "priority": "medium",
       "estimated_hours": 12,
-      "dependencies": ["task-1", "task-2", "task-3", "task-4", "task-5", "task-6", "task-7", "task-8", "task-9", "task-10", "task-11"],
+      "dependencies": [
+        "task-1",
+        "task-2",
+        "task-3",
+        "task-4",
+        "task-5",
+        "task-6",
+        "task-7",
+        "task-8",
+        "task-9",
+        "task-10",
+        "task-11"
+      ],
       "deliverables": [
         "Preact production build configuration (<50KB gzip)",
         "Event debouncing/throttling at source",

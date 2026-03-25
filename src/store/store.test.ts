@@ -57,8 +57,6 @@ describe('Store', () => {
   });
 
   test('selectors should work correctly', () => {
-    const store = useAppStore.getState();
-    
     // Test that selectors can be created
     const clockSelector = (state: ReturnType<typeof useAppStore.getState>) => state.modules.clock;
     const cpuSelector = (state: ReturnType<typeof useAppStore.getState>) => state.modules.system.cpuUsage;
@@ -93,12 +91,15 @@ describe('Store', () => {
 
   test('should update workspaces module', () => {
     const { updateModule } = useAppStore.getState();
-    
-    updateModule('workspaces', { 
-      workspaces: [{ id: 1, name: '1', isActive: true, isUrgent: false }],
-      focusedWorkspace: 1
+
+    updateModule('workspaces', {
+      workspaces: [{ id: 1, name: '1', num: 1, is_active: true, is_urgent: false, is_focused: true, output: 'HDMI-1', window_count: 0 }],
+      focusedWorkspace: 1,
+      isAvailable: true,
+      isConnected: true,
+      error: null
     });
-    
+
     const state = useAppStore.getState();
     expect(state.modules.workspaces.workspaces).toHaveLength(1);
     expect(state.modules.workspaces.focusedWorkspace).toBe(1);
