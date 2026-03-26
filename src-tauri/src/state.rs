@@ -5,6 +5,8 @@ use std::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub version: Option<String>,
     pub position: String,
     pub height: u32,
     pub monitor: String,
@@ -34,6 +36,7 @@ pub struct ModuleConfig {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            version: Some("1.0".to_string()),
             position: "top".to_string(),
             height: 28,
             monitor: "all".to_string(),
