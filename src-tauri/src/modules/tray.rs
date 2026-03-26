@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use zbus::fdo::DBusProxy;
 use zbus::names::WellKnownName;
-use zbus::{interface, Connection, Proxy, Result as ZbusResult};
+use zbus::{interface, Connection, Result as ZbusResult};
 
 use crate::error::{MyBarError, Result};
 use serde::{Deserialize, Serialize};
 
 const SNW_SERVICE: &str = "org.kde.StatusNotifierWatcher";
-const SNW_PATH: &str = "org/kde/StatusNotifierWatcher";
+const SNW_PATH: &str = "/StatusNotifierWatcher";
 const SNW_IFACE: &str = "org.kde.StatusNotifierWatcher";
 const SNI_IFACE: &str = "org.kde.StatusNotifierItem";
 const MENU_IFACE: &str = "com.canonical.dbusmenu";
@@ -194,9 +194,7 @@ impl StatusNotifierWatcher {
             }
         }
 
-        self.connection = Some(connection.clone());
-        
-        self.start_name_monitor(connection).await;
+        self.connection = Some(connection);
         
         Ok(())
     }
@@ -219,12 +217,6 @@ impl StatusNotifierWatcher {
             }
             Err(_) => false,
         }
-    }
-
-    async fn start_name_monitor(&self, _connection: Connection) {
-        // Simplified name monitoring - in production this would monitor D-Bus name changes
-        // and remove tray items when applications exit
-        // For now, items will be cleaned up when the bar restarts
     }
 
     pub fn is_available(&self) -> bool {
@@ -254,16 +246,6 @@ impl StatusNotifierWatcher {
         // Menu events are handled by the frontend - placeholder for future implementation
         Ok(())
     }
-}
-
-async fn fetch_menu_items(
-    _conn: &Connection,
-    _service: &str,
-    _menu_path: &str,
-    _parent_id: i32,
-) -> Result<Vec<TrayMenuItem>> {
-    // Simplified implementation - would fetch menu items via D-Bus in production
-    Ok(Vec::new())
 }
 
 pub async fn init_tray_watcher() -> Result<(StatusNotifierWatcher, mpsc::UnboundedReceiver<TrayUpdate>)> {
