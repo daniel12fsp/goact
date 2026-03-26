@@ -625,6 +625,17 @@ impl MonitorManager {
     pub fn last_detection_time(&self) -> Duration {
         self.last_detection.lock().unwrap().elapsed()
     }
+
+    /// Check if a bar should be shown on a specific monitor based on configuration
+    pub fn should_show_on_monitor(&self, monitor_name: &str, multi_config: &MultiMonitorConfig) -> bool {
+        // Check if monitor is explicitly disabled
+        if let Some(monitor_config) = multi_config.monitors.get(monitor_name) {
+            return monitor_config.enabled;
+        }
+
+        // Otherwise, use default (enabled unless explicitly disabled)
+        true
+    }
 }
 
 impl Default for MonitorManager {

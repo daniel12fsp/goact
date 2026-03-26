@@ -8,10 +8,12 @@ echo "================================"
 echo ""
 
 # Check if release binary exists
-if [ ! -f "./target/release/mybar" ]; then
+if [ ! -f "./src-tauri/target/release/mybar" ]; then
     echo "Release binary not found. Building..."
-    cargo build --release
+    cd src-tauri && cargo build --release
 fi
+
+BINARY="./src-tauri/target/release/mybar"
 
 echo "Testing cold boot time..."
 echo "(This measures time to first window render)"
