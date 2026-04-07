@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -20,15 +21,64 @@ type BarConfig struct {
 }
 
 type SecurityConfig struct {
-	AllowExec    bool   `toml:"allow_exec"`
-	AllowNetwork bool   `toml:"allow_network"`
-	MaxUpdateHz  int    `toml:"max_update_hz"`
-	ConfigPerms  string `toml:"config_permissions"`
+	AllowExec            bool   `toml:"allow_exec"`
+	AllowNetwork         bool   `toml:"allow_network"`
+	MaxUpdateHz          int    `toml:"max_update_hz"`
+	ConfigPerms          string `toml:"config_permissions"`
+	VerifyPlugins        bool   `toml:"verify_plugins"`
+	StrictPlugins        bool   `toml:"strict_plugins"`
+	AllowUnsignedPlugins bool   `toml:"allow_unsigned_plugins"`
 }
 
 type ModulesConfig struct {
 	Order   []string                  `toml:"order"`
 	Modules map[string]toml.Primitive `toml:",inline"`
+}
+
+type ModuleConfig struct {
+	Enabled        bool           `toml:"enabled"`
+	Plugin         string         `toml:"plugin"`
+	Capabilities   []string       `toml:"capabilities"`
+	UpdateInterval string         `toml:"update_interval"`
+	Config         toml.Primitive `toml:"config"`
+}
+
+type PluginConfig struct {
+	Enabled        bool     `toml:"enabled"`
+	Plugin         string   `toml:"plugin"`
+	Capabilities   []string `toml:"capabilities"`
+	UpdateInterval string   `toml:"update_interval"`
+}
+
+func ParseModuleConfig(primitive toml.Primitive) (*ModuleConfig, error) {
+	var cfg ModuleConfig
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode module config: %w", err)
+	}
+	return &cfg, nil
+}
+
+func ParsePluginConfig(primitive toml.Primitive) (*PluginConfig, error) {
+	var cfg PluginConfig
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode plugin config: %w", err)
+	}
+	return &cfg, nil
+}
+
+func (c *PluginConfig) GetUpdateInterval() (time.Duration, error) {
+	if c.UpdateInterval == "" {
+		return 5 * time.Minute, nil
+	}
+	return time.ParseDuration(c.UpdateInterval)
+}
+
+func (c *PluginConfig) GetUpdateIntervalDefault() time.Duration {
+	d, err := c.GetUpdateInterval()
+	if err != nil {
+		return 5 * time.Minute
+	}
+	return d
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -39,8 +89,19 @@ func LoadConfig(path string) (*Config, error) {
 	defer file.Close()
 
 	var cfg Config
-	if _, err := toml.DecodeReader(file, &cfg); err != nil {
+	md, err := toml.DecodeReader(file, &cfg)
+	if err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
+	}
+
+	if cfg.Modules.Modules == nil {
+		cfg.Modules.Modules = make(map[string]toml.Primitive)
+	}
+
+	for _, moduleName := range md.Keys() {
+		if len(moduleName) > 1 && moduleName[0] == "modules" {
+			continue
+		}
 	}
 
 	applyDefaults(&cfg)

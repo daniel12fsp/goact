@@ -1,9 +1,16 @@
 package registry
 
 import (
+	"fmt"
+	"log"
 	"sync"
+	"time"
 
+	"github.com/BurntSushi/toml"
+
+	"my_bar/internal/config"
 	"my_bar/internal/module"
+	"my_bar/internal/plugin"
 )
 
 var (
@@ -35,4 +42,105 @@ func List() []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+func LoadPluginsFromConfig(cfg *config.Config) error {
+	loader, err := plugin.NewPluginLoader()
+	if err != nil {
+		return fmt.Errorf("failed to create plugin loader: %w", err)
+	}
+
+	verifier, err := plugin.NewSignatureVerifier()
+	if err != nil {
+		return fmt.Errorf("failed to create signature verifier: %w", err)
+	}
+
+	verifier.SetStrict(cfg.Security.StrictPlugins)
+
+	for moduleName, primitive := range cfg.Modules.Modules {
+		plugincfg, err := config.ParsePluginConfig(primitive)
+		if err != nil {
+			log.Printf("failed to parse plugin config for %s: %v", moduleName, err)
+			continue
+		}
+
+		if !plugincfg.Enabled {
+			continue
+		}
+
+		if plugincfg.Plugin == "" {
+			continue
+		}
+
+		pluginPath := plugincfg.Plugin
+
+		if cfg.Security.VerifyPlugins {
+			if err := verifier.VerifyPlugin(pluginPath); err != nil {
+				if err == plugin.ErrNoSignature && cfg.Security.AllowUnsignedPlugins {
+					log.Printf("warning: plugin %s is unsigned", pluginPath)
+				} else if err != nil {
+					log.Printf("plugin %s verification failed: %v", pluginPath, err)
+					continue
+				}
+			}
+		}
+
+		m, err := loader.LoadPlugin(pluginPath)
+		if err != nil {
+			log.Printf("failed to load plugin %s: %v", pluginPath, err)
+			continue
+		}
+
+		pluginWrapper := plugin.NewPluginSandboxWrapper(
+			m,
+			plugin.NewPluginSandbox(module.Limits{
+				MaxGoroutines:   10,
+				MemoryBytes:     50 * 1024 * 1024,
+				UpdateFrequency: plugincfg.GetUpdateIntervalDefault(),
+				Timeout:         5 * time.Second,
+			}),
+			plugin.NewGoSandbox(),
+		)
+
+		registryMu.Lock()
+		registry[moduleName] = func() module.Module {
+			return pluginWrapper
+		}
+		registryMu.Unlock()
+
+		log.Printf("loaded plugin %s as %s", pluginPath, moduleName)
+	}
+
+	return nil
+}
+
+func LoadModule(name string, primitive toml.Primitive) (module.Module, error) {
+	registryMu.RLock()
+	factory, exists := registry[name]
+	registryMu.RUnlock()
+
+	if exists {
+		return factory(), nil
+	}
+
+	plugincfg, err := config.ParsePluginConfig(primitive)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse module config: %w", err)
+	}
+
+	if plugincfg.Plugin != "" {
+		loader, err := plugin.NewPluginLoader()
+		if err != nil {
+			return nil, fmt.Errorf("failed to create plugin loader: %w", err)
+		}
+
+		m, err := loader.LoadPlugin(plugincfg.Plugin)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load plugin: %w", err)
+		}
+
+		return m, nil
+	}
+
+	return nil, fmt.Errorf("module %s not found", name)
 }
