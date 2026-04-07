@@ -1,0 +1,24 @@
+[bar]
+display = "auto"
+position = "top"
+height = 30
+
+[security]
+allow_exec = false
+allow_network = false
+max_update_hz = 30
+config_permissions = "strict"
+
+[modules]
+order = ["workspace", "space", "datetime"]
+
+[modules.workspace]
+enabled = true
+backend = "auto"
+
+[modules.datetime]
+enabled = true
+format = "2006-01-02 15:04:05"
+
+[modules.space]
+enabled = true

@@ -2,4 +2,4 @@ module my_bar
 
 go 1.23.8
 
-require gioui.org v0.9.0 // indirect
+require github.com/BurntSushi/toml v1.4.0
