@@ -32,6 +32,11 @@ type i3Reply struct {
 	Payload []byte
 }
 
+type pendingReply struct {
+	replyChan chan *i3Reply
+	errChan   chan error
+}
+
 type I3Adapter struct {
 	socketPath string
 	conn       net.Conn
@@ -40,6 +45,9 @@ type I3Adapter struct {
 	mu         sync.Mutex
 	events     chan WMEvent
 	done       chan struct{}
+	readerDone chan struct{}
+	pending    map[uint32]*pendingReply
+	pendingMu  sync.Mutex
 }
 
 func NewI3Adapter() (*I3Adapter, error) {
@@ -60,7 +68,11 @@ func NewI3Adapter() (*I3Adapter, error) {
 		writer:     bufio.NewWriter(conn),
 		events:     make(chan WMEvent, 10),
 		done:       make(chan struct{}),
+		readerDone: make(chan struct{}),
+		pending:    make(map[uint32]*pendingReply),
 	}
+
+	go adapter.readerLoop()
 
 	return adapter, nil
 }
@@ -70,13 +82,6 @@ func (i *I3Adapter) Name() string {
 }
 
 func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-
-	if i.conn == nil {
-		return nil, ErrNoConnection
-	}
-
 	reply, err := i.sendCommand(i3MessageTypeGetWorkspaces, "")
 	if err != nil {
 		return nil, err
@@ -108,80 +113,135 @@ func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 }
 
 func (i *I3Adapter) SwitchWorkspace(id string) error {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-
-	if i.conn == nil {
-		return ErrNoConnection
-	}
-
 	_, err := i.sendCommand(i3MessageTypeRunCommand, fmt.Sprintf("workspace number %s", id))
 	return err
 }
 
 func (i *I3Adapter) Subscribe() <-chan WMEvent {
-	go i.subscribeLoop()
-	return i.events
-}
-
-func (i *I3Adapter) subscribeLoop() {
 	i.mu.Lock()
 	conn := i.conn
 	i.mu.Unlock()
 
 	if conn == nil {
 		close(i.events)
-		return
+		return i.events
 	}
 
 	_, err := i.sendCommand(i3MessageTypeSubscribe, `["workspace","window"]`)
 	if err != nil {
 		close(i.events)
-		return
+		return i.events
 	}
+
+	return i.events
+}
+
+func (i *I3Adapter) readerLoop() {
+	defer close(i.readerDone)
 
 	for {
 		select {
 		case <-i.done:
-			close(i.events)
 			return
 		default:
-			i.mu.Lock()
-			msg, err := i.readReply()
-			i.mu.Unlock()
-
-			if err != nil {
-				close(i.events)
-				return
-			}
-
-			var event struct {
-				Change  string `json:"change"`
-				Current struct {
-					Name string `json:"name"`
-					ID   int    `json:"id"`
-				} `json:"current"`
-			}
-
-			if err := json.Unmarshal(msg.Payload, &event); err != nil {
-				continue
-			}
-
-			var wmEvent WMEvent
-			if event.Change == "workspace" || event.Change == "focus" {
-				wmEvent = WMEvent{
-					Type: EventWorkspaceChange,
-					Data: Workspace{
-						Name: event.Current.Name,
-					},
-				}
-			}
-
-			select {
-			case i.events <- wmEvent:
-			default:
-			}
 		}
+
+		msg, err := i.readMessage()
+		if err != nil {
+			i.pendingMu.Lock()
+			for _, pending := range i.pending {
+				pending.errChan <- err
+			}
+			i.pending = make(map[uint32]*pendingReply)
+			i.pendingMu.Unlock()
+			close(i.events)
+			return
+		}
+
+		if msg.Type>>31 == 1 {
+			i.handleEvent(msg)
+		} else {
+			i.handleReply(msg)
+		}
+	}
+}
+
+func (i *I3Adapter) handleEvent(msg *i3Reply) {
+	var event struct {
+		Change  string `json:"change"`
+		Current struct {
+			Name string `json:"name"`
+			ID   int    `json:"id"`
+		} `json:"current"`
+	}
+
+	if err := json.Unmarshal(msg.Payload, &event); err != nil {
+		return
+	}
+
+	var wmEvent WMEvent
+	if event.Change == "workspace" || event.Change == "focus" {
+		wmEvent = WMEvent{
+			Type: EventWorkspaceChange,
+			Data: Workspace{
+				Name: event.Current.Name,
+			},
+		}
+	}
+
+	select {
+	case i.events <- wmEvent:
+	default:
+	}
+}
+
+func (i *I3Adapter) handleReply(msg *i3Reply) {
+	i.pendingMu.Lock()
+	pending, ok := i.pending[msg.Type]
+	delete(i.pending, msg.Type)
+	i.pendingMu.Unlock()
+
+	if ok {
+		pending.replyChan <- msg
+	}
+}
+
+func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error) {
+	i.mu.Lock()
+	if i.conn == nil {
+		i.mu.Unlock()
+		return nil, ErrNoConnection
+	}
+	i.mu.Unlock()
+
+	replyChan := make(chan *i3Reply, 1)
+	errChan := make(chan error, 1)
+
+	i.pendingMu.Lock()
+	i.pending[msgType] = &pendingReply{
+		replyChan: replyChan,
+		errChan:   errChan,
+	}
+	i.pendingMu.Unlock()
+
+	i.mu.Lock()
+	err := i.writeMessage(msgType, []byte(payload))
+	i.mu.Unlock()
+
+	if err != nil {
+		i.pendingMu.Lock()
+		delete(i.pending, msgType)
+		i.pendingMu.Unlock()
+		return nil, err
+	}
+
+	select {
+	case reply := <-replyChan:
+		return reply, nil
+	case err := <-errChan:
+		return nil, err
+	case <-i.done:
+		return nil, ErrNoConnection
 	}
 }
 
@@ -190,9 +250,13 @@ func (i *I3Adapter) Close() error {
 	defer i.mu.Unlock()
 
 	close(i.done)
+
 	if i.conn != nil {
-		return i.conn.Close()
+		i.conn.Close()
 	}
+
+	<-i.readerDone
+
 	return nil
 }
 
@@ -201,46 +265,32 @@ func findI3Socket() (string, error) {
 		return socket, nil
 	}
 
+	if socket := os.Getenv("SWAYSOCK"); socket != "" {
+		return socket, nil
+	}
+
 	uid := os.Getuid()
-
-	matches, err := filepath.Glob("/run/user/" + fmt.Sprintf("%d", uid) + "/i3/ipc-socket*")
-	if err != nil {
-		return "", err
+	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
+		runtimeDir = fmt.Sprintf("/run/user/%d", uid)
 	}
 
-	if len(matches) > 0 {
-		return matches[0], nil
+	patterns := []string{
+		filepath.Join(runtimeDir, "i3", "ipc-socket.*"),
+		filepath.Join(runtimeDir, "sway", "ipc-socket.*"),
 	}
 
-	home := os.Getenv("HOME")
-	if home == "" {
-		return "", ErrNoSocket
-	}
-
-	socketPath := filepath.Join(home, ".i3", "ipc-socket*")
-	matches, err = filepath.Glob(socketPath)
-	if err != nil {
-		return "", err
-	}
-
-	if len(matches) > 0 {
-		return matches[0], nil
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		if len(matches) > 0 {
+			return matches[0], nil
+		}
 	}
 
 	return "", ErrNoSocket
-}
-
-func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error) {
-	if err := i.writeMessage(msgType, []byte(payload)); err != nil {
-		return nil, err
-	}
-
-	reply, err := i.readReply()
-	if err != nil {
-		return nil, err
-	}
-
-	return reply, nil
 }
 
 func (i *I3Adapter) writeMessage(msgType uint32, payload []byte) error {
@@ -262,30 +312,38 @@ func (i *I3Adapter) writeMessage(msgType uint32, payload []byte) error {
 	return i.writer.Flush()
 }
 
-func (i *I3Adapter) readReply() (*i3Reply, error) {
+func (i *I3Adapter) readMessage() (*i3Reply, error) {
+	i.mu.Lock()
+	reader := i.reader
+	i.mu.Unlock()
+
+	if reader == nil {
+		return nil, ErrNoConnection
+	}
+
 	magic := make([]byte, 6)
-	if _, err := io.ReadFull(i.reader, magic); err != nil {
+	if _, err := io.ReadFull(reader, magic); err != nil {
 		return nil, err
 	}
 
 	if string(magic) != i3Magic {
-		return nil, errors.New("invalid i3 ipc magic string")
+		return nil, fmt.Errorf("invalid i3 ipc magic string: got %q, expected %q", magic, i3Magic)
 	}
 
 	sizeBuf := make([]byte, 4)
-	if _, err := io.ReadFull(i.reader, sizeBuf); err != nil {
+	if _, err := io.ReadFull(reader, sizeBuf); err != nil {
 		return nil, err
 	}
 	size := binary.LittleEndian.Uint32(sizeBuf)
 
 	typeBuf := make([]byte, 4)
-	if _, err := io.ReadFull(i.reader, typeBuf); err != nil {
+	if _, err := io.ReadFull(reader, typeBuf); err != nil {
 		return nil, err
 	}
 	msgType := binary.LittleEndian.Uint32(typeBuf)
 
 	payload := make([]byte, size)
-	if _, err := io.ReadFull(i.reader, payload); err != nil {
+	if _, err := io.ReadFull(reader, payload); err != nil {
 		return nil, err
 	}
 
