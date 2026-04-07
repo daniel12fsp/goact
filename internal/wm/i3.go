@@ -126,19 +126,19 @@ func (i *I3Adapter) Subscribe() <-chan WMEvent {
 
 func (i *I3Adapter) subscribeLoop() {
 	i.mu.Lock()
-	if i.conn == nil {
-		i.mu.Unlock()
+	conn := i.conn
+	i.mu.Unlock()
+
+	if conn == nil {
 		close(i.events)
 		return
 	}
 
 	_, err := i.sendCommand(i3MessageTypeSubscribe, `["workspace","window"]`)
 	if err != nil {
-		i.mu.Unlock()
 		close(i.events)
 		return
 	}
-	i.mu.Unlock()
 
 	for {
 		select {

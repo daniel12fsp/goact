@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
 	"my_bar/internal/wm"
@@ -61,15 +62,24 @@ func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error
 
 	workspaces, err := windowManager.GetWorkspaces()
 	if err != nil {
+		log.Error("workspace module error", "error", err)
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
 				Children: []*module.Node{
 					{
-						Type: module.NodeText,
-						Text: fmt.Sprintf("Error: %v", err),
+						Type: module.NodeIcon,
+						Text: "✗",
 						Style: module.Style{
 							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+						},
+					},
+					{
+						Type: module.NodeText,
+						Text: m.Name(),
+						Style: module.Style{
+							Color:   &module.Color{R: 255, G: 100, B: 100, A: 255},
+							Padding: [4]int{0, 4, 0, 4},
 						},
 					},
 				},

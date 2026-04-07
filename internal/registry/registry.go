@@ -2,13 +2,13 @@ package registry
 
 import (
 	"fmt"
-	"log"
 	"sync"
 	"time"
 
 	"github.com/BurntSushi/toml"
 
 	"my_bar/internal/config"
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/plugin"
 )
@@ -60,7 +60,7 @@ func LoadPluginsFromConfig(cfg *config.Config) error {
 	for moduleName, primitive := range cfg.Modules.Modules {
 		plugincfg, err := config.ParsePluginConfig(primitive)
 		if err != nil {
-			log.Printf("failed to parse plugin config for %s: %v", moduleName, err)
+			log.Error("failed to parse plugin config", "module", moduleName, "error", err)
 			continue
 		}
 
@@ -77,9 +77,9 @@ func LoadPluginsFromConfig(cfg *config.Config) error {
 		if cfg.Security.VerifyPlugins {
 			if err := verifier.VerifyPlugin(pluginPath); err != nil {
 				if err == plugin.ErrNoSignature && cfg.Security.AllowUnsignedPlugins {
-					log.Printf("warning: plugin %s is unsigned", pluginPath)
+					log.Warn("plugin is unsigned", "plugin", pluginPath)
 				} else if err != nil {
-					log.Printf("plugin %s verification failed: %v", pluginPath, err)
+					log.Error("plugin verification failed", "plugin", pluginPath, "error", err)
 					continue
 				}
 			}
@@ -87,7 +87,7 @@ func LoadPluginsFromConfig(cfg *config.Config) error {
 
 		m, err := loader.LoadPlugin(pluginPath)
 		if err != nil {
-			log.Printf("failed to load plugin %s: %v", pluginPath, err)
+			log.Error("failed to load plugin", "plugin", pluginPath, "error", err)
 			continue
 		}
 
@@ -108,7 +108,7 @@ func LoadPluginsFromConfig(cfg *config.Config) error {
 		}
 		registryMu.Unlock()
 
-		log.Printf("loaded plugin %s as %s", pluginPath, moduleName)
+		log.Info("loaded plugin", "plugin", pluginPath, "as", moduleName)
 	}
 
 	return nil

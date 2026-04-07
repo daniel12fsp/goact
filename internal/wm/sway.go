@@ -1,4 +1,4 @@
-//go:build !nox11
+//go:build !nowayland
 
 package wm
 
@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -22,13 +23,18 @@ const (
 )
 
 var (
-	ErrNoSwayConnection = errors.New("not connected to sway")
-	ErrNoSwaySocket     = errors.New("no sway socket found")
+	ErrSwayNoConnection = errors.New("not connected to sway")
+	ErrSwayNoSocket     = errors.New("no sway socket found")
 )
 
 type swayReply struct {
 	Type    uint32
 	Payload []byte
+}
+
+type swayPendingReply struct {
+	replyChan chan *swayReply
+	errChan   chan error
 }
 
 type SwayAdapter struct {
@@ -39,12 +45,15 @@ type SwayAdapter struct {
 	mu         sync.Mutex
 	events     chan WMEvent
 	done       chan struct{}
+	readerDone chan struct{}
+	pending    map[uint32]*swayPendingReply
+	pendingMu  sync.Mutex
 }
 
 func NewSwayAdapter() (*SwayAdapter, error) {
-	socketPath := os.Getenv("SWAYSOCK")
-	if socketPath == "" {
-		return nil, ErrNoSwaySocket
+	socketPath, err := findSwaySocket()
+	if err != nil {
+		return nil, fmt.Errorf("failed to find sway socket: %w", err)
 	}
 
 	conn, err := net.Dial("unix", socketPath)
@@ -59,7 +68,11 @@ func NewSwayAdapter() (*SwayAdapter, error) {
 		writer:     bufio.NewWriter(conn),
 		events:     make(chan WMEvent, 10),
 		done:       make(chan struct{}),
+		readerDone: make(chan struct{}),
+		pending:    make(map[uint32]*swayPendingReply),
 	}
+
+	go adapter.readerLoop()
 
 	return adapter, nil
 }
@@ -69,13 +82,6 @@ func (s *SwayAdapter) Name() string {
 }
 
 func (s *SwayAdapter) GetWorkspaces() ([]Workspace, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.conn == nil {
-		return nil, ErrNoSwayConnection
-	}
-
 	reply, err := s.sendCommand(swayMessageTypeGetWorkspaces, "")
 	if err != nil {
 		return nil, err
@@ -107,80 +113,134 @@ func (s *SwayAdapter) GetWorkspaces() ([]Workspace, error) {
 }
 
 func (s *SwayAdapter) SwitchWorkspace(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.conn == nil {
-		return ErrNoSwayConnection
-	}
-
 	_, err := s.sendCommand(swayMessageTypeRunCommand, fmt.Sprintf("workspace number %s", id))
 	return err
 }
 
 func (s *SwayAdapter) Subscribe() <-chan WMEvent {
-	go s.subscribeLoop()
-	return s.events
-}
-
-func (s *SwayAdapter) subscribeLoop() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	if s.conn == nil {
-		s.mu.Unlock()
 		close(s.events)
-		return
+		return s.events
 	}
 
 	_, err := s.sendCommand(swayMessageTypeSubscribe, `["workspace","window"]`)
 	if err != nil {
-		s.mu.Unlock()
 		close(s.events)
-		return
+		return s.events
 	}
-	s.mu.Unlock()
+
+	return s.events
+}
+
+func (s *SwayAdapter) readerLoop() {
+	defer close(s.readerDone)
 
 	for {
 		select {
 		case <-s.done:
-			close(s.events)
 			return
 		default:
-			s.mu.Lock()
-			msg, err := s.readReply()
-			s.mu.Unlock()
-
-			if err != nil {
-				close(s.events)
-				return
-			}
-
-			var event struct {
-				Change  string `json:"change"`
-				Current struct {
-					Name string `json:"name"`
-					ID   int    `json:"id"`
-				} `json:"current"`
-			}
-
-			if err := json.Unmarshal(msg.Payload, &event); err != nil {
-				continue
-			}
-
-			var wmEvent WMEvent
-			if event.Change == "workspace" || event.Change == "focus" {
-				wmEvent = WMEvent{
-					Type: EventWorkspaceChange,
-					Data: Workspace{
-						Name: event.Current.Name,
-					},
-				}
-			}
-
-			select {
-			case s.events <- wmEvent:
-			default:
-			}
 		}
+
+		msg, err := s.readMessage()
+		if err != nil {
+			s.pendingMu.Lock()
+			for _, pending := range s.pending {
+				pending.errChan <- err
+			}
+			s.pending = make(map[uint32]*swayPendingReply)
+			s.pendingMu.Unlock()
+			close(s.events)
+			return
+		}
+
+		if msg.Type>>31 == 1 {
+			s.handleEvent(msg)
+		} else {
+			s.handleReply(msg)
+		}
+	}
+}
+
+func (s *SwayAdapter) handleEvent(msg *swayReply) {
+	var event struct {
+		Change  string `json:"change"`
+		Current struct {
+			Name string `json:"name"`
+			ID   int    `json:"id"`
+		} `json:"current"`
+	}
+
+	if err := json.Unmarshal(msg.Payload, &event); err != nil {
+		return
+	}
+
+	var wmEvent WMEvent
+	if event.Change == "workspace" || event.Change == "focus" {
+		wmEvent = WMEvent{
+			Type: EventWorkspaceChange,
+			Data: Workspace{
+				Name: event.Current.Name,
+			},
+		}
+	}
+
+	select {
+	case s.events <- wmEvent:
+	default:
+	}
+}
+
+func (s *SwayAdapter) handleReply(msg *swayReply) {
+	s.pendingMu.Lock()
+	pending, ok := s.pending[msg.Type]
+	delete(s.pending, msg.Type)
+	s.pendingMu.Unlock()
+
+	if ok {
+		pending.replyChan <- msg
+	}
+}
+
+func (s *SwayAdapter) sendCommand(msgType uint32, payload string) (*swayReply, error) {
+	s.mu.Lock()
+	if s.conn == nil {
+		s.mu.Unlock()
+		return nil, ErrSwayNoConnection
+	}
+	s.mu.Unlock()
+
+	replyChan := make(chan *swayReply, 1)
+	errChan := make(chan error, 1)
+
+	s.pendingMu.Lock()
+	s.pending[msgType] = &swayPendingReply{
+		replyChan: replyChan,
+		errChan:   errChan,
+	}
+	s.pendingMu.Unlock()
+
+	s.mu.Lock()
+	err := s.writeMessage(msgType, []byte(payload))
+	s.mu.Unlock()
+
+	if err != nil {
+		s.pendingMu.Lock()
+		delete(s.pending, msgType)
+		s.pendingMu.Unlock()
+		return nil, err
+	}
+
+	select {
+	case reply := <-replyChan:
+		return reply, nil
+	case err := <-errChan:
+		return nil, err
+	case <-s.done:
+		return nil, ErrSwayNoConnection
 	}
 }
 
@@ -189,23 +249,47 @@ func (s *SwayAdapter) Close() error {
 	defer s.mu.Unlock()
 
 	close(s.done)
+
 	if s.conn != nil {
-		return s.conn.Close()
+		s.conn.Close()
 	}
+
+	<-s.readerDone
+
 	return nil
 }
 
-func (s *SwayAdapter) sendCommand(msgType uint32, payload string) (*swayReply, error) {
-	if err := s.writeMessage(msgType, []byte(payload)); err != nil {
-		return nil, err
+func findSwaySocket() (string, error) {
+	if socket := os.Getenv("SWAYSOCK"); socket != "" {
+		return socket, nil
 	}
 
-	reply, err := s.readReply()
-	if err != nil {
-		return nil, err
+	if socket := os.Getenv("I3SOCK"); socket != "" {
+		return socket, nil
 	}
 
-	return reply, nil
+	uid := os.Getuid()
+	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
+		runtimeDir = fmt.Sprintf("/run/user/%d", uid)
+	}
+
+	patterns := []string{
+		filepath.Join(runtimeDir, "sway", "ipc-socket.*"),
+		filepath.Join(runtimeDir, "i3", "ipc-socket.*"),
+	}
+
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		if len(matches) > 0 {
+			return matches[0], nil
+		}
+	}
+
+	return "", ErrSwayNoSocket
 }
 
 func (s *SwayAdapter) writeMessage(msgType uint32, payload []byte) error {
@@ -227,30 +311,38 @@ func (s *SwayAdapter) writeMessage(msgType uint32, payload []byte) error {
 	return s.writer.Flush()
 }
 
-func (s *SwayAdapter) readReply() (*swayReply, error) {
+func (s *SwayAdapter) readMessage() (*swayReply, error) {
+	s.mu.Lock()
+	reader := s.reader
+	s.mu.Unlock()
+
+	if reader == nil {
+		return nil, ErrSwayNoConnection
+	}
+
 	magic := make([]byte, 6)
-	if _, err := io.ReadFull(s.reader, magic); err != nil {
+	if _, err := io.ReadFull(reader, magic); err != nil {
 		return nil, err
 	}
 
 	if string(magic) != swayMagic {
-		return nil, errors.New("invalid sway ipc magic string")
+		return nil, fmt.Errorf("invalid sway ipc magic string: got %q, expected %q", magic, swayMagic)
 	}
 
 	sizeBuf := make([]byte, 4)
-	if _, err := io.ReadFull(s.reader, sizeBuf); err != nil {
+	if _, err := io.ReadFull(reader, sizeBuf); err != nil {
 		return nil, err
 	}
 	size := binary.LittleEndian.Uint32(sizeBuf)
 
 	typeBuf := make([]byte, 4)
-	if _, err := io.ReadFull(s.reader, typeBuf); err != nil {
+	if _, err := io.ReadFull(reader, typeBuf); err != nil {
 		return nil, err
 	}
 	msgType := binary.LittleEndian.Uint32(typeBuf)
 
 	payload := make([]byte, size)
-	if _, err := io.ReadFull(s.reader, payload); err != nil {
+	if _, err := io.ReadFull(reader, payload); err != nil {
 		return nil, err
 	}
 

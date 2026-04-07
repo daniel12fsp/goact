@@ -2,50 +2,53 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"my_bar/internal/bar"
 	"my_bar/internal/config"
+	"my_bar/internal/log"
 	_ "my_bar/internal/module/datetime"
 	_ "my_bar/internal/module/space"
 	_ "my_bar/internal/module/workspace"
 )
 
 func main() {
+	log.Init(os.Stderr, slog.LevelInfo)
+
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
 		<-sigChan
+		log.Info("received interrupt signal, shutting down")
 		cancel()
 	}()
 
 	cfg, err := config.LoadConfig("config/default.toml")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
+		log.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
 
 	if err := config.ValidateConfig(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "Config validation failed: %v\n", err)
+		log.Error("config validation failed", "error", err)
 		os.Exit(1)
 	}
 
 	b := bar.New(cfg)
 	if err := b.Start(ctx); err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to start bar: %v\n", err)
+		log.Error("failed to start bar", "error", err)
 		os.Exit(1)
 	}
 	defer b.Stop()
 
 	if err := b.Run(ctx); err != nil && err != context.Canceled {
-		fmt.Fprintf(os.Stderr, "Bar error: %v\n", err)
+		log.Error("bar error", "error", err)
 		os.Exit(1)
 	}
 }
