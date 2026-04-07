@@ -40,7 +40,12 @@ lerna-debug.log*
 
 # Testing
 coverage/
+coverage.out
 *.lcov
+
+# Go
+*.so
+my_bar
 
 # Misc
 .cache/
@@ -64,3 +69,4 @@ Thumbs.db
 
 # Local config (optional - may want to track this)
 # config.json
+.opencode
