@@ -1,0 +1,109 @@
+package render
+
+import (
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"my_bar/internal/module"
+)
+
+func SanitizeText(text string) string {
+	var builder strings.Builder
+	builder.Grow(len(text) + len(text)/10)
+
+	for _, r := range text {
+		if r == '<' {
+			builder.WriteString("&lt;")
+		} else if r == '>' {
+			builder.WriteString("&gt;")
+		} else if r == '&' {
+			builder.WriteString("&amp;")
+		} else if r == '"' {
+			builder.WriteString("&quot;")
+		} else if r == '\'' {
+			builder.WriteString("&#39;")
+		} else if r == '\x00' {
+		} else if unicode.IsControl(r) && r != '\n' && r != '\t' && r != '\r' {
+			continue
+		} else {
+			builder.WriteRune(r)
+		}
+	}
+
+	return builder.String()
+}
+
+func ValidateNode(node *module.Node) error {
+	if node == nil {
+		return fmt.Errorf("node is nil")
+	}
+
+	if !utf8.ValidString(node.Text) {
+		return fmt.Errorf("node text contains invalid UTF-8")
+	}
+
+	lowerText := strings.ToLower(node.Text)
+	if strings.Contains(lowerText, "<script") ||
+		strings.Contains(lowerText, "javascript:") ||
+		strings.Contains(lowerText, "onerror=") ||
+		strings.Contains(lowerText, "onclick=") ||
+		strings.Contains(lowerText, "onload=") ||
+		strings.Contains(lowerText, "onmouseover=") {
+		return fmt.Errorf("node text contains potentially dangerous content")
+	}
+
+	if node.Type < module.NodeContainer || node.Type > module.NodeProgress {
+		return fmt.Errorf("invalid node type: %d", node.Type)
+	}
+
+	if node.Style.FontSize < 0 || node.Style.FontSize > 1000 {
+		return fmt.Errorf("invalid font size: %d", node.Style.FontSize)
+	}
+
+	if node.Style.FontWeight < 0 || node.Style.FontWeight > 1000 {
+		return fmt.Errorf("invalid font weight: %d", node.Style.FontWeight)
+	}
+
+	for i, padding := range node.Style.Padding {
+		if padding < 0 {
+			return fmt.Errorf("invalid padding[%d]: %d", i, padding)
+		}
+	}
+
+	for i, margin := range node.Style.Margin {
+		if margin < 0 {
+			return fmt.Errorf("invalid margin[%d]: %d", i, margin)
+		}
+	}
+
+	if node.Action != nil {
+		if node.Action.Type < module.ActionClick || node.Action.Type > module.ActionCustom {
+			return fmt.Errorf("invalid action type: %d", node.Action.Type)
+		}
+		if len(node.Action.Payload) > 10000 {
+			return fmt.Errorf("action payload too large: %d bytes", len(node.Action.Payload))
+		}
+	}
+
+	for i, child := range node.Children {
+		if err := ValidateNode(child); err != nil {
+			return fmt.Errorf("child[%d]: %w", i, err)
+		}
+	}
+
+	return nil
+}
+
+func ValidateRenderTree(tree *module.RenderTree) error {
+	if tree == nil {
+		return fmt.Errorf("render tree is nil")
+	}
+
+	if tree.Root == nil {
+		return fmt.Errorf("root node is nil")
+	}
+
+	return ValidateNode(tree.Root)
+}

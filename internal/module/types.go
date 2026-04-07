@@ -1,0 +1,94 @@
+package module
+
+import (
+	"context"
+	"io"
+	"time"
+)
+
+type Capability string
+
+const (
+	CapFilesystem Capability = "filesystem"
+	CapNetwork    Capability = "network"
+	CapIPC        Capability = "ipc"
+	CapExec       Capability = "exec"
+)
+
+type EventType string
+
+const (
+	EventTypeWorkspaceChange EventType = "workspace_change"
+	EventTypeWindowFocus     EventType = "window_focus"
+	EventTypeConfigReload    EventType = "config_reload"
+	EventTypeDisplayChange   EventType = "display_change"
+)
+
+type Event struct {
+	Type    EventType
+	Payload interface{}
+}
+
+type Module interface {
+	Name() string
+	Capabilities() []Capability
+	Output(ctx context.Context) (*RenderTree, error)
+	Start(ctx context.Context, host ModuleHost) error
+	Stop() error
+}
+
+type ModuleHost interface {
+	OpenConfig(path string) (io.ReadCloser, error)
+	Subscribe(events ...EventType) <-chan Event
+	Schedule(d time.Duration, fn func())
+}
+
+type RenderTree struct {
+	Root *Node
+}
+
+type NodeType int
+
+const (
+	NodeContainer NodeType = iota
+	NodeText
+	NodeIcon
+	NodeProgress
+)
+
+type Node struct {
+	Type     NodeType
+	Children []*Node
+	Text     string
+	Style    Style
+	Action   *Action
+}
+
+type Style struct {
+	Color      *Color
+	Background *Color
+	FontSize   int
+	FontWeight int
+	Padding    [4]int
+	Margin     [4]int
+}
+
+type Color struct {
+	R uint8
+	G uint8
+	B uint8
+	A uint8
+}
+
+type ActionType int
+
+const (
+	ActionClick ActionType = iota
+	ActionToggle
+	ActionCustom
+)
+
+type Action struct {
+	Type    ActionType
+	Payload string
+}
