@@ -12,6 +12,7 @@ import (
 	"my_bar/internal/log"
 	_ "my_bar/internal/module/datetime"
 	_ "my_bar/internal/module/space"
+	_ "my_bar/internal/module/traybar"
 	_ "my_bar/internal/module/workspace"
 )
 

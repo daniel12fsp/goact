@@ -135,6 +135,7 @@ my_bar/
 1. **Workspace** (`CapIPC`): i3/Sway/Hyprland workspace switcher
 2. **Datetime** (no caps): Configurable date/time display
 3. **Space** (no caps): Flexible spacer
+4. **Traybar** (`CapIPC`): X11 system tray via XEmbed protocol
 
 ## Technical Stack
 

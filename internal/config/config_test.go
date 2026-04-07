@@ -111,6 +111,15 @@ func TestValidateConfig(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "valid config with traybar",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+				Modules:  ModulesConfig{Order: []string{"workspace", "space", "datetime", "traybar"}},
+			},
+			wantErr: false,
+		},
+		{
 			name: "invalid display",
 			config: &Config{
 				Bar:      BarConfig{Display: "invalid", Position: "top", Height: 30},
@@ -167,5 +176,47 @@ func TestValidateConfig(t *testing.T) {
 				t.Errorf("ValidateConfig() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestLoadConfigWithTraybar(t *testing.T) {
+	content := `
+[bar]
+display = "x11"
+position = "top"
+height = 30
+
+[security]
+allow_exec = false
+allow_network = false
+max_update_hz = 30
+config_permissions = "strict"
+
+[modules]
+order = ["workspace", "space", "datetime", "traybar"]
+
+[modules.traybar]
+enabled = true
+icon_size = 24
+spacing = 4
+`
+
+	tmpDir := t.TempDir()
+	tmpFile := filepath.Join(tmpDir, "config.toml")
+	if err := os.WriteFile(tmpFile, []byte(content), 0600); err != nil {
+		t.Fatalf("failed to write temp file: %v", err)
+	}
+
+	cfg, err := LoadConfig(tmpFile)
+	if err != nil {
+		t.Fatalf("LoadConfig() returned error: %v", err)
+	}
+
+	if len(cfg.Modules.Order) != 4 {
+		t.Errorf("expected 4 modules in order, got %d", len(cfg.Modules.Order))
+	}
+
+	if cfg.Modules.Order[3] != "traybar" {
+		t.Errorf("expected traybar as 4th module, got %s", cfg.Modules.Order[3])
 	}
 }

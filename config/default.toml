@@ -10,7 +10,7 @@ max_update_hz = 30
 config_permissions = "strict"
 
 [modules]
-order = ["workspace", "space", "datetime"]
+order = ["workspace", "space", "datetime", "traybar"]
 
 [modules.workspace]
 enabled = true
@@ -22,3 +22,8 @@ format = "2006-01-02 15:04:05"
 
 [modules.space]
 enabled = true
+
+[modules.traybar]
+enabled = true
+icon_size = 24
+spacing = 4
