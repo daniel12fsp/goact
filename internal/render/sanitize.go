@@ -45,13 +45,38 @@ func ValidateNode(node *module.Node) error {
 	}
 
 	lowerText := strings.ToLower(node.Text)
-	if strings.Contains(lowerText, "<script") ||
-		strings.Contains(lowerText, "javascript:") ||
-		strings.Contains(lowerText, "onerror=") ||
-		strings.Contains(lowerText, "onclick=") ||
-		strings.Contains(lowerText, "onload=") ||
-		strings.Contains(lowerText, "onmouseover=") {
-		return fmt.Errorf("node text contains potentially dangerous content")
+	dangerousPatterns := []string{
+		"<script",
+		"javascript:",
+		"onerror=",
+		"onclick=",
+		"onload=",
+		"onmouseover=",
+		"onmouseout=",
+		"onfocus=",
+		"onblur=",
+		"onkeyup=",
+		"onkeydown=",
+		"onsubmit=",
+		"onchange=",
+		"oninput=",
+		"onscroll=",
+		"onresize=",
+		"onselect=",
+		"ondblclick=",
+		"oncontextmenu=",
+		"ondrag=",
+		"ondragstart=",
+		"ondragend=",
+		"ondragover=",
+		"ondragenter=",
+		"ondragleave=",
+		"ondrop=",
+	}
+	for _, pattern := range dangerousPatterns {
+		if strings.Contains(lowerText, pattern) {
+			return fmt.Errorf("node text contains potentially dangerous content: %s", pattern)
+		}
 	}
 
 	if node.Type < module.NodeContainer || node.Type > module.NodeProgress {

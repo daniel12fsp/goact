@@ -2,6 +2,7 @@ package module
 
 import (
 	"io"
+	"sync"
 	"testing"
 	"time"
 )
@@ -157,12 +158,17 @@ func TestCapabilityHost_Schedule_Allways(t *testing.T) {
 	host := &mockModuleHost{scheduleCalled: false}
 	capHost := newCapabilityHost(testCaps, host)
 
+	var mu sync.Mutex
 	called := false
 	capHost.Schedule(1*time.Millisecond, func() {
+		mu.Lock()
 		called = true
+		mu.Unlock()
 	})
 
 	time.Sleep(10 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
 	if !called {
 		t.Error("Schedule should execute function even without capabilities")
 	}
