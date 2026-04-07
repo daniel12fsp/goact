@@ -199,3 +199,15 @@ func (m *WorkspaceModule) SetBackend(wmType wm.WMType) {
 	defer m.mu.Unlock()
 	m.wmType = wmType
 }
+
+func (m *WorkspaceModule) SwitchWorkspace(id string) error {
+	m.mu.RLock()
+	windowManager := m.wm
+	m.mu.RUnlock()
+
+	if windowManager == nil {
+		return fmt.Errorf("no window manager available")
+	}
+
+	return windowManager.SwitchWorkspace(id)
+}

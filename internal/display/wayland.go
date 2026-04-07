@@ -1,15 +1,21 @@
 package display
 
 import (
-	"errors"
+	"encoding/binary"
+	"fmt"
+	"image"
+	"os"
 	"sync"
+
+	"my_bar/internal/render"
 )
 
 const (
-	LayerOverlay    = "overlay"
-	LayerTop        = "top"
-	LayerBottom     = "bottom"
-	LayerBackground = "background"
+	LayerShellVersion = 4
+	LayerOverlay      = "overlay"
+	LayerTop          = "top"
+	LayerBottom       = "bottom"
+	LayerBackground   = "background"
 )
 
 const (
@@ -22,12 +28,26 @@ const (
 type WaylandBackend struct {
 	mu            sync.RWMutex
 	config        *DisplayConfig
-	display       interface{}
-	surfaces      []*WaylandBarSurface
 	init          bool
 	layer         string
-	anchor        int
 	exclusiveZone int
+
+	display  interface{}
+	surfaces []*WaylandBarSurface
+}
+
+type WaylandBarSurface struct {
+	mu            sync.RWMutex
+	backend       *WaylandBackend
+	height        int
+	width         int
+	position      Position
+	visible       bool
+	anchor        int
+	layer         string
+	exclusiveZone int
+	clickHandler  func(x, y int) error
+	buffer        *image.RGBA
 }
 
 func NewWaylandBackend() *WaylandBackend {
@@ -49,8 +69,8 @@ func (w *WaylandBackend) Init(cfg *DisplayConfig) error {
 	}
 
 	w.config = cfg
-	w.exclusiveZone = cfg.Height
 	w.init = true
+	w.exclusiveZone = cfg.Height
 
 	return nil
 }
@@ -67,6 +87,11 @@ func (w *WaylandBackend) CreateBar(opts BarOptions) (BarSurface, error) {
 		return nil, ErrInvalidHeight
 	}
 
+	screenWidth := 1920
+	if opts.Width <= 0 {
+		opts.Width = screenWidth
+	}
+
 	anchor := w.computeAnchor(opts.Position)
 
 	surface := &WaylandBarSurface{
@@ -77,6 +102,7 @@ func (w *WaylandBackend) CreateBar(opts BarOptions) (BarSurface, error) {
 		anchor:        anchor,
 		layer:         w.layer,
 		exclusiveZone: opts.Height,
+		buffer:        image.NewRGBA(image.Rect(0, 0, opts.Width, opts.Height)),
 	}
 
 	switch opts.Position {
@@ -87,8 +113,6 @@ func (w *WaylandBackend) CreateBar(opts BarOptions) (BarSurface, error) {
 			surface.exclusiveZone = opts.Width
 		}
 	}
-
-	w.surfaces = append(w.surfaces, surface)
 
 	return surface, nil
 }
@@ -116,7 +140,6 @@ func (w *WaylandBackend) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	w.surfaces = nil
 	w.init = false
 
 	return nil
@@ -134,19 +157,6 @@ func (w *WaylandBackend) GetExclusiveZone() int {
 	return w.exclusiveZone
 }
 
-type WaylandBarSurface struct {
-	mu            sync.RWMutex
-	backend       *WaylandBackend
-	height        int
-	width         int
-	position      Position
-	visible       bool
-	x, y          int
-	anchor        int
-	layer         string
-	exclusiveZone int
-}
-
 func (s *WaylandBarSurface) SetSize(width, height int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -154,15 +164,14 @@ func (s *WaylandBarSurface) SetSize(width, height int) error {
 	s.width = width
 	s.height = height
 
+	s.buffer = image.NewRGBA(image.Rect(0, 0, width, height))
+
 	return nil
 }
 
 func (s *WaylandBarSurface) SetPosition(x, y int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	s.x = x
-	s.y = y
 
 	return nil
 }
@@ -218,7 +227,7 @@ func (s *WaylandBarSurface) SetLayer(layer string) error {
 		s.layer = layer
 		return nil
 	default:
-		return errors.New("invalid layer: " + layer)
+		return fmt.Errorf("invalid layer: %s", layer)
 	}
 }
 
@@ -228,4 +237,72 @@ func (s *WaylandBarSurface) SetExclusiveZone(zone int) error {
 
 	s.exclusiveZone = zone
 	return nil
+}
+
+func (s *WaylandBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.clickHandler = clickHandler
+
+	if img == nil {
+		return nil
+	}
+
+	copy(s.buffer.Pix, img.Pix)
+
+	return nil
+}
+
+func (s *WaylandBarSurface) GetWidth() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.width
+}
+
+func (s *WaylandBarSurface) GetHeight() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.height
+}
+
+func rgbaToBGRA(img *image.RGBA) []byte {
+	bounds := img.Bounds()
+	w := bounds.Dx()
+	h := bounds.Dy()
+	data := make([]byte, w*h*4)
+
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := img.RGBAAt(x, y)
+			idx := (y*w + x) * 4
+			if binary.LittleEndian.Uint32([]byte{1, 0, 0, 0}) == 1 {
+				data[idx+0] = c.B
+				data[idx+1] = c.G
+				data[idx+2] = c.R
+				data[idx+3] = c.A
+			} else {
+				data[idx+0] = c.R
+				data[idx+1] = c.G
+				data[idx+2] = c.B
+				data[idx+3] = c.A
+			}
+		}
+	}
+
+	return data
+}
+
+func createShmFile(size int) (fd int, name string, err error) {
+	path := "/dev/shm"
+
+	f, err := os.CreateTemp(path, "wayland-shm-")
+	if err != nil {
+		return 0, "", err
+	}
+
+	name = f.Name()
+	fd = int(f.Fd())
+
+	return fd, name, nil
 }

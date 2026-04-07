@@ -2,6 +2,9 @@ package display
 
 import (
 	"errors"
+	"image"
+
+	"my_bar/internal/render"
 )
 
 const (
@@ -65,4 +68,5 @@ type BarSurface interface {
 	Hide() error
 	Invalidate() error
 	Close() error
+	Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error
 }

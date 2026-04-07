@@ -1,0 +1,242 @@
+package render
+
+import (
+	"image"
+	"image/color"
+
+	"my_bar/internal/module"
+
+	"golang.org/x/image/font"
+)
+
+type Renderer struct {
+	fonts           *FontManager
+	defaultBg       color.Color
+	defaultFg       color.Color
+	defaultFontSize int
+}
+
+func NewRenderer(fonts *FontManager) (*Renderer, error) {
+	return &Renderer{
+		fonts:           fonts,
+		defaultBg:       color.RGBA{R: 30, G: 30, B: 30, A: 255},
+		defaultFg:       color.RGBA{R: 200, G: 200, B: 200, A: 255},
+		defaultFontSize: 12,
+	}, nil
+}
+
+func (r *Renderer) SetDefaultBackground(c color.Color) {
+	r.defaultBg = c
+}
+
+func (r *Renderer) SetDefaultForeground(c color.Color) {
+	r.defaultFg = c
+}
+
+func (r *Renderer) SetDefaultFontSize(size int) {
+	if size > 0 {
+		r.defaultFontSize = size
+	}
+}
+
+func (r *Renderer) Render(trees []*module.RenderTree, width, height int) (*image.RGBA, []ClickRegion, error) {
+	canvas := NewCanvas(width, height, r.fonts)
+	canvas.Clear(r.defaultBg)
+	canvas.ClearClickRegions()
+
+	x := 0
+	for _, tree := range trees {
+		if tree == nil || tree.Root == nil {
+			continue
+		}
+
+		if err := ValidateRenderTree(tree); err != nil {
+			continue
+		}
+
+		w := r.measureTree(tree)
+		regions := r.renderNode(canvas, tree.Root, x, 0, w, height)
+		canvas.clickRegions = append(canvas.clickRegions, regions...)
+		x += w
+	}
+
+	return canvas.Image(), canvas.GetClickRegions(), nil
+}
+
+func (r *Renderer) measureTree(tree *module.RenderTree) int {
+	if tree == nil || tree.Root == nil {
+		return 0
+	}
+	return r.measureNode(tree.Root)
+}
+
+func (r *Renderer) measureNode(node *module.Node) int {
+	if node == nil {
+		return 0
+	}
+
+	switch node.Type {
+	case module.NodeContainer:
+		total := 0
+		for _, child := range node.Children {
+			total += r.measureNode(child)
+		}
+		return total + node.Style.Margin[3] + node.Style.Margin[1] //left + right margin
+
+	case module.NodeText:
+		fontSize := node.Style.FontSize
+		if fontSize <= 0 {
+			fontSize = r.defaultFontSize
+		}
+
+		width, _, err := r.fonts.MeasureText(node.Text, fontSize)
+		if err != nil {
+			width = len(node.Text) * fontSize / 2
+		}
+
+		padding := node.Style.Padding[3] + node.Style.Padding[1] // left + right
+		margin := node.Style.Margin[3] + node.Style.Margin[1]
+		return width + padding + margin
+
+	case module.NodeIcon:
+		fontSize := node.Style.FontSize
+		if fontSize <= 0 {
+			fontSize = r.defaultFontSize
+		}
+		width, _, err := r.fonts.MeasureText(node.Text, fontSize)
+		if err != nil {
+			width = fontSize
+		}
+		return width + node.Style.Margin[3] + node.Style.Margin[1]
+
+	case module.NodeProgress:
+		return 100 + node.Style.Margin[3] + node.Style.Margin[1]
+
+	default:
+		return 0
+	}
+}
+
+func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, height int) []ClickRegion {
+	if node == nil {
+		return nil
+	}
+
+	var regions []ClickRegion
+
+	marginTop := node.Style.Margin[0]
+	marginRight := node.Style.Margin[1]
+	marginBottom := node.Style.Margin[2]
+	marginLeft := node.Style.Margin[3]
+
+	paddingTop := node.Style.Padding[0]
+	paddingBottom := node.Style.Padding[2]
+	paddingLeft := node.Style.Padding[3]
+
+	drawX := x + marginLeft
+	drawY := y + marginTop
+	drawW := width - marginLeft - marginRight
+	drawH := height - marginTop - marginBottom
+
+	bgColor := r.defaultBg
+	if node.Style.Background != nil {
+		bgColor = color.RGBA{
+			R: node.Style.Background.R,
+			G: node.Style.Background.G,
+			B: node.Style.Background.B,
+			A: node.Style.Background.A,
+		}
+	}
+
+	fgColor := r.defaultFg
+	if node.Style.Color != nil {
+		fgColor = color.RGBA{
+			R: node.Style.Color.R,
+			G: node.Style.Color.G,
+			B: node.Style.Color.B,
+			A: node.Style.Color.A,
+		}
+	}
+
+	switch node.Type {
+	case module.NodeContainer:
+		childX := drawX
+		for _, child := range node.Children {
+			childW := r.measureNode(child)
+			childH := drawH - paddingTop - paddingBottom
+			childRegions := r.renderNode(canvas, child, childX, drawY+paddingTop, childW, childH)
+			regions = append(regions, childRegions...)
+			childX += childW
+		}
+
+	case module.NodeText:
+		fontSize := node.Style.FontSize
+		if fontSize <= 0 {
+			fontSize = r.defaultFontSize
+		}
+
+		if node.Style.Background != nil {
+			canvas.DrawRect(drawX, drawY, drawW, drawH, bgColor)
+		}
+
+		face, err := r.fonts.GetFace(fontSize)
+		if err == nil {
+			textX := drawX + paddingLeft
+			textY := drawY + paddingTop
+			canvas.DrawText(textX, textY, node.Text, face, fgColor.(color.RGBA))
+		}
+
+		if node.Action != nil {
+			bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
+			regions = append(regions, ClickRegion{
+				Bounds: bounds,
+				Action: node.Action,
+			})
+		}
+
+	case module.NodeIcon:
+		fontSize := node.Style.FontSize
+		if fontSize <= 0 {
+			fontSize = r.defaultFontSize
+		}
+
+		face, err := r.fonts.GetFace(fontSize)
+		if err == nil {
+			canvas.DrawText(drawX+paddingLeft, drawY+paddingTop, node.Text, face, fgColor.(color.RGBA))
+		}
+
+	case module.NodeProgress:
+		bg := bgColor
+		fg := fgColor
+		if node.Style.Background != nil {
+			bg = color.RGBA{R: node.Style.Background.R, G: node.Style.Background.G, B: node.Style.Background.B, A: node.Style.Background.A}
+		}
+		if node.Style.Color != nil {
+			fg = color.RGBA{R: node.Style.Color.R, G: node.Style.Color.G, B: node.Style.Color.B, A: node.Style.Color.A}
+		}
+
+		canvas.DrawRect(drawX, drawY, drawW, drawH, bg)
+
+		progress := 0.5
+		fgW := int(float64(drawW) * progress)
+		canvas.DrawRect(drawX, drawY, fgW, drawH, fg)
+
+		if node.Action != nil {
+			bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
+			regions = append(regions, ClickRegion{
+				Bounds: bounds,
+				Action: node.Action,
+			})
+		}
+	}
+
+	return regions
+}
+
+func (r *Renderer) GetFont(size int) (font.Face, error) {
+	return r.fonts.GetFace(size)
+}
+
+func (r *Renderer) Close() error {
+	return r.fonts.Close()
+}

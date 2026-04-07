@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"my_bar/internal/bar"
 	"my_bar/internal/config"
 	_ "my_bar/internal/module/datetime"
 	_ "my_bar/internal/module/space"
@@ -36,12 +37,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Printf("my_bar started\n")
-	fmt.Printf("Display: %s\n", cfg.Bar.Display)
-	fmt.Printf("Position: %s\n", cfg.Bar.Position)
-	fmt.Printf("Height: %d\n", cfg.Bar.Height)
-	fmt.Printf("Modules: %v\n", cfg.Modules.Order)
+	b := bar.New(cfg)
+	if err := b.Start(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to start bar: %v\n", err)
+		os.Exit(1)
+	}
+	defer b.Stop()
 
-	<-ctx.Done()
-	fmt.Println("\nShutting down...")
+	if err := b.Run(ctx); err != nil && err != context.Canceled {
+		fmt.Fprintf(os.Stderr, "Bar error: %v\n", err)
+		os.Exit(1)
+	}
 }
