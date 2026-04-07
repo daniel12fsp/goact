@@ -8,6 +8,7 @@ import (
 
 	"my_bar/internal/config"
 	"my_bar/internal/display"
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
 	"my_bar/internal/render"
@@ -188,9 +189,11 @@ func (b *Bar) Stop() error {
 }
 
 func (b *Bar) loadModules(ctx context.Context) error {
+	log.Debug("loading modules", "order", b.config.Modules.Order)
 	for _, moduleName := range b.config.Modules.Order {
 		mod, ok := registry.Get(moduleName)
 		if !ok {
+			log.Warn("module not found", "module", moduleName)
 			continue
 		}
 
@@ -198,13 +201,16 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		host := NewHost(caps)
 
 		if err := mod.Start(ctx, host); err != nil {
+			log.Error("failed to start module", "module", moduleName, "error", err)
 			continue
 		}
 
+		log.Debug("module started", "module", moduleName)
 		b.modules = append(b.modules, mod)
 		b.hosts = append(b.hosts, host)
 	}
 
+	log.Debug("modules loaded", "count", len(b.modules))
 	return nil
 }
 

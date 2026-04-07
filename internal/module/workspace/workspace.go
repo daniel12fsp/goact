@@ -44,6 +44,7 @@ func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error
 	m.mu.RUnlock()
 
 	if windowManager == nil {
+		log.Debug("workspace: no window manager available")
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
@@ -60,6 +61,7 @@ func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error
 		}, nil
 	}
 
+	log.Debug("workspace: getting workspaces")
 	workspaces, err := windowManager.GetWorkspaces()
 	if err != nil {
 		log.Error("workspace module error", "error", err)
@@ -86,6 +88,8 @@ func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error
 			},
 		}, nil
 	}
+
+	log.Debug("workspace: got workspaces", "count", len(workspaces))
 
 	children := make([]*module.Node, 0, len(workspaces))
 

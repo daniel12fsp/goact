@@ -16,7 +16,7 @@ import (
 )
 
 func main() {
-	log.Init(os.Stderr, slog.LevelInfo)
+	log.Init(os.Stderr, slog.LevelDebug)
 
 	ctx, cancel := context.WithCancel(context.Background())
 

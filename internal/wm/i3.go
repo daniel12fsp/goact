@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"my_bar/internal/log"
 )
 
 const (
@@ -148,6 +150,7 @@ func (i *I3Adapter) readerLoop() {
 
 		msg, err := i.readMessage()
 		if err != nil {
+			log.Debug("i3: readerLoop error", "error", err)
 			i.pendingMu.Lock()
 			for _, pending := range i.pending {
 				pending.errChan <- err
@@ -159,8 +162,10 @@ func (i *I3Adapter) readerLoop() {
 		}
 
 		if msg.Type>>31 == 1 {
+			log.Debug("i3: received event", "type", msg.Type&0x7FFFFFFF)
 			i.handleEvent(msg)
 		} else {
+			log.Debug("i3: received reply", "type", msg.Type)
 			i.handleReply(msg)
 		}
 	}
