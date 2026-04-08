@@ -35,6 +35,7 @@ type Module interface {
 	Output(ctx context.Context) (*RenderTree, error)
 	Start(ctx context.Context, host ModuleHost) error
 	Stop() error
+	SetPosition(x int)
 }
 
 type WindowHandle interface{}

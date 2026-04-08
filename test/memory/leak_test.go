@@ -356,3 +356,4 @@ func (m *testModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 func (m *testModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *testModule) Stop() error                                             { return nil }
+func (m *testModule) SetPosition(x int)                                       {}

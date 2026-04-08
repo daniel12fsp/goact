@@ -111,3 +111,5 @@ func (m *DateTimeModule) SetFormat(format string) {
 	defer m.mu.Unlock()
 	m.format = format
 }
+
+func (m *DateTimeModule) SetPosition(x int) {}

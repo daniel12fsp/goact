@@ -140,3 +140,7 @@ func (w *PluginSandboxWrapper) Start(ctx context.Context, host module.ModuleHost
 func (w *PluginSandboxWrapper) Stop() error {
 	return w.module.Stop()
 }
+
+func (w *PluginSandboxWrapper) SetPosition(x int) {
+	w.module.SetPosition(x)
+}

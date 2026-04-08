@@ -20,7 +20,8 @@ func (m *mockModule) Output(ctx context.Context) (*module.RenderTree, error) {
 func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
-func (m *mockModule) Stop() error { return nil }
+func (m *mockModule) Stop() error       { return nil }
+func (m *mockModule) SetPosition(x int) {}
 
 func TestRegisterAndGet(t *testing.T) {
 	registryMu.Lock()

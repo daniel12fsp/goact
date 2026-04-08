@@ -209,3 +209,5 @@ func (m *WeatherModule) SetAPIKey(key string) {
 	defer m.mu.Unlock()
 	m.apiKey = key
 }
+
+func (m *WeatherModule) SetPosition(x int) {}

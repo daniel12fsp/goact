@@ -225,3 +225,5 @@ func (m *WorkspaceModule) SwitchWorkspace(id string) error {
 
 	return windowManager.SwitchWorkspace(id)
 }
+
+func (m *WorkspaceModule) SetPosition(x int) {}

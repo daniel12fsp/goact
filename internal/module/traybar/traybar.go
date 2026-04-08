@@ -321,6 +321,10 @@ func (m *TraybarModule) SetXOffset(offset int) {
 	}
 }
 
+func (m *TraybarModule) SetPosition(x int) {
+	m.SetXOffset(x)
+}
+
 func (m *TraybarModule) CalculateWidth() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

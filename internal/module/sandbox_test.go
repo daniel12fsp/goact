@@ -42,6 +42,7 @@ func (m *testModule) Stop() error {
 	}
 	return nil
 }
+func (m *testModule) SetPosition(x int) {}
 
 func TestNewSandbox_Defaults(t *testing.T) {
 	sandbox := NewSandbox(Limits{})

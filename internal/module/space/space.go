@@ -44,3 +44,5 @@ func (m *SpaceModule) Start(ctx context.Context, host module.ModuleHost) error {
 func (m *SpaceModule) Stop() error {
 	return nil
 }
+
+func (m *SpaceModule) SetPosition(x int) {}

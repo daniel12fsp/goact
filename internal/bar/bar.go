@@ -252,6 +252,15 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		}
 	}
 
+	xOffset := 0
+	for i, mod := range b.modules {
+		mod.SetPosition(xOffset)
+		if i < len(trees) && trees[i] != nil {
+			w := b.renderer.MeasureTree(trees[i])
+			xOffset += w
+		}
+	}
+
 	width := 1920
 	if b.surface != nil {
 		if s, ok := b.surface.(interface{ GetWidth() int }); ok {

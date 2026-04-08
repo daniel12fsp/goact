@@ -54,7 +54,7 @@ func (r *Renderer) Render(trees []*module.RenderTree, width, height int) (*image
 			continue
 		}
 
-		w := r.measureTree(tree)
+		w := r.MeasureTree(tree)
 		regions := r.renderNode(canvas, tree.Root, x, 0, w, height)
 		canvas.clickRegions = append(canvas.clickRegions, regions...)
 		x += w
@@ -63,7 +63,7 @@ func (r *Renderer) Render(trees []*module.RenderTree, width, height int) (*image
 	return canvas.Image(), canvas.GetClickRegions(), nil
 }
 
-func (r *Renderer) measureTree(tree *module.RenderTree) int {
+func (r *Renderer) MeasureTree(tree *module.RenderTree) int {
 	if tree == nil || tree.Root == nil {
 		return 0
 	}
