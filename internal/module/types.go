@@ -37,10 +37,16 @@ type Module interface {
 	Stop() error
 }
 
+type WindowHandle interface{}
+
+type X11Connection interface{}
+
 type ModuleHost interface {
 	OpenConfig(path string) (io.ReadCloser, error)
 	Subscribe(events ...EventType) <-chan Event
 	Schedule(d time.Duration, fn func())
+	GetWindow() WindowHandle
+	GetX11Connection() X11Connection
 }
 
 type RenderTree struct {
@@ -71,6 +77,7 @@ type Style struct {
 	FontWeight int
 	Padding    [4]int
 	Margin     [4]int
+	Width      int
 }
 
 type Color struct {

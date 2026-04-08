@@ -206,6 +206,10 @@ func (s *WaylandBarSurface) GetAnchor() int {
 	return s.anchor
 }
 
+func (s *WaylandBarSurface) GetX11Connection() interface{} {
+	return nil
+}
+
 func (s *WaylandBarSurface) GetLayer() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

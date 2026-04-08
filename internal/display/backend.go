@@ -69,4 +69,5 @@ type BarSurface interface {
 	Invalidate() error
 	Close() error
 	Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error
+	GetX11Connection() interface{}
 }

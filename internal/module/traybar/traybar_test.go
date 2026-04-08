@@ -114,6 +114,118 @@ func TestTraybarStop(t *testing.T) {
 	}
 }
 
+func TestTraybarCalculateWidth(t *testing.T) {
+	mod := New().(*TraybarModule)
+	mod.iconSize = 24
+	mod.spacing = 4
+
+	tests := []struct {
+		name      string
+		iconCount int
+		wantWidth int
+	}{
+		{"zero_icons", 0, 0},
+		{"one_icon", 1, 24},
+		{"two_icons", 2, 24 + 4 + 24},
+		{"three_icons", 3, 24 + 4 + 24 + 4 + 24},
+		{"five_icons", 5, 5*24 + 4*4},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockHost := newMockTrayHost()
+			icons := make([]*tray.TrayIcon, tt.iconCount)
+			for i := 0; i < tt.iconCount; i++ {
+				icons[i] = &tray.TrayIcon{
+					Window: xproto.Window(i + 1),
+					State:  tray.IconStateEmbedded,
+				}
+			}
+			mockHost.SetIcons(icons)
+			mod.trayHost = mockHost
+
+			width := mod.CalculateWidth()
+			if width != tt.wantWidth {
+				t.Errorf("CalculateWidth() = %d, want %d", width, tt.wantWidth)
+			}
+		})
+	}
+}
+
+func TestTraybarCalculateWidth_NoHost(t *testing.T) {
+	mod := New().(*TraybarModule)
+	mod.iconSize = 24
+	mod.spacing = 4
+
+	width := mod.CalculateWidth()
+	if width != 0 {
+		t.Errorf("CalculateWidth() with no host = %d, want 0", width)
+	}
+}
+
+func TestTraybarSetOnIconChange(t *testing.T) {
+	mod := New().(*TraybarModule)
+
+	called := false
+	count := 0
+	mod.SetOnIconChange(func(c int) {
+		called = true
+		count = c
+	})
+
+	mod.notifyIconChange(5)
+
+	if !called {
+		t.Error("callback was not called")
+	}
+	if count != 5 {
+		t.Errorf("callback received count %d, want 5", count)
+	}
+}
+
+func TestTraybarSetOnIconChange_NilCallback(t *testing.T) {
+	mod := New().(*TraybarModule)
+
+	mod.SetOnIconChange(nil)
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("unexpected panic: %v", r)
+		}
+	}()
+
+	mod.notifyIconChange(5)
+}
+
+func TestTraybarSetXOffset(t *testing.T) {
+	mod := New().(*TraybarModule)
+
+	mockHost := newMockTrayHost()
+	mod.trayHost = mockHost
+
+	mod.SetXOffset(100)
+
+	if mod.xOffset != 100 {
+		t.Errorf("xOffset = %d, want 100", mod.xOffset)
+	}
+}
+
+func TestTraybarSetXOffset_NoHost(t *testing.T) {
+	mod := New().(*TraybarModule)
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("unexpected panic: %v", r)
+		}
+	}()
+
+	mod.SetXOffset(100)
+
+	if mod.xOffset != 100 {
+		t.Errorf("xOffset = %d, want 100", mod.xOffset)
+	}
+}
+
 func extractNodeText(node *module.Node) string {
 	if node.Type == module.NodeText {
 		return node.Text
@@ -167,4 +279,12 @@ func (m *mockTrayHost) Close() error {
 
 func (m *mockTrayHost) ProcessEvents() error {
 	return nil
+}
+
+func (m *mockTrayHost) SetXOffset(offset int) {}
+
+func (m *mockTrayHost) GetIconCount() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.icons)
 }

@@ -141,3 +141,11 @@ func (m *mockHost) Subscribe(events ...module.EventType) <-chan module.Event {
 }
 
 func (m *mockHost) Schedule(d time.Duration, fn func()) {}
+
+func (m *mockHost) GetWindow() module.WindowHandle {
+	return nil
+}
+
+func (m *mockHost) GetX11Connection() module.X11Connection {
+	return nil
+}

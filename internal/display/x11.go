@@ -8,6 +8,7 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+	"my_bar/internal/log"
 	"my_bar/internal/render"
 )
 
@@ -167,6 +168,8 @@ func (x *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 		return nil, fmt.Errorf("failed to set window properties: %w", err)
 	}
 
+	x.conn.Sync()
+
 	gc, err := xproto.NewGcontextId(x.conn)
 	if err != nil {
 		xproto.DestroyWindow(x.conn, window)
@@ -210,12 +213,42 @@ func (x *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 }
 
 func (x *X11Backend) setWindowProperties(window xproto.Window, width, height int, position Position) error {
+	log.Debug("x11: setting window properties", "window", window, "width", width, "height", height, "position", position)
+
+	// Set window class and name
+	if atomWMName, ok := x.atoms["WM_NAME"]; ok {
+		log.Debug("x11: setting WM_NAME")
+		xproto.ChangeProperty(x.conn, xproto.PropModeReplace, window,
+			atomWMName, xproto.AtomString, 8, uint32(len("my_bar")), []byte("my_bar"))
+	}
+
+	if atomNetWMName, ok := x.atoms["_NET_WM_NAME"]; ok {
+		if atomUTF8String, ok := x.atoms["UTF8_STRING"]; ok {
+			log.Debug("x11: setting _NET_WM_NAME")
+			xproto.ChangeProperty(x.conn, xproto.PropModeReplace, window,
+				atomNetWMName, atomUTF8String, 8, uint32(len("my_bar")), []byte("my_bar"))
+		}
+	}
+
+	// Set WM_CLASS (instance name and class name)
+	// Format: "instance\0class\0"
+	log.Debug("x11: setting WM_CLASS")
+	classData := []byte("my_bar\x00my_bar\x00")
+	xproto.ChangeProperty(x.conn, xproto.PropModeReplace, window,
+		xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(classData)), classData)
+
+	// Set window type to DOCK (must be before mapping)
 	if atomDock, ok := x.atoms["_NET_WM_WINDOW_TYPE_DOCK"]; ok {
 		if atomWindowType, ok := x.atoms["_NET_WM_WINDOW_TYPE"]; ok {
+			log.Debug("x11: setting _NET_WM_WINDOW_TYPE to DOCK", "dock_atom", atomDock, "window_type_atom", atomWindowType)
 			data := uint32ToBytes([]uint32{uint32(atomDock)})
 			xproto.ChangeProperty(x.conn, xproto.PropModeReplace, window,
 				atomWindowType, xproto.AtomAtom, 32, 1, data)
+		} else {
+			log.Debug("x11: _NET_WM_WINDOW_TYPE atom not found")
 		}
+	} else {
+		log.Debug("x11: _NET_WM_WINDOW_TYPE_DOCK atom not found")
 	}
 
 	strut := [12]uint32{}
@@ -435,6 +468,10 @@ func (s *X11BarSurface) GetHeight() int {
 	return s.height
 }
 
-func (s *X11BarSurface) GetWindow() xproto.Window {
+func (s *X11BarSurface) GetWindow() any {
 	return s.window
+}
+
+func (s *X11BarSurface) GetX11Connection() interface{} {
+	return s.backend.conn
 }

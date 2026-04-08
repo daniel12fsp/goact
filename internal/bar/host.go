@@ -31,6 +31,8 @@ type hostImpl struct {
 	capabilities  map[module.Capability]bool
 	eventChannels []chan module.Event
 	configDir     string
+	window        module.WindowHandle
+	x11Conn       module.X11Connection
 }
 
 func NewHost(capabilities []module.Capability, opts ...HostOption) module.ModuleHost {
@@ -49,6 +51,30 @@ func NewHost(capabilities []module.Capability, opts ...HostOption) module.Module
 	}
 
 	return h
+}
+
+func (h *hostImpl) SetWindow(window module.WindowHandle) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.window = window
+}
+
+func (h *hostImpl) GetWindow() module.WindowHandle {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.window
+}
+
+func (h *hostImpl) SetX11Connection(conn module.X11Connection) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.x11Conn = conn
+}
+
+func (h *hostImpl) GetX11Connection() module.X11Connection {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.x11Conn
 }
 
 func (h *hostImpl) OpenConfig(path string) (io.ReadCloser, error) {

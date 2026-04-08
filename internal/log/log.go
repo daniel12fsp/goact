@@ -1,18 +1,72 @@
 package log
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 )
 
-var logger *slog.Logger
+var (
+	logger          *slog.Logger
+	debugModuleName string
+)
+
+type moduleFilterHandler struct {
+	handler     slog.Handler
+	debugModule string
+	baseLevel   slog.Level
+}
+
+func (h *moduleFilterHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	if level == slog.LevelDebug && h.debugModule != "" {
+		return true
+	}
+	return level >= h.baseLevel
+}
+
+func (h *moduleFilterHandler) Handle(ctx context.Context, r slog.Record) error {
+	if r.Level == slog.LevelDebug && h.debugModule != "" {
+		if !strings.HasPrefix(r.Message, h.debugModule+":") {
+			return nil
+		}
+	}
+	return h.handler.Handle(ctx, r)
+}
+
+func (h *moduleFilterHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &moduleFilterHandler{
+		handler:     h.handler.WithAttrs(attrs),
+		debugModule: h.debugModule,
+		baseLevel:   h.baseLevel,
+	}
+}
+
+func (h *moduleFilterHandler) WithGroup(name string) slog.Handler {
+	return &moduleFilterHandler{
+		handler:     h.handler.WithGroup(name),
+		debugModule: h.debugModule,
+		baseLevel:   h.baseLevel,
+	}
+}
 
 func Init(w io.Writer, level slog.Level) {
 	opts := &slog.HandlerOptions{Level: level}
-	handler := slog.NewTextHandler(w, opts)
-	logger = slog.New(handler)
+	baseHandler := slog.NewTextHandler(w, opts)
+
+	filteredHandler := &moduleFilterHandler{
+		handler:     baseHandler,
+		debugModule: debugModuleName,
+		baseLevel:   level,
+	}
+
+	logger = slog.New(filteredHandler)
 	slog.SetDefault(logger)
+}
+
+func SetDebugModule(module string) {
+	debugModuleName = module
 }
 
 func Debug(msg string, args ...any) {
@@ -36,8 +90,5 @@ func With(args ...any) *slog.Logger {
 }
 
 func SetLevel(level slog.Level) {
-	opts := &slog.HandlerOptions{Level: level}
-	handler := slog.NewTextHandler(os.Stderr, opts)
-	logger = slog.New(handler)
-	slog.SetDefault(logger)
+	Init(os.Stderr, level)
 }

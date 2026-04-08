@@ -268,3 +268,9 @@ func (m *errorMockHost) Close() error {
 func (m *errorMockHost) ProcessEvents() error {
 	return nil
 }
+
+func (m *errorMockHost) SetXOffset(offset int) {}
+
+func (m *errorMockHost) GetIconCount() int {
+	return len(m.icons)
+}

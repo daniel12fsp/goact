@@ -256,6 +256,20 @@ func (h *capabilityHost) Schedule(d time.Duration, fn func()) {
 	}
 }
 
+func (h *capabilityHost) GetWindow() WindowHandle {
+	if h.privileged != nil {
+		return h.privileged.GetWindow()
+	}
+	return nil
+}
+
+func (h *capabilityHost) GetX11Connection() X11Connection {
+	if h.privileged != nil {
+		return h.privileged.GetX11Connection()
+	}
+	return nil
+}
+
 func (w *capabilityWrappedModule) Name() string {
 	return w.module.Name()
 }

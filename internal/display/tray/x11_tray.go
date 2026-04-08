@@ -16,34 +16,37 @@ var (
 )
 
 type TrayHost struct {
-	conn   *xgb.Conn
-	screen *xproto.ScreenInfo
-	window xproto.Window
-	atoms  map[string]xproto.Atom
+	conn      *xgb.Conn
+	screen    *xproto.ScreenInfo
+	barWindow xproto.Window
+	atoms     map[string]xproto.Atom
 
 	icons    IconList
 	iconSize int
 	owning   bool
+	xOffset  int
 
 	mu       sync.RWMutex
 	stopChan chan struct{}
 }
 
 type TrayConfig struct {
-	Screen   int
-	IconSize int
+	Conn      *xgb.Conn
+	Screen    int
+	BarWindow xproto.Window
+	IconSize  int
 }
 
 func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
-	display := ""
-	conn, err := xgb.NewConnDisplay(display)
-	if err != nil {
+	if cfg.Conn == nil {
 		return nil, ErrNoX11Connection
 	}
+	if cfg.BarWindow == 0 {
+		return nil, errors.New("bar window required")
+	}
 
-	setup := xproto.Setup(conn)
+	setup := xproto.Setup(cfg.Conn)
 	if len(setup.Roots) == 0 {
-		conn.Close()
 		return nil, ErrNoX11Connection
 	}
 
@@ -54,12 +57,13 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 	screen := &setup.Roots[screenNum]
 
 	host := &TrayHost{
-		conn:     conn,
-		screen:   screen,
-		icons:    make(IconList, 0),
-		iconSize: DefaultIconSize,
-		atoms:    make(map[string]xproto.Atom),
-		stopChan: make(chan struct{}),
+		conn:      cfg.Conn,
+		screen:    screen,
+		barWindow: cfg.BarWindow,
+		icons:     make(IconList, 0),
+		iconSize:  DefaultIconSize,
+		atoms:     make(map[string]xproto.Atom),
+		stopChan:  make(chan struct{}),
 	}
 
 	if cfg.IconSize > 0 {
@@ -67,13 +71,7 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 	}
 
 	if err := host.initAtoms(); err != nil {
-		conn.Close()
 		return nil, fmt.Errorf("failed to init atoms: %w", err)
-	}
-
-	if err := host.createTrayWindow(); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("failed to create tray window: %w", err)
 	}
 
 	return host, nil
@@ -112,42 +110,6 @@ func (h *TrayHost) getSystemTrayAtom(screenNum int) (xproto.Atom, error) {
 	return h.internAtom(name)
 }
 
-func (h *TrayHost) createTrayWindow() error {
-	window, err := xproto.NewWindowId(h.conn)
-	if err != nil {
-		return fmt.Errorf("failed to generate window id: %w", err)
-	}
-
-	h.window = window
-
-	vals := []uint32{
-		0x00000000,
-		uint32(xproto.EventMaskPropertyChange | xproto.EventMaskStructureNotify),
-	}
-
-	err = xproto.CreateWindowChecked(
-		h.conn,
-		h.screen.RootDepth,
-		window,
-		h.screen.Root,
-		0, 0,
-		1, uint16(h.iconSize),
-		0,
-		xproto.WindowClassInputOutput,
-		h.screen.RootVisual,
-		xproto.CwBackPixel|xproto.CwEventMask,
-		vals,
-	).Check()
-
-	if err != nil {
-		return fmt.Errorf("failed to create tray window: %w", err)
-	}
-
-	xproto.MapWindow(h.conn, window)
-
-	return nil
-}
-
 func (h *TrayHost) AcquireSelection() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -167,13 +129,13 @@ func (h *TrayHost) AcquireSelection() error {
 		return fmt.Errorf("failed to get selection owner: %w", err)
 	}
 
-	if currentOwner.Owner != 0 && currentOwner.Owner != h.window {
+	if currentOwner.Owner != 0 && currentOwner.Owner != h.barWindow {
 		return ErrAlreadyOwned
 	}
 
 	err = xproto.SetSelectionOwnerChecked(
 		h.conn,
-		h.window,
+		h.barWindow,
 		trayAtom,
 		xproto.TimeCurrentTime,
 	).Check()
@@ -193,7 +155,7 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 	data := []uint32{
 		uint32(xproto.TimeCurrentTime),
 		uint32(trayAtom),
-		uint32(h.window),
+		uint32(h.barWindow),
 		0, 0,
 	}
 
@@ -230,6 +192,8 @@ func (h *TrayHost) ProcessEvents() error {
 			switch e := ev.(type) {
 			case xproto.ClientMessageEvent:
 				h.handleClientMessage(e)
+			case xproto.DestroyNotifyEvent:
+				h.undockIcon(e.Window)
 			}
 		}
 	}
@@ -268,7 +232,66 @@ func (h *TrayHost) dockIcon(window xproto.Window) {
 	icon := NewTrayIcon(window)
 	h.icons = append(h.icons, icon)
 
-	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, 0, 0)
+	x, y := h.calculateIconPosition(len(h.icons) - 1)
+
+	if err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, int16(x), int16(y)).Check(); err != nil {
+		return
+	}
+
+	xproto.ChangeWindowAttributes(h.conn, window,
+		xproto.CwOverrideRedirect,
+		[]uint32{1})
+
+	if err := xproto.ConfigureWindowChecked(h.conn, window,
+		xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
+		[]uint32{uint32(h.iconSize), uint32(h.iconSize)}).Check(); err != nil {
+		return
+	}
+
+	xproto.MapWindow(h.conn, window)
+
+	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), uint32(h.iconSize))
+
+	icon.SetEmbedded()
+}
+
+func (h *TrayHost) SetXOffset(offset int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.xOffset = offset
+	h.repositionIconsLocked()
+}
+
+func (h *TrayHost) calculateIconPosition(index int) (int16, int16) {
+	x := int16(h.xOffset + index*(int(h.iconSize)+DefaultSpacing))
+	y := int16(0)
+
+	return x, y
+}
+
+func (h *TrayHost) undockIcon(window xproto.Window) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	for i, icon := range h.icons {
+		if icon.Window == window {
+			h.icons = append(h.icons[:i], h.icons[i+1:]...)
+			break
+		}
+	}
+
+	h.repositionIconsLocked()
+}
+
+func (h *TrayHost) repositionIconsLocked() {
+	for i, icon := range h.icons {
+		x := int16(h.xOffset + i*(int(h.iconSize)+DefaultSpacing))
+		y := int16(0)
+
+		xproto.ConfigureWindow(h.conn, icon.Window,
+			xproto.ConfigWindowX|xproto.ConfigWindowY,
+			[]uint32{uint32(x), uint32(y)})
+	}
 }
 
 func (h *TrayHost) sendXEmbedMessage(window xproto.Window, opcode, detail, data1, data2 uint32) {
@@ -308,14 +331,16 @@ func (h *TrayHost) GetIcons() IconList {
 	return result
 }
 
+func (h *TrayHost) GetIconCount() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.icons)
+}
+
 func (h *TrayHost) IsOwning() bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.owning
-}
-
-func (h *TrayHost) GetWindow() xproto.Window {
-	return h.window
 }
 
 func (h *TrayHost) Close() error {
@@ -323,10 +348,6 @@ func (h *TrayHost) Close() error {
 	defer h.mu.Unlock()
 
 	close(h.stopChan)
-
-	if h.conn != nil {
-		h.conn.Close()
-	}
 
 	h.icons = nil
 	h.owning = false
@@ -336,7 +357,9 @@ func (h *TrayHost) Close() error {
 
 type Host interface {
 	GetIcons() IconList
+	GetIconCount() int
 	IsOwning() bool
 	ProcessEvents() error
 	Close() error
+	SetXOffset(offset int)
 }

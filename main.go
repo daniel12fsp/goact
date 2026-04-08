@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -17,7 +18,16 @@ import (
 )
 
 func main() {
-	log.Init(os.Stderr, slog.LevelDebug)
+	var debugModule string
+	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
+	flag.Parse()
+
+	if debugModule != "" {
+		log.SetDebugModule(debugModule)
+		log.Init(os.Stderr, slog.LevelDebug)
+	} else {
+		log.Init(os.Stderr, slog.LevelInfo)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 

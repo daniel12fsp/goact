@@ -1,191 +1,226 @@
-# my_bar - Status Bar for X11/Wayland
+# my_bar - Developer Guidelines
 
-Lightweight status bar in Go with capability-based module security and cross-platform support.
+Lightweight status bar in Go with capability-based module security.
+
+## Build Commands
+
+```bash
+# Build binary
+go build -o my_bar main.go
+
+# Run with debug logging
+./my_bar -debug-module=traybar
+
+# Build test tray icons
+cd test/tray_icon && go build -o tray_icon main.go
+```
+
+## Test Commands
+
+```bash
+# Run all tests
+go test ./...
+
+# Run tests with race detector
+go test -race ./...
+
+# Run specific test
+go test ./internal/module/traybar -run TestTraybarModuleRegistration
+
+# Run single test with verbose output
+go test -v ./internal/module/traybar -run TestTraybarCapabilities
+
+# Run tests in package
+go test ./internal/display/...
+
+# Fuzz tests
+go test -fuzz=FuzzSanitize ./internal/render
+
+# Run security audit tests
+go test ./test/security/...
+```
+
+## Code Style
+
+### General Rules
+- **No comments** - code should be self-explanatory
+- **No emojis** unless explicitly requested
+- Use `gofmt` for formatting
+- Maximum line length: 120 characters (soft limit)
+
+### Naming Conventions
+
+```go
+// Types: PascalCase
+type TrayHost struct { ... }
+type Capability string
+
+// Interfaces: PascalCase with -er suffix
+type Module interface { ... }
+type Host interface { ... }
+
+// Methods: PascalCase for exported, camelCase for unexported
+func (h *TrayHost) GetIcons() IconList
+func (h *TrayHost) calculateIconPosition(index int) (int16, int16)
+
+// Constants: UPPER_SNAKE_CASE for exported, camelCase for unexported
+const DefaultIconSize = 24
+const atomManager = "MANAGER"
+
+// Variables: camelCase
+conn, err := xgb.NewConnDisplay("")
+mu sync.RWMutex
+
+// Error variables: Err prefix
+var ErrNoX11Connection = errors.New("no X11 display available")
+```
+
+### Imports
+
+```go
+// Group imports: stdlib, external, internal
+import (
+    "context"
+    "errors"
+    "fmt"
+    "sync"
+
+    "github.com/jezek/xgb"
+    "github.com/jezek/xgb/xproto"
+
+    "my_bar/internal/display/tray"
+    "my_bar/internal/log"
+    "my_bar/internal/module"
+)
+```
+
+### Error Handling
+
+```go
+// Always check errors explicitly
+if err != nil {
+    return fmt.Errorf("failed to init atoms: %w", err)
+}
+
+// Use sentinel errors for common cases
+var ErrNoX11Connection = errors.New("no X11 display available")
+
+// Wrap errors with context
+return nil, fmt.Errorf("failed to create tray window: %w", err)
+
+// Log errors with structured logging
+log.Error("traybar: failed to acquire selection", "error", err)
+log.Debug("traybar: rendering output", "icon_count", len(icons))
+```
+
+### Struct Tags
+
+```go
+// No spaces around tags
+type Config struct {
+    Display  string `toml:"display"`
+    Position string `toml:"position"`
+    Height   int    `toml:"height"`
+}
+```
+
+### Testing
+
+```go
+// Test files: same package with _test.go suffix
+// Test functions: Test prefix with descriptive name
+func TestTraybarModuleRegistration(t *testing.T) {
+    mod, ok := registry.Get("traybar")
+    if !ok {
+        t.Fatal("traybar module not registered")
+    }
+    // table-driven tests preferred
+}
+
+// Mock implementations in test files
+type mockTrayHost struct {
+    mu     sync.RWMutex
+    icons  []*tray.TrayIcon
+    owning bool
+}
+```
+
+### Concurrency
+
+```go
+// Always protect shared state
+mu       sync.RWMutex
+stopChan chan struct{}
+
+// Use defer for unlocks
+func (h *TrayHost) GetIcons() IconList {
+    h.mu.RLock()
+    defer h.mu.RUnlock()
+    // ...
+}
+
+// Panic recovery in goroutines
+go func() {
+    defer func() {
+        if r := recover(); r != nil {
+            log.Error("traybar: panic in event loop", "panic", r)
+        }
+    }()
+    // ...
+}()
+```
+
+### Interfaces
+
+```go
+// Define interfaces where they're used (consumer side)
+type Host interface {
+    GetIcons() IconList
+    IsOwning() bool
+    ProcessEvents() error
+    Close() error
+    SetXOffset(offset int)
+    SetTrayWindowSize(width, height int)
+}
+
+// Keep interfaces small and focused
+```
 
 ## Architecture
 
 ```
-┌───────────────────────────────────────────────────────────────────┐
-│                         my_bar (main)                            │
-│  ┌─────────────────────────────────────────────────────────────┐  │
-│  │                    Bar (orchestrator)                      │  │
-│  │  ┌────────────────────────────────────────────────────────┐ │  │
-│  │  │              Module Host (sandbox)                    │ │  │
-│  │  │  ┌──────────┬──────────┬──────────┬──────────┐        │ │  │
-│  │  │  │ Module 1 │ Module 2 │  ...     │ Module N │        │ │  │
-│  │  │  └──────────┴──────────┴──────────┴──────────┘        │ │  │
-│  │  │       ↑ Capability-checked resource access            │ │  │
-│  │  └────────────────────────────────────────────────────────┘ │  │
-│  │                        ↓ RenderTree                         │  │
-│  │                   ┌───────────────┐                         │  │
-│  │                   │  Renderer      │                         │  │
-│  │                   └───────────────┘                         │  │
-│  └─────────────────────────────────────────────────────────────┘  │
-│  ┌──────────────────┐  ┌──────────────────┐                     │
-│  │ Display Backend  │  │  WM Integration   │                     │
-│  │  ┌─────┬───────┐ │  │ ┌────┬───────────┐│                     │
-│  │  │ X11 │Wayland│ │  │ │ i3 │ Sway      ││                     │
-│  │  │     │       │ │  │ │    │ Hyprland  ││                     │
-│  │  └─────┴───────┘ │  │ └────┴───────────┘│                     │
-│  └──────────────────┘  └──────────────────┘                     │
-└───────────────────────────────────────────────────────────────────┘
-```
-
-## Key Interfaces
-
-### Module Interface
-
-```go
-type Capability string
-const (
-    CapFilesystem Capability = "filesystem"
-    CapNetwork    Capability = "network"
-    CapIPC        Capability = "ipc"
-    CapExec       Capability = "exec"
-)
-
-type Module interface {
-    Name() string
-    Capabilities() []Capability
-    Output(ctx context.Context) (*RenderTree, error)
-    Start(ctx context.Context, host ModuleHost) error
-    Stop() error
-}
-
-type ModuleHost interface {
-    OpenConfig(path string) (io.ReadCloser, error)
-    Subscribe(events ...EventType) <-chan Event
-    Schedule(d time.Duration, fn func())
-}
-```
-
-### RenderTree (Structured Output)
-
-```go
-type RenderTree struct {
-    Root *Node
-}
-
-type Node struct {
-    Type     NodeType     // Container, Text, Icon, Progress
-    Children []*Node
-    Text     string       // Auto-escaped
-    Style    Style
-    Action   *Action
-}
-
-type Style struct {
-    Color       *Color
-    Background  *Color
-    FontSize    int
-    FontWeight  int
-    Padding     [4]int
-    Margin      [4]int
-}
-```
-
-### Display Backend
-
-```go
-type DisplayBackend interface {
-    Init(cfg *Config) error
-    CreateBar(opts BarOptions) (BarSurface, error)
-    ProcessEvents() error
-    Close() error
-}
-```
-
-### Window Manager
-
-```go
-type WindowManager interface {
-    Name() string
-    GetWorkspaces() ([]Workspace, error)
-    SwitchWorkspace(id string) error
-    Subscribe() <-chan WMEvent
-    Close() error
-}
-```
-
-## File Structure
-
-```
 my_bar/
-├── main.go
+├── main.go                    # Entry point, module imports
 ├── internal/
-│   ├── bar/              # Bar orchestrator, module host
-│   ├── config/           # Config loading, validation
-│   ├── display/          # DisplayBackend, X11, Wayland
-│   ├── module/           # Module types, sandbox, RenderTree
-│   │   ├── datetime/     
-│   │   ├── space/        
-│   │   └── workspace/    
-│   ├── plugin/           # Plugin loading, sandbox, signatures
-│   ├── registry/         # Module registration
-│   ├── render/           # RenderTree validation, sanitization
-│   └── wm/               # WindowManager adapters (i3, sway, hyprland)
-├── config/
-│   └── default.toml
-├── examples/plugins/     
-└── test/                 # Security audit tests, memory tests
+│   ├── bar/                   # Bar orchestrator, module host
+│   ├── config/                # Config loading, TOML validation
+│   ├── display/               # X11/Wayland backends
+│   │   └── tray/              # System tray (XEmbed protocol)
+│   ├── module/                # Module types, sandbox
+│   │   ├── datetime/          # Date/time module
+│   │   ├── space/             # Spacer module
+│   │   ├── traybar/           # System tray module
+│   │   └── workspace/         # WM workspace module
+│   ├── plugin/                # Plugin loading, signatures
+│   ├── registry/              # Module registration
+│   ├── render/                # RenderTree, canvas
+│   └── wm/                    # i3/Sway/Hyprland adapters
+├── config/default.toml        # Default configuration
+└── test/                      # Integration/security tests
 ```
 
-## Built-in Modules
+## Key Principles
 
-1. **Workspace** (`CapIPC`): i3/Sway/Hyprland workspace switcher
-2. **Datetime** (no caps): Configurable date/time display
-3. **Space** (no caps): Flexible spacer
-4. **Traybar** (`CapIPC`): X11 system tray via XEmbed protocol
+1. **Capability Security**: Modules declare capabilities, host validates access
+2. **Structured Output**: Modules return RenderTree, not raw strings
+3. **Panic Recovery**: Every module goroutine must recover from panics
+4. **Graceful Degradation**: Failed modules show error, bar continues
+5. **No Raw HTML**: RenderTree nodes auto-escape content
 
-## Technical Stack
+## Environment Detection
 
-- Go 1.21+
-- Config: `github.com/BurntSushi/toml`
-- Wayland: `go.wayland.org/client` with wlr-layer-shell
-- i3 IPC: `github.com/LinuxBeGo/goi3`
-- GUI: gioui.org (planned)
-
-## Key Design Principles
-
-1. **Security**: Capability system, structured RenderTree (no raw HTML), input sanitization
-2. **Isolation**: Per-module goroutines with panic recovery
-3. **Structured Output**: Modules return RenderTree, not raw strings
-4. **Graceful Degradation**: Failed modules show error indicator, bar continues
-
-## Testing
-
-```bash
-go test ./...
-go test -race ./...
-go test -fuzz=FuzzSanitize ./internal/render
-```
-
-## Security Details
-
-- Modules declare capabilities via `Capabilities()` method
-- ModuleHost checks capabilities before granting resource access
-- RenderTree nodes auto-escape text content
-- Config validation enforces file permissions (0600 in strict mode)
-- Plugin sandbox with seccomp on Linux
-- Panic recovery per module prevents cascade failures
-
-## WM Detection
-
-- `$HYPRLAND_INSTANCE_SIGNATURE` → HyprlandAdapter
-- `$SWAYSOCK` → SwayAdapter  
-- `$I3SOCK` or `/run/user/$UID/i3/ipc-socket*` → I3Adapter
-- Fallback → GenericWaylandAdapter
-
-## Display Detection
-
-- `$WAYLAND_DISPLAY` → WaylandBackend
-- `$DISPLAY` → X11Backend
-- Error if neither found
-
-## Code Style
-
-- No comments in code (code should be self-explanatory)
-- No emojis unless explicitly requested
-- Follow Go conventions
-- Use explicit error handling
-- Tests in same package with `_test.go` suffix
+- `$HYPRLAND_INSTANCE_SIGNATURE` → Hyprland
+- `$SWAYSOCK` → Sway
+- `$I3SOCK` → i3
+- `$WAYLAND_DISPLAY` → Wayland
+- `$DISPLAY` → X11

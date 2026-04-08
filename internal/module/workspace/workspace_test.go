@@ -117,3 +117,11 @@ func (m *mockModuleHost) Schedule(d time.Duration, fn func()) {
 		fn()
 	}()
 }
+
+func (m *mockModuleHost) GetWindow() module.WindowHandle {
+	return nil
+}
+
+func (m *mockModuleHost) GetX11Connection() module.X11Connection {
+	return nil
+}

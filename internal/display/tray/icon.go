@@ -7,9 +7,9 @@ import (
 type IconState int
 
 const (
-	IconStateDocking  IconState = iota
-	IconStateEmbedded IconState = iota
-	IconStateRemoved  IconState = iota
+	IconStateDocking IconState = iota
+	IconStateEmbedded
+	IconStateRemoved
 )
 
 type TrayIcon struct {

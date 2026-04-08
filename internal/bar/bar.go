@@ -200,6 +200,15 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		caps := mod.Capabilities()
 		host := NewHost(caps)
 
+		if h, ok := host.(*hostImpl); ok && b.surface != nil {
+			if s, ok := b.surface.(interface{ GetWindow() any }); ok {
+				h.SetWindow(s.GetWindow())
+			}
+			if s, ok := b.surface.(interface{ GetX11Connection() interface{} }); ok {
+				h.SetX11Connection(s.GetX11Connection())
+			}
+		}
+
 		if err := mod.Start(ctx, host); err != nil {
 			log.Error("failed to start module", "module", moduleName, "error", err)
 			continue
@@ -262,7 +271,12 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		return nil
 	}
 
-	return b.surface.Update(img, regions, func(x, y int) error {
+	err = b.surface.Update(img, regions, func(x, y int) error {
 		return b.clickHdlr.HandleClick(x, y)
 	})
+	if err != nil {
+		return err
+	}
+
+	return nil
 }

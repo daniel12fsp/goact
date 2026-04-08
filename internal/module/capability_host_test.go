@@ -34,6 +34,14 @@ func (m *mockModuleHost) Schedule(d time.Duration, fn func()) {
 	}()
 }
 
+func (m *mockModuleHost) GetWindow() WindowHandle {
+	return nil
+}
+
+func (m *mockModuleHost) GetX11Connection() X11Connection {
+	return nil
+}
+
 type mockReadCloser struct {
 	data   string
 	offset int
