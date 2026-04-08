@@ -9,12 +9,13 @@ import (
 )
 
 type ClickRegion struct {
-	Bounds image.Rectangle
-	Action interface{}
-	X      int
-	Y      int
-	Width  int
-	Height int
+	Bounds     image.Rectangle
+	Action     interface{}
+	X          int
+	Y          int
+	Width      int
+	Height     int
+	ModuleName string
 }
 
 type Canvas struct {

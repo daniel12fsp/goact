@@ -274,6 +274,13 @@ func (h *capabilityHost) GetX11Connection() X11Connection {
 	return nil
 }
 
+func (h *capabilityHost) GetBarHeight() int {
+	if h.privileged != nil {
+		return h.privileged.GetBarHeight()
+	}
+	return 0
+}
+
 func (w *capabilityWrappedModule) Name() string {
 	return w.module.Name()
 }

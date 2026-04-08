@@ -9,41 +9,22 @@ import (
 )
 
 type ClickHandler struct {
-	mu      sync.RWMutex
-	regions []render.ClickRegion
-	actions map[string]func(payload string) error
+	mu            sync.RWMutex
+	regions       []render.ClickRegion
+	moduleActions map[string]func(action *module.Action) error
 }
 
 func NewClickHandler() *ClickHandler {
 	return &ClickHandler{
-		regions: make([]render.ClickRegion, 0),
-		actions: make(map[string]func(payload string) error),
+		regions:       make([]render.ClickRegion, 0),
+		moduleActions: make(map[string]func(action *module.Action) error),
 	}
 }
 
-func (h *ClickHandler) Register(bounds image.Rectangle, action *module.Action, handler func(payload string) error) {
-	if action == nil {
-		return
-	}
-
+func (h *ClickHandler) RegisterModule(name string, handler func(action *module.Action) error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-
-	h.regions = append(h.regions, render.ClickRegion{
-		Bounds: bounds,
-		Action: action,
-	})
-	h.actions[action.Payload] = handler
-}
-
-func (h *ClickHandler) RegisterRegion(region render.ClickRegion, handler func(payload string) error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	h.regions = append(h.regions, region)
-	if action, ok := region.Action.(*module.Action); ok {
-		h.actions[action.Payload] = handler
-	}
+	h.moduleActions[name] = handler
 }
 
 func (h *ClickHandler) Clear() {
@@ -70,9 +51,13 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 				continue
 			}
 
-			handler, exists := h.actions[action.Payload]
+			if region.ModuleName == "" {
+				continue
+			}
+
+			handler, exists := h.moduleActions[region.ModuleName]
 			if exists && handler != nil {
-				return handler(action.Payload)
+				return handler(action)
 			}
 
 			return nil

@@ -38,6 +38,11 @@ type Module interface {
 	SetPosition(x int)
 }
 
+type ClickableModule interface {
+	Module
+	HandleAction(action *Action) error
+}
+
 type WindowHandle interface{}
 
 type X11Connection interface{}
@@ -48,6 +53,7 @@ type ModuleHost interface {
 	Schedule(d time.Duration, fn func())
 	GetWindow() WindowHandle
 	GetX11Connection() X11Connection
+	GetBarHeight() int
 }
 
 type RenderTree struct {

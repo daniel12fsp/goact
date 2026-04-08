@@ -21,10 +21,11 @@ type TrayHost struct {
 	barWindow xproto.Window
 	atoms     map[string]xproto.Atom
 
-	icons    IconList
-	iconSize int
-	owning   bool
-	xOffset  int
+	icons     IconList
+	iconSize  int
+	barHeight int
+	owning    bool
+	xOffset   int
 
 	mu       sync.RWMutex
 	stopChan chan struct{}
@@ -35,6 +36,7 @@ type TrayConfig struct {
 	Screen    int
 	BarWindow xproto.Window
 	IconSize  int
+	BarHeight int
 }
 
 func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
@@ -62,12 +64,17 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 		barWindow: cfg.BarWindow,
 		icons:     make(IconList, 0),
 		iconSize:  DefaultIconSize,
+		barHeight: cfg.BarHeight,
 		atoms:     make(map[string]xproto.Atom),
 		stopChan:  make(chan struct{}),
 	}
 
 	if cfg.IconSize > 0 {
 		host.iconSize = cfg.IconSize
+	}
+
+	if host.barHeight <= 0 {
+		host.barHeight = host.iconSize * 2
 	}
 
 	if err := host.initAtoms(); err != nil {
@@ -264,7 +271,7 @@ func (h *TrayHost) SetXOffset(offset int) {
 
 func (h *TrayHost) calculateIconPosition(index int) (int16, int16) {
 	x := int16(h.xOffset + index*(int(h.iconSize)+DefaultSpacing))
-	y := int16(0)
+	y := int16((h.barHeight - h.iconSize) / 2)
 
 	return x, y
 }
@@ -286,7 +293,7 @@ func (h *TrayHost) undockIcon(window xproto.Window) {
 func (h *TrayHost) repositionIconsLocked() {
 	for i, icon := range h.icons {
 		x := int16(h.xOffset + i*(int(h.iconSize)+DefaultSpacing))
-		y := int16(0)
+		y := int16((h.barHeight - h.iconSize) / 2)
 
 		xproto.ConfigureWindow(h.conn, icon.Window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,

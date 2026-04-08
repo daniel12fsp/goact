@@ -33,6 +33,7 @@ type hostImpl struct {
 	configDir     string
 	window        module.WindowHandle
 	x11Conn       module.X11Connection
+	barHeight     int
 }
 
 func NewHost(capabilities []module.Capability, opts ...HostOption) module.ModuleHost {
@@ -75,6 +76,18 @@ func (h *hostImpl) GetX11Connection() module.X11Connection {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.x11Conn
+}
+
+func (h *hostImpl) SetBarHeight(height int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.barHeight = height
+}
+
+func (h *hostImpl) GetBarHeight() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.barHeight
 }
 
 func (h *hostImpl) OpenConfig(path string) (io.ReadCloser, error) {

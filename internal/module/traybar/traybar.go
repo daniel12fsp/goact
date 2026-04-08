@@ -27,6 +27,7 @@ type TraybarModule struct {
 	onIconChange  func(int)
 	mu            sync.RWMutex
 	stopChan      chan struct{}
+	ownConn       *xgb.Conn
 }
 
 const (
@@ -166,12 +167,6 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 
 	m.host = host
 
-	x11Conn := host.GetX11Connection()
-	if x11Conn == nil {
-		log.Error("traybar: no X11 connection available")
-		return nil
-	}
-
 	win := host.GetWindow()
 	if win == nil {
 		log.Error("traybar: no window available")
@@ -184,11 +179,19 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 		return nil
 	}
 
+	ownConn, err := xgb.NewConnDisplay("")
+	if err != nil {
+		log.Error("traybar: failed to create X11 connection", "error", err)
+		return nil
+	}
+	m.ownConn = ownConn
+
 	cfg := tray.TrayConfig{
-		Conn:      x11Conn.(*xgb.Conn),
+		Conn:      ownConn,
 		Screen:    0,
 		BarWindow: barWindow,
 		IconSize:  m.iconSize,
+		BarHeight: host.GetBarHeight(),
 	}
 
 	th, err := tray.NewTrayHost(cfg)
@@ -266,10 +269,14 @@ func (m *TraybarModule) Stop() error {
 		err := m.trayHost.Close()
 		if err != nil {
 			log.Error("traybar: error closing tray host", "error", err)
-			return err
 		}
 		m.trayHost = nil
 		log.Info("traybar: tray host closed")
+	}
+
+	if m.ownConn != nil {
+		m.ownConn.Close()
+		m.ownConn = nil
 	}
 
 	log.Info("traybar: module stopped")

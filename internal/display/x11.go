@@ -13,13 +13,14 @@ import (
 )
 
 type X11Backend struct {
-	mu     sync.RWMutex
-	config *DisplayConfig
-	conn   *xgb.Conn
-	screen *xproto.ScreenInfo
-	root   xproto.Window
-	init   bool
-	atoms  map[string]xproto.Atom
+	mu      sync.RWMutex
+	config  *DisplayConfig
+	conn    *xgb.Conn
+	screen  *xproto.ScreenInfo
+	root    xproto.Window
+	init    bool
+	atoms   map[string]xproto.Atom
+	surface *X11BarSurface
 }
 
 type X11BarSurface struct {
@@ -206,6 +207,8 @@ func (x *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 		buffer:   image.NewRGBA(image.Rect(0, 0, width, opts.Height)),
 	}
 
+	x.surface = surface
+
 	xproto.MapWindow(x.conn, window)
 	x.conn.Sync()
 
@@ -307,8 +310,16 @@ func (x *X11Backend) ProcessEvents() error {
 			continue
 		}
 
-		switch ev.(type) {
+		switch e := ev.(type) {
 		case xproto.ButtonPressEvent:
+			if x.surface != nil {
+				x.surface.mu.RLock()
+				handler := x.surface.clickHandler
+				x.surface.mu.RUnlock()
+				if handler != nil {
+					handler(int(e.EventX), int(e.EventY))
+				}
+			}
 		case xproto.ClientMessageEvent:
 		case xproto.DestroyNotifyEvent:
 			return nil

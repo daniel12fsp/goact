@@ -28,10 +28,10 @@ func (m *SpaceModule) Capabilities() []module.Capability {
 func (m *SpaceModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type: module.NodeContainer,
+			Type: module.NodeText,
+			Text: " ",
 			Style: module.Style{
-				Margin:  [4]int{0, 0, 0, 0},
-				Padding: [4]int{0, 0, 0, 0},
+				Padding: [4]int{0, 10, 0, 10},
 			},
 		},
 	}, nil

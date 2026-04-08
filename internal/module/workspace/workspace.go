@@ -227,3 +227,13 @@ func (m *WorkspaceModule) SwitchWorkspace(id string) error {
 }
 
 func (m *WorkspaceModule) SetPosition(x int) {}
+
+func (m *WorkspaceModule) HandleAction(action *module.Action) error {
+	if action == nil {
+		return nil
+	}
+	if action.Type != module.ActionClick {
+		return nil
+	}
+	return m.SwitchWorkspace(action.Payload)
+}

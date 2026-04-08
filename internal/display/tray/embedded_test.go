@@ -147,8 +147,9 @@ func TestTrayHost_SetXOffset(t *testing.T) {
 
 func TestTrayHost_CalculateIconPosition(t *testing.T) {
 	host := &TrayHost{
-		icons:    make(IconList, 0),
-		iconSize: 24,
+		icons:     make(IconList, 0),
+		iconSize:  24,
+		barHeight: 48,
 	}
 
 	tests := []struct {
@@ -158,12 +159,12 @@ func TestTrayHost_CalculateIconPosition(t *testing.T) {
 		wantX   int16
 		wantY   int16
 	}{
-		{"first_icon_zero_offset", 0, 0, 0, 0},
-		{"second_icon_zero_offset", 0, 1, int16(24 + DefaultSpacing), 0},
-		{"third_icon_zero_offset", 0, 2, int16((24 + DefaultSpacing) * 2), 0},
-		{"first_icon_with_offset", 100, 0, 100, 0},
-		{"second_icon_with_offset", 100, 1, int16(100 + 24 + DefaultSpacing), 0},
-		{"large_offset", 500, 0, 500, 0},
+		{"first_icon_zero_offset", 0, 0, 0, 12},
+		{"second_icon_zero_offset", 0, 1, int16(24 + DefaultSpacing), 12},
+		{"third_icon_zero_offset", 0, 2, int16((24 + DefaultSpacing) * 2), 12},
+		{"first_icon_with_offset", 100, 0, 100, 12},
+		{"second_icon_with_offset", 100, 1, int16(100 + 24 + DefaultSpacing), 12},
+		{"large_offset", 500, 0, 500, 12},
 	}
 
 	for _, tt := range tests {

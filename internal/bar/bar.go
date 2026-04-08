@@ -110,6 +110,17 @@ func (b *Bar) Start(ctx context.Context) error {
 
 	b.clickHdlr = NewClickHandler()
 
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Error("backend event processing panic", "panic", r)
+			}
+		}()
+		if err := backend.ProcessEvents(); err != nil {
+			log.Error("backend event processing error", "error", err)
+		}
+	}()
+
 	if err := b.loadModules(ctx); err != nil {
 		backend.Close()
 		return fmt.Errorf("failed to load modules: %w", err)
@@ -207,6 +218,9 @@ func (b *Bar) loadModules(ctx context.Context) error {
 			if s, ok := b.surface.(interface{ GetX11Connection() interface{} }); ok {
 				h.SetX11Connection(s.GetX11Connection())
 			}
+			if s, ok := b.surface.(interface{ GetHeight() int }); ok {
+				h.SetBarHeight(s.GetHeight())
+			}
 		}
 
 		if err := mod.Start(ctx, host); err != nil {
@@ -217,6 +231,10 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		log.Debug("module started", "module", moduleName)
 		b.modules = append(b.modules, mod)
 		b.hosts = append(b.hosts, host)
+
+		if clickable, ok := mod.(module.ClickableModule); ok {
+			b.clickHdlr.RegisterModule(mod.Name(), clickable.HandleAction)
+		}
 	}
 
 	log.Debug("modules loaded", "count", len(b.modules))
@@ -233,6 +251,7 @@ func (b *Bar) stopModules() {
 
 func (b *Bar) updateDisplay(ctx context.Context) error {
 	trees := make([]*module.RenderTree, 0, len(b.modules))
+	moduleNames := make([]string, 0, len(b.modules))
 
 	for _, mod := range b.modules {
 		tree, err := mod.Output(ctx)
@@ -249,6 +268,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		}
 		if tree != nil {
 			trees = append(trees, tree)
+			moduleNames = append(moduleNames, mod.Name())
 		}
 	}
 
@@ -269,7 +289,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 	height := b.config.Bar.Height
 
-	img, regions, err := b.renderer.Render(trees, width, height)
+	img, regions, err := b.renderer.RenderWithModules(trees, width, height, moduleNames)
 	if err != nil {
 		return fmt.Errorf("failed to render: %w", err)
 	}

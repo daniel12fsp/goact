@@ -37,8 +37,12 @@ func TestSpaceModuleOutput(t *testing.T) {
 		t.Fatal("Root node is nil")
 	}
 
-	if tree.Root.Type != module.NodeContainer {
-		t.Errorf("expected root type NodeContainer, got %d", tree.Root.Type)
+	if tree.Root.Type != module.NodeText {
+		t.Errorf("expected root type NodeText, got %d", tree.Root.Type)
+	}
+
+	if tree.Root.Text != " " {
+		t.Errorf("expected text ' ', got '%s'", tree.Root.Text)
 	}
 }
 
@@ -90,4 +94,8 @@ func (m *mockModuleHost) GetWindow() module.WindowHandle {
 
 func (m *mockModuleHost) GetX11Connection() module.X11Connection {
 	return nil
+}
+
+func (m *mockModuleHost) GetBarHeight() int {
+	return 30
 }

@@ -40,12 +40,16 @@ func (r *Renderer) SetDefaultFontSize(size int) {
 }
 
 func (r *Renderer) Render(trees []*module.RenderTree, width, height int) (*image.RGBA, []ClickRegion, error) {
+	return r.RenderWithModules(trees, width, height, nil)
+}
+
+func (r *Renderer) RenderWithModules(trees []*module.RenderTree, width, height int, moduleNames []string) (*image.RGBA, []ClickRegion, error) {
 	canvas := NewCanvas(width, height, r.fonts)
 	canvas.Clear(r.defaultBg)
 	canvas.ClearClickRegions()
 
 	x := 0
-	for _, tree := range trees {
+	for i, tree := range trees {
 		if tree == nil || tree.Root == nil {
 			continue
 		}
@@ -55,7 +59,11 @@ func (r *Renderer) Render(trees []*module.RenderTree, width, height int) (*image
 		}
 
 		w := r.MeasureTree(tree)
-		regions := r.renderNode(canvas, tree.Root, x, 0, w, height)
+		var moduleName string
+		if i < len(moduleNames) {
+			moduleName = moduleNames[i]
+		}
+		regions := r.renderNode(canvas, tree.Root, x, 0, w, height, moduleName)
 		canvas.clickRegions = append(canvas.clickRegions, regions...)
 		x += w
 	}
@@ -117,7 +125,7 @@ func (r *Renderer) measureNode(node *module.Node) int {
 	}
 }
 
-func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, height int) []ClickRegion {
+func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, height int, moduleName string) []ClickRegion {
 	if node == nil {
 		return nil
 	}
@@ -164,7 +172,7 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 		for _, child := range node.Children {
 			childW := r.measureNode(child)
 			childH := drawH - paddingTop - paddingBottom
-			childRegions := r.renderNode(canvas, child, childX, drawY+paddingTop, childW, childH)
+			childRegions := r.renderNode(canvas, child, childX, drawY+paddingTop, childW, childH, moduleName)
 			regions = append(regions, childRegions...)
 			childX += childW
 		}
@@ -181,16 +189,20 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 
 		face, err := r.fonts.GetFace(fontSize)
 		if err == nil {
+			metrics := face.Metrics()
+			fontHeight := (metrics.Ascent + metrics.Descent).Ceil()
+			yOffset := (drawH - fontHeight) / 2
 			textX := drawX + paddingLeft
-			textY := drawY + paddingTop
+			textY := drawY + paddingTop + yOffset
 			canvas.DrawText(textX, textY, node.Text, face, fgColor.(color.RGBA))
 		}
 
 		if node.Action != nil {
 			bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
 			regions = append(regions, ClickRegion{
-				Bounds: bounds,
-				Action: node.Action,
+				Bounds:     bounds,
+				Action:     node.Action,
+				ModuleName: moduleName,
 			})
 		}
 
@@ -202,7 +214,10 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 
 		face, err := r.fonts.GetFace(fontSize)
 		if err == nil {
-			canvas.DrawText(drawX+paddingLeft, drawY+paddingTop, node.Text, face, fgColor.(color.RGBA))
+			metrics := face.Metrics()
+			fontHeight := (metrics.Ascent + metrics.Descent).Ceil()
+			yOffset := (drawH - fontHeight) / 2
+			canvas.DrawText(drawX+paddingLeft, drawY+paddingTop+yOffset, node.Text, face, fgColor.(color.RGBA))
 		}
 
 	case module.NodeProgress:
@@ -224,8 +239,9 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 		if node.Action != nil {
 			bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
 			regions = append(regions, ClickRegion{
-				Bounds: bounds,
-				Action: node.Action,
+				Bounds:     bounds,
+				Action:     node.Action,
+				ModuleName: moduleName,
 			})
 		}
 	}
