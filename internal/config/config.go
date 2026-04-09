@@ -18,6 +18,7 @@ type BarConfig struct {
 	Display  string `toml:"display"`
 	Position string `toml:"position"`
 	Height   int    `toml:"height"`
+	Font     string `toml:"font"`
 }
 
 type SecurityConfig struct {
@@ -50,6 +51,136 @@ type PluginConfig struct {
 	UpdateInterval string   `toml:"update_interval"`
 }
 
+type BatteryConfig struct {
+	Enabled        bool         `toml:"enabled"`
+	UpdateInterval string       `toml:"update_interval"`
+	Icons          BatteryIcons `toml:"icons"`
+}
+
+type BatteryIcons struct {
+	Charging    string `toml:"charging"`
+	Discharging string `toml:"discharging"`
+	Full        string `toml:"full"`
+	Low         string `toml:"low"`
+}
+
+type VolumeConfig struct {
+	Enabled        bool        `toml:"enabled"`
+	UpdateInterval string      `toml:"update_interval"`
+	Icons          VolumeIcons `toml:"icons"`
+}
+
+type VolumeIcons struct {
+	Muted  string `toml:"muted"`
+	Low    string `toml:"low"`
+	Medium string `toml:"medium"`
+	High   string `toml:"high"`
+}
+
+type MicrophoneConfig struct {
+	Enabled        bool            `toml:"enabled"`
+	UpdateInterval string          `toml:"update_interval"`
+	Icons          MicrophoneIcons `toml:"icons"`
+}
+
+type MicrophoneIcons struct {
+	Muted  string `toml:"muted"`
+	Active string `toml:"active"`
+}
+
+type CPUConfig struct {
+	Enabled        bool   `toml:"enabled"`
+	UpdateInterval string `toml:"update_interval"`
+	Icon           string `toml:"icon"`
+}
+
+type RAMConfig struct {
+	Enabled        bool   `toml:"enabled"`
+	UpdateInterval string `toml:"update_interval"`
+	Icon           string `toml:"icon"`
+}
+
+type DiskConfig struct {
+	Enabled        bool   `toml:"enabled"`
+	MountPoint     string `toml:"mount_point"`
+	UpdateInterval string `toml:"update_interval"`
+	Icon           string `toml:"icon"`
+}
+
+func DefaultBatteryIcons() BatteryIcons {
+	return BatteryIcons{
+		Charging:    "\uf582",
+		Discharging: "\uf581",
+		Full:        "\uf578",
+		Low:         "\uf583",
+	}
+}
+
+func DefaultVolumeIcons() VolumeIcons {
+	return VolumeIcons{
+		Muted:  "\ufa80",
+		Low:    "\ufa7f",
+		Medium: "\uf57f",
+		High:   "\uf57e",
+	}
+}
+
+func DefaultMicrophoneIcons() MicrophoneIcons {
+	return MicrophoneIcons{
+		Muted:  "\uf131",
+		Active: "\uf130",
+	}
+}
+
+func DefaultBatteryConfig() BatteryConfig {
+	return BatteryConfig{
+		Enabled:        true,
+		UpdateInterval: "5s",
+		Icons:          DefaultBatteryIcons(),
+	}
+}
+
+func DefaultVolumeConfig() VolumeConfig {
+	return VolumeConfig{
+		Enabled:        true,
+		UpdateInterval: "1s",
+		Icons:          DefaultVolumeIcons(),
+	}
+}
+
+func DefaultMicrophoneConfig() MicrophoneConfig {
+	return MicrophoneConfig{
+		Enabled:        true,
+		UpdateInterval: "1s",
+		Icons:          DefaultMicrophoneIcons(),
+	}
+}
+
+func DefaultCPUConfig() CPUConfig {
+	return CPUConfig{
+		Enabled:        true,
+		UpdateInterval: "2s",
+		Icon:           "\uf4bc",
+	}
+}
+
+func DefaultRAMConfig() RAMConfig {
+	return RAMConfig{
+		Enabled:        true,
+		UpdateInterval: "2s",
+		Icon:           "\uf439",
+	}
+}
+
+func DefaultDiskConfig() DiskConfig {
+	return DiskConfig{
+		Enabled:        true,
+		MountPoint:     "/",
+		UpdateInterval: "30s",
+		Icon:           "\uf0e4",
+	}
+}
+
 func ParseModuleConfig(primitive toml.Primitive) (*ModuleConfig, error) {
 	var cfg ModuleConfig
 	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
@@ -79,6 +210,126 @@ func (c *PluginConfig) GetUpdateIntervalDefault() time.Duration {
 		return 5 * time.Minute
 	}
 	return d
+}
+
+func ParseBatteryConfig(primitive toml.Primitive) (*BatteryConfig, error) {
+	defaults := DefaultBatteryConfig()
+	var cfg BatteryConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode battery config: %w", err)
+	}
+
+	// Apply defaults for empty values
+	if cfg.Icons.Charging == "" {
+		cfg.Icons.Charging = defaults.Icons.Charging
+	}
+	if cfg.Icons.Discharging == "" {
+		cfg.Icons.Discharging = defaults.Icons.Discharging
+	}
+	if cfg.Icons.Full == "" {
+		cfg.Icons.Full = defaults.Icons.Full
+	}
+	if cfg.Icons.Low == "" {
+		cfg.Icons.Low = defaults.Icons.Low
+	}
+
+	return &cfg, nil
+}
+
+func ParseVolumeConfig(primitive toml.Primitive) (*VolumeConfig, error) {
+	defaults := DefaultVolumeConfig()
+	var cfg VolumeConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode volume config: %w", err)
+	}
+
+	// Apply defaults for empty values
+	if cfg.Icons.Muted == "" {
+		cfg.Icons.Muted = defaults.Icons.Muted
+	}
+	if cfg.Icons.Low == "" {
+		cfg.Icons.Low = defaults.Icons.Low
+	}
+	if cfg.Icons.Medium == "" {
+		cfg.Icons.Medium = defaults.Icons.Medium
+	}
+	if cfg.Icons.High == "" {
+		cfg.Icons.High = defaults.Icons.High
+	}
+
+	return &cfg, nil
+}
+
+func ParseMicrophoneConfig(primitive toml.Primitive) (*MicrophoneConfig, error) {
+	defaults := DefaultMicrophoneConfig()
+	var cfg MicrophoneConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode microphone config: %w", err)
+	}
+
+	// Apply defaults for empty values
+	if cfg.Icons.Muted == "" {
+		cfg.Icons.Muted = defaults.Icons.Muted
+	}
+	if cfg.Icons.Active == "" {
+		cfg.Icons.Active = defaults.Icons.Active
+	}
+
+	return &cfg, nil
+}
+
+func ParseCPUConfig(primitive toml.Primitive) (*CPUConfig, error) {
+	defaults := DefaultCPUConfig()
+	var cfg CPUConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode cpu config: %w", err)
+	}
+
+	// Apply defaults for empty values
+	if cfg.Icon == "" {
+		cfg.Icon = defaults.Icon
+	}
+
+	return &cfg, nil
+}
+
+func ParseRAMConfig(primitive toml.Primitive) (*RAMConfig, error) {
+	defaults := DefaultRAMConfig()
+	var cfg RAMConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode ram config: %w", err)
+	}
+
+	// Apply defaults for empty values
+	if cfg.Icon == "" {
+		cfg.Icon = defaults.Icon
+	}
+
+	return &cfg, nil
+}
+
+func ParseDiskConfig(primitive toml.Primitive) (*DiskConfig, error) {
+	defaults := DefaultDiskConfig()
+	var cfg DiskConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode disk config: %w", err)
+	}
+
+	// Apply defaults for empty values
+	if cfg.MountPoint == "" {
+		cfg.MountPoint = defaults.MountPoint
+	}
+	if cfg.Icon == "" {
+		cfg.Icon = defaults.Icon
+	}
+
+	return &cfg, nil
 }
 
 func LoadConfig(path string) (*Config, error) {

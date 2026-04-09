@@ -43,6 +43,11 @@ type ClickableModule interface {
 	HandleAction(action *Action) error
 }
 
+type ConfigurableModule interface {
+	Module
+	Configure(config interface{}) error
+}
+
 type WindowHandle interface{}
 
 type X11Connection interface{}

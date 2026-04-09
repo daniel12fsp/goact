@@ -1,7 +1,8 @@
 [bar]
 display = "auto"
-position = "top"
+position = "bottom"
 height = 30
+font = "FiraCode Nerd Font"
 
 [security]
 allow_exec = false
@@ -10,11 +11,39 @@ max_update_hz = 30
 config_permissions = "strict"
 
 [modules]
-order = ["workspace", "space", "datetime", "traybar"]
+order = ["workspace", "space", "disk", "cpu", "ram", "battery", "volume", "microphone", "space", "datetime", "traybar"]
 
 [modules.workspace]
 enabled = true
 backend = "auto"
+
+[modules.disk]
+enabled = true
+mount_point = "/"
+update_interval = "30s"
+icon = " "
+
+[modules.cpu]
+enabled = true
+update_interval = "2s"
+icon = ""
+
+[modules.ram]
+enabled = true
+update_interval = "2s"
+icon = " "
+
+[modules.battery]
+enabled = true
+update_interval = "5s"
+
+[modules.volume]
+enabled = true
+update_interval = "1s"
+
+[modules.microphone]
+enabled = true
+update_interval = "1s"
 
 [modules.datetime]
 enabled = true

@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BurntSushi/toml"
+
 	"my_bar/internal/config"
 	"my_bar/internal/display"
 	"my_bar/internal/log"
@@ -44,7 +46,7 @@ func (b *Bar) Start(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	fonts, err := render.NewFontManager()
+	fonts, err := render.NewFontManager(b.config.Bar.Font)
 	if err != nil {
 		return fmt.Errorf("failed to initialize font manager: %w", err)
 	}
@@ -220,6 +222,42 @@ func (b *Bar) loadModules(ctx context.Context) error {
 			}
 			if s, ok := b.surface.(interface{ GetHeight() int }); ok {
 				h.SetBarHeight(s.GetHeight())
+			}
+		}
+
+		if primitive, exists := b.config.Modules.Modules[moduleName]; exists {
+			if configurable, ok := mod.(module.ConfigurableModule); ok {
+				var cfg interface{}
+				var err error
+
+				switch moduleName {
+				case "battery":
+					cfg, err = config.ParseBatteryConfig(primitive)
+				case "volume":
+					cfg, err = config.ParseVolumeConfig(primitive)
+				case "microphone":
+					cfg, err = config.ParseMicrophoneConfig(primitive)
+				case "cpu":
+					cfg, err = config.ParseCPUConfig(primitive)
+				case "ram":
+					cfg, err = config.ParseRAMConfig(primitive)
+				case "disk":
+					cfg, err = config.ParseDiskConfig(primitive)
+				default:
+					var moduleCfg config.ModuleConfig
+					err = toml.PrimitiveDecode(primitive, &moduleCfg)
+					if err == nil {
+						cfg = &moduleCfg
+					}
+				}
+
+				if err != nil {
+					log.Error("failed to parse module config", "module", moduleName, "error", err)
+				} else if cfg != nil {
+					if err := configurable.Configure(cfg); err != nil {
+						log.Error("failed to configure module", "module", moduleName, "error", err)
+					}
+				}
 			}
 		}
 

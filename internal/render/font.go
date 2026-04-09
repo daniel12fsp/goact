@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
+
+	"my_bar/internal/log"
 )
 
 var (
@@ -19,10 +21,11 @@ var (
 )
 
 type FontManager struct {
-	mu          sync.RWMutex
-	fonts       map[string]string
-	defaultFont string
-	faces       map[fontKey]font.Face
+	mu            sync.RWMutex
+	fonts         map[string]string
+	defaultFont   string
+	faces         map[fontKey]font.Face
+	preferredFont string
 }
 
 type fontKey struct {
@@ -47,10 +50,11 @@ var fontDirs = []string{
 	"/usr/local/share/fonts",
 }
 
-func NewFontManager() (*FontManager, error) {
+func NewFontManager(preferredFont string) (*FontManager, error) {
 	fm := &FontManager{
-		fonts: make(map[string]string),
-		faces: make(map[fontKey]font.Face),
+		fonts:         make(map[string]string),
+		faces:         make(map[fontKey]font.Face),
+		preferredFont: preferredFont,
 	}
 
 	if err := fm.scanFontDirs(); err != nil {
@@ -61,7 +65,19 @@ func NewFontManager() (*FontManager, error) {
 		return nil, ErrNoFonts
 	}
 
+	log.Info("font: found fonts", "count", len(fm.fonts))
+	for name := range fm.fonts {
+		log.Debug("font: available", "name", name)
+	}
+
 	fm.selectDefaultFont()
+	log.Info("font: selected default font", "path", fm.defaultFont)
+
+	if !fm.hasNerdFont() {
+		log.Warn("font: no Nerd Font found - icons may not display correctly")
+	} else {
+		log.Info("font: Nerd Font detected")
+	}
 
 	return fm, nil
 }
@@ -114,6 +130,18 @@ func (fm *FontManager) selectDefaultFont() {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
+	if fm.preferredFont != "" {
+		lowerPreferred := strings.ToLower(strings.ReplaceAll(fm.preferredFont, " ", ""))
+		for name, path := range fm.fonts {
+			if strings.Contains(strings.ToLower(name), lowerPreferred) {
+				fm.defaultFont = path
+				log.Info("font: using configured font", "font", fm.preferredFont)
+				return
+			}
+		}
+		log.Warn("font: configured font not found", "font", fm.preferredFont)
+	}
+
 	for _, preferred := range preferredFonts {
 		for name, path := range fm.fonts {
 			if strings.Contains(strings.ToLower(name), strings.ToLower(strings.ReplaceAll(preferred, " ", ""))) {
@@ -127,6 +155,22 @@ func (fm *FontManager) selectDefaultFont() {
 		fm.defaultFont = path
 		return
 	}
+}
+
+func (fm *FontManager) hasNerdFont() bool {
+	fm.mu.RLock()
+	defer fm.mu.RUnlock()
+
+	nerdPatterns := []string{"nerd", "nfd", "nf", "hack", "firacode", "jetbrainsmono", "cascadiacode", "meslo", "symbols"}
+	for name := range fm.fonts {
+		lowerName := strings.ToLower(name)
+		for _, pattern := range nerdPatterns {
+			if strings.Contains(lowerName, pattern) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (fm *FontManager) GetFace(size int) (font.Face, error) {
@@ -218,6 +262,21 @@ func (fm *FontManager) MeasureText(text string, size int) (width, height int, er
 	width = drawer.MeasureString(text).Ceil()
 
 	return width, height, nil
+}
+
+func (fm *FontManager) HasGlyph(text string, size int) bool {
+	face, err := fm.GetFace(size)
+	if err != nil {
+		return false
+	}
+
+	for _, r := range text {
+		_, ok := face.GlyphAdvance(r)
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (fm *FontManager) ListFonts() []string {

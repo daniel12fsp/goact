@@ -1,9 +1,11 @@
 package render
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 
 	"golang.org/x/image/font"
@@ -188,12 +190,15 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 		}
 
 		face, err := r.fonts.GetFace(fontSize)
-		if err == nil {
+		if err != nil {
+			log.Error("render: failed to get font face for text", "error", err, "text", node.Text, "size", fontSize)
+		} else {
 			metrics := face.Metrics()
 			fontHeight := (metrics.Ascent + metrics.Descent).Ceil()
 			yOffset := (drawH - fontHeight) / 2
 			textX := drawX + paddingLeft
 			textY := drawY + paddingTop + yOffset
+			log.Debug("render: drawing text", "text", node.Text, "font_size", fontSize, "x", textX, "y", textY)
 			canvas.DrawText(textX, textY, node.Text, face, fgColor.(color.RGBA))
 		}
 
@@ -213,10 +218,15 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 		}
 
 		face, err := r.fonts.GetFace(fontSize)
-		if err == nil {
+		if err != nil {
+			log.Error("render: failed to get font face for icon", "error", err, "text", node.Text, "size", fontSize)
+		} else if !r.fonts.HasGlyph(node.Text, fontSize) {
+			log.Warn("render: font missing glyph for icon", "text", node.Text, "font_size", fontSize, "char_codes", fmt.Sprintf("%U", []rune(node.Text)))
+		} else {
 			metrics := face.Metrics()
 			fontHeight := (metrics.Ascent + metrics.Descent).Ceil()
 			yOffset := (drawH - fontHeight) / 2
+			log.Debug("render: drawing icon", "text", node.Text, "font_size", fontSize, "x", drawX+paddingLeft, "y", drawY+paddingTop+yOffset)
 			canvas.DrawText(drawX+paddingLeft, drawY+paddingTop+yOffset, node.Text, face, fgColor.(color.RGBA))
 		}
 
