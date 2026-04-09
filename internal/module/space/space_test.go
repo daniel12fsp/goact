@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"my_bar/internal/config"
 	"my_bar/internal/module"
 )
 
@@ -37,12 +38,44 @@ func TestSpaceModuleOutput(t *testing.T) {
 		t.Fatal("Root node is nil")
 	}
 
-	if tree.Root.Type != module.NodeText {
-		t.Errorf("expected root type NodeText, got %d", tree.Root.Type)
+	if tree.Root.Type != module.NodeContainer {
+		t.Errorf("expected root type NodeContainer, got %d", tree.Root.Type)
 	}
 
-	if tree.Root.Text != " " {
-		t.Errorf("expected text ' ', got '%s'", tree.Root.Text)
+	if tree.Root.Style.Flex != 1 {
+		t.Errorf("expected Flex=1, got %d", tree.Root.Style.Flex)
+	}
+}
+
+func TestSpaceModuleOutputWithBackground(t *testing.T) {
+	m := New().(*SpaceModule)
+	ctx := context.Background()
+
+	cfg := &config.SpaceConfig{
+		Enabled:    true,
+		Background: "#FF0000",
+	}
+	err := m.Configure(cfg)
+	if err != nil {
+		t.Fatalf("Configure() returned error: %v", err)
+	}
+
+	tree, err := m.Output(ctx)
+	if err != nil {
+		t.Fatalf("Output() returned error: %v", err)
+	}
+
+	if tree.Root == nil {
+		t.Fatal("Root node is nil")
+	}
+
+	if tree.Root.Style.Background == nil {
+		t.Fatal("expected Background to be set")
+	}
+
+	if tree.Root.Style.Background.R != 255 || tree.Root.Style.Background.G != 0 || tree.Root.Style.Background.B != 0 {
+		t.Errorf("expected Background #FF0000, got R=%d, G=%d, B=%d",
+			tree.Root.Style.Background.R, tree.Root.Style.Background.G, tree.Root.Style.Background.B)
 	}
 }
 

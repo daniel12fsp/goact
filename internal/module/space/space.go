@@ -2,12 +2,16 @@ package space
 
 import (
 	"context"
+	"strconv"
 
+	"my_bar/internal/config"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
 )
 
-type SpaceModule struct{}
+type SpaceModule struct {
+	background *module.Color
+}
 
 func init() {
 	registry.Register("space", New)
@@ -25,13 +29,71 @@ func (m *SpaceModule) Capabilities() []module.Capability {
 	return nil
 }
 
+func (m *SpaceModule) Configure(cfg interface{}) error {
+	if cfg == nil {
+		return nil
+	}
+
+	spaceCfg, ok := cfg.(*config.SpaceConfig)
+	if !ok {
+		return nil
+	}
+
+	if spaceCfg.Background != "" {
+		color, err := parseHexColor(spaceCfg.Background)
+		if err == nil {
+			m.background = color
+		}
+	}
+	return nil
+}
+
+func parseHexColor(hex string) (*module.Color, error) {
+	if len(hex) == 0 || hex[0] != '#' {
+		return nil, nil
+	}
+
+	hex = hex[1:]
+	if len(hex) != 6 && len(hex) != 8 {
+		return nil, nil
+	}
+
+	r, err := strconv.ParseUint(hex[0:2], 16, 8)
+	if err != nil {
+		return nil, err
+	}
+	g, err := strconv.ParseUint(hex[2:4], 16, 8)
+	if err != nil {
+		return nil, err
+	}
+	b, err := strconv.ParseUint(hex[4:6], 16, 8)
+	if err != nil {
+		return nil, err
+	}
+
+	a := uint8(255)
+	if len(hex) == 8 {
+		aVal, err := strconv.ParseUint(hex[6:8], 16, 8)
+		if err == nil {
+			a = uint8(aVal)
+		}
+	}
+
+	return &module.Color{
+		R: uint8(r),
+		G: uint8(g),
+		B: uint8(b),
+		A: a,
+	}, nil
+}
+
 func (m *SpaceModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type: module.NodeText,
-			Text: " ",
+			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: [4]int{0, 10, 0, 10},
+				Flex:       1,
+				Background: m.background,
 			},
 		},
 	}, nil

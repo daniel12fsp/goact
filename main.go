@@ -25,7 +25,9 @@ import (
 
 func main() {
 	var debugModule string
+	var debugLayout bool
 	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
+	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
 	flag.Parse()
 
 	if debugModule != "" {
@@ -57,7 +59,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	b := bar.New(cfg)
+	b := bar.New(cfg, debugLayout)
 	if err := b.Start(ctx); err != nil {
 		log.Error("failed to start bar", "error", err)
 		os.Exit(1)

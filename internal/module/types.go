@@ -90,6 +90,9 @@ type Style struct {
 	Padding    [4]int
 	Margin     [4]int
 	Width      int
+	Flex       int
+	FlexShrink int
+	FlexBasis  int
 }
 
 type Color struct {
@@ -110,4 +113,13 @@ const (
 type Action struct {
 	Type    ActionType
 	Payload string
+}
+
+type LayoutUnit struct {
+	Name          string
+	ModuleIndices []int
+	Flex          int
+	Justify       string
+	Width         int
+	XOffset       int
 }
