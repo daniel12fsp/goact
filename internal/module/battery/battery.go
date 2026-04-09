@@ -1,0 +1,289 @@
+package battery
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"my_bar/internal/config"
+	"my_bar/internal/log"
+	"my_bar/internal/module"
+	"my_bar/internal/registry"
+	"my_bar/internal/sysutil"
+)
+
+type BatteryModule struct {
+	mu             sync.RWMutex
+	host           module.ModuleHost
+	stopChan       chan struct{}
+	updateInterval time.Duration
+	capacity       int
+	status         string
+	blinkState     bool
+	lastBlink      time.Time
+	icons          config.BatteryIcons
+}
+
+const batteryBlinkInterval = 600 * time.Millisecond
+
+func init() {
+	registry.Register("battery", New)
+}
+
+func New() module.Module {
+	return &BatteryModule{
+		updateInterval: 5 * time.Second,
+		stopChan:       make(chan struct{}),
+		icons:          config.DefaultBatteryIcons(),
+	}
+}
+
+func (m *BatteryModule) Name() string {
+	return "battery"
+}
+
+func (m *BatteryModule) Capabilities() []module.Capability {
+	return nil
+}
+
+func (m *BatteryModule) Configure(cfg interface{}) error {
+	batteryCfg, ok := cfg.(*config.BatteryConfig)
+	if !ok {
+		return fmt.Errorf("invalid config type for battery module")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if batteryCfg.UpdateInterval != "" {
+		duration, err := time.ParseDuration(batteryCfg.UpdateInterval)
+		if err != nil {
+			return fmt.Errorf("invalid update_interval: %w", err)
+		}
+		m.updateInterval = duration
+	}
+
+	m.icons = batteryCfg.Icons
+	return nil
+}
+
+func (m *BatteryModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.Lock()
+	m.host = host
+	m.stopChan = make(chan struct{})
+	m.mu.Unlock()
+
+	go m.updateLoop(ctx)
+	return nil
+}
+
+func (m *BatteryModule) Stop() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	select {
+	case <-m.stopChan:
+	default:
+		close(m.stopChan)
+	}
+
+	return nil
+}
+
+func (m *BatteryModule) updateLoop(ctx context.Context) {
+	ticker := time.NewTicker(m.updateInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-m.stopChan:
+			return
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			capacity, status, err := sysutil.GetBatteryInfo()
+			if err != nil {
+				log.Debug("battery: failed to get info", "error", err)
+				continue
+			}
+			m.mu.Lock()
+			m.capacity = capacity
+			m.status = status
+			m.mu.Unlock()
+
+			if m.host != nil {
+				m.host.Schedule(0, func() {})
+			}
+		}
+	}
+}
+
+func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
+	m.mu.RLock()
+	icons := m.icons
+	m.mu.RUnlock()
+
+	if status == "Charging" {
+		if capacity >= 95 {
+			return icons.Charging
+		} else if capacity >= 85 {
+			return icons.Charging
+		} else if capacity >= 75 {
+			return icons.Charging
+		} else if capacity >= 65 {
+			return icons.Charging
+		} else if capacity >= 55 {
+			return icons.Charging
+		} else if capacity >= 45 {
+			return icons.Charging
+		} else if capacity >= 35 {
+			return icons.Charging
+		} else if capacity >= 25 {
+			return icons.Charging
+		} else if capacity >= 15 {
+			return icons.Charging
+		} else {
+			return icons.Charging
+		}
+	}
+
+	if status == "Full" || capacity >= 100 {
+		return icons.Full
+	}
+
+	if capacity < 15 {
+		return icons.Low
+	}
+
+	if capacity >= 95 {
+		return icons.Discharging
+	} else if capacity >= 85 {
+		return icons.Discharging
+	} else if capacity >= 75 {
+		return icons.Discharging
+	} else if capacity >= 65 {
+		return icons.Discharging
+	} else if capacity >= 55 {
+		return icons.Discharging
+	} else if capacity >= 45 {
+		return icons.Discharging
+	} else if capacity >= 35 {
+		return icons.Discharging
+	} else if capacity >= 25 {
+		return icons.Discharging
+	} else if capacity >= 15 {
+		return icons.Discharging
+	} else {
+		return icons.Low
+	}
+}
+
+func getBatteryColor(capacity int, status string) *module.Color {
+	if capacity >= 100 || status == "Full" {
+		return &module.Color{R: 100, G: 149, B: 237, A: 255}
+	}
+
+	if status == "Charging" {
+		return &module.Color{R: 100, G: 200, B: 100, A: 255}
+	}
+
+	if capacity < 15 {
+		return &module.Color{R: 255, G: 100, B: 100, A: 255}
+	}
+
+	return &module.Color{R: 100, G: 200, B: 100, A: 255}
+}
+
+func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) {
+	m.mu.RLock()
+	capacity := m.capacity
+	status := m.status
+	m.mu.RUnlock()
+
+	if status == "" {
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type: module.NodeContainer,
+				Children: []*module.Node{
+					{
+						Type: module.NodeIcon,
+						Text: "",
+						Style: module.Style{
+							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+						},
+					},
+					{
+						Type: module.NodeText,
+						Text: "N/A",
+						Style: module.Style{
+							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+						},
+					},
+				},
+			},
+		}, nil
+	}
+
+	shouldBlink := capacity < 15 && status != "Charging"
+
+	m.mu.Lock()
+	now := time.Now()
+	if shouldBlink && now.Sub(m.lastBlink) >= batteryBlinkInterval {
+		m.blinkState = !m.blinkState
+		m.lastBlink = now
+	} else if !shouldBlink {
+		m.blinkState = false
+	}
+	blinkState := m.blinkState
+	m.mu.Unlock()
+
+	if shouldBlink && blinkState {
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type: module.NodeContainer,
+				Children: []*module.Node{
+					{
+						Type: module.NodeIcon,
+						Text: m.getBatteryIcon(capacity, status),
+						Style: module.Style{
+							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
+							FontSize: 14,
+						},
+					},
+				},
+			},
+		}, nil
+	}
+
+	icon := m.getBatteryIcon(capacity, status)
+	color := getBatteryColor(capacity, status)
+
+	text := fmt.Sprintf("%d%%", capacity)
+
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeIcon,
+					Text: icon,
+					Style: module.Style{
+						Color:    color,
+						FontSize: 14,
+					},
+				},
+				{
+					Type: module.NodeText,
+					Text: text,
+					Style: module.Style{
+						Color:    color,
+						FontSize: 12,
+					},
+				},
+			},
+		},
+	}, nil
+}
+
+func (m *BatteryModule) SetPosition(x int) {}

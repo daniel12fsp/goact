@@ -1,0 +1,169 @@
+package cpu
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"my_bar/internal/config"
+	"my_bar/internal/log"
+	"my_bar/internal/module"
+	"my_bar/internal/registry"
+	"my_bar/internal/sysutil"
+)
+
+type CPUModule struct {
+	mu             sync.RWMutex
+	host           module.ModuleHost
+	stopChan       chan struct{}
+	updateInterval time.Duration
+	icon           string
+}
+
+func init() {
+	registry.Register("cpu", New)
+}
+
+func New() module.Module {
+	return &CPUModule{
+		updateInterval: 2 * time.Second,
+		stopChan:       make(chan struct{}),
+		icon:           config.DefaultCPUConfig().Icon,
+	}
+}
+
+func (m *CPUModule) Name() string {
+	return "cpu"
+}
+
+func (m *CPUModule) Capabilities() []module.Capability {
+	return nil
+}
+
+func (m *CPUModule) Configure(cfg interface{}) error {
+	cpuCfg, ok := cfg.(*config.CPUConfig)
+	if !ok {
+		return fmt.Errorf("invalid config type for cpu module")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if cpuCfg.UpdateInterval != "" {
+		duration, err := time.ParseDuration(cpuCfg.UpdateInterval)
+		if err != nil {
+			return fmt.Errorf("invalid update_interval: %w", err)
+		}
+		m.updateInterval = duration
+	}
+
+	if cpuCfg.Icon != "" {
+		m.icon = cpuCfg.Icon
+	}
+	return nil
+}
+
+func (m *CPUModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.Lock()
+	m.host = host
+	m.stopChan = make(chan struct{})
+	m.mu.Unlock()
+
+	go m.updateLoop(ctx)
+	return nil
+}
+
+func (m *CPUModule) Stop() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	select {
+	case <-m.stopChan:
+	default:
+		close(m.stopChan)
+	}
+
+	return nil
+}
+
+func (m *CPUModule) updateLoop(ctx context.Context) {
+	ticker := time.NewTicker(m.updateInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-m.stopChan:
+			return
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if m.host != nil {
+				m.host.Schedule(0, func() {})
+			}
+		}
+	}
+}
+
+func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
+	usage, err := sysutil.GetCPUUsage()
+	if err != nil {
+		log.Debug("cpu: failed to get usage", "error", err)
+		m.mu.RLock()
+		icon := m.icon
+		m.mu.RUnlock()
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type: module.NodeContainer,
+				Children: []*module.Node{
+					{
+						Type: module.NodeIcon,
+						Text: icon,
+						Style: module.Style{
+							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+						},
+					},
+					{
+						Type: module.NodeText,
+						Text: "ERR",
+						Style: module.Style{
+							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+						},
+					},
+				},
+			},
+		}, nil
+	}
+
+	text := fmt.Sprintf("%.0f%%", usage)
+
+	m.mu.RLock()
+	icon := m.icon
+	m.mu.RUnlock()
+
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeIcon,
+					Text: icon,
+					Style: module.Style{
+						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
+						FontSize: 14,
+					},
+				},
+				{
+					Type: module.NodeText,
+					Text: text,
+					Style: module.Style{
+						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
+						FontSize: 12,
+					},
+				},
+			},
+		},
+	}, nil
+}
+
+func (m *CPUModule) SetPosition(x int) {}

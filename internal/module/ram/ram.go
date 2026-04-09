@@ -1,0 +1,229 @@
+package ram
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"my_bar/internal/config"
+	"my_bar/internal/log"
+	"my_bar/internal/module"
+	"my_bar/internal/registry"
+	"my_bar/internal/sysutil"
+)
+
+type RamModule struct {
+	mu             sync.RWMutex
+	host           module.ModuleHost
+	stopChan       chan struct{}
+	updateInterval time.Duration
+	blinkState     bool
+	lastBlink      time.Time
+	icon           string
+}
+
+const blinkInterval = 500 * time.Millisecond
+
+func init() {
+	registry.Register("ram", New)
+}
+
+func New() module.Module {
+	return &RamModule{
+		updateInterval: 2 * time.Second,
+		stopChan:       make(chan struct{}),
+		icon:           config.DefaultRAMConfig().Icon,
+	}
+}
+
+func (m *RamModule) Name() string {
+	return "ram"
+}
+
+func (m *RamModule) Capabilities() []module.Capability {
+	return nil
+}
+
+func (m *RamModule) Configure(cfg interface{}) error {
+	ramCfg, ok := cfg.(*config.RAMConfig)
+	if !ok {
+		return fmt.Errorf("invalid config type for ram module")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if ramCfg.UpdateInterval != "" {
+		duration, err := time.ParseDuration(ramCfg.UpdateInterval)
+		if err != nil {
+			return fmt.Errorf("invalid update_interval: %w", err)
+		}
+		m.updateInterval = duration
+	}
+
+	if ramCfg.Icon != "" {
+		m.icon = ramCfg.Icon
+	}
+	return nil
+}
+
+func (m *RamModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.Lock()
+	m.host = host
+	m.stopChan = make(chan struct{})
+	m.mu.Unlock()
+
+	go m.updateLoop(ctx)
+	return nil
+}
+
+func (m *RamModule) Stop() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	select {
+	case <-m.stopChan:
+	default:
+		close(m.stopChan)
+	}
+
+	return nil
+}
+
+func (m *RamModule) updateLoop(ctx context.Context) {
+	ticker := time.NewTicker(m.updateInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-m.stopChan:
+			return
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if m.host != nil {
+				m.host.Schedule(0, func() {})
+			}
+		}
+	}
+}
+
+func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
+	total, _, available, err := sysutil.GetMemInfo()
+	if err != nil {
+		log.Debug("ram: failed to get meminfo", "error", err)
+		m.mu.RLock()
+		icon := m.icon
+		m.mu.RUnlock()
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type: module.NodeContainer,
+				Children: []*module.Node{
+					{
+						Type: module.NodeIcon,
+						Text: icon,
+						Style: module.Style{
+							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+						},
+					},
+					{
+						Type: module.NodeText,
+						Text: "ERR",
+						Style: module.Style{
+							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+						},
+					},
+				},
+			},
+		}, nil
+	}
+
+	if total == 0 {
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type: module.NodeText,
+				Text: "0%",
+			},
+		}, nil
+	}
+
+	used := total - available
+	percentage := int((used * 100) / total)
+
+	usedGB := float64(used) / (1024 * 1024 * 1024)
+	totalGB := float64(total) / (1024 * 1024 * 1024)
+
+	text := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, percentage)
+
+	shouldBlink := percentage >= 80
+
+	m.mu.Lock()
+	now := time.Now()
+	if shouldBlink && now.Sub(m.lastBlink) >= blinkInterval {
+		m.blinkState = !m.blinkState
+		m.lastBlink = now
+	} else if !shouldBlink {
+		m.blinkState = false
+	}
+	blinkState := m.blinkState
+	icon := m.icon
+	m.mu.Unlock()
+
+	if shouldBlink && blinkState {
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type: module.NodeContainer,
+				Children: []*module.Node{
+					{
+						Type: module.NodeIcon,
+						Text: icon,
+						Style: module.Style{
+							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
+							FontSize: 14,
+						},
+					},
+					{
+						Type: module.NodeText,
+						Text: text,
+						Style: module.Style{
+							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
+							FontSize: 12,
+						},
+					},
+				},
+			},
+		}, nil
+	}
+
+	color := &module.Color{R: 255, G: 255, B: 255, A: 255}
+	if shouldBlink {
+		color = &module.Color{R: 255, G: 100, B: 100, A: 255}
+	}
+
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeIcon,
+					Text: icon,
+					Style: module.Style{
+						Color:    color,
+						FontSize: 14,
+					},
+				},
+				{
+					Type: module.NodeText,
+					Text: text,
+					Style: module.Style{
+						Color:    color,
+						FontSize: 12,
+					},
+				},
+			},
+		},
+	}, nil
+}
+
+func (m *RamModule) SetPosition(x int) {}

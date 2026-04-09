@@ -1,0 +1,232 @@
+package microphone
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"sync"
+	"time"
+
+	"my_bar/internal/config"
+	"my_bar/internal/log"
+	"my_bar/internal/module"
+	"my_bar/internal/registry"
+	"my_bar/internal/sysutil"
+)
+
+type MicrophoneModule struct {
+	mu             sync.RWMutex
+	host           module.ModuleHost
+	stopChan       chan struct{}
+	updateInterval time.Duration
+	volume         int
+	muted          bool
+	icons          config.MicrophoneIcons
+}
+
+func init() {
+	registry.Register("microphone", New)
+}
+
+func New() module.Module {
+	return &MicrophoneModule{
+		updateInterval: 1 * time.Second,
+		stopChan:       make(chan struct{}),
+		icons:          config.DefaultMicrophoneIcons(),
+	}
+}
+
+func (m *MicrophoneModule) Name() string {
+	return "microphone"
+}
+
+func (m *MicrophoneModule) Capabilities() []module.Capability {
+	return []module.Capability{module.CapExec}
+}
+
+func (m *MicrophoneModule) Configure(cfg interface{}) error {
+	micCfg, ok := cfg.(*config.MicrophoneConfig)
+	if !ok {
+		return fmt.Errorf("invalid config type for microphone module")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if micCfg.UpdateInterval != "" {
+		duration, err := time.ParseDuration(micCfg.UpdateInterval)
+		if err != nil {
+			return fmt.Errorf("invalid update_interval: %w", err)
+		}
+		m.updateInterval = duration
+	}
+
+	m.icons = micCfg.Icons
+	return nil
+}
+
+func (m *MicrophoneModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.Lock()
+	m.host = host
+	m.stopChan = make(chan struct{})
+	m.mu.Unlock()
+
+	go m.updateLoop(ctx)
+	return nil
+}
+
+func (m *MicrophoneModule) Stop() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	select {
+	case <-m.stopChan:
+	default:
+		close(m.stopChan)
+	}
+
+	return nil
+}
+
+func (m *MicrophoneModule) updateLoop(ctx context.Context) {
+	ticker := time.NewTicker(m.updateInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-m.stopChan:
+			return
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			vol, muted, err := sysutil.GetMicLevel()
+			if err != nil {
+				log.Debug("microphone: failed to get level", "error", err)
+				continue
+			}
+			m.mu.Lock()
+			m.volume = vol
+			m.muted = muted
+			m.mu.Unlock()
+
+			if m.host != nil {
+				m.host.Schedule(0, func() {})
+			}
+		}
+	}
+}
+
+func (m *MicrophoneModule) getMicIcon(volume int, muted bool) string {
+	m.mu.RLock()
+	icons := m.icons
+	m.mu.RUnlock()
+
+	if muted || volume == 0 {
+		return icons.Muted
+	}
+	return icons.Active
+}
+
+func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, error) {
+	m.mu.RLock()
+	vol := m.volume
+	muted := m.muted
+	m.mu.RUnlock()
+
+	var color *module.Color
+	if muted || vol == 0 {
+		color = &module.Color{R: 255, G: 100, B: 100, A: 255}
+	} else {
+		color = &module.Color{R: 255, G: 255, B: 255, A: 255}
+	}
+
+	icon := m.getMicIcon(vol, muted)
+	text := fmt.Sprintf("%d%%", vol)
+
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeIcon,
+					Text: icon,
+					Style: module.Style{
+						Color:    color,
+						FontSize: 14,
+					},
+				},
+				{
+					Type: module.NodeText,
+					Text: text,
+					Style: module.Style{
+						Color:    color,
+						FontSize: 12,
+					},
+					Action: &module.Action{
+						Type:    module.ActionClick,
+						Payload: "toggle",
+					},
+				},
+			},
+		},
+	}, nil
+}
+
+func (m *MicrophoneModule) HandleAction(action *module.Action) error {
+	if action.Type != module.ActionClick {
+		return nil
+	}
+
+	switch action.Payload {
+	case "toggle":
+		return m.toggleMute()
+	case "up":
+		return m.setVolume(5)
+	case "down":
+		return m.setVolume(-5)
+	}
+
+	return nil
+}
+
+func (m *MicrophoneModule) toggleMute() error {
+	backend := sysutil.DetectAudioBackend()
+	var cmd *exec.Cmd
+
+	switch backend {
+	case "pipewire", "pulseaudio":
+		cmd = exec.Command("pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle")
+	case "alsa":
+		cmd = exec.Command("amixer", "set", "Capture", "toggle")
+	default:
+		return fmt.Errorf("no audio backend available")
+	}
+
+	return cmd.Run()
+}
+
+func (m *MicrophoneModule) setVolume(delta int) error {
+	backend := sysutil.DetectAudioBackend()
+	var cmd *exec.Cmd
+
+	switch backend {
+	case "pipewire", "pulseaudio":
+		if delta > 0 {
+			cmd = exec.Command("pactl", "set-source-volume", "@DEFAULT_SOURCE@", fmt.Sprintf("+%d%%", delta))
+		} else {
+			cmd = exec.Command("pactl", "set-source-volume", "@DEFAULT_SOURCE@", fmt.Sprintf("%d%%", delta))
+		}
+	case "alsa":
+		if delta > 0 {
+			cmd = exec.Command("amixer", "set", "Capture", fmt.Sprintf("%d%%+", delta))
+		} else {
+			cmd = exec.Command("amixer", "set", "Capture", fmt.Sprintf("%d%%-", -delta))
+		}
+	default:
+		return fmt.Errorf("no audio backend available")
+	}
+
+	return cmd.Run()
+}
+
+func (m *MicrophoneModule) SetPosition(x int) {}

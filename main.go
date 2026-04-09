@@ -11,9 +11,15 @@ import (
 	"my_bar/internal/bar"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
+	_ "my_bar/internal/module/battery"
+	_ "my_bar/internal/module/cpu"
 	_ "my_bar/internal/module/datetime"
+	_ "my_bar/internal/module/disk"
+	_ "my_bar/internal/module/microphone"
+	_ "my_bar/internal/module/ram"
 	_ "my_bar/internal/module/space"
 	_ "my_bar/internal/module/traybar"
+	_ "my_bar/internal/module/volume"
 	_ "my_bar/internal/module/workspace"
 )
 
