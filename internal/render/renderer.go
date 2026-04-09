@@ -42,32 +42,131 @@ func (r *Renderer) SetDefaultFontSize(size int) {
 }
 
 func (r *Renderer) Render(trees []*module.RenderTree, width, height int) (*image.RGBA, []ClickRegion, error) {
-	return r.RenderWithModules(trees, width, height, nil)
+	return r.RenderWithModules(trees, width, height, nil, nil)
 }
 
-func (r *Renderer) RenderWithModules(trees []*module.RenderTree, width, height int, moduleNames []string) (*image.RGBA, []ClickRegion, error) {
+func (r *Renderer) RenderWithModules(trees []*module.RenderTree, width, height int, moduleNames []string, units []module.LayoutUnit) (*image.RGBA, []ClickRegion, error) {
 	canvas := NewCanvas(width, height, r.fonts)
 	canvas.Clear(r.defaultBg)
 	canvas.ClearClickRegions()
 
-	x := 0
-	for i, tree := range trees {
-		if tree == nil || tree.Root == nil {
-			continue
-		}
+	if len(units) > 0 {
+		for _, unit := range units {
+			moduleWidths := make([]int, len(unit.ModuleIndices))
+			totalModuleWidth := 0
+			for i, idx := range unit.ModuleIndices {
+				if idx >= len(trees) || trees[idx] == nil {
+					continue
+				}
+				tree := trees[idx]
+				if tree.Root == nil {
+					continue
+				}
+				if err := ValidateRenderTree(tree); err != nil {
+					continue
+				}
+				moduleWidth := r.MeasureTree(tree)
+				moduleWidths[i] = moduleWidth
+				totalModuleWidth += moduleWidth
+			}
 
-		if err := ValidateRenderTree(tree); err != nil {
-			continue
-		}
+			startX := unit.XOffset
+			availableWidth := unit.Width
+			if unit.Width == 0 {
+				availableWidth = totalModuleWidth
+			}
 
-		w := r.MeasureTree(tree)
-		var moduleName string
-		if i < len(moduleNames) {
-			moduleName = moduleNames[i]
+			justify := unit.Justify
+			if justify == "" {
+				justify = "flex-start"
+			}
+
+			switch justify {
+			case "center":
+				if availableWidth > totalModuleWidth {
+					startX += (availableWidth - totalModuleWidth) / 2
+				}
+			case "flex-end", "right":
+				if availableWidth > totalModuleWidth {
+					startX += availableWidth - totalModuleWidth
+				}
+			case "space-between":
+				if len(moduleWidths) > 1 && availableWidth > totalModuleWidth {
+					spacing := (availableWidth - totalModuleWidth) / (len(moduleWidths) - 1)
+					currentX := startX
+					for i, idx := range unit.ModuleIndices {
+						if idx >= len(trees) || trees[idx] == nil || trees[idx].Root == nil {
+							continue
+						}
+						if err := ValidateRenderTree(trees[idx]); err != nil {
+							continue
+						}
+						moduleWidth := moduleWidths[i]
+						if moduleWidth == 0 {
+							continue
+						}
+						var moduleName string
+						if idx < len(moduleNames) {
+							moduleName = moduleNames[idx]
+						}
+						regions := r.renderNode(canvas, trees[idx].Root, currentX, 0, moduleWidth, height, moduleName)
+						canvas.clickRegions = append(canvas.clickRegions, regions...)
+						currentX += moduleWidth + spacing
+					}
+					continue
+				}
+			}
+
+			x := startX
+			for i, idx := range unit.ModuleIndices {
+				if idx >= len(trees) || trees[idx] == nil {
+					continue
+				}
+
+				tree := trees[idx]
+				if tree.Root == nil {
+					continue
+				}
+
+				if err := ValidateRenderTree(tree); err != nil {
+					continue
+				}
+
+				moduleWidth := moduleWidths[i]
+				if moduleWidth == 0 {
+					continue
+				}
+
+				var moduleName string
+				if idx < len(moduleNames) {
+					moduleName = moduleNames[idx]
+				}
+
+				regions := r.renderNode(canvas, tree.Root, x, 0, moduleWidth, height, moduleName)
+				canvas.clickRegions = append(canvas.clickRegions, regions...)
+				x += moduleWidth
+			}
 		}
-		regions := r.renderNode(canvas, tree.Root, x, 0, w, height, moduleName)
-		canvas.clickRegions = append(canvas.clickRegions, regions...)
-		x += w
+	} else {
+		x := 0
+		for i, tree := range trees {
+			if tree == nil || tree.Root == nil {
+				continue
+			}
+
+			if err := ValidateRenderTree(tree); err != nil {
+				continue
+			}
+
+			w := r.MeasureTree(tree)
+			var moduleName string
+			if i < len(moduleNames) {
+				moduleName = moduleNames[i]
+			}
+			regions := r.renderNode(canvas, tree.Root, x, 0, w, height, moduleName)
+			canvas.clickRegions = append(canvas.clickRegions, regions...)
+			x += w
+		}
 	}
 
 	return canvas.Image(), canvas.GetClickRegions(), nil
@@ -91,7 +190,9 @@ func (r *Renderer) measureNode(node *module.Node) int {
 		for _, child := range node.Children {
 			total += r.measureNode(child)
 		}
-		return total + node.Style.Margin[3] + node.Style.Margin[1] //left + right margin
+		padding := node.Style.Padding[3] + node.Style.Padding[1] // left + right
+		margin := node.Style.Margin[3] + node.Style.Margin[1]    // left + right
+		return total + padding + margin
 
 	case module.NodeText:
 		fontSize := node.Style.FontSize
@@ -117,7 +218,9 @@ func (r *Renderer) measureNode(node *module.Node) int {
 		if err != nil {
 			width = fontSize
 		}
-		return width + node.Style.Margin[3] + node.Style.Margin[1]
+		padding := node.Style.Padding[3] + node.Style.Padding[1] // left + right
+		margin := node.Style.Margin[3] + node.Style.Margin[1]
+		return width + padding + margin
 
 	case module.NodeProgress:
 		return 100 + node.Style.Margin[3] + node.Style.Margin[1]

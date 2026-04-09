@@ -15,10 +15,12 @@ type Config struct {
 }
 
 type BarConfig struct {
-	Display  string `toml:"display"`
-	Position string `toml:"position"`
-	Height   int    `toml:"height"`
-	Font     string `toml:"font"`
+	Display        string `toml:"display"`
+	Position       string `toml:"position"`
+	Height         int    `toml:"height"`
+	Font           string `toml:"font"`
+	JustifyContent string `toml:"justify_content"`
+	AlignItems     string `toml:"align_items"`
 }
 
 type SecurityConfig struct {
@@ -34,6 +36,13 @@ type SecurityConfig struct {
 type ModulesConfig struct {
 	Order   []string                  `toml:"order"`
 	Modules map[string]toml.Primitive `toml:",inline"`
+	Groups  map[string]GroupConfig    `toml:"groups"`
+}
+
+type GroupConfig struct {
+	Modules        []string `toml:"modules"`
+	Flex           int      `toml:"flex"`
+	JustifyContent string   `toml:"justify_content"`
 }
 
 type ModuleConfig struct {
@@ -55,6 +64,7 @@ type BatteryConfig struct {
 	Enabled        bool         `toml:"enabled"`
 	UpdateInterval string       `toml:"update_interval"`
 	Icons          BatteryIcons `toml:"icons"`
+	Padding        [4]int       `toml:"padding"`
 }
 
 type BatteryIcons struct {
@@ -68,6 +78,7 @@ type VolumeConfig struct {
 	Enabled        bool        `toml:"enabled"`
 	UpdateInterval string      `toml:"update_interval"`
 	Icons          VolumeIcons `toml:"icons"`
+	Padding        [4]int      `toml:"padding"`
 }
 
 type VolumeIcons struct {
@@ -81,6 +92,7 @@ type MicrophoneConfig struct {
 	Enabled        bool            `toml:"enabled"`
 	UpdateInterval string          `toml:"update_interval"`
 	Icons          MicrophoneIcons `toml:"icons"`
+	Padding        [4]int          `toml:"padding"`
 }
 
 type MicrophoneIcons struct {
@@ -92,12 +104,14 @@ type CPUConfig struct {
 	Enabled        bool   `toml:"enabled"`
 	UpdateInterval string `toml:"update_interval"`
 	Icon           string `toml:"icon"`
+	Padding        [4]int `toml:"padding"`
 }
 
 type RAMConfig struct {
 	Enabled        bool   `toml:"enabled"`
 	UpdateInterval string `toml:"update_interval"`
 	Icon           string `toml:"icon"`
+	Padding        [4]int `toml:"padding"`
 }
 
 type DiskConfig struct {
@@ -105,6 +119,25 @@ type DiskConfig struct {
 	MountPoint     string `toml:"mount_point"`
 	UpdateInterval string `toml:"update_interval"`
 	Icon           string `toml:"icon"`
+	Padding        [4]int `toml:"padding"`
+}
+
+type DateTimeConfig struct {
+	Enabled bool   `toml:"enabled"`
+	Format  string `toml:"format"`
+	Padding [4]int `toml:"padding"`
+}
+
+type TraybarConfig struct {
+	Enabled  bool   `toml:"enabled"`
+	IconSize int    `toml:"icon_size"`
+	Spacing  int    `toml:"spacing"`
+	Padding  [4]int `toml:"padding"`
+}
+
+type SpaceConfig struct {
+	Enabled    bool   `toml:"enabled"`
+	Background string `toml:"background"`
 }
 
 func DefaultBatteryIcons() BatteryIcons {
@@ -137,6 +170,7 @@ func DefaultBatteryConfig() BatteryConfig {
 		Enabled:        true,
 		UpdateInterval: "5s",
 		Icons:          DefaultBatteryIcons(),
+		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
 
@@ -145,6 +179,7 @@ func DefaultVolumeConfig() VolumeConfig {
 		Enabled:        true,
 		UpdateInterval: "1s",
 		Icons:          DefaultVolumeIcons(),
+		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
 
@@ -153,6 +188,7 @@ func DefaultMicrophoneConfig() MicrophoneConfig {
 		Enabled:        true,
 		UpdateInterval: "1s",
 		Icons:          DefaultMicrophoneIcons(),
+		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
 
@@ -161,6 +197,7 @@ func DefaultCPUConfig() CPUConfig {
 		Enabled:        true,
 		UpdateInterval: "2s",
 		Icon:           "\uf4bc",
+		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
 
@@ -169,6 +206,7 @@ func DefaultRAMConfig() RAMConfig {
 		Enabled:        true,
 		UpdateInterval: "2s",
 		Icon:           "\uf439",
+		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
 
@@ -178,6 +216,24 @@ func DefaultDiskConfig() DiskConfig {
 		MountPoint:     "/",
 		UpdateInterval: "30s",
 		Icon:           "\uf0e4",
+		Padding:        [4]int{0, 10, 0, 10},
+	}
+}
+
+func DefaultDateTimeConfig() DateTimeConfig {
+	return DateTimeConfig{
+		Enabled: true,
+		Format:  "2006-01-02 15:04:05",
+		Padding: [4]int{0, 10, 0, 10},
+	}
+}
+
+func DefaultTraybarConfig() TraybarConfig {
+	return TraybarConfig{
+		Enabled:  true,
+		IconSize: 24,
+		Spacing:  4,
+		Padding:  [4]int{0, 10, 0, 10},
 	}
 }
 
@@ -220,7 +276,6 @@ func ParseBatteryConfig(primitive toml.Primitive) (*BatteryConfig, error) {
 		return nil, fmt.Errorf("failed to decode battery config: %w", err)
 	}
 
-	// Apply defaults for empty values
 	if cfg.Icons.Charging == "" {
 		cfg.Icons.Charging = defaults.Icons.Charging
 	}
@@ -232,6 +287,9 @@ func ParseBatteryConfig(primitive toml.Primitive) (*BatteryConfig, error) {
 	}
 	if cfg.Icons.Low == "" {
 		cfg.Icons.Low = defaults.Icons.Low
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
 	}
 
 	return &cfg, nil
@@ -245,7 +303,6 @@ func ParseVolumeConfig(primitive toml.Primitive) (*VolumeConfig, error) {
 		return nil, fmt.Errorf("failed to decode volume config: %w", err)
 	}
 
-	// Apply defaults for empty values
 	if cfg.Icons.Muted == "" {
 		cfg.Icons.Muted = defaults.Icons.Muted
 	}
@@ -257,6 +314,9 @@ func ParseVolumeConfig(primitive toml.Primitive) (*VolumeConfig, error) {
 	}
 	if cfg.Icons.High == "" {
 		cfg.Icons.High = defaults.Icons.High
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
 	}
 
 	return &cfg, nil
@@ -270,12 +330,14 @@ func ParseMicrophoneConfig(primitive toml.Primitive) (*MicrophoneConfig, error) 
 		return nil, fmt.Errorf("failed to decode microphone config: %w", err)
 	}
 
-	// Apply defaults for empty values
 	if cfg.Icons.Muted == "" {
 		cfg.Icons.Muted = defaults.Icons.Muted
 	}
 	if cfg.Icons.Active == "" {
 		cfg.Icons.Active = defaults.Icons.Active
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
 	}
 
 	return &cfg, nil
@@ -289,9 +351,11 @@ func ParseCPUConfig(primitive toml.Primitive) (*CPUConfig, error) {
 		return nil, fmt.Errorf("failed to decode cpu config: %w", err)
 	}
 
-	// Apply defaults for empty values
 	if cfg.Icon == "" {
 		cfg.Icon = defaults.Icon
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
 	}
 
 	return &cfg, nil
@@ -305,9 +369,11 @@ func ParseRAMConfig(primitive toml.Primitive) (*RAMConfig, error) {
 		return nil, fmt.Errorf("failed to decode ram config: %w", err)
 	}
 
-	// Apply defaults for empty values
 	if cfg.Icon == "" {
 		cfg.Icon = defaults.Icon
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
 	}
 
 	return &cfg, nil
@@ -321,14 +387,63 @@ func ParseDiskConfig(primitive toml.Primitive) (*DiskConfig, error) {
 		return nil, fmt.Errorf("failed to decode disk config: %w", err)
 	}
 
-	// Apply defaults for empty values
 	if cfg.MountPoint == "" {
 		cfg.MountPoint = defaults.MountPoint
 	}
 	if cfg.Icon == "" {
 		cfg.Icon = defaults.Icon
 	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
+	}
 
+	return &cfg, nil
+}
+
+func ParseDateTimeConfig(primitive toml.Primitive) (*DateTimeConfig, error) {
+	defaults := DefaultDateTimeConfig()
+	var cfg DateTimeConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode datetime config: %w", err)
+	}
+
+	if cfg.Format == "" {
+		cfg.Format = defaults.Format
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
+	}
+
+	return &cfg, nil
+}
+
+func ParseTraybarConfig(primitive toml.Primitive) (*TraybarConfig, error) {
+	defaults := DefaultTraybarConfig()
+	var cfg TraybarConfig
+
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode traybar config: %w", err)
+	}
+
+	if cfg.IconSize == 0 {
+		cfg.IconSize = defaults.IconSize
+	}
+	if cfg.Spacing == 0 {
+		cfg.Spacing = defaults.Spacing
+	}
+	if cfg.Padding == [4]int{} {
+		cfg.Padding = defaults.Padding
+	}
+
+	return &cfg, nil
+}
+
+func ParseSpaceConfig(primitive toml.Primitive) (*SpaceConfig, error) {
+	var cfg SpaceConfig
+	if err := toml.PrimitiveDecode(primitive, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to decode space config: %w", err)
+	}
 	return &cfg, nil
 }
 
@@ -370,12 +485,29 @@ func applyDefaults(cfg *Config) {
 	if cfg.Bar.Height == 0 {
 		cfg.Bar.Height = 30
 	}
+	if cfg.Bar.JustifyContent == "" {
+		cfg.Bar.JustifyContent = "flex-start"
+	}
+	if cfg.Bar.AlignItems == "" {
+		cfg.Bar.AlignItems = "center"
+	}
 	if cfg.Security.ConfigPerms == "" {
 		cfg.Security.ConfigPerms = "strict"
 	}
 	if cfg.Security.MaxUpdateHz == 0 {
 		cfg.Security.MaxUpdateHz = 30
 	}
+}
+
+var validJustifyValues = []string{"flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly"}
+
+func isValidJustify(value string) bool {
+	for _, v := range validJustifyValues {
+		if v == value {
+			return true
+		}
+	}
+	return false
 }
 
 func ValidateConfig(cfg *Config) error {
@@ -389,6 +521,16 @@ func ValidateConfig(cfg *Config) error {
 
 	if cfg.Bar.Height < 1 || cfg.Bar.Height > 500 {
 		return fmt.Errorf("invalid bar height: %d (must be 1-500)", cfg.Bar.Height)
+	}
+
+	if cfg.Bar.JustifyContent != "" && !isValidJustify(cfg.Bar.JustifyContent) {
+		return fmt.Errorf("invalid justify_content: %s (valid: %v)", cfg.Bar.JustifyContent, validJustifyValues)
+	}
+
+	for groupName, groupConfig := range cfg.Modules.Groups {
+		if groupConfig.JustifyContent != "" && !isValidJustify(groupConfig.JustifyContent) {
+			return fmt.Errorf("invalid justify_content for group %s: %s (valid: %v)", groupName, groupConfig.JustifyContent, validJustifyValues)
+		}
 	}
 
 	if cfg.Security.ConfigPerms != "strict" && cfg.Security.ConfigPerms != "loose" {

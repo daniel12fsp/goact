@@ -220,3 +220,113 @@ spacing = 4
 		t.Errorf("expected traybar as 4th module, got %s", cfg.Modules.Order[3])
 	}
 }
+
+func TestValidateJustifyContent(t *testing.T) {
+	tests := []struct {
+		name    string
+		config  *Config
+		wantErr bool
+	}{
+		{
+			name: "valid flex-start",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "flex-start"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid flex-end",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "flex-end"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid center",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "center"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid space-between",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "space-between"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid space-around",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "space-around"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid space-evenly",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "space-evenly"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "empty allowed",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: ""},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: false,
+		},
+		{
+			name: "invalid justify",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30, JustifyContent: "invalid"},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid justify in group",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+				Modules: ModulesConfig{
+					Groups: map[string]GroupConfig{
+						"left": {JustifyContent: "invalid-value"},
+					},
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "valid justify in group",
+			config: &Config{
+				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30},
+				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
+				Modules: ModulesConfig{
+					Groups: map[string]GroupConfig{
+						"left":   {JustifyContent: "flex-start"},
+						"center": {JustifyContent: "center"},
+						"right":  {JustifyContent: "flex-end"},
+					},
+				},
+			},
+			wantErr: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateConfig(tt.config)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("ValidateConfig() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}

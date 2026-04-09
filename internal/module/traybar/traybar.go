@@ -6,6 +6,7 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+	"my_bar/internal/config"
 	"my_bar/internal/display/tray"
 	"my_bar/internal/log"
 	"my_bar/internal/module"
@@ -21,6 +22,7 @@ type TraybarModule struct {
 	trayHost      tray.Host
 	iconSize      int
 	spacing       int
+	padding       [4]int
 	xOffset       int
 	lastLogState  string
 	lastIconCount int
@@ -38,9 +40,11 @@ const (
 )
 
 func New() module.Module {
+	defaults := config.DefaultTraybarConfig()
 	return &TraybarModule{
-		iconSize: tray.DefaultIconSize,
-		spacing:  tray.DefaultSpacing,
+		iconSize: defaults.IconSize,
+		spacing:  defaults.Spacing,
+		padding:  defaults.Padding,
 		stopChan: make(chan struct{}),
 	}
 }
@@ -51,6 +55,25 @@ func (m *TraybarModule) Name() string {
 
 func (m *TraybarModule) Capabilities() []module.Capability {
 	return []module.Capability{module.CapIPC}
+}
+
+func (m *TraybarModule) Configure(cfg interface{}) error {
+	traybarCfg, ok := cfg.(*config.TraybarConfig)
+	if !ok {
+		return nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if traybarCfg.IconSize > 0 {
+		m.iconSize = traybarCfg.IconSize
+	}
+	if traybarCfg.Spacing > 0 {
+		m.spacing = traybarCfg.Spacing
+	}
+	m.padding = traybarCfg.Padding
+	return nil
 }
 
 func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) {
@@ -101,7 +124,8 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 			Type:     module.NodeContainer,
 			Children: []*module.Node{},
 			Style: module.Style{
-				Width: m.CalculateWidth(),
+				Width:   m.CalculateWidth(),
+				Padding: m.padding,
 			},
 		},
 	}, nil
@@ -114,9 +138,16 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 		}
 	}()
 
+	m.mu.RLock()
+	padding := m.padding
+	m.mu.RUnlock()
+
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding: padding,
+			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeIcon,

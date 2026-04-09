@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,15 +17,23 @@ import (
 	"my_bar/internal/render"
 )
 
+type orderItem struct {
+	name    string
+	flex    int
+	justify string
+}
+
 type Bar struct {
-	config    *config.Config
-	backend   display.DisplayBackend
-	surface   display.BarSurface
-	renderer  *render.Renderer
-	fonts     *render.FontManager
-	modules   []module.Module
-	hosts     []module.ModuleHost
-	clickHdlr *ClickHandler
+	config      *config.Config
+	backend     display.DisplayBackend
+	surface     display.BarSurface
+	renderer    *render.Renderer
+	fonts       *render.FontManager
+	modules     []module.Module
+	hosts       []module.ModuleHost
+	clickHdlr   *ClickHandler
+	debugLayout bool
+	parsedOrder []orderItem
 
 	mu         sync.RWMutex
 	running    bool
@@ -32,14 +41,58 @@ type Bar struct {
 	stopChan   chan struct{}
 }
 
-func New(cfg *config.Config) *Bar {
+func New(cfg *config.Config, debugLayout bool) *Bar {
 	return &Bar{
-		config:     cfg,
-		modules:    make([]module.Module, 0),
-		hosts:      make([]module.ModuleHost, 0),
-		updateChan: make(chan struct{}, 100),
-		stopChan:   make(chan struct{}),
+		config:      cfg,
+		debugLayout: debugLayout,
+		modules:     make([]module.Module, 0),
+		hosts:       make([]module.ModuleHost, 0),
+		updateChan:  make(chan struct{}, 100),
+		stopChan:    make(chan struct{}),
 	}
+}
+
+const groupPrefix = "modules.groups."
+
+func (b *Bar) parseOrder() []orderItem {
+	var result []orderItem
+	seenGroups := make(map[string]bool)
+
+	for _, item := range b.config.Modules.Order {
+		var groupName string
+		var isGroup bool
+
+		if strings.HasPrefix(item, groupPrefix) {
+			groupName = strings.TrimPrefix(item, groupPrefix)
+			isGroup = true
+		} else if _, exists := b.config.Modules.Groups[item]; exists {
+			groupName = item
+			isGroup = true
+		}
+
+		if isGroup {
+			groupConfig, exists := b.config.Modules.Groups[groupName]
+			if !exists {
+				log.Warn("group not found", "group", groupName)
+				continue
+			}
+			if seenGroups[groupName] {
+				continue
+			}
+			seenGroups[groupName] = true
+			result = append(result, orderItem{
+				name:    groupName,
+				flex:    groupConfig.Flex,
+				justify: groupConfig.JustifyContent,
+			})
+		} else {
+			result = append(result, orderItem{
+				name: item,
+				flex: 0})
+		}
+	}
+
+	return result
 }
 
 func (b *Bar) Start(ctx context.Context) error {
@@ -202,8 +255,18 @@ func (b *Bar) Stop() error {
 }
 
 func (b *Bar) loadModules(ctx context.Context) error {
-	log.Debug("loading modules", "order", b.config.Modules.Order)
-	for _, moduleName := range b.config.Modules.Order {
+	b.parsedOrder = b.parseOrder()
+	log.Debug("parsed order", "items", len(b.parsedOrder))
+
+	moduleOrder := b.expandOrderToModules()
+	log.Debug("loading modules", "order", moduleOrder)
+
+	loadedModules := make(map[string]bool)
+	for _, moduleName := range moduleOrder {
+		if loadedModules[moduleName] {
+			continue
+		}
+
 		mod, ok := registry.Get(moduleName)
 		if !ok {
 			log.Warn("module not found", "module", moduleName)
@@ -243,6 +306,12 @@ func (b *Bar) loadModules(ctx context.Context) error {
 					cfg, err = config.ParseRAMConfig(primitive)
 				case "disk":
 					cfg, err = config.ParseDiskConfig(primitive)
+				case "datetime":
+					cfg, err = config.ParseDateTimeConfig(primitive)
+				case "traybar":
+					cfg, err = config.ParseTraybarConfig(primitive)
+				case "space":
+					cfg, err = config.ParseSpaceConfig(primitive)
 				default:
 					var moduleCfg config.ModuleConfig
 					err = toml.PrimitiveDecode(primitive, &moduleCfg)
@@ -269,6 +338,7 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		log.Debug("module started", "module", moduleName)
 		b.modules = append(b.modules, mod)
 		b.hosts = append(b.hosts, host)
+		loadedModules[moduleName] = true
 
 		if clickable, ok := mod.(module.ClickableModule); ok {
 			b.clickHdlr.RegisterModule(mod.Name(), clickable.HandleAction)
@@ -277,6 +347,21 @@ func (b *Bar) loadModules(ctx context.Context) error {
 
 	log.Debug("modules loaded", "count", len(b.modules))
 	return nil
+}
+
+func (b *Bar) expandOrderToModules() []string {
+	var result []string
+	for _, item := range b.parsedOrder {
+		groupConfig, isGroup := b.config.Modules.Groups[item.name]
+		if isGroup {
+			for _, modName := range groupConfig.Modules {
+				result = append(result, modName)
+			}
+		} else {
+			result = append(result, item.name)
+		}
+	}
+	return result
 }
 
 func (b *Bar) stopModules() {
@@ -288,10 +373,12 @@ func (b *Bar) stopModules() {
 }
 
 func (b *Bar) updateDisplay(ctx context.Context) error {
-	trees := make([]*module.RenderTree, 0, len(b.modules))
-	moduleNames := make([]string, 0, len(b.modules))
+	trees := make([]*module.RenderTree, len(b.modules))
+	moduleNames := make([]string, len(b.modules))
+	moduleWidths := make([]int, len(b.modules))
+	moduleFlexValues := make([]int, len(b.modules))
 
-	for _, mod := range b.modules {
+	for i, mod := range b.modules {
 		tree, err := mod.Output(ctx)
 		if err != nil {
 			tree = &module.RenderTree{
@@ -304,30 +391,83 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 				},
 			}
 		}
+		trees[i] = tree
+		moduleNames[i] = mod.Name()
 		if tree != nil {
-			trees = append(trees, tree)
-			moduleNames = append(moduleNames, mod.Name())
+			moduleWidths[i] = b.renderer.MeasureTree(tree)
+			if tree.Root != nil {
+				moduleFlexValues[i] = tree.Root.Style.Flex
+			}
 		}
 	}
 
-	xOffset := 0
-	for i, mod := range b.modules {
-		mod.SetPosition(xOffset)
-		if i < len(trees) && trees[i] != nil {
-			w := b.renderer.MeasureTree(trees[i])
-			xOffset += w
-		}
-	}
-
-	width := 1920
+	barWidth := 1920
 	if b.surface != nil {
 		if s, ok := b.surface.(interface{ GetWidth() int }); ok {
-			width = s.GetWidth()
+			barWidth = s.GetWidth()
 		}
 	}
+
+	units := b.buildLayoutUnits(moduleNames, moduleFlexValues)
+	units = b.calculateFlexLayout(units, moduleWidths, barWidth)
+	barJustify := b.config.Bar.JustifyContent
+	if barJustify == "" {
+		barJustify = "flex-start"
+	}
+	units = b.positionUnits(units, barWidth, barJustify)
+
+	for _, unit := range units {
+		totalModuleWidth := 0
+		for _, idx := range unit.ModuleIndices {
+			if idx < len(moduleWidths) {
+				totalModuleWidth += moduleWidths[idx]
+			}
+		}
+
+		startX := unit.XOffset
+		availableWidth := unit.Width
+		justify := unit.Justify
+		if justify == "" {
+			justify = "flex-start"
+		}
+
+		switch justify {
+		case "center":
+			if availableWidth > totalModuleWidth {
+				startX += (availableWidth - totalModuleWidth) / 2
+			}
+		case "flex-end", "right":
+			if availableWidth > totalModuleWidth {
+				startX += availableWidth - totalModuleWidth
+			}
+		}
+
+		if justify == "space-between" && len(unit.ModuleIndices) > 1 && availableWidth > totalModuleWidth {
+			spacing := (availableWidth - totalModuleWidth) / (len(unit.ModuleIndices) - 1)
+			x := startX
+			for _, idx := range unit.ModuleIndices {
+				if idx < len(b.modules) && idx < len(moduleWidths) {
+					b.modules[idx].SetPosition(x)
+					x += moduleWidths[idx] + spacing
+				}
+			}
+			continue
+		}
+
+		x := startX
+		for _, idx := range unit.ModuleIndices {
+			if idx < len(b.modules) {
+				b.modules[idx].SetPosition(x)
+				if idx < len(moduleWidths) {
+					x += moduleWidths[idx]
+				}
+			}
+		}
+	}
+
 	height := b.config.Bar.Height
 
-	img, regions, err := b.renderer.RenderWithModules(trees, width, height, moduleNames)
+	img, regions, err := b.renderer.RenderWithModules(trees, barWidth, height, moduleNames, units)
 	if err != nil {
 		return fmt.Errorf("failed to render: %w", err)
 	}
@@ -346,4 +486,183 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []module.LayoutUnit {
+	var units []module.LayoutUnit
+
+	moduleNameToIndex := make(map[string]int)
+	for i, name := range moduleNames {
+		moduleNameToIndex[name] = i
+	}
+
+	barJustify := b.config.Bar.JustifyContent
+	if barJustify == "" {
+		barJustify = "flex-start"
+	}
+
+	for _, item := range b.parsedOrder {
+		groupConfig, isGroup := b.config.Modules.Groups[item.name]
+
+		if isGroup {
+			var indices []int
+			for _, modName := range groupConfig.Modules {
+				if idx, exists := moduleNameToIndex[modName]; exists {
+					indices = append(indices, idx)
+				}
+			}
+
+			if len(indices) > 0 {
+				flexToUse := groupConfig.Flex
+				for _, idx := range indices {
+					if idx < len(moduleFlexValues) && moduleFlexValues[idx] > 0 {
+						flexToUse = moduleFlexValues[idx]
+						break
+					}
+				}
+
+				groupJustify := groupConfig.JustifyContent
+				if groupJustify == "" {
+					groupJustify = barJustify
+				}
+
+				units = append(units, module.LayoutUnit{
+					Name:          item.name,
+					ModuleIndices: indices,
+					Flex:          flexToUse,
+					Justify:       groupJustify,
+				})
+			}
+		} else {
+			if idx, exists := moduleNameToIndex[item.name]; exists {
+				flexValue := 0
+				if idx < len(moduleFlexValues) {
+					flexValue = moduleFlexValues[idx]
+				}
+				units = append(units, module.LayoutUnit{
+					Name:          item.name,
+					ModuleIndices: []int{idx},
+					Flex:          flexValue,
+					Justify:       barJustify,
+				})
+			}
+		}
+	}
+
+	return units
+}
+
+func (b *Bar) calculateFlexLayout(units []module.LayoutUnit, widths []int, barWidth int) []module.LayoutUnit {
+	fixedWidth := 0
+	flexUnits := []int{}
+
+	for i, unit := range units {
+		unitWidth := 0
+		for _, idx := range unit.ModuleIndices {
+			if idx < len(widths) {
+				unitWidth += widths[idx]
+			}
+		}
+		units[i].Width = unitWidth
+
+		if unit.Flex == 0 {
+			fixedWidth += unitWidth
+		} else {
+			flexUnits = append(flexUnits, i)
+		}
+	}
+
+	remaining := barWidth - fixedWidth
+	if remaining > 0 && len(flexUnits) > 0 {
+		totalFlex := 0
+		for _, idx := range flexUnits {
+			totalFlex += units[idx].Flex
+		}
+
+		if totalFlex > 0 {
+			for _, idx := range flexUnits {
+				flexWidth := (remaining * units[idx].Flex) / totalFlex
+				units[idx].Width = flexWidth
+			}
+		}
+	}
+
+	return units
+}
+
+func (b *Bar) positionUnits(units []module.LayoutUnit, barWidth int, justify string) []module.LayoutUnit {
+	totalWidth := 0
+	for _, unit := range units {
+		totalWidth += unit.Width
+	}
+
+	if len(units) == 0 {
+		return units
+	}
+
+	allFlexZero := true
+	for _, unit := range units {
+		if unit.Flex > 0 {
+			allFlexZero = false
+			break
+		}
+	}
+
+	switch justify {
+	case "space-between":
+		if allFlexZero && len(units) > 1 && barWidth > totalWidth {
+			spacing := (barWidth - totalWidth) / (len(units) - 1)
+			x := 0
+			for i := range units {
+				units[i].XOffset = x
+				x += units[i].Width + spacing
+			}
+			return units
+		}
+	case "space-around":
+		if allFlexZero && barWidth > totalWidth && len(units) > 0 {
+			spacing := (barWidth - totalWidth) / len(units)
+			x := spacing / 2
+			for i := range units {
+				units[i].XOffset = x
+				x += units[i].Width + spacing
+			}
+			return units
+		}
+	case "space-evenly":
+		if allFlexZero && barWidth > totalWidth && len(units) > 0 {
+			spacing := (barWidth - totalWidth) / (len(units) + 1)
+			x := spacing
+			for i := range units {
+				units[i].XOffset = x
+				x += units[i].Width + spacing
+			}
+			return units
+		}
+	case "center":
+		if allFlexZero && barWidth > totalWidth {
+			x := (barWidth - totalWidth) / 2
+			for i := range units {
+				units[i].XOffset = x
+				x += units[i].Width
+			}
+			return units
+		}
+	case "flex-end", "right":
+		if allFlexZero && barWidth > totalWidth {
+			x := barWidth - totalWidth
+			for i := range units {
+				units[i].XOffset = x
+				x += units[i].Width
+			}
+			return units
+		}
+	}
+
+	x := 0
+	for i := range units {
+		units[i].XOffset = x
+		x += units[i].Width
+	}
+	return units
 }

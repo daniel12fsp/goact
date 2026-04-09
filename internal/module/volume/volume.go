@@ -22,6 +22,7 @@ type VolumeModule struct {
 	volume         int
 	muted          bool
 	icons          config.VolumeIcons
+	padding        [4]int
 }
 
 func init() {
@@ -29,10 +30,12 @@ func init() {
 }
 
 func New() module.Module {
+	defaults := config.DefaultVolumeConfig()
 	return &VolumeModule{
 		updateInterval: 1 * time.Second,
 		stopChan:       make(chan struct{}),
-		icons:          config.DefaultVolumeIcons(),
+		icons:          defaults.Icons,
+		padding:        defaults.Padding,
 	}
 }
 
@@ -62,6 +65,7 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	}
 
 	m.icons = volumeCfg.Icons
+	m.padding = volumeCfg.Padding
 	return nil
 }
 
@@ -138,6 +142,7 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	vol := m.volume
 	muted := m.muted
+	padding := m.padding
 	m.mu.RUnlock()
 
 	var color *module.Color
@@ -153,6 +158,9 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding: padding,
+			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeIcon,
@@ -160,6 +168,7 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
 				{

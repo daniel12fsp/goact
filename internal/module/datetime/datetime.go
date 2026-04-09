@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"my_bar/internal/config"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
 )
@@ -16,6 +17,7 @@ type DateTimeModule struct {
 	stopChan   chan struct{}
 	stopped    bool
 	updateChan chan struct{}
+	padding    [4]int
 }
 
 func init() {
@@ -23,10 +25,12 @@ func init() {
 }
 
 func New() module.Module {
+	defaults := config.DefaultDateTimeConfig()
 	return &DateTimeModule{
-		format:     "2006-01-02 15:04:05",
+		format:     defaults.Format,
 		stopChan:   make(chan struct{}),
 		updateChan: make(chan struct{}, 1),
+		padding:    defaults.Padding,
 	}
 }
 
@@ -38,9 +42,27 @@ func (m *DateTimeModule) Capabilities() []module.Capability {
 	return nil
 }
 
+func (m *DateTimeModule) Configure(cfg interface{}) error {
+	datetimeCfg, ok := cfg.(*config.DateTimeConfig)
+	if !ok {
+		return nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if datetimeCfg.Format != "" {
+		m.format = datetimeCfg.Format
+	}
+
+	m.padding = datetimeCfg.Padding
+	return nil
+}
+
 func (m *DateTimeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	format := m.format
+	padding := m.padding
 	m.mu.RUnlock()
 
 	now := time.Now()
@@ -48,6 +70,9 @@ func (m *DateTimeModule) Output(ctx context.Context) (*module.RenderTree, error)
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding: padding,
+			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeText,

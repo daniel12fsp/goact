@@ -23,6 +23,7 @@ type BatteryModule struct {
 	blinkState     bool
 	lastBlink      time.Time
 	icons          config.BatteryIcons
+	padding        [4]int
 }
 
 const batteryBlinkInterval = 600 * time.Millisecond
@@ -32,10 +33,12 @@ func init() {
 }
 
 func New() module.Module {
+	defaults := config.DefaultBatteryConfig()
 	return &BatteryModule{
 		updateInterval: 5 * time.Second,
 		stopChan:       make(chan struct{}),
-		icons:          config.DefaultBatteryIcons(),
+		icons:          defaults.Icons,
+		padding:        defaults.Padding,
 	}
 }
 
@@ -65,6 +68,7 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	}
 
 	m.icons = batteryCfg.Icons
+	m.padding = batteryCfg.Padding
 	return nil
 }
 
@@ -199,18 +203,23 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 	m.mu.RLock()
 	capacity := m.capacity
 	status := m.status
+	padding := m.padding
 	m.mu.RUnlock()
 
 	if status == "" {
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
+				Style: module.Style{
+					Padding: padding,
+				},
 				Children: []*module.Node{
 					{
 						Type: module.NodeIcon,
 						Text: "",
 						Style: module.Style{
-							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Padding: [4]int{0, 5, 0, 0},
 						},
 					},
 					{
@@ -242,6 +251,9 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
+				Style: module.Style{
+					Padding: padding,
+				},
 				Children: []*module.Node{
 					{
 						Type: module.NodeIcon,
@@ -249,6 +261,7 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 						Style: module.Style{
 							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
 							FontSize: 14,
+							Padding:  [4]int{0, 5, 0, 0},
 						},
 					},
 				},
@@ -264,6 +277,9 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding: padding,
+			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeIcon,
@@ -271,6 +287,7 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
 				{

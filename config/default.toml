@@ -3,6 +3,8 @@ display = "auto"
 position = "bottom"
 height = 30
 font = "FiraCode Nerd Font"
+justify_content = "space-between"
+align_items = "center"
 
 [security]
 allow_exec = false
@@ -11,43 +13,58 @@ max_update_hz = 30
 config_permissions = "strict"
 
 [modules]
-order = ["workspace", "space", "disk", "cpu", "ram", "battery", "volume", "microphone", "space", "datetime", "traybar"]
+order = ["modules.groups.left", "modules.groups.right"]
 
 [modules.workspace]
 enabled = true
 backend = "auto"
+flex = 0
 
 [modules.disk]
 enabled = true
 mount_point = "/"
 update_interval = "30s"
 icon = " "
+flex = 0
+padding = [0, 10, 0, 10]
 
 [modules.cpu]
 enabled = true
 update_interval = "2s"
 icon = ""
+flex = 0
+padding = [0, 10, 0, 10]
 
 [modules.ram]
 enabled = true
 update_interval = "2s"
 icon = " "
+flex = 1
+padding = [0, 10, 0, 10]
 
 [modules.battery]
 enabled = true
 update_interval = "5s"
+flex = 0
+padding = [0, 10, 0, 10]
 
 [modules.volume]
 enabled = true
 update_interval = "1s"
+flex = 0
+padding = [0, 10, 0, 10]
 
 [modules.microphone]
 enabled = true
 update_interval = "1s"
+flex = 0
+padding = [0, 10, 0, 10]
 
 [modules.datetime]
 enabled = true
 format = "2006-01-02 15:04:05"
+flex = 0
+padding = [0, 10, 0, 10]
 
 [modules.space]
 enabled = true
@@ -56,3 +73,13 @@ enabled = true
 enabled = true
 icon_size = 24
 spacing = 4
+flex = 0
+padding = [0, 10, 0, 10]
+
+[modules.groups.left]
+modules = ["workspace"]
+flex = 0
+
+[modules.groups.right]
+modules = ["disk", "cpu", "volume", "ram", "battery", "datetime", "traybar"]
+flex = 0

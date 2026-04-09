@@ -21,6 +21,7 @@ type RamModule struct {
 	blinkState     bool
 	lastBlink      time.Time
 	icon           string
+	padding        [4]int
 }
 
 const blinkInterval = 500 * time.Millisecond
@@ -30,10 +31,12 @@ func init() {
 }
 
 func New() module.Module {
+	defaults := config.DefaultRAMConfig()
 	return &RamModule{
 		updateInterval: 2 * time.Second,
 		stopChan:       make(chan struct{}),
-		icon:           config.DefaultRAMConfig().Icon,
+		icon:           defaults.Icon,
+		padding:        defaults.Padding,
 	}
 }
 
@@ -65,6 +68,8 @@ func (m *RamModule) Configure(cfg interface{}) error {
 	if ramCfg.Icon != "" {
 		m.icon = ramCfg.Icon
 	}
+
+	m.padding = ramCfg.Padding
 	return nil
 }
 
@@ -115,16 +120,21 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 		log.Debug("ram: failed to get meminfo", "error", err)
 		m.mu.RLock()
 		icon := m.icon
+		padding := m.padding
 		m.mu.RUnlock()
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
+				Style: module.Style{
+					Padding: padding,
+				},
 				Children: []*module.Node{
 					{
 						Type: module.NodeIcon,
 						Text: icon,
 						Style: module.Style{
-							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Padding: [4]int{0, 5, 0, 0},
 						},
 					},
 					{
@@ -168,12 +178,16 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	}
 	blinkState := m.blinkState
 	icon := m.icon
+	padding := m.padding
 	m.mu.Unlock()
 
 	if shouldBlink && blinkState {
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
+				Style: module.Style{
+					Padding: padding,
+				},
 				Children: []*module.Node{
 					{
 						Type: module.NodeIcon,
@@ -181,6 +195,7 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 						Style: module.Style{
 							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
 							FontSize: 14,
+							Padding:  [4]int{0, 5, 0, 0},
 						},
 					},
 					{
@@ -204,6 +219,9 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding: padding,
+			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeIcon,
@@ -211,6 +229,7 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
 				{

@@ -20,6 +20,7 @@ type DiskModule struct {
 	mountPoint     string
 	updateInterval time.Duration
 	icon           string
+	padding        [4]int
 }
 
 func init() {
@@ -33,6 +34,7 @@ func New() module.Module {
 		updateInterval: 30 * time.Second,
 		stopChan:       make(chan struct{}),
 		icon:           defaultCfg.Icon,
+		padding:        defaultCfg.Padding,
 	}
 }
 
@@ -68,6 +70,8 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 	if diskCfg.Icon != "" {
 		m.icon = diskCfg.Icon
 	}
+
+	m.padding = diskCfg.Padding
 	return nil
 }
 
@@ -116,6 +120,7 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	mount := m.mountPoint
 	icon := m.icon
+	padding := m.padding
 	m.mu.RUnlock()
 
 	used, total, err := sysutil.GetDiskUsage(mount)
@@ -124,12 +129,16 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
+				Style: module.Style{
+					Padding: padding,
+				},
 				Children: []*module.Node{
 					{
 						Type: module.NodeIcon,
 						Text: icon,
 						Style: module.Style{
-							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Padding: [4]int{0, 5, 0, 0},
 						},
 					},
 					{
@@ -168,6 +177,9 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding: padding,
+			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeIcon,
@@ -175,6 +187,7 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					Style: module.Style{
 						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
 						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
 				{
