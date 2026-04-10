@@ -4,17 +4,25 @@ Lightweight status bar for X11 and Wayland with capability-based module security
 
 ## Features
 
-- Cross-platform: X11 and Wayland support
-- Window manager integration: i3, Sway, Hyprland
-- Secure module sandbox with capability system
-- Graceful module failure handling
-- Configurable via TOML
+- **Cross-platform:** X11 and Wayland support
+- **Window manager integration:** i3, Sway, Hyprland
+- **Secure module sandbox** with capability-based security system
+- **Graceful degradation:** Failed modules show error, bar continues
+- **Plugin system** with signature verification
+- **Configurable via TOML** with flexible module grouping
+- **System tray support** using XEmbed protocol
+- **Modules:** workspace, datetime, CPU, RAM, disk, battery, volume, microphone, traybar
 
 ## Requirements
 
-- Go 1.21+
+- Go 1.25.0+ (see go.mod)
 - X11 or Wayland compositor
 - Supported window manager (optional): i3, Sway, or Hyprland
+- **Dependencies:**
+  - github.com/BurntSushi/toml v1.4.0 - Configuration parsing
+  - github.com/jezek/xgb v1.3.0 - X11 bindings
+  - golang.org/x/image v0.38.0 - Image processing
+  - golang.org/x/sys v0.42.0 - System calls
 
 ## Installation
 
@@ -23,7 +31,14 @@ Lightweight status bar for X11 and Wayland with capability-based module security
 ```bash
 git clone <repository-url>
 cd my_bar
+go mod download
 go build -o my_bar
+```
+
+### Build Optimized Binary
+
+```bash
+go build -ldflags="-s -w" -o my_bar
 ```
 
 ### Install Dependencies
@@ -166,18 +181,56 @@ go build -ldflags="-s -w" -o my_bar
 my_bar/
 ├── main.go                    # Entry point
 ├── internal/
-│   ├── bar/                   # Bar orchestrator
-│   ├── config/                # Configuration loading
+│   ├── bar/                   # Bar orchestrator, module host
+│   ├── config/                # Configuration loading, TOML validation
 │   ├── display/               # X11/Wayland backends
+│   │   └── tray/              # System tray (XEmbed protocol)
 │   ├── module/                # Built-in modules
-│   ├── plugin/                # Plugin system
+│   │   ├── battery/           # Battery status
+│   │   ├── cpu/               # CPU monitor
+│   │   ├── datetime/          # Date/time display
+│   │   ├── disk/              # Disk usage
+│   │   ├── microphone/        # Microphone control
+│   │   ├── ram/               # RAM monitor
+│   │   ├── space/             # Spacer module
+│   │   ├── traybar/           # System tray
+│   │   ├── volume/            # Volume control
+│   │   └── workspace/          # Window manager workspace
+│   ├── plugin/                # Plugin loading, signatures
 │   ├── registry/              # Module registration
-│   ├── render/                # Rendering engine
-│   └── wm/                    # Window manager adapters
+│   ├── render/                # RenderTree, canvas
+│   └── wm/                    # Window manager adapters (i3/Sway/Hyprland)
 ├── config/
 │   └── default.toml           # Default configuration
-└── examples/plugins/          # Plugin examples
+├── docs/                      # Documentation
+│   ├── modules/               # Module documentation
+│   ├── troubleshooting/       # Troubleshooting guides
+│   └── PLUGINS.md             # Plugin development
+├── examples/plugins/          # Plugin examples
+└── test/                      # Integration & security tests
 ```
+
+## Architecture
+
+my_bar follows a modular architecture with these key components:
+
+- **Bar Orchestrator** (`internal/bar/`) - Manages module lifecycle and rendering
+- **Module Host** - Provides sandboxed access to resources via capability system
+- **Render Engine** (`internal/render/`) - Converts RenderTree to display output
+- **Display Backends** (`internal/display/`) - Platform-specific rendering (X11/Wayland)
+- **Plugin System** (`internal/plugin/`) - Loads external modules with sandboxing
+
+### Module Flow
+
+1. Modules register via `registry.Register()` in `init()`
+2. Bar loads modules from config in specified order
+3. Each module implements `Module` interface
+4. Modules return `RenderTree` output
+5. Render engine processes tree and displays output
+
+### Capability Security
+
+Modules must declare required capabilities before accessing resources. The `ModuleHost` validates capabilities before granting access to filesystem, network, IPC, or exec.
 
 ## Security Model
 
@@ -198,6 +251,23 @@ All module output is sanitized through the `RenderTree` structure, preventing in
 ### Module Isolation
 
 Each module runs in its own goroutine with panic recovery. Failed modules show an error indicator without crashing the entire bar.
+
+## Documentation
+
+- **AGENTS.md** - Developer guidelines for contributors and AI agents
+- **docs/PLUGINS.md** - Plugin development guide
+- **docs/modules/** - Individual module documentation
+- **docs/troubleshooting/** - Troubleshooting guides
+
+## Debugging
+
+Enable debug logging for specific modules:
+
+```bash
+./my_bar -debug-module=traybar    # Debug traybar module
+./my_bar -debug-module=workspace  # Debug workspace module
+./my_bar -debug-layout            # Layout visualization
+```
 
 ## License
 
