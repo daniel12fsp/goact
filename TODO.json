@@ -133,7 +133,7 @@
       "validation_criteria": "TestFyneBarSurfaceSetPositionTop passes (integration test)",
       "dependencies": [14],
       "files_impacted": ["internal/display/fyne_surface.go", "internal/display/fyne_surface_test.go"],
-      "status": "pending"
+      "status": "complete"
     },
     {
       "id": 16,

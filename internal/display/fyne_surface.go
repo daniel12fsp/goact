@@ -70,3 +70,19 @@ func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []ren
 func (s *FyneBarSurface) GetX11Connection() interface{} {
 	return nil
 }
+
+func (s *FyneBarSurface) simulateMouseClick(x, y int) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, region := range s.regions {
+		if x >= region.X && x < region.X+region.Width &&
+			y >= region.Y && y < region.Y+region.Height {
+			if s.clickHandler != nil {
+				return s.clickHandler(x, y)
+			}
+		}
+	}
+
+	return nil
+}
