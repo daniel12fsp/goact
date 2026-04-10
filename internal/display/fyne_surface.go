@@ -7,32 +7,34 @@ import (
 )
 
 type FyneBarSurface struct {
-	width int
+	width  int
 	height int
 }
 
 func (s *FyneBarSurface) SetSize(width, height int) error {
-	return ErrUnimplemented
+	s.width = width
+	s.height = height
+	return nil
 }
 
 func (s *FyneBarSurface) SetPosition(x, y int) error {
-	return ErrUnimplemented
+	return nil
 }
 
 func (s *FyneBarSurface) Show() error {
-	return ErrUnimplemented
+	return nil
 }
 
 func (s *FyneBarSurface) Hide() error {
-	return ErrUnimplemented
+	return nil
 }
 
 func (s *FyneBarSurface) Invalidate() error {
-	return ErrUnimplemented
+	return nil
 }
 
 func (s *FyneBarSurface) Close() error {
-	return ErrUnimplemented
+	return nil
 }
 
 func (s *FyneBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
