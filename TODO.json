@@ -142,7 +142,7 @@
       "validation_criteria": "TestClickEventOnWorkspaceButton passes, handler called on match",
       "dependencies": [15],
       "files_impacted": ["internal/display/fyne_surface.go", "internal/display/fyne_click_test.go"],
-      "status": "pending"
+      "status": "complete"
     },
     {
       "id": 17,
@@ -157,7 +157,7 @@
 "metadata": {
     "prd_source": "docs/TDD_FYNE_INTEGRATION.md",
     "started_at": "2026-04-10T00:00:00Z",
-    "last_updated": "2026-04-10T00:41:00Z",
+    "last_updated": "2026-04-10T00:44:00Z",
     "total_tasks": 17
   }
 }
