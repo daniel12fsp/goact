@@ -13,7 +13,8 @@ func (b *FyneBackend) Name() string {
 }
 
 func (b *FyneBackend) Init(cfg *DisplayConfig) error {
-	return ErrUnimplemented
+	b.config = cfg
+	return nil
 }
 
 func (b *FyneBackend) CreateBar(opts BarOptions) (BarSurface, error) {

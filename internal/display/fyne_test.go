@@ -16,3 +16,16 @@ func TestFyneBackendName(t *testing.T) {
 		t.Errorf("expected name 'fyne', got %q", backend.Name())
 	}
 }
+
+func TestFyneBackendInit(t *testing.T) {
+	backend := NewFyneBackend()
+	cfg := &DisplayConfig{
+		Type:     "fyne",
+		Position: PositionTop,
+		Height:   30,
+	}
+	err := backend.Init(cfg)
+	if err != nil {
+		t.Errorf("Init failed: %v", err)
+	}
+}
