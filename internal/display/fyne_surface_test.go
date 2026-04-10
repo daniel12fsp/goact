@@ -35,6 +35,20 @@ func TestFyneBarSurfaceSetPosition(t *testing.T) {
 	}
 }
 
+func TestFyneBarSurfaceSetPositionTop(t *testing.T) {
+	strut := NewX11Strut()
+	surface := &FyneBarSurface{
+		width:        800,
+		height:       30,
+		strutManager: strut,
+	}
+
+	err := surface.SetPosition(0, 0)
+	if err != nil {
+		t.Errorf("SetPosition failed: %v", err)
+	}
+}
+
 func TestFyneBarSurfaceShow(t *testing.T) {
 	surface := &FyneBarSurface{}
 	err := surface.Show()

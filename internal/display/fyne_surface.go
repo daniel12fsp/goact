@@ -17,6 +17,7 @@ type FyneBarSurface struct {
 	content      *fyne.Container
 	regions      []render.ClickRegion
 	clickHandler func(x, y int) error
+	strutManager StrutManager
 }
 
 func (s *FyneBarSurface) SetSize(width, height int) error {
@@ -26,6 +27,13 @@ func (s *FyneBarSurface) SetSize(width, height int) error {
 }
 
 func (s *FyneBarSurface) SetPosition(x, y int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.strutManager != nil && y == 0 {
+		return s.strutManager.SetDockWindow(s.width, s.height, PositionTop)
+	}
+
 	return nil
 }
 

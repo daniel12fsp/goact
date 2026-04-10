@@ -124,7 +124,7 @@
       "validation_criteria": "TestX11StrutInterface, TestX11StrutSetDockWindow, TestX11StrutClear pass on Linux",
       "dependencies": [13],
       "files_impacted": ["internal/display/strut.go", "internal/display/strut_linux.go", "internal/display/strut_test.go"],
-      "status": "pending"
+      "status": "complete"
     },
     {
       "id": 15,
