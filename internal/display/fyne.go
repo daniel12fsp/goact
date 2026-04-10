@@ -22,7 +22,7 @@ func (b *FyneBackend) CreateBar(opts BarOptions) (BarSurface, error) {
 }
 
 func (b *FyneBackend) ProcessEvents() error {
-	return ErrUnimplemented
+	return nil
 }
 
 func (b *FyneBackend) Close() error {

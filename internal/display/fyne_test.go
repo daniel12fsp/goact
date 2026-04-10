@@ -47,3 +47,12 @@ func TestFyneBackendCreateBar(t *testing.T) {
 		t.Fatal("expected non-nil BarSurface")
 	}
 }
+
+func TestFyneBackendProcessEvents(t *testing.T) {
+	backend := NewFyneBackend()
+	_ = backend.Init(&DisplayConfig{})
+	err := backend.ProcessEvents()
+	if err != nil {
+		t.Errorf("ProcessEvents failed: %v", err)
+	}
+}
