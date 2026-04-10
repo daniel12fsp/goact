@@ -3,7 +3,13 @@
 package display
 
 import (
+	"image"
+	"image/color"
 	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"my_bar/internal/render"
 )
 
 func TestFyneBarSurfaceImplementsBarSurface(t *testing.T) {
@@ -58,5 +64,33 @@ func TestFyneBarSurfaceClose(t *testing.T) {
 	err := surface.Close()
 	if err != nil {
 		t.Errorf("Close failed: %v", err)
+	}
+}
+
+func TestFyneBarSurfaceUpdateCanvas(t *testing.T) {
+	surface := &FyneBarSurface{width: 100, height: 30}
+
+	objects := []fyne.CanvasObject{
+		canvas.NewText("Hello", color.White),
+		canvas.NewRectangle(color.Black),
+	}
+	regions := []render.ClickRegion{
+		{Bounds: image.Rect(0, 0, 50, 30)},
+	}
+	handler := func(x, y int) error {
+		return nil
+	}
+
+	err := surface.UpdateCanvas(objects, regions, handler)
+	if err != nil {
+		t.Errorf("UpdateCanvas failed: %v", err)
+	}
+
+	if surface.content == nil {
+		t.Error("expected content to be set")
+	}
+
+	if len(surface.regions) != 1 {
+		t.Errorf("expected 1 region, got %d", len(surface.regions))
 	}
 }

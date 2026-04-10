@@ -3,14 +3,20 @@ package display
 import (
 	"errors"
 	"image"
+	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"my_bar/internal/render"
 )
 
 type FyneBarSurface struct {
-	width  int
-	height int
+	mu           sync.RWMutex
+	width        int
+	height       int
+	content      *fyne.Container
+	regions      []render.ClickRegion
+	clickHandler func(x, y int) error
 }
 
 func (s *FyneBarSurface) SetSize(width, height int) error {
@@ -44,6 +50,12 @@ func (s *FyneBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, c
 }
 
 func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.content = container.NewWithoutLayout(objects...)
+	s.regions = regions
+	s.clickHandler = clickHandler
 	return nil
 }
 
