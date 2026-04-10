@@ -24,6 +24,28 @@ func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
 	return &CanvasRenderer{fonts: fonts}, nil
 }
 
+func (r *CanvasRenderer) RenderWithBackground(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*RenderOutput, error) {
+	output, err := r.Render(trees, width, height, bg, fg)
+	if err != nil {
+		return nil, err
+	}
+
+	if bg != nil {
+		bgColor := color.RGBA{
+			R: bg.R,
+			G: bg.G,
+			B: bg.B,
+			A: bg.A,
+		}
+		background := canvas.NewRectangle(bgColor)
+		background.Resize(fyne.NewSize(float32(width), float32(height)))
+
+		output.Objects = append([]fyne.CanvasObject{background}, output.Objects...)
+	}
+
+	return output, nil
+}
+
 func (r *CanvasRenderer) Render(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*RenderOutput, error) {
 	output := &RenderOutput{
 		Objects: make([]fyne.CanvasObject, 0),

@@ -107,3 +107,33 @@ func TestRenderTreeWithClickRegions(t *testing.T) {
 		t.Error("expected click region to have action")
 	}
 }
+
+func TestCanvasRendererRendersBackground(t *testing.T) {
+	renderer, _ := NewCanvasRenderer(nil)
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeText,
+			Text: "Test",
+		},
+	}
+
+	bg := &module.Color{R: 50, G: 50, B: 50, A: 255}
+	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+
+	output, err := renderer.RenderWithBackground([]*module.RenderTree{tree}, 800, 30, bg, fg)
+	if err != nil {
+		t.Fatalf("RenderWithBackground failed: %v", err)
+	}
+
+	if len(output.Objects) == 0 {
+		t.Fatal("expected at least one object (background)")
+	}
+
+	firstObj, ok := output.Objects[0].(*canvas.Rectangle)
+	if !ok {
+		t.Fatalf("expected first object to be background rectangle, got %T", output.Objects[0])
+	}
+
+	_ = firstObj
+}
