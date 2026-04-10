@@ -2,10 +2,12 @@ package display
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"sync"
 
+	"fyne.io/fyne/v2"
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 	"my_bar/internal/log"
@@ -436,6 +438,10 @@ func (s *X11BarSurface) Update(img *image.RGBA, regions []render.ClickRegion, cl
 	}
 
 	return nil
+}
+
+func (s *X11BarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+	return errors.New("UpdateCanvas not supported by X11 backend, use Update")
 }
 
 func (s *X11BarSurface) drawImage(img *image.RGBA) error {

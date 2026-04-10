@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image"
 
+	"fyne.io/fyne/v2"
 	"my_bar/internal/render"
 )
 
@@ -69,5 +70,6 @@ type BarSurface interface {
 	Invalidate() error
 	Close() error
 	Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error
+	UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error
 	GetX11Connection() interface{}
 }

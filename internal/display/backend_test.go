@@ -3,6 +3,9 @@ package display
 import (
 	"os"
 	"testing"
+
+	"fyne.io/fyne/v2"
+	"my_bar/internal/render"
 )
 
 func TestDetectDisplay_Wayland(t *testing.T) {
@@ -137,4 +140,17 @@ func TestDisplayBackend_InterfaceConformance(t *testing.T) {
 func TestBarSurface_InterfaceConformance(t *testing.T) {
 	var _ BarSurface = &X11BarSurface{}
 	var _ BarSurface = &WaylandBarSurface{}
+}
+
+func TestBarSurfaceUpdateCanvasSignature(t *testing.T) {
+	var surface BarSurface = &FyneBarSurface{}
+
+	objects := []fyne.CanvasObject{}
+	regions := []render.ClickRegion{}
+	handler := func(x, y int) error { return nil }
+
+	err := surface.UpdateCanvas(objects, regions, handler)
+	if err != nil {
+		t.Errorf("UpdateCanvas failed: %v", err)
+	}
 }

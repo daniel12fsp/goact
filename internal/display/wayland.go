@@ -2,11 +2,13 @@ package display
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"os"
 	"sync"
 
+	"fyne.io/fyne/v2"
 	"my_bar/internal/render"
 )
 
@@ -256,6 +258,10 @@ func (s *WaylandBarSurface) Update(img *image.RGBA, regions []render.ClickRegion
 	copy(s.buffer.Pix, img.Pix)
 
 	return nil
+}
+
+func (s *WaylandBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+	return errors.New("UpdateCanvas not supported by Wayland backend, use Update")
 }
 
 func (s *WaylandBarSurface) GetWidth() int {

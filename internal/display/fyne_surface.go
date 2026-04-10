@@ -1,8 +1,10 @@
 package display
 
 import (
+	"errors"
 	"image"
 
+	"fyne.io/fyne/v2"
 	"my_bar/internal/render"
 )
 
@@ -38,7 +40,11 @@ func (s *FyneBarSurface) Close() error {
 }
 
 func (s *FyneBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
-	return ErrUnimplemented
+	return errors.New("Update not supported by Fyne backend, use UpdateCanvas")
+}
+
+func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+	return nil
 }
 
 func (s *FyneBarSurface) GetX11Connection() interface{} {
