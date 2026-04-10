@@ -2,11 +2,26 @@
 
 Lightweight status bar in Go with capability-based module security.
 
+## Prerequisites & Assumptions
+
+- Project has (or can initialize) a git repository
+- A testing framework is present and runnable
+- Language/stack is detectable from the project
+
+> **Suggestion:**  
+> If stack cannot be detected → explicitly request clarification before proceeding.
+
 ## Build Commands
 
 ```bash
+# Install dependencies
+go mod download
+
 # Build binary
 go build -o my_bar main.go
+
+# Build optimized binary
+go build -ldflags="-s -w" -o my_bar
 
 # Run with debug logging
 ./my_bar -debug-module=traybar
@@ -38,6 +53,13 @@ go test -fuzz=FuzzSanitize ./internal/render
 
 # Run security audit tests
 go test ./test/security/...
+```
+
+## Debug Flags
+
+```bash
+./my_bar -debug-module=traybar    # Debug specific module
+./my_bar -debug-layout            # Layout visualization
 ```
 
 ## Code Style
@@ -184,6 +206,46 @@ type Host interface {
 }
 
 // Keep interfaces small and focused
+```
+
+### Module Registration
+
+```go
+// In module file (e.g., internal/module/mymodule/mymodule.go)
+func init() {
+    registry.Register("mymodule", func() module.Module {
+        return &MyModule{}
+    })
+}
+
+// Import in main.go with blank identifier
+import _ "my_bar/internal/module/mymodule"
+```
+
+### RenderTree Output
+
+```go
+// Modules return structured output (internal/module/types.go)
+node := &module.Node{
+    Type: module.NodeText,
+    Text: "content",
+    Style: module.Style{
+        Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+    },
+}
+return &module.RenderTree{Root: node}, nil
+```
+
+### Module Capabilities
+
+```go
+// Constants from internal/module/types.go:12-15
+const (
+    CapFilesystem Capability = "filesystem"
+    CapNetwork    Capability = "network"
+    CapIPC        Capability = "ipc"
+    CapExec       Capability = "exec"
+)
 ```
 
 ## Architecture
