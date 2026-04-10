@@ -54,3 +54,56 @@ func TestRenderNodeToCanvasObjectsContainer(t *testing.T) {
 		t.Errorf("expected at least 2 objects for container with 2 children, got %d", len(objects))
 	}
 }
+
+func TestRenderTreeToCanvasObjects(t *testing.T) {
+	renderer, _ := NewCanvasRenderer(nil)
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{Type: module.NodeText, Text: "Workspace 1"},
+				{Type: module.NodeText, Text: " "},
+				{Type: module.NodeText, Text: "10:30 AM"},
+			},
+		},
+	}
+
+	output, err := renderer.Render([]*module.RenderTree{tree}, 800, 30, nil, nil)
+	if err != nil {
+		t.Fatalf("Render failed: %v", err)
+	}
+
+	if len(output.Objects) == 0 {
+		t.Error("expected canvas objects to be created")
+	}
+
+	if len(output.Regions) != 0 {
+		t.Errorf("expected 0 click regions, got %d", len(output.Regions))
+	}
+}
+
+func TestRenderTreeWithClickRegions(t *testing.T) {
+	renderer, _ := NewCanvasRenderer(nil)
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type:   module.NodeText,
+			Text:   "Click Me",
+			Action: &module.Action{Type: module.ActionClick},
+		},
+	}
+
+	output, err := renderer.Render([]*module.RenderTree{tree}, 100, 30, nil, nil)
+	if err != nil {
+		t.Fatalf("Render failed: %v", err)
+	}
+
+	if len(output.Regions) != 1 {
+		t.Errorf("expected 1 click region, got %d", len(output.Regions))
+	}
+
+	if output.Regions[0].Action == nil {
+		t.Error("expected click region to have action")
+	}
+}

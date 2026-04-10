@@ -70,7 +70,10 @@
       "validation_criteria": "TestBarSurfaceUpdateCanvasSignature compiles and passes",
       "dependencies": [7],
       "files_impacted": ["internal/display/backend.go", "internal/display/backend_test.go"],
-      "status": "processing"
+      "status": "complete"
+    },
+    {
+      "id": 9,
       "name": "Implement FyneBarSurface.UpdateCanvas() method",
       "description": "Write failing test for UpdateCanvas accepting canvas objects, implement UpdateCanvas storing objects and regions, Update returns error",
       "validation_criteria": "TestFyneBarSurfaceUpdateCanvas passes, Update returns 'Update not supported' error",
@@ -94,7 +97,10 @@
       "validation_criteria": "TestRenderNodeToCanvasObjectsText and TestRenderNodeToCanvasObjectsContainer pass",
       "dependencies": [10],
       "files_impacted": ["internal/render/canvas_renderer.go", "internal/render/canvas_renderer_test.go"],
-      "status": "processing"
+      "status": "complete"
+    },
+    {
+      "id": 12,
       "name": "Implement CanvasRenderer.Render() method",
       "description": "Write failing tests for Render with RenderTree array and click region extraction, implement Render method iterating trees",
       "validation_criteria": "TestRenderTreeToCanvasObjects and TestRenderTreeWithClickRegions pass",

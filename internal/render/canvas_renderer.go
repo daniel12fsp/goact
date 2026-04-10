@@ -1,6 +1,7 @@
 package render
 
 import (
+	"image"
 	"image/color"
 
 	"fyne.io/fyne/v2"
@@ -12,8 +13,67 @@ type CanvasRenderer struct {
 	fonts *FontManager
 }
 
+type RenderOutput struct {
+	Objects []fyne.CanvasObject
+	Regions []ClickRegion
+	Width   int
+	Height  int
+}
+
 func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
 	return &CanvasRenderer{fonts: fonts}, nil
+}
+
+func (r *CanvasRenderer) Render(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*RenderOutput, error) {
+	output := &RenderOutput{
+		Objects: make([]fyne.CanvasObject, 0),
+		Regions: make([]ClickRegion, 0),
+		Width:   width,
+		Height:  height,
+	}
+
+	currentX := 0
+	for _, tree := range trees {
+		if tree == nil || tree.Root == nil {
+			continue
+		}
+
+		nodeWidth := r.measureNode(tree.Root)
+		objects := r.RenderNode(tree.Root, currentX, 0, nodeWidth, height)
+		output.Objects = append(output.Objects, objects...)
+
+		r.extractClickRegions(tree.Root, currentX, 0, nodeWidth, height, output)
+
+		currentX += nodeWidth
+	}
+
+	return output, nil
+}
+
+func (r *CanvasRenderer) extractClickRegions(node *module.Node, x, y, width, height int, output *RenderOutput) {
+	if node == nil {
+		return
+	}
+
+	if node.Action != nil {
+		output.Regions = append(output.Regions, ClickRegion{
+			Bounds: image.Rect(x, y, x+width, y+height),
+			Action: node.Action,
+			X:      x,
+			Y:      y,
+			Width:  width,
+			Height: height,
+		})
+	}
+
+	if node.Type == module.NodeContainer {
+		currentX := x
+		for _, child := range node.Children {
+			childWidth := r.measureNode(child)
+			r.extractClickRegions(child, currentX, y, childWidth, height, output)
+			currentX += childWidth
+		}
+	}
 }
 
 func (r *CanvasRenderer) RenderNode(node *module.Node, x, y, width, height int) []fyne.CanvasObject {
