@@ -85,7 +85,7 @@
       "validation_criteria": "TestNewDisplayBackendFyne passes, backend.Name() returns 'fyne'",
       "dependencies": [9],
       "files_impacted": ["internal/display/detect.go", "internal/display/detect_test.go"],
-      "status": "processing"
+      "status": "complete"
     },
     {
       "id": 11,
@@ -94,10 +94,7 @@
       "validation_criteria": "TestRenderNodeToCanvasObjectsText and TestRenderNodeToCanvasObjectsContainer pass",
       "dependencies": [10],
       "files_impacted": ["internal/render/canvas_renderer.go", "internal/render/canvas_renderer_test.go"],
-      "status": "pending"
-    },
-    {
-      "id": 12,
+      "status": "processing"
       "name": "Implement CanvasRenderer.Render() method",
       "description": "Write failing tests for Render with RenderTree array and click region extraction, implement Render method iterating trees",
       "validation_criteria": "TestRenderTreeToCanvasObjects and TestRenderTreeWithClickRegions pass",
