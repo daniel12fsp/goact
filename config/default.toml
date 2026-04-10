@@ -30,7 +30,7 @@ padding = [0, 10, 0, 10]
 
 [modules.cpu]
 enabled = true
-update_interval = "2s"
+update_interval = "60s"
 icon = ""
 flex = 0
 padding = [0, 10, 0, 10]
