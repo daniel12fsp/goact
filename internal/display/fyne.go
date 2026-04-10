@@ -18,7 +18,7 @@ func (b *FyneBackend) Init(cfg *DisplayConfig) error {
 }
 
 func (b *FyneBackend) CreateBar(opts BarOptions) (BarSurface, error) {
-	return nil, ErrUnimplemented
+	return &FyneBarSurface{}, nil
 }
 
 func (b *FyneBackend) ProcessEvents() error {

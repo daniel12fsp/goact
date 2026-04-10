@@ -29,3 +29,21 @@ func TestFyneBackendInit(t *testing.T) {
 		t.Errorf("Init failed: %v", err)
 	}
 }
+
+func TestFyneBackendCreateBar(t *testing.T) {
+	backend := NewFyneBackend()
+	_ = backend.Init(&DisplayConfig{Height: 30, Position: PositionTop})
+
+	opts := BarOptions{
+		Position: PositionTop,
+		Height:   30,
+		Width:    1920,
+	}
+	surface, err := backend.CreateBar(opts)
+	if err != nil {
+		t.Fatalf("CreateBar failed: %v", err)
+	}
+	if surface == nil {
+		t.Fatal("expected non-nil BarSurface")
+	}
+}
