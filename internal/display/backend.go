@@ -12,6 +12,7 @@ const (
 	DisplayAuto    = "auto"
 	DisplayX11     = "x11"
 	DisplayWayland = "wayland"
+	DisplayFyne    = "fyne"
 )
 
 var (

@@ -76,7 +76,7 @@
       "validation_criteria": "TestFyneBarSurfaceUpdateCanvas passes, Update returns 'Update not supported' error",
       "dependencies": [8],
       "files_impacted": ["internal/display/fyne_surface.go", "internal/display/fyne_surface_test.go"],
-      "status": "pending"
+      "status": "complete"
     },
     {
       "id": 10,
@@ -85,7 +85,7 @@
       "validation_criteria": "TestNewDisplayBackendFyne passes, backend.Name() returns 'fyne'",
       "dependencies": [9],
       "files_impacted": ["internal/display/detect.go", "internal/display/detect_test.go"],
-      "status": "pending"
+      "status": "processing"
     },
     {
       "id": 11,
@@ -151,10 +151,10 @@
       "status": "pending"
     }
   ],
-  "metadata": {
+"metadata": {
     "prd_source": "docs/TDD_FYNE_INTEGRATION.md",
     "started_at": "2026-04-10T00:00:00Z",
-    "last_updated": "2026-04-10T00:20:00Z",
+    "last_updated": "2026-04-10T00:40:00Z",
     "total_tasks": 17
   }
 }

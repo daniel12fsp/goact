@@ -35,6 +35,9 @@ func NewDisplayBackend(displayType string) (DisplayBackend, error) {
 	case DisplayWayland:
 		backend = NewWaylandBackend()
 		return backend, nil
+	case DisplayFyne:
+		backend = NewFyneBackend()
+		return backend, nil
 	default:
 		return nil, errors.New("unknown display type: " + displayType)
 	}
