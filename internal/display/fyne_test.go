@@ -56,3 +56,12 @@ func TestFyneBackendProcessEvents(t *testing.T) {
 		t.Errorf("ProcessEvents failed: %v", err)
 	}
 }
+
+func TestFyneBackendClose(t *testing.T) {
+	backend := NewFyneBackend()
+	_ = backend.Init(&DisplayConfig{})
+	err := backend.Close()
+	if err != nil {
+		t.Errorf("Close failed: %v", err)
+	}
+}

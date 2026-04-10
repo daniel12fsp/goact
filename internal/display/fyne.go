@@ -26,5 +26,5 @@ func (b *FyneBackend) ProcessEvents() error {
 }
 
 func (b *FyneBackend) Close() error {
-	return ErrUnimplemented
+	return nil
 }
