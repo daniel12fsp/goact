@@ -245,7 +245,7 @@ func (s *WaylandBarSurface) SetExclusiveZone(zone int) error {
 	return nil
 }
 
-func (s *WaylandBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+func (s *WaylandBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -260,7 +260,7 @@ func (s *WaylandBarSurface) Update(img *image.RGBA, regions []render.ClickRegion
 	return nil
 }
 
-func (s *WaylandBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+func (s *WaylandBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	return errors.New("UpdateCanvas not supported by Wayland backend, use Update")
 }
 

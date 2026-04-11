@@ -17,6 +17,7 @@ type FyneBarSurface struct {
 	content      *fyne.Container
 	regions      []render.ClickRegion
 	clickHandler func(x, y int) error
+	hoverHandler func(x, y int, tooltip string)
 	strutManager StrutManager
 }
 
@@ -53,17 +54,18 @@ func (s *FyneBarSurface) Close() error {
 	return nil
 }
 
-func (s *FyneBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+func (s *FyneBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	return errors.New("Update not supported by Fyne backend, use UpdateCanvas")
 }
 
-func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.content = container.NewWithoutLayout(objects...)
 	s.regions = regions
 	s.clickHandler = clickHandler
+	s.hoverHandler = hoverHandler
 	return nil
 }
 

@@ -480,7 +480,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 
 	err = b.surface.Update(img, regions, func(x, y int) error {
 		return b.clickHdlr.HandleClick(x, y)
-	})
+	}, nil)
 	if err != nil {
 		return err
 	}

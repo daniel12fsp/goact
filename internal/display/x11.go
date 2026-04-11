@@ -422,7 +422,7 @@ func (s *X11BarSurface) Close() error {
 	return nil
 }
 
-func (s *X11BarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+func (s *X11BarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -440,7 +440,7 @@ func (s *X11BarSurface) Update(img *image.RGBA, regions []render.ClickRegion, cl
 	return nil
 }
 
-func (s *X11BarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error) error {
+func (s *X11BarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	return errors.New("UpdateCanvas not supported by X11 backend, use Update")
 }
 
