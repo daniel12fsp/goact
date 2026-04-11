@@ -91,11 +91,12 @@ func TestFyneBarSurfaceUpdateCanvas(t *testing.T) {
 	regions := []render.ClickRegion{
 		{Bounds: image.Rect(0, 0, 50, 30)},
 	}
-	handler := func(x, y int) error {
+	clickHandler := func(x, y int) error {
 		return nil
 	}
+	hoverHandler := func(x, y int, tooltip string) {}
 
-	err := surface.UpdateCanvas(objects, regions, handler)
+	err := surface.UpdateCanvas(objects, regions, clickHandler, hoverHandler)
 	if err != nil {
 		t.Errorf("UpdateCanvas failed: %v", err)
 	}
@@ -106,5 +107,84 @@ func TestFyneBarSurfaceUpdateCanvas(t *testing.T) {
 
 	if len(surface.regions) != 1 {
 		t.Errorf("expected 1 region, got %d", len(surface.regions))
+	}
+}
+
+func TestFyneBarSurfaceHoverRegionDetection(t *testing.T) {
+	surface := &FyneBarSurface{width: 800, height: 30}
+
+	regions := []render.ClickRegion{
+		{X: 0, Y: 0, Width: 100, Height: 30, Tooltip: "Region 1"},
+		{X: 100, Y: 0, Width: 100, Height: 30, Tooltip: "Region 2"},
+	}
+
+	surface.UpdateCanvas(nil, regions, nil, nil)
+
+	surface.onMouseMoved(50, 15)
+
+	if surface.currentRegion == nil {
+		t.Error("expected currentRegion to be set")
+	}
+
+	if surface.currentRegion.Tooltip != "Region 1" {
+		t.Errorf("expected tooltip 'Region 1', got %q", surface.currentRegion.Tooltip)
+	}
+}
+
+func TestFyneBarSurfaceHoverNoTooltip(t *testing.T) {
+	surface := &FyneBarSurface{width: 800, height: 30}
+
+	regions := []render.ClickRegion{
+		{X: 0, Y: 0, Width: 100, Height: 30, Tooltip: ""},
+	}
+
+	surface.UpdateCanvas(nil, regions, nil, nil)
+
+	surface.onMouseMoved(50, 15)
+
+	if surface.currentRegion == nil {
+		t.Error("expected currentRegion to be set even with empty tooltip")
+	}
+}
+
+func TestFyneBarSurfaceHoverMouseOut(t *testing.T) {
+	surface := &FyneBarSurface{width: 800, height: 30}
+
+	regions := []render.ClickRegion{
+		{X: 0, Y: 0, Width: 100, Height: 30, Tooltip: "Test"},
+	}
+
+	surface.UpdateCanvas(nil, regions, nil, nil)
+
+	surface.onMouseMoved(50, 15)
+	if surface.currentRegion == nil {
+		t.Fatal("expected currentRegion to be set")
+	}
+
+	surface.onMouseOut()
+
+	if surface.currentRegion != nil {
+		t.Error("expected currentRegion to be nil after mouse out")
+	}
+}
+
+func TestFyneBarSurfaceHoverRegionChange(t *testing.T) {
+	surface := &FyneBarSurface{width: 800, height: 30}
+
+	regions := []render.ClickRegion{
+		{X: 0, Y: 0, Width: 100, Height: 30, Tooltip: "Region 1"},
+		{X: 100, Y: 0, Width: 100, Height: 30, Tooltip: "Region 2"},
+	}
+
+	surface.UpdateCanvas(nil, regions, nil, nil)
+
+	surface.onMouseMoved(50, 15)
+	if surface.currentRegion.Tooltip != "Region 1" {
+		t.Fatalf("expected Region 1, got %q", surface.currentRegion.Tooltip)
+	}
+
+	surface.onMouseMoved(150, 15)
+	if surface.currentRegion.Tooltip != "Region 2" {
+		t.Errorf("expected Region 2, got %q", surface.currentRegion.Tooltip)
 	}
 }

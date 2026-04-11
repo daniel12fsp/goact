@@ -127,12 +127,14 @@ func (s *FyneBarSurface) onMouseMoved(mouseX, mouseY float32) {
 			s.hoverTimer = nil
 		}
 
-		s.hideTooltip()
+		s.hideTooltipLocked()
 		s.currentRegion = hoveredRegion
 
 		if hoveredRegion != nil && hoveredRegion.Tooltip != "" {
+			tooltipText := hoveredRegion.Tooltip
+			timerX, timerY := mouseX, mouseY
 			s.hoverTimer = time.AfterFunc(100*time.Millisecond, func() {
-				s.showTooltip(hoveredRegion.Tooltip, mouseX, mouseY)
+				s.showTooltipLocked(tooltipText, timerX, timerY)
 			})
 		}
 	}
@@ -141,7 +143,10 @@ func (s *FyneBarSurface) onMouseMoved(mouseX, mouseY float32) {
 func (s *FyneBarSurface) showTooltip(text string, x, y float32) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.showTooltipLocked(text, x, y)
+}
 
+func (s *FyneBarSurface) showTooltipLocked(text string, x, y float32) {
 	if text == "" {
 		return
 	}
@@ -169,7 +174,10 @@ func (s *FyneBarSurface) showTooltip(text string, x, y float32) {
 func (s *FyneBarSurface) hideTooltip() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.hideTooltipLocked()
+}
 
+func (s *FyneBarSurface) hideTooltipLocked() {
 	if s.tooltipContainer != nil {
 		s.tooltipContainer.Hide()
 	}
@@ -184,6 +192,6 @@ func (s *FyneBarSurface) onMouseOut() {
 		s.hoverTimer = nil
 	}
 
-	s.hideTooltip()
+	s.hideTooltipLocked()
 	s.currentRegion = nil
 }
