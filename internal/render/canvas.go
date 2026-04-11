@@ -16,6 +16,7 @@ type ClickRegion struct {
 	Width      int
 	Height     int
 	ModuleName string
+	Tooltip    string
 }
 
 type Canvas struct {

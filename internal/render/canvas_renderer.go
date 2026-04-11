@@ -77,16 +77,15 @@ func (r *CanvasRenderer) extractClickRegions(node *module.Node, x, y, width, hei
 		return
 	}
 
-	if node.Action != nil {
-		output.Regions = append(output.Regions, ClickRegion{
-			Bounds: image.Rect(x, y, x+width, y+height),
-			Action: node.Action,
-			X:      x,
-			Y:      y,
-			Width:  width,
-			Height: height,
-		})
-	}
+	output.Regions = append(output.Regions, ClickRegion{
+		Bounds:  image.Rect(x, y, x+width, y+height),
+		Action:  node.Action,
+		X:       x,
+		Y:       y,
+		Width:   width,
+		Height:  height,
+		Tooltip: node.Tooltip,
+	})
 
 	if node.Type == module.NodeContainer {
 		currentX := x

@@ -336,3 +336,135 @@ func TestRenderWithModules_RightGroup(t *testing.T) {
 		t.Errorf("right group modules would overflow: starts at %d, ends at %d, bar ends at %d", rightGroupX, rightEndX, rightGroupEnd)
 	}
 }
+
+func TestRenderCreatesClickRegionForNodeWithoutAction(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create renderer: %v", err)
+	}
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type:    module.NodeText,
+			Text:    "Test",
+			Tooltip: "Test Tooltip",
+			Style: module.Style{
+				FontSize: 12,
+			},
+		},
+	}
+
+	_, regions, err := renderer.RenderWithModules([]*module.RenderTree{tree}, 500, 30, []string{"test"}, nil)
+	if err != nil {
+		t.Fatalf("RenderWithModules failed: %v", err)
+	}
+
+	found := false
+	for _, region := range regions {
+		if region.Tooltip == "Test Tooltip" {
+			found = true
+			break
+		}
+	}
+
+	if !found {
+		t.Error("expected ClickRegion with Tooltip for node without Action")
+	}
+}
+
+func TestRenderCreatesClickRegionWithTooltip(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create renderer: %v", err)
+	}
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type:    module.NodeText,
+			Text:    "Test",
+			Tooltip: "My Tooltip",
+			Action:  &module.Action{Type: module.ActionClick},
+			Style: module.Style{
+				FontSize: 12,
+			},
+		},
+	}
+
+	_, regions, err := renderer.RenderWithModules([]*module.RenderTree{tree}, 500, 30, []string{"test"}, nil)
+	if err != nil {
+		t.Fatalf("RenderWithModules failed: %v", err)
+	}
+
+	if len(regions) == 0 {
+		t.Fatal("expected at least one ClickRegion")
+	}
+
+	if regions[0].Tooltip != "My Tooltip" {
+		t.Errorf("expected tooltip 'My Tooltip', got %q", regions[0].Tooltip)
+	}
+}
+
+func TestRenderPerNodeTooltip(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create renderer: %v", err)
+	}
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type:    module.NodeText,
+					Text:    "First",
+					Tooltip: "First Tooltip",
+					Style:   module.Style{FontSize: 12},
+				},
+				{
+					Type:    module.NodeText,
+					Text:    "Second",
+					Tooltip: "Second Tooltip",
+					Style:   module.Style{FontSize: 12},
+				},
+			},
+		},
+	}
+
+	_, regions, err := renderer.RenderWithModules([]*module.RenderTree{tree}, 500, 30, []string{"test"}, nil)
+	if err != nil {
+		t.Fatalf("RenderWithModules failed: %v", err)
+	}
+
+	if len(regions) < 2 {
+		t.Fatalf("expected at least 2 regions, got %d", len(regions))
+	}
+
+	tooltipCount := 0
+	for _, region := range regions {
+		if region.Tooltip == "First Tooltip" || region.Tooltip == "Second Tooltip" {
+			tooltipCount++
+		}
+	}
+
+	if tooltipCount < 2 {
+		t.Errorf("expected 2 regions with different tooltips, found %d", tooltipCount)
+	}
+}

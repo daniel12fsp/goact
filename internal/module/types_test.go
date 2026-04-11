@@ -140,3 +140,50 @@ func TestEvent(t *testing.T) {
 		t.Errorf("Event.Type = %s, want workspace_change", e.Type)
 	}
 }
+
+func TestNodeHasTooltipField(t *testing.T) {
+	node := &Node{
+		Type:    NodeText,
+		Text:    "Test",
+		Tooltip: "Test Module Tooltip",
+	}
+
+	if node.Tooltip != "Test Module Tooltip" {
+		t.Errorf("expected tooltip 'Test Module Tooltip', got %q", node.Tooltip)
+	}
+}
+
+func TestNodeEmptyTooltip(t *testing.T) {
+	node := &Node{
+		Type: NodeText,
+		Text: "Test",
+	}
+
+	if node.Tooltip != "" {
+		t.Errorf("expected empty tooltip, got %q", node.Tooltip)
+	}
+}
+
+func TestRenderTreeWithTooltip(t *testing.T) {
+	tree := &RenderTree{
+		Root: &Node{
+			Type:    NodeContainer,
+			Tooltip: "Container Tooltip",
+			Children: []*Node{
+				{
+					Type:    NodeText,
+					Text:    "Child",
+					Tooltip: "Child Tooltip",
+				},
+			},
+		},
+	}
+
+	if tree.Root.Tooltip != "Container Tooltip" {
+		t.Errorf("expected root tooltip 'Container Tooltip', got %q", tree.Root.Tooltip)
+	}
+
+	if tree.Root.Children[0].Tooltip != "Child Tooltip" {
+		t.Errorf("expected child tooltip 'Child Tooltip', got %q", tree.Root.Children[0].Tooltip)
+	}
+}

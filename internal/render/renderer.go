@@ -305,14 +305,13 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 			canvas.DrawText(textX, textY, node.Text, face, fgColor.(color.RGBA))
 		}
 
-		if node.Action != nil {
-			bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
-			regions = append(regions, ClickRegion{
-				Bounds:     bounds,
-				Action:     node.Action,
-				ModuleName: moduleName,
-			})
-		}
+		bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
+		regions = append(regions, ClickRegion{
+			Bounds:     bounds,
+			Action:     node.Action,
+			ModuleName: moduleName,
+			Tooltip:    node.Tooltip,
+		})
 
 	case module.NodeIcon:
 		fontSize := node.Style.FontSize
@@ -349,14 +348,13 @@ func (r *Renderer) renderNode(canvas *Canvas, node *module.Node, x, y, width, he
 		fgW := int(float64(drawW) * progress)
 		canvas.DrawRect(drawX, drawY, fgW, drawH, fg)
 
-		if node.Action != nil {
-			bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
-			regions = append(regions, ClickRegion{
-				Bounds:     bounds,
-				Action:     node.Action,
-				ModuleName: moduleName,
-			})
-		}
+		bounds := image.Rect(drawX, drawY, drawX+drawW, drawY+drawH)
+		regions = append(regions, ClickRegion{
+			Bounds:     bounds,
+			Action:     node.Action,
+			ModuleName: moduleName,
+			Tooltip:    node.Tooltip,
+		})
 	}
 
 	return regions

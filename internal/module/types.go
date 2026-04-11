@@ -80,6 +80,7 @@ type Node struct {
 	Text     string
 	Style    Style
 	Action   *Action
+	Tooltip  string
 }
 
 type Style struct {
