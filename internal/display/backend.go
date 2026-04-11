@@ -9,10 +9,8 @@ import (
 )
 
 const (
-	DisplayAuto    = "auto"
-	DisplayX11     = "x11"
-	DisplayWayland = "wayland"
-	DisplayFyne    = "fyne"
+	DisplayAuto = "auto"
+	DisplayFyne = "fyne"
 )
 
 var (
@@ -72,5 +70,5 @@ type BarSurface interface {
 	Close() error
 	Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
 	UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
-	GetX11Connection() interface{}
+	GetWindow() any
 }

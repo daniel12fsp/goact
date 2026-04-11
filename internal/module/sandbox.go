@@ -267,13 +267,6 @@ func (h *capabilityHost) GetWindow() WindowHandle {
 	return nil
 }
 
-func (h *capabilityHost) GetX11Connection() X11Connection {
-	if h.privileged != nil {
-		return h.privileged.GetX11Connection()
-	}
-	return nil
-}
-
 func (h *capabilityHost) GetBarHeight() int {
 	if h.privileged != nil {
 		return h.privileged.GetBarHeight()

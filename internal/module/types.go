@@ -50,14 +50,11 @@ type ConfigurableModule interface {
 
 type WindowHandle interface{}
 
-type X11Connection interface{}
-
 type ModuleHost interface {
 	OpenConfig(path string) (io.ReadCloser, error)
 	Subscribe(events ...EventType) <-chan Event
 	Schedule(d time.Duration, fn func())
 	GetWindow() WindowHandle
-	GetX11Connection() X11Connection
 	GetBarHeight() int
 }
 

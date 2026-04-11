@@ -119,10 +119,21 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 
 	m.notifyIconChange(len(icons))
 
+	children := make([]*module.Node, len(icons))
+	for i, icon := range icons {
+		children[i] = &module.Node{
+			Type: module.NodeIcon,
+			Text: icon.Name,
+			Style: module.Style{
+				Width: m.iconSize,
+			},
+		}
+	}
+
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:     module.NodeContainer,
-			Children: []*module.Node{},
+			Children: children,
 			Style: module.Style{
 				Width:   m.CalculateWidth(),
 				Padding: m.padding,
@@ -200,13 +211,18 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 
 	win := host.GetWindow()
 	if win == nil {
-		log.Error("traybar: no window available")
+		log.Debug("traybar: no window available, skipping")
 		return nil
 	}
 
-	barWindow, ok := win.(xproto.Window)
-	if !ok {
-		log.Error("traybar: invalid window type")
+	var barWindow xproto.Window
+	switch w := win.(type) {
+	case xproto.Window:
+		barWindow = w
+	case uintptr:
+		barWindow = xproto.Window(w)
+	default:
+		log.Debug("traybar: window is not an X11 window, skipping")
 		return nil
 	}
 

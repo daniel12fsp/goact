@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver"
 	"image/color"
 	"my_bar/internal/render"
 )
@@ -17,11 +18,11 @@ type FyneBarSurface struct {
 	mu               sync.RWMutex
 	width            int
 	height           int
+	window           fyne.Window
 	content          *fyne.Container
 	regions          []render.ClickRegion
 	clickHandler     func(x, y int) error
 	hoverHandler     func(x, y int, tooltip string)
-	strutManager     StrutManager
 	hoverTimer       *time.Timer
 	currentRegion    *render.ClickRegion
 	tooltipContainer *fyne.Container
@@ -36,13 +37,6 @@ func (s *FyneBarSurface) SetSize(width, height int) error {
 }
 
 func (s *FyneBarSurface) SetPosition(x, y int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.strutManager != nil && y == 0 {
-		return s.strutManager.SetDockWindow(s.width, s.height, PositionTop)
-	}
-
 	return nil
 }
 
@@ -84,8 +78,31 @@ func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []ren
 	return nil
 }
 
-func (s *FyneBarSurface) GetX11Connection() interface{} {
-	return nil
+func (s *FyneBarSurface) GetWindow() any {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.window == nil {
+		return nil
+	}
+
+	nativeWin, ok := s.window.(driver.NativeWindow)
+	if !ok {
+		return nil
+	}
+
+	var windowID uintptr
+	nativeWin.RunNative(func(ctx any) {
+		if x11Ctx, ok := ctx.(driver.X11WindowContext); ok {
+			windowID = x11Ctx.WindowHandle
+		}
+	})
+
+	if windowID == 0 {
+		return nil
+	}
+
+	return windowID
 }
 
 func (s *FyneBarSurface) simulateMouseClick(x, y int) error {

@@ -121,15 +121,7 @@ func (b *Bar) Start(ctx context.Context) error {
 		}
 	}
 
-	var backend display.DisplayBackend
-	switch backendType {
-	case display.DisplayX11:
-		backend = display.NewX11Backend()
-	case display.DisplayWayland:
-		backend = display.NewWaylandBackend()
-	default:
-		backend = display.NewX11Backend()
-	}
+	backend := display.NewFyneBackend()
 
 	position := display.PositionTop
 	switch b.config.Bar.Position {
@@ -279,9 +271,6 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		if h, ok := host.(*hostImpl); ok && b.surface != nil {
 			if s, ok := b.surface.(interface{ GetWindow() any }); ok {
 				h.SetWindow(s.GetWindow())
-			}
-			if s, ok := b.surface.(interface{ GetX11Connection() interface{} }); ok {
-				h.SetX11Connection(s.GetX11Connection())
 			}
 			if s, ok := b.surface.(interface{ GetHeight() int }); ok {
 				h.SetBarHeight(s.GetHeight())

@@ -136,10 +136,6 @@ func (m *mockModuleHost) GetWindow() module.WindowHandle {
 	return nil
 }
 
-func (m *mockModuleHost) GetX11Connection() module.X11Connection {
-	return nil
-}
-
 func (m *mockModuleHost) GetBarHeight() int {
 	return 30
 }
