@@ -1,8 +1,6 @@
 package display
 
 import (
-	"errors"
-	"image"
 	"sync"
 	"time"
 
@@ -61,10 +59,6 @@ func (s *FyneBarSurface) Close() error {
 	}
 
 	return nil
-}
-
-func (s *FyneBarSurface) Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
-	return errors.New("Update not supported by Fyne backend, use UpdateCanvas")
 }
 
 func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {

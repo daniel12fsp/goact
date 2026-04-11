@@ -511,8 +511,9 @@ func isValidJustify(value string) bool {
 }
 
 func ValidateConfig(cfg *Config) error {
-	if cfg.Bar.Display != "auto" && cfg.Bar.Display != "x11" && cfg.Bar.Display != "wayland" {
-		return fmt.Errorf("invalid display backend: %s", cfg.Bar.Display)
+	// Only fyne and auto are valid (auto will detect fyne)
+	if cfg.Bar.Display != "auto" && cfg.Bar.Display != "fyne" {
+		return fmt.Errorf("invalid display backend: %s (only 'fyne' or 'auto' supported)", cfg.Bar.Display)
 	}
 
 	if cfg.Bar.Position != "top" && cfg.Bar.Position != "bottom" {

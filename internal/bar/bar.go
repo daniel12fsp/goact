@@ -24,16 +24,16 @@ type orderItem struct {
 }
 
 type Bar struct {
-	config      *config.Config
-	backend     display.DisplayBackend
-	surface     display.BarSurface
-	renderer    *render.Renderer
-	fonts       *render.FontManager
-	modules     []module.Module
-	hosts       []module.ModuleHost
-	clickHdlr   *ClickHandler
-	debugLayout bool
-	parsedOrder []orderItem
+	config         *config.Config
+	backend        display.DisplayBackend
+	surface        display.BarSurface
+	canvasRenderer *render.CanvasRenderer
+	fonts          *render.FontManager
+	modules        []module.Module
+	hosts          []module.ModuleHost
+	clickHdlr      *ClickHandler
+	debugLayout    bool
+	parsedOrder    []orderItem
 
 	mu         sync.RWMutex
 	running    bool
@@ -105,12 +105,12 @@ func (b *Bar) Start(ctx context.Context) error {
 	}
 	b.fonts = fonts
 
-	renderer, err := render.NewRenderer(fonts)
+	canvasRenderer, err := render.NewCanvasRenderer(fonts)
 	if err != nil {
 		fonts.Close()
-		return fmt.Errorf("failed to initialize renderer: %w", err)
+		return fmt.Errorf("failed to initialize canvas renderer: %w", err)
 	}
-	b.renderer = renderer
+	b.canvasRenderer = canvasRenderer
 
 	backendType := b.config.Bar.Display
 	if backendType == display.DisplayAuto {
@@ -157,16 +157,7 @@ func (b *Bar) Start(ctx context.Context) error {
 
 	b.clickHdlr = NewClickHandler()
 
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				log.Error("backend event processing panic", "panic", r)
-			}
-		}()
-		if err := backend.ProcessEvents(); err != nil {
-			log.Error("backend event processing error", "error", err)
-		}
-	}()
+	// Note: ProcessEvents() will be called from Run() on main thread for Fyne
 
 	if err := b.loadModules(ctx); err != nil {
 		backend.Close()
@@ -192,6 +183,36 @@ func (b *Bar) Run(ctx context.Context) error {
 		return fmt.Errorf("bar not started")
 	}
 
+	// For Fyne, ProcessEvents() blocks and must run on main thread
+	// Run update loop in background goroutine
+	updateCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	updateErrChan := make(chan error, 1)
+	go func() {
+		updateErrChan <- b.runUpdateLoop(updateCtx)
+	}()
+
+	// Block on main thread with Fyne event loop
+	err := b.backend.ProcessEvents()
+
+	// Signal update loop to stop
+	cancel()
+
+	// Wait for update loop to finish
+	select {
+	case updateErr := <-updateErrChan:
+		if updateErr != nil && updateErr != context.Canceled {
+			log.Error("bar: update loop error", "error", updateErr)
+		}
+	case <-time.After(2 * time.Second):
+		log.Error("bar: update loop did not stop gracefully")
+	}
+
+	return err
+}
+
+func (b *Bar) runUpdateLoop(ctx context.Context) error {
 	updateInterval := time.Second / time.Duration(b.config.Security.MaxUpdateHz)
 	updateTicker := time.NewTicker(updateInterval)
 	defer updateTicker.Stop()
@@ -200,16 +221,16 @@ func (b *Bar) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-
 		case <-b.stopChan:
 			return nil
-
 		case <-updateTicker.C:
 			if err := b.updateDisplay(ctx); err != nil {
+				log.Error("bar: update display failed", "error", err)
 			}
-
 		case <-b.updateChan:
-			_ = b.updateDisplay(ctx)
+			if err := b.updateDisplay(ctx); err != nil {
+				log.Error("bar: update display failed", "error", err)
+			}
 		}
 	}
 }
@@ -232,8 +253,8 @@ func (b *Bar) Stop() error {
 		b.backend.Close()
 	}
 
-	if b.renderer != nil {
-		b.renderer.Close()
+	if b.canvasRenderer != nil {
+		// CanvasRenderer doesn't need explicit close
 	}
 
 	if b.fonts != nil {
@@ -363,13 +384,11 @@ func (b *Bar) stopModules() {
 
 func (b *Bar) updateDisplay(ctx context.Context) error {
 	trees := make([]*module.RenderTree, len(b.modules))
-	moduleNames := make([]string, len(b.modules))
-	moduleWidths := make([]int, len(b.modules))
-	moduleFlexValues := make([]int, len(b.modules))
 
 	for i, mod := range b.modules {
 		tree, err := mod.Output(ctx)
 		if err != nil {
+			log.Error("bar: module output error", "module", mod.Name(), "error", err)
 			tree = &module.RenderTree{
 				Root: &module.Node{
 					Type: module.NodeText,
@@ -381,13 +400,6 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 			}
 		}
 		trees[i] = tree
-		moduleNames[i] = mod.Name()
-		if tree != nil {
-			moduleWidths[i] = b.renderer.MeasureTree(tree)
-			if tree.Root != nil {
-				moduleFlexValues[i] = tree.Root.Style.Flex
-			}
-		}
 	}
 
 	barWidth := 1920
@@ -397,81 +409,31 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		}
 	}
 
-	units := b.buildLayoutUnits(moduleNames, moduleFlexValues)
-	units = b.calculateFlexLayout(units, moduleWidths, barWidth)
-	barJustify := b.config.Bar.JustifyContent
-	if barJustify == "" {
-		barJustify = "flex-start"
-	}
-	units = b.positionUnits(units, barWidth, barJustify)
-
-	for _, unit := range units {
-		totalModuleWidth := 0
-		for _, idx := range unit.ModuleIndices {
-			if idx < len(moduleWidths) {
-				totalModuleWidth += moduleWidths[idx]
-			}
-		}
-
-		startX := unit.XOffset
-		availableWidth := unit.Width
-		justify := unit.Justify
-		if justify == "" {
-			justify = "flex-start"
-		}
-
-		switch justify {
-		case "center":
-			if availableWidth > totalModuleWidth {
-				startX += (availableWidth - totalModuleWidth) / 2
-			}
-		case "flex-end", "right":
-			if availableWidth > totalModuleWidth {
-				startX += availableWidth - totalModuleWidth
-			}
-		}
-
-		if justify == "space-between" && len(unit.ModuleIndices) > 1 && availableWidth > totalModuleWidth {
-			spacing := (availableWidth - totalModuleWidth) / (len(unit.ModuleIndices) - 1)
-			x := startX
-			for _, idx := range unit.ModuleIndices {
-				if idx < len(b.modules) && idx < len(moduleWidths) {
-					b.modules[idx].SetPosition(x)
-					x += moduleWidths[idx] + spacing
-				}
-			}
-			continue
-		}
-
-		x := startX
-		for _, idx := range unit.ModuleIndices {
-			if idx < len(b.modules) {
-				b.modules[idx].SetPosition(x)
-				if idx < len(moduleWidths) {
-					x += moduleWidths[idx]
-				}
-			}
-		}
-	}
-
 	height := b.config.Bar.Height
 
-	img, regions, err := b.renderer.RenderWithModules(trees, barWidth, height, moduleNames, units)
+	// Use CanvasRenderer to produce Fyne canvas objects
+	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
+	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+
+	output, err := b.canvasRenderer.RenderWithBackground(trees, barWidth, height, bg, fg)
 	if err != nil {
-		return fmt.Errorf("failed to render: %w", err)
+		log.Error("bar: canvas render failed", "error", err)
+		return fmt.Errorf("canvas render failed: %w", err)
 	}
 
-	b.clickHdlr.SetRegions(regions)
+	b.clickHdlr.SetRegions(output.Regions)
 
 	if b.surface == nil {
 		return nil
 	}
 
-	err = b.surface.Update(img, regions, func(x, y int) error {
+	// Use UpdateCanvas for Fyne backend
+	err = b.surface.UpdateCanvas(output.Objects, output.Regions, func(x, y int) error {
 		return b.clickHdlr.HandleClick(x, y)
 	}, nil)
 	if err != nil {
-		return err
+		log.Error("bar: UpdateCanvas failed", "error", err)
+		return fmt.Errorf("UpdateCanvas failed: %w", err)
 	}
 
 	return nil

@@ -2,7 +2,6 @@ package display
 
 import (
 	"errors"
-	"image"
 
 	"fyne.io/fyne/v2"
 	"my_bar/internal/render"
@@ -68,7 +67,6 @@ type BarSurface interface {
 	Hide() error
 	Invalidate() error
 	Close() error
-	Update(img *image.RGBA, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
 	UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
 	GetWindow() any
 }
