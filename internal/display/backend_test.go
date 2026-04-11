@@ -147,9 +147,10 @@ func TestBarSurfaceUpdateCanvasSignature(t *testing.T) {
 
 	objects := []fyne.CanvasObject{}
 	regions := []render.ClickRegion{}
-	handler := func(x, y int) error { return nil }
+	clickHandler := func(x, y int) error { return nil }
+	hoverHandler := func(x, y int, tooltip string) {}
 
-	err := surface.UpdateCanvas(objects, regions, handler)
+	err := surface.UpdateCanvas(objects, regions, clickHandler, hoverHandler)
 	if err != nil {
 		t.Errorf("UpdateCanvas failed: %v", err)
 	}

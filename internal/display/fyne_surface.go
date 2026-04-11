@@ -4,21 +4,29 @@ import (
 	"errors"
 	"image"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"image/color"
 	"my_bar/internal/render"
 )
 
 type FyneBarSurface struct {
-	mu           sync.RWMutex
-	width        int
-	height       int
-	content      *fyne.Container
-	regions      []render.ClickRegion
-	clickHandler func(x, y int) error
-	hoverHandler func(x, y int, tooltip string)
-	strutManager StrutManager
+	mu               sync.RWMutex
+	width            int
+	height           int
+	content          *fyne.Container
+	regions          []render.ClickRegion
+	clickHandler     func(x, y int) error
+	hoverHandler     func(x, y int, tooltip string)
+	strutManager     StrutManager
+	hoverTimer       *time.Timer
+	currentRegion    *render.ClickRegion
+	tooltipContainer *fyne.Container
+	tooltipLabel     *canvas.Text
+	tooltipBg        *canvas.Rectangle
 }
 
 func (s *FyneBarSurface) SetSize(width, height int) error {
@@ -51,6 +59,13 @@ func (s *FyneBarSurface) Invalidate() error {
 }
 
 func (s *FyneBarSurface) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.hoverTimer != nil {
+		s.hoverTimer.Stop()
+	}
+
 	return nil
 }
 
@@ -87,4 +102,88 @@ func (s *FyneBarSurface) simulateMouseClick(x, y int) error {
 	}
 
 	return nil
+}
+
+func (s *FyneBarSurface) onMouseMoved(mouseX, mouseY float32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	x := int(mouseX)
+	y := int(mouseY)
+
+	var hoveredRegion *render.ClickRegion
+	for i := range s.regions {
+		region := &s.regions[i]
+		if x >= region.X && x < region.X+region.Width &&
+			y >= region.Y && y < region.Y+region.Height {
+			hoveredRegion = region
+			break
+		}
+	}
+
+	if hoveredRegion != s.currentRegion {
+		if s.hoverTimer != nil {
+			s.hoverTimer.Stop()
+			s.hoverTimer = nil
+		}
+
+		s.hideTooltip()
+		s.currentRegion = hoveredRegion
+
+		if hoveredRegion != nil && hoveredRegion.Tooltip != "" {
+			s.hoverTimer = time.AfterFunc(100*time.Millisecond, func() {
+				s.showTooltip(hoveredRegion.Tooltip, mouseX, mouseY)
+			})
+		}
+	}
+}
+
+func (s *FyneBarSurface) showTooltip(text string, x, y float32) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if text == "" {
+		return
+	}
+
+	if s.tooltipContainer == nil {
+		s.tooltipLabel = canvas.NewText(text, color.Black)
+		s.tooltipLabel.TextSize = 10
+
+		s.tooltipBg = canvas.NewRectangle(color.White)
+		s.tooltipBg.Resize(fyne.NewSize(s.tooltipLabel.MinSize().Width+10, s.tooltipLabel.MinSize().Height+10))
+
+		s.tooltipContainer = container.NewStack(s.tooltipBg, s.tooltipLabel)
+	} else {
+		s.tooltipLabel.Text = text
+		s.tooltipLabel.Refresh()
+	}
+
+	tooltipX := x
+	tooltipY := y - s.tooltipContainer.MinSize().Height - 5
+
+	s.tooltipContainer.Move(fyne.NewPos(tooltipX, tooltipY))
+	s.tooltipContainer.Show()
+}
+
+func (s *FyneBarSurface) hideTooltip() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.tooltipContainer != nil {
+		s.tooltipContainer.Hide()
+	}
+}
+
+func (s *FyneBarSurface) onMouseOut() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.hoverTimer != nil {
+		s.hoverTimer.Stop()
+		s.hoverTimer = nil
+	}
+
+	s.hideTooltip()
+	s.currentRegion = nil
 }
