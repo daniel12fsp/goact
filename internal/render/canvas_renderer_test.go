@@ -78,8 +78,8 @@ func TestRenderTreeToCanvasObjects(t *testing.T) {
 		t.Error("expected canvas objects to be created")
 	}
 
-	if len(output.Regions) != 0 {
-		t.Errorf("expected 0 click regions, got %d", len(output.Regions))
+	if len(output.Regions) == 0 {
+		t.Errorf("expected click regions for hover detection, got %d", len(output.Regions))
 	}
 }
 

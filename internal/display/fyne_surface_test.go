@@ -186,3 +186,31 @@ func TestFyneBarSurfaceHoverRegionChange(t *testing.T) {
 		t.Errorf("expected Region 2, got %q", surface.currentRegion.Tooltip)
 	}
 }
+
+func TestFyneBarSurfaceGetWidth(t *testing.T) {
+	surface := &FyneBarSurface{width: 1920, height: 30}
+	if surface.GetWidth() != 1920 {
+		t.Errorf("expected width 1920, got %d", surface.GetWidth())
+	}
+}
+
+func TestFyneBarSurfaceGetHeight(t *testing.T) {
+	surface := &FyneBarSurface{width: 1920, height: 30}
+	if surface.GetHeight() != 30 {
+		t.Errorf("expected height 30, got %d", surface.GetHeight())
+	}
+}
+
+func TestFyneBarSurfaceGetWidthDefault(t *testing.T) {
+	surface := &FyneBarSurface{}
+	if surface.GetWidth() != 0 {
+		t.Errorf("expected default width 0, got %d", surface.GetWidth())
+	}
+}
+
+func TestFyneBarSurfaceGetHeightDefault(t *testing.T) {
+	surface := &FyneBarSurface{}
+	if surface.GetHeight() != 0 {
+		t.Errorf("expected default height 0, got %d", surface.GetHeight())
+	}
+}

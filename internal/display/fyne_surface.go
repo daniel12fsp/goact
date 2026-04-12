@@ -1,6 +1,8 @@
 package display
 
 import (
+	"errors"
+	"image"
 	"sync"
 	"time"
 
@@ -29,8 +31,16 @@ type FyneBarSurface struct {
 }
 
 func (s *FyneBarSurface) SetSize(width, height int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	s.width = width
 	s.height = height
+
+	if s.window != nil {
+		s.window.Resize(fyne.NewSize(float32(width), float32(height)))
+	}
+
 	return nil
 }
 
@@ -39,14 +49,35 @@ func (s *FyneBarSurface) SetPosition(x, y int) error {
 }
 
 func (s *FyneBarSurface) Show() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.window != nil {
+		s.window.Show()
+	}
+
 	return nil
 }
 
 func (s *FyneBarSurface) Hide() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.window != nil {
+		s.window.Hide()
+	}
+
 	return nil
 }
 
 func (s *FyneBarSurface) Invalidate() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if s.content != nil && s.window != nil {
+		canvas.Refresh(s.content)
+	}
+
 	return nil
 }
 
@@ -66,9 +97,15 @@ func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []ren
 	defer s.mu.Unlock()
 
 	s.content = container.NewWithoutLayout(objects...)
+	s.content.Resize(fyne.NewSize(float32(s.width), float32(s.height)))
 	s.regions = regions
 	s.clickHandler = clickHandler
 	s.hoverHandler = hoverHandler
+
+	if s.window != nil {
+		s.window.SetContent(s.content)
+	}
+
 	return nil
 }
 
@@ -97,6 +134,22 @@ func (s *FyneBarSurface) GetWindow() any {
 	}
 
 	return windowID
+}
+
+func (s *FyneBarSurface) GetWidth() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.width
+}
+
+func (s *FyneBarSurface) GetHeight() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.height
+}
+
+func (s *FyneBarSurface) Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
+	return errors.New("Update not supported by Fyne backend, use UpdateCanvas")
 }
 
 func (s *FyneBarSurface) simulateMouseClick(x, y int) error {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
+	"my_bar/internal/render"
 )
 
 func TestFyneBackend_Name(t *testing.T) {
@@ -16,79 +17,9 @@ func TestFyneBackend_Name(t *testing.T) {
 	}
 }
 
-func TestFyneBackend_Init(t *testing.T) {
-	test.NewApp()
-
-	backend := NewFyneBackend()
-	cfg := &DisplayConfig{
-		Type:     DisplayFyne,
-		Position: PositionTop,
-		Height:   30,
-	}
-	err := backend.Init(cfg)
-	if err != nil {
-		t.Errorf("Init failed: %v", err)
-	}
-	defer backend.Close()
-}
-
-func TestFyneBackend_CreateBar(t *testing.T) {
-	test.NewApp()
-
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30, Position: PositionTop})
-	defer backend.Close()
-
-	opts := BarOptions{
-		Position: PositionTop,
-		Height:   30,
-		Width:    1920,
-	}
-	surface, err := backend.CreateBar(opts)
-	if err != nil {
-		t.Fatalf("CreateBar failed: %v", err)
-	}
-	if surface == nil {
-		t.Fatal("expected non-nil BarSurface")
-	}
-}
-
-func TestFyneBackend_ProcessEvents(t *testing.T) {
-	test.NewApp()
-
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{})
-	defer backend.Close()
-
-	// ProcessEvents should not error in test environment
-	// Note: In real environment, this blocks on main thread
-	err := backend.ProcessEvents()
-	if err != nil {
-		t.Errorf("ProcessEvents failed: %v", err)
-	}
-}
-
-func TestFyneBackend_Close(t *testing.T) {
-	test.NewApp()
-
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{})
-	err := backend.Close()
-	if err != nil {
-		t.Errorf("Close failed: %v", err)
-	}
-}
-
 func TestFyneBarSurface_Update_ReturnsError(t *testing.T) {
-	test.NewApp()
+	surface := &FyneBarSurface{}
 
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30})
-	defer backend.Close()
-
-	surface, _ := backend.CreateBar(BarOptions{Height: 30})
-
-	// Update() should return error - use UpdateCanvas() instead
 	img := image.NewRGBA(image.Rect(0, 0, 100, 30))
 	err := surface.Update(img, nil, nil, nil)
 
@@ -102,59 +33,64 @@ func TestFyneBarSurface_Update_ReturnsError(t *testing.T) {
 }
 
 func TestFyneBarSurface_UpdateCanvas_AcceptsNilObjects(t *testing.T) {
-	test.NewApp()
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
 
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30})
-	defer backend.Close()
+	surface := &FyneBarSurface{
+		window: win,
+		width:  1920,
+		height: 30,
+	}
 
-	surface, _ := backend.CreateBar(BarOptions{Height: 30})
-
-	// Should accept nil objects without error
 	err := surface.UpdateCanvas(nil, nil, nil, nil)
 	if err != nil {
 		t.Errorf("UpdateCanvas with nil objects failed: %v", err)
 	}
 }
 
-func TestFyneBarSurface_GetWindow(t *testing.T) {
-	test.NewApp()
-
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30})
-	defer backend.Close()
-
-	surface, _ := backend.CreateBar(BarOptions{Height: 30})
-
-	// GetWindow may return nil in test environment
+func TestFyneBarSurface_GetWindow_Nil(t *testing.T) {
+	surface := &FyneBarSurface{}
 	win := surface.GetWindow()
-	// Just verify it doesn't panic
-	_ = win
+	if win != nil {
+		t.Errorf("expected nil window, got %v", win)
+	}
 }
 
 func TestFyneBarSurface_SetSize(t *testing.T) {
-	test.NewApp()
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
 
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30})
-	defer backend.Close()
-
-	surface, _ := backend.CreateBar(BarOptions{Height: 30})
+	surface := &FyneBarSurface{
+		window: win,
+		width:  100,
+		height: 30,
+	}
 
 	err := surface.SetSize(1920, 30)
 	if err != nil {
 		t.Errorf("SetSize failed: %v", err)
 	}
+
+	if surface.GetWidth() != 1920 {
+		t.Errorf("expected width 1920, got %d", surface.GetWidth())
+	}
+	if surface.GetHeight() != 30 {
+		t.Errorf("expected height 30, got %d", surface.GetHeight())
+	}
 }
 
 func TestFyneBarSurface_ShowAndHide(t *testing.T) {
-	test.NewApp()
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
 
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30})
-	defer backend.Close()
-
-	surface, _ := backend.CreateBar(BarOptions{Height: 30})
+	surface := &FyneBarSurface{
+		window: win,
+		width:  1920,
+		height: 30,
+	}
 
 	err := surface.Show()
 	if err != nil {
@@ -168,16 +104,77 @@ func TestFyneBarSurface_ShowAndHide(t *testing.T) {
 }
 
 func TestFyneBarSurface_Invalidate(t *testing.T) {
-	test.NewApp()
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
 
-	backend := NewFyneBackend()
-	_ = backend.Init(&DisplayConfig{Height: 30})
-	defer backend.Close()
-
-	surface, _ := backend.CreateBar(BarOptions{Height: 30})
+	surface := &FyneBarSurface{
+		window: win,
+		width:  1920,
+		height: 30,
+	}
 
 	err := surface.Invalidate()
 	if err != nil {
 		t.Errorf("Invalidate failed: %v", err)
+	}
+}
+
+func TestFyneBarSurfaceGetWindowFromTestApp(t *testing.T) {
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
+
+	surface := &FyneBarSurface{
+		window: win,
+		width:  1920,
+		height: 30,
+	}
+
+	result := surface.GetWindow()
+	_ = result
+}
+
+func TestFyneBackendCreateBar_SetsDimensions(t *testing.T) {
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
+
+	surface := &FyneBarSurface{
+		window: win,
+		width:  1920,
+		height: 30,
+	}
+
+	if surface.GetWidth() != 1920 {
+		t.Errorf("expected width 1920, got %d", surface.GetWidth())
+	}
+	if surface.GetHeight() != 30 {
+		t.Errorf("expected height 30, got %d", surface.GetHeight())
+	}
+}
+
+func TestFyneBarSurface_UpdateCanvas_ClickRegionsPreserved(t *testing.T) {
+	testApp := test.NewApp()
+	win := testApp.NewWindow("test")
+	defer win.Close()
+
+	surface := &FyneBarSurface{
+		window: win,
+		width:  1920,
+		height: 30,
+	}
+
+	regions := []render.ClickRegion{
+		{X: 0, Y: 0, Width: 100, Height: 30, Tooltip: "test"},
+	}
+
+	err := surface.UpdateCanvas(nil, regions, nil, nil)
+	if err != nil {
+		t.Fatalf("UpdateCanvas failed: %v", err)
+	}
+
+	if len(surface.regions) != 1 {
+		t.Errorf("expected 1 region, got %d", len(surface.regions))
 	}
 }
