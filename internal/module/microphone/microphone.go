@@ -22,6 +22,7 @@ type MicrophoneModule struct {
 	volume         int
 	muted          bool
 	icons          config.MicrophoneIcons
+	iconSrcs       config.MicrophoneIcons
 }
 
 func init() {
@@ -33,6 +34,7 @@ func New() module.Module {
 		updateInterval: 1 * time.Second,
 		stopChan:       make(chan struct{}),
 		icons:          config.DefaultMicrophoneIcons(),
+		iconSrcs:       config.DefaultMicrophoneIcons(),
 	}
 }
 
@@ -62,6 +64,7 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 	}
 
 	m.icons = micCfg.Icons
+	m.iconSrcs = micCfg.Icons
 	return nil
 }
 
@@ -127,6 +130,17 @@ func (m *MicrophoneModule) getMicIcon(volume int, muted bool) string {
 	return icons.Active
 }
 
+func (m *MicrophoneModule) getMicIconSrc(volume int, muted bool) string {
+	m.mu.RLock()
+	iconSrcs := m.iconSrcs
+	m.mu.RUnlock()
+
+	if muted || volume == 0 {
+		return iconSrcs.MutedIconSrc
+	}
+	return iconSrcs.ActiveIconSrc
+}
+
 func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	vol := m.volume
@@ -141,6 +155,7 @@ func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, erro
 	}
 
 	icon := m.getMicIcon(vol, muted)
+	iconSrc := m.getMicIconSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
 
 	return &module.RenderTree{
@@ -148,8 +163,9 @@ func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, erro
 			Type: module.NodeContainer,
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: icon,
+					Type:    module.NodeIcon,
+					IconSrc: iconSrc,
+					Text:    icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,

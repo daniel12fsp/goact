@@ -44,6 +44,7 @@ func (b *FyneBackend) CreateBar(opts BarOptions) (BarSurface, error) {
 
 	surface := &FyneBarSurface{
 		window: b.window,
+		app:    b.app,
 		width:  width,
 		height: height,
 	}

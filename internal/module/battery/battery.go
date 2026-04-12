@@ -23,6 +23,7 @@ type BatteryModule struct {
 	blinkState     bool
 	lastBlink      time.Time
 	icons          config.BatteryIcons
+	iconSrcs       config.BatteryIcons
 	padding        [4]int
 }
 
@@ -38,6 +39,7 @@ func New() module.Module {
 		updateInterval: 5 * time.Second,
 		stopChan:       make(chan struct{}),
 		icons:          defaults.Icons,
+		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 	}
 }
@@ -68,6 +70,7 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	}
 
 	m.icons = batteryCfg.Icons
+	m.iconSrcs = batteryCfg.Icons
 	m.padding = batteryCfg.Padding
 	return nil
 }
@@ -183,6 +186,23 @@ func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
 	}
 }
 
+func (m *BatteryModule) getIconSrc(capacity int, status string) string {
+	m.mu.RLock()
+	iconSrcs := m.iconSrcs
+	m.mu.RUnlock()
+
+	if status == "Charging" {
+		return iconSrcs.ChargingIconSrc
+	}
+	if status == "Full" || capacity >= 100 {
+		return iconSrcs.FullIconSrc
+	}
+	if capacity < 15 {
+		return iconSrcs.LowIconSrc
+	}
+	return iconSrcs.DischargingIconSrc
+}
+
 func getBatteryColor(capacity int, status string) *module.Color {
 	if capacity >= 100 || status == "Full" {
 		return &module.Color{R: 100, G: 149, B: 237, A: 255}
@@ -215,8 +235,9 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 				},
 				Children: []*module.Node{
 					{
-						Type: module.NodeIcon,
-						Text: "",
+						Type:    module.NodeIcon,
+						IconSrc: "",
+						Text:    "",
 						Style: module.Style{
 							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
 							Padding: [4]int{0, 5, 0, 0},
@@ -256,8 +277,9 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 				},
 				Children: []*module.Node{
 					{
-						Type: module.NodeIcon,
-						Text: m.getBatteryIcon(capacity, status),
+						Type:    module.NodeIcon,
+						IconSrc: "battery-low",
+						Text:    m.getBatteryIcon(capacity, status),
 						Style: module.Style{
 							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
 							FontSize: 14,
@@ -270,6 +292,7 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 	}
 
 	icon := m.getBatteryIcon(capacity, status)
+	iconSrc := m.getIconSrc(capacity, status)
 	color := getBatteryColor(capacity, status)
 
 	text := fmt.Sprintf("%d%%", capacity)
@@ -282,8 +305,9 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 			},
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: icon,
+					Type:    module.NodeIcon,
+					IconSrc: iconSrc,
+					Text:    icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,

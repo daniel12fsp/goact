@@ -68,10 +68,14 @@ type BatteryConfig struct {
 }
 
 type BatteryIcons struct {
-	Charging    string `toml:"charging"`
-	Discharging string `toml:"discharging"`
-	Full        string `toml:"full"`
-	Low         string `toml:"low"`
+	Charging           string `toml:"charging"`
+	Discharging        string `toml:"discharging"`
+	Full               string `toml:"full"`
+	Low                string `toml:"low"`
+	ChargingIconSrc    string `toml:"charging_icon_src"`
+	DischargingIconSrc string `toml:"discharging_icon_src"`
+	FullIconSrc        string `toml:"full_icon_src"`
+	LowIconSrc         string `toml:"low_icon_src"`
 }
 
 type VolumeConfig struct {
@@ -82,10 +86,14 @@ type VolumeConfig struct {
 }
 
 type VolumeIcons struct {
-	Muted  string `toml:"muted"`
-	Low    string `toml:"low"`
-	Medium string `toml:"medium"`
-	High   string `toml:"high"`
+	Muted         string `toml:"muted"`
+	Low           string `toml:"low"`
+	Medium        string `toml:"medium"`
+	High          string `toml:"high"`
+	MutedIconSrc  string `toml:"muted_icon_src"`
+	LowIconSrc    string `toml:"low_icon_src"`
+	MediumIconSrc string `toml:"medium_icon_src"`
+	HighIconSrc   string `toml:"high_icon_src"`
 }
 
 type MicrophoneConfig struct {
@@ -96,14 +104,17 @@ type MicrophoneConfig struct {
 }
 
 type MicrophoneIcons struct {
-	Muted  string `toml:"muted"`
-	Active string `toml:"active"`
+	Muted         string `toml:"muted"`
+	Active        string `toml:"active"`
+	MutedIconSrc  string `toml:"muted_icon_src"`
+	ActiveIconSrc string `toml:"active_icon_src"`
 }
 
 type CPUConfig struct {
 	Enabled        bool   `toml:"enabled"`
 	UpdateInterval string `toml:"update_interval"`
 	Icon           string `toml:"icon"`
+	IconSrc        string `toml:"icon_src"`
 	Padding        [4]int `toml:"padding"`
 }
 
@@ -111,6 +122,7 @@ type RAMConfig struct {
 	Enabled        bool   `toml:"enabled"`
 	UpdateInterval string `toml:"update_interval"`
 	Icon           string `toml:"icon"`
+	IconSrc        string `toml:"icon_src"`
 	Padding        [4]int `toml:"padding"`
 }
 
@@ -119,6 +131,7 @@ type DiskConfig struct {
 	MountPoint     string `toml:"mount_point"`
 	UpdateInterval string `toml:"update_interval"`
 	Icon           string `toml:"icon"`
+	IconSrc        string `toml:"icon_src"`
 	Padding        [4]int `toml:"padding"`
 }
 
@@ -142,26 +155,36 @@ type SpaceConfig struct {
 
 func DefaultBatteryIcons() BatteryIcons {
 	return BatteryIcons{
-		Charging:    "\uf582",
-		Discharging: "\uf581",
-		Full:        "\uf578",
-		Low:         "\uf583",
+		Charging:           "\uf582",
+		Discharging:        "\uf581",
+		Full:               "\uf578",
+		Low:                "\uf583",
+		ChargingIconSrc:    "battery-charging",
+		DischargingIconSrc: "battery-discharging",
+		FullIconSrc:        "battery-full",
+		LowIconSrc:         "battery-low",
 	}
 }
 
 func DefaultVolumeIcons() VolumeIcons {
 	return VolumeIcons{
-		Muted:  "\ufa80",
-		Low:    "\ufa7f",
-		Medium: "\uf57f",
-		High:   "\uf57e",
+		Muted:         "\ufa80",
+		Low:           "\ufa7f",
+		Medium:        "\uf57f",
+		High:          "\uf57e",
+		MutedIconSrc:  "volume-muted",
+		LowIconSrc:    "volume-low",
+		MediumIconSrc: "volume-medium",
+		HighIconSrc:   "volume-high",
 	}
 }
 
 func DefaultMicrophoneIcons() MicrophoneIcons {
 	return MicrophoneIcons{
-		Muted:  "\uf131",
-		Active: "\uf130",
+		Muted:         "\uf131",
+		Active:        "\uf130",
+		MutedIconSrc:  "microphone-muted",
+		ActiveIconSrc: "microphone-active",
 	}
 }
 
@@ -197,6 +220,7 @@ func DefaultCPUConfig() CPUConfig {
 		Enabled:        true,
 		UpdateInterval: "2s",
 		Icon:           "\uf4bc",
+		IconSrc:        "cpu",
 		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
@@ -206,6 +230,7 @@ func DefaultRAMConfig() RAMConfig {
 		Enabled:        true,
 		UpdateInterval: "2s",
 		Icon:           "\uf439",
+		IconSrc:        "ram",
 		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
@@ -216,6 +241,7 @@ func DefaultDiskConfig() DiskConfig {
 		MountPoint:     "/",
 		UpdateInterval: "30s",
 		Icon:           "\uf0e4",
+		IconSrc:        "disk",
 		Padding:        [4]int{0, 10, 0, 10},
 	}
 }
@@ -288,6 +314,18 @@ func ParseBatteryConfig(primitive toml.Primitive) (*BatteryConfig, error) {
 	if cfg.Icons.Low == "" {
 		cfg.Icons.Low = defaults.Icons.Low
 	}
+	if cfg.Icons.ChargingIconSrc == "" {
+		cfg.Icons.ChargingIconSrc = defaults.Icons.ChargingIconSrc
+	}
+	if cfg.Icons.DischargingIconSrc == "" {
+		cfg.Icons.DischargingIconSrc = defaults.Icons.DischargingIconSrc
+	}
+	if cfg.Icons.FullIconSrc == "" {
+		cfg.Icons.FullIconSrc = defaults.Icons.FullIconSrc
+	}
+	if cfg.Icons.LowIconSrc == "" {
+		cfg.Icons.LowIconSrc = defaults.Icons.LowIconSrc
+	}
 	if cfg.Padding == [4]int{} {
 		cfg.Padding = defaults.Padding
 	}
@@ -315,6 +353,18 @@ func ParseVolumeConfig(primitive toml.Primitive) (*VolumeConfig, error) {
 	if cfg.Icons.High == "" {
 		cfg.Icons.High = defaults.Icons.High
 	}
+	if cfg.Icons.MutedIconSrc == "" {
+		cfg.Icons.MutedIconSrc = defaults.Icons.MutedIconSrc
+	}
+	if cfg.Icons.LowIconSrc == "" {
+		cfg.Icons.LowIconSrc = defaults.Icons.LowIconSrc
+	}
+	if cfg.Icons.MediumIconSrc == "" {
+		cfg.Icons.MediumIconSrc = defaults.Icons.MediumIconSrc
+	}
+	if cfg.Icons.HighIconSrc == "" {
+		cfg.Icons.HighIconSrc = defaults.Icons.HighIconSrc
+	}
 	if cfg.Padding == [4]int{} {
 		cfg.Padding = defaults.Padding
 	}
@@ -336,6 +386,12 @@ func ParseMicrophoneConfig(primitive toml.Primitive) (*MicrophoneConfig, error) 
 	if cfg.Icons.Active == "" {
 		cfg.Icons.Active = defaults.Icons.Active
 	}
+	if cfg.Icons.MutedIconSrc == "" {
+		cfg.Icons.MutedIconSrc = defaults.Icons.MutedIconSrc
+	}
+	if cfg.Icons.ActiveIconSrc == "" {
+		cfg.Icons.ActiveIconSrc = defaults.Icons.ActiveIconSrc
+	}
 	if cfg.Padding == [4]int{} {
 		cfg.Padding = defaults.Padding
 	}
@@ -354,6 +410,9 @@ func ParseCPUConfig(primitive toml.Primitive) (*CPUConfig, error) {
 	if cfg.Icon == "" {
 		cfg.Icon = defaults.Icon
 	}
+	if cfg.IconSrc == "" {
+		cfg.IconSrc = defaults.IconSrc
+	}
 	if cfg.Padding == [4]int{} {
 		cfg.Padding = defaults.Padding
 	}
@@ -371,6 +430,9 @@ func ParseRAMConfig(primitive toml.Primitive) (*RAMConfig, error) {
 
 	if cfg.Icon == "" {
 		cfg.Icon = defaults.Icon
+	}
+	if cfg.IconSrc == "" {
+		cfg.IconSrc = defaults.IconSrc
 	}
 	if cfg.Padding == [4]int{} {
 		cfg.Padding = defaults.Padding
@@ -392,6 +454,9 @@ func ParseDiskConfig(primitive toml.Primitive) (*DiskConfig, error) {
 	}
 	if cfg.Icon == "" {
 		cfg.Icon = defaults.Icon
+	}
+	if cfg.IconSrc == "" {
+		cfg.IconSrc = defaults.IconSrc
 	}
 	if cfg.Padding == [4]int{} {
 		cfg.Padding = defaults.Padding

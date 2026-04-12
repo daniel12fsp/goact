@@ -22,6 +22,7 @@ type VolumeModule struct {
 	volume         int
 	muted          bool
 	icons          config.VolumeIcons
+	iconSrcs       config.VolumeIcons
 	padding        [4]int
 }
 
@@ -35,6 +36,7 @@ func New() module.Module {
 		updateInterval: 1 * time.Second,
 		stopChan:       make(chan struct{}),
 		icons:          defaults.Icons,
+		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 	}
 }
@@ -65,6 +67,7 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	}
 
 	m.icons = volumeCfg.Icons
+	m.iconSrcs = volumeCfg.Icons
 	m.padding = volumeCfg.Padding
 	return nil
 }
@@ -138,6 +141,23 @@ func (m *VolumeModule) getVolumeIcon(volume int, muted bool) string {
 	}
 }
 
+func (m *VolumeModule) getVolumeIconSrc(volume int, muted bool) string {
+	m.mu.RLock()
+	iconSrcs := m.iconSrcs
+	m.mu.RUnlock()
+
+	if muted || volume == 0 {
+		return iconSrcs.MutedIconSrc
+	}
+	if volume < 30 {
+		return iconSrcs.LowIconSrc
+	} else if volume < 70 {
+		return iconSrcs.MediumIconSrc
+	} else {
+		return iconSrcs.HighIconSrc
+	}
+}
+
 func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	vol := m.volume
@@ -153,6 +173,7 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	}
 
 	icon := m.getVolumeIcon(vol, muted)
+	iconSrc := m.getVolumeIconSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
 
 	return &module.RenderTree{
@@ -163,8 +184,9 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: icon,
+					Type:    module.NodeIcon,
+					IconSrc: iconSrc,
+					Text:    icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,

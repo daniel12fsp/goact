@@ -54,7 +54,7 @@ func TestMemoryLeaks_RenderTree(t *testing.T) {
 				Children: []*module.Node{
 					{Type: module.NodeText, Text: "test"},
 					{Type: module.NodeText, Text: "test2"},
-					{Type: module.NodeIcon, Text: "icon"},
+					{Type: module.NodeIcon, IconSrc: "", Text: "icon"},
 				},
 			},
 		}

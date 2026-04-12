@@ -21,6 +21,7 @@ type RamModule struct {
 	blinkState     bool
 	lastBlink      time.Time
 	icon           string
+	iconSrc        string
 	padding        [4]int
 }
 
@@ -36,6 +37,7 @@ func New() module.Module {
 		updateInterval: 2 * time.Second,
 		stopChan:       make(chan struct{}),
 		icon:           defaults.Icon,
+		iconSrc:        defaults.IconSrc,
 		padding:        defaults.Padding,
 	}
 }
@@ -67,6 +69,10 @@ func (m *RamModule) Configure(cfg interface{}) error {
 
 	if ramCfg.Icon != "" {
 		m.icon = ramCfg.Icon
+	}
+
+	if ramCfg.IconSrc != "" {
+		m.iconSrc = ramCfg.IconSrc
 	}
 
 	m.padding = ramCfg.Padding
@@ -120,6 +126,7 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 		log.Debug("ram: failed to get meminfo", "error", err)
 		m.mu.RLock()
 		icon := m.icon
+		iconSrc := m.iconSrc
 		padding := m.padding
 		m.mu.RUnlock()
 		return &module.RenderTree{
@@ -130,8 +137,9 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 				},
 				Children: []*module.Node{
 					{
-						Type: module.NodeIcon,
-						Text: icon,
+						Type:    module.NodeIcon,
+						IconSrc: iconSrc,
+						Text:    icon,
 						Style: module.Style{
 							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
 							Padding: [4]int{0, 5, 0, 0},
@@ -178,6 +186,7 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	}
 	blinkState := m.blinkState
 	icon := m.icon
+	iconSrc := m.iconSrc
 	padding := m.padding
 	m.mu.Unlock()
 
@@ -190,8 +199,9 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 				},
 				Children: []*module.Node{
 					{
-						Type: module.NodeIcon,
-						Text: icon,
+						Type:    module.NodeIcon,
+						IconSrc: iconSrc,
+						Text:    icon,
 						Style: module.Style{
 							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
 							FontSize: 14,
@@ -224,8 +234,9 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: icon,
+					Type:    module.NodeIcon,
+					IconSrc: iconSrc,
+					Text:    icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,

@@ -19,6 +19,7 @@ type CPUModule struct {
 	stopChan       chan struct{}
 	updateInterval time.Duration
 	icon           string
+	iconSrc        string
 	padding        [4]int
 }
 
@@ -32,6 +33,7 @@ func New() module.Module {
 		updateInterval: 2 * time.Second,
 		stopChan:       make(chan struct{}),
 		icon:           defaults.Icon,
+		iconSrc:        defaults.IconSrc,
 		padding:        defaults.Padding,
 	}
 }
@@ -63,6 +65,10 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 
 	if cpuCfg.Icon != "" {
 		m.icon = cpuCfg.Icon
+	}
+
+	if cpuCfg.IconSrc != "" {
+		m.iconSrc = cpuCfg.IconSrc
 	}
 
 	m.padding = cpuCfg.Padding
@@ -116,6 +122,7 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 		log.Debug("cpu: failed to get usage", "error", err)
 		m.mu.RLock()
 		icon := m.icon
+		iconSrc := m.iconSrc
 		padding := m.padding
 		m.mu.RUnlock()
 		return &module.RenderTree{
@@ -126,8 +133,9 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 				},
 				Children: []*module.Node{
 					{
-						Type: module.NodeIcon,
-						Text: icon,
+						Type:    module.NodeIcon,
+						IconSrc: iconSrc,
+						Text:    icon,
 						Style: module.Style{
 							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
 							Padding: [4]int{0, 5, 0, 0},
@@ -149,6 +157,7 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 
 	m.mu.RLock()
 	icon := m.icon
+	iconSrc := m.iconSrc
 	padding := m.padding
 	m.mu.RUnlock()
 
@@ -160,8 +169,9 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: icon,
+					Type:    module.NodeIcon,
+					IconSrc: iconSrc,
+					Text:    icon,
 					Style: module.Style{
 						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
 						FontSize: 14,

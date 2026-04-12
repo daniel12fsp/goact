@@ -11,6 +11,15 @@ import (
 
 type CanvasRenderer struct {
 	fonts *FontManager
+	icons *IconProvider
+}
+
+func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
+	return &CanvasRenderer{fonts: fonts}, nil
+}
+
+func NewCanvasRendererWithIcons(fonts *FontManager, icons *IconProvider) (*CanvasRenderer, error) {
+	return &CanvasRenderer{fonts: fonts, icons: icons}, nil
 }
 
 type RenderOutput struct {
@@ -18,10 +27,6 @@ type RenderOutput struct {
 	Regions []ClickRegion
 	Width   int
 	Height  int
-}
-
-func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts}, nil
 }
 
 func (r *CanvasRenderer) RenderWithBackground(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*RenderOutput, error) {
@@ -176,6 +181,9 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 	case module.NodeText:
 		return len(node.Text) * fontSize / 2
 	case module.NodeIcon:
+		if node.Style.Width > 0 {
+			return node.Style.Width
+		}
 		return fontSize
 	case module.NodeProgress:
 		return 100
@@ -190,6 +198,26 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 }
 
 func (r *CanvasRenderer) renderIcon(node *module.Node, x, y, width, height int) fyne.CanvasObject {
+	if r.icons != nil && node.IconSrc != "" {
+		fontSize := node.Style.FontSize
+		if fontSize <= 0 {
+			fontSize = 12
+		}
+		imgSize := fontSize
+		if node.Style.Width > 0 {
+			imgSize = node.Style.Width
+		}
+
+		srcImg := r.icons.GetImage(node.IconSrc, imgSize)
+		if srcImg != nil {
+			iconImg := canvas.NewImageFromImage(srcImg)
+			iconImg.FillMode = canvas.ImageFillContain
+			iconImg.Resize(fyne.NewSize(float32(imgSize), float32(imgSize)))
+			iconImg.Move(fyne.NewPos(float32(x), float32(y)))
+			return iconImg
+		}
+	}
+
 	return r.renderText(node, x, y, width, height)
 }
 

@@ -20,6 +20,7 @@ type DiskModule struct {
 	mountPoint     string
 	updateInterval time.Duration
 	icon           string
+	iconSrc        string
 	padding        [4]int
 }
 
@@ -34,6 +35,7 @@ func New() module.Module {
 		updateInterval: 30 * time.Second,
 		stopChan:       make(chan struct{}),
 		icon:           defaultCfg.Icon,
+		iconSrc:        defaultCfg.IconSrc,
 		padding:        defaultCfg.Padding,
 	}
 }
@@ -69,6 +71,10 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 
 	if diskCfg.Icon != "" {
 		m.icon = diskCfg.Icon
+	}
+
+	if diskCfg.IconSrc != "" {
+		m.iconSrc = diskCfg.IconSrc
 	}
 
 	m.padding = diskCfg.Padding
@@ -120,6 +126,7 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	mount := m.mountPoint
 	icon := m.icon
+	iconSrc := m.iconSrc
 	padding := m.padding
 	m.mu.RUnlock()
 
@@ -134,8 +141,9 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 				},
 				Children: []*module.Node{
 					{
-						Type: module.NodeIcon,
-						Text: icon,
+						Type:    module.NodeIcon,
+						IconSrc: iconSrc,
+						Text:    icon,
 						Style: module.Style{
 							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
 							Padding: [4]int{0, 5, 0, 0},
@@ -182,8 +190,9 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: icon,
+					Type:    module.NodeIcon,
+					IconSrc: iconSrc,
+					Text:    icon,
 					Style: module.Style{
 						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
 						FontSize: 14,

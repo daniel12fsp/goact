@@ -105,7 +105,7 @@ func (b *Bar) Start(ctx context.Context) error {
 	}
 	b.fonts = fonts
 
-	canvasRenderer, err := render.NewCanvasRenderer(fonts)
+	canvasRenderer, err := render.NewCanvasRendererWithIcons(fonts, render.NewIconProvider())
 	if err != nil {
 		fonts.Close()
 		return fmt.Errorf("failed to initialize canvas renderer: %w", err)

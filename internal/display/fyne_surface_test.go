@@ -5,6 +5,7 @@ package display
 import (
 	"image"
 	"image/color"
+	"sync/atomic"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -17,6 +18,55 @@ func TestFyneBarSurfaceImplementsBarSurface(t *testing.T) {
 }
 
 func TestFyneBarSurfaceSetSize(t *testing.T) {
+	surface := &FyneBarSurface{width: 100, height: 30}
+	err := surface.SetSize(800, 30)
+	if err != nil {
+		t.Errorf("SetSize failed: %v", err)
+	}
+	if surface.width != 800 || surface.height != 30 {
+		t.Errorf("expected 800x30, got %dx%d", surface.width, surface.height)
+	}
+}
+
+func TestFyneBarSurfaceRunOnUIThreadWithNilApp(t *testing.T) {
+	surface := &FyneBarSurface{width: 100, height: 30}
+	var called atomic.Bool
+	surface.runOnUIThread(func() {
+		called.Store(true)
+	})
+	if !called.Load() {
+		t.Error("expected runOnUIThread to call function directly when app is nil")
+	}
+}
+
+func TestFyneBarSurfaceUpdateCanvasWithNilApp(t *testing.T) {
+	surface := &FyneBarSurface{width: 100, height: 30}
+
+	objects := []fyne.CanvasObject{
+		canvas.NewText("Hello", color.White),
+		canvas.NewRectangle(color.Black),
+	}
+	regions := []render.ClickRegion{
+		{Bounds: image.Rect(0, 0, 50, 30)},
+	}
+	clickHandler := func(x, y int) error { return nil }
+	hoverHandler := func(x, y int, tooltip string) {}
+
+	err := surface.UpdateCanvas(objects, regions, clickHandler, hoverHandler)
+	if err != nil {
+		t.Errorf("UpdateCanvas failed: %v", err)
+	}
+
+	if surface.content == nil {
+		t.Error("expected content to be set")
+	}
+
+	if len(surface.regions) != 1 {
+		t.Errorf("expected 1 region, got %d", len(surface.regions))
+	}
+}
+
+func TestFyneBarSurfaceSetSizeWithNilApp(t *testing.T) {
 	surface := &FyneBarSurface{width: 100, height: 30}
 	err := surface.SetSize(800, 30)
 	if err != nil {

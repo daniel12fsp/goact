@@ -137,3 +137,183 @@ func TestCanvasRendererRendersBackground(t *testing.T) {
 
 	_ = firstObj
 }
+
+func TestIconRendersAsImageWhenIconSrcProvided(t *testing.T) {
+	icons := NewIconProvider()
+	renderer, _ := NewCanvasRendererWithIcons(nil, icons)
+
+	node := &module.Node{
+		Type:    module.NodeIcon,
+		IconSrc: "battery-full",
+		Style: module.Style{
+			FontSize: 14,
+		},
+	}
+
+	objects := renderer.RenderNode(node, 0, 0, 14, 14)
+
+	if len(objects) == 0 {
+		t.Fatal("expected canvas object to be created for icon with IconSrc")
+	}
+
+	imgObj, ok := objects[0].(*canvas.Image)
+	if !ok {
+		t.Fatalf("expected *canvas.Image for NodeIcon with IconSrc, got %T", objects[0])
+	}
+
+	if imgObj.Image == nil {
+		t.Error("expected icon image to have image data")
+	}
+
+	if imgObj.FillMode != canvas.ImageFillContain {
+		t.Errorf("expected ImageFillContain, got %v", imgObj.FillMode)
+	}
+
+	if imgObj.Size().Width != 14 || imgObj.Size().Height != 14 {
+		t.Errorf("expected icon size 14x14, got %vx%v", imgObj.Size().Width, imgObj.Size().Height)
+	}
+}
+
+func TestIconFallsBackToTextWhenNoIconSrc(t *testing.T) {
+	icons := NewIconProvider()
+	renderer, _ := NewCanvasRendererWithIcons(nil, icons)
+
+	node := &module.Node{
+		Type: module.NodeIcon,
+		Text: "\uf582",
+		Style: module.Style{
+			Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
+			FontSize: 14,
+		},
+	}
+
+	objects := renderer.RenderNode(node, 0, 0, 14, 14)
+
+	if len(objects) == 0 {
+		t.Fatal("expected canvas object to be created")
+	}
+
+	textObj, ok := objects[0].(*canvas.Text)
+	if !ok {
+		t.Fatalf("expected *canvas.Text fallback for NodeIcon without IconSrc, got %T", objects[0])
+	}
+
+	if textObj.Text != "\uf582" {
+		t.Errorf("expected text fallback '\uf582', got %q", textObj.Text)
+	}
+}
+
+func TestIconFallsBackToTextWhenUnknownIconSrc(t *testing.T) {
+	icons := NewIconProvider()
+	renderer, _ := NewCanvasRendererWithIcons(nil, icons)
+
+	node := &module.Node{
+		Type:    module.NodeIcon,
+		IconSrc: "nonexistent-icon",
+		Text:    "?",
+		Style: module.Style{
+			Color:    &module.Color{R: 255, G: 100, B: 100, A: 255},
+			FontSize: 14,
+		},
+	}
+
+	objects := renderer.RenderNode(node, 0, 0, 14, 14)
+
+	if len(objects) == 0 {
+		t.Fatal("expected canvas object to be created")
+	}
+
+	textObj, ok := objects[0].(*canvas.Text)
+	if !ok {
+		t.Fatalf("expected *canvas.Text fallback for unknown IconSrc, got %T", objects[0])
+	}
+
+	if textObj.Text != "?" {
+		t.Errorf("expected text fallback '?', got %q", textObj.Text)
+	}
+}
+
+func TestIconFallsBackToTextWhenNoIconProvider(t *testing.T) {
+	renderer, _ := NewCanvasRenderer(nil)
+
+	node := &module.Node{
+		Type:    module.NodeIcon,
+		IconSrc: "battery-full",
+		Text:    "\uf582",
+		Style: module.Style{
+			FontSize: 14,
+		},
+	}
+
+	objects := renderer.RenderNode(node, 0, 0, 14, 14)
+
+	if len(objects) == 0 {
+		t.Fatal("expected canvas object to be created")
+	}
+
+	_, ok := objects[0].(*canvas.Text)
+	if !ok {
+		t.Fatalf("expected *canvas.Text fallback without IconProvider, got %T", objects[0])
+	}
+}
+
+func TestIconWithWidthUsesWidthAsSize(t *testing.T) {
+	renderer, _ := NewCanvasRendererWithIcons(nil, NewIconProvider())
+
+	node := &module.Node{
+		Type:    module.NodeIcon,
+		IconSrc: "battery-full",
+		Style: module.Style{
+			FontSize: 14,
+			Width:    24,
+		},
+	}
+
+	objects := renderer.RenderNode(node, 0, 0, 24, 24)
+
+	if len(objects) == 0 {
+		t.Fatal("expected canvas object")
+	}
+
+	imgObj, ok := objects[0].(*canvas.Image)
+	if !ok {
+		t.Fatalf("expected *canvas.Image, got %T", objects[0])
+	}
+
+	if imgObj.Size().Width != 24 || imgObj.Size().Height != 24 {
+		t.Errorf("expected icon size 24x24, got %vx%v", imgObj.Size().Width, imgObj.Size().Height)
+	}
+}
+
+func TestMeasureNodeIconWithWidth(t *testing.T) {
+	renderer, _ := NewCanvasRenderer(nil)
+
+	node := &module.Node{
+		Type: module.NodeIcon,
+		Style: module.Style{
+			FontSize: 14,
+			Width:    24,
+		},
+	}
+
+	width := renderer.measureNode(node)
+	if width != 24 {
+		t.Errorf("expected icon width 24 with Style.Width, got %d", width)
+	}
+}
+
+func TestMeasureNodeIconWithoutWidth(t *testing.T) {
+	renderer, _ := NewCanvasRenderer(nil)
+
+	node := &module.Node{
+		Type: module.NodeIcon,
+		Style: module.Style{
+			FontSize: 14,
+		},
+	}
+
+	width := renderer.measureNode(node)
+	if width != 14 {
+		t.Errorf("expected icon width 14 (fontSize) without Style.Width, got %d", width)
+	}
+}

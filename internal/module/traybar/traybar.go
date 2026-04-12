@@ -161,8 +161,9 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type: module.NodeIcon,
-					Text: "!",
+					Type:    module.NodeIcon,
+					IconSrc: "error",
+					Text:    "!",
 					Style: module.Style{
 						Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
 					},

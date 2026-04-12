@@ -19,6 +19,7 @@ type FyneBarSurface struct {
 	width            int
 	height           int
 	window           fyne.Window
+	app              fyne.App
 	content          *fyne.Container
 	regions          []render.ClickRegion
 	clickHandler     func(x, y int) error
@@ -30,15 +31,25 @@ type FyneBarSurface struct {
 	tooltipBg        *canvas.Rectangle
 }
 
+func (s *FyneBarSurface) runOnUIThread(f func()) {
+	if s.app != nil {
+		fyne.DoAndWait(f)
+	} else {
+		f()
+	}
+}
+
 func (s *FyneBarSurface) SetSize(width, height int) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	s.width = width
 	s.height = height
+	window := s.window
+	s.mu.Unlock()
 
-	if s.window != nil {
-		s.window.Resize(fyne.NewSize(float32(width), float32(height)))
+	if window != nil {
+		s.runOnUIThread(func() {
+			window.Resize(fyne.NewSize(float32(width), float32(height)))
+		})
 	}
 
 	return nil
@@ -50,21 +61,29 @@ func (s *FyneBarSurface) SetPosition(x, y int) error {
 
 func (s *FyneBarSurface) Show() error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
+	window := s.window
+	s.mu.RUnlock()
 
-	if s.window != nil {
-		s.window.Show()
+	if window != nil {
+		SafeShow(window)
 	}
 
 	return nil
 }
 
+func SafeShow(w fyne.Window) {
+	w.Show()
+}
+
 func (s *FyneBarSurface) Hide() error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
+	window := s.window
+	s.mu.RUnlock()
 
-	if s.window != nil {
-		s.window.Hide()
+	if window != nil {
+		s.runOnUIThread(func() {
+			window.Hide()
+		})
 	}
 
 	return nil
@@ -72,10 +91,14 @@ func (s *FyneBarSurface) Hide() error {
 
 func (s *FyneBarSurface) Invalidate() error {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
+	content := s.content
+	window := s.window
+	s.mu.RUnlock()
 
-	if s.content != nil && s.window != nil {
-		canvas.Refresh(s.content)
+	if content != nil && window != nil {
+		s.runOnUIThread(func() {
+			canvas.Refresh(content)
+		})
 	}
 
 	return nil
@@ -94,17 +117,24 @@ func (s *FyneBarSurface) Close() error {
 
 func (s *FyneBarSurface) UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.content = container.NewWithoutLayout(objects...)
-	s.content.Resize(fyne.NewSize(float32(s.width), float32(s.height)))
 	s.regions = regions
 	s.clickHandler = clickHandler
 	s.hoverHandler = hoverHandler
+	width := s.width
+	height := s.height
+	s.mu.Unlock()
 
-	if s.window != nil {
-		s.window.SetContent(s.content)
-	}
+	s.runOnUIThread(func() {
+		s.mu.Lock()
+		s.content = container.NewWithoutLayout(objects...)
+		s.content.Resize(fyne.NewSize(float32(width), float32(height)))
+		window := s.window
+		s.mu.Unlock()
+
+		if window != nil {
+			window.SetContent(s.content)
+		}
+	})
 
 	return nil
 }
@@ -170,7 +200,6 @@ func (s *FyneBarSurface) simulateMouseClick(x, y int) error {
 
 func (s *FyneBarSurface) onMouseMoved(mouseX, mouseY float32) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	x := int(mouseX)
 	y := int(mouseY)
@@ -198,10 +227,37 @@ func (s *FyneBarSurface) onMouseMoved(mouseX, mouseY float32) {
 			tooltipText := hoveredRegion.Tooltip
 			timerX, timerY := mouseX, mouseY
 			s.hoverTimer = time.AfterFunc(100*time.Millisecond, func() {
-				s.showTooltipLocked(tooltipText, timerX, timerY)
+				s.showTooltipFromGoroutine(tooltipText, timerX, timerY)
 			})
 		}
 	}
+	s.mu.Unlock()
+}
+
+func (s *FyneBarSurface) showTooltipFromGoroutine(text string, x, y float32) {
+	if text == "" {
+		return
+	}
+
+	s.runOnUIThread(func() {
+		s.mu.Lock()
+		if s.tooltipContainer == nil {
+			s.tooltipLabel = canvas.NewText(text, color.Black)
+			s.tooltipLabel.TextSize = 10
+			s.tooltipBg = canvas.NewRectangle(color.White)
+			s.tooltipBg.Resize(fyne.NewSize(s.tooltipLabel.MinSize().Width+10, s.tooltipLabel.MinSize().Height+10))
+			s.tooltipContainer = container.NewStack(s.tooltipBg, s.tooltipLabel)
+		} else {
+			s.tooltipLabel.Text = text
+			s.tooltipLabel.Refresh()
+		}
+		s.mu.Unlock()
+
+		tooltipX := x
+		tooltipY := y - s.tooltipContainer.MinSize().Height - 5
+		s.tooltipContainer.Move(fyne.NewPos(tooltipX, tooltipY))
+		s.tooltipContainer.Show()
+	})
 }
 
 func (s *FyneBarSurface) showTooltip(text string, x, y float32) {
