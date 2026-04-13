@@ -4,8 +4,7 @@ import (
 	"image"
 	"image/color"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 )
 
@@ -23,61 +22,15 @@ func NewCanvasRendererWithIcons(fonts *FontManager, icons *IconProvider) (*Canva
 }
 
 type RenderOutput struct {
-	Objects []fyne.CanvasObject
+	Objects []image.Image
 	Regions []ClickRegion
 	Width   int
 	Height  int
 }
 
-func (r *CanvasRenderer) RenderWithBackground(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*RenderOutput, error) {
-	output, err := r.Render(trees, width, height, bg, fg)
-	if err != nil {
-		return nil, err
-	}
+func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg, fg *module.Color, units []module.LayoutUnit) (*image.RGBA, []ClickRegion, error) {
+	log.Debug("canvas: Image called", "tree_count", len(trees), "width", width, "height", height)
 
-	if bg != nil {
-		bgColor := color.RGBA{
-			R: bg.R,
-			G: bg.G,
-			B: bg.B,
-			A: bg.A,
-		}
-		background := canvas.NewRectangle(bgColor)
-		background.Resize(fyne.NewSize(float32(width), float32(height)))
-
-		output.Objects = append([]fyne.CanvasObject{background}, output.Objects...)
-	}
-
-	return output, nil
-}
-
-func (r *CanvasRenderer) Render(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*RenderOutput, error) {
-	output := &RenderOutput{
-		Objects: make([]fyne.CanvasObject, 0),
-		Regions: make([]ClickRegion, 0),
-		Width:   width,
-		Height:  height,
-	}
-
-	currentX := 0
-	for _, tree := range trees {
-		if tree == nil || tree.Root == nil {
-			continue
-		}
-
-		nodeWidth := r.measureNode(tree.Root)
-		objects := r.RenderNode(tree.Root, currentX, 0, nodeWidth, height)
-		output.Objects = append(output.Objects, objects...)
-
-		r.extractClickRegions(tree.Root, currentX, 0, nodeWidth, height, output)
-
-		currentX += nodeWidth
-	}
-
-	return output, nil
-}
-
-func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*image.RGBA, []ClickRegion, error) {
 	canvas := NewCanvas(width, height, r.fonts)
 	if bg != nil {
 		bgColor := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
@@ -86,108 +39,207 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 		canvas.Clear(color.RGBA{0, 0, 0, 255})
 	}
 
-	currentX := 0
-	for _, tree := range trees {
-		if tree == nil || tree.Root == nil {
-			continue
-		}
+	if len(units) > 0 {
+		const modulePadding = 10
+		const moduleGap = 5
+		for _, unit := range units {
+			moduleWidths := make([]int, 0, len(unit.ModuleIndices))
+			for _, idx := range unit.ModuleIndices {
+				if idx >= len(trees) {
+					continue
+				}
+				tree := trees[idx]
+				if tree == nil || tree.Root == nil {
+					continue
+				}
+				w := r.measureNode(tree.Root)
+				if w >= modulePadding {
+					moduleWidths = append(moduleWidths, w-modulePadding)
+				} else {
+					moduleWidths = append(moduleWidths, w)
+				}
+			}
 
-		nodeWidth := r.measureNodeForImage(tree.Root)
-		r.renderNodeToImage(tree.Root, canvas, currentX, 0, nodeWidth, height)
-		currentX += nodeWidth
+			justify := unit.Justify
+			if justify == "" {
+				justify = "flex-start"
+			}
+
+			offsets := calculateModuleOffsetsWithGap(moduleWidths, unit.Width, justify, moduleGap)
+
+			for i, idx := range unit.ModuleIndices {
+				if idx >= len(trees) {
+					continue
+				}
+				tree := trees[idx]
+				if tree == nil || tree.Root == nil {
+					continue
+				}
+				xOffset := unit.XOffset
+				if i < len(offsets) {
+					xOffset = unit.XOffset + offsets[i]
+				}
+				w := r.measureNode(tree.Root)
+				r.renderNodeToImage(tree.Root, canvas, xOffset, 0, w, height)
+			}
+		}
+	} else {
+		const moduleGap = 5
+		currentX := 0
+		for i, tree := range trees {
+			if tree == nil || tree.Root == nil {
+				log.Debug("canvas: skipping nil tree", "index", i)
+				continue
+			}
+
+			log.Debug("canvas: rendering tree", "index", i, "root_type", tree.Root.Type)
+			nodeWidth := r.measureNode(tree.Root)
+			r.renderNodeToImage(tree.Root, canvas, currentX, 0, nodeWidth, height)
+			currentX += nodeWidth + moduleGap
+		}
 	}
 
+	log.Debug("canvas: Image complete", "regions", len(canvas.GetClickRegions()))
 	return canvas.Image(), canvas.GetClickRegions(), nil
 }
 
-func (r *CanvasRenderer) extractClickRegions(node *module.Node, x, y, width, height int, output *RenderOutput) {
-	if node == nil {
-		return
+func calculateModuleOffsets(widths []int, groupWidth int, justify string) []int {
+	offsets := make([]int, len(widths))
+	if len(widths) == 0 {
+		return offsets
 	}
 
-	output.Regions = append(output.Regions, ClickRegion{
-		Bounds:  image.Rect(x, y, x+width, y+height),
-		Action:  node.Action,
-		X:       x,
-		Y:       y,
-		Width:   width,
-		Height:  height,
-		Tooltip: node.Tooltip,
-	})
+	totalWidth := 0
+	for _, w := range widths {
+		totalWidth += w
+	}
 
-	if node.Type == module.NodeContainer {
-		currentX := x
-		for _, child := range node.Children {
-			childWidth := r.measureNode(child)
-			r.extractClickRegions(child, currentX, y, childWidth, height, output)
-			currentX += childWidth
+	if groupWidth <= totalWidth {
+		x := 0
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i]
 		}
-	}
-}
-
-func (r *CanvasRenderer) RenderNode(node *module.Node, x, y, width, height int) []fyne.CanvasObject {
-	if node == nil {
-		return nil
+		return offsets
 	}
 
-	var objects []fyne.CanvasObject
-
-	switch node.Type {
-	case module.NodeText:
-		obj := r.renderText(node, x, y, width, height)
-		objects = append(objects, obj)
-
-	case module.NodeContainer:
-		objs := r.renderContainer(node, x, y, width, height)
-		objects = append(objects, objs...)
-
-	case module.NodeIcon:
-		obj := r.renderIcon(node, x, y, width, height)
-		objects = append(objects, obj)
-
-	case module.NodeProgress:
-		objs := r.renderProgress(node, x, y, width, height)
-		objects = append(objects, objs...)
-	}
-
-	return objects
-}
-
-func (r *CanvasRenderer) renderText(node *module.Node, x, y, width, height int) fyne.CanvasObject {
-	fontSize := node.Style.FontSize
-	if fontSize <= 0 {
-		fontSize = 12
-	}
-
-	textColor := color.RGBA{R: 200, G: 200, B: 200, A: 255}
-	if node.Style.Color != nil {
-		textColor = color.RGBA{
-			R: node.Style.Color.R,
-			G: node.Style.Color.G,
-			B: node.Style.Color.B,
-			A: node.Style.Color.A,
+	switch justify {
+	case "center":
+		x := (groupWidth - totalWidth) / 2
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i]
+		}
+	case "flex-end", "right":
+		x := groupWidth - totalWidth
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i]
+		}
+	case "space-between":
+		if len(widths) > 1 {
+			spacing := (groupWidth - totalWidth) / (len(widths) - 1)
+			x := 0
+			for i := range widths {
+				offsets[i] = x
+				x += widths[i] + spacing
+			}
+		} else {
+			offsets[0] = 0
+		}
+	case "space-around":
+		spacing := (groupWidth - totalWidth) / len(widths)
+		x := spacing / 2
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + spacing
+		}
+	case "space-evenly":
+		spacing := (groupWidth - totalWidth) / (len(widths) + 1)
+		x := spacing
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + spacing
+		}
+	default:
+		x := 0
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i]
 		}
 	}
 
-	text := canvas.NewText(node.Text, textColor)
-	text.TextSize = float32(fontSize)
-	text.Move(fyne.NewPos(float32(x), float32(y)))
-
-	return text
+	return offsets
 }
 
-func (r *CanvasRenderer) renderContainer(node *module.Node, x, y, width, height int) []fyne.CanvasObject {
-	var objects []fyne.CanvasObject
-	currentX := x
-
-	for _, child := range node.Children {
-		childWidth := r.measureNode(child)
-		childObjects := r.RenderNode(child, currentX, y, childWidth, height)
-		objects = append(objects, childObjects...)
-		currentX += childWidth
+func calculateModuleOffsetsWithGap(widths []int, groupWidth int, justify string, gap int) []int {
+	offsets := make([]int, len(widths))
+	if len(widths) == 0 {
+		return offsets
 	}
 
-	return objects
+	totalWidth := 0
+	for _, w := range widths {
+		totalWidth += w + gap
+	}
+	totalWidth -= gap
+
+	if groupWidth <= totalWidth {
+		x := 0
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + gap
+		}
+		return offsets
+	}
+
+	switch justify {
+	case "center":
+		x := (groupWidth - totalWidth) / 2
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + gap
+		}
+	case "flex-end", "right":
+		x := groupWidth - totalWidth
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + gap
+		}
+	case "space-between":
+		if len(widths) > 1 {
+			spacing := (groupWidth - totalWidth) / (len(widths) - 1)
+			x := 0
+			for i := range widths {
+				offsets[i] = x
+				x += widths[i] + gap + spacing
+			}
+		} else {
+			offsets[0] = 0
+		}
+	case "space-around":
+		spacing := (groupWidth - totalWidth) / len(widths)
+		x := spacing / 2
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + gap + spacing
+		}
+	case "space-evenly":
+		spacing := (groupWidth - totalWidth) / (len(widths) + 1)
+		x := spacing
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + gap + spacing
+		}
+	default:
+		x := 0
+		for i := range widths {
+			offsets[i] = x
+			x += widths[i] + gap
+		}
+	}
+
+	return offsets
 }
 
 func (r *CanvasRenderer) measureNode(node *module.Node) int {
@@ -220,7 +272,7 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 	return 0
 }
 
-func (r *CanvasRenderer) measureNodeForImage(node *module.Node) int {
+func (r *CanvasRenderer) MeasureNode(node *module.Node) int {
 	return r.measureNode(node)
 }
 
@@ -231,22 +283,26 @@ func (r *CanvasRenderer) renderNodeToImage(node *module.Node, c *Canvas, x, y, w
 
 	switch node.Type {
 	case module.NodeText:
-		r.renderTextToImage(node, c, x, y, width)
+		r.renderTextToImage(node, c, x, y, width, height)
 	case module.NodeIcon:
 		r.renderIconToImage(node, c, x, y, width, height)
 	case module.NodeContainer:
 		currentX := x
-		for _, child := range node.Children {
-			childWidth := r.measureNodeForImage(child)
+		for i, child := range node.Children {
+			childWidth := r.measureNode(child)
 			r.renderNodeToImage(child, c, currentX, y, childWidth, height)
-			currentX += childWidth
+			if i < len(node.Children)-1 {
+				currentX += childWidth + 5
+			} else {
+				currentX += childWidth
+			}
 		}
 	case module.NodeProgress:
 		r.renderProgressToImage(node, c, x, y, width, height)
 	}
 }
 
-func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, width int) {
+func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, width, height int) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
 		fontSize = 12
@@ -267,34 +323,45 @@ func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, w
 		return
 	}
 
-	c.DrawText(x, y+fontSize/4, node.Text, face, textColor)
+	verticalOffset := (height - fontSize) / 2
+	if verticalOffset < 0 {
+		verticalOffset = 0
+	}
+	c.DrawText(x, y+verticalOffset, node.Text, face, textColor)
 }
 
 func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, width, height int) {
-	if r.icons != nil && node.IconSrc != "" {
-		fontSize := node.Style.FontSize
-		if fontSize <= 0 {
-			fontSize = 12
-		}
-		imgSize := fontSize
-		if node.Style.Width > 0 {
-			imgSize = node.Style.Width
-		}
+	fontSize := node.Style.FontSize
+	if fontSize <= 0 {
+		fontSize = 12
+	}
 
+	imgSize := fontSize
+	if node.Style.Width > 0 {
+		imgSize = node.Style.Width
+	}
+
+	if r.icons != nil && node.IconSrc != "" {
 		srcImg := r.icons.GetImage(node.IconSrc, imgSize)
 		if srcImg != nil {
 			bounds := srcImg.Bounds()
 			img := c.Image()
+
+			verticalOffset := (height - bounds.Dy()) / 2
+			if verticalOffset < 0 {
+				verticalOffset = 0
+			}
+
 			for dy := 0; dy < bounds.Dy() && dy < height; dy++ {
 				for dx := 0; dx < bounds.Dx() && dx < width; dx++ {
-					img.Set(x+dx, y+dy, srcImg.At(dx, dy))
+					img.Set(x+dx, y+verticalOffset+dy, srcImg.At(dx, dy))
 				}
 			}
 			return
 		}
 	}
 
-	r.renderTextToImage(node, c, x, y, width)
+	r.renderTextToImage(node, c, x, y, width, height)
 }
 
 func (r *CanvasRenderer) renderProgressToImage(node *module.Node, c *Canvas, x, y, w, h int) {
@@ -310,53 +377,4 @@ func (r *CanvasRenderer) renderProgressToImage(node *module.Node, c *Canvas, x, 
 
 	padding := 2
 	c.DrawFilledRect(x+padding, y+padding, w-2*padding, h-2*padding, bgColor)
-}
-
-func (r *CanvasRenderer) renderIcon(node *module.Node, x, y, width, height int) fyne.CanvasObject {
-	if r.icons != nil && node.IconSrc != "" {
-		fontSize := node.Style.FontSize
-		if fontSize <= 0 {
-			fontSize = 12
-		}
-		imgSize := fontSize
-		if node.Style.Width > 0 {
-			imgSize = node.Style.Width
-		}
-
-		srcImg := r.icons.GetImage(node.IconSrc, imgSize)
-		if srcImg != nil {
-			iconImg := canvas.NewImageFromImage(srcImg)
-			iconImg.FillMode = canvas.ImageFillContain
-			iconImg.Resize(fyne.NewSize(float32(imgSize), float32(imgSize)))
-			iconImg.Move(fyne.NewPos(float32(x), float32(y)))
-			return iconImg
-		}
-	}
-
-	return r.renderText(node, x, y, width, height)
-}
-
-func (r *CanvasRenderer) renderProgress(node *module.Node, x, y, width, height int) []fyne.CanvasObject {
-	bgColor := color.RGBA{R: 60, G: 60, B: 60, A: 255}
-	fgColor := color.RGBA{R: 100, G: 200, B: 100, A: 255}
-
-	if node.Style.Background != nil {
-		bgColor = color.RGBA{
-			R: node.Style.Background.R,
-			G: node.Style.Background.G,
-			B: node.Style.Background.B,
-			A: node.Style.Background.A,
-		}
-	}
-
-	background := canvas.NewRectangle(bgColor)
-	background.Move(fyne.NewPos(float32(x), float32(y)))
-	background.Resize(fyne.NewSize(float32(width), float32(height)))
-
-	forewidth := int(float64(width) * 0.5)
-	foreground := canvas.NewRectangle(fgColor)
-	foreground.Move(fyne.NewPos(float32(x), float32(y)))
-	foreground.Resize(fyne.NewSize(float32(forewidth), float32(height)))
-
-	return []fyne.CanvasObject{background, foreground}
 }

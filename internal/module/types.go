@@ -119,6 +119,7 @@ type LayoutUnit struct {
 	ModuleIndices []int
 	Flex          int
 	Justify       string
+	Position      string
 	Width         int
 	XOffset       int
 }

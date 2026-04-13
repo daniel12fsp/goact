@@ -61,12 +61,14 @@ padding = [0, 10, 0, 10]
 enabled = true
 
 [modules.traybar]
-enabled = false
+enabled = true
 
 [modules.groups.left]
+position="left"
 modules = ["workspace"]
 flex = 0
 
 [modules.groups.right]
+position="right"
 modules = ["disk", "cpu", "ram", "datetime"]
 flex = 0

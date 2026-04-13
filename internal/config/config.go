@@ -46,6 +46,7 @@ type GroupConfig struct {
 	Modules        []string `toml:"modules"`
 	Flex           int      `toml:"flex"`
 	JustifyContent string   `toml:"justify_content"`
+	Position       string   `toml:"position"`
 }
 
 type ModuleConfig struct {

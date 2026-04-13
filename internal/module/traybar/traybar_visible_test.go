@@ -130,18 +130,20 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
 
-	output, err := renderer.RenderWithBackground([]*module.RenderTree{tree}, 1920, 30, bg, fg)
+	img, regions, err := renderer.Image([]*module.RenderTree{tree}, 1920, 30, bg, fg, nil)
 	if err != nil {
 		t.Fatalf("canvas render failed: %v", err)
 	}
 
-	if len(output.Objects) == 0 {
-		t.Fatal("expected canvas objects from traybar output, got none")
+	if img == nil {
+		t.Fatal("expected image from traybar output, got nil")
 	}
 
-	if output.Width <= 0 {
-		t.Errorf("expected positive render width, got %d", output.Width)
+	if img.Bounds().Dx() <= 0 {
+		t.Errorf("expected positive render width, got %d", img.Bounds().Dx())
 	}
+
+	_ = regions
 }
 
 func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
@@ -171,22 +173,18 @@ func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
 
-	output, err := renderer.RenderWithBackground([]*module.RenderTree{tree}, 1920, 30, bg, fg)
+	img, regions, err := renderer.Image([]*module.RenderTree{tree}, 1920, 30, bg, fg, nil)
 	if err != nil {
 		t.Fatalf("canvas render failed: %v", err)
 	}
 
-	hasContent := false
-	for _, obj := range output.Objects {
-		if obj != nil {
-			hasContent = true
-			break
-		}
-	}
+	hasContent := img != nil && img.Bounds().Dx() > 0
 
 	if !hasContent {
 		t.Error("empty traybar should produce visible canvas content for reserved bar space")
 	}
+
+	_ = regions
 }
 
 func measureTreeWidth(tree *module.RenderTree) int {

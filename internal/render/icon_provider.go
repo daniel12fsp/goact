@@ -8,47 +8,23 @@ import (
 	"io/fs"
 	"sync"
 
-	"fyne.io/fyne/v2"
-	"github.com/fyne-io/oksvg"
+	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 )
 
-//go:embed icons/*.svg
-var iconFS embed.FS
+var (
+	iconFS embed.FS
+)
 
 type IconProvider struct {
-	cache  map[string]fyne.Resource
 	images map[string]map[int]*image.RGBA
 	mu     sync.RWMutex
 }
 
 func NewIconProvider() *IconProvider {
 	return &IconProvider{
-		cache:  make(map[string]fyne.Resource),
 		images: make(map[string]map[int]*image.RGBA),
 	}
-}
-
-func (p *IconProvider) Get(name string) fyne.Resource {
-	p.mu.RLock()
-	if res, ok := p.cache[name]; ok {
-		p.mu.RUnlock()
-		return res
-	}
-	p.mu.RUnlock()
-
-	data, err := fs.ReadFile(iconFS, "icons/"+name+".svg")
-	if err != nil {
-		return nil
-	}
-
-	res := fyne.NewStaticResource(name+".svg", data)
-
-	p.mu.Lock()
-	p.cache[name] = res
-	p.mu.Unlock()
-
-	return res
 }
 
 func (p *IconProvider) Has(name string) bool {
