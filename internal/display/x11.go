@@ -1,8 +1,11 @@
 package display
 
 import (
+	"context"
 	"errors"
 	"image"
+	"image/color"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -14,14 +17,16 @@ import (
 type X11BarSurface struct {
 	conn   *xgb.Conn
 	window xproto.Window
+	screen *xproto.ScreenInfo
 	width  int
 	height int
 }
 
-func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, width, height int) *X11BarSurface {
+func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int) *X11BarSurface {
 	return &X11BarSurface{
 		conn:   conn,
 		window: window,
+		screen: screen,
 		width:  width,
 		height: height,
 	}
@@ -73,8 +78,95 @@ func (s *X11BarSurface) Close() error {
 }
 
 func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
-	log.Debug("x11: Update called", "has_image", img != nil, "width", img.Bounds().Dx(), "height", img.Bounds().Dy())
+	if s.conn == nil || s.window == 0 {
+		return errors.New("not initialized")
+	}
+
+	if img == nil {
+		return nil
+	}
+
+	bounds := img.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+
+	rgba, ok := img.(*image.RGBA)
+	if !ok {
+		rgba = convertToRGBA(img)
+	}
+
+	log.Debug("x11: Update rendering", "width", width, "height", height)
+
+	avgColor := computeAverageColor(rgba)
+
+	gc, err := xproto.NewGcontextId(s.conn)
+	if err != nil {
+		log.Error("x11: failed to create gc", "error", err)
+		return err
+	}
+	defer xproto.FreeGC(s.conn, gc)
+
+	pixel := avgColorToPixel(avgColor)
+	err = xproto.CreateGCChecked(s.conn, gc, xproto.Drawable(s.window),
+		xproto.GcForeground,
+		[]uint32{pixel}).Check()
+	if err != nil {
+		log.Error("x11: failed to set gc foreground", "error", err)
+		return err
+	}
+
+	xproto.PolyFillRectangle(s.conn, xproto.Drawable(s.window), gc,
+		[]xproto.Rectangle{
+			{0, 0, uint16(width), uint16(height)},
+		})
+
+	depth := s.screen.RootDepth
+	pixData := imageToZPixmapWithDepth(rgba, depth)
+
+	imgID, err := xproto.NewPixmapId(s.conn)
+	if err != nil {
+		log.Error("x11: failed to create pixmap id", "error", err)
+		return err
+	}
+	defer xproto.FreePixmap(s.conn, imgID)
+
+	xproto.CreatePixmap(s.conn, depth, imgID, xproto.Drawable(s.window),
+		uint16(width), uint16(height))
+
+	xproto.PutImage(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(imgID), gc,
+		uint16(width), uint16(height), 0, 0, 0, byte(depth), pixData)
+
+	xproto.CopyArea(s.conn, xproto.Drawable(imgID), xproto.Drawable(s.window), gc,
+		0, 0, 0, 0, uint16(width), uint16(height))
+
+	log.Debug("x11: Update complete with image", "avg_color", avgColor)
 	return nil
+}
+
+func computeAverageColor(rgba *image.RGBA) color.RGBA {
+	bounds := rgba.Bounds()
+	var r, g, b, count int
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			c := rgba.RGBAAt(x, y)
+			r += int(c.R)
+			g += int(c.G)
+			b += int(c.B)
+			count++
+		}
+	}
+	if count == 0 {
+		return color.RGBA{30, 30, 30, 255}
+	}
+	return color.RGBA{uint8(r / count), uint8(g / count), uint8(b / count), 255}
+}
+
+func avgColorToPixel(c color.RGBA) uint32 {
+	return uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B)
 }
 
 func (s *X11BarSurface) GetWidth() int {
@@ -102,6 +194,84 @@ func convertToRGBA(src image.Image) *image.RGBA {
 	return dst
 }
 
+func imageToZPixmap(rgba *image.RGBA) []byte {
+	bounds := rgba.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+
+	data := make([]byte, width*height*4)
+	idx := 0
+
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			c := rgba.RGBAAt(x, y)
+			data[idx+0] = c.B
+			data[idx+1] = c.G
+			data[idx+2] = c.R
+			data[idx+3] = c.A
+			idx += 4
+		}
+	}
+
+	return data
+}
+
+func imageToZPixmapWithDepth(rgba *image.RGBA, depth uint8) []byte {
+	bounds := rgba.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+
+	bytesPerPixel := 4
+	rowPadding := (4 - (width*bytesPerPixel)%4) % 4
+	paddedWidth := width*bytesPerPixel + rowPadding
+
+	var data []byte
+
+	switch depth {
+	case 24:
+		data = make([]byte, paddedWidth*height)
+		for y := 0; y < height; y++ {
+			rowStart := y * paddedWidth
+			for x := 0; x < width; x++ {
+				pixelStart := rowStart + x*4
+				c := rgba.RGBAAt(x, y)
+				data[pixelStart+0] = c.B
+				data[pixelStart+1] = c.G
+				data[pixelStart+2] = c.R
+				data[pixelStart+3] = 0
+			}
+		}
+	case 32:
+		data = make([]byte, width*height*4)
+		idx := 0
+		for y := 0; y < height; y++ {
+			for x := 0; x < width; x++ {
+				c := rgba.RGBAAt(x, y)
+				data[idx+0] = c.B
+				data[idx+1] = c.G
+				data[idx+2] = c.R
+				data[idx+3] = c.A
+				idx += 4
+			}
+		}
+	default:
+		data = make([]byte, width*height*4)
+		idx := 0
+		for y := 0; y < height; y++ {
+			for x := 0; x < width; x++ {
+				c := rgba.RGBAAt(x, y)
+				data[idx+0] = c.B
+				data[idx+1] = c.G
+				data[idx+2] = c.R
+				data[idx+3] = c.A
+				idx += 4
+			}
+		}
+	}
+
+	return data
+}
+
 type X11Backend struct {
 	config    *DisplayConfig
 	conn      *xgb.Conn
@@ -109,6 +279,7 @@ type X11Backend struct {
 	barWindow xproto.Window
 	barWidth  int
 	barHeight int
+	closed    bool
 }
 
 func NewX11Backend() *X11Backend {
@@ -175,26 +346,55 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 	log.Debug("x11: created bar window", "window", windowID, "width", width, "height", b.barHeight)
 
 	b.barWindow = windowID
-	return NewX11BarSurface(b.conn, windowID, width, b.barHeight), nil
+	return NewX11BarSurface(b.conn, windowID, b.screen, width, b.barHeight), nil
 }
 
 func (b *X11Backend) CreateTrayWindow(opts BarOptions) (BarSurface, error) {
 	return nil, errors.New("tray window deprecated - use traybar module")
 }
 
-func (b *X11Backend) ProcessEvents() error {
+func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 	if b.conn == nil {
 		return errors.New("not initialized")
 	}
 
-	for {
-		ev, err := b.conn.WaitForEvent()
-		if err != nil {
-			break
+	eventChan := make(chan interface{}, 64)
+	stopGoroutine := make(chan struct{})
+	doneGoroutine := make(chan struct{})
+	go func() {
+		defer close(doneGoroutine)
+		for {
+			select {
+			case <-stopGoroutine:
+				close(eventChan)
+				return
+			default:
+				ev, err := b.conn.WaitForEvent()
+				if err != nil {
+					close(eventChan)
+					return
+				}
+				eventChan <- ev
+			}
 		}
-		log.Debug("x11: event", "type", ev.String())
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			close(stopGoroutine)
+			select {
+			case <-doneGoroutine:
+			case <-time.After(500 * time.Millisecond):
+			}
+			return ctx.Err()
+		case ev, ok := <-eventChan:
+			if !ok {
+				return nil
+			}
+			log.Debug("x11: event", "type", ev)
+		}
 	}
-	return nil
 }
 
 func (b *X11Backend) ProcessTrayEvents() error {
@@ -202,7 +402,12 @@ func (b *X11Backend) ProcessTrayEvents() error {
 }
 
 func (b *X11Backend) Close() error {
-	if b.barWindow != 0 {
+	if b.closed {
+		return nil
+	}
+	b.closed = true
+
+	if b.barWindow != 0 && b.conn != nil {
 		xproto.DestroyWindow(b.conn, b.barWindow)
 	}
 	if b.conn != nil {

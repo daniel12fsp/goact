@@ -304,7 +304,7 @@ func (m *TraybarModule) runEventLoop(ctx context.Context) {
 			}
 		}()
 		log.Debug("traybar: starting ProcessEvents")
-		eventChan <- m.trayHost.ProcessEvents()
+		eventChan <- m.trayHost.ProcessEvents(ctx)
 	}()
 
 	for {

@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -45,6 +46,8 @@ type TrayProcess struct {
 	config     Config
 	stopChan   chan struct{}
 	socketPath string
+	ctx        context.Context
+	cancel     context.CancelFunc
 }
 
 func New(config Config) *TrayProcess {
@@ -145,15 +148,16 @@ func (t *TrayProcess) Start() error {
 
 	xproto.MapWindow(conn, windowID)
 
+	t.ctx, t.cancel = context.WithCancel(context.Background())
 	t.running = true
 
-	go t.runEventLoop()
+	go t.runEventLoop(t.ctx)
 
 	log.Info("tray: process started", "window", windowID)
 	return nil
 }
 
-func (t *TrayProcess) runEventLoop() {
+func (t *TrayProcess) runEventLoop(ctx context.Context) {
 	if t.trayHost != nil {
 		go func() {
 			defer func() {
@@ -161,7 +165,7 @@ func (t *TrayProcess) runEventLoop() {
 					log.Error("tray: panic in ProcessEvents", "panic", r)
 				}
 			}()
-			t.trayHost.ProcessEvents()
+			t.trayHost.ProcessEvents(ctx)
 			log.Debug("tray: ProcessEvents returned")
 		}()
 	}
@@ -179,6 +183,10 @@ func (t *TrayProcess) Stop() error {
 
 	if !t.running {
 		return nil
+	}
+
+	if t.cancel != nil {
+		t.cancel()
 	}
 
 	if t.trayHost != nil {

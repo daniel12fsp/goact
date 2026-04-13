@@ -279,7 +279,7 @@ func (m *mockTrayHost) Close() error {
 	return nil
 }
 
-func (m *mockTrayHost) ProcessEvents() error {
+func (m *mockTrayHost) ProcessEvents(ctx context.Context) error {
 	return nil
 }
 

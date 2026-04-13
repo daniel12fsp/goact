@@ -1,6 +1,7 @@
 package display
 
 import (
+	"context"
 	"errors"
 	"image"
 
@@ -59,7 +60,7 @@ type DisplayBackend interface {
 	Init(cfg *DisplayConfig) error
 	CreateBar(opts BarOptions) (BarSurface, error)
 	CreateTrayWindow(opts BarOptions) (BarSurface, error)
-	ProcessEvents() error
+	ProcessEvents(ctx context.Context) error
 	ProcessTrayEvents() error
 	Close() error
 	Name() string

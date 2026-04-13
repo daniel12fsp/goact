@@ -274,7 +274,7 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 	)
 }
 
-func (h *TrayHost) ProcessEvents() error {
+func (h *TrayHost) ProcessEvents(ctx context.Context) error {
 	log.Debug("traybar: ProcessEvents loop starting", "conn", h.conn)
 
 	opcodeAtom := h.atoms[AtomNetSystemTrayOpcode]
@@ -284,6 +284,9 @@ func (h *TrayHost) ProcessEvents() error {
 
 	for {
 		select {
+		case <-ctx.Done():
+			log.Debug("traybar: ProcessEvents loop exiting via context")
+			return ctx.Err()
 		case <-h.stopChan:
 			log.Debug("traybar: ProcessEvents loop exiting via stopChan")
 			return nil
@@ -517,14 +520,14 @@ func (h *TrayHost) Run(ctx context.Context) error {
 		}
 	}()
 
-	return h.ProcessEvents()
+	return h.ProcessEvents(ctx)
 }
 
 type Host interface {
 	GetIcons() IconList
 	GetIconCount() int
 	IsOwning() bool
-	ProcessEvents() error
+	ProcessEvents(ctx context.Context) error
 	Close() error
 	SetXOffset(offset int)
 }

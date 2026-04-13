@@ -20,9 +20,10 @@ import (
 )
 
 type orderItem struct {
-	name    string
-	flex    int
-	justify string
+	name     string
+	flex     int
+	justify  string
+	position string
 }
 
 type Bar struct {
@@ -41,6 +42,7 @@ type Bar struct {
 
 	mu         sync.RWMutex
 	running    bool
+	stopped    bool
 	updateChan chan struct{}
 	stopChan   chan struct{}
 }
@@ -85,14 +87,17 @@ func (b *Bar) parseOrder() []orderItem {
 			}
 			seenGroups[groupName] = true
 			result = append(result, orderItem{
-				name:    groupName,
-				flex:    groupConfig.Flex,
-				justify: groupConfig.JustifyContent,
+				name:     groupName,
+				flex:     groupConfig.Flex,
+				justify:  groupConfig.JustifyContent,
+				position: groupConfig.Position,
 			})
 		} else {
 			result = append(result, orderItem{
-				name: item,
-				flex: 0})
+				name:     item,
+				flex:     0,
+				position: "",
+			})
 		}
 	}
 
@@ -103,11 +108,14 @@ func (b *Bar) Start(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	log.Info("bar: starting initialization")
+
 	fonts, err := render.NewFontManager(b.config.Bar.Font)
 	if err != nil {
 		return fmt.Errorf("failed to initialize font manager: %w", err)
 	}
 	b.fonts = fonts
+	log.Debug("bar: font manager initialized", "font", b.config.Bar.Font)
 
 	canvasRenderer, err := render.NewCanvasRenderer(fonts)
 	if err != nil {
@@ -115,6 +123,7 @@ func (b *Bar) Start(ctx context.Context) error {
 		return fmt.Errorf("failed to initialize canvas renderer: %w", err)
 	}
 	b.canvasRenderer = canvasRenderer
+	log.Debug("bar: canvas renderer initialized")
 
 	backendType := b.config.Bar.Display
 	if backendType == display.DisplayAuto {
@@ -124,6 +133,7 @@ func (b *Bar) Start(ctx context.Context) error {
 			return fmt.Errorf("failed to detect display: %w", err)
 		}
 	}
+	log.Debug("bar: display backend", "type", backendType)
 
 	backend, err := display.NewDisplayBackend(backendType)
 	if err != nil {
@@ -248,7 +258,7 @@ func (b *Bar) Run(ctx context.Context) error {
 	}()
 
 	// Block on main thread with Fyne event loop
-	err := b.backend.ProcessEvents()
+	err := b.backend.ProcessEvents(ctx)
 
 	// Signal update loop to stop
 	cancel()
@@ -263,7 +273,6 @@ func (b *Bar) Run(ctx context.Context) error {
 		log.Error("bar: update loop did not stop gracefully")
 	}
 
-	// Stop tray process if running
 	if b.trayProcess != nil {
 		b.trayProcess.Stop()
 	}
@@ -302,6 +311,12 @@ func (b *Bar) Stop() error {
 		return nil
 	}
 
+	if b.stopped {
+		return nil
+	}
+
+	b.stopped = true
+
 	b.stopModules()
 
 	if b.surface != nil {
@@ -337,6 +352,14 @@ func (b *Bar) loadModules(ctx context.Context) error {
 	for _, moduleName := range moduleOrder {
 		if loadedModules[moduleName] {
 			continue
+		}
+
+		if primitive, exists := b.config.Modules.Modules[moduleName]; exists {
+			if modCfg, err := config.ParseModuleConfig(primitive); err == nil && modCfg != nil && !modCfg.Enabled {
+				log.Info("module skipped (disabled)", "module", moduleName)
+				loadedModules[moduleName] = true
+				continue
+			}
 		}
 
 		mod, ok := registry.Get(moduleName)
@@ -456,6 +479,17 @@ func (b *Bar) expandOrderToModules() []string {
 	return result
 }
 
+func (b *Bar) getModuleWidths(trees []*module.RenderTree) []int {
+	const modulePadding = 10
+	widths := make([]int, len(trees))
+	for i, tree := range trees {
+		if tree != nil && tree.Root != nil {
+			widths[i] = b.canvasRenderer.MeasureNode(tree.Root) + modulePadding
+		}
+	}
+	return widths
+}
+
 func (b *Bar) stopModules() {
 	for _, mod := range b.modules {
 		mod.Stop()
@@ -465,6 +499,13 @@ func (b *Bar) stopModules() {
 }
 
 func (b *Bar) updateDisplay(ctx context.Context) error {
+	if len(b.modules) == 0 {
+		log.Debug("bar: no modules to display")
+		return nil
+	}
+
+	log.Debug("bar: updateDisplay starting", "module_count", len(b.modules))
+
 	trees := make([]*module.RenderTree, len(b.modules))
 
 	for i, mod := range b.modules {
@@ -481,6 +522,11 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 				},
 			}
 		}
+		if tree != nil && tree.Root != nil {
+			log.Debug("bar: module output", "module", mod.Name(), "has_content", true)
+		} else {
+			log.Debug("bar: module output nil", "module", mod.Name())
+		}
 		trees[i] = tree
 	}
 
@@ -493,28 +539,50 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 
 	height := b.config.Bar.Height
 
-	// Use CanvasRenderer to produce Fyne canvas objects
+	moduleNames := make([]string, len(b.modules))
+	for i, mod := range b.modules {
+		moduleNames[i] = mod.Name()
+	}
+
+	moduleWidths := b.getModuleWidths(trees)
+	units := b.buildLayoutUnits(moduleNames, moduleWidths)
+	units = b.calculateFlexLayout(units, moduleWidths, barWidth)
+
+	hasPosition := false
+	for _, unit := range units {
+		if unit.Position != "" {
+			hasPosition = true
+			break
+		}
+	}
+	if hasPosition {
+		units = b.positionUnitsByPosition(units, barWidth)
+	} else {
+		units = b.positionUnits(units, barWidth, b.config.Bar.JustifyContent)
+	}
+
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
 
-	output, err := b.canvasRenderer.RenderWithBackground(trees, barWidth, height, bg, fg)
-	if err != nil {
-		log.Error("bar: canvas render failed", "error", err)
-		return fmt.Errorf("canvas render failed: %w", err)
-	}
-
-	b.clickHdlr.SetRegions(output.Regions)
-
-	if b.surface == nil {
-		return nil
-	}
-
-	img, regions, err := b.canvasRenderer.Image(trees, barWidth, height, bg, fg)
+	img, regions, err := b.canvasRenderer.Image(trees, barWidth, height, bg, fg, units)
 	if err != nil {
 		log.Error("bar: canvas image render failed", "error", err)
 		return fmt.Errorf("canvas image render failed: %w", err)
 	}
+	if img == nil {
+		log.Error("bar: canvas returned nil image")
+		return fmt.Errorf("canvas returned nil image")
+	}
+	log.Debug("bar: canvas rendered", "width", img.Bounds().Dx(), "height", img.Bounds().Dy(), "region_count", len(regions))
 
+	b.clickHdlr.SetRegions(regions)
+
+	if b.surface == nil {
+		log.Warn("bar: surface is nil, skipping update")
+		return nil
+	}
+
+	log.Debug("bar: calling surface.Update", "surface_type", fmt.Sprintf("%T", b.surface))
 	err = b.surface.Update(img, regions, func(x, y int) error {
 		return b.clickHdlr.HandleClick(x, y)
 	}, nil)
@@ -522,6 +590,8 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		log.Error("bar: Update failed", "error", err)
 		return fmt.Errorf("Update failed: %w", err)
 	}
+
+	log.Debug("bar: updateDisplay complete")
 
 	return nil
 }
@@ -569,6 +639,7 @@ func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []m
 					ModuleIndices: indices,
 					Flex:          flexToUse,
 					Justify:       groupJustify,
+					Position:      item.position,
 				})
 			}
 		} else {
@@ -582,6 +653,7 @@ func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []m
 					ModuleIndices: []int{idx},
 					Flex:          flexValue,
 					Justify:       barJustify,
+					Position:      item.position,
 				})
 			}
 		}
@@ -702,5 +774,49 @@ func (b *Bar) positionUnits(units []module.LayoutUnit, barWidth int, justify str
 		units[i].XOffset = x
 		x += units[i].Width
 	}
+	return units
+}
+
+func (b *Bar) positionUnitsByPosition(units []module.LayoutUnit, barWidth int) []module.LayoutUnit {
+	if len(units) == 0 {
+		return units
+	}
+
+	const groupSpacing = 20
+
+	leftWidth := 0
+	rightWidth := 0
+
+	for _, unit := range units {
+		if unit.Position == "left" {
+			leftWidth += unit.Width
+		} else if unit.Position == "right" {
+			rightWidth += unit.Width
+		}
+	}
+
+	centerX := leftWidth + groupSpacing
+	centerWidth := barWidth - leftWidth - rightWidth - groupSpacing
+
+	currentLeftX := 0
+	currentRightX := barWidth
+
+	for i := range units {
+		if units[i].Position == "left" {
+			units[i].XOffset = currentLeftX
+			currentLeftX += units[i].Width + groupSpacing
+		} else if units[i].Position == "right" {
+			currentRightX -= units[i].Width + groupSpacing
+			units[i].XOffset = currentRightX + groupSpacing
+		} else if units[i].Position == "center" {
+			units[i].XOffset = centerX
+			centerX += units[i].Width + groupSpacing
+		} else {
+			units[i].XOffset = currentLeftX
+			currentLeftX += units[i].Width + groupSpacing
+		}
+	}
+
+	_ = centerWidth
 	return units
 }

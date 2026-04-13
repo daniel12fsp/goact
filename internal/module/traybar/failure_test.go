@@ -3,6 +3,7 @@ package traybar
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -202,6 +203,98 @@ func TestIconStateTransitions(t *testing.T) {
 	}
 }
 
+func TestProcessEventsBlocksIndefinitely(t *testing.T) {
+	mod := New().(*TraybarModule)
+	blocker := newBlockingMockHost()
+	blocker.SetIcons([]*tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	})
+
+	mod.mu.Lock()
+	mod.trayHost = blocker
+	mod.mu.Unlock()
+
+	ctx := context.Background()
+	eventDone := make(chan error, 1)
+	go func() {
+		eventDone <- mod.trayHost.ProcessEvents(ctx)
+	}()
+
+	select {
+	case err := <-eventDone:
+		t.Logf("ProcessEvents returned: %v", err)
+	case <-time.After(100 * time.Millisecond):
+		t.Logf("ProcessEvents blocked for 100ms - this demonstrates the issue: ProcessEvents can block and may not respond to stopChan closure")
+	}
+}
+
+func TestProcessEventsExitsOnStopChan(t *testing.T) {
+	mod := New().(*TraybarModule)
+	blocker := newBlockingMockHost()
+	blocker.SetIcons([]*tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	})
+
+	mod.mu.Lock()
+	mod.trayHost = blocker
+	mod.mu.Unlock()
+
+	ctx := context.Background()
+	eventDone := make(chan error, 1)
+	go func() {
+		eventDone <- mod.trayHost.ProcessEvents(ctx)
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+
+	blocker.stopped <- struct{}{}
+
+	select {
+	case err := <-eventDone:
+		if err == nil {
+			t.Logf("ProcessEvents exited correctly on stop")
+		} else {
+			t.Logf("ProcessEvents returned: %v", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Error("ProcessEvents did not exit within 500ms of stop signal")
+	}
+}
+
+func TestStopCompletesOnContextCancel(t *testing.T) {
+	mod := New().(*TraybarModule)
+	blocker := newBlockingMockHost()
+	blocker.SetIcons([]*tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	})
+
+	mod.mu.Lock()
+	mod.trayHost = blocker
+	mod.mu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+
+	go mod.runEventLoop(ctx)
+
+	time.Sleep(50 * time.Millisecond)
+
+	cancel()
+
+	stopDone := make(chan error, 1)
+	go func() {
+		stopDone <- mod.Stop()
+	}()
+
+	select {
+	case err := <-stopDone:
+		if err != nil {
+			t.Logf("Stop returned error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("Stop() did not complete within 2 second timeout - likely hanging on ProcessEvents")
+	}
+}
+
 func TestHostCloseFailure(t *testing.T) {
 	mod := New().(*TraybarModule)
 
@@ -265,8 +358,72 @@ func (m *errorMockHost) Close() error {
 	return errors.New("mock close error")
 }
 
-func (m *errorMockHost) ProcessEvents() error {
+func (m *errorMockHost) ProcessEvents(ctx context.Context) error {
 	return nil
+}
+
+func (m *blockingMockHost) ProcessEvents(ctx context.Context) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-m.stopped:
+			return nil
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+type blockingMockHost struct {
+	mu      sync.RWMutex
+	icons   []*tray.TrayIcon
+	owning  bool
+	stopped chan struct{}
+}
+
+func newBlockingMockHost() *blockingMockHost {
+	return &blockingMockHost{
+		icons:   make([]*tray.TrayIcon, 0),
+		owning:  true,
+		stopped: make(chan struct{}),
+	}
+}
+
+func (m *blockingMockHost) SetIcons(icons []*tray.TrayIcon) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.icons = icons
+}
+
+func (m *blockingMockHost) GetIcons() tray.IconList {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	result := make(tray.IconList, 0, len(m.icons))
+	for _, icon := range m.icons {
+		if icon.IsVisible() {
+			result = append(result, icon)
+		}
+	}
+	return result
+}
+
+func (m *blockingMockHost) IsOwning() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.owning
+}
+
+func (m *blockingMockHost) Close() error {
+	close(m.stopped)
+	return nil
+}
+
+func (m *blockingMockHost) SetXOffset(offset int) {}
+
+func (m *blockingMockHost) GetIconCount() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.icons)
 }
 
 func (m *errorMockHost) SetXOffset(offset int) {}
