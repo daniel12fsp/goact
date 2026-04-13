@@ -4,13 +4,12 @@ import (
 	"errors"
 	"image"
 
-	"fyne.io/fyne/v2"
 	"my_bar/internal/render"
 )
 
 const (
 	DisplayAuto = "auto"
-	DisplayFyne = "fyne"
+	DisplayX11  = "x11"
 )
 
 var (
@@ -33,10 +32,13 @@ const (
 )
 
 type BarOptions struct {
-	Position  Position
-	Height    int
-	Width     int
-	MonitorID string
+	Position     Position
+	Height       int
+	Width        int
+	MonitorID    string
+	Background   uint32
+	TrayWidth    int
+	TrayPosition string
 }
 
 type DisplayConfig struct {
@@ -47,7 +49,7 @@ type DisplayConfig struct {
 
 func DefaultDisplayConfig() *DisplayConfig {
 	return &DisplayConfig{
-		Type:     DisplayAuto,
+		Type:     DisplayX11,
 		Position: PositionTop,
 		Height:   30,
 	}
@@ -56,7 +58,9 @@ func DefaultDisplayConfig() *DisplayConfig {
 type DisplayBackend interface {
 	Init(cfg *DisplayConfig) error
 	CreateBar(opts BarOptions) (BarSurface, error)
+	CreateTrayWindow(opts BarOptions) (BarSurface, error)
 	ProcessEvents() error
+	ProcessTrayEvents() error
 	Close() error
 	Name() string
 }
@@ -69,7 +73,6 @@ type BarSurface interface {
 	Invalidate() error
 	Close() error
 	Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
-	UpdateCanvas(objects []fyne.CanvasObject, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
 	GetWidth() int
 	GetHeight() int
 	GetWindow() any

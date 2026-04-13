@@ -262,7 +262,9 @@ func (m *mockTrayHost) GetIcons() tray.IconList {
 	defer m.mu.RUnlock()
 	result := make(tray.IconList, 0, len(m.icons))
 	for _, icon := range m.icons {
-		result = append(result, icon)
+		if icon.IsVisible() {
+			result = append(result, icon)
+		}
 	}
 	return result
 }

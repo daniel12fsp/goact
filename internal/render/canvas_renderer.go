@@ -77,6 +77,29 @@ func (r *CanvasRenderer) Render(trees []*module.RenderTree, width, height int, b
 	return output, nil
 }
 
+func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg, fg *module.Color) (*image.RGBA, []ClickRegion, error) {
+	canvas := NewCanvas(width, height, r.fonts)
+	if bg != nil {
+		bgColor := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
+		canvas.Clear(bgColor)
+	} else {
+		canvas.Clear(color.RGBA{0, 0, 0, 255})
+	}
+
+	currentX := 0
+	for _, tree := range trees {
+		if tree == nil || tree.Root == nil {
+			continue
+		}
+
+		nodeWidth := r.measureNodeForImage(tree.Root)
+		r.renderNodeToImage(tree.Root, canvas, currentX, 0, nodeWidth, height)
+		currentX += nodeWidth
+	}
+
+	return canvas.Image(), canvas.GetClickRegions(), nil
+}
+
 func (r *CanvasRenderer) extractClickRegions(node *module.Node, x, y, width, height int, output *RenderOutput) {
 	if node == nil {
 		return
@@ -195,6 +218,98 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 		return total
 	}
 	return 0
+}
+
+func (r *CanvasRenderer) measureNodeForImage(node *module.Node) int {
+	return r.measureNode(node)
+}
+
+func (r *CanvasRenderer) renderNodeToImage(node *module.Node, c *Canvas, x, y, width, height int) {
+	if node == nil {
+		return
+	}
+
+	switch node.Type {
+	case module.NodeText:
+		r.renderTextToImage(node, c, x, y, width)
+	case module.NodeIcon:
+		r.renderIconToImage(node, c, x, y, width, height)
+	case module.NodeContainer:
+		currentX := x
+		for _, child := range node.Children {
+			childWidth := r.measureNodeForImage(child)
+			r.renderNodeToImage(child, c, currentX, y, childWidth, height)
+			currentX += childWidth
+		}
+	case module.NodeProgress:
+		r.renderProgressToImage(node, c, x, y, width, height)
+	}
+}
+
+func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, width int) {
+	fontSize := node.Style.FontSize
+	if fontSize <= 0 {
+		fontSize = 12
+	}
+
+	textColor := color.RGBA{R: 200, G: 200, B: 200, A: 255}
+	if node.Style.Color != nil {
+		textColor = color.RGBA{
+			R: node.Style.Color.R,
+			G: node.Style.Color.G,
+			B: node.Style.Color.B,
+			A: node.Style.Color.A,
+		}
+	}
+
+	face, err := r.fonts.GetFace(fontSize)
+	if err != nil {
+		return
+	}
+
+	c.DrawText(x, y+fontSize/4, node.Text, face, textColor)
+}
+
+func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, width, height int) {
+	if r.icons != nil && node.IconSrc != "" {
+		fontSize := node.Style.FontSize
+		if fontSize <= 0 {
+			fontSize = 12
+		}
+		imgSize := fontSize
+		if node.Style.Width > 0 {
+			imgSize = node.Style.Width
+		}
+
+		srcImg := r.icons.GetImage(node.IconSrc, imgSize)
+		if srcImg != nil {
+			bounds := srcImg.Bounds()
+			img := c.Image()
+			for dy := 0; dy < bounds.Dy() && dy < height; dy++ {
+				for dx := 0; dx < bounds.Dx() && dx < width; dx++ {
+					img.Set(x+dx, y+dy, srcImg.At(dx, dy))
+				}
+			}
+			return
+		}
+	}
+
+	r.renderTextToImage(node, c, x, y, width)
+}
+
+func (r *CanvasRenderer) renderProgressToImage(node *module.Node, c *Canvas, x, y, w, h int) {
+	bgColor := color.RGBA{R: 60, G: 60, B: 60, A: 255}
+	if node.Style.Background != nil {
+		bgColor = color.RGBA{
+			R: node.Style.Background.R,
+			G: node.Style.Background.G,
+			B: node.Style.Background.B,
+			A: node.Style.Background.A,
+		}
+	}
+
+	padding := 2
+	c.DrawFilledRect(x+padding, y+padding, w-2*padding, h-2*padding, bgColor)
 }
 
 func (r *CanvasRenderer) renderIcon(node *module.Node, x, y, width, height int) fyne.CanvasObject {

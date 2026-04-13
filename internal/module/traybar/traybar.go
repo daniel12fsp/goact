@@ -2,6 +2,7 @@ package traybar
 
 import (
 	"context"
+	"fmt"
 	"sync"
 
 	"github.com/jezek/xgb"
@@ -87,6 +88,7 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 	}()
 
 	if m.trayHost == nil {
+		log.Debug("traybar: trayHost is nil - Start() may have failed or not called yet")
 		if m.lastLogState != stateNoTray {
 			log.Debug("traybar: no tray host available")
 			m.lastLogState = stateNoTray
@@ -95,6 +97,7 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 	}
 
 	if !m.trayHost.IsOwning() {
+		log.Debug("traybar: not owning selection", "owning", m.trayHost.IsOwning())
 		if m.lastLogState != stateTrayBusy {
 			log.Debug("traybar: tray not owning selection")
 			m.lastLogState = stateTrayBusy
@@ -150,13 +153,17 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 	}()
 
 	m.mu.RLock()
+	iconSize := m.iconSize
 	padding := m.padding
 	m.mu.RUnlock()
+
+	errorWidth := iconSize + 60
 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
+				Width:   errorWidth,
 				Padding: padding,
 			},
 			Children: []*module.Node{
@@ -166,6 +173,7 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 					Text:    "!",
 					Style: module.Style{
 						Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+						Width: iconSize,
 					},
 				},
 				{
@@ -188,9 +196,18 @@ func (m *TraybarModule) emptyOutput() (*module.RenderTree, error) {
 		}
 	}()
 
+	m.mu.RLock()
+	iconSize := m.iconSize
+	padding := m.padding
+	m.mu.RUnlock()
+
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type:     module.NodeContainer,
+			Type: module.NodeContainer,
+			Style: module.Style{
+				Width:   iconSize,
+				Padding: padding,
+			},
 			Children: []*module.Node{},
 		},
 	}, nil
@@ -216,22 +233,27 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 		return nil
 	}
 
+	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
+
 	var barWindow xproto.Window
 	switch w := win.(type) {
 	case xproto.Window:
+		log.Debug("traybar: window is xproto.Window", "window", w)
 		barWindow = w
 	case uintptr:
+		log.Debug("traybar: window is uintptr", "window", w)
 		barWindow = xproto.Window(w)
 	default:
-		log.Debug("traybar: window is not an X11 window, skipping")
+		log.Debug("traybar: unknown window type", "type", fmt.Sprintf("%T", win))
 		return nil
 	}
 
 	ownConn, err := xgb.NewConnDisplay("")
 	if err != nil {
-		log.Error("traybar: failed to create X11 connection", "error", err)
+		log.Debug("traybar: failed to create X11 connection", "error", err)
 		return nil
 	}
+	log.Debug("traybar: X11 connection established")
 	m.ownConn = ownConn
 
 	cfg := tray.TrayConfig{
@@ -244,15 +266,18 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 
 	th, err := tray.NewTrayHost(cfg)
 	if err != nil {
-		log.Error("traybar: failed to create tray host", "error", err)
+		log.Debug("traybar: failed to create tray host", "error", err)
 		return nil
 	}
+	log.Debug("traybar: tray host created", "barWindow", barWindow, "iconSize", m.iconSize)
 
 	if err := th.AcquireSelection(); err != nil {
-		log.Error("traybar: failed to acquire selection", "error", err)
+		log.Debug("traybar: failed to acquire selection", "error", err)
 		th.Close()
 		return nil
 	}
+
+	log.Debug("traybar: selection acquired successfully")
 
 	m.trayHost = th
 

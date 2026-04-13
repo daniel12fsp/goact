@@ -21,6 +21,9 @@ type BarConfig struct {
 	Font           string `toml:"font"`
 	JustifyContent string `toml:"justify_content"`
 	AlignItems     string `toml:"align_items"`
+	TrayEnabled    bool   `toml:"tray_enabled"`
+	TrayWidth      int    `toml:"tray_width"`
+	TrayPosition   string `toml:"tray_position"`
 }
 
 type SecurityConfig struct {
@@ -576,9 +579,12 @@ func isValidJustify(value string) bool {
 }
 
 func ValidateConfig(cfg *Config) error {
-	// Only fyne and auto are valid (auto will detect fyne)
-	if cfg.Bar.Display != "auto" && cfg.Bar.Display != "fyne" {
-		return fmt.Errorf("invalid display backend: %s (only 'fyne' or 'auto' supported)", cfg.Bar.Display)
+	validDisplay := map[string]bool{
+		"auto": true,
+		"x11":  true,
+	}
+	if !validDisplay[cfg.Bar.Display] {
+		return fmt.Errorf("invalid display backend: %s (valid: auto, x11)", cfg.Bar.Display)
 	}
 
 	if cfg.Bar.Position != "top" && cfg.Bar.Position != "bottom" {
@@ -587,6 +593,15 @@ func ValidateConfig(cfg *Config) error {
 
 	if cfg.Bar.Height < 1 || cfg.Bar.Height > 500 {
 		return fmt.Errorf("invalid bar height: %d (must be 1-500)", cfg.Bar.Height)
+	}
+
+	if cfg.Bar.TrayEnabled {
+		if cfg.Bar.TrayWidth < 1 || cfg.Bar.TrayWidth > 1000 {
+			return fmt.Errorf("invalid tray_width: %d (must be 1-1000)", cfg.Bar.TrayWidth)
+		}
+		if cfg.Bar.TrayPosition != "left" && cfg.Bar.TrayPosition != "right" {
+			return fmt.Errorf("invalid tray_position: %s (valid: left, right)", cfg.Bar.TrayPosition)
+		}
 	}
 
 	if cfg.Bar.JustifyContent != "" && !isValidJustify(cfg.Bar.JustifyContent) {

@@ -4,15 +4,15 @@ import (
 	"testing"
 )
 
-func TestValidateConfig_OnlyAcceptsFyne(t *testing.T) {
+func TestValidateConfig_OnlyAcceptsX11(t *testing.T) {
 	tests := []struct {
 		name    string
 		display string
 		wantErr bool
 	}{
-		{"fyne is valid", "fyne", false},
-		{"auto maps to fyne", "auto", false},
-		{"x11 is invalid", "x11", true},
+		{"x11 is valid", "x11", false},
+		{"auto is valid", "auto", false},
+		{"fyne is invalid", "fyne", true},
 		{"wayland is invalid", "wayland", true},
 		{"empty is invalid", "", true},
 		{"invalid string", "invalid", true},
@@ -39,10 +39,10 @@ func TestValidateConfig_OnlyAcceptsFyne(t *testing.T) {
 	}
 }
 
-func TestValidateConfig_FyneOnlyDisplayBackend(t *testing.T) {
+func TestValidateConfig_X11DisplayBackend(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "fyne",
+			Display:  "x11",
 			Position: "top",
 			Height:   30,
 		},
@@ -54,7 +54,7 @@ func TestValidateConfig_FyneOnlyDisplayBackend(t *testing.T) {
 
 	err := ValidateConfig(cfg)
 	if err != nil {
-		t.Errorf("Fyne display should be valid: %v", err)
+		t.Errorf("X11 display should be valid: %v", err)
 	}
 }
 
@@ -77,10 +77,10 @@ func TestValidateConfig_AcceptsAuto(t *testing.T) {
 	}
 }
 
-func TestValidateConfig_Rejectsx11(t *testing.T) {
+func TestValidateConfig_RejectsFyne(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "x11",
+			Display:  "fyne",
 			Position: "top",
 			Height:   30,
 		},
@@ -91,11 +91,11 @@ func TestValidateConfig_Rejectsx11(t *testing.T) {
 
 	err := ValidateConfig(cfg)
 	if err == nil {
-		t.Error("x11 display should be invalid")
+		t.Error("fyne display should be invalid")
 	}
 }
 
-func TestValidateConfig_Rejectswayland(t *testing.T) {
+func TestValidateConfig_RejectsWayland(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
 			Display:  "wayland",
