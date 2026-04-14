@@ -21,6 +21,7 @@ type CPUModule struct {
 	icon           string
 	iconSrc        string
 	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 func init() {
@@ -72,6 +73,7 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 	}
 
 	m.padding = cpuCfg.Padding
+	m.segment = cpuCfg.Segment
 	return nil
 }
 
@@ -159,13 +161,24 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	icon := m.icon
 	iconSrc := m.iconSrc
 	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
+
+	iconFontSize := 14
+	textFontSize := 12
+	fg := colorConfigToModule(segment.Foreground)
+	if fg == nil {
+		fg = &module.Color{R: 255, G: 255, B: 255, A: 255}
+	}
 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: padding,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
@@ -173,8 +186,8 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					IconSrc: iconSrc,
 					Text:    icon,
 					Style: module.Style{
-						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
-						FontSize: 14,
+						Color:    fg,
+						FontSize: iconFontSize,
 						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
@@ -182,8 +195,8 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					Type: module.NodeText,
 					Text: text,
 					Style: module.Style{
-						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
-						FontSize: 12,
+						Color:    fg,
+						FontSize: textFontSize,
 					},
 				},
 			},
@@ -192,3 +205,10 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 
 func (m *CPUModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

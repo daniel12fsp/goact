@@ -18,6 +18,7 @@ type DateTimeModule struct {
 	stopped    bool
 	updateChan chan struct{}
 	padding    [4]int
+	segment    config.SegmentConfig
 }
 
 func init() {
@@ -56,6 +57,7 @@ func (m *DateTimeModule) Configure(cfg interface{}) error {
 	}
 
 	m.padding = datetimeCfg.Padding
+	m.segment = datetimeCfg.Segment
 	return nil
 }
 
@@ -63,22 +65,31 @@ func (m *DateTimeModule) Output(ctx context.Context) (*module.RenderTree, error)
 	m.mu.RLock()
 	format := m.format
 	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
 
 	now := time.Now()
+
+	fg := colorConfigToModule(segment.Foreground)
+	if fg == nil {
+		fg = &module.Color{R: 255, G: 255, B: 255, A: 255}
+	}
 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: padding,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
 					Type: module.NodeText,
 					Text: now.Format(format),
 					Style: module.Style{
-						Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+						Color: fg,
 					},
 				},
 			},
@@ -138,3 +149,10 @@ func (m *DateTimeModule) SetFormat(format string) {
 }
 
 func (m *DateTimeModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

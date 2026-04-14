@@ -154,3 +154,98 @@ func (c *Canvas) DrawVLine(x, y, h int, col color.Color) {
 		}
 	}
 }
+
+func (c *Canvas) DrawTriangle(x1, y1, x2, y2, x3, y3 int, col color.Color) {
+	minY := y1
+	maxY := y1
+	if y2 < minY {
+		minY = y2
+	}
+	if y3 < minY {
+		minY = y3
+	}
+	if y2 > maxY {
+		maxY = y2
+	}
+	if y3 > maxY {
+		maxY = y3
+	}
+	if minY < 0 {
+		minY = 0
+	}
+	if maxY >= c.height {
+		maxY = c.height - 1
+	}
+
+	for y := minY; y <= maxY; y++ {
+		minX := c.width
+		maxX := 0
+		edges := [][4]int{{x1, y1, x2, y2}, {x2, y2, x3, y3}, {x3, y3, x1, y1}}
+		for _, edge := range edges {
+			ex1, ey1, ex2, ey2 := edge[0], edge[1], edge[2], edge[3]
+			if (ey1 <= y && ey2 > y) || (ey2 <= y && ey1 > y) {
+				xIntersect := ex1 + (y-ey1)*(ex2-ex1)/(ey2-ey1)
+				if xIntersect < minX {
+					minX = xIntersect
+				}
+				if xIntersect > maxX {
+					maxX = xIntersect
+				}
+			}
+		}
+		if minX < maxX {
+			if minX < 0 {
+				minX = 0
+			}
+			if maxX >= c.width {
+				maxX = c.width - 1
+			}
+			for x := minX; x <= maxX; x++ {
+				c.img.Set(x, y, col)
+			}
+		}
+	}
+}
+
+func (c *Canvas) DrawRoundedRect(x, y, w, h, r int, col color.Color) {
+	if r > h/2 {
+		r = h / 2
+	}
+	if r > w/2 {
+		r = w / 2
+	}
+	if r < 0 {
+		r = 0
+	}
+
+	c.DrawRect(x+r, y, w-2*r, h, col)
+	c.DrawRect(x, y+r, w, h-2*r, col)
+
+	for dy := -r; dy <= r; dy++ {
+		for dx := -r; dx <= r; dx++ {
+			if dx*dx+dy*dy <= r*r {
+				corners := [][2]int{
+					{x + r + dx, y + r + dy},
+					{x + w - r + dx, y + r + dy},
+					{x + r + dx, y + h - r + dy},
+					{x + w - r + dx, y + h - r + dy},
+				}
+				for _, corner := range corners {
+					px, py := corner[0], corner[1]
+					if px >= 0 && px < c.width && py >= 0 && py < c.height {
+						c.img.Set(px, py, col)
+					}
+				}
+			}
+		}
+	}
+}
+
+func (c *Canvas) DrawBorderedRoundedRect(x, y, w, h, r int, fill, border color.Color, borderWidth int) {
+	c.DrawRoundedRect(x, y, w, h, r, fill)
+	if borderWidth > 0 {
+		for i := 0; i < borderWidth; i++ {
+			c.DrawRoundedRect(x+i, y+i, w-2*i, h-2*i, r-i, border)
+		}
+	}
+}

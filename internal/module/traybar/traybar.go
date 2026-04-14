@@ -31,6 +31,7 @@ type TraybarModule struct {
 	mu            sync.RWMutex
 	stopChan      chan struct{}
 	ownConn       *xgb.Conn
+	segment       config.SegmentConfig
 }
 
 const (
@@ -74,6 +75,7 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 		m.spacing = traybarCfg.Spacing
 	}
 	m.padding = traybarCfg.Padding
+	m.segment = traybarCfg.Segment
 	return nil
 }
 
@@ -138,8 +140,11 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 			Type:     module.NodeContainer,
 			Children: children,
 			Style: module.Style{
-				Width:   m.CalculateWidth(),
-				Padding: m.padding,
+				Width:        m.CalculateWidth(),
+				Padding:      m.padding,
+				Background:   colorConfigToModule(m.segment.Background),
+				BorderRadius: m.segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(m.segment.SeparatorBackground),
 			},
 		},
 	}, nil
@@ -155,6 +160,7 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 	m.mu.RLock()
 	iconSize := m.iconSize
 	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
 
 	errorWidth := iconSize + 60
@@ -163,8 +169,11 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Width:   errorWidth,
-				Padding: padding,
+				Width:        errorWidth,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
@@ -199,14 +208,18 @@ func (m *TraybarModule) emptyOutput() (*module.RenderTree, error) {
 	m.mu.RLock()
 	iconSize := m.iconSize
 	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Width:   iconSize,
-				Padding: padding,
+				Width:        iconSize,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{},
 		},
@@ -435,4 +448,11 @@ func (m *TraybarModule) notifyIconChange(count int) {
 	if fn != nil {
 		fn(count)
 	}
+}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }

@@ -23,6 +23,8 @@ type MicrophoneModule struct {
 	muted          bool
 	icons          config.MicrophoneIcons
 	iconSrcs       config.MicrophoneIcons
+	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 func init() {
@@ -30,11 +32,13 @@ func init() {
 }
 
 func New() module.Module {
+	defaults := config.DefaultMicrophoneConfig()
 	return &MicrophoneModule{
 		updateInterval: 1 * time.Second,
 		stopChan:       make(chan struct{}),
-		icons:          config.DefaultMicrophoneIcons(),
-		iconSrcs:       config.DefaultMicrophoneIcons(),
+		icons:          defaults.Icons,
+		iconSrcs:       defaults.Icons,
+		padding:        defaults.Padding,
 	}
 }
 
@@ -65,6 +69,8 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 
 	m.icons = micCfg.Icons
 	m.iconSrcs = micCfg.Icons
+	m.padding = micCfg.Padding
+	m.segment = micCfg.Segment
 	return nil
 }
 
@@ -145,13 +151,18 @@ func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, erro
 	m.mu.RLock()
 	vol := m.volume
 	muted := m.muted
+	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
 
 	var color *module.Color
 	if muted || vol == 0 {
 		color = &module.Color{R: 255, G: 100, B: 100, A: 255}
 	} else {
-		color = &module.Color{R: 255, G: 255, B: 255, A: 255}
+		color = colorConfigToModule(segment.Foreground)
+		if color == nil {
+			color = &module.Color{R: 255, G: 255, B: 255, A: 255}
+		}
 	}
 
 	icon := m.getMicIcon(vol, muted)
@@ -161,6 +172,12 @@ func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, erro
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
+			},
 			Children: []*module.Node{
 				{
 					Type:    module.NodeIcon,
@@ -169,6 +186,7 @@ func (m *MicrophoneModule) Output(ctx context.Context) (*module.RenderTree, erro
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
 				{
@@ -246,3 +264,10 @@ func (m *MicrophoneModule) setVolume(delta int) error {
 }
 
 func (m *MicrophoneModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

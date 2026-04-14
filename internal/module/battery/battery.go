@@ -25,6 +25,7 @@ type BatteryModule struct {
 	icons          config.BatteryIcons
 	iconSrcs       config.BatteryIcons
 	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 const batteryBlinkInterval = 600 * time.Millisecond
@@ -72,6 +73,7 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	m.icons = batteryCfg.Icons
 	m.iconSrcs = batteryCfg.Icons
 	m.padding = batteryCfg.Padding
+	m.segment = batteryCfg.Segment
 	return nil
 }
 
@@ -224,14 +226,23 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 	capacity := m.capacity
 	status := m.status
 	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
+
+	naFg := colorConfigToModule(segment.Foreground)
+	if naFg == nil {
+		naFg = &module.Color{R: 255, G: 255, B: 255, A: 255}
+	}
 
 	if status == "" {
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,
 				Style: module.Style{
-					Padding: padding,
+					Padding:      padding,
+					Background:   colorConfigToModule(segment.Background),
+					BorderRadius: segment.BorderRadius,
+					SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 				},
 				Children: []*module.Node{
 					{
@@ -239,7 +250,7 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 						IconSrc: "",
 						Text:    "",
 						Style: module.Style{
-							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Color:   naFg,
 							Padding: [4]int{0, 5, 0, 0},
 						},
 					},
@@ -247,7 +258,7 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 						Type: module.NodeText,
 						Text: "N/A",
 						Style: module.Style{
-							Color: &module.Color{R: 255, G: 255, B: 255, A: 255},
+							Color: naFg,
 						},
 					},
 				},
@@ -273,7 +284,10 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 			Root: &module.Node{
 				Type: module.NodeContainer,
 				Style: module.Style{
-					Padding: padding,
+					Padding:      padding,
+					Background:   colorConfigToModule(segment.Background),
+					BorderRadius: segment.BorderRadius,
+					SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 				},
 				Children: []*module.Node{
 					{
@@ -301,7 +315,10 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: padding,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
@@ -328,3 +345,10 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 }
 
 func (m *BatteryModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

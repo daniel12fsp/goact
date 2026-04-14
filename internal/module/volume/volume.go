@@ -24,6 +24,7 @@ type VolumeModule struct {
 	icons          config.VolumeIcons
 	iconSrcs       config.VolumeIcons
 	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 func init() {
@@ -69,6 +70,7 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	m.icons = volumeCfg.Icons
 	m.iconSrcs = volumeCfg.Icons
 	m.padding = volumeCfg.Padding
+	m.segment = volumeCfg.Segment
 	return nil
 }
 
@@ -163,13 +165,17 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	vol := m.volume
 	muted := m.muted
 	padding := m.padding
+	segment := m.segment
 	m.mu.RUnlock()
 
 	var color *module.Color
 	if muted || vol == 0 {
 		color = &module.Color{R: 255, G: 100, B: 100, A: 255}
 	} else {
-		color = &module.Color{R: 255, G: 255, B: 255, A: 255}
+		color = colorConfigToModule(segment.Foreground)
+		if color == nil {
+			color = &module.Color{R: 255, G: 255, B: 255, A: 255}
+		}
 	}
 
 	icon := m.getVolumeIcon(vol, muted)
@@ -180,7 +186,10 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: padding,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
@@ -268,3 +277,10 @@ func (m *VolumeModule) setVolume(delta int) error {
 }
 
 func (m *VolumeModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

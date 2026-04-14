@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
@@ -17,6 +18,8 @@ type WorkspaceModule struct {
 	host     module.ModuleHost
 	mu       sync.RWMutex
 	stopChan chan struct{}
+	style    config.WorkspaceStyleConfig
+	segment  config.SegmentConfig
 }
 
 func init() {
@@ -24,9 +27,11 @@ func init() {
 }
 
 func New() module.Module {
+	defaults := config.DefaultWorkspaceConfig()
 	return &WorkspaceModule{
 		wmType:   wm.WMTypeAuto,
 		stopChan: make(chan struct{}),
+		style:    defaults.Style,
 	}
 }
 
@@ -38,9 +43,23 @@ func (m *WorkspaceModule) Capabilities() []module.Capability {
 	return []module.Capability{module.CapIPC}
 }
 
+func (m *WorkspaceModule) Configure(cfg interface{}) error {
+	wsCfg, ok := cfg.(*config.WorkspaceConfig)
+	if !ok {
+		return nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.style = wsCfg.Style
+	m.segment = wsCfg.Segment
+	return nil
+}
+
 func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	windowManager := m.wm
+	segment := m.segment
 	m.mu.RUnlock()
 
 	if windowManager == nil {
@@ -103,6 +122,11 @@ func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error
 		Root: &module.Node{
 			Type:     module.NodeContainer,
 			Children: children,
+			Style: module.Style{
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
+			},
 		},
 	}, nil
 }
@@ -113,18 +137,26 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 		text = ws.ID
 	}
 
+	m.mu.RLock()
+	style := m.style
+	m.mu.RUnlock()
+
 	var color *module.Color
 	var bgColor *module.Color
+	var borderColor *module.Color
 
 	if ws.Visible {
-		color = &module.Color{R: 0, G: 0, B: 0, A: 255}
-		bgColor = &module.Color{R: 100, G: 200, B: 100, A: 255}
+		color = colorConfigToModule(style.SelectedFg)
+		bgColor = colorConfigToModule(style.SelectedBg)
+		borderColor = colorConfigToModule(style.SelectedBorder)
 	} else if ws.Urgent {
-		color = &module.Color{R: 255, G: 255, B: 255, A: 255}
-		bgColor = &module.Color{R: 255, G: 100, B: 100, A: 255}
+		color = colorConfigToModule(style.UrgentFg)
+		bgColor = colorConfigToModule(style.UrgentBg)
+		borderColor = colorConfigToModule(style.UrgentBorder)
 	} else {
-		color = &module.Color{R: 200, G: 200, B: 200, A: 255}
-		bgColor = &module.Color{R: 50, G: 50, B: 50, A: 255}
+		color = colorConfigToModule(style.NormalFg)
+		bgColor = nil
+		borderColor = colorConfigToModule(style.NormalBorder)
 	}
 
 	return &module.Node{
@@ -134,10 +166,12 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 				Type: module.NodeText,
 				Text: text,
 				Style: module.Style{
-					Color:      color,
-					Background: bgColor,
-					Padding:    [4]int{5, 10, 5, 10},
-					Margin:     [4]int{0, 2, 0, 2},
+					Color:       color,
+					Background:  bgColor,
+					Padding:     style.Padding,
+					Margin:      style.Margin,
+					BorderWidth: style.BorderWidth,
+					BorderColor: borderColor,
 				},
 				Action: &module.Action{
 					Type:    module.ActionClick,
@@ -146,6 +180,13 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 			},
 		},
 	}
+}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
 func (m *WorkspaceModule) Start(ctx context.Context, host module.ModuleHost) error {

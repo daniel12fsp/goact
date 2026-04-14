@@ -22,6 +22,7 @@ type DiskModule struct {
 	icon           string
 	iconSrc        string
 	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 func init() {
@@ -78,6 +79,7 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 	}
 
 	m.padding = diskCfg.Padding
+	m.segment = diskCfg.Segment
 	return nil
 }
 
@@ -182,11 +184,21 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 
 	text := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, percentage)
 
+	iconFontSize := 14
+	textFontSize := 12
+	fg := colorConfigToModule(m.segment.Foreground)
+	if fg == nil {
+		fg = &module.Color{R: 255, G: 255, B: 255, A: 255}
+	}
+
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: padding,
+				Padding:      padding,
+				Background:   colorConfigToModule(m.segment.Background),
+				BorderRadius: m.segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(m.segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
@@ -194,8 +206,8 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					IconSrc: iconSrc,
 					Text:    icon,
 					Style: module.Style{
-						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
-						FontSize: 14,
+						Color:    fg,
+						FontSize: iconFontSize,
 						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
@@ -203,8 +215,8 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					Type: module.NodeText,
 					Text: text,
 					Style: module.Style{
-						Color:    &module.Color{R: 255, G: 255, B: 255, A: 255},
-						FontSize: 12,
+						Color:    fg,
+						FontSize: textFontSize,
 					},
 				},
 			},
@@ -213,3 +225,10 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 
 func (m *DiskModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

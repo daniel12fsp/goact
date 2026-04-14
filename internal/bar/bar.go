@@ -123,6 +123,7 @@ func (b *Bar) Start(ctx context.Context) error {
 		return fmt.Errorf("failed to initialize canvas renderer: %w", err)
 	}
 	b.canvasRenderer = canvasRenderer
+	b.canvasRenderer.SetTheme(b.config.Theme)
 	log.Debug("bar: canvas renderer initialized")
 
 	backendType := b.config.Bar.Display
@@ -479,17 +480,6 @@ func (b *Bar) expandOrderToModules() []string {
 	return result
 }
 
-func (b *Bar) getModuleWidths(trees []*module.RenderTree) []int {
-	const modulePadding = 10
-	widths := make([]int, len(trees))
-	for i, tree := range trees {
-		if tree != nil && tree.Root != nil {
-			widths[i] = b.canvasRenderer.MeasureNode(tree.Root) + modulePadding
-		}
-	}
-	return widths
-}
-
 func (b *Bar) stopModules() {
 	for _, mod := range b.modules {
 		mod.Stop()
@@ -544,8 +534,9 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		moduleNames[i] = mod.Name()
 	}
 
-	moduleWidths := b.getModuleWidths(trees)
-	units := b.buildLayoutUnits(moduleNames, moduleWidths)
+	separatorWidth := b.config.Theme.SeparatorWidth
+	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
+	units := b.buildLayoutUnitsWithSegment(moduleNames, moduleWidths)
 	units = b.calculateFlexLayout(units, moduleWidths, barWidth)
 
 	hasPosition := false
@@ -561,9 +552,31 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		units = b.positionUnits(units, barWidth, b.config.Bar.JustifyContent)
 	}
 
+	for i, unit := range units {
+		for _, idx := range unit.ModuleIndices {
+			if idx >= 0 && idx < len(trees) && trees[idx] != nil && trees[idx].Root != nil {
+				style := trees[idx].Root.Style
+				units[i].Segment = module.SegmentStyle{
+					Background:   style.Background,
+					Foreground:   style.Color,
+					SeparatorBg:  style.SeparatorBg,
+					BorderRadius: style.BorderRadius,
+				}
+				break
+			}
+		}
+	}
+
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+	if b.config.Theme.Background != nil {
+		bg = &module.Color{R: b.config.Theme.Background.R, G: b.config.Theme.Background.G, B: b.config.Theme.Background.B, A: b.config.Theme.Background.A}
+	}
+	if b.config.Theme.Foreground != nil {
+		fg = &module.Color{R: b.config.Theme.Foreground.R, G: b.config.Theme.Foreground.G, B: b.config.Theme.Foreground.B, A: b.config.Theme.Foreground.A}
+	}
 
+	log.Debug("bar: calling canvasRenderer.Image", "surface_type", fmt.Sprintf("%T", b.surface))
 	img, regions, err := b.canvasRenderer.Image(trees, barWidth, height, bg, fg, units)
 	if err != nil {
 		log.Error("bar: canvas image render failed", "error", err)
@@ -594,6 +607,32 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	log.Debug("bar: updateDisplay complete")
 
 	return nil
+}
+
+func (b *Bar) getModuleWidths(trees []*module.RenderTree) []int {
+	const modulePadding = 10
+	widths := make([]int, len(trees))
+	for i, tree := range trees {
+		if tree != nil && tree.Root != nil {
+			widths[i] = b.canvasRenderer.MeasureNode(tree.Root) + modulePadding
+		}
+	}
+	return widths
+}
+
+func (b *Bar) getModuleWidthsWithSeparators(trees []*module.RenderTree, separatorWidth int) []int {
+	const modulePadding = 10
+	widths := make([]int, len(trees))
+	for i, tree := range trees {
+		if tree != nil && tree.Root != nil {
+			w := b.canvasRenderer.MeasureNode(tree.Root) + modulePadding
+			if w > modulePadding && separatorWidth > 0 {
+				w += separatorWidth
+			}
+			widths[i] = w
+		}
+	}
+	return widths
 }
 
 func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []module.LayoutUnit {
@@ -648,6 +687,69 @@ func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []m
 				if idx < len(moduleFlexValues) {
 					flexValue = moduleFlexValues[idx]
 				}
+				units = append(units, module.LayoutUnit{
+					Name:          item.name,
+					ModuleIndices: []int{idx},
+					Flex:          flexValue,
+					Justify:       barJustify,
+					Position:      item.position,
+				})
+			}
+		}
+	}
+
+	return units
+}
+
+func (b *Bar) buildLayoutUnitsWithSegment(moduleNames []string, moduleWidths []int) []module.LayoutUnit {
+	var units []module.LayoutUnit
+
+	moduleNameToIndex := make(map[string]int)
+	for i, name := range moduleNames {
+		moduleNameToIndex[name] = i
+	}
+
+	barJustify := b.config.Bar.JustifyContent
+	if barJustify == "" {
+		barJustify = "flex-start"
+	}
+
+	for _, item := range b.parsedOrder {
+		groupConfig, isGroup := b.config.Modules.Groups[item.name]
+
+		if isGroup {
+			var indices []int
+			for _, modName := range groupConfig.Modules {
+				if idx, exists := moduleNameToIndex[modName]; exists {
+					indices = append(indices, idx)
+				}
+			}
+
+			if len(indices) > 0 {
+				flexToUse := groupConfig.Flex
+				for _, idx := range indices {
+					if idx < len(b.expandOrderToModules()) && idx < len(moduleWidths) && moduleWidths[idx] > 0 {
+						flexToUse = moduleWidths[idx]
+						break
+					}
+				}
+
+				groupJustify := groupConfig.JustifyContent
+				if groupJustify == "" {
+					groupJustify = barJustify
+				}
+
+				units = append(units, module.LayoutUnit{
+					Name:          item.name,
+					ModuleIndices: indices,
+					Flex:          flexToUse,
+					Justify:       groupJustify,
+					Position:      item.position,
+				})
+			}
+		} else {
+			if idx, exists := moduleNameToIndex[item.name]; exists {
+				flexValue := moduleWidths[idx]
 				units = append(units, module.LayoutUnit{
 					Name:          item.name,
 					ModuleIndices: []int{idx},

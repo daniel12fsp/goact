@@ -23,6 +23,7 @@ type RamModule struct {
 	icon           string
 	iconSrc        string
 	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 const blinkInterval = 500 * time.Millisecond
@@ -76,6 +77,7 @@ func (m *RamModule) Configure(cfg interface{}) error {
 	}
 
 	m.padding = ramCfg.Padding
+	m.segment = ramCfg.Segment
 	return nil
 }
 
@@ -188,6 +190,7 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 	icon := m.icon
 	iconSrc := m.iconSrc
 	padding := m.padding
+	segment := m.segment
 	m.mu.Unlock()
 
 	if shouldBlink && blinkState {
@@ -221,16 +224,27 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 		}, nil
 	}
 
-	color := &module.Color{R: 255, G: 255, B: 255, A: 255}
+	iconFontSize := 14
+	textFontSize := 12
+
+	var fg *module.Color
 	if shouldBlink {
-		color = &module.Color{R: 255, G: 100, B: 100, A: 255}
+		fg = &module.Color{R: 255, G: 100, B: 100, A: 255}
+	} else {
+		fg = colorConfigToModule(segment.Foreground)
+		if fg == nil {
+			fg = &module.Color{R: 255, G: 255, B: 255, A: 255}
+		}
 	}
 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Style: module.Style{
-				Padding: padding,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 			Children: []*module.Node{
 				{
@@ -238,8 +252,8 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					IconSrc: iconSrc,
 					Text:    icon,
 					Style: module.Style{
-						Color:    color,
-						FontSize: 14,
+						Color:    fg,
+						FontSize: iconFontSize,
 						Padding:  [4]int{0, 5, 0, 0},
 					},
 				},
@@ -247,8 +261,8 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 					Type: module.NodeText,
 					Text: text,
 					Style: module.Style{
-						Color:    color,
-						FontSize: 12,
+						Color:    fg,
+						FontSize: textFontSize,
 					},
 				},
 			},
@@ -257,3 +271,10 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 
 func (m *RamModule) SetPosition(x int) {}
+
+func colorConfigToModule(c *config.ColorConfig) *module.Color {
+	if c == nil {
+		return nil
+	}
+	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+}

@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 
+	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/module"
 )
@@ -11,14 +12,23 @@ import (
 type CanvasRenderer struct {
 	fonts *FontManager
 	icons *IconProvider
+	theme config.ThemeConfig
 }
 
 func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts}, nil
+	return &CanvasRenderer{fonts: fonts, theme: config.DefaultThemeConfig()}, nil
 }
 
 func NewCanvasRendererWithIcons(fonts *FontManager, icons *IconProvider) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, icons: icons}, nil
+	return &CanvasRenderer{fonts: fonts, icons: icons, theme: config.DefaultThemeConfig()}, nil
+}
+
+func (r *CanvasRenderer) SetTheme(theme config.ThemeConfig) {
+	r.theme = theme
+}
+
+func (r *CanvasRenderer) Theme() config.ThemeConfig {
+	return r.theme
 }
 
 type RenderOutput struct {
@@ -39,11 +49,12 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 		canvas.Clear(color.RGBA{0, 0, 0, 255})
 	}
 
+	separatorWidth := r.theme.SeparatorWidth
+
 	if len(units) > 0 {
-		const modulePadding = 10
-		const moduleGap = 5
 		for _, unit := range units {
 			moduleWidths := make([]int, 0, len(unit.ModuleIndices))
+			measuredWidths := make([]int, 0, len(unit.ModuleIndices))
 			for _, idx := range unit.ModuleIndices {
 				if idx >= len(trees) {
 					continue
@@ -53,11 +64,12 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 					continue
 				}
 				w := r.measureNode(tree.Root)
-				if w >= modulePadding {
-					moduleWidths = append(moduleWidths, w-modulePadding)
-				} else {
-					moduleWidths = append(moduleWidths, w)
+				measuredWidths = append(measuredWidths, w)
+				segW := w
+				if segW > 0 && separatorWidth > 0 && unit.Segment.Background != nil {
+					segW += separatorWidth
 				}
+				moduleWidths = append(moduleWidths, segW)
 			}
 
 			justify := unit.Justify
@@ -65,7 +77,7 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 				justify = "flex-start"
 			}
 
-			offsets := calculateModuleOffsetsWithGap(moduleWidths, unit.Width, justify, moduleGap)
+			offsets := calculateModuleOffsetsWithGap(moduleWidths, unit.Width, justify, r.theme.ModuleGap)
 
 			for i, idx := range unit.ModuleIndices {
 				if idx >= len(trees) {
@@ -79,12 +91,33 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 				if i < len(offsets) {
 					xOffset = unit.XOffset + offsets[i]
 				}
-				w := r.measureNode(tree.Root)
-				r.renderNodeToImage(tree.Root, canvas, xOffset, 0, w, height)
+				w := measuredWidths[i]
+
+				seg := unit.Segment
+				if seg.Background != nil || seg.BorderRadius > 0 {
+					segBg := ColorFromModuleColor(seg.Background)
+					segFg := ColorFromModuleColor(seg.Foreground)
+					segRadius := seg.BorderRadius
+					if segRadius == 0 {
+						segRadius = r.theme.BorderRadius
+					}
+
+					if seg.Background != nil {
+						canvas.DrawRoundedRect(xOffset, 0, w, height, segRadius, segBg)
+					}
+
+					if i < len(unit.ModuleIndices)-1 && separatorWidth > 0 && seg.SeparatorBg != nil {
+						sepColor := ColorFromModuleColor(seg.SeparatorBg)
+						DrawPowerlineSeparator(canvas, xOffset+w, height, separatorWidth, sepColor, segFg, PowerlineRight)
+					}
+
+					r.renderNodeToImageWithFg(tree.Root, canvas, xOffset, 0, w, height, &segFg)
+				} else {
+					r.renderNodeToImage(tree.Root, canvas, xOffset, 0, w, height)
+				}
 			}
 		}
 	} else {
-		const moduleGap = 5
 		currentX := 0
 		for i, tree := range trees {
 			if tree == nil || tree.Root == nil {
@@ -95,7 +128,7 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 			log.Debug("canvas: rendering tree", "index", i, "root_type", tree.Root.Type)
 			nodeWidth := r.measureNode(tree.Root)
 			r.renderNodeToImage(tree.Root, canvas, currentX, 0, nodeWidth, height)
-			currentX += nodeWidth + moduleGap
+			currentX += nodeWidth + r.theme.ModuleGap
 		}
 	}
 
@@ -249,25 +282,39 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
-		fontSize = 12
+		fontSize = r.theme.TextFontSize
+		if fontSize <= 0 {
+			fontSize = 12
+		}
 	}
+
+	paddingW := node.Style.Padding[1] + node.Style.Padding[3]
+	borderW := node.Style.BorderWidth * 2
 
 	switch node.Type {
 	case module.NodeText:
-		return len(node.Text) * fontSize / 2
+		return len(node.Text)*fontSize/2 + paddingW + borderW
 	case module.NodeIcon:
+		w := fontSize
 		if node.Style.Width > 0 {
-			return node.Style.Width
+			w = node.Style.Width
 		}
-		return fontSize
+		return w + paddingW + borderW
 	case module.NodeProgress:
 		return 100
 	case module.NodeContainer:
 		total := 0
-		for _, child := range node.Children {
-			total += r.measureNode(child)
+		iconSpacing := r.theme.IconSpacing
+		if iconSpacing <= 0 {
+			iconSpacing = 5
 		}
-		return total
+		for i, child := range node.Children {
+			total += r.measureNode(child)
+			if i < len(node.Children)-1 {
+				total += iconSpacing
+			}
+		}
+		return total + paddingW + borderW
 	}
 	return 0
 }
@@ -277,22 +324,35 @@ func (r *CanvasRenderer) MeasureNode(node *module.Node) int {
 }
 
 func (r *CanvasRenderer) renderNodeToImage(node *module.Node, c *Canvas, x, y, width, height int) {
+	r.renderNodeToImageWithFg(node, c, x, y, width, height, nil)
+}
+
+func (r *CanvasRenderer) renderNodeToImageWithFg(node *module.Node, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
 	if node == nil {
 		return
 	}
 
+	r.renderBackground(node, c, x, y, width, height)
+
 	switch node.Type {
 	case module.NodeText:
-		r.renderTextToImage(node, c, x, y, width, height)
+		r.renderTextWithFg(node, c, x, y, width, height, defaultFg)
 	case module.NodeIcon:
-		r.renderIconToImage(node, c, x, y, width, height)
+		r.renderIconWithFg(node, c, x, y, width, height, defaultFg)
 	case module.NodeContainer:
-		currentX := x
+		paddingLeft := node.Style.Padding[3]
+		paddingTop := node.Style.Padding[0]
+		currentX := x + paddingLeft + node.Style.BorderWidth
+		currentY := y + paddingTop + node.Style.BorderWidth
+		iconSpacing := r.theme.IconSpacing
+		if iconSpacing <= 0 {
+			iconSpacing = 5
+		}
 		for i, child := range node.Children {
 			childWidth := r.measureNode(child)
-			r.renderNodeToImage(child, c, currentX, y, childWidth, height)
+			r.renderNodeToImageWithFg(child, c, currentX, currentY, childWidth, height-paddingTop-node.Style.Padding[2]-node.Style.BorderWidth, defaultFg)
 			if i < len(node.Children)-1 {
-				currentX += childWidth + 5
+				currentX += childWidth + iconSpacing
 			} else {
 				currentX += childWidth
 			}
@@ -302,13 +362,83 @@ func (r *CanvasRenderer) renderNodeToImage(node *module.Node, c *Canvas, x, y, w
 	}
 }
 
-func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, width, height int) {
-	fontSize := node.Style.FontSize
-	if fontSize <= 0 {
-		fontSize = 12
+func (r *CanvasRenderer) renderBackground(node *module.Node, c *Canvas, x, y, width, height int) {
+	if node.Style.Background == nil && node.Style.BorderWidth == 0 {
+		return
 	}
 
-	textColor := color.RGBA{R: 200, G: 200, B: 200, A: 255}
+	paddingLeft := node.Style.Padding[3]
+	paddingTop := node.Style.Padding[0]
+	paddingRight := node.Style.Padding[1]
+	paddingBottom := node.Style.Padding[2]
+
+	bgX := x + paddingLeft
+	bgY := y + paddingTop
+	bgW := width - paddingLeft - paddingRight
+	bgH := height - paddingTop - paddingBottom
+	if bgW < 0 {
+		bgW = 0
+	}
+	if bgH < 0 {
+		bgH = 0
+	}
+
+	if node.Style.Background != nil {
+		bgColor := color.RGBA{
+			R: node.Style.Background.R,
+			G: node.Style.Background.G,
+			B: node.Style.Background.B,
+			A: node.Style.Background.A,
+		}
+
+		borderRadius := node.Style.BorderRadius
+
+		if node.Style.BorderWidth > 0 && node.Style.BorderColor != nil {
+			borderColor := color.RGBA{
+				R: node.Style.BorderColor.R,
+				G: node.Style.BorderColor.G,
+				B: node.Style.BorderColor.B,
+				A: node.Style.BorderColor.A,
+			}
+			if borderRadius > 0 {
+				c.DrawBorderedRoundedRect(bgX, bgY, bgW, bgH, borderRadius, bgColor, borderColor, node.Style.BorderWidth)
+			} else {
+				c.DrawBorderedRect(bgX, bgY, bgW, bgH, bgColor, borderColor, node.Style.BorderWidth)
+			}
+		} else {
+			if borderRadius > 0 {
+				c.DrawRoundedRect(bgX, bgY, bgW, bgH, borderRadius, bgColor)
+			} else {
+				c.DrawFilledRect(bgX, bgY, bgW, bgH, bgColor)
+			}
+		}
+	} else if node.Style.BorderWidth > 0 && node.Style.BorderColor != nil {
+		borderColor := color.RGBA{
+			R: node.Style.BorderColor.R,
+			G: node.Style.BorderColor.G,
+			B: node.Style.BorderColor.B,
+			A: node.Style.BorderColor.A,
+		}
+
+		borderRadius := node.Style.BorderRadius
+		if borderRadius > 0 {
+			c.DrawBorderedRoundedRect(bgX, bgY, bgW, bgH, borderRadius, color.RGBA{0, 0, 0, 0}, borderColor, node.Style.BorderWidth)
+		} else {
+			c.DrawBorderedRect(bgX, bgY, bgW, bgH, color.RGBA{0, 0, 0, 0}, borderColor, node.Style.BorderWidth)
+		}
+	}
+}
+
+func (r *CanvasRenderer) renderTextWithFg(node *module.Node, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
+	fontSize := node.Style.FontSize
+	if fontSize <= 0 {
+		fontSize = r.theme.TextFontSize
+		if fontSize <= 0 {
+			fontSize = 12
+		}
+	}
+
+	var textColor color.RGBA
 	if node.Style.Color != nil {
 		textColor = color.RGBA{
 			R: node.Style.Color.R,
@@ -316,6 +446,12 @@ func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, w
 			B: node.Style.Color.B,
 			A: node.Style.Color.A,
 		}
+	} else if defaultFg != nil {
+		textColor = *defaultFg
+	} else if r.theme.Foreground != nil {
+		textColor = color.RGBA{R: r.theme.Foreground.R, G: r.theme.Foreground.G, B: r.theme.Foreground.B, A: r.theme.Foreground.A}
+	} else {
+		textColor = color.RGBA{R: 200, G: 200, B: 200, A: 255}
 	}
 
 	face, err := r.fonts.GetFace(fontSize)
@@ -323,17 +459,32 @@ func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, w
 		return
 	}
 
+	paddingLeft := node.Style.Padding[3]
+	borderOffset := node.Style.BorderWidth
+
+	textX := x + paddingLeft + borderOffset
+	textY := y
+
 	verticalOffset := (height - fontSize) / 2
 	if verticalOffset < 0 {
 		verticalOffset = 0
 	}
-	c.DrawText(x, y+verticalOffset, node.Text, face, textColor)
+	textY += verticalOffset
+
+	c.DrawText(textX, textY, node.Text, face, textColor)
 }
 
-func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, width, height int) {
+func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, width, height int) {
+	r.renderTextWithFg(node, c, x, y, width, height, nil)
+}
+
+func (r *CanvasRenderer) renderIconWithFg(node *module.Node, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
-		fontSize = 12
+		fontSize = r.theme.IconFontSize
+		if fontSize <= 0 {
+			fontSize = 14
+		}
 	}
 
 	imgSize := fontSize
@@ -361,7 +512,11 @@ func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, w
 		}
 	}
 
-	r.renderTextToImage(node, c, x, y, width, height)
+	r.renderTextWithFg(node, c, x, y, width, height, defaultFg)
+}
+
+func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, width, height int) {
+	r.renderIconWithFg(node, c, x, y, width, height, nil)
 }
 
 func (r *CanvasRenderer) renderProgressToImage(node *module.Node, c *Canvas, x, y, w, h int) {
@@ -376,5 +531,10 @@ func (r *CanvasRenderer) renderProgressToImage(node *module.Node, c *Canvas, x, 
 	}
 
 	padding := 2
-	c.DrawFilledRect(x+padding, y+padding, w-2*padding, h-2*padding, bgColor)
+	borderRadius := node.Style.BorderRadius
+	if borderRadius > 0 {
+		c.DrawRoundedRect(x+padding, y+padding, w-2*padding, h-2*padding, borderRadius, bgColor)
+	} else {
+		c.DrawFilledRect(x+padding, y+padding, w-2*padding, h-2*padding, bgColor)
+	}
 }

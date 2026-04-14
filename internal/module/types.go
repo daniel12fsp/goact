@@ -82,16 +82,20 @@ type Node struct {
 }
 
 type Style struct {
-	Color      *Color
-	Background *Color
-	FontSize   int
-	FontWeight int
-	Padding    [4]int
-	Margin     [4]int
-	Width      int
-	Flex       int
-	FlexShrink int
-	FlexBasis  int
+	Color        *Color
+	Background   *Color
+	FontSize     int
+	FontWeight   int
+	Padding      [4]int
+	Margin       [4]int
+	BorderWidth  int
+	BorderColor  *Color
+	Width        int
+	Flex         int
+	FlexShrink   int
+	FlexBasis    int
+	BorderRadius int
+	SeparatorBg  *Color
 }
 
 type Color struct {
@@ -114,6 +118,13 @@ type Action struct {
 	Payload string
 }
 
+type SegmentStyle struct {
+	Background   *Color
+	Foreground   *Color
+	SeparatorBg  *Color
+	BorderRadius int
+}
+
 type LayoutUnit struct {
 	Name          string
 	ModuleIndices []int
@@ -122,4 +133,5 @@ type LayoutUnit struct {
 	Position      string
 	Width         int
 	XOffset       int
+	Segment       SegmentStyle
 }
