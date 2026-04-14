@@ -537,7 +537,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	separatorWidth := b.config.Theme.SeparatorWidth
 	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
 	units := b.buildLayoutUnitsWithSegment(moduleNames, moduleWidths)
-	units = b.calculateFlexLayout(units, moduleWidths, barWidth)
+	units = computeFlexLayout(units, moduleWidths, barWidth, b.config.Bar.JustifyContent)
 
 	hasPosition := false
 	for _, unit := range units {
