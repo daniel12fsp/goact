@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"my_bar/internal/config"
+	"my_bar/internal/flex"
 	"my_bar/internal/module"
 )
 
@@ -445,5 +446,143 @@ func TestPositionUnits_WithFlexIgnored(t *testing.T) {
 
 	if result[0].XOffset != 0 {
 		t.Errorf("with flex>0, space-between should fallback to flex-start, got x=%d", result[0].XOffset)
+	}
+}
+
+func TestFlexAdapter_FixedWidth(t *testing.T) {
+	units := []module.LayoutUnit{
+		{Name: "workspace", ModuleIndices: []int{0}, Flex: 0},
+		{Name: "datetime", ModuleIndices: []int{1}, Flex: 0},
+		{Name: "traybar", ModuleIndices: []int{2}, Flex: 0},
+	}
+	widths := []int{100, 150, 200}
+	barWidth := 1920
+
+	result := computeFlexLayout(units, widths, barWidth, "flex-start")
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 units, got %d", len(result))
+	}
+	if result[0].Width != 100 {
+		t.Errorf("workspace width should be 100, got %d", result[0].Width)
+	}
+	if result[1].Width != 150 {
+		t.Errorf("datetime width should be 150, got %d", result[1].Width)
+	}
+	if result[2].Width != 200 {
+		t.Errorf("traybar width should be 200, got %d", result[2].Width)
+	}
+}
+
+func TestFlexAdapter_MixedFlex(t *testing.T) {
+	units := []module.LayoutUnit{
+		{Name: "left", ModuleIndices: []int{0, 1}, Flex: 0},
+		{Name: "center", ModuleIndices: []int{2}, Flex: 1},
+		{Name: "right", ModuleIndices: []int{3}, Flex: 0},
+	}
+	widths := []int{100, 50, 0, 120}
+	barWidth := 500
+
+	result := computeFlexLayout(units, widths, barWidth, "flex-start")
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 units, got %d", len(result))
+	}
+
+	leftWidth := result[0].Width
+	if leftWidth != 150 {
+		t.Errorf("left group should have width 150 (100+50), got %d", leftWidth)
+	}
+
+	centerWidth := result[1].Width
+	if centerWidth <= 0 {
+		t.Errorf("center group should have positive width, got %d", centerWidth)
+	}
+
+	rightWidth := result[2].Width
+	if rightWidth != 120 {
+		t.Errorf("right group should have width 120, got %d", rightWidth)
+	}
+
+	totalWidth := result[0].Width + result[1].Width + result[2].Width
+	if totalWidth != barWidth {
+		t.Logf("total width: got %d, expected %d (flex fills remaining)", totalWidth, barWidth)
+	}
+}
+
+func TestFlexAdapter_MultipleFlex(t *testing.T) {
+	units := []module.LayoutUnit{
+		{Name: "left", ModuleIndices: []int{0}, Flex: 1},
+		{Name: "center", ModuleIndices: []int{1}, Flex: 2},
+		{Name: "right", ModuleIndices: []int{2}, Flex: 1},
+	}
+	widths := []int{50, 50, 50}
+	barWidth := 400
+
+	result := computeFlexLayout(units, widths, barWidth, "flex-start")
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 units, got %d", len(result))
+	}
+
+	totalFlex := units[0].Flex + units[1].Flex + units[2].Flex
+	if totalFlex != 4 {
+		t.Errorf("total flex should be 4, got %d", totalFlex)
+	}
+
+	totalWidth := 0
+	for _, u := range result {
+		totalWidth += u.Width
+	}
+	if totalWidth < barWidth-1 || totalWidth > barWidth {
+		t.Errorf("total width should approximately equal barWidth %d, got %d", barWidth, totalWidth)
+	}
+}
+
+func TestFlexAdapter_FlexAndFixed(t *testing.T) {
+	units := []module.LayoutUnit{
+		{Name: "left", ModuleIndices: []int{0}, Flex: 1},
+		{Name: "right", ModuleIndices: []int{1}, Flex: 0},
+	}
+
+	widths := []int{100, 50}
+	result := computeFlexLayout(units, widths, 300, "flex-start")
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 units, got %d", len(result))
+	}
+
+	if result[0].Width <= 0 {
+		t.Errorf("flex unit should have positive width, got %d", result[0].Width)
+	}
+
+	if result[1].Width != 50 {
+		t.Errorf("fixed unit should keep its width, expected 50, got %d", result[1].Width)
+	}
+}
+
+func TestConvertContainer(t *testing.T) {
+	tests := []struct {
+		justify     string
+		align       string
+		wantJustify flex.JustifyContent
+		wantAlign   flex.AlignItems
+	}{
+		{"flex-start", "stretch", flex.JustifyFlexStart, flex.AlignStretch},
+		{"center", "center", flex.JustifyCenter, flex.AlignCenter},
+		{"flex-end", "flex-end", flex.JustifyFlexEnd, flex.AlignFlexEnd},
+		{"space-between", "stretch", flex.JustifySpaceBetween, flex.AlignStretch},
+		{"space-around", "baseline", flex.JustifySpaceAround, flex.AlignBaseline},
+		{"unknown", "unknown", flex.JustifyFlexStart, flex.AlignStretch},
+	}
+
+	for _, tt := range tests {
+		result := convertContainer(tt.justify, tt.align)
+		if result.JustifyContent != tt.wantJustify {
+			t.Errorf("justify %q: got %d, want %d", tt.justify, result.JustifyContent, tt.wantJustify)
+		}
+		if result.AlignItems != tt.wantAlign {
+			t.Errorf("align %q: got %d, want %d", tt.align, result.AlignItems, tt.wantAlign)
+		}
 	}
 }

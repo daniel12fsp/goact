@@ -45,31 +45,37 @@ func convertContainer(justify string, align string) flex.Container {
 	return fc
 }
 
-func unitsToFlexItems(units []module.LayoutUnit, widths []int) []flex.Item {
-	if len(units) != len(widths) {
-		minLen := len(units)
-		if len(widths) < minLen {
-			minLen = len(widths)
+func computeUnitWidth(unit module.LayoutUnit, moduleWidths []int) int {
+	width := 0
+	for _, idx := range unit.ModuleIndices {
+		if idx >= 0 && idx < len(moduleWidths) {
+			width += moduleWidths[idx]
 		}
-		if minLen == 0 {
-			return nil
-		}
+	}
+	return width
+}
+
+func unitsToFlexItems(units []module.LayoutUnit, moduleWidths []int) []flex.Item {
+	if len(units) == 0 {
+		return nil
 	}
 
 	items := make([]flex.Item, len(units))
 	for i, unit := range units {
+		unitWidth := computeUnitWidth(unit, moduleWidths)
+		if unitWidth == 0 {
+			unitWidth = 50
+		}
+
 		item := flex.Item{
 			FlexGrow:   float64(unit.Flex),
 			FlexShrink: 1,
+			FlexBasis:  0,
+			IntrinsicW: unitWidth,
 		}
 
-		if i < len(widths) {
-			if widths[i] > 0 {
-				item.FlexBasis = widths[i]
-			} else if widths[i] == 0 && unit.Flex == 0 {
-				item.FlexBasis = 0
-				item.IntrinsicW = 50
-			}
+		if unit.Flex == 0 {
+			item.FlexGrow = 0
 		}
 
 		items[i] = item
@@ -91,12 +97,12 @@ func applyFlexRects(units []module.LayoutUnit, rects []flex.Rect) []module.Layou
 	return units
 }
 
-func computeFlexLayout(units []module.LayoutUnit, widths []int, barWidth int, justify string) []module.LayoutUnit {
-	if len(units) == 0 || len(widths) == 0 {
+func computeFlexLayout(units []module.LayoutUnit, moduleWidths []int, barWidth int, justify string) []module.LayoutUnit {
+	if len(units) == 0 || len(moduleWidths) == 0 {
 		return units
 	}
 
-	items := unitsToFlexItems(units, widths)
+	items := unitsToFlexItems(units, moduleWidths)
 	if len(items) == 0 {
 		return units
 	}
