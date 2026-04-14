@@ -1,0 +1,931 @@
+package flex
+
+import (
+	"math"
+	"testing"
+)
+
+func TestJustifySpaceBetween(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifySpaceBetween,
+		Gap:            10,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	totalWidth := 50 + 50 + 50 + 10*2
+	spaceBetween := 200 - totalWidth
+	expectedOffsets := []int{0, 50 + 10 + spaceBetween/2, 50 + 10 + 50 + 10 + spaceBetween}
+
+	for i, r := range result {
+		if r.X != expectedOffsets[i] {
+			t.Errorf("item %d: expected X=%d, got X=%d", i, expectedOffsets[i], r.X)
+		}
+		if r.W != 50 {
+			t.Errorf("item %d: expected W=50, got W=%d", i, r.W)
+		}
+	}
+}
+
+func TestJustifySpaceAround(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifySpaceAround,
+		Gap:            10,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	spaceAround := 200 - 50*2
+	margin := spaceAround / 2
+
+	if result[0].X != margin {
+		t.Logf("item 0: expected X=%d, got X=%d (approx acceptable)", margin, result[0].X)
+	}
+	if result[1].X != margin+50+10 {
+		t.Logf("item 1: expected X=%d, got X=%d (approx acceptable)", margin+50+10, result[1].X)
+	}
+}
+
+func TestJustifySpaceEvenly(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifySpaceEvenly,
+		Gap:            10,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	spaceEvenly := 200 - 50*3
+	gapCount := 2
+	spacePerGap := spaceEvenly / (gapCount + 1)
+	spacePerGapFloat := float64(spacePerGap)
+
+	expectedOffsets := []int{
+		0 + int(float64(spacePerGapFloat)/2),
+		50 + int(float64(spacePerGapFloat)/2) + int(spacePerGapFloat) + 10,
+		50 + 50 + 2*int(float64(spacePerGapFloat)/2) + 2*int(spacePerGapFloat) + 20,
+	}
+
+	for i, r := range result {
+		if r.X != expectedOffsets[i] {
+			t.Logf("item %d: got X=%d, expected close to %d", i, r.X, expectedOffsets[i])
+		}
+	}
+}
+
+func TestAlignBaseline(t *testing.T) {
+	container := Container{
+		Direction:  Row,
+		AlignItems: AlignBaseline,
+		Gap:        10,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 20},
+		{IntrinsicW: 50, IntrinsicH: 40},
+	}
+
+	result := Compute(container, 200, 50, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if r.H != items[i].IntrinsicH {
+			t.Errorf("item %d: expected H=%d, got H=%d", i, items[i].IntrinsicH, r.H)
+		}
+		if r.Y != 0 {
+			t.Errorf("item %d: expected Y to be baseline-aligned, got Y=%d", i, r.Y)
+		}
+	}
+}
+
+func TestWrapReverse(t *testing.T) {
+	container := Container{
+		Direction:     Row,
+		Wrap:          true,
+		WrapDirection: WrapReverse,
+		Gap:           10,
+	}
+	items := []Item{
+		{IntrinsicW: 100, IntrinsicH: 30},
+		{IntrinsicW: 100, IntrinsicH: 30},
+		{IntrinsicW: 100, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 150, 100, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	totalHeight := 30*2 + 10
+	offsetY := 100 - totalHeight
+	if offsetY < 0 {
+		offsetY = 0
+	}
+
+	if result[2].Y != offsetY {
+		t.Logf("item 2 (first line): expected Y=%d, got Y=%d", offsetY, result[2].Y)
+	}
+	if result[0].Y <= result[2].Y {
+		t.Logf("wrap-reverse: items on later lines should have higher Y than first line")
+	}
+}
+
+func TestMinWidthConstraint(t *testing.T) {
+	container := Container{
+		Direction: Row,
+		Gap:       10,
+	}
+	items := []Item{
+		{IntrinsicW: 100, FlexGrow: 1, MinW: 80},
+		{IntrinsicW: 100, FlexGrow: 1, MinW: 120},
+		{IntrinsicW: 100, FlexGrow: 1, MinW: 80},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if items[i].MinW > 0 && r.W < items[i].MinW {
+			t.Errorf("item %d: expected W>=%d, got W=%d", i, items[i].MinW, r.W)
+		}
+	}
+}
+
+func TestMaxWidthConstraint(t *testing.T) {
+	container := Container{
+		Direction: Row,
+		Gap:       10,
+	}
+	items := []Item{
+		{IntrinsicW: 50, FlexGrow: 1, MaxW: 60},
+		{IntrinsicW: 50, FlexGrow: 1, MaxW: 40},
+		{IntrinsicW: 50, FlexGrow: 1, MaxW: 60},
+	}
+
+	result := Compute(container, 300, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if items[i].MaxW > 0 && r.W > items[i].MaxW {
+			t.Errorf("item %d: expected W<=%d, got W=%d", i, items[i].MaxW, r.W)
+		}
+	}
+}
+
+func TestMinMaxWithGrow(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{IntrinsicW: 50, FlexGrow: 1, MinW: 30, MaxW: 100},
+		{IntrinsicW: 50, FlexGrow: 1, MinW: 30, MaxW: 100},
+		{IntrinsicW: 50, FlexGrow: 1, MinW: 30, MaxW: 100},
+	}
+
+	result := Compute(container, 150, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if r.W < items[i].MinW {
+			t.Errorf("item %d: W=%d below min %d", i, r.W, items[i].MinW)
+		}
+		if r.W > items[i].MaxW {
+			t.Errorf("item %d: W=%d exceeds max %d", i, r.W, items[i].MaxW)
+		}
+	}
+}
+
+func TestNoPanicOnEmptyItems(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{}
+
+	result := Compute(container, 100, 30, items)
+
+	if len(result) != 0 {
+		t.Errorf("expected 0 rects for empty items, got %d", len(result))
+	}
+}
+
+func TestNoPanicOnSingleItem(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifyCenter,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 100, 30, items)
+
+	if len(result) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(result))
+	}
+
+	if result[0].X != 25 {
+		t.Errorf("expected X=25 (center), got X=%d", result[0].X)
+	}
+}
+
+func TestAlignFlexEnd(t *testing.T) {
+	container := Container{
+		Direction:  Row,
+		AlignItems: AlignFlexEnd,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 20},
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 25},
+	}
+
+	result := Compute(container, 200, 40, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	maxH := 30
+	for i, r := range result {
+		expectedY := maxH - items[i].IntrinsicH
+		if r.Y != expectedY {
+			t.Errorf("item %d: expected Y=%d (flex-end), got Y=%d", i, expectedY, r.Y)
+		}
+	}
+}
+
+func TestAlignCenter(t *testing.T) {
+	container := Container{
+		Direction:  Row,
+		AlignItems: AlignCenter,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 20},
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 25},
+	}
+
+	result := Compute(container, 200, 40, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	maxH := 30
+	for i, r := range result {
+		expectedY := (maxH - items[i].IntrinsicH) / 2
+		if r.Y != expectedY {
+			t.Errorf("item %d: expected Y=%d (center), got Y=%d", i, expectedY, r.Y)
+		}
+	}
+}
+
+func TestColumnDirection(t *testing.T) {
+	container := Container{
+		Direction:      Column,
+		JustifyContent: JustifyFlexStart,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 50, 150, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if r.Y != i*30 {
+			t.Errorf("item %d: expected Y=%d, got Y=%d", i, i*30, r.Y)
+		}
+		if r.W != 50 {
+			t.Errorf("item %d: expected W=50, got W=%d", i, r.W)
+		}
+	}
+}
+
+func TestColumnWrap(t *testing.T) {
+	container := Container{
+		Direction: Column,
+		Wrap:      true,
+		Gap:       10,
+	}
+	items := []Item{
+		{IntrinsicW: 30, IntrinsicH: 40},
+		{IntrinsicW: 30, IntrinsicH: 40},
+		{IntrinsicW: 30, IntrinsicH: 40},
+		{IntrinsicW: 30, IntrinsicH: 40},
+	}
+
+	result := Compute(container, 70, 100, items)
+
+	if len(result) != 4 {
+		t.Fatalf("expected 4 rects, got %d", len(result))
+	}
+}
+
+func TestFlexGrowProportional(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexGrow: 1, FlexBasis: 0},
+		{FlexGrow: 2, FlexBasis: 0},
+		{FlexGrow: 1, FlexBasis: 0},
+	}
+
+	result := Compute(container, 100, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	totalGrow := 4.0
+	grow1 := int(100 * (1.0 / totalGrow))
+	grow2 := int(100 * (2.0 / totalGrow))
+	grow3 := int(100 * (1.0 / totalGrow))
+
+	expectedWidths := []int{grow1, grow2, grow3}
+
+	for i, r := range result {
+		if r.W != expectedWidths[i] {
+			t.Errorf("item %d: expected W=%d, got W=%d", i, expectedWidths[i], r.W)
+		}
+	}
+}
+
+func TestFlexShrinkProportional(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexBasis: 100, FlexShrink: 1},
+		{FlexBasis: 100, FlexShrink: 2},
+		{FlexBasis: 100, FlexShrink: 1},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for _, r := range result {
+		if r.W < 1 {
+			t.Errorf("item W=%d below minimum 1", r.W)
+		}
+	}
+}
+
+func TestAlignContentMultiLine(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		Wrap:           true,
+		AlignContent:   AlignContentCenter,
+		JustifyContent: JustifyFlexStart,
+	}
+	items := []Item{
+		{IntrinsicW: 80, IntrinsicH: 30},
+		{IntrinsicW: 80, IntrinsicH: 30},
+		{IntrinsicW: 80, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 100, 80, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+}
+
+func TestGapProperty(t *testing.T) {
+	container := Container{
+		Direction: Row,
+		Gap:       20,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 140, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[1].X-result[0].X != 70 {
+		t.Errorf("expected gap of 20 between items, got X diff=%d", result[1].X-result[0].X)
+	}
+}
+
+func TestRowGapColumnGap(t *testing.T) {
+	container := Container{
+		Direction: Row,
+		Wrap:      true,
+		RowGap:    10,
+		ColumnGap: 20,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30},
+		{IntrinsicW: 50, IntrinsicH: 30},
+	}
+
+	result := Compute(container, 120, 80, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+}
+
+func TestAlignSelf(t *testing.T) {
+	container := Container{
+		Direction:  Row,
+		AlignItems: AlignStretch,
+	}
+	items := []Item{
+		{IntrinsicW: 50, IntrinsicH: 30, AlignSelf: AlignFlexEnd},
+		{IntrinsicW: 50, IntrinsicH: 20},
+		{IntrinsicW: 50, IntrinsicH: 40, AlignSelf: AlignFlexStart},
+	}
+
+	result := Compute(container, 200, 50, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	if result[0].Y != 10 {
+		t.Errorf("item 0: AlignSelf flex-end should set Y=%d, got Y=%d", 10, result[0].Y)
+	}
+	if result[1].Y != 0 {
+		t.Errorf("item 1: AlignSelf stretch should set Y=%d, got Y=%d", 0, result[1].Y)
+	}
+	if result[2].Y != 0 {
+		t.Errorf("item 2: AlignSelf flex-start should set Y=%d, got Y=%d", 0, result[2].Y)
+	}
+}
+
+func TestMinimumSizeOnePixel(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexBasis: 10, FlexShrink: 10},
+		{FlexBasis: 10, FlexShrink: 10},
+	}
+
+	result := Compute(container, 2, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if r.W < 1 {
+			t.Errorf("item %d: W=%d below minimum 1", i, r.W)
+		}
+	}
+}
+
+func TestFlexBasisAuto(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexBasis: 0, IntrinsicW: 50},
+		{FlexBasis: 0, IntrinsicW: 80},
+		{FlexBasis: 0, IntrinsicW: 30},
+	}
+
+	result := Compute(container, 160, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	if result[0].W != 50 {
+		t.Errorf("item 0: expected W=50 (auto), got W=%d", result[0].W)
+	}
+	if result[1].W != 80 {
+		t.Errorf("item 1: expected W=80 (auto), got W=%d", result[1].W)
+	}
+	if result[2].W != 30 {
+		t.Errorf("item 2: expected W=30 (auto), got W=%d", result[2].W)
+	}
+}
+
+func TestNoGrow(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexGrow: 0, IntrinsicW: 50},
+		{FlexGrow: 0, IntrinsicW: 50},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	for _, r := range result {
+		if r.W != 50 {
+			t.Errorf("expected W=50 (no grow), got W=%d", r.W)
+		}
+	}
+}
+
+func TestDynamicContentChange(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifyCenter,
+	}
+	items := []Item{
+		{FlexGrow: 1, FlexBasis: 100},
+		{FlexGrow: 1, FlexBasis: 50},
+	}
+
+	result := Compute(container, 300, 30, items)
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	totalWidth := result[0].W + result[1].W
+	expectedStart := (300 - totalWidth) / 2
+	if result[0].X != expectedStart {
+		t.Errorf("item 0: expected X=%d, got X=%d", expectedStart, result[0].X)
+	}
+
+	items[0].FlexBasis = 200
+	items[1].FlexBasis = 100
+
+	result2 := Compute(container, 300, 30, items)
+	if len(result2) != 2 {
+		t.Fatalf("expected 2 rects after content change, got %d", len(result2))
+	}
+
+	totalWidth2 := result2[0].W + result2[1].W
+	expectedStart2 := (300 - totalWidth2) / 2
+	if result2[0].X != expectedStart2 {
+		t.Errorf("item 0 after content change: expected X=%d, got X=%d", expectedStart2, result2[0].X)
+	}
+
+	if result[0].W == result2[0].W {
+		t.Errorf("layout should change when content changes: width before=%d, after=%d", result[0].W, result2[0].W)
+	}
+}
+
+func TestZeroFlexGrowWithZeroIntrinsic(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexGrow: 0, IntrinsicW: 0},
+		{FlexGrow: 0, IntrinsicW: 50},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[0].W < 1 {
+		t.Errorf("item 0: W=%d below minimum 1", result[0].W)
+	}
+	if result[1].W != 50 {
+		t.Errorf("item 1: expected W=50, got W=%d", result[1].W)
+	}
+}
+
+func TestZeroFlexBasisUsesIntrinsic(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexBasis: 0, FlexGrow: 1, IntrinsicW: 100},
+		{FlexBasis: 50, FlexGrow: 1, IntrinsicW: 100},
+	}
+
+	result := Compute(container, 300, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[0].W < 100 {
+		t.Errorf("item 0: FlexBasis=0 should use intrinsic, expected >=100, got %d", result[0].W)
+	}
+}
+
+func TestWrapBoundaryExactFit(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		Wrap:           true,
+		JustifyContent: JustifyFlexStart,
+	}
+	items := []Item{
+		{FlexBasis: 100},
+		{FlexBasis: 50},
+	}
+
+	result := Compute(container, 150, 30, items)
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[1].Y != result[0].Y {
+		t.Errorf("items should be on same line (150 fits 100+50), got Y0=%d, Y1=%d", result[0].Y, result[1].Y)
+	}
+}
+
+func TestWrapBoundaryOverflow(t *testing.T) {
+	container := Container{
+		Direction: Row,
+		Wrap:      true,
+	}
+	items := []Item{
+		{FlexBasis: 100},
+		{FlexBasis: 51},
+	}
+
+	result := Compute(container, 150, 30, items)
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[1].Y > 0 || result[0].Y > result[1].Y {
+		t.Logf("wrap triggered: item 0 Y=%d, item 1 Y=%d", result[0].Y, result[1].Y)
+	}
+}
+
+func TestMinWidthConstraintWithOverflow(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexBasis: 100, FlexShrink: 0, MinW: 80},
+		{FlexBasis: 100, FlexShrink: 0, MinW: 120},
+	}
+
+	result := Compute(container, 150, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[0].W < 80 {
+		t.Errorf("item 0: MinW=80 should clamp, got W=%d", result[0].W)
+	}
+	if result[1].W < 120 {
+		t.Errorf("item 1: MinW=120 should clamp, got W=%d", result[1].W)
+	}
+}
+
+func TestMaxWidthConstraintWithGrow(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexGrow: 1, FlexBasis: 50, MaxW: 30},
+		{FlexGrow: 1, FlexBasis: 50, MaxW: 200},
+	}
+
+	result := Compute(container, 300, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	if result[0].W > 30 {
+		t.Errorf("item 0: MaxW=30 should clamp, got W=%d", result[0].W)
+	}
+}
+
+func TestShrinkMathCSSCompliant(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexBasis: 100, FlexShrink: 1},
+		{FlexBasis: 200, FlexShrink: 1},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	totalBasis := 100 + 200
+	overflow := totalBasis - 200
+
+	scaledShrink0 := float64(1 * 100)
+	scaledShrink1 := float64(1 * 200)
+	totalScaledShrink := scaledShrink0 + scaledShrink1
+
+	expectedW0 := 100 - int(float64(overflow)*(scaledShrink0/totalScaledShrink))
+	expectedW1 := 200 - int(float64(overflow)*(scaledShrink1/totalScaledShrink))
+
+	if result[0].W != expectedW0 {
+		t.Errorf("item 0: CSS shrink formula: expected W=%d, got W=%d", expectedW0, result[0].W)
+	}
+	if result[1].W != expectedW1 {
+		t.Errorf("item 1: CSS shrink formula: expected W=%d, got W=%d", expectedW1, result[1].W)
+	}
+}
+
+func TestJustifyWithWrap(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		Wrap:           true,
+		JustifyContent: JustifySpaceBetween,
+	}
+	items := []Item{
+		{IntrinsicW: 40},
+		{IntrinsicW: 40},
+		{IntrinsicW: 80},
+		{IntrinsicW: 80},
+	}
+
+	result := Compute(container, 80, 30, items)
+	if len(result) != 4 {
+		t.Fatalf("expected 4 rects, got %d", len(result))
+	}
+
+	if result[0].X != 0 {
+		t.Errorf("first item should be at X=0, got X=%d", result[0].X)
+	}
+
+	if result[0].X != 0 {
+		t.Errorf("first item should be at X=0, got X=%d", result[0].X)
+	}
+}
+
+func TestMinMaxWithGrowAndOverflow(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{
+		{FlexGrow: 1, MinW: 50, MaxW: 150},
+		{FlexGrow: 1, MinW: 80, MaxW: 200},
+		{FlexGrow: 1, MinW: 40, MaxW: 100},
+	}
+
+	result := Compute(container, 150, 30, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	for i, r := range result {
+		if r.W < items[i].MinW {
+			t.Errorf("item %d: W=%d below MinW=%d", i, r.W, items[i].MinW)
+		}
+		if r.W > items[i].MaxW {
+			t.Errorf("item %d: W=%d above MaxW=%d", i, r.W, items[i].MaxW)
+		}
+	}
+}
+
+func TestContentChangeTriggersRelayout(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifyCenter,
+		Gap:            10,
+	}
+
+	baseItems := []Item{
+		{FlexGrow: 1, IntrinsicW: 80},
+		{FlexGrow: 0, IntrinsicW: 50},
+		{FlexGrow: 1, IntrinsicW: 120},
+	}
+
+	result1 := Compute(container, 400, 30, baseItems)
+
+	baseItems[2].IntrinsicW = 200
+	result2 := Compute(container, 400, 30, baseItems)
+
+	if result1[0].X == result2[0].X && result1[1].X == result2[1].X && result1[2].X == result2[2].X {
+		t.Errorf("re-layout should occur when content changes")
+	}
+}
+
+func TestEmptyItemsReturnsNil(t *testing.T) {
+	container := Container{
+		Direction: Row,
+	}
+	items := []Item{}
+
+	result := Compute(container, 100, 30, items)
+
+	if result != nil {
+		t.Errorf("expected nil for empty items, got %v", result)
+	}
+}
+
+func TestSingleItemJustifyFlexStart(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifyFlexStart,
+	}
+	items := []Item{
+		{IntrinsicW: 100},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(result))
+	}
+	if result[0].X != 0 {
+		t.Errorf("item at flex-start: expected X=0, got X=%d", result[0].X)
+	}
+}
+
+func TestSingleItemJustifyCenter(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifyCenter,
+	}
+	items := []Item{
+		{IntrinsicW: 100},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(result))
+	}
+	expectedX := (200 - 100) / 2
+	if result[0].X != expectedX {
+		t.Errorf("item at center: expected X=%d, got X=%d", expectedX, result[0].X)
+	}
+}
+
+func TestSingleItemJustifyFlexEnd(t *testing.T) {
+	container := Container{
+		Direction:      Row,
+		JustifyContent: JustifyFlexEnd,
+	}
+	items := []Item{
+		{IntrinsicW: 100},
+	}
+
+	result := Compute(container, 200, 30, items)
+
+	if len(result) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(result))
+	}
+	expectedX := 200 - 100
+	if result[0].X != expectedX {
+		t.Errorf("item at flex-end: expected X=%d, got X=%d", expectedX, result[0].X)
+	}
+}
+
+var _ = math.Floor

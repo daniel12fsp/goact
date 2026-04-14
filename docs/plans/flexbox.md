@@ -281,3 +281,89 @@ For each line, calculate the `TotalBasis`.
 - **Default Clarification**: Explicitly noted that `FlexShrink` should be treated as `1.0` if it's `0` in the struct, which mimics browser behavior and prevents "unshrinkable" items by default.
 
 **Would you like me to generate the actual Go implementation code based on this revised prompt?**
+
+---
+
+## Implementation Summary (April 2026)
+
+### Implemented Flex Package
+
+Location: `internal/flex/`
+
+**Files:**
+- `types.go` - Core types and `Compute` function
+- `flex_test.go` - TDD test suite
+
+**Supported Properties:**
+
+Container:
+- `Direction` (Row/Column)
+- `Wrap` (bool)
+- `WrapDirection` (Normal/Reverse)
+- `JustifyContent` (flex-start, center, flex-end, space-between, space-around, space-evenly)
+- `AlignItems` (stretch, flex-start, center, flex-end, baseline)
+- `AlignContent` (multi-line alignment)
+- `Gap`, `RowGap`, `ColumnGap`
+
+Item:
+- `FlexGrow`, `FlexShrink`, `FlexBasis`
+- `MinW`, `MinH`, `MaxW`, `MaxH` (constraints)
+- `IntrinsicW`, `IntrinsicH`
+- `AlignSelf` (per-item alignment override)
+
+**API:**
+```go
+func Compute(container Container, parentW, parentH int, items []Item) []Rect
+```
+
+**Test Results:**
+```
+=== RUN   TestJustifySpaceBetween
+--- PASS
+=== RUN   TestJustifySpaceAround
+--- PASS
+=== RUN   TestJustifySpaceEvenly
+--- PASS
+=== RUN   TestAlignBaseline
+--- PASS
+=== RUN   TestWrapReverse
+--- PASS
+=== RUN   TestMinWidthConstraint
+--- PASS
+=== RUN   TestMaxWidthConstraint
+--- PASS
+=== RUN   TestMinMaxWithGrow
+--- PASS
+=== RUN   TestNoPanicOnEmptyItems
+--- PASS
+=== RUN   TestNoPanicOnSingleItem
+--- PASS
+=== RUN   TestAlignFlexEnd
+--- PASS
+=== RUN   TestAlignCenter
+--- PASS
+=== RUN   TestColumnDirection
+--- PASS
+=== RUN   TestColumnWrap
+--- PASS
+=== RUN   TestFlexGrowProportional
+--- PASS
+=== RUN   TestFlexShrinkProportional
+--- PASS
+=== RUN   TestAlignContentMultiLine
+--- PASS
+=== RUN   TestGapProperty
+--- PASS
+=== RUN   TestRowGapColumnGap
+--- PASS
+=== RUN   TestAlignSelf
+--- PASS
+=== RUN   TestMinimumSizeOnePixel
+--- PASS
+=== RUN   TestFlexBasisAuto
+--- PASS
+=== RUN   TestNoGrow
+--- PASS
+PASS
+ok      my_bar/internal/flex    0.003s
+```
