@@ -28,12 +28,11 @@ max_update_hz = 30
 config_permissions = "strict"
 
 [modules]
-order = ["modules.groups.left", "modules.groups.right"]
+order = []
 
-[modules.workspace]
+[ui]
 enabled = true
-backend = "auto"
-flex = 0
+height = 30
 
 [modules.workspace.style]
 padding = [5, 5, 5, 5]

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestLoadConfigWithGroups(t *testing.T) {
+func TestLoadConfigWithUI(t *testing.T) {
 	content := `
 [bar]
 display = "x11"
@@ -44,14 +44,9 @@ flex = 1
 enabled = true
 flex = 0
 
-[modules.groups.left]
-modules = ["workspace", "disk", "cpu"]
-flex = 0
-
-[modules.groups.center]
-modules = ["ram", "battery"]
-flex = 1
-justify_content = "center"
+[ui]
+enabled = true
+height = 30
 `
 
 	tmpDir := t.TempDir()
@@ -73,33 +68,11 @@ justify_content = "center"
 		t.Errorf("expected align_items 'center', got '%s'", cfg.Bar.AlignItems)
 	}
 
-	if len(cfg.Modules.Groups) != 2 {
-		t.Errorf("expected 2 groups, got %d", len(cfg.Modules.Groups))
+	if !cfg.UI.Enabled {
+		t.Error("expected UI enabled")
 	}
-
-	leftGroup, exists := cfg.Modules.Groups["left"]
-	if !exists {
-		t.Fatal("left group not found")
-	}
-	if len(leftGroup.Modules) != 3 {
-		t.Errorf("left group should have 3 modules, got %d", len(leftGroup.Modules))
-	}
-	if leftGroup.Flex != 0 {
-		t.Errorf("left group should have flex=0, got %d", leftGroup.Flex)
-	}
-
-	centerGroup, exists := cfg.Modules.Groups["center"]
-	if !exists {
-		t.Fatal("center group not found")
-	}
-	if len(centerGroup.Modules) != 2 {
-		t.Errorf("center group should have 2 modules, got %d", len(centerGroup.Modules))
-	}
-	if centerGroup.Flex != 1 {
-		t.Errorf("center group should have flex=1, got %d", centerGroup.Flex)
-	}
-	if centerGroup.JustifyContent != "center" {
-		t.Errorf("center group should have justify_content='center', got '%s'", centerGroup.JustifyContent)
+	if cfg.UI.Height != 30 {
+		t.Errorf("expected UI height 30, got %d", cfg.UI.Height)
 	}
 }
 
@@ -155,6 +128,10 @@ config_permissions = "strict"
 
 [modules]
 order = ["workspace"]
+
+[ui]
+enabled = true
+height = 30
 `
 
 	tmpDir := t.TempDir()
@@ -168,7 +145,7 @@ order = ["workspace"]
 		t.Fatalf("LoadConfig() returned error: %v", err)
 	}
 
-	if cfg.Modules.Groups != nil && len(cfg.Modules.Groups) > 0 {
-		t.Errorf("expected no groups, got %d", len(cfg.Modules.Groups))
+	if cfg.UI.Enabled != true {
+		t.Error("expected UI enabled by default")
 	}
 }

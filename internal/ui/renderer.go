@@ -1,0 +1,208 @@
+package ui
+
+import (
+	"context"
+	"image"
+	"image/color"
+
+	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/xproto"
+
+	"my_bar/internal/flex"
+	"my_bar/internal/module"
+	"my_bar/internal/render"
+)
+
+type WindowInfo struct {
+	Element Element
+	Window  xproto.Window
+	Rect    flex.Rect
+}
+
+type Renderer struct {
+	canvasRenderer *render.CanvasRenderer
+	fontManager    *render.FontManager
+	conn           *xgb.Conn
+	parent         xproto.Window
+	screen         *xproto.ScreenInfo
+	windows        []WindowInfo
+	bgColor        uint32
+	fgColor        uint32
+}
+
+func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm *render.FontManager, bg, fg uint32) *Renderer {
+	canvasRenderer, _ := render.NewCanvasRenderer(fm)
+	return &Renderer{
+		canvasRenderer: canvasRenderer,
+		fontManager:    fm,
+		conn:           conn,
+		parent:         parent,
+		screen:         screen,
+		bgColor:        bg,
+		fgColor:        fg,
+	}
+}
+
+func (r *Renderer) Render(root Element, parentW, parentH int, getModule func(string) module.Module) ([]WindowInfo, error) {
+	layout, err := ComputeLayout(root, parentW, parentH, getModule)
+	if err != nil {
+		return nil, err
+	}
+
+	r.windows = nil
+
+	if err := r.createWindowsRecursive(root, layout, 0, 0, parentW, parentH, getModule); err != nil {
+		return nil, err
+	}
+
+	return r.windows, nil
+}
+
+func (r *Renderer) createWindowsRecursive(el Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) module.Module) error {
+	if el.Type == "window" {
+		for i, child := range el.Children {
+			if i == 0 && len(layout.Rects) > 0 {
+				childRect := layout.Rects[0]
+				if err := r.createWindowsRecursive(child, layout, childRect.X, childRect.Y, childRect.W, childRect.H, getModule); err != nil {
+					return err
+				}
+			} else {
+				if err := r.createWindowsRecursive(child, layout, offsetX, offsetY, parentW, parentH, getModule); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+
+	if el.Type == "flex" {
+		container := propsToContainer(el.Props)
+		items, elements := collectFlexItems(el, getModule)
+		if len(items) > 0 {
+			rects := flex.Compute(container, parentW, parentH, items)
+			for i, rect := range rects {
+				if i < len(elements) {
+					childEl := elements[i]
+					childRect := flex.Rect{
+						X: rect.X + offsetX,
+						Y: rect.Y + offsetY,
+						W: rect.W,
+						H: rect.H,
+					}
+					if err := r.createWindowForElement(childEl, childRect); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}
+
+	return nil
+}
+
+func (r *Renderer) createWindowForElement(el Element, rect flex.Rect) error {
+	windowID, err := xproto.NewWindowId(r.conn)
+	if err != nil {
+		return err
+	}
+
+	err = xproto.CreateWindowChecked(r.conn, r.screen.RootDepth, windowID, r.parent,
+		int16(rect.X), int16(rect.Y), uint16(rect.W), uint16(rect.H), 0,
+		xproto.WindowClassInputOutput, r.screen.RootVisual,
+		xproto.CwBackPixel|xproto.CwOverrideRedirect,
+		[]uint32{r.bgColor, 1}).Check()
+	if err != nil {
+		return err
+	}
+
+	r.windows = append(r.windows, WindowInfo{
+		Element: el,
+		Window:  windowID,
+		Rect:    rect,
+	})
+
+	return nil
+}
+
+func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.RGBA, error) {
+	img := image.NewRGBA(image.Rect(0, 0, 800, 30))
+	bgColor := color.RGBA{
+		R: uint8((r.bgColor >> 16) & 0xff),
+		G: uint8((r.bgColor >> 8) & 0xff),
+		B: uint8(r.bgColor & 0xff),
+		A: 255,
+	}
+
+	for y := 0; y < img.Bounds().Dy(); y++ {
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			img.Set(x, y, bgColor)
+		}
+	}
+
+	var trees []*module.RenderTree
+	for _, win := range r.windows {
+		switch win.Element.Type {
+		case "module":
+			name, _ := win.Element.Props["name"].(string)
+			if mod := getModule(name); mod != nil {
+				tree, err := mod.Output(context.Background())
+				if err == nil && tree != nil {
+					trees = append(trees, tree)
+				}
+			}
+		case "text":
+			tree := &module.RenderTree{
+				Root: &module.Node{
+					Type: module.NodeText,
+					Text: win.Element.Text,
+				},
+			}
+			trees = append(trees, tree)
+		case "button":
+			tree := &module.RenderTree{
+				Root: &module.Node{
+					Type: module.NodeText,
+					Text: win.Element.Text,
+				},
+			}
+			trees = append(trees, tree)
+		}
+	}
+
+	if len(trees) > 0 {
+		bg := &module.Color{
+			R: uint8((r.bgColor >> 16) & 0xff),
+			G: uint8((r.bgColor >> 8) & 0xff),
+			B: uint8(r.bgColor & 0xff),
+			A: 255,
+		}
+		fg := &module.Color{
+			R: uint8((r.fgColor >> 16) & 0xff),
+			G: uint8((r.fgColor >> 8) & 0xff),
+			B: uint8(r.fgColor & 0xff),
+			A: 255,
+		}
+		rendered, _, err := r.canvasRenderer.Image(trees, 800, 30, bg, fg, nil)
+		if err == nil && rendered != nil {
+			img = rendered
+		}
+	}
+
+	return img, nil
+}
+
+func (r *Renderer) GetWindowAt(x, y int) *Element {
+	for i := len(r.windows) - 1; i >= 0; i-- {
+		win := r.windows[i]
+		if x >= win.Rect.X && x < win.Rect.X+win.Rect.W &&
+			y >= win.Rect.Y && y < win.Rect.Y+win.Rect.H {
+			return &win.Element
+		}
+	}
+	return nil
+}
+
+func (r *Renderer) Windows() []WindowInfo {
+	return r.windows
+}

@@ -13,6 +13,7 @@ type Config struct {
 	Theme    ThemeConfig    `toml:"theme"`
 	Security SecurityConfig `toml:"security"`
 	Modules  ModulesConfig  `toml:"modules"`
+	UI       UIConfig       `toml:"ui"`
 }
 
 type BarConfig struct {
@@ -40,14 +41,6 @@ type SecurityConfig struct {
 type ModulesConfig struct {
 	Order   []string                  `toml:"order"`
 	Modules map[string]toml.Primitive `toml:",inline"`
-	Groups  map[string]GroupConfig    `toml:"groups"`
-}
-
-type GroupConfig struct {
-	Modules        []string `toml:"modules"`
-	Flex           int      `toml:"flex"`
-	JustifyContent string   `toml:"justify_content"`
-	Position       string   `toml:"position"`
 }
 
 type ModuleConfig struct {
@@ -56,6 +49,11 @@ type ModuleConfig struct {
 	Capabilities   []string       `toml:"capabilities"`
 	UpdateInterval string         `toml:"update_interval"`
 	Config         toml.Primitive `toml:"config"`
+}
+
+type UIConfig struct {
+	Enabled bool `toml:"enabled"`
+	Height  int  `toml:"height"`
 }
 
 type PluginConfig struct {
@@ -785,6 +783,12 @@ func applyDefaults(cfg *Config) {
 	if cfg.Security.MaxUpdateHz == 0 {
 		cfg.Security.MaxUpdateHz = 30
 	}
+	if !cfg.UI.Enabled {
+		cfg.UI.Enabled = true
+	}
+	if cfg.UI.Height == 0 {
+		cfg.UI.Height = 30
+	}
 }
 
 var validJustifyValues = []string{"flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly"}
@@ -826,12 +830,6 @@ func ValidateConfig(cfg *Config) error {
 
 	if cfg.Bar.JustifyContent != "" && !isValidJustify(cfg.Bar.JustifyContent) {
 		return fmt.Errorf("invalid justify_content: %s (valid: %v)", cfg.Bar.JustifyContent, validJustifyValues)
-	}
-
-	for groupName, groupConfig := range cfg.Modules.Groups {
-		if groupConfig.JustifyContent != "" && !isValidJustify(groupConfig.JustifyContent) {
-			return fmt.Errorf("invalid justify_content for group %s: %s (valid: %v)", groupName, groupConfig.JustifyContent, validJustifyValues)
-		}
 	}
 
 	if cfg.Security.ConfigPerms != "strict" && cfg.Security.ConfigPerms != "loose" {

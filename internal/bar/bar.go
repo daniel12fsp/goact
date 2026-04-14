@@ -3,7 +3,6 @@ package bar
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"my_bar/internal/registry"
 	"my_bar/internal/render"
 	"my_bar/internal/tray"
+	"my_bar/internal/ui"
 )
 
 type orderItem struct {
@@ -58,47 +58,40 @@ func New(cfg *config.Config, debugLayout bool) *Bar {
 	}
 }
 
-const groupPrefix = "modules.groups."
-
 func (b *Bar) parseOrder() []orderItem {
 	var result []orderItem
-	seenGroups := make(map[string]bool)
+
+	if b.config.UI.Enabled {
+		uiTree := ui.BarUI()
+		return parseUIOrder(uiTree, result)
+	}
 
 	for _, item := range b.config.Modules.Order {
-		var groupName string
-		var isGroup bool
+		result = append(result, orderItem{
+			name:     item,
+			flex:     0,
+			position: "",
+		})
+	}
 
-		if strings.HasPrefix(item, groupPrefix) {
-			groupName = strings.TrimPrefix(item, groupPrefix)
-			isGroup = true
-		} else if _, exists := b.config.Modules.Groups[item]; exists {
-			groupName = item
-			isGroup = true
+	return result
+}
+
+func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
+	switch el.Type {
+	case "window", "flex":
+		for _, child := range el.Children {
+			result = parseUIOrder(child, result)
 		}
-
-		if isGroup {
-			groupConfig, exists := b.config.Modules.Groups[groupName]
-			if !exists {
-				log.Warn("group not found", "group", groupName)
-				continue
-			}
-			if seenGroups[groupName] {
-				continue
-			}
-			seenGroups[groupName] = true
+	case "module":
+		if name, ok := el.Props["name"].(string); ok {
 			result = append(result, orderItem{
-				name:     groupName,
-				flex:     groupConfig.Flex,
-				justify:  groupConfig.JustifyContent,
-				position: groupConfig.Position,
-			})
-		} else {
-			result = append(result, orderItem{
-				name:     item,
+				name:     name,
 				flex:     0,
 				position: "",
 			})
 		}
+	case "button", "text":
 	}
 
 	return result
@@ -468,14 +461,7 @@ func (b *Bar) loadModules(ctx context.Context) error {
 func (b *Bar) expandOrderToModules() []string {
 	var result []string
 	for _, item := range b.parsedOrder {
-		groupConfig, isGroup := b.config.Modules.Groups[item.name]
-		if isGroup {
-			for _, modName := range groupConfig.Modules {
-				result = append(result, modName)
-			}
-		} else {
-			result = append(result, item.name)
-		}
+		result = append(result, item.name)
 	}
 	return result
 }
@@ -649,52 +635,18 @@ func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []m
 	}
 
 	for _, item := range b.parsedOrder {
-		groupConfig, isGroup := b.config.Modules.Groups[item.name]
-
-		if isGroup {
-			var indices []int
-			for _, modName := range groupConfig.Modules {
-				if idx, exists := moduleNameToIndex[modName]; exists {
-					indices = append(indices, idx)
-				}
+		if idx, exists := moduleNameToIndex[item.name]; exists {
+			flexValue := 0
+			if idx < len(moduleFlexValues) {
+				flexValue = moduleFlexValues[idx]
 			}
-
-			if len(indices) > 0 {
-				flexToUse := groupConfig.Flex
-				for _, idx := range indices {
-					if idx < len(moduleFlexValues) && moduleFlexValues[idx] > 0 {
-						flexToUse = moduleFlexValues[idx]
-						break
-					}
-				}
-
-				groupJustify := groupConfig.JustifyContent
-				if groupJustify == "" {
-					groupJustify = barJustify
-				}
-
-				units = append(units, module.LayoutUnit{
-					Name:          item.name,
-					ModuleIndices: indices,
-					Flex:          flexToUse,
-					Justify:       groupJustify,
-					Position:      item.position,
-				})
-			}
-		} else {
-			if idx, exists := moduleNameToIndex[item.name]; exists {
-				flexValue := 0
-				if idx < len(moduleFlexValues) {
-					flexValue = moduleFlexValues[idx]
-				}
-				units = append(units, module.LayoutUnit{
-					Name:          item.name,
-					ModuleIndices: []int{idx},
-					Flex:          flexValue,
-					Justify:       barJustify,
-					Position:      item.position,
-				})
-			}
+			units = append(units, module.LayoutUnit{
+				Name:          item.name,
+				ModuleIndices: []int{idx},
+				Flex:          flexValue,
+				Justify:       barJustify,
+				Position:      item.position,
+			})
 		}
 	}
 
@@ -715,49 +667,15 @@ func (b *Bar) buildLayoutUnitsWithSegment(moduleNames []string, moduleWidths []i
 	}
 
 	for _, item := range b.parsedOrder {
-		groupConfig, isGroup := b.config.Modules.Groups[item.name]
-
-		if isGroup {
-			var indices []int
-			for _, modName := range groupConfig.Modules {
-				if idx, exists := moduleNameToIndex[modName]; exists {
-					indices = append(indices, idx)
-				}
-			}
-
-			if len(indices) > 0 {
-				flexToUse := groupConfig.Flex
-				for _, idx := range indices {
-					if idx < len(b.expandOrderToModules()) && idx < len(moduleWidths) && moduleWidths[idx] > 0 {
-						flexToUse = moduleWidths[idx]
-						break
-					}
-				}
-
-				groupJustify := groupConfig.JustifyContent
-				if groupJustify == "" {
-					groupJustify = barJustify
-				}
-
-				units = append(units, module.LayoutUnit{
-					Name:          item.name,
-					ModuleIndices: indices,
-					Flex:          flexToUse,
-					Justify:       groupJustify,
-					Position:      item.position,
-				})
-			}
-		} else {
-			if idx, exists := moduleNameToIndex[item.name]; exists {
-				flexValue := moduleWidths[idx]
-				units = append(units, module.LayoutUnit{
-					Name:          item.name,
-					ModuleIndices: []int{idx},
-					Flex:          flexValue,
-					Justify:       barJustify,
-					Position:      item.position,
-				})
-			}
+		if idx, exists := moduleNameToIndex[item.name]; exists {
+			flexValue := moduleWidths[idx]
+			units = append(units, module.LayoutUnit{
+				Name:          item.name,
+				ModuleIndices: []int{idx},
+				Flex:          flexValue,
+				Justify:       barJustify,
+				Position:      item.position,
+			})
 		}
 	}
 

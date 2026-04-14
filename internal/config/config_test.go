@@ -291,34 +291,6 @@ func TestValidateJustifyContent(t *testing.T) {
 			},
 			wantErr: true,
 		},
-		{
-			name: "invalid justify in group",
-			config: &Config{
-				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30},
-				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
-				Modules: ModulesConfig{
-					Groups: map[string]GroupConfig{
-						"left": {JustifyContent: "invalid-value"},
-					},
-				},
-			},
-			wantErr: true,
-		},
-		{
-			name: "valid justify in group",
-			config: &Config{
-				Bar:      BarConfig{Display: "auto", Position: "top", Height: 30},
-				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
-				Modules: ModulesConfig{
-					Groups: map[string]GroupConfig{
-						"left":   {JustifyContent: "flex-start"},
-						"center": {JustifyContent: "center"},
-						"right":  {JustifyContent: "flex-end"},
-					},
-				},
-			},
-			wantErr: false,
-		},
 	}
 
 	for _, tt := range tests {
