@@ -1,5 +1,20 @@
-traybar is not been show on the bar
+LOGS
+logs must be saved in file /tmp/my_bar
+add on the agents.md, every exception need to be print and saved on the logs
 
-modules.groups.left is been show together with modules.groups.right, modules.groups.right must be on the right side of bar
+custom module
+module can be custom bash command
+the output of the command it will be text show for the module
+icon can be customizavel buy using svg image
+execution shedule this can happens for other module as well for default 60s, but configurabel by config
+all module can be see as custom module. the command for all module it will on defaul config file. migrate all module to this simple struct and update default config
 
-text and image must be align vertically height of bar
+remove dead code
+remove the max of external dependency
+simplify some part of logic
+improve coverage
+remove old commits
+
+improve documentation
+release things for documentation
+need to easy to install

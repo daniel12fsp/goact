@@ -70,3 +70,5 @@ Thumbs.db
 # Local config (optional - may want to track this)
 # config.json
 .opencode
+
+main
