@@ -70,7 +70,9 @@ func SetDebugModule(module string) {
 }
 
 func Debug(msg string, args ...any) {
-	slog.Debug(msg, args...)
+	if !strings.HasPrefix(msg, "font:") {
+		slog.Debug(msg, args...)
+	}
 }
 
 func Info(msg string, args ...any) {

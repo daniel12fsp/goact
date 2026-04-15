@@ -46,3 +46,34 @@ func TestClickHandler_HandleClick_UIButton(t *testing.T) {
 		t.Errorf("HandleClick error: %v", err)
 	}
 }
+
+func TestClickHandler_RegisteredHandlersContainButton(t *testing.T) {
+	h := NewClickHandler()
+	h.RegisterModule("Click Me", func(action *module.Action) error {
+		return nil
+	})
+
+	handler := h.GetHandler("Click Me")
+	if handler == nil {
+		t.Error("expected handler for 'Click Me' to be registered")
+	}
+}
+
+func TestClickHandler_CoordinateMatching(t *testing.T) {
+	h := NewClickHandler()
+	h.RegisterModule("Click Me", func(action *module.Action) error { return nil })
+
+	h.SetRegions([]render.ClickRegion{
+		{Bounds: image.Rect(0, 0, 100, 30), Action: &module.Action{Type: module.ActionClick, Payload: "Click Me"}},
+	})
+
+	err := h.HandleClick(50, 15)
+	if err != nil {
+		t.Errorf("HandleClick error: %v", err)
+	}
+
+	err = h.HandleClick(200, 200)
+	if err != nil {
+		t.Errorf("HandleClick outside bounds should not error: %v", err)
+	}
+}

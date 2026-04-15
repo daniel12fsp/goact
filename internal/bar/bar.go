@@ -709,7 +709,22 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 	log.Debug("bar: canvas rendered", "width", img.Bounds().Dx(), "height", img.Bounds().Dy(), "region_count", len(regions))
 
+	for i, r := range regions {
+		log.Debug("bar: click region", "index", i, "bounds", r.Bounds, "action", r.Action, "moduleName", r.ModuleName)
+	}
+
 	b.clickHdlr.SetRegions(regions)
+
+	for _, r := range regions {
+		handler := b.clickHdlr.GetHandler(r.ModuleName)
+		if handler != nil {
+			log.Debug("bar: handler registered for module", "moduleName", r.ModuleName, "found", true)
+		}
+		handler = b.clickHdlr.GetHandler("")
+		if handler != nil {
+			log.Debug("bar: handler registered for empty module", "found", true)
+		}
+	}
 
 	if b.surface == nil {
 		log.Warn("bar: surface is nil, skipping update")
@@ -1008,6 +1023,7 @@ func (b *Bar) walkAndRegisterClicks(node *module.Node) {
 	}
 	if node.Action != nil && node.Action.Type == module.ActionClick {
 		payload := node.Action.Payload
+		log.Debug("bar: registering click handler", "payload", payload)
 		existing := b.clickHdlr.GetHandler(payload)
 		if existing != nil {
 			oldHandler := existing

@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
 )
@@ -43,19 +44,14 @@ func BarUI() Element {
 				"gap":       3,
 			},
 				Module("cpu", nil),
-				Module("memory", nil),
 				Module("disk", nil),
 				Module("battery", nil),
 				Module("datetime", nil),
-				Flex(map[string]any{
-					"direction": "row",
-					"gap":       5,
-				},
-					Text("Hello"),
-					Button("Click Me", map[string]any{
-						"onClick": func() {},
-					}),
-				),
+				Button("Click Me", map[string]any{
+					"onClick": func() {
+						log.Info("button clicked")
+					},
+				}),
 				Module("traybar", nil),
 			),
 		),
@@ -196,6 +192,9 @@ func InvokeClickHandler(payload string) {
 	clickHandlersLock.RLock()
 	defer clickHandlersLock.RUnlock()
 	if fn, ok := clickHandlers[payload]; ok {
+		log.Info("ui: invoking click handler", "payload", payload)
 		fn()
+	} else {
+		log.Warn("ui: no handler found", "payload", payload, "available", len(clickHandlers))
 	}
 }

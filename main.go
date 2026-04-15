@@ -30,12 +30,7 @@ func main() {
 	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
 	flag.Parse()
 
-	if debugModule != "" {
-		log.SetDebugModule(debugModule)
-		log.Init(os.Stderr, slog.LevelDebug)
-	} else {
-		log.Init(os.Stderr, slog.LevelInfo)
-	}
+	log.Init(os.Stderr, slog.LevelDebug)
 
 	ctx, cancel := context.WithCancel(context.Background())
 

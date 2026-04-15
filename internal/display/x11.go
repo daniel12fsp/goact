@@ -446,18 +446,23 @@ func (b *X11Backend) handleButtonPress(x, y int) {
 	b.mu.RUnlock()
 
 	if clickHandler == nil {
+		log.Debug("x11: handleButtonPress, clickHandler is nil")
 		return
 	}
 
 	point := image.Pt(x, y)
-	for _, region := range regions {
-		if point.In(region.Bounds) {
-			if err := clickHandler(region.Action); err != nil {
+	log.Debug("x11: handleButtonPress", "x", x, "y", y, "region_count", len(regions))
+	for i, r := range regions {
+		log.Debug("x11: checking region", "index", i, "bounds", r.Bounds, "action", r.Action, "moduleName", r.ModuleName, "point_in_bounds", point.In(r.Bounds))
+		if point.In(r.Bounds) {
+			log.Debug("x11: click region matched", "bounds", r.Bounds, "action", r.Action)
+			if err := clickHandler(r.Action); err != nil {
 				log.Error("x11: click handler error", "error", err)
 			}
 			return
 		}
 	}
+	log.Debug("x11: no region matched", "x", x, "y", y)
 }
 
 func (b *X11Backend) ProcessTrayEvents() error {

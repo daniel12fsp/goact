@@ -4,6 +4,7 @@ import (
 	"image"
 	"sync"
 
+	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/render"
 )
@@ -44,6 +45,7 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 	defer h.mu.RUnlock()
 
 	point := image.Pt(x, y)
+	log.Debug("bar: HandleClick", "x", x, "y", y, "region_count", len(h.regions))
 	for _, region := range h.regions {
 		if point.In(region.Bounds) {
 			action, ok := region.Action.(*module.Action)
@@ -51,14 +53,18 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 				continue
 			}
 
+			log.Debug("bar: HandleClick region found", "payload", action.Payload, "moduleName", region.ModuleName)
+
 			if region.ModuleName != "" {
 				handler, exists := h.moduleActions[region.ModuleName]
+				log.Debug("bar: module handler lookup", "moduleName", region.ModuleName, "found", exists)
 				if exists && handler != nil {
 					return handler(action)
 				}
 			}
 
 			handler, exists := h.moduleActions[action.Payload]
+			log.Debug("bar: payload handler lookup", "payload", action.Payload, "found", exists)
 			if exists && handler != nil {
 				return handler(action)
 			}
@@ -66,6 +72,7 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 			return nil
 		}
 	}
+	log.Debug("bar: no region matched in HandleClick", "x", x, "y", y)
 	return nil
 }
 
