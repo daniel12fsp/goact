@@ -53,10 +53,7 @@ func BarUI() Element {
 				},
 					Text("Hello"),
 					Button("Click Me", map[string]any{
-						"onClick": func() {
-
-							println("button clicked")
-						},
+						"onClick": func() {},
 					}),
 				),
 				Module("traybar", nil),
