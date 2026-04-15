@@ -54,7 +54,8 @@ func BarUI() Element {
 					Text("Hello"),
 					Button("Click Me", map[string]any{
 						"onClick": func() {
-							println("button clicked!")
+
+							println("button clicked")
 						},
 					}),
 				),
@@ -195,13 +196,9 @@ func getModuleFromRegistry(name string) module.Module {
 }
 
 func InvokeClickHandler(payload string) {
-	println("UI: InvokeClickHandler called:", payload)
 	clickHandlersLock.RLock()
 	defer clickHandlersLock.RUnlock()
 	if fn, ok := clickHandlers[payload]; ok {
-		println("UI: handler found, invoking:", payload)
 		fn()
-	} else {
-		println("UI: handler NOT found for:", payload, "available:", len(clickHandlers))
 	}
 }

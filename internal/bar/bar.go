@@ -1006,13 +1006,10 @@ func (b *Bar) walkAndRegisterClicks(node *module.Node) {
 	if node == nil {
 		return
 	}
-	println("bar: walkAndRegisterClicks node:", node.Text, "action:", node.Action != nil)
 	if node.Action != nil && node.Action.Type == module.ActionClick {
 		payload := node.Action.Payload
-		log.Debug("bar: found clickable node", "payload", payload, "text", node.Text)
 		existing := b.clickHdlr.GetHandler(payload)
 		if existing != nil {
-			log.Debug("bar: wrapping existing handler", "payload", payload)
 			oldHandler := existing
 			b.clickHdlr.RegisterModule(payload, func(action *module.Action) error {
 				if err := oldHandler(action); err != nil {
@@ -1022,7 +1019,6 @@ func (b *Bar) walkAndRegisterClicks(node *module.Node) {
 				return nil
 			})
 		} else {
-			log.Debug("bar: registering new handler", "payload", payload)
 			b.clickHdlr.RegisterModule(payload, func(action *module.Action) error {
 				ui.InvokeClickHandler(action.Payload)
 				return nil
