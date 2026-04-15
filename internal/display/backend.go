@@ -64,6 +64,7 @@ type DisplayBackend interface {
 	ProcessTrayEvents() error
 	Close() error
 	Name() string
+	SetClickHandler(handler func(interface{}) error)
 }
 
 type BarSurface interface {

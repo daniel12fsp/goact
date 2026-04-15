@@ -51,11 +51,14 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 				continue
 			}
 
-			if region.ModuleName == "" {
-				continue
+			if region.ModuleName != "" {
+				handler, exists := h.moduleActions[region.ModuleName]
+				if exists && handler != nil {
+					return handler(action)
+				}
 			}
 
-			handler, exists := h.moduleActions[region.ModuleName]
+			handler, exists := h.moduleActions[action.Payload]
 			if exists && handler != nil {
 				return handler(action)
 			}
@@ -69,8 +72,11 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 func (h *ClickHandler) GetRegions() []render.ClickRegion {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
+	return h.regions
+}
 
-	regions := make([]render.ClickRegion, len(h.regions))
-	copy(regions, h.regions)
-	return regions
+func (h *ClickHandler) GetHandler(key string) func(action *module.Action) error {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.moduleActions[key]
 }

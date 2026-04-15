@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"sync"
 	"time"
 
 	"github.com/jezek/xgb"
@@ -15,20 +16,24 @@ import (
 )
 
 type X11BarSurface struct {
-	conn   *xgb.Conn
-	window xproto.Window
-	screen *xproto.ScreenInfo
-	width  int
-	height int
+	conn         *xgb.Conn
+	window       xproto.Window
+	screen       *xproto.ScreenInfo
+	width        int
+	height       int
+	backend      *X11Backend
+	clickHandler func(x, y int) error
+	hoverHandler func(x, y int, tooltip string)
 }
 
-func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int) *X11BarSurface {
+func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int, backend *X11Backend) *X11BarSurface {
 	return &X11BarSurface{
-		conn:   conn,
-		window: window,
-		screen: screen,
-		width:  width,
-		height: height,
+		conn:    conn,
+		window:  window,
+		screen:  screen,
+		width:   width,
+		height:  height,
+		backend: backend,
 	}
 }
 
@@ -142,6 +147,10 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 
 	xproto.CopyArea(s.conn, xproto.Drawable(imgID), xproto.Drawable(s.window), gc,
 		0, 0, 0, 0, uint16(width), uint16(height))
+
+	if s.backend != nil {
+		s.backend.setRegions(regions)
+	}
 
 	log.Debug("x11: Update complete with image", "avg_color", avgColor)
 	return nil
@@ -273,13 +282,17 @@ func imageToZPixmapWithDepth(rgba *image.RGBA, depth uint8) []byte {
 }
 
 type X11Backend struct {
-	config    *DisplayConfig
-	conn      *xgb.Conn
-	screen    *xproto.ScreenInfo
-	barWindow xproto.Window
-	barWidth  int
-	barHeight int
-	closed    bool
+	config       *DisplayConfig
+	conn         *xgb.Conn
+	screen       *xproto.ScreenInfo
+	barWindow    xproto.Window
+	barWidth     int
+	barHeight    int
+	closed       bool
+	surface      *X11BarSurface
+	regions      []render.ClickRegion
+	clickHandler func(interface{}) error
+	mu           sync.RWMutex
 }
 
 func NewX11Backend() *X11Backend {
@@ -337,8 +350,8 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 	err = xproto.CreateWindowChecked(b.conn, b.screen.RootDepth, windowID, b.screen.Root,
 		0, 0, uint16(width), uint16(b.barHeight), 0,
 		xproto.WindowClassInputOutput, b.screen.RootVisual,
-		xproto.CwBackPixel|xproto.CwOverrideRedirect,
-		[]uint32{bgColor, 1}).Check()
+		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
+		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease}).Check()
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +359,30 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 	log.Debug("x11: created bar window", "window", windowID, "width", width, "height", b.barHeight)
 
 	b.barWindow = windowID
-	return NewX11BarSurface(b.conn, windowID, b.screen, width, b.barHeight), nil
+	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, b.barHeight, b)
+	b.surface = surface
+	return surface, nil
+}
+
+func (b *X11Backend) SetClickHandler(handler func(interface{}) error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.clickHandler = handler
+}
+
+func (b *X11Backend) getRegions() []render.ClickRegion {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	regions := make([]render.ClickRegion, len(b.regions))
+	copy(regions, b.regions)
+	return regions
+}
+
+func (b *X11Backend) setRegions(regions []render.ClickRegion) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.regions = make([]render.ClickRegion, len(regions))
+	copy(b.regions, regions)
 }
 
 func (b *X11Backend) CreateTrayWindow(opts BarOptions) (BarSurface, error) {
@@ -392,7 +428,34 @@ func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			log.Debug("x11: event", "type", ev)
+			switch e := ev.(type) {
+			case xproto.ButtonPressEvent:
+				b.handleButtonPress(int(e.EventX), int(e.EventY))
+			case xproto.MotionNotifyEvent:
+				// hover not implemented
+			}
+		}
+	}
+}
+
+func (b *X11Backend) handleButtonPress(x, y int) {
+	b.mu.RLock()
+	clickHandler := b.clickHandler
+	regions := make([]render.ClickRegion, len(b.regions))
+	copy(regions, b.regions)
+	b.mu.RUnlock()
+
+	if clickHandler == nil {
+		return
+	}
+
+	point := image.Pt(x, y)
+	for _, region := range regions {
+		if point.In(region.Bounds) {
+			if err := clickHandler(region.Action); err != nil {
+				log.Error("x11: click handler error", "error", err)
+			}
+			return
 		}
 	}
 }
