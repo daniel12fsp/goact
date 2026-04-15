@@ -123,26 +123,33 @@ func convertElementToRenderTreeWithModules(ctx context.Context, el Element, modu
 		}
 	case "module":
 		name, _ := el.Props["name"].(string)
-		if tree, ok := moduleOutputs[name]; ok && tree != nil {
-			return composeModuleWithStaticElement(ctx, tree, name, el)
-		}
-		mod := getModuleFromRegistry(name)
-		if mod == nil {
-			return &module.RenderTree{
-				Root: &module.Node{
-					Type: module.NodeText,
-					Text: name,
-				},
+		var tree *module.RenderTree
+		if t, ok := moduleOutputs[name]; ok && t != nil {
+			tree = composeModuleWithStaticElement(ctx, t, name, el)
+		} else {
+			mod := getModuleFromRegistry(name)
+			if mod == nil {
+				tree = &module.RenderTree{
+					Root: &module.Node{
+						Type: module.NodeText,
+						Text: name,
+					},
+				}
+			} else {
+				var err error
+				tree, err = mod.Output(ctx)
+				if err != nil {
+					tree = &module.RenderTree{
+						Root: &module.Node{
+							Type: module.NodeText,
+							Text: name,
+						},
+					}
+				}
 			}
 		}
-		tree, err := mod.Output(ctx)
-		if err != nil {
-			return &module.RenderTree{
-				Root: &module.Node{
-					Type: module.NodeText,
-					Text: name,
-				},
-			}
+		if tree != nil && tree.Root != nil {
+			tree.Root.ModuleName = name
 		}
 		return tree
 	default:

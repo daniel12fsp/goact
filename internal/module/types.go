@@ -72,13 +72,14 @@ const (
 )
 
 type Node struct {
-	Type     NodeType
-	Children []*Node
-	Text     string
-	IconSrc  string
-	Style    Style
-	Action   *Action
-	Tooltip  string
+	Type       NodeType
+	Children   []*Node
+	Text       string
+	IconSrc    string
+	Style      Style
+	Action     *Action
+	Tooltip    string
+	ModuleName string
 }
 
 type Style struct {

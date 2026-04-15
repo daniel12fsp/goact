@@ -26,8 +26,10 @@ import (
 func main() {
 	var debugModule string
 	var debugLayout bool
+	var debugRender bool
 	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
 	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
+	flag.BoolVar(&debugRender, "debug-render", false, "Output layout debug info to stdout and exit")
 	flag.Parse()
 
 	log.Init(os.Stderr, slog.LevelDebug)
@@ -54,10 +56,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	b := bar.New(cfg, debugLayout)
+	b := bar.New(cfg, debugLayout, debugRender)
 	if err := b.Start(ctx); err != nil {
 		log.Error("failed to start bar", "error", err)
 		os.Exit(1)
+	}
+
+	if debugRender {
+		if err := b.RunDebugRender(ctx); err != nil {
+			log.Error("debug render failed", "error", err)
+			b.Stop()
+			os.Exit(1)
+		}
+		b.Stop()
+		os.Exit(0)
 	}
 	defer b.Stop()
 

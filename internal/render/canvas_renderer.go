@@ -10,9 +10,10 @@ import (
 )
 
 type CanvasRenderer struct {
-	fonts *FontManager
-	icons *IconProvider
-	theme config.ThemeConfig
+	fonts       *FontManager
+	icons       *IconProvider
+	theme       config.ThemeConfig
+	debugRender bool
 }
 
 func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
@@ -29,6 +30,10 @@ func (r *CanvasRenderer) SetTheme(theme config.ThemeConfig) {
 
 func (r *CanvasRenderer) Theme() config.ThemeConfig {
 	return r.theme
+}
+
+func (r *CanvasRenderer) SetDebugRender(enabled bool) {
+	r.debugRender = enabled
 }
 
 type RenderOutput struct {
@@ -335,7 +340,11 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *module.Node, c *Canvas, x
 	r.renderBackground(node, c, x, y, width, height)
 
 	if node.Action != nil && width > 0 && height > 0 {
-		c.SetClickRegion(image.Rect(x, y, x+width, y+height), node.Action)
+		bounds := image.Rect(x, y, x+width, y+height)
+		c.SetClickRegion(bounds, node.Action)
+		if r.debugRender {
+			c.DrawBorderedRect(x, y, width, height, color.RGBA{0, 0, 0, 0}, color.RGBA{255, 0, 0, 255}, 1)
+		}
 	}
 
 	switch node.Type {

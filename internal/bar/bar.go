@@ -41,6 +41,7 @@ type Bar struct {
 	hosts          []module.ModuleHost
 	clickHdlr      *ClickHandler
 	debugLayout    bool
+	debugRender    bool
 	parsedOrder    []orderItem
 	justifyContent string
 
@@ -51,10 +52,11 @@ type Bar struct {
 	stopChan   chan struct{}
 }
 
-func New(cfg *config.Config, debugLayout bool) *Bar {
+func New(cfg *config.Config, debugLayout, debugRender bool) *Bar {
 	return &Bar{
 		config:      cfg,
 		debugLayout: debugLayout,
+		debugRender: debugRender,
 		modules:     make([]module.Module, 0),
 		hosts:       make([]module.ModuleHost, 0),
 		updateChan:  make(chan struct{}, 100),
@@ -185,6 +187,7 @@ func (b *Bar) Start(ctx context.Context) error {
 	}
 	b.canvasRenderer = canvasRenderer
 	b.canvasRenderer.SetTheme(b.config.Theme)
+	b.canvasRenderer.SetDebugRender(b.debugRender)
 	log.Debug("bar: canvas renderer initialized")
 
 	backendType := b.config.Bar.Display
@@ -1043,5 +1046,229 @@ func (b *Bar) walkAndRegisterClicks(node *module.Node) {
 	}
 	for _, child := range node.Children {
 		b.walkAndRegisterClicks(child)
+	}
+}
+
+func (b *Bar) RunDebugRender(ctx context.Context) error {
+	if err := b.loadModules(ctx); err != nil {
+		return fmt.Errorf("failed to load modules: %w", err)
+	}
+
+	moduleOutputs := make(map[string]*module.RenderTree, len(b.modules))
+	trees := make([]*module.RenderTree, len(b.modules))
+
+	for i, mod := range b.modules {
+		tree, err := mod.Output(ctx)
+		if err != nil {
+			log.Error("bar: module output error", "module", mod.Name(), "error", err)
+			tree = &module.RenderTree{
+				Root: &module.Node{
+					Type: module.NodeText,
+					Text: fmt.Sprintf("Error: %v", err),
+					Style: module.Style{
+						Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+					},
+				},
+			}
+		}
+		moduleOutputs[mod.Name()] = tree
+		trees[i] = tree
+	}
+
+	mergedTree, err := ui.RenderBarWithModules(ctx, moduleOutputs)
+	if err != nil {
+		log.Error("bar: merged render failed", "error", err)
+	}
+
+	if err := b.registerUIClickHandlers(ctx); err != nil {
+		log.Error("bar: failed to register UI click handlers", "error", err)
+	}
+
+	barWidth := 1920
+	if b.surface != nil {
+		if s, ok := b.surface.(interface{ GetWidth() int }); ok {
+			barWidth = s.GetWidth()
+		}
+	}
+
+	height := b.config.Bar.Height
+
+	moduleNames := make([]string, len(b.modules))
+	for i, mod := range b.modules {
+		moduleNames[i] = mod.Name()
+	}
+
+	separatorWidth := b.config.Theme.SeparatorWidth
+	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
+	units := b.buildLayoutUnitsWithSegment(moduleNames, moduleWidths)
+
+	needsSpacing := b.justifyContent == "space-between" || b.justifyContent == "space-around" || b.justifyContent == "space-evenly"
+	if needsSpacing {
+		for i := range units {
+			unitWidth := 0
+			for _, idx := range units[i].ModuleIndices {
+				if idx >= 0 && idx < len(moduleWidths) {
+					unitWidth += moduleWidths[idx]
+				}
+			}
+			units[i].Width = unitWidth
+			units[i].Flex = 0
+		}
+		units = b.positionUnits(units, barWidth, b.justifyContent)
+	} else {
+		units = computeFlexLayout(units, moduleWidths, barWidth, b.justifyContent)
+		units = b.positionUnits(units, barWidth, b.justifyContent)
+	}
+
+	flatTrees := ui.FlattenRenderTree(mergedTree)
+	flatWidths := b.getModuleWidthsWithSeparators(flatTrees, separatorWidth)
+	for i := range units {
+		if i < len(flatWidths) {
+			units[i].Width = flatWidths[i]
+		}
+	}
+
+	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
+	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+	if b.config.Theme.Background != nil {
+		bg = &module.Color{R: b.config.Theme.Background.R, G: b.config.Theme.Background.G, B: b.config.Theme.Background.B, A: b.config.Theme.Background.A}
+	}
+	if b.config.Theme.Foreground != nil {
+		fg = &module.Color{R: b.config.Theme.Foreground.R, G: b.config.Theme.Foreground.G, B: b.config.Theme.Foreground.B, A: b.config.Theme.Foreground.A}
+	}
+
+	singleTree := []*module.RenderTree{mergedTree}
+	_, regions, err := b.canvasRenderer.Image(singleTree, barWidth, height, bg, fg, units)
+	if err != nil {
+		return fmt.Errorf("failed to render canvas: %w", err)
+	}
+
+	fmt.Println("=== DEBUG RENDER ===")
+	fmt.Println("layout (flex units):")
+	for _, unit := range units {
+		name := unit.Name
+		if name == "" {
+			name = "(group)"
+		}
+		fmt.Printf("  module=%s x=%d y=0 w=%d h=%d flex=%d\n", name, unit.XOffset, 0, unit.Width, unit.Flex)
+	}
+
+	fmt.Println("\nlayout (tree with click actions):")
+	b.printLayoutTree(mergedTree.Root, units, regions, height, 0, units, "")
+
+	if len(regions) > 0 {
+		fmt.Println("\nclick_regions (from render):")
+		for _, r := range regions {
+			modName := r.ModuleName
+			if modName == "" {
+				modName = "(unnamed)"
+			}
+			fmt.Printf("  module=%s x=%d y=%d w=%d h=%d\n", modName, r.X, r.Y, r.Width, r.Height)
+		}
+	}
+
+	fmt.Println("\n=== END ===")
+	return nil
+}
+
+func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regions []render.ClickRegion, height, depth int, allUnits []module.LayoutUnit, parentName string) {
+	if node == nil {
+		return
+	}
+
+	indent := ""
+	for i := 0; i < depth; i++ {
+		indent += "  "
+	}
+
+	findClickRegion := func(action interface{}) (int, int, int, int) {
+		for _, r := range regions {
+			if r.Action == action {
+				return r.X, r.Y, r.Width, r.Height
+			}
+		}
+		return 0, 0, 0, 0
+	}
+
+	actionPayload := func(a interface{}) string {
+		if a == nil {
+			return ""
+		}
+		m, ok := a.(*module.Action)
+		if !ok {
+			return ""
+		}
+		return m.Payload
+	}
+
+	switch node.Type {
+	case module.NodeContainer:
+		padding := node.Style.Padding
+		margin := node.Style.Margin
+		childName := parentName
+		if node.ModuleName != "" {
+			childName = node.ModuleName
+		}
+		if node.Style.Flex > 0 {
+			childName = fmt.Sprintf("%s[f=%d]", parentName, node.Style.Flex)
+		}
+		fmt.Printf("%scontainer flex=%d pad=[%d,%d,%d,%d] mar=[%d,%d,%d,%d] children=%d\n",
+			indent, node.Style.Flex,
+			padding[0], padding[1], padding[2], padding[3],
+			margin[0], margin[1], margin[2], margin[3],
+			len(node.Children))
+		for _, child := range node.Children {
+			b.printLayoutTree(child, units, regions, height, depth+1, allUnits, childName)
+		}
+	case module.NodeText:
+		clickStr := "click=none"
+		x, y, w, h := 0, 0, 0, height
+		if node.Action != nil {
+			x, y, w, h = findClickRegion(node.Action)
+			if x != 0 || y != 0 || w != 0 {
+				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
+			} else {
+				clickStr = fmt.Sprintf("click_action=%s", actionPayload(node.Action))
+			}
+		}
+		padding := node.Style.Padding
+		modName := parentName
+		if parentName != "" {
+			modName = parentName + "." + node.Text
+		} else {
+			modName = node.Text
+		}
+		fmt.Printf("%stext \"%s\" name=%s x=%d y=%d w=%d h=%d pad=[%d,%d,%d,%d] %s\n",
+			indent, node.Text, modName, x, y, w, h,
+			padding[0], padding[1], padding[2], padding[3],
+			clickStr)
+	case module.NodeIcon:
+		clickStr := "click=none"
+		x, y, w, h := 0, 0, 0, height
+		if node.Action != nil {
+			x, y, w, h = findClickRegion(node.Action)
+			if x != 0 || y != 0 || w != 0 {
+				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
+			} else {
+				clickStr = fmt.Sprintf("click_action=%s", actionPayload(node.Action))
+			}
+		}
+		padding := node.Style.Padding
+		modName := parentName
+		if parentName != "" {
+			modName = parentName + ".icon"
+		} else {
+			modName = "icon"
+		}
+		fmt.Printf("%sicon name=%s x=%d y=%d w=%d h=%d pad=[%d,%d,%d,%d] %s\n",
+			indent, modName, x, y, w, h,
+			padding[0], padding[1], padding[2], padding[3],
+			clickStr)
+	default:
+		if len(node.Children) > 0 {
+			for _, child := range node.Children {
+				b.printLayoutTree(child, units, regions, height, depth, allUnits, parentName)
+			}
+		}
 	}
 }
