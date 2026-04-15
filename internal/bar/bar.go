@@ -1150,7 +1150,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		if name == "" {
 			name = "(group)"
 		}
-		fmt.Printf("  module=%s x=%d y=0 w=%d h=%d flex=%d\n", name, unit.XOffset, 0, unit.Width, unit.Flex)
+		fmt.Printf("  module=%s x=%d y=0 w=%d h=%d flex=%d\n", name, unit.XOffset, unit.Width, height, unit.Flex)
 	}
 
 	fmt.Println("\nlayout (tree with click actions):")
