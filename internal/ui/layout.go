@@ -139,7 +139,11 @@ type LayoutResult struct {
 }
 
 func ComputeLayout(root Element, parentW, parentH int, getModule func(string) module.Module) (*LayoutResult, error) {
-	container := propsToContainer(root.Props)
+	actualRoot := root
+	if root.Type == "window" && len(root.Children) > 0 {
+		actualRoot = root.Children[0]
+	}
+	container := propsToContainer(actualRoot.Props)
 	items, elements := collectItems(root, getModule)
 	if len(items) == 0 {
 		return &LayoutResult{}, nil
@@ -295,4 +299,18 @@ func measureTreeWidth(node *module.Node) int {
 		return 50
 	}
 	return w
+}
+
+func GetOuterFlexJustify(root Element) string {
+	if root.Type == "window" && len(root.Children) > 0 {
+		root = root.Children[0]
+	}
+	if root.Type == "flex" {
+		if props := root.Props; props != nil {
+			if j, ok := props["justify"].(string); ok {
+				return j
+			}
+		}
+	}
+	return ""
 }

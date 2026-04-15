@@ -334,6 +334,10 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *module.Node, c *Canvas, x
 
 	r.renderBackground(node, c, x, y, width, height)
 
+	if node.Action != nil && width > 0 && height > 0 {
+		c.SetClickRegion(image.Rect(x, y, x+width, y+height), node.Action)
+	}
+
 	switch node.Type {
 	case module.NodeText:
 		r.renderTextWithFg(node, c, x, y, width, height, defaultFg)

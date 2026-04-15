@@ -180,13 +180,3 @@ background = {r = 60, g = 60, b = 60, a = 255}
 foreground = {r = 220, g = 220, b = 220, a = 255}
 separator_background = {r = 60, g = 60, b = 60, a = 255}
 border_radius = 4
-
-[modules.groups.left]
-position = "left"
-modules = ["workspace"]
-flex = 0
-
-[modules.groups.right]
-position = "right"
-modules = ["disk", "cpu", "ram", "datetime"]
-flex = 0

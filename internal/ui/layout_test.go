@@ -263,6 +263,183 @@ func TestComputeLayoutWindow(t *testing.T) {
 	}
 }
 
+func TestComputeLayoutWindowWithJustifySpaceBetween(t *testing.T) {
+	root := Window(map[string]any{"width": 800, "height": 30},
+		Flex(map[string]any{
+			"direction": "row",
+			"justify":   "space-between",
+			"gap":       0,
+		},
+			Text("left"),
+			Text("right"),
+		),
+	)
+
+	layout, err := ComputeLayout(root, 800, 30, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) < 2 {
+		t.Fatalf("expected at least 2 rects, got %d", len(layout.Rects))
+	}
+
+	if layout.Rects[0].X != 0 {
+		t.Errorf("first item X=%d, want 0", layout.Rects[0].X)
+	}
+
+	expectedLastX := 800 - len("right")*8
+	if layout.Rects[1].X != expectedLastX {
+		t.Errorf("second item X=%d, want %d", layout.Rects[1].X, expectedLastX)
+	}
+}
+
+func TestComputeLayoutWindowWithJustifySpaceBetweenModules(t *testing.T) {
+	root := Window(map[string]any{"width": 800, "height": 30},
+		Flex(map[string]any{
+			"direction": "row",
+			"justify":   "space-between",
+			"gap":       0,
+		},
+			Module("workspace", nil),
+			Module("datetime", nil),
+		),
+	)
+
+	getModule := func(name string) module.Module {
+		if name == "workspace" {
+			return &mockModule{name: "workspace", text: "workspace1"}
+		}
+		if name == "datetime" {
+			return &mockModule{name: "datetime", text: "12:00"}
+		}
+		return nil
+	}
+
+	layout, err := ComputeLayout(root, 800, 30, getModule)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) < 2 {
+		t.Fatalf("expected at least 2 rects, got %d", len(layout.Rects))
+	}
+
+	if layout.Rects[0].X != 0 {
+		t.Errorf("first module X=%d, want 0", layout.Rects[0].X)
+	}
+
+	workspaceWidth := len("workspace1") * 8
+	_ = workspaceWidth
+	datetimeWidth := len("12:00") * 8
+	expectedLastX := 800 - datetimeWidth
+	if layout.Rects[1].X != expectedLastX {
+		t.Errorf("second module X=%d, want %d", layout.Rects[1].X, expectedLastX)
+	}
+}
+
+func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
+	root := Window(map[string]any{"width": 1920, "height": 30},
+		Flex(map[string]any{
+			"direction": "row",
+			"justify":   "space-between",
+			"gap":       0,
+		},
+			Module("workspace", nil),
+			Flex(map[string]any{
+				"direction": "row",
+				"justify":   "flex-start",
+				"gap":       3,
+			},
+				Module("cpu", nil),
+				Module("memory", nil),
+				Flex(map[string]any{
+					"direction": "row",
+					"gap":       5,
+				},
+					Text("Hello"),
+					Button("Click Me", nil),
+				),
+				Module("traybar", nil),
+			),
+		),
+	)
+
+	getModule := func(name string) module.Module {
+		switch name {
+		case "workspace":
+			return &mockModule{name: "workspace", text: "1"}
+		case "cpu":
+			return &mockModule{name: "cpu", text: "CPU"}
+		case "memory":
+			return &mockModule{name: "memory", text: "Mem"}
+		case "traybar":
+			return &mockModule{name: "traybar", text: "tray"}
+		}
+		return nil
+	}
+
+	layout, err := ComputeLayout(root, 1920, 30, getModule)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	t.Logf("Total rects: %d", len(layout.Rects))
+	for i, r := range layout.Rects {
+		t.Logf("Rect[%d]: X=%d, W=%d, X+W=%d", i, r.X, r.W, r.X+r.W)
+	}
+
+	allItemsWidth := 0
+	for _, r := range layout.Rects {
+		allItemsWidth += r.W
+	}
+	t.Logf("Total items width: %d", allItemsWidth)
+	t.Logf("Remaining space: %d", 1920-allItemsWidth)
+	spaceBetweenItems := (1920 - allItemsWidth) / 5
+	t.Logf("Space between each item: %d", spaceBetweenItems)
+
+	innerFlexX := layout.Rects[1].X
+	workspaceW := layout.Rects[0].W
+	expected := workspaceW + spaceBetweenItems
+	if innerFlexX != expected {
+		t.Errorf("inner flex X=%d, want %d (workspaceW=%d + spaceBetweenItems=%d)", innerFlexX, expected, workspaceW, spaceBetweenItems)
+	}
+}
+
+type mockModule struct {
+	name string
+	text string
+}
+
+func (m *mockModule) Name() string {
+	return m.name
+}
+
+func (m *mockModule) Output(ctx context.Context) (*module.RenderTree, error) {
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type:  module.NodeText,
+			Text:  m.text,
+			Style: module.Style{},
+		},
+	}, nil
+}
+
+func (m *mockModule) Capabilities() []module.Capability {
+	return nil
+}
+
+func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
+	return nil
+}
+
+func (m *mockModule) Stop() error {
+	return nil
+}
+
+func (m *mockModule) SetPosition(x int) {
+}
+
 func TestEstimateTextWidth(t *testing.T) {
 	tests := []struct {
 		input    string

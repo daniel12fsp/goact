@@ -380,6 +380,48 @@ func TestRenderCreatesClickRegionForNodeWithoutAction(t *testing.T) {
 	}
 }
 
+func TestRenderCreatesClickRegionForAction(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create renderer: %v", err)
+	}
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type:   module.NodeText,
+			Text:   "Click Me",
+			Action: &module.Action{Type: module.ActionClick, Payload: "Click Me"},
+			Style: module.Style{
+				FontSize: 12,
+			},
+		},
+	}
+
+	_, regions, err := renderer.RenderWithModules([]*module.RenderTree{tree}, 500, 30, []string{"button"}, nil)
+	if err != nil {
+		t.Fatalf("RenderWithModules failed: %v", err)
+	}
+
+	found := false
+	for _, region := range regions {
+		action, ok := region.Action.(*module.Action)
+		if ok && action.Type == module.ActionClick && action.Payload == "Click Me" {
+			found = true
+			break
+		}
+	}
+
+	if !found {
+		t.Error("expected ClickRegion with Action for button")
+	}
+}
+
 func TestRenderCreatesClickRegionWithTooltip(t *testing.T) {
 	fonts, err := NewFontManager("testdata/test.ttf")
 	if err != nil {

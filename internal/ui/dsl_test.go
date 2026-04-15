@@ -170,3 +170,67 @@ func TestNestedElements(t *testing.T) {
 		t.Errorf("expected 2 flex children, got %d", len(flex1.Children))
 	}
 }
+
+func TestBarUIcontainsHelloText(t *testing.T) {
+	ui := BarUI()
+	found := findTextElement(ui, "Hello")
+	if !found {
+		t.Error("expected Text('Hello') in BarUI")
+	}
+}
+
+func findTextElement(el Element, text string) bool {
+	if el.Type == "text" && el.Text == text {
+		return true
+	}
+	for _, child := range el.Children {
+		if findTextElement(child, text) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBarUIcontainsButton(t *testing.T) {
+	ui := BarUI()
+	found := findButtonElement(ui, "Click Me")
+	if !found {
+		t.Error("expected Button('Click Me') in BarUI")
+	}
+}
+
+func findButtonElement(el Element, text string) bool {
+	if el.Type == "button" && el.Text == text {
+		return true
+	}
+	for _, child := range el.Children {
+		if findButtonElement(child, text) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBarUIcontainsAllModules(t *testing.T) {
+	ui := BarUI()
+	expected := []string{"workspace", "cpu", "memory", "disk", "battery", "datetime", "traybar"}
+	for _, name := range expected {
+		if !findModuleElement(ui, name) {
+			t.Errorf("expected Module('%s') in BarUI", name)
+		}
+	}
+}
+
+func findModuleElement(el Element, name string) bool {
+	if el.Type == "module" {
+		if n, ok := el.Props["name"].(string); ok && n == name {
+			return true
+		}
+	}
+	for _, child := range el.Children {
+		if findModuleElement(child, name) {
+			return true
+		}
+	}
+	return false
+}
