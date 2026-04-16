@@ -10,9 +10,9 @@ tray_width = 100
 tray_position = "right"
 
 [theme]
-background = {r = 8, g = 6, b = 20, a = 255}
-foreground = {r = 244, g = 248, b = 255, a = 255}
-error_color = {r = 255, g = 58, b = 111, a = 255}
+background = "#080614"
+foreground = "#F4F8FF"
+error_color = "#FF3A6F"
 module_gap = 3
 group_spacing = 14
 icon_font_size = 16
@@ -38,59 +38,19 @@ height = 36
 padding = [4, 9, 4, 9]
 margin = [0, 3, 0, 3]
 border_width = 2
-
-[modules.workspace.style.selected_bg]
-r = 57
-g = 255
-b = 20
-a = 255
-
-[modules.workspace.style.selected_fg]
-r = 10
-g = 10
-b = 10
-a = 255
-
-[modules.workspace.style.selected_border]
-r = 180
-g = 255
-b = 120
-a = 255
-
-[modules.workspace.style.urgent_bg]
-r = 255
-g = 58
-b = 111
-a = 255
-
-[modules.workspace.style.urgent_fg]
-r = 255
-g = 255
-b = 255
-a = 255
-
-[modules.workspace.style.urgent_border]
-r = 255
-g = 138
-b = 173
-a = 255
-
-[modules.workspace.style.normal_fg]
-r = 197
-g = 196
-b = 255
-a = 255
-
-[modules.workspace.style.normal_border]
-r = 89
-g = 81
-b = 156
-a = 255
+selected_bg = "#39FF14"
+selected_fg = "#0A0A0A"
+selected_border = "#B4FF78"
+urgent_bg = "#FF3A6F"
+urgent_fg = "#FFFFFF"
+urgent_border = "#FF8AAD"
+normal_fg = "#C5C4FF"
+normal_border = "#59519C"
 
 [modules.workspace.segment]
-background = {r = 57, g = 255, b = 20, a = 255}
-foreground = {r = 10, g = 10, b = 10, a = 255}
-separator_background = {r = 57, g = 255, b = 20, a = 255}
+background = "#39FF14"
+foreground = "#0A0A0A"
+separator_background = "#39FF14"
 border_radius = 12
 
 [modules.disk]
@@ -101,9 +61,9 @@ icon = ""
 flex = 0
 
 [modules.disk.segment]
-background = {r = 255, g = 159, b = 28, a = 255}
-foreground = {r = 22, g = 13, b = 0, a = 255}
-separator_background = {r = 255, g = 159, b = 28, a = 255}
+background = "#FF9F1C"
+foreground = "#160D00"
+separator_background = "#FF9F1C"
 border_radius = 12
 
 [modules.cpu]
@@ -113,9 +73,9 @@ icon = ""
 flex = 0
 
 [modules.cpu.segment]
-background = {r = 255, g = 0, b = 153, a = 255}
-foreground = {r = 255, g = 255, b = 255, a = 255}
-separator_background = {r = 255, g = 0, b = 153, a = 255}
+background = "#FF0099"
+foreground = "#FFFFFF"
+separator_background = "#FF0099"
 border_radius = 12
 
 [modules.ram]
@@ -125,36 +85,36 @@ icon = ""
 flex = 1
 
 [modules.ram.segment]
-background = {r = 0, g = 245, b = 255, a = 255}
-foreground = {r = 5, g = 14, b = 18, a = 255}
-separator_background = {r = 0, g = 245, b = 255, a = 255}
+background = "#00F5FF"
+foreground = "#050E12"
+separator_background = "#00F5FF"
 border_radius = 12
 
 [modules.battery]
 enabled = false
 
 [modules.battery.segment]
-background = {r = 100, g = 200, b = 100, a = 255}
-foreground = {r = 30, g = 30, b = 30, a = 255}
-separator_background = {r = 100, g = 200, b = 100, a = 255}
+background = "#64C864"
+foreground = "#1E1E1E"
+separator_background = "#64C864"
 border_radius = 12
 
 [modules.volume]
 enabled = false
 
 [modules.volume.segment]
-background = {r = 100, g = 149, b = 237, a = 255}
-foreground = {r = 255, g = 255, b = 255, a = 255}
-separator_background = {r = 100, g = 149, b = 237, a = 255}
+background = "#6495ED"
+foreground = "#FFFFFF"
+separator_background = "#6495ED"
 border_radius = 12
 
 [modules.microphone]
 enabled = false
 
 [modules.microphone.segment]
-background = {r = 180, g = 140, b = 220, a = 255}
-foreground = {r = 255, g = 255, b = 255, a = 255}
-separator_background = {r = 180, g = 140, b = 220, a = 255}
+background = "#B48CDC"
+foreground = "#FFFFFF"
+separator_background = "#B48CDC"
 border_radius = 12
 
 [modules.datetime]
@@ -164,9 +124,9 @@ flex = 0
 padding = [0, 10, 0, 10]
 
 [modules.datetime.segment]
-background = {r = 129, g = 66, b = 255, a = 255}
-foreground = {r = 246, g = 244, b = 255, a = 255}
-separator_background = {r = 129, g = 66, b = 255, a = 255}
+background = "#8142FF"
+foreground = "#F6F4FF"
+separator_background = "#8142FF"
 border_radius = 12
 
 [modules.space]
@@ -176,7 +136,7 @@ enabled = true
 enabled = true
 
 [modules.traybar.segment]
-background = {r = 31, g = 24, b = 74, a = 255}
-foreground = {r = 235, g = 238, b = 255, a = 255}
-separator_background = {r = 31, g = 24, b = 74, a = 255}
+background = "#1F184A"
+foreground = "#EBEEFF"
+separator_background = "#1F184A"
 border_radius = 12

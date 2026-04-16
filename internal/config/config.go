@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -169,6 +171,57 @@ type ColorConfig struct {
 	G uint8 `toml:"g"`
 	B uint8 `toml:"b"`
 	A uint8 `toml:"a"`
+}
+
+func (c *ColorConfig) UnmarshalTOML(value interface{}) error {
+	hex, ok := value.(string)
+	if !ok {
+		return fmt.Errorf("color must be hex string (#RRGGBB or #RRGGBBAA)")
+	}
+
+	parsed, err := parseHexColorConfig(hex)
+	if err != nil {
+		return err
+	}
+
+	*c = parsed
+	return nil
+}
+
+func parseHexColorConfig(hex string) (ColorConfig, error) {
+	hex = strings.TrimSpace(hex)
+	if len(hex) == 0 || hex[0] != '#' {
+		return ColorConfig{}, fmt.Errorf("invalid color %q: must start with #", hex)
+	}
+
+	hex = hex[1:]
+	if len(hex) != 6 && len(hex) != 8 {
+		return ColorConfig{}, fmt.Errorf("invalid color %q: expected 6 or 8 hex digits", "#"+hex)
+	}
+
+	r, err := strconv.ParseUint(hex[0:2], 16, 8)
+	if err != nil {
+		return ColorConfig{}, fmt.Errorf("invalid color %q: %w", "#"+hex, err)
+	}
+	g, err := strconv.ParseUint(hex[2:4], 16, 8)
+	if err != nil {
+		return ColorConfig{}, fmt.Errorf("invalid color %q: %w", "#"+hex, err)
+	}
+	b, err := strconv.ParseUint(hex[4:6], 16, 8)
+	if err != nil {
+		return ColorConfig{}, fmt.Errorf("invalid color %q: %w", "#"+hex, err)
+	}
+
+	a := uint8(255)
+	if len(hex) == 8 {
+		aVal, err := strconv.ParseUint(hex[6:8], 16, 8)
+		if err != nil {
+			return ColorConfig{}, fmt.Errorf("invalid color %q: %w", "#"+hex, err)
+		}
+		a = uint8(aVal)
+	}
+
+	return ColorConfig{R: uint8(r), G: uint8(g), B: uint8(b), A: a}, nil
 }
 
 func (c ColorConfig) IsZero() bool {

@@ -96,6 +96,83 @@ order = ["datetime"]
 	}
 }
 
+func TestLoadConfigHexColors(t *testing.T) {
+	content := `
+[theme]
+background = "#112233"
+foreground = "#44556677"
+error_color = "#FF0000"
+
+[modules]
+order = ["datetime"]
+`
+
+	tmpDir := t.TempDir()
+	tmpFile := filepath.Join(tmpDir, "config.toml")
+	if err := os.WriteFile(tmpFile, []byte(content), 0600); err != nil {
+		t.Fatalf("failed to write temp file: %v", err)
+	}
+
+	cfg, err := LoadConfig(tmpFile)
+	if err != nil {
+		t.Fatalf("LoadConfig() returned error: %v", err)
+	}
+
+	if cfg.Theme.Background == nil {
+		t.Fatal("expected theme background to be set")
+	}
+	if cfg.Theme.Background.R != 0x11 || cfg.Theme.Background.G != 0x22 || cfg.Theme.Background.B != 0x33 || cfg.Theme.Background.A != 0xFF {
+		t.Fatalf("unexpected background color: %#v", cfg.Theme.Background)
+	}
+
+	if cfg.Theme.Foreground == nil {
+		t.Fatal("expected theme foreground to be set")
+	}
+	if cfg.Theme.Foreground.R != 0x44 || cfg.Theme.Foreground.G != 0x55 || cfg.Theme.Foreground.B != 0x66 || cfg.Theme.Foreground.A != 0x77 {
+		t.Fatalf("unexpected foreground color: %#v", cfg.Theme.Foreground)
+	}
+}
+
+func TestLoadConfigRejectsLegacyColorTable(t *testing.T) {
+	content := `
+[theme]
+background = {r = 30, g = 30, b = 30, a = 255}
+
+[modules]
+order = ["datetime"]
+`
+
+	tmpDir := t.TempDir()
+	tmpFile := filepath.Join(tmpDir, "config.toml")
+	if err := os.WriteFile(tmpFile, []byte(content), 0600); err != nil {
+		t.Fatalf("failed to write temp file: %v", err)
+	}
+
+	if _, err := LoadConfig(tmpFile); err == nil {
+		t.Fatal("expected LoadConfig() to fail for legacy color table format")
+	}
+}
+
+func TestLoadConfigRejectsInvalidHexColor(t *testing.T) {
+	content := `
+[theme]
+background = "#12ZZ34"
+
+[modules]
+order = ["datetime"]
+`
+
+	tmpDir := t.TempDir()
+	tmpFile := filepath.Join(tmpDir, "config.toml")
+	if err := os.WriteFile(tmpFile, []byte(content), 0600); err != nil {
+		t.Fatalf("failed to write temp file: %v", err)
+	}
+
+	if _, err := LoadConfig(tmpFile); err == nil {
+		t.Fatal("expected LoadConfig() to fail for invalid hex color")
+	}
+}
+
 func TestValidateConfig(t *testing.T) {
 	tests := []struct {
 		name    string
