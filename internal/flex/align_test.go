@@ -20,11 +20,12 @@ func TestAlignStretchY(t *testing.T) {
 	}
 
 	// For stretch align, all items should have Y = 0 (no vertical offset needed since they fill the container)
-	parentH := 40
 	for i, r := range result {
-		expectedY := (parentH - items[i].IntrinsicH) / 2
-		if r.Y != expectedY {
-			t.Errorf("item %d: AlignStretch should have Y=%d (centered in parent), got Y=%d", i, expectedY, r.Y)
+		if r.Y != 0 {
+			t.Errorf("item %d: AlignStretch should have Y=0, got Y=%d", i, r.Y)
+		}
+		if r.H != 40 {
+			t.Errorf("item %d: AlignStretch should have H=40, got H=%d", i, r.H)
 		}
 	}
 }

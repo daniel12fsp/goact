@@ -443,3 +443,62 @@ func TestConvertContainer(t *testing.T) {
 		}
 	}
 }
+
+func TestCalculateModulePositions_GroupedUnitUsesCumulativeWidths(t *testing.T) {
+	units := []module.LayoutUnit{
+		{
+			Name:          "group",
+			ModuleIndices: []int{0, 2, 3},
+			XOffset:       100,
+		},
+	}
+	moduleWidths := []int{20, 999, 30, 40}
+
+	positions := calculateModulePositions(units, moduleWidths)
+
+	if len(positions) != 3 {
+		t.Fatalf("expected 3 positions, got %d", len(positions))
+	}
+
+	if positions[0].Index != 0 || positions[0].X != 100 {
+		t.Errorf("module 0 position = (%d, %d), want (0, 100)", positions[0].Index, positions[0].X)
+	}
+	if positions[1].Index != 2 || positions[1].X != 120 {
+		t.Errorf("module 2 position = (%d, %d), want (2, 120)", positions[1].Index, positions[1].X)
+	}
+	if positions[2].Index != 3 || positions[2].X != 150 {
+		t.Errorf("module 3 position = (%d, %d), want (3, 150)", positions[2].Index, positions[2].X)
+	}
+}
+
+func TestCalculateModulePositions_MultipleUnitsUseTheirOwnOffsets(t *testing.T) {
+	units := []module.LayoutUnit{
+		{
+			Name:          "left-group",
+			ModuleIndices: []int{0, 1},
+			XOffset:       0,
+		},
+		{
+			Name:          "right",
+			ModuleIndices: []int{2},
+			XOffset:       300,
+		},
+	}
+	moduleWidths := []int{100, 50, 80}
+
+	positions := calculateModulePositions(units, moduleWidths)
+
+	if len(positions) != 3 {
+		t.Fatalf("expected 3 positions, got %d", len(positions))
+	}
+
+	if positions[0].Index != 0 || positions[0].X != 0 {
+		t.Errorf("module 0 position = (%d, %d), want (0, 0)", positions[0].Index, positions[0].X)
+	}
+	if positions[1].Index != 1 || positions[1].X != 100 {
+		t.Errorf("module 1 position = (%d, %d), want (1, 100)", positions[1].Index, positions[1].X)
+	}
+	if positions[2].Index != 2 || positions[2].X != 300 {
+		t.Errorf("module 2 position = (%d, %d), want (2, 300)", positions[2].Index, positions[2].X)
+	}
+}

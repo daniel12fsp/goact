@@ -190,6 +190,13 @@ func (s *X11BarSurface) GetWindow() any {
 	return s.window
 }
 
+func (s *X11BarSurface) GetScreenSize() (int, int) {
+	if s.screen == nil {
+		return 0, 0
+	}
+	return int(s.screen.WidthInPixels), int(s.screen.HeightInPixels)
+}
+
 func convertToRGBA(src image.Image) *image.RGBA {
 	bounds := src.Bounds()
 	dst := image.NewRGBA(bounds)
@@ -327,10 +334,7 @@ func (b *X11Backend) Init(cfg *DisplayConfig) error {
 }
 
 func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
-	width := opts.Width
-	if width <= 0 {
-		width = 1920
-	}
+	width := defaultBarWidth(b.screen, opts.Width)
 	b.barWidth = width
 	b.barHeight = opts.Height
 	if b.barHeight <= 0 {
@@ -362,6 +366,16 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, b.barHeight, b)
 	b.surface = surface
 	return surface, nil
+}
+
+func defaultBarWidth(screen *xproto.ScreenInfo, requestedWidth int) int {
+	if requestedWidth > 0 {
+		return requestedWidth
+	}
+	if screen != nil && screen.WidthInPixels > 0 {
+		return int(screen.WidthInPixels)
+	}
+	return 1920
 }
 
 func (b *X11Backend) SetClickHandler(handler func(interface{}) error) {

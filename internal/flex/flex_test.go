@@ -342,8 +342,8 @@ func TestColumnDirection(t *testing.T) {
 		if r.Y != i*30 {
 			t.Errorf("item %d: expected Y=%d, got Y=%d", i, i*30, r.Y)
 		}
-		if r.W != 50 {
-			t.Errorf("item %d: expected W=50, got W=%d", i, r.W)
+		if r.W != 150 {
+			t.Errorf("item %d: expected W=150, got W=%d", i, r.W)
 		}
 	}
 }
@@ -364,11 +364,9 @@ func TestColumnDirectionXPosition(t *testing.T) {
 		t.Fatalf("expected 2 rects, got %d", len(result))
 	}
 
-	parentW := 60
 	for i, r := range result {
-		expectedX := (parentW - items[i].IntrinsicW) / 2
-		if r.X != expectedX {
-			t.Errorf("item %d: Column with AlignStretch, X should be %d (centered), got X=%d", i, expectedX, r.X)
+		if r.X != 0 {
+			t.Errorf("item %d: Column with AlignStretch should have X=0, got X=%d", i, r.X)
 		}
 	}
 }
@@ -601,8 +599,8 @@ func TestAlignSelf(t *testing.T) {
 	if result[0].Y != 20 {
 		t.Errorf("item 0: AlignSelf flex-end should set Y=%d, got Y=%d", 20, result[0].Y)
 	}
-	if result[1].Y != 15 {
-		t.Errorf("item 1: AlignSelf stretch should set Y=%d, got Y=%d", 15, result[1].Y)
+	if result[1].Y != 0 {
+		t.Errorf("item 1: AlignSelf stretch should set Y=%d, got Y=%d", 0, result[1].Y)
 	}
 	if result[2].Y != 0 {
 		t.Errorf("item 2: AlignSelf flex-start should set Y=%d, got Y=%d", 0, result[2].Y)

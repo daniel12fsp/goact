@@ -709,12 +709,9 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		}
 	}
 
-	for _, unit := range units {
-		x := unit.XOffset
-		for _, idx := range unit.ModuleIndices {
-			if idx >= 0 && idx < len(b.modules) && b.modules[idx] != nil {
-				b.modules[idx].SetPosition(x)
-			}
+	for _, pos := range calculateModulePositions(units, moduleWidths) {
+		if pos.Index >= 0 && pos.Index < len(b.modules) && b.modules[pos.Index] != nil {
+			b.modules[pos.Index].SetPosition(pos.X)
 		}
 	}
 
@@ -1056,6 +1053,25 @@ func (b *Bar) positionUnitsByPosition(units []module.LayoutUnit, barWidth int) [
 
 	_ = centerWidth
 	return units
+}
+
+type modulePosition struct {
+	Index int
+	X     int
+}
+
+func calculateModulePositions(units []module.LayoutUnit, moduleWidths []int) []modulePosition {
+	positions := make([]modulePosition, 0, len(units))
+	for _, unit := range units {
+		currentX := unit.XOffset
+		for _, idx := range unit.ModuleIndices {
+			positions = append(positions, modulePosition{Index: idx, X: currentX})
+			if idx >= 0 && idx < len(moduleWidths) {
+				currentX += moduleWidths[idx]
+			}
+		}
+	}
+	return positions
 }
 
 func (b *Bar) registerUIClickHandlers(ctx context.Context) error {
@@ -1480,11 +1496,11 @@ func calculateBarPosition(pos display.Position, width, height int) (int, int) {
 
 func calculateBarPositionFromSurface(surface display.BarSurface, pos display.Position) (int, int) {
 	screenWidth, screenHeight := 1920, 1080
-	if w := surface.GetWidth(); w > 0 {
-		screenWidth = 1920
-	}
-	if h := surface.GetHeight(); h > 0 {
-		screenHeight = 1080
+	if withScreenSize, ok := surface.(interface{ GetScreenSize() (int, int) }); ok {
+		if w, h := withScreenSize.GetScreenSize(); w > 0 && h > 0 {
+			screenWidth = w
+			screenHeight = h
+		}
 	}
 
 	width := surface.GetWidth()
