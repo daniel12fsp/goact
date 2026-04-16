@@ -1,6 +1,8 @@
 package render
 
 import (
+	"image"
+	"image/color"
 	"testing"
 
 	"my_bar/internal/config"
@@ -342,4 +344,94 @@ func TestCanvasRenderer_MeasureNodeDimensions_Container(t *testing.T) {
 	if width != wantW || height != wantH {
 		t.Errorf("MeasureNodeDimensions() = (%d, %d), want (%d, %d)", width, height, wantW, wantH)
 	}
+}
+
+func TestCanvasRenderer_Image_NodeIconDoesNotFallbackToText(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRendererWithIcons(fonts, nil)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	bg := &module.Color{R: 1, G: 2, B: 3, A: 255}
+	fg := &module.Color{R: 255, G: 255, B: 255, A: 255}
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeIcon,
+			Text: "X",
+			Style: module.Style{
+				FontSize: 16,
+				Width:    16,
+			},
+		},
+	}
+
+	img, _, err := renderer.Image([]*module.RenderTree{tree}, 32, 20, bg, fg, nil)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+
+	if nonBackgroundPixels(img, bg) != 0 {
+		t.Fatalf("expected no icon pixels without IconSrc, got %d", nonBackgroundPixels(img, bg))
+	}
+}
+
+func TestCanvasRenderer_Image_NodeIconUsesIconSource(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRendererWithIcons(fonts, NewIconProvider())
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	bg := &module.Color{R: 1, G: 2, B: 3, A: 255}
+	fg := &module.Color{R: 255, G: 255, B: 255, A: 255}
+
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type:    module.NodeIcon,
+			IconSrc: "cpu",
+			Text:    "X",
+			Style: module.Style{
+				FontSize: 16,
+				Width:    16,
+			},
+		},
+	}
+
+	img, _, err := renderer.Image([]*module.RenderTree{tree}, 32, 20, bg, fg, nil)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+
+	if nonBackgroundPixels(img, bg) == 0 {
+		t.Fatal("expected icon pixels when IconSrc is provided")
+	}
+}
+
+func nonBackgroundPixels(img interface {
+	Bounds() image.Rectangle
+	At(int, int) color.Color
+}, bg *module.Color) int {
+	count := 0
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, b, a := img.At(x, y).RGBA()
+			if uint8(r>>8) != bg.R || uint8(g>>8) != bg.G || uint8(b>>8) != bg.B || uint8(a>>8) != bg.A {
+				count++
+			}
+		}
+	}
+	return count
 }

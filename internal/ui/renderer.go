@@ -31,7 +31,7 @@ type Renderer struct {
 }
 
 func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm *render.FontManager, bg, fg uint32) *Renderer {
-	canvasRenderer, _ := render.NewCanvasRenderer(fm)
+	canvasRenderer, _ := render.NewCanvasRendererWithIcons(fm, render.NewIconProvider())
 	return &Renderer{
 		canvasRenderer: canvasRenderer,
 		fontManager:    fm,

@@ -17,7 +17,7 @@ type CanvasRenderer struct {
 }
 
 func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, theme: config.DefaultThemeConfig()}, nil
+	return &CanvasRenderer{fonts: fonts, icons: NewIconProvider(), theme: config.DefaultThemeConfig()}, nil
 }
 
 func NewCanvasRendererWithIcons(fonts *FontManager, icons *IconProvider) (*CanvasRenderer, error) {
@@ -570,7 +570,7 @@ func (r *CanvasRenderer) renderTextToImage(node *module.Node, c *Canvas, x, y, w
 	r.renderTextWithFg(node, c, x, y, width, height, nil)
 }
 
-func (r *CanvasRenderer) renderIconWithFg(node *module.Node, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
+func (r *CanvasRenderer) renderIconWithFg(node *module.Node, c *Canvas, x, y, width, height int, _ *color.RGBA) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
 		fontSize = r.theme.IconFontSize
@@ -603,8 +603,6 @@ func (r *CanvasRenderer) renderIconWithFg(node *module.Node, c *Canvas, x, y, wi
 			return
 		}
 	}
-
-	r.renderTextWithFg(node, c, x, y, width, height, defaultFg)
 }
 
 func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, width, height int) {

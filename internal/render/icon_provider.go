@@ -13,6 +13,7 @@ import (
 )
 
 var (
+	//go:embed icons/*.svg
 	iconFS embed.FS
 )
 
