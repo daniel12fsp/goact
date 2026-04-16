@@ -223,6 +223,34 @@ func TestFlattenRenderTree_PreservesActions(t *testing.T) {
 	}
 }
 
+func TestFlattenRenderTree_UnwrapsSingleContainerChain(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeContainer,
+					Children: []*module.Node{
+						{Type: module.NodeText, Text: "left"},
+						{Type: module.NodeText, Text: "right"},
+					},
+				},
+			},
+		},
+	}
+
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 2 {
+		t.Fatalf("expected 2 flattened trees after unwrapping, got %d", len(flat))
+	}
+	if flat[0].Root.Text != "left" {
+		t.Errorf("first flattened node = %q, want %q", flat[0].Root.Text, "left")
+	}
+	if flat[1].Root.Text != "right" {
+		t.Errorf("second flattened node = %q, want %q", flat[1].Root.Text, "right")
+	}
+}
+
 func TestFlattenRenderTreeNil(t *testing.T) {
 	flat := FlattenRenderTree(nil)
 	if flat != nil {

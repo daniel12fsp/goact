@@ -52,10 +52,19 @@ func FlattenRenderTree(tree *module.RenderTree) []*module.RenderTree {
 	if tree == nil || tree.Root == nil {
 		return nil
 	}
+
+	node := tree.Root
+	for node != nil && node.Type == module.NodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == module.NodeContainer {
+		node = node.Children[0]
+	}
+	if node == nil {
+		return nil
+	}
+
 	var result []*module.RenderTree
-	for _, child := range tree.Root.Children {
+	for _, child := range node.Children {
 		if child != nil {
-			result = append(result, &module.RenderTree{Root: removeNestedContainers(child, tree.Root.ModuleName)})
+			result = append(result, &module.RenderTree{Root: removeNestedContainers(child, node.ModuleName)})
 		}
 	}
 	return result

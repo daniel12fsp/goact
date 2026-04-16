@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -97,7 +98,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 				if name, ok := child.Props["name"].(string); ok {
 					result = append(result, orderItem{
 						name:     name,
-						flex:     0,
+						flex:     parseElementFlex(child),
 						position: "",
 					})
 				}
@@ -106,7 +107,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 				if len(childItems) > 0 {
 					result = append(result, orderItem{
 						name:     "",
-						flex:     0,
+						flex:     parseElementFlex(child),
 						position: "",
 						isGroup:  true,
 						children: childItems,
@@ -115,7 +116,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 			case "text", "button":
 				result = append(result, orderItem{
 					name:     child.Type,
-					flex:     0,
+					flex:     parseElementFlex(child),
 					position: "",
 				})
 			}
@@ -124,7 +125,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 		if name, ok := el.Props["name"].(string); ok {
 			result = append(result, orderItem{
 				name:     name,
-				flex:     0,
+				flex:     parseElementFlex(el),
 				position: "",
 			})
 		}
@@ -143,7 +144,7 @@ func parseUIFlexChildren(el ui.Element) []orderItem {
 			if len(childItems) > 0 {
 				items = append(items, orderItem{
 					name:     "",
-					flex:     0,
+					flex:     parseElementFlex(child),
 					position: "",
 					isGroup:  true,
 					children: childItems,
@@ -153,19 +154,61 @@ func parseUIFlexChildren(el ui.Element) []orderItem {
 			if name, ok := child.Props["name"].(string); ok {
 				items = append(items, orderItem{
 					name:     name,
-					flex:     0,
+					flex:     parseElementFlex(child),
 					position: "",
 				})
 			}
 		case "text", "button":
 			items = append(items, orderItem{
 				name:     child.Type,
-				flex:     0,
+				flex:     parseElementFlex(child),
 				position: "",
 			})
 		}
 	}
 	return items
+}
+
+func parseElementFlex(el ui.Element) int {
+	if el.Props == nil {
+		return 0
+	}
+
+	if v, ok := el.Props["flex"]; ok {
+		switch n := v.(type) {
+		case int:
+			if n > 0 {
+				return n
+			}
+		case float64:
+			if n > 0 {
+				return int(n)
+			}
+		case string:
+			if parsed, err := strconv.Atoi(n); err == nil && parsed > 0 {
+				return parsed
+			}
+		}
+	}
+
+	if v, ok := el.Props["flexGrow"]; ok {
+		switch n := v.(type) {
+		case int:
+			if n > 0 {
+				return n
+			}
+		case float64:
+			if n > 0 {
+				return int(n)
+			}
+		case string:
+			if parsed, err := strconv.Atoi(n); err == nil && parsed > 0 {
+				return parsed
+			}
+		}
+	}
+
+	return 0
 }
 
 func (b *Bar) Start(ctx context.Context) error {
@@ -444,10 +487,20 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		if b.justifyContent == "" {
 			b.justifyContent = b.config.Bar.JustifyContent
 		}
+		b.alignItems = ui.GetOuterFlexAlign(ui.BarUI())
+		if b.alignItems == "" {
+			b.alignItems = b.config.Bar.AlignItems
+		}
 	} else {
 		b.justifyContent = b.config.Bar.JustifyContent
+		b.alignItems = b.config.Bar.AlignItems
 	}
-	b.alignItems = "stretch"
+	if b.justifyContent == "" {
+		b.justifyContent = "flex-start"
+	}
+	if b.alignItems == "" {
+		b.alignItems = "center"
+	}
 	log.Info("bar: using justify content", "value", b.justifyContent)
 	log.Info("bar: using align items", "value", b.alignItems)
 
@@ -640,7 +693,16 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 
 	trees = ui.FlattenRenderTree(mergedTree)
+	if len(trees) == 0 {
+		return nil
+	}
+
+	trees = ui.FlattenRenderTree(mergedTree)
 	log.Debug("bar: flattened tree count", "count", len(trees))
+	if len(trees) == 0 {
+		log.Debug("bar: no trees to render after flatten")
+		return nil
+	}
 
 	barWidth := 1920
 	if b.surface != nil {
@@ -651,14 +713,9 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 
 	height := b.config.Bar.Height
 
-	moduleNames := make([]string, len(b.modules))
-	for i, mod := range b.modules {
-		moduleNames[i] = mod.Name()
-	}
-
 	separatorWidth := b.config.Theme.SeparatorWidth
 	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
-	units := b.buildLayoutUnitsWithSegment(moduleNames, moduleWidths)
+	units := b.buildTreeLayoutUnits(trees)
 
 	for i := range units {
 		for _, idx := range units[i].ModuleIndices {
@@ -684,34 +741,12 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		}
 	}
 
-	needsSpacing := b.justifyContent == "space-between" || b.justifyContent == "space-around" || b.justifyContent == "space-evenly"
-	if needsSpacing {
-		for i := range units {
-			unitWidth := 0
-			for _, idx := range units[i].ModuleIndices {
-				if idx >= 0 && idx < len(moduleWidths) {
-					unitWidth += moduleWidths[idx]
-				}
-			}
-			units[i].Width = unitWidth
-			units[i].Flex = 0
-		}
-		units = b.positionUnits(units, barWidth, height, b.justifyContent)
-	} else {
-		units = computeFlexLayout(units, moduleWidths, barWidth, height, b.justifyContent, b.alignItems)
-		units = b.positionUnits(units, barWidth, height, b.justifyContent)
-	}
+	units = computeFlexLayout(units, moduleWidths, barWidth, height, b.justifyContent, b.alignItems)
 
 	if b.debugLayout {
 		log.Info("bar: layout debug", "units", len(units), "justify", b.justifyContent)
 		for i, unit := range units {
 			log.Info("bar: unit", "index", i, "name", unit.Name, "x", unit.XOffset, "y", unit.YOffset, "width", unit.Width)
-		}
-	}
-
-	for _, pos := range calculateModulePositions(units, moduleWidths) {
-		if pos.Index >= 0 && pos.Index < len(b.modules) && b.modules[pos.Index] != nil {
-			b.modules[pos.Index].SetPosition(pos.X)
 		}
 	}
 
@@ -741,6 +776,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 
 	b.clickHdlr.SetRegions(regions)
+	b.applyModulePositionsFromRegions(regions)
 
 	for _, r := range regions {
 		handler := b.clickHdlr.GetHandler(r.ModuleName)
@@ -798,6 +834,89 @@ func (b *Bar) getModuleWidthsWithSeparators(trees []*module.RenderTree, separato
 		}
 	}
 	return widths
+}
+
+func (b *Bar) buildTreeLayoutUnits(trees []*module.RenderTree) []module.LayoutUnit {
+	units := make([]module.LayoutUnit, 0, len(trees))
+	order := b.layoutOrderItems()
+
+	barJustify := b.justifyContent
+	if barJustify == "" {
+		barJustify = "flex-start"
+	}
+
+	for i := range trees {
+		name := ""
+		flexValue := 0
+		if i < len(order) {
+			if order[i].isGroup {
+				name = "group"
+			} else {
+				name = order[i].name
+			}
+			flexValue = order[i].flex
+		}
+		if trees[i] != nil && trees[i].Root != nil && trees[i].Root.ModuleName != "" && name == "" {
+			name = trees[i].Root.ModuleName
+		}
+
+		units = append(units, module.LayoutUnit{
+			Name:          name,
+			ModuleIndices: []int{i},
+			Flex:          flexValue,
+			Justify:       barJustify,
+			Position:      "",
+		})
+	}
+
+	return units
+}
+
+func (b *Bar) layoutOrderItems() []orderItem {
+	items := make([]orderItem, 0, len(b.parsedOrder))
+	for _, item := range b.parsedOrder {
+		if item.isGroup {
+			hasRenderableChild := false
+			for _, child := range item.children {
+				if child.name != "" && child.name != "text" && child.name != "button" {
+					hasRenderableChild = true
+					break
+				}
+			}
+			if hasRenderableChild {
+				items = append(items, item)
+			}
+			continue
+		}
+
+		if item.name == "" || item.name == "text" || item.name == "button" {
+			continue
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func (b *Bar) applyModulePositionsFromRegions(regions []render.ClickRegion) {
+	moduleX := make(map[string]int)
+	for _, r := range regions {
+		if r.ModuleName == "" {
+			continue
+		}
+		x, exists := moduleX[r.ModuleName]
+		if !exists || r.X < x {
+			moduleX[r.ModuleName] = r.X
+		}
+	}
+
+	for _, mod := range b.modules {
+		if mod == nil {
+			continue
+		}
+		if x, ok := moduleX[mod.Name()]; ok {
+			mod.SetPosition(x)
+		}
+	}
 }
 
 func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []module.LayoutUnit {
@@ -863,14 +982,14 @@ func (b *Bar) buildLayoutUnitsWithSegment(moduleNames []string, moduleWidths []i
 				units = append(units, module.LayoutUnit{
 					Name:          "group",
 					ModuleIndices: indices,
-					Flex:          0,
+					Flex:          item.flex,
 					Width:         groupWidth,
 					Justify:       barJustify,
 					Position:      "",
 				})
 			}
 		} else if idx, exists := moduleNameToIndex[item.name]; exists {
-			flexValue := moduleWidths[idx]
+			flexValue := item.flex
 			units = append(units, module.LayoutUnit{
 				Name:          item.name,
 				ModuleIndices: []int{idx},
@@ -1156,14 +1275,9 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 
 	height := b.config.Bar.Height
 
-	moduleNames := make([]string, len(b.modules))
-	for i, mod := range b.modules {
-		moduleNames[i] = mod.Name()
-	}
-
 	separatorWidth := b.config.Theme.SeparatorWidth
 	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
-	units := b.buildLayoutUnitsWithSegment(moduleNames, moduleWidths)
+	units := b.buildTreeLayoutUnits(trees)
 
 	for i := range units {
 		for _, idx := range units[i].ModuleIndices {
@@ -1189,31 +1303,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		}
 	}
 
-	needsSpacing := b.justifyContent == "space-between" || b.justifyContent == "space-around" || b.justifyContent == "space-evenly"
-	if needsSpacing {
-		for i := range units {
-			unitWidth := 0
-			for _, idx := range units[i].ModuleIndices {
-				if idx >= 0 && idx < len(moduleWidths) {
-					unitWidth += moduleWidths[idx]
-				}
-			}
-			units[i].Width = unitWidth
-			units[i].Flex = 0
-		}
-		units = b.positionUnits(units, barWidth, height, b.justifyContent)
-	} else {
-		units = computeFlexLayout(units, moduleWidths, barWidth, height, b.justifyContent, b.alignItems)
-		units = b.positionUnits(units, barWidth, height, b.justifyContent)
-	}
-
-	flatTrees := ui.FlattenRenderTree(mergedTree)
-	flatWidths := b.getModuleWidthsWithSeparators(flatTrees, separatorWidth)
-	for i := range units {
-		if i < len(flatWidths) {
-			units[i].Width = flatWidths[i]
-		}
-	}
+	units = computeFlexLayout(units, moduleWidths, barWidth, height, b.justifyContent, b.alignItems)
 
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
@@ -1224,8 +1314,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		fg = &module.Color{R: b.config.Theme.Foreground.R, G: b.config.Theme.Foreground.G, B: b.config.Theme.Foreground.B, A: b.config.Theme.Foreground.A}
 	}
 
-	singleTree := trees
-	_, regions, err := b.canvasRenderer.Image(singleTree, barWidth, height, bg, fg, units)
+	_, regions, err := b.canvasRenderer.Image(trees, barWidth, height, bg, fg, units)
 	if err != nil {
 		return fmt.Errorf("failed to render canvas: %w", err)
 	}

@@ -594,6 +594,30 @@ func TestCollectFlexItemsWithModule(t *testing.T) {
 	}
 }
 
+func TestGetOuterFlexJustify(t *testing.T) {
+	root := Window(nil,
+		Flex(map[string]any{"justify": "space-between"},
+			Text("a"),
+		),
+	)
+
+	if got := GetOuterFlexJustify(root); got != "space-between" {
+		t.Errorf("GetOuterFlexJustify() = %q, want %q", got, "space-between")
+	}
+}
+
+func TestGetOuterFlexAlign(t *testing.T) {
+	root := Window(nil,
+		Flex(map[string]any{"align": "flex-end"},
+			Text("a"),
+		),
+	)
+
+	if got := GetOuterFlexAlign(root); got != "flex-end" {
+		t.Errorf("GetOuterFlexAlign() = %q, want %q", got, "flex-end")
+	}
+}
+
 type mockModuleForTest struct{}
 
 func (m *mockModuleForTest) Name() string                      { return "mock" }

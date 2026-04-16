@@ -416,3 +416,17 @@ func GetOuterFlexJustify(root Element) string {
 	}
 	return ""
 }
+
+func GetOuterFlexAlign(root Element) string {
+	if root.Type == "window" && len(root.Children) > 0 {
+		root = root.Children[0]
+	}
+	if root.Type == "flex" {
+		if props := root.Props; props != nil {
+			if a, ok := props["align"].(string); ok {
+				return a
+			}
+		}
+	}
+	return ""
+}
