@@ -1,0 +1,182 @@
+[bar]
+display = "x11"
+position = "bottom"
+height = 34
+font = "IosevkaTerm Nerd Font"
+justify_content = "space-between"
+align_items = "center"
+tray_enabled = false
+tray_width = 100
+tray_position = "right"
+
+[theme]
+background = {r = 10, g = 14, b = 20, a = 255}
+foreground = {r = 228, g = 236, b = 245, a = 255}
+error_color = {r = 255, g = 84, b = 112, a = 255}
+module_gap = 4
+group_spacing = 18
+icon_font_size = 15
+text_font_size = 12
+icon_spacing = 6
+separator_width = 12
+border_radius = 8
+
+[security]
+allow_exec = false
+allow_network = false
+max_update_hz = 30
+config_permissions = "strict"
+
+[modules]
+order = []
+
+[ui]
+enabled = true
+height = 34
+
+[modules.workspace.style]
+padding = [4, 8, 4, 8]
+margin = [0, 3, 0, 3]
+border_width = 1
+
+[modules.workspace.style.selected_bg]
+r = 0
+g = 214
+b = 201
+a = 255
+
+[modules.workspace.style.selected_fg]
+r = 9
+g = 14
+b = 18
+a = 255
+
+[modules.workspace.style.selected_border]
+r = 102
+g = 252
+b = 241
+a = 255
+
+[modules.workspace.style.urgent_bg]
+r = 255
+g = 84
+b = 112
+a = 255
+
+[modules.workspace.style.urgent_fg]
+r = 255
+g = 255
+b = 255
+a = 255
+
+[modules.workspace.style.urgent_border]
+r = 255
+g = 135
+b = 156
+a = 255
+
+[modules.workspace.style.normal_fg]
+r = 180
+g = 191
+b = 208
+a = 255
+
+[modules.workspace.style.normal_border]
+r = 55
+g = 67
+b = 84
+a = 255
+
+[modules.workspace.segment]
+background = {r = 0, g = 214, b = 201, a = 255}
+foreground = {r = 9, g = 14, b = 18, a = 255}
+separator_background = {r = 0, g = 214, b = 201, a = 255}
+border_radius = 8
+
+[modules.disk]
+enabled = true
+mount_point = "/"
+update_interval = "30s"
+icon = ""
+flex = 0
+
+[modules.disk.segment]
+background = {r = 74, g = 222, b = 128, a = 255}
+foreground = {r = 9, g = 14, b = 18, a = 255}
+separator_background = {r = 74, g = 222, b = 128, a = 255}
+border_radius = 8
+
+[modules.cpu]
+enabled = true
+update_interval = "60s"
+icon = ""
+flex = 0
+
+[modules.cpu.segment]
+background = {r = 96, g = 165, b = 250, a = 255}
+foreground = {r = 9, g = 14, b = 18, a = 255}
+separator_background = {r = 96, g = 165, b = 250, a = 255}
+border_radius = 8
+
+[modules.ram]
+enabled = true
+update_interval = "2s"
+icon = ""
+flex = 1
+
+[modules.ram.segment]
+background = {r = 250, g = 204, b = 21, a = 255}
+foreground = {r = 18, g = 20, b = 24, a = 255}
+separator_background = {r = 250, g = 204, b = 21, a = 255}
+border_radius = 8
+
+[modules.battery]
+enabled = false
+
+[modules.battery.segment]
+background = {r = 100, g = 200, b = 100, a = 255}
+foreground = {r = 30, g = 30, b = 30, a = 255}
+separator_background = {r = 100, g = 200, b = 100, a = 255}
+border_radius = 8
+
+[modules.volume]
+enabled = false
+
+[modules.volume.segment]
+background = {r = 100, g = 149, b = 237, a = 255}
+foreground = {r = 255, g = 255, b = 255, a = 255}
+separator_background = {r = 100, g = 149, b = 237, a = 255}
+border_radius = 8
+
+[modules.microphone]
+enabled = false
+
+[modules.microphone.segment]
+background = {r = 180, g = 140, b = 220, a = 255}
+foreground = {r = 255, g = 255, b = 255, a = 255}
+separator_background = {r = 180, g = 140, b = 220, a = 255}
+border_radius = 8
+
+[modules.datetime]
+enabled = true
+format = "2006-01-02 15:04:05"
+flex = 0
+padding = [0, 10, 0, 10]
+
+[modules.datetime.segment]
+background = {r = 34, g = 211, b = 238, a = 255}
+foreground = {r = 9, g = 14, b = 18, a = 255}
+separator_background = {r = 34, g = 211, b = 238, a = 255}
+border_radius = 8
+
+[modules.space]
+enabled = true
+
+[modules.traybar]
+enabled = true
+
+[modules.traybar.segment]
+background = {r = 45, g = 55, b = 72, a = 255}
+foreground = {r = 224, g = 231, b = 255, a = 255}
+separator_background = {r = 45, g = 55, b = 72, a = 255}
+border_radius = 8

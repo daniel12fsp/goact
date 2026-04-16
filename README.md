@@ -100,12 +100,31 @@ The bar will automatically:
 
 ### Custom Config Path
 
-Modify `main.go` to use a different configuration path, or set via environment:
+Use `-config` to load a custom config file:
 
 ```bash
-# Currently hardcoded in main.go:
-cfg, err := config.LoadConfig("config/default.toml")
+./my_bar -config ~/.config/my_bar/config.toml
 ```
+
+### Theme Presets
+
+Use `-theme` to quickly apply a preset config:
+
+```bash
+./my_bar -theme modern
+./my_bar -theme minimalist
+./my_bar -theme random
+```
+
+Available theme preset files:
+
+- `config/themes/modern.toml`
+- `config/themes/minimalist.toml`
+- `config/themes/random.toml`
+
+Flag precedence:
+
+- `-config` overrides `-theme` when both are provided
 
 ## Available Modules
 

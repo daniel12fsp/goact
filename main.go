@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"my_bar/internal/bar"
@@ -23,13 +25,40 @@ import (
 	_ "my_bar/internal/module/workspace"
 )
 
+const defaultConfigPath = "config/default.toml"
+
+func resolveConfigPath(configPath, theme string) (string, error) {
+	if configPath != "" {
+		return configPath, nil
+	}
+
+	if theme == "" {
+		return defaultConfigPath, nil
+	}
+
+	switch strings.ToLower(strings.TrimSpace(theme)) {
+	case "modern":
+		return "config/themes/modern.toml", nil
+	case "minimalist":
+		return "config/themes/minimalist.toml", nil
+	case "random":
+		return "config/themes/random.toml", nil
+	default:
+		return "", fmt.Errorf("invalid theme %q (valid: modern, minimalist, random)", theme)
+	}
+}
+
 func main() {
 	var debugModule string
 	var debugLayout bool
 	var debugRender bool
+	var configPath string
+	var theme string
 	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
 	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
 	flag.BoolVar(&debugRender, "debug-render", false, "Output layout debug info to stdout and exit")
+	flag.StringVar(&configPath, "config", "", "Path to config TOML file (overrides -theme)")
+	flag.StringVar(&theme, "theme", "", "Theme preset: modern, minimalist, or random")
 	flag.Parse()
 
 	log.Init(os.Stderr, slog.LevelDebug)
@@ -45,7 +74,13 @@ func main() {
 		cancel()
 	}()
 
-	cfg, err := config.LoadConfig("config/default.toml")
+	resolvedConfigPath, err := resolveConfigPath(configPath, theme)
+	if err != nil {
+		log.Error("invalid startup options", "error", err)
+		os.Exit(1)
+	}
+
+	cfg, err := config.LoadConfig(resolvedConfigPath)
 	if err != nil {
 		log.Error("failed to load config", "error", err)
 		os.Exit(1)

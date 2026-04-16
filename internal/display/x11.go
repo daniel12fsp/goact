@@ -3,8 +3,10 @@ package display
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +26,31 @@ type X11BarSurface struct {
 	backend      *X11Backend
 	clickHandler func(x, y int) error
 	hoverHandler func(x, y int, tooltip string)
+}
+
+const (
+	eventRetryDelay = 50 * time.Millisecond
+)
+
+func isTerminalX11EventError(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	lower := strings.ToLower(err.Error())
+	terminalPatterns := []string{
+		"use of closed network connection",
+		"connection reset",
+		"broken pipe",
+		"bad file descriptor",
+	}
+	for _, pattern := range terminalPatterns {
+		if strings.Contains(lower, pattern) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int, backend *X11Backend) *X11BarSurface {
@@ -116,13 +143,9 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 	defer xproto.FreeGC(s.conn, gc)
 
 	pixel := avgColorToPixel(avgColor)
-	err = xproto.CreateGCChecked(s.conn, gc, xproto.Drawable(s.window),
+	xproto.CreateGC(s.conn, gc, xproto.Drawable(s.window),
 		xproto.GcForeground,
-		[]uint32{pixel}).Check()
-	if err != nil {
-		log.Error("x11: failed to set gc foreground", "error", err)
-		return err
-	}
+		[]uint32{pixel})
 
 	xproto.PolyFillRectangle(s.conn, xproto.Drawable(s.window), gc,
 		[]xproto.Rectangle{
@@ -409,22 +432,43 @@ func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 	}
 
 	eventChan := make(chan interface{}, 64)
+	errChan := make(chan error, 1)
 	stopGoroutine := make(chan struct{})
 	doneGoroutine := make(chan struct{})
+	var closeOnce sync.Once
 	go func() {
 		defer close(doneGoroutine)
+		defer closeOnce.Do(func() { close(eventChan) })
+		consecutiveErrors := 0
 		for {
 			select {
 			case <-stopGoroutine:
-				close(eventChan)
 				return
 			default:
 				ev, err := b.conn.WaitForEvent()
 				if err != nil {
-					close(eventChan)
+					if isTerminalX11EventError(err) {
+						select {
+						case errChan <- err:
+						default:
+						}
+						return
+					}
+
+					consecutiveErrors++
+					if consecutiveErrors == 1 || consecutiveErrors%20 == 0 {
+						log.Warn("x11: transient event read error", "error", err, "consecutive_errors", consecutiveErrors)
+					}
+					time.Sleep(eventRetryDelay)
+					continue
+				}
+
+				consecutiveErrors = 0
+				select {
+				case eventChan <- ev:
+				case <-stopGoroutine:
 					return
 				}
-				eventChan <- ev
 			}
 		}
 	}()
@@ -438,8 +482,19 @@ func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 			case <-time.After(500 * time.Millisecond):
 			}
 			return ctx.Err()
+		case err := <-errChan:
+			if err != nil {
+				return fmt.Errorf("x11 event loop ended: %w", err)
+			}
 		case ev, ok := <-eventChan:
 			if !ok {
+				select {
+				case err := <-errChan:
+					if err != nil {
+						return fmt.Errorf("x11 event loop ended: %w", err)
+					}
+				default:
+				}
 				return nil
 			}
 			switch e := ev.(type) {
