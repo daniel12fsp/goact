@@ -33,7 +33,7 @@ func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {
 		t.Fatalf("failed to load config: %v", err)
 	}
 
-	barInstance := bar.New(cfg, false)
+	barInstance := bar.New(cfg, false, false)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -114,7 +114,7 @@ func TestTraybar_EventLoopWithIconsDocked(t *testing.T) {
 		t.Skipf("failed to load config: %v", err)
 	}
 
-	barInstance := bar.New(cfg, false)
+	barInstance := bar.New(cfg, false, false)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

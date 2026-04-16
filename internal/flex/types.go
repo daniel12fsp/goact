@@ -164,7 +164,7 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 		}
 	}
 
-	applyJustifyContent(container, parentW, result, lines, items, gap)
+	applyJustifyContent(container, parentW, parentH, result, lines, items, gap)
 	applyWrapDirection(container, parentW, parentH, result, lines, items, gap)
 
 	return result
@@ -348,7 +348,15 @@ func computeItemSize(item Item, container Container, parentMainSize, parentCross
 
 		w := flexBasis
 		h := item.IntrinsicH
-		if h == 0 {
+
+		alignItems := item.AlignSelf
+		if alignItems == 0 {
+			alignItems = container.AlignItems
+		}
+
+		if alignItems == AlignStretch {
+			h = parentCrossSize
+		} else if h == 0 {
 			h = parentCrossSize
 		}
 
@@ -362,7 +370,15 @@ func computeItemSize(item Item, container Container, parentMainSize, parentCross
 
 	h := flexBasis
 	w := item.IntrinsicW
-	if w == 0 {
+
+	alignItems := item.AlignSelf
+	if alignItems == 0 {
+		alignItems = container.AlignItems
+	}
+
+	if alignItems == AlignStretch {
+		w = parentCrossSize
+	} else if w == 0 {
 		w = 50
 	}
 
@@ -377,9 +393,6 @@ func computeAlignY(item Item, container Container, itemH, parentH int) int {
 
 	switch alignItems {
 	case AlignStretch:
-		if itemH < parentH {
-			return (parentH - itemH) / 2
-		}
 		return 0
 	case AlignFlexStart:
 		return 0
@@ -402,9 +415,6 @@ func computeAlignX(item Item, container Container, itemW, parentW int) int {
 
 	switch alignItems {
 	case AlignStretch:
-		if itemW < parentW {
-			return (parentW - itemW) / 2
-		}
 		return 0
 	case AlignFlexStart:
 		return 0
@@ -419,23 +429,30 @@ func computeAlignX(item Item, container Container, itemW, parentW int) int {
 	}
 }
 
-func applyJustifyContent(container Container, parentW int, result []Rect, lines [][]int, items []Item, gap int) {
-	if container.Direction != Row {
-		return
-	}
-
+func applyJustifyContent(container Container, parentW, parentH int, result []Rect, lines [][]int, items []Item, gap int) {
 	for _, lineItems := range lines {
 		if len(lineItems) == 0 {
 			continue
 		}
 
-		lineWidth := 0
-		for _, itemIdx := range lineItems {
-			lineWidth += result[itemIdx].W
+		var lineSize, parentSize int
+		if container.Direction == Row {
+			lineSize = 0
+			for _, itemIdx := range lineItems {
+				lineSize += result[itemIdx].W
+			}
+			lineSize += gap * (len(lineItems) - 1)
+			parentSize = parentW
+		} else {
+			lineSize = 0
+			for _, itemIdx := range lineItems {
+				lineSize += result[itemIdx].H
+			}
+			lineSize += gap * (len(lineItems) - 1)
+			parentSize = parentH
 		}
-		lineWidth += gap * (len(lineItems) - 1)
 
-		remaining := parentW - lineWidth
+		remaining := parentSize - lineSize
 		if remaining <= 0 {
 			continue
 		}
@@ -450,17 +467,29 @@ func applyJustifyContent(container Container, parentW int, result []Rect, lines 
 		case JustifyCenter:
 			offset := remaining / 2
 			for _, itemIdx := range lineItems {
-				result[itemIdx].X += offset
+				if container.Direction == Row {
+					result[itemIdx].X += offset
+				} else {
+					result[itemIdx].Y += offset
+				}
 			}
 		case JustifyFlexEnd:
 			for _, itemIdx := range lineItems {
-				result[itemIdx].X += remaining
+				if container.Direction == Row {
+					result[itemIdx].X += remaining
+				} else {
+					result[itemIdx].Y += remaining
+				}
 			}
 		case JustifySpaceBetween:
 			if len(lineItems) > 1 {
 				space := remaining / (len(lineItems) - 1)
 				for i, itemIdx := range lineItems {
-					result[itemIdx].X += i * space
+					if container.Direction == Row {
+						result[itemIdx].X += i * space
+					} else {
+						result[itemIdx].Y += i * space
+					}
 				}
 			}
 		case JustifySpaceAround:
@@ -469,13 +498,19 @@ func applyJustifyContent(container Container, parentW int, result []Rect, lines 
 				for i, itemIdx := range lineItems {
 					offset := spacePerItem / 2
 					if i == 0 {
-						// First item gets half space
-						result[itemIdx].X += offset
+						if container.Direction == Row {
+							result[itemIdx].X += offset
+						} else {
+							result[itemIdx].Y += offset
+						}
 					} else {
-						// Subsequent items get previous item position + previous item width + full space
 						prevItemIdx := lineItems[i-1]
 						prevItem := result[prevItemIdx]
-						result[itemIdx].X += prevItem.X + prevItem.W + spacePerItem
+						if container.Direction == Row {
+							result[itemIdx].X = prevItem.X + prevItem.W + gap + spacePerItem
+						} else {
+							result[itemIdx].Y = prevItem.Y + prevItem.H + gap + spacePerItem
+						}
 					}
 				}
 			}
@@ -484,7 +519,11 @@ func applyJustifyContent(container Container, parentW int, result []Rect, lines 
 			spacePerGap := float64(remaining) / float64(gapCount+1)
 			for i, itemIdx := range lineItems {
 				offset := int(float64(i)*spacePerGap) + int(spacePerGap/2)
-				result[itemIdx].X += offset
+				if container.Direction == Row {
+					result[itemIdx].X += offset
+				} else {
+					result[itemIdx].Y += offset
+				}
 			}
 		}
 	}

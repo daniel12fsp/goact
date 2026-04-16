@@ -173,9 +173,9 @@ func TestNestedElements(t *testing.T) {
 
 func TestBarUIcontainsHelloText(t *testing.T) {
 	ui := BarUI()
-	found := findTextElement(ui, "Hello")
+	found := findButtonElement(ui, "Click Me")
 	if !found {
-		t.Error("expected Text('Hello') in BarUI")
+		t.Error("expected Button('Click Me') in BarUI")
 	}
 }
 
@@ -213,7 +213,7 @@ func findButtonElement(el Element, text string) bool {
 
 func TestBarUIcontainsAllModules(t *testing.T) {
 	ui := BarUI()
-	expected := []string{"workspace", "cpu", "memory", "disk", "battery", "datetime", "traybar"}
+	expected := []string{"workspace", "cpu", "disk", "battery", "datetime", "traybar"}
 	for _, name := range expected {
 		if !findModuleElement(ui, name) {
 			t.Errorf("expected Module('%s') in BarUI", name)

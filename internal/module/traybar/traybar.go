@@ -122,7 +122,14 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 		m.lastIconCount = len(icons)
 	}
 
+	iconSize := m.iconSize
+	padding := m.padding
+	segment := m.segment
+	spacing := m.spacing
+
+	m.mu.RUnlock()
 	m.notifyIconChange(len(icons))
+	m.mu.RLock()
 
 	children := make([]*module.Node, len(icons))
 	for i, icon := range icons {
@@ -130,21 +137,23 @@ func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) 
 			Type: module.NodeIcon,
 			Text: icon.Name,
 			Style: module.Style{
-				Width: m.iconSize,
+				Width: iconSize,
 			},
 		}
 	}
+
+	width := calculateWidthNoLock(m.trayHost, iconSize, spacing)
 
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:     module.NodeContainer,
 			Children: children,
 			Style: module.Style{
-				Width:        m.CalculateWidth(),
-				Padding:      m.padding,
-				Background:   colorConfigToModule(m.segment.Background),
-				BorderRadius: m.segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(m.segment.SeparatorBackground),
+				Width:        width,
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 		},
 	}, nil
@@ -419,19 +428,20 @@ func (m *TraybarModule) SetPosition(x int) {
 }
 
 func (m *TraybarModule) CalculateWidth() int {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
+	return calculateWidthNoLock(m.trayHost, m.iconSize, m.spacing)
+}
 
-	count := 0
-	if m.trayHost != nil {
-		count = m.trayHost.GetIconCount()
+func calculateWidthNoLock(trayHost tray.Host, iconSize, spacing int) int {
+	var count int
+	if trayHost != nil {
+		count = trayHost.GetIconCount()
 	}
 
 	if count == 0 {
 		return 0
 	}
 
-	return count*(m.iconSize+m.spacing) - m.spacing
+	return count*(iconSize+spacing) - spacing
 }
 
 func (m *TraybarModule) SetOnIconChange(fn func(int)) {

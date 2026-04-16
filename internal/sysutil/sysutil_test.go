@@ -86,7 +86,7 @@ func TestGetBatteryInfo(t *testing.T) {
 		t.Errorf("GetBatteryInfo() capacity = %v, should be in range [0, 100]", capacity)
 	}
 
-	validStatuses := []string{"Charging", "Discharging", "Full", "Unknown"}
+	validStatuses := []string{"Charging", "Discharging", "Full", "Unknown", "Not charging"}
 	valid := false
 	for _, s := range validStatuses {
 		if status == s {

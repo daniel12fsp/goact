@@ -115,7 +115,7 @@ func (h *TrayHost) startSocketListener() error {
 	h.sockLn = ln
 
 	go func() {
-		for {
+		for h.sockLn != nil {
 			conn, err := h.sockLn.Accept()
 			if err != nil {
 				if ne, ok := err.(net.Error); ok && ne.Temporary() {

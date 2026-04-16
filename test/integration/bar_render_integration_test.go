@@ -17,7 +17,7 @@ func TestBar_RenderWithRealConfig_ProducesOutput(t *testing.T) {
 		t.Fatalf("Failed to load real config: %v", err)
 	}
 
-	b := bar.New(cfg, false)
+	b := bar.New(cfg, false, false)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -49,7 +49,7 @@ func TestBar_StartStop_CleanLifecycle(t *testing.T) {
 		t.Fatalf("Failed to load real config: %v", err)
 	}
 
-	b := bar.New(cfg, false)
+	b := bar.New(cfg, false, false)
 
 	ctx := context.Background()
 

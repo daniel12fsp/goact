@@ -16,8 +16,8 @@ func TestRenderBarIncludesTextHello(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil tree with Root")
 	}
-	if !FindNodeByText(tree.Root, "Hello") {
-		t.Error("expected Text('Hello') in RenderBar output")
+	if !findNodeWithAction(tree.Root) {
+		t.Error("expected button with Action in RenderBar output")
 	}
 }
 
@@ -75,8 +75,8 @@ func TestRenderBarWithModuleOutputs_IncludesTextHello(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil tree with Root")
 	}
-	if !FindNodeByText(tree.Root, "Hello") {
-		t.Error("expected Text('Hello') in RenderBarWithModules output")
+	if !findNodeWithAction(tree.Root) {
+		t.Error("expected button with Action in RenderBarWithModules output")
 	}
 }
 
@@ -112,9 +112,9 @@ func TestRenderBarWithModuleOutputs_PreservesOrder(t *testing.T) {
 		t.Fatal("expected non-nil tree with Root")
 	}
 	cpuFound := FindNodeByText(tree.Root, "cpu")
-	helloFound := FindNodeByText(tree.Root, "Hello")
-	if !cpuFound || !helloFound {
-		t.Errorf("expected both cpu module and Hello text in output (cpu=%v, hello=%v)", cpuFound, helloFound)
+	buttonFound := findNodeWithAction(tree.Root)
+	if !cpuFound || !buttonFound {
+		t.Errorf("expected cpu module and button in output (cpu=%v, button=%v)", cpuFound, buttonFound)
 	}
 }
 
