@@ -306,7 +306,8 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 
 	switch node.Type {
 	case module.NodeText:
-		return len(node.Text)*fontSize/2 + paddingW + marginW + borderW
+		textWidth, _ := r.measureText(node.Text, fontSize)
+		return textWidth + paddingW + marginW + borderW
 	case module.NodeIcon:
 		w := fontSize
 		if node.Style.Width > 0 {
@@ -357,8 +358,9 @@ func (r *CanvasRenderer) measureNodeDimensions(node *module.Node) (width, height
 
 	switch node.Type {
 	case module.NodeText:
-		width = len(node.Text)*fontSize/2 + paddingW + marginW + borderW
-		height = fontSize + paddingH + marginH + borderW
+		textWidth, textHeight := r.measureText(node.Text, fontSize)
+		width = textWidth + paddingW + marginW + borderW
+		height = textHeight + paddingH + marginH + borderW
 	case module.NodeIcon:
 		width = fontSize
 		if node.Style.Width > 0 {
@@ -401,6 +403,16 @@ func (r *CanvasRenderer) measureNodeDimensions(node *module.Node) (width, height
 
 func (r *CanvasRenderer) MeasureNodeDimensions(node *module.Node) (int, int) {
 	return r.measureNodeDimensions(node)
+}
+
+func (r *CanvasRenderer) measureText(text string, fontSize int) (int, int) {
+	if r.fonts != nil {
+		w, h, err := r.fonts.MeasureText(text, fontSize)
+		if err == nil {
+			return w, h
+		}
+	}
+	return len(text) * fontSize / 2, fontSize
 }
 
 func (r *CanvasRenderer) renderNodeToImage(node *module.Node, c *Canvas, x, y, width, height int) {

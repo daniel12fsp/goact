@@ -232,7 +232,10 @@ func TestCanvasRenderer_MeasureNode_WithMargin(t *testing.T) {
 	}
 
 	width := renderer.MeasureNode(node)
-	textWidth := len("hi") * 6
+	textWidth, _, err := fonts.MeasureText("hi", 12)
+	if err != nil {
+		t.Fatalf("failed to measure text: %v", err)
+	}
 	marginWidth := 6
 	want := textWidth + marginWidth
 	if width != want {
@@ -263,7 +266,10 @@ func TestCanvasRenderer_MeasureNode_WithPaddingAndMargin(t *testing.T) {
 	}
 
 	width := renderer.MeasureNode(node)
-	textWidth := len("x") * 12 / 2
+	textWidth, _, err := fonts.MeasureText("x", 12)
+	if err != nil {
+		t.Fatalf("failed to measure text: %v", err)
+	}
 	paddingWidth := 4
 	marginWidth := 2
 	want := textWidth + paddingWidth + marginWidth
@@ -295,8 +301,10 @@ func TestCanvasRenderer_MeasureNodeDimensions(t *testing.T) {
 	}
 
 	width, height := renderer.MeasureNodeDimensions(node)
-	textWidth := len("hi") * 6
-	textHeight := 12
+	textWidth, textHeight, err := fonts.MeasureText("hi", 12)
+	if err != nil {
+		t.Fatalf("failed to measure text: %v", err)
+	}
 	paddingW := 10
 	paddingH := 10
 	marginW := 6
@@ -333,13 +341,25 @@ func TestCanvasRenderer_MeasureNodeDimensions_Container(t *testing.T) {
 	}
 
 	width, height := renderer.MeasureNodeDimensions(node)
-	childW := len("a")*12/2 + 2 + len("b")*12/2 + 2
+	childAW, _, err := fonts.MeasureText("a", 12)
+	if err != nil {
+		t.Fatalf("failed to measure text: %v", err)
+	}
+	childBW, _, err := fonts.MeasureText("b", 12)
+	if err != nil {
+		t.Fatalf("failed to measure text: %v", err)
+	}
+	childW := childAW + 2 + childBW + 2
 	iconSpacing := 5
 	childrenWidth := childW + iconSpacing
 	paddingW := 10
 	marginW := 4
 	wantW := childrenWidth + paddingW + marginW
-	childH := 12 + 2
+	_, childAH, err := fonts.MeasureText("a", 12)
+	if err != nil {
+		t.Fatalf("failed to measure text: %v", err)
+	}
+	childH := childAH + 2
 	wantH := childH + 10 + 4
 	if width != wantW || height != wantH {
 		t.Errorf("MeasureNodeDimensions() = (%d, %d), want (%d, %d)", width, height, wantW, wantH)
@@ -416,6 +436,56 @@ func TestCanvasRenderer_Image_NodeIconUsesIconSource(t *testing.T) {
 
 	if nonBackgroundPixels(img, bg) == 0 {
 		t.Fatal("expected icon pixels when IconSrc is provided")
+	}
+}
+
+func TestCanvasRenderer_Image_NoOverlapForDatetimeAndButtonText(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	renderer.SetTheme(config.ThemeConfig{
+		Background:   &config.ColorConfig{R: 30, G: 30, B: 30, A: 255},
+		Foreground:   &config.ColorConfig{R: 200, G: 200, B: 200, A: 255},
+		TextFontSize: 12,
+		ModuleGap:    6,
+	})
+
+	trees := []*module.RenderTree{
+		{Root: &module.Node{Type: module.NodeText, Text: "2026-04-16 15:04:05", Style: module.Style{FontSize: 12}}},
+		{Root: &module.Node{Type: module.NodeText, Text: "Click Me", Style: module.Style{FontSize: 12}}},
+	}
+
+	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
+	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+
+	_, regions, err := renderer.Image(trees, 600, 30, bg, fg, nil)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+
+	if len(regions) < 2 {
+		t.Fatalf("expected at least 2 regions, got %d", len(regions))
+	}
+
+	first := regions[0]
+	second := regions[1]
+	if second.X < first.X+first.Width+renderer.Theme().ModuleGap {
+		t.Fatalf(
+			"expected non-overlapping regions with gap: first=(x=%d,w=%d) second=(x=%d,w=%d) gap=%d",
+			first.X,
+			first.Width,
+			second.X,
+			second.Width,
+			renderer.Theme().ModuleGap,
+		)
 	}
 }
 
