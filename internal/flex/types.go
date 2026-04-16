@@ -69,6 +69,8 @@ type Item struct {
 	IntrinsicW int
 	IntrinsicH int
 	AlignSelf  AlignItems
+	Margin     [4]int
+	Padding    [4]int
 }
 
 type Rect struct {
@@ -99,6 +101,7 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 
 	result := make([]Rect, len(items))
 	globalY := 0
+	globalX := 0
 
 	for lineIdx, lineItems := range lines {
 		lineSize := lineHeights[lineIdx]
@@ -130,12 +133,13 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 
 			var x, y int
 			if container.Direction == Row {
-				alignY := computeAlignY(item, container, h, lineSize)
+				marginTop := item.Margin[0]
+				alignY := computeAlignY(item, container, h, parentH)
 				x = mainPos
-				y = globalY + alignY
+				y = globalY + marginTop + alignY
 			} else {
-				alignX := computeAlignX(item, container, w, lineSize)
-				x = globalY + alignX
+				alignX := computeAlignX(item, container, w, parentW)
+				x = globalX + alignX
 				y = mainPos
 			}
 
@@ -156,7 +160,7 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 		if container.Direction == Row {
 			globalY += lineSize + gap
 		} else {
-			globalY += lineSize + gap
+			globalX += lineSize + gap
 		}
 	}
 
@@ -345,7 +349,7 @@ func computeItemSize(item Item, container Container, parentMainSize, parentCross
 		w := flexBasis
 		h := item.IntrinsicH
 		if h == 0 {
-			h = 30
+			h = parentCrossSize
 		}
 
 		return w, h
@@ -365,7 +369,7 @@ func computeItemSize(item Item, container Container, parentMainSize, parentCross
 	return w, h
 }
 
-func computeAlignY(item Item, container Container, itemH, lineHeight int) int {
+func computeAlignY(item Item, container Container, itemH, parentH int) int {
 	alignItems := item.AlignSelf
 	if alignItems == 0 {
 		alignItems = container.AlignItems
@@ -373,13 +377,16 @@ func computeAlignY(item Item, container Container, itemH, lineHeight int) int {
 
 	switch alignItems {
 	case AlignStretch:
+		if itemH < parentH {
+			return (parentH - itemH) / 2
+		}
 		return 0
 	case AlignFlexStart:
 		return 0
 	case AlignFlexEnd:
-		return lineHeight - itemH
+		return parentH - itemH
 	case AlignCenter:
-		return (lineHeight - itemH) / 2
+		return (parentH - itemH) / 2
 	case AlignBaseline:
 		return 0
 	default:
@@ -387,7 +394,7 @@ func computeAlignY(item Item, container Container, itemH, lineHeight int) int {
 	}
 }
 
-func computeAlignX(item Item, container Container, itemW, lineWidth int) int {
+func computeAlignX(item Item, container Container, itemW, parentW int) int {
 	alignItems := item.AlignSelf
 	if alignItems == 0 {
 		alignItems = container.AlignItems
@@ -395,13 +402,16 @@ func computeAlignX(item Item, container Container, itemW, lineWidth int) int {
 
 	switch alignItems {
 	case AlignStretch:
+		if itemW < parentW {
+			return (parentW - itemW) / 2
+		}
 		return 0
 	case AlignFlexStart:
 		return 0
 	case AlignFlexEnd:
-		return lineWidth - itemW
+		return parentW - itemW
 	case AlignCenter:
-		return (lineWidth - itemW) / 2
+		return (parentW - itemW) / 2
 	case AlignBaseline:
 		return 0
 	default:
@@ -454,10 +464,20 @@ func applyJustifyContent(container Container, parentW int, result []Rect, lines 
 				}
 			}
 		case JustifySpaceAround:
-			margin := remaining / len(lineItems) / 2
-			for i, itemIdx := range lineItems {
-				offset := margin + i*(remaining/len(lineItems))
-				result[itemIdx].X += offset
+			if len(lineItems) > 0 {
+				spacePerItem := remaining / len(lineItems)
+				for i, itemIdx := range lineItems {
+					offset := spacePerItem / 2
+					if i == 0 {
+						// First item gets half space
+						result[itemIdx].X += offset
+					} else {
+						// Subsequent items get previous item position + previous item width + full space
+						prevItemIdx := lineItems[i-1]
+						prevItem := result[prevItemIdx]
+						result[itemIdx].X += prevItem.X + prevItem.W + spacePerItem
+					}
+				}
 			}
 		case JustifySpaceEvenly:
 			gapCount := len(lineItems) - 1

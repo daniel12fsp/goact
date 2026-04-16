@@ -55,29 +55,36 @@ func FlattenRenderTree(tree *module.RenderTree) []*module.RenderTree {
 	var result []*module.RenderTree
 	for _, child := range tree.Root.Children {
 		if child != nil {
-			result = append(result, &module.RenderTree{Root: removeNestedContainers(child)})
+			result = append(result, &module.RenderTree{Root: removeNestedContainers(child, tree.Root.ModuleName)})
 		}
 	}
 	return result
 }
 
-func removeNestedContainers(node *module.Node) *module.Node {
+func removeNestedContainers(node *module.Node, parentModuleName string) *module.Node {
 	if node == nil {
 		return nil
 	}
 	if node.Type == module.NodeText || node.Type == module.NodeIcon || node.Type == module.NodeProgress {
+		if node.ModuleName == "" && parentModuleName != "" {
+			node.ModuleName = parentModuleName
+		}
 		return node
 	}
 	if len(node.Children) == 1 && node.Children[0].Type == module.NodeContainer {
-		return removeNestedContainers(node.Children[0])
+		return removeNestedContainers(node.Children[0], parentModuleName)
 	}
 	if len(node.Children) == 1 {
-		return node.Children[0]
+		child := node.Children[0]
+		if child.ModuleName == "" && parentModuleName != "" {
+			child.ModuleName = parentModuleName
+		}
+		return child
 	}
 	newNode := *node
 	newNode.Children = make([]*module.Node, 0)
 	for _, child := range node.Children {
-		newNode.Children = append(newNode.Children, removeNestedContainers(child))
+		newNode.Children = append(newNode.Children, removeNestedContainers(child, parentModuleName))
 	}
 	return &newNode
 }

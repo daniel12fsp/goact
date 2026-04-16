@@ -47,6 +47,7 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 	log.Debug("canvas: Image called", "tree_count", len(trees), "width", width, "height", height)
 
 	canvas := NewCanvas(width, height, r.fonts)
+	canvas.ClearClickRegions()
 	if bg != nil {
 		bgColor := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
 		canvas.Clear(bgColor)
@@ -99,6 +100,12 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 				w := measuredWidths[i]
 
 				seg := unit.Segment
+				contentY := unit.YOffset
+				contentH := height - contentY
+				if contentH <= 0 {
+					contentH = height
+					contentY = 0
+				}
 				if seg.Background != nil || seg.BorderRadius > 0 {
 					segBg := ColorFromModuleColor(seg.Background)
 					segFg := ColorFromModuleColor(seg.Foreground)
@@ -116,9 +123,9 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 						DrawPowerlineSeparator(canvas, xOffset+w, height, separatorWidth, sepColor, segFg, PowerlineRight)
 					}
 
-					r.renderNodeToImageWithFg(tree.Root, canvas, xOffset, 0, w, height, &segFg)
+					r.renderNodeToImageWithFg(tree.Root, canvas, xOffset, contentY, w, contentH, &segFg)
 				} else {
-					r.renderNodeToImage(tree.Root, canvas, xOffset, 0, w, height)
+					r.renderNodeToImage(tree.Root, canvas, xOffset, contentY, w, contentH)
 				}
 			}
 		}
@@ -294,17 +301,18 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 	}
 
 	paddingW := node.Style.Padding[1] + node.Style.Padding[3]
+	marginW := node.Style.Margin[1] + node.Style.Margin[3]
 	borderW := node.Style.BorderWidth * 2
 
 	switch node.Type {
 	case module.NodeText:
-		return len(node.Text)*fontSize/2 + paddingW + borderW
+		return len(node.Text)*fontSize/2 + paddingW + marginW + borderW
 	case module.NodeIcon:
 		w := fontSize
 		if node.Style.Width > 0 {
 			w = node.Style.Width
 		}
-		return w + paddingW + borderW
+		return w + paddingW + marginW + borderW
 	case module.NodeProgress:
 		return 100
 	case module.NodeContainer:
@@ -319,13 +327,80 @@ func (r *CanvasRenderer) measureNode(node *module.Node) int {
 				total += iconSpacing
 			}
 		}
-		return total + paddingW + borderW
+		return total + paddingW + marginW + borderW
 	}
 	return 0
 }
 
 func (r *CanvasRenderer) MeasureNode(node *module.Node) int {
 	return r.measureNode(node)
+}
+
+func (r *CanvasRenderer) measureNodeDimensions(node *module.Node) (width, height int) {
+	if node == nil {
+		return 0, 0
+	}
+
+	fontSize := node.Style.FontSize
+	if fontSize <= 0 {
+		fontSize = r.theme.TextFontSize
+		if fontSize <= 0 {
+			fontSize = 12
+		}
+	}
+
+	paddingW := node.Style.Padding[1] + node.Style.Padding[3]
+	paddingH := node.Style.Padding[0] + node.Style.Padding[2]
+	marginW := node.Style.Margin[1] + node.Style.Margin[3]
+	marginH := node.Style.Margin[0] + node.Style.Margin[2]
+	borderW := node.Style.BorderWidth * 2
+
+	switch node.Type {
+	case module.NodeText:
+		width = len(node.Text)*fontSize/2 + paddingW + marginW + borderW
+		height = fontSize + paddingH + marginH + borderW
+	case module.NodeIcon:
+		width = fontSize
+		if node.Style.Width > 0 {
+			width = node.Style.Width
+		}
+		height = fontSize
+		width += paddingW + marginW + borderW
+		height += paddingH + marginH
+	case module.NodeProgress:
+		width = 100
+		height = fontSize
+		width += paddingW + marginW
+		height += paddingH + marginH
+	case module.NodeContainer:
+		totalW := 0
+		maxH := 0
+		iconSpacing := r.theme.IconSpacing
+		if iconSpacing <= 0 {
+			iconSpacing = 5
+		}
+		for i, child := range node.Children {
+			cw, ch := r.measureNodeDimensions(child)
+			totalW += cw
+			if ch > maxH {
+				maxH = ch
+			}
+			if i < len(node.Children)-1 {
+				totalW += iconSpacing
+			}
+		}
+		width = totalW + paddingW + marginW + borderW
+		height = maxH + paddingH + marginH
+	default:
+		width = 50 + paddingW + marginW
+		height = 20 + paddingH + marginH
+	}
+
+	return
+}
+
+func (r *CanvasRenderer) MeasureNodeDimensions(node *module.Node) (int, int) {
+	return r.measureNodeDimensions(node)
 }
 
 func (r *CanvasRenderer) renderNodeToImage(node *module.Node, c *Canvas, x, y, width, height int) {
@@ -339,10 +414,14 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *module.Node, c *Canvas, x
 
 	r.renderBackground(node, c, x, y, width, height)
 
-	if node.Action != nil && width > 0 && height > 0 {
+	if width > 0 && height > 0 {
 		bounds := image.Rect(x, y, x+width, y+height)
-		c.SetClickRegion(bounds, node.Action)
-		if r.debugRender {
+		if node.Action != nil {
+			c.SetClickRegion(bounds, node.Action, node.ModuleName)
+		} else {
+			c.SetClickRegion(bounds, nil, node.ModuleName)
+		}
+		if r.debugRender && node.Action != nil {
 			c.DrawBorderedRect(x, y, width, height, color.RGBA{0, 0, 0, 0}, color.RGBA{255, 0, 0, 255}, 1)
 		}
 	}

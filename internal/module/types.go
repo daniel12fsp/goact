@@ -134,5 +134,9 @@ type LayoutUnit struct {
 	Position      string
 	Width         int
 	XOffset       int
+	YOffset       int
+	ContentHeight int
 	Segment       SegmentStyle
+	Margin        [4]int
+	Padding       [4]int
 }

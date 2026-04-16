@@ -86,14 +86,15 @@ func (c *Canvas) DrawText(x, y int, text string, face font.Face, col color.RGBA)
 	return nil
 }
 
-func (c *Canvas) SetClickRegion(bounds image.Rectangle, action interface{}) {
+func (c *Canvas) SetClickRegion(bounds image.Rectangle, action interface{}, moduleName string) {
 	c.clickRegions = append(c.clickRegions, ClickRegion{
-		Bounds: bounds,
-		Action: action,
-		X:      bounds.Min.X,
-		Y:      bounds.Min.Y,
-		Width:  bounds.Dx(),
-		Height: bounds.Dy(),
+		Bounds:     bounds,
+		Action:     action,
+		X:          bounds.Min.X,
+		Y:          bounds.Min.Y,
+		Width:      bounds.Dx(),
+		Height:     bounds.Dy(),
+		ModuleName: moduleName,
 	})
 }
 

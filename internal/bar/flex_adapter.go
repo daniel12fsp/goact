@@ -72,6 +72,9 @@ func unitsToFlexItems(units []module.LayoutUnit, moduleWidths []int) []flex.Item
 			FlexShrink: 1,
 			FlexBasis:  0,
 			IntrinsicW: unitWidth,
+			IntrinsicH: unit.ContentHeight,
+			Margin:     unit.Margin,
+			Padding:    unit.Padding,
 		}
 
 		if unit.Flex == 0 {
@@ -91,13 +94,14 @@ func applyFlexRects(units []module.LayoutUnit, rects []flex.Rect) []module.Layou
 
 	for i, rect := range rects {
 		units[i].XOffset = rect.X
+		units[i].YOffset = rect.Y
 		units[i].Width = rect.W
 	}
 
 	return units
 }
 
-func computeFlexLayout(units []module.LayoutUnit, moduleWidths []int, barWidth int, justify string) []module.LayoutUnit {
+func computeFlexLayout(units []module.LayoutUnit, moduleWidths []int, barWidth int, barHeight int, justify string, alignItems string) []module.LayoutUnit {
 	if len(units) == 0 || len(moduleWidths) == 0 {
 		return units
 	}
@@ -107,9 +111,9 @@ func computeFlexLayout(units []module.LayoutUnit, moduleWidths []int, barWidth i
 		return units
 	}
 
-	container := convertContainer(justify, "stretch")
+	container := convertContainer(justify, alignItems)
 
-	rects := flex.Compute(container, barWidth, 30, items)
+	rects := flex.Compute(container, barWidth, barHeight, items)
 
 	units = applyFlexRects(units, rects)
 

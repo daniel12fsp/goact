@@ -207,3 +207,139 @@ func TestCanvasRenderer_MeasureNode(t *testing.T) {
 		t.Errorf("expected positive width, got %d", width)
 	}
 }
+
+func TestCanvasRenderer_MeasureNode_WithMargin(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	node := &module.Node{
+		Type: module.NodeText,
+		Text: "hi",
+		Style: module.Style{
+			FontSize: 12,
+			Margin:   [4]int{0, 3, 0, 3},
+		},
+	}
+
+	width := renderer.MeasureNode(node)
+	textWidth := len("hi") * 6
+	marginWidth := 6
+	want := textWidth + marginWidth
+	if width != want {
+		t.Errorf("MeasureNode() = %d, want %d", width, want)
+	}
+}
+
+func TestCanvasRenderer_MeasureNode_WithPaddingAndMargin(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	node := &module.Node{
+		Type: module.NodeText,
+		Text: "x",
+		Style: module.Style{
+			FontSize: 12,
+			Padding:  [4]int{2, 2, 2, 2},
+			Margin:   [4]int{1, 1, 1, 1},
+		},
+	}
+
+	width := renderer.MeasureNode(node)
+	textWidth := len("x") * 12 / 2
+	paddingWidth := 4
+	marginWidth := 2
+	want := textWidth + paddingWidth + marginWidth
+	if width != want {
+		t.Errorf("MeasureNode() = %d, want %d", width, want)
+	}
+}
+
+func TestCanvasRenderer_MeasureNodeDimensions(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	node := &module.Node{
+		Type: module.NodeText,
+		Text: "hi",
+		Style: module.Style{
+			FontSize: 12,
+			Padding:  [4]int{5, 5, 5, 5},
+			Margin:   [4]int{3, 3, 3, 3},
+		},
+	}
+
+	width, height := renderer.MeasureNodeDimensions(node)
+	textWidth := len("hi") * 6
+	textHeight := 12
+	paddingW := 10
+	paddingH := 10
+	marginW := 6
+	marginH := 6
+	wantW := textWidth + paddingW + marginW
+	wantH := textHeight + paddingH + marginH
+	if width != wantW || height != wantH {
+		t.Errorf("MeasureNodeDimensions() = (%d, %d), want (%d, %d)", width, height, wantW, wantH)
+	}
+}
+
+func TestCanvasRenderer_MeasureNodeDimensions_Container(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	node := &module.Node{
+		Type: module.NodeContainer,
+		Style: module.Style{
+			Padding: [4]int{5, 5, 5, 5},
+			Margin:  [4]int{2, 2, 2, 2},
+		},
+		Children: []*module.Node{
+			{Type: module.NodeText, Text: "a", Style: module.Style{Padding: [4]int{1, 1, 1, 1}}},
+			{Type: module.NodeText, Text: "b", Style: module.Style{Padding: [4]int{1, 1, 1, 1}}},
+		},
+	}
+
+	width, height := renderer.MeasureNodeDimensions(node)
+	childW := len("a")*12/2 + 2 + len("b")*12/2 + 2
+	iconSpacing := 5
+	childrenWidth := childW + iconSpacing
+	paddingW := 10
+	marginW := 4
+	wantW := childrenWidth + paddingW + marginW
+	childH := 12 + 2
+	wantH := childH + 10 + 4
+	if width != wantW || height != wantH {
+		t.Errorf("MeasureNodeDimensions() = (%d, %d), want (%d, %d)", width, height, wantW, wantH)
+	}
+}
