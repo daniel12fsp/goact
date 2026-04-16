@@ -136,7 +136,7 @@ spacing = 4
 
 ## Disabled Traybar
 
-Configuration with traybar disabled (useful for Wayland).
+Configuration with traybar disabled.
 
 ```toml
 [bar]
@@ -325,7 +325,7 @@ spacing = 4
    - Middle: Between other modules
 
 4. **Display**: Use "x11" to explicitly require X11
-   - "auto" will fall back gracefully on Wayland
+   - "auto" will detect X11 from the environment
    - "x11" will error if X11 not available
 
 5. **Performance**: Lower `max_update_hz` reduces CPU usage

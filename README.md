@@ -1,11 +1,11 @@
 # my_bar
 
-Lightweight status bar for X11 and Wayland with capability-based module security.
+Lightweight status bar for X11 with capability-based module security.
 
 ## Features
 
-- **Cross-platform:** X11 and Wayland support
-- **Window manager integration:** i3, Sway, Hyprland
+- **Display support:** X11
+- **Window manager integration:** i3 and generic fallback
 - **Secure module sandbox** with capability-based security system
 - **Graceful degradation:** Failed modules show error, bar continues
 - **Plugin system** with signature verification
@@ -16,8 +16,8 @@ Lightweight status bar for X11 and Wayland with capability-based module security
 ## Requirements
 
 - Go 1.25.0+ (see go.mod)
-- X11 or Wayland compositor
-- Supported window manager (optional): i3, Sway, or Hyprland
+- X11 server
+- Supported window manager (optional): i3
 - **Dependencies:**
   - github.com/BurntSushi/toml v1.4.0 - Configuration parsing
   - github.com/jezek/xgb v1.3.0 - X11 bindings
@@ -60,7 +60,7 @@ cp config/default.toml ~/.config/my_bar/config.toml
 
 ```toml
 [bar]
-display = "auto"        # "auto", "x11", or "wayland"
+display = "auto"        # "auto" or "x11"
 position = "top"        # "top" or "bottom"
 height = 30             # Bar height in pixels
 
@@ -75,7 +75,7 @@ order = ["workspace", "space", "datetime"]
 
 [modules.workspace]
 enabled = true
-backend = "auto"        # "auto", "i3", "sway", "hyprland"
+backend = "auto"        # "auto", "i3", "generic"
 
 [modules.datetime]
 enabled = true
@@ -94,8 +94,9 @@ Run the bar:
 ```
 
 The bar will automatically:
-- Detect your display server (X11 or Wayland)
-- Detect your window manager (i3, Sway, Hyprland)
+
+- Detect your display server (X11)
+- Detect your window manager (i3 when available)
 - Load configuration from `config/default.toml`
 
 ### Custom Config Path
@@ -139,9 +140,9 @@ backend = "auto"
 ```
 
 Supported backends:
+
 - `i3` - i3 window manager
-- `sway` - Sway compositor  
-- `hyprland` - Hyprland compositor
+- `generic` - generic backend with no workspace switching
 - `auto` - Auto-detect (default)
 
 ### datetime
@@ -169,13 +170,10 @@ enabled = true
 
 ### Display Detection
 
-- `WAYLAND_DISPLAY` - Wayland display socket
 - `DISPLAY` - X11 display
 
 ### Window Manager Detection
 
-- `HYPRLAND_INSTANCE_SIGNATURE` - Hyprland instance
-- `SWAYSOCK` - Sway IPC socket
 - `I3SOCK` - i3 IPC socket
 
 ## Development
@@ -202,7 +200,7 @@ my_bar/
 ├── internal/
 │   ├── bar/                   # Bar orchestrator, module host
 │   ├── config/                # Configuration loading, TOML validation
-│   ├── display/               # X11/Wayland backends
+│   ├── display/               # X11 backend
 │   │   └── tray/              # System tray (XEmbed protocol)
 │   ├── module/                # Built-in modules
 │   │   ├── battery/           # Battery status
@@ -218,7 +216,7 @@ my_bar/
 │   ├── plugin/                # Plugin loading, signatures
 │   ├── registry/              # Module registration
 │   ├── render/                # RenderTree, canvas
-│   └── wm/                    # Window manager adapters (i3/Sway/Hyprland)
+│   └── wm/                    # Window manager adapters (i3/generic)
 ├── config/
 │   └── default.toml           # Default configuration
 ├── docs/                      # Documentation
@@ -236,7 +234,7 @@ my_bar follows a modular architecture with these key components:
 - **Bar Orchestrator** (`internal/bar/`) - Manages module lifecycle and rendering
 - **Module Host** - Provides sandboxed access to resources via capability system
 - **Render Engine** (`internal/render/`) - Converts RenderTree to display output
-- **Display Backends** (`internal/display/`) - Platform-specific rendering (X11/Wayland)
+- **Display Backends** (`internal/display/`) - Platform-specific rendering (X11)
 - **Plugin System** (`internal/plugin/`) - Loads external modules with sandboxing
 
 ### Module Flow
@@ -256,6 +254,7 @@ Modules must declare required capabilities before accessing resources. The `Modu
 ### Capability System
 
 Modules declare required capabilities:
+
 - `filesystem` - File system access
 - `network` - Network access
 - `ipc` - Window manager IPC

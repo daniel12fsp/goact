@@ -5,107 +5,25 @@ import (
 	"testing"
 )
 
-func TestDetectWindowManager_Hyprland(t *testing.T) {
-	origSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	origSway := os.Getenv("SWAYSOCK")
+func TestDetectWindowManager_Generic(t *testing.T) {
 	origI3 := os.Getenv("I3SOCK")
+	origRuntime := os.Getenv("XDG_RUNTIME_DIR")
 
 	defer func() {
-		if origSig != "" {
-			os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", origSig)
-		} else {
-			os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-		}
-		if origSway != "" {
-			os.Setenv("SWAYSOCK", origSway)
-		} else {
-			os.Unsetenv("SWAYSOCK")
-		}
 		if origI3 != "" {
 			os.Setenv("I3SOCK", origI3)
 		} else {
 			os.Unsetenv("I3SOCK")
 		}
+		if origRuntime != "" {
+			os.Setenv("XDG_RUNTIME_DIR", origRuntime)
+		} else {
+			os.Unsetenv("XDG_RUNTIME_DIR")
+		}
 	}()
 
-	os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "test-signature")
-	os.Unsetenv("SWAYSOCK")
 	os.Unsetenv("I3SOCK")
-
-	wm := DetectWindowManager()
-	if wm == nil {
-		t.Fatal("Expected WindowManager, got nil")
-	}
-
-	if wm.Name() != "hyprland" {
-		t.Errorf("Expected hyprland, got %s", wm.Name())
-	}
-}
-
-func TestDetectWindowManager_Sway(t *testing.T) {
-	origSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	origSway := os.Getenv("SWAYSOCK")
-	origI3 := os.Getenv("I3SOCK")
-
-	defer func() {
-		if origSig != "" {
-			os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", origSig)
-		} else {
-			os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-		}
-		if origSway != "" {
-			os.Setenv("SWAYSOCK", origSway)
-		} else {
-			os.Unsetenv("SWAYSOCK")
-		}
-		if origI3 != "" {
-			os.Setenv("I3SOCK", origI3)
-		} else {
-			os.Unsetenv("I3SOCK")
-		}
-	}()
-
-	os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-	os.Unsetenv("SWAYSOCK")
-	os.Unsetenv("I3SOCK")
-
-	wm := DetectWindowManager()
-	if wm == nil {
-		t.Fatal("Expected WindowManager, got nil")
-	}
-
-	validNames := map[string]bool{"generic": true, "i3": true, "sway": true, "hyprland": true}
-	if !validNames[wm.Name()] {
-		t.Errorf("Expected valid window manager name, got %s", wm.Name())
-	}
-}
-
-func TestDetectWindowManager_I3(t *testing.T) {
-	origSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	origSway := os.Getenv("SWAYSOCK")
-	origI3 := os.Getenv("I3SOCK")
-
-	defer func() {
-		if origSig != "" {
-			os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", origSig)
-		} else {
-			os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-		}
-		if origSway != "" {
-			os.Setenv("SWAYSOCK", origSway)
-		} else {
-			os.Unsetenv("SWAYSOCK")
-		}
-		if origI3 != "" {
-			os.Setenv("I3SOCK", origI3)
-		} else {
-			os.Unsetenv("I3SOCK")
-		}
-	}()
-
-	os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-	os.Unsetenv("SWAYSOCK")
-	os.Setenv("I3SOCK", "/tmp/i3-ipc.sock")
+	os.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 
 	wm := DetectWindowManager()
 	if wm == nil {
@@ -113,63 +31,13 @@ func TestDetectWindowManager_I3(t *testing.T) {
 	}
 
 	if wm.Name() != "generic" {
-		t.Errorf("Expected generic (fallback), got %s", wm.Name())
-	}
-}
-
-func TestDetectWindowManager_Generic(t *testing.T) {
-	origSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	origSway := os.Getenv("SWAYSOCK")
-	origI3 := os.Getenv("I3SOCK")
-
-	defer func() {
-		if origSig != "" {
-			os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", origSig)
-		} else {
-			os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-		}
-		if origSway != "" {
-			os.Setenv("SWAYSOCK", origSway)
-		} else {
-			os.Unsetenv("SWAYSOCK")
-		}
-		if origI3 != "" {
-			os.Setenv("I3SOCK", origI3)
-		} else {
-			os.Unsetenv("I3SOCK")
-		}
-	}()
-
-	os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-	os.Unsetenv("SWAYSOCK")
-	os.Unsetenv("I3SOCK")
-
-	wm := DetectWindowManager()
-	if wm == nil {
-		t.Fatal("Expected WindowManager, got nil")
-	}
-
-	validNames := map[string]bool{"generic": true, "i3": true, "sway": true, "hyprland": true}
-	if !validNames[wm.Name()] {
-		t.Errorf("Expected valid window manager name, got %s", wm.Name())
+		t.Errorf("Expected generic, got %s", wm.Name())
 	}
 }
 
 func TestNewWindowManager(t *testing.T) {
-	origSig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE")
-	origSway := os.Getenv("SWAYSOCK")
 	origI3 := os.Getenv("I3SOCK")
 	defer func() {
-		if origSig != "" {
-			os.Setenv("HYPRLAND_INSTANCE_SIGNATURE", origSig)
-		} else {
-			os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-		}
-		if origSway != "" {
-			os.Setenv("SWAYSOCK", origSway)
-		} else {
-			os.Unsetenv("SWAYSOCK")
-		}
 		if origI3 != "" {
 			os.Setenv("I3SOCK", origI3)
 		} else {
@@ -177,8 +45,6 @@ func TestNewWindowManager(t *testing.T) {
 		}
 	}()
 
-	os.Unsetenv("HYPRLAND_INSTANCE_SIGNATURE")
-	os.Unsetenv("SWAYSOCK")
 	os.Unsetenv("I3SOCK")
 
 	tests := []struct {

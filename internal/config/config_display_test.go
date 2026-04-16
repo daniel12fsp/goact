@@ -12,8 +12,8 @@ func TestValidateConfig_OnlyAcceptsX11(t *testing.T) {
 	}{
 		{"x11 is valid", "x11", false},
 		{"auto is valid", "auto", false},
-		{"fyne is invalid", "fyne", true},
-		{"wayland is invalid", "wayland", true},
+		{"non-x11 display is invalid", "display2", true},
+		{"unknown display is invalid", "invalid", true},
 		{"empty is invalid", "", true},
 		{"invalid string", "invalid", true},
 	}
@@ -77,10 +77,10 @@ func TestValidateConfig_AcceptsAuto(t *testing.T) {
 	}
 }
 
-func TestValidateConfig_RejectsFyne(t *testing.T) {
+func TestValidateConfig_RejectsUnknownDisplayA(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "fyne",
+			Display:  "display2",
 			Position: "top",
 			Height:   30,
 		},
@@ -91,14 +91,14 @@ func TestValidateConfig_RejectsFyne(t *testing.T) {
 
 	err := ValidateConfig(cfg)
 	if err == nil {
-		t.Error("fyne display should be invalid")
+		t.Error("unknown display should be invalid")
 	}
 }
 
-func TestValidateConfig_RejectsWayland(t *testing.T) {
+func TestValidateConfig_RejectsUnknownDisplayB(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "wayland",
+			Display:  "not-real",
 			Position: "top",
 			Height:   30,
 		},
@@ -109,6 +109,6 @@ func TestValidateConfig_RejectsWayland(t *testing.T) {
 
 	err := ValidateConfig(cfg)
 	if err == nil {
-		t.Error("wayland display should be invalid")
+		t.Error("unknown display should be invalid")
 	}
 }

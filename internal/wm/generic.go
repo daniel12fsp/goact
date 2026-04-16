@@ -7,34 +7,34 @@ import (
 
 var ErrNotSupported = errors.New("workspace monitoring not supported for this window manager")
 
-type GenericWaylandAdapter struct {
-	events chan WMEvent
-	mu     sync.Mutex
-}
-
-func NewGenericWaylandAdapter() *GenericWaylandAdapter {
-	return &GenericWaylandAdapter{
+func NewGenericAdapter() *GenericAdapter {
+	return &GenericAdapter{
 		events: make(chan WMEvent),
 	}
 }
 
-func (g *GenericWaylandAdapter) Name() string {
+type GenericAdapter struct {
+	events chan WMEvent
+	mu     sync.Mutex
+}
+
+func (g *GenericAdapter) Name() string {
 	return "generic"
 }
 
-func (g *GenericWaylandAdapter) GetWorkspaces() ([]Workspace, error) {
+func (g *GenericAdapter) GetWorkspaces() ([]Workspace, error) {
 	return []Workspace{}, nil
 }
 
-func (g *GenericWaylandAdapter) SwitchWorkspace(id string) error {
+func (g *GenericAdapter) SwitchWorkspace(id string) error {
 	return ErrNotSupported
 }
 
-func (g *GenericWaylandAdapter) Subscribe() <-chan WMEvent {
+func (g *GenericAdapter) Subscribe() <-chan WMEvent {
 	close(g.events)
 	return g.events
 }
 
-func (g *GenericWaylandAdapter) Close() error {
+func (g *GenericAdapter) Close() error {
 	return nil
 }

@@ -303,7 +303,7 @@ func (b *Bar) Start(ctx context.Context) error {
 	}
 	b.surface = surface
 
-	// Start tray process if enabled (for split-window mode with Fyne + X11 tray)
+	// Start tray process if enabled
 	if b.config.Bar.TrayEnabled {
 		trayCfg := tray.Config{
 			Width:    b.config.Bar.TrayWidth,
@@ -322,7 +322,6 @@ func (b *Bar) Start(ctx context.Context) error {
 
 	b.clickHdlr = NewClickHandler()
 
-	// Note: ProcessEvents() will be called from Run() on main thread for Fyne
 	// Show surface BEFORE loading modules so GetWindow() returns valid window
 	if err := surface.Show(); err != nil {
 		backend.Close()
@@ -384,7 +383,6 @@ func (b *Bar) Run(ctx context.Context) error {
 		}()
 	}
 
-	// For Fyne, ProcessEvents() blocks and must run on main thread
 	// Run update loop in background goroutine
 	updateCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -394,7 +392,7 @@ func (b *Bar) Run(ctx context.Context) error {
 		updateErrChan <- b.runUpdateLoop(updateCtx)
 	}()
 
-	// Block on main thread with Fyne event loop
+	// Block on main thread with backend event loop
 	err := b.backend.ProcessEvents(ctx)
 
 	// Signal update loop to stop

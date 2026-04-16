@@ -1,5 +1,3 @@
-//go:build !nowayland
-
 package wm
 
 import (
@@ -270,10 +268,6 @@ func findI3Socket() (string, error) {
 		return socket, nil
 	}
 
-	if socket := os.Getenv("SWAYSOCK"); socket != "" {
-		return socket, nil
-	}
-
 	uid := os.Getuid()
 	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
 	if runtimeDir == "" {
@@ -282,7 +276,6 @@ func findI3Socket() (string, error) {
 
 	patterns := []string{
 		filepath.Join(runtimeDir, "i3", "ipc-socket.*"),
-		filepath.Join(runtimeDir, "sway", "ipc-socket.*"),
 	}
 
 	for _, pattern := range patterns {

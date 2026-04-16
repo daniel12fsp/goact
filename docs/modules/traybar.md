@@ -9,7 +9,7 @@ The traybar module integrates system tray icons into the status bar using the XE
 ## Requirements
 
 - **Capability**: `CapIPC` - Required for X11 selection management
-- **Display**: X11 only (Wayland not currently supported)
+- **Display**: X11 only
 - **Integration**: Works with XEmbed-compliant applications
 
 ## Configuration
@@ -84,7 +84,7 @@ The module gracefully handles errors without crashing the bar:
 
 | State | Indicator | Meaning |
 |-------|-----------|---------|
-| No display | `! No Tray` | X11 display not available (e.g., Wayland) |
+| No display | `! No Tray` | X11 display not available |
 | Selection owned | `! Tray Busy` | Another application owns system tray |
 | Icons available | Icons | Normal operation with embedded icons |
 
@@ -196,7 +196,7 @@ type TrayHost struct {
 
 ### Current Limitations
 
-1. **X11 Only**: No Wayland support (requires layer-shell protocol)
+1. **X11 Only**: Requires X11 and XEmbed-compatible tray apps
 2. **Single Display**: Only one system tray per X11 display
 3. **Limited Metadata**: Cannot extract application name from icons
 4. **No Icon Scaling**: Icons must match configured `icon_size`
@@ -266,10 +266,9 @@ See `docs/troubleshooting/traybar.md` for common issues and solutions.
 
 ## Future Enhancements
 
-1. Wayland support via layer-shell and status_notifier protocol
-2. Icon click/scroll event handling
-3. Icon tooltips and status text
-4. Icon ordering and priority
-5. Per-icon configuration (size, visibility)
-6. Icon theme support
-7. Animated icon handling
+1. Icon click/scroll event handling
+2. Icon tooltips and status text
+3. Icon ordering and priority
+4. Per-icon configuration (size, visibility)
+5. Icon theme support
+6. Animated icon handling

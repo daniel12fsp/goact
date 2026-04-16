@@ -256,9 +256,7 @@ my_bar/
 ├── internal/
 │   ├── bar/                   # Bar orchestrator, module host
 │   ├── config/                # Config loading, TOML validation
-│   ├── display/               # Display backends (X11, Wayland, Fyne)
-│   │   ├── fyne.go            # Fyne UI backend
-│   │   ├── fyne_surface.go    # Fyne bar surface implementation
+│   ├── display/               # Display backend (X11)
 │   │   ├── strut.go           # Strut manager interface
 │   │   ├── strut_linux.go     # X11 strut implementation
 │   │   └── tray/              # System tray (XEmbed protocol)
@@ -270,7 +268,7 @@ my_bar/
 │   ├── plugin/                # Plugin loading, signatures
 │   ├── registry/              # Module registration
 │   ├── render/                # RenderTree, canvas
-│   └── wm/                    # i3/Sway/Hyprland adapters
+│   └── wm/                    # i3/generic adapters
 ├── config/default.toml        # Default configuration
 └── test/                      # Integration/security tests
 ```
@@ -285,44 +283,5 @@ my_bar/
 
 ## Environment Detection
 
-- `$HYPRLAND_INSTANCE_SIGNATURE` → Hyprland
-- `$SWAYSOCK` → Sway
 - `$I3SOCK` → i3
-- `$WAYLAND_DISPLAY` → Wayland
 - `$DISPLAY` → X11
-- Config `display = "fyne"` → Fyne (cross-platform)
-
-## Fyne Backend
-
-Cross-platform display backend using Fyne UI framework.
-
-### Fyne-Specific Commands
-
-```bash
-# Run with Fyne backend
-./my_bar -display=fyne
-
-# Run Fyne tests (unit tag required for canvas tests)
-go test -tags=unit ./internal/display/...
-go test -tags=unit ./internal/render/...
-
-# Build with Fyne (no CGO required for basic build)
-go build -o my_bar main.go
-```
-
-### Fyne Architecture
-
-- **FyneBackend**: Implements DisplayBackend interface
-- **FyneBarSurface**: Implements BarSurface with canvas object support
-- **CanvasRenderer**: Converts RenderTree to fyne.CanvasObject
-- **StrutManager**: Interface for reserving screen space (X11 on Linux)
-
-### Canvas Rendering
-
-```go
-// Modules return RenderTree, CanvasRenderer converts to Fyne objects
-renderer, _ := render.NewCanvasRenderer(fonts)
-output, _ := renderer.Render(trees, width, height, bg, fg)
-// output.Objects []fyne.CanvasObject
-// output.Regions []render.ClickRegion
-```

@@ -58,10 +58,9 @@ Common issues and solutions for the traybar module.
    ls -la /tmp/.X11-unix/
    ```
 
-3. **Wayland systems**:
+3. **Non-X11 sessions**:
    - Traybar requires X11
-   - Use XWayland for X11 applications
-   - Wait for Wayland native tray support
+   - Start my_bar in an X11 session
 
 ### Icons Not Appearing
 
@@ -194,32 +193,6 @@ notify-send -i dialog-info "Test" &
 
 **Workaround**: Icons appear in dock order only.
 
-## Wayland Compatibility
-
-### Current Status
-
-- **Not Supported**: Traybar module uses X11-specific protocols
-- **Planned**: Wayland support via status_notifier_item protocol
-
-### Workarounds
-
-1. **Use XWayland**:
-   - Run my_bar under XWayland
-   - XEmbed apps will work
-   - Limited integration with Wayland apps
-
-2. **Alternative trays**:
-   - Use Wayland-native tray implementation
-   - Connect via DBus status_notifier protocol
-
-### Future Wayland Support
-
-Expected improvements:
-- StatusNotifierWatcher service
-- DBus menu protocol
-- Layer-shell integration
-- Per-output trays
-
 ## Debugging
 
 ### Enable Debug Logging
@@ -320,8 +293,8 @@ spacing = 8  # Increase if icons overlap
 When reporting issues, include:
 
 1. **Bar version**: `my_bar --version`
-2. **Display server**: X11 or Wayland
-3. **Window manager**: i3, Sway, Hyprland, etc.
+2. **Display server**: X11
+3. **Window manager**: i3 or generic
 4. **CONFIG**: Full `default.toml`
 5. **Log output**: Debug level logs
 6. **X11 info**: Output of `xprop -root | grep -i tray`

@@ -9,28 +9,12 @@ import (
 type WMType string
 
 const (
-	WMTypeAuto     WMType = "auto"
-	WMTypeI3       WMType = "i3"
-	WMTypeSway     WMType = "sway"
-	WMTypeHyprland WMType = "hyprland"
-	WMTypeGeneric  WMType = "generic"
+	WMTypeAuto    WMType = "auto"
+	WMTypeI3      WMType = "i3"
+	WMTypeGeneric WMType = "generic"
 )
 
 func DetectWindowManager() WindowManager {
-	if sig := os.Getenv("HYPRLAND_INSTANCE_SIGNATURE"); sig != "" {
-		adapter, err := NewHyprlandAdapter()
-		if err == nil {
-			return adapter
-		}
-	}
-
-	if socket := os.Getenv("SWAYSOCK"); socket != "" {
-		adapter, err := NewSwayAdapter()
-		if err == nil {
-			return adapter
-		}
-	}
-
 	if socket := os.Getenv("I3SOCK"); socket != "" {
 		adapter, err := NewI3Adapter()
 		if err == nil {
@@ -47,7 +31,7 @@ func DetectWindowManager() WindowManager {
 		}
 	}
 
-	return NewGenericWaylandAdapter()
+	return NewGenericAdapter()
 }
 
 func NewWindowManager(wmType WMType) (WindowManager, error) {
@@ -56,12 +40,8 @@ func NewWindowManager(wmType WMType) (WindowManager, error) {
 		return DetectWindowManager(), nil
 	case WMTypeI3:
 		return NewI3Adapter()
-	case WMTypeSway:
-		return NewSwayAdapter()
-	case WMTypeHyprland:
-		return NewHyprlandAdapter()
 	case WMTypeGeneric:
-		return NewGenericWaylandAdapter(), nil
+		return NewGenericAdapter(), nil
 	default:
 		return nil, fmt.Errorf("unsupported window manager type: %s", wmType)
 	}

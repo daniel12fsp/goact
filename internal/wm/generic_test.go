@@ -4,15 +4,15 @@ import (
 	"testing"
 )
 
-func TestGenericWaylandAdapter_Name(t *testing.T) {
-	adapter := NewGenericWaylandAdapter()
+func TestGenericAdapter_Name(t *testing.T) {
+	adapter := NewGenericAdapter()
 	if adapter.Name() != "generic" {
 		t.Errorf("Expected generic, got %s", adapter.Name())
 	}
 }
 
-func TestGenericWaylandAdapter_GetWorkspaces(t *testing.T) {
-	adapter := NewGenericWaylandAdapter()
+func TestGenericAdapter_GetWorkspaces(t *testing.T) {
+	adapter := NewGenericAdapter()
 	workspaces, err := adapter.GetWorkspaces()
 
 	if err != nil {
@@ -24,8 +24,8 @@ func TestGenericWaylandAdapter_GetWorkspaces(t *testing.T) {
 	}
 }
 
-func TestGenericWaylandAdapter_SwitchWorkspace(t *testing.T) {
-	adapter := NewGenericWaylandAdapter()
+func TestGenericAdapter_SwitchWorkspace(t *testing.T) {
+	adapter := NewGenericAdapter()
 	err := adapter.SwitchWorkspace("1")
 
 	if err != ErrNotSupported {
@@ -33,8 +33,8 @@ func TestGenericWaylandAdapter_SwitchWorkspace(t *testing.T) {
 	}
 }
 
-func TestGenericWaylandAdapter_Subscribe(t *testing.T) {
-	adapter := NewGenericWaylandAdapter()
+func TestGenericAdapter_Subscribe(t *testing.T) {
+	adapter := NewGenericAdapter()
 	events := adapter.Subscribe()
 
 	_, ok := <-events
@@ -43,8 +43,8 @@ func TestGenericWaylandAdapter_Subscribe(t *testing.T) {
 	}
 }
 
-func TestGenericWaylandAdapter_Close(t *testing.T) {
-	adapter := NewGenericWaylandAdapter()
+func TestGenericAdapter_Close(t *testing.T) {
+	adapter := NewGenericAdapter()
 	err := adapter.Close()
 
 	if err != nil {
