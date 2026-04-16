@@ -110,24 +110,37 @@ func propsToItem(props map[string]any) flex.Item {
 	}
 	if n, ok := props["flexBasis"].(int); ok {
 		item.FlexBasis = n
+	} else if n, ok := props["flexBasis"].(float64); ok {
+		item.FlexBasis = int(n)
 	}
 	if n, ok := props["minW"].(int); ok {
 		item.MinW = n
+	} else if n, ok := props["minW"].(float64); ok {
+		item.MinW = int(n)
 	}
 	if n, ok := props["minH"].(int); ok {
 		item.MinH = n
+	} else if n, ok := props["minH"].(float64); ok {
+		item.MinH = int(n)
 	}
 	if n, ok := props["maxW"].(int); ok {
 		item.MaxW = n
+	} else if n, ok := props["maxW"].(float64); ok {
+		item.MaxW = int(n)
 	}
 	if n, ok := props["maxH"].(int); ok {
 		item.MaxH = n
+	} else if n, ok := props["maxH"].(float64); ok {
+		item.MaxH = int(n)
 	}
 	if n, ok := props["intrinsicW"].(int); ok {
 		item.IntrinsicW = n
 	}
 	if n, ok := props["intrinsicH"].(int); ok {
 		item.IntrinsicH = n
+	}
+	if val, ok := props["alignSelf"]; ok {
+		item.AlignSelf = convertAlignItems(val)
 	}
 
 	return item
@@ -139,86 +152,211 @@ type LayoutResult struct {
 }
 
 func ComputeLayout(root Element, parentW, parentH int, getModule func(string) module.Module) (*LayoutResult, error) {
-	actualRoot := root
-	if root.Type == "window" && len(root.Children) > 0 {
-		actualRoot = root.Children[0]
-	}
-	container := propsToContainer(actualRoot.Props)
-	items, elements := collectItems(root, getModule)
-	if len(items) == 0 {
-		return &LayoutResult{}, nil
-	}
-	rects := flex.Compute(container, parentW, parentH, items)
+	var rects []flex.Rect
+	var elements []Element
+
+	computeLayoutRecursive(root, 0, 0, parentW, parentH, false, getModule, &rects, &elements)
+
 	return &LayoutResult{
 		Rects:    rects,
 		Elements: elements,
 	}, nil
 }
 
-func collectItems(root Element, getModule func(string) module.Module) ([]flex.Item, []Element) {
-	var items []flex.Item
-	var elements []Element
-	collectItemsRecursive(root, &items, &elements, getModule)
-	return items, elements
-}
-
-func collectItemsRecursive(el Element, items *[]flex.Item, elements *[]Element, getModule func(string) module.Module) {
-	if el.Type == "window" {
-		for _, child := range el.Children {
-			collectItemsRecursive(child, items, elements, getModule)
-		}
-		return
-	}
-
-	if el.Type == "flex" {
-		container := propsToContainer(el.Props)
-		for _, child := range el.Children {
-			collectItemsRecursive(child, items, elements, getModule)
-		}
+func computeLayoutRecursive(el Element, offsetX, offsetY, availableW, availableH int, useAssignedSize bool, getModule func(string) module.Module, rects *[]flex.Rect, elements *[]Element) (int, int) {
+	switch el.Type {
+	case "window":
 		if len(el.Children) > 0 {
-			flexItems, flexElements := collectFlexItems(el, getModule)
-			if len(flexItems) > 0 {
-				rects := flex.Compute(container, 0, 0, flexItems)
-				for i, rect := range rects {
-					if i < len(flexElements) {
-						if flexElements[i].Props == nil {
-							flexElements[i].Props = make(map[string]any)
-						}
-						flexElements[i].Props["_rect"] = rect
-					}
+			return computeLayoutRecursive(el.Children[0], offsetX, offsetY, availableW, availableH, false, getModule, rects, elements)
+		}
+		return 0, 0
+
+	case "flex":
+		return computeFlexLayout(el, offsetX, offsetY, availableW, availableH, getModule, rects, elements)
+
+	case "text":
+		w := estimateTextWidth(el.Text)
+		h := 20
+		if useAssignedSize {
+			if availableW > 0 {
+				w = availableW
+			}
+			if availableH > 0 {
+				h = availableH
+			}
+		}
+		*rects = append(*rects, flex.Rect{X: offsetX, Y: offsetY, W: w, H: h})
+		*elements = append(*elements, el)
+		return w, h
+
+	case "button":
+		w := estimateTextWidth(el.Text) + 20
+		h := 24
+		if useAssignedSize {
+			if availableW > 0 {
+				w = availableW
+			}
+			if availableH > 0 {
+				h = availableH
+			}
+		}
+		*rects = append(*rects, flex.Rect{X: offsetX, Y: offsetY, W: w, H: h})
+		*elements = append(*elements, el)
+		return w, h
+
+	case "module":
+		w, h := 50, 20
+		if getModule != nil && !useAssignedSize {
+			name, _ := el.Props["name"].(string)
+			if mod := getModule(name); mod != nil {
+				tree, err := mod.Output(context.Background())
+				if err == nil && tree != nil {
+					w = estimateTreeWidth(tree)
+					h = 20
 				}
 			}
 		}
-		return
+		if useAssignedSize {
+			if availableW > 0 {
+				w = availableW
+			}
+			if availableH > 0 {
+				h = availableH
+			}
+		}
+		*rects = append(*rects, flex.Rect{X: offsetX, Y: offsetY, W: w, H: h})
+		*elements = append(*elements, el)
+		return w, h
+
+	default:
+		w, h := 50, 20
+		if useAssignedSize {
+			if availableW > 0 {
+				w = availableW
+			}
+			if availableH > 0 {
+				h = availableH
+			}
+		}
+		*rects = append(*rects, flex.Rect{X: offsetX, Y: offsetY, W: w, H: h})
+		*elements = append(*elements, el)
+		return w, h
+	}
+}
+
+func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH int, getModule func(string) module.Module, rects *[]flex.Rect, elements *[]Element) (int, int) {
+	if len(flexEl.Children) == 0 {
+		return 0, 0
 	}
 
-	item := propsToItem(el.Props)
+	container := propsToContainer(flexEl.Props)
 
+	var items []flex.Item
+	var childElements []Element
+	var childSizes [][2]int
+
+	for _, child := range flexEl.Children {
+		item := propsToItem(child.Props)
+
+		w, h := estimateElementSize(child, getModule)
+		item.IntrinsicW = w
+		item.IntrinsicH = h
+
+		items = append(items, item)
+		childElements = append(childElements, child)
+		childSizes = append(childSizes, [2]int{w, h})
+	}
+
+	childRects := flex.Compute(container, availableW, availableH, items)
+
+	for i, childRect := range childRects {
+		if i >= len(childElements) {
+			break
+		}
+
+		childEl := childElements[i]
+		childAbsX := offsetX + childRect.X
+		childAbsY := offsetY + childRect.Y
+		childW := childRect.W
+		childH := childRect.H
+
+		if childEl.Type == "flex" {
+			computeFlexLayout(childEl, childAbsX, childAbsY, childW, childH, getModule, rects, elements)
+		} else {
+			computeLayoutRecursive(childEl, childAbsX, childAbsY, childW, childH, true, getModule, rects, elements)
+		}
+	}
+
+	totalW := 0
+	totalH := 0
+	for _, rect := range childRects {
+		if rect.X+rect.W > totalW {
+			totalW = rect.X + rect.W
+		}
+		if rect.Y+rect.H > totalH {
+			totalH = rect.Y + rect.H
+		}
+	}
+
+	return totalW, totalH
+}
+
+func estimateElementSize(el Element, getModule func(string) module.Module) (int, int) {
 	switch el.Type {
 	case "text":
-		item.IntrinsicW = estimateTextWidth(el.Text)
-		item.IntrinsicH = 20
+		return estimateTextWidth(el.Text), 20
 	case "button":
-		item.IntrinsicW = estimateTextWidth(el.Text) + 20
-		item.IntrinsicH = 24
+		return estimateTextWidth(el.Text) + 20, 24
 	case "module":
 		if getModule != nil {
 			name, _ := el.Props["name"].(string)
 			if mod := getModule(name); mod != nil {
 				tree, err := mod.Output(context.Background())
 				if err == nil && tree != nil {
-					item.IntrinsicW = estimateTreeWidth(tree)
-					item.IntrinsicH = 20
+					return estimateTreeWidth(tree), 20
 				}
 			}
 		}
+		return 50, 20
+	case "flex":
+		return estimateFlexSize(el, getModule)
 	default:
-		item.IntrinsicW = 50
-		item.IntrinsicH = 20
+		return 50, 20
+	}
+}
+
+func estimateFlexSize(flexEl Element, getModule func(string) module.Module) (int, int) {
+	if len(flexEl.Children) == 0 {
+		return 0, 0
 	}
 
-	*items = append(*items, item)
-	*elements = append(*elements, el)
+	container := propsToContainer(flexEl.Props)
+	totalW, totalH := 0, 0
+
+	for _, child := range flexEl.Children {
+		w, h := estimateElementSize(child, getModule)
+
+		if container.Direction == flex.Row {
+			totalW += w
+			if h > totalH {
+				totalH = h
+			}
+		} else {
+			totalH += h
+			if w > totalW {
+				totalW = w
+			}
+		}
+	}
+
+	gap := container.Gap
+	if container.Direction == flex.Row && len(flexEl.Children) > 1 {
+		totalW += gap * (len(flexEl.Children) - 1)
+	} else if container.Direction == flex.Column && len(flexEl.Children) > 1 {
+		totalH += gap * (len(flexEl.Children) - 1)
+	}
+
+	return totalW, totalH
 }
 
 func collectFlexItems(flexEl Element, getModule func(string) module.Module) ([]flex.Item, []Element) {
@@ -227,45 +365,9 @@ func collectFlexItems(flexEl Element, getModule func(string) module.Module) ([]f
 
 	for _, child := range flexEl.Children {
 		item := propsToItem(child.Props)
-
-		switch child.Type {
-		case "text":
-			item.IntrinsicW = estimateTextWidth(child.Text)
-			item.IntrinsicH = 20
-		case "button":
-			item.IntrinsicW = estimateTextWidth(child.Text) + 20
-			item.IntrinsicH = 24
-		case "module":
-			if getModule != nil {
-				name, _ := child.Props["name"].(string)
-				if mod := getModule(name); mod != nil {
-					tree, err := mod.Output(context.Background())
-					if err == nil && tree != nil {
-						item.IntrinsicW = estimateTreeWidth(tree)
-						item.IntrinsicH = 20
-					}
-				}
-			}
-		case "flex":
-			innerItems, _ := collectFlexItems(child, getModule)
-			if len(innerItems) > 0 {
-				maxW, maxH := 0, 0
-				for _, inner := range innerItems {
-					if inner.IntrinsicW > maxW {
-						maxW = inner.IntrinsicW
-					}
-					if inner.IntrinsicH > maxH {
-						maxH = inner.IntrinsicH
-					}
-				}
-				item.IntrinsicW = maxW
-				item.IntrinsicH = maxH
-			}
-		default:
-			item.IntrinsicW = 50
-			item.IntrinsicH = 20
-		}
-
+		w, h := estimateElementSize(child, getModule)
+		item.IntrinsicW = w
+		item.IntrinsicH = h
 		items = append(items, item)
 		elements = append(elements, child)
 	}

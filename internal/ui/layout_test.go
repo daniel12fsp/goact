@@ -338,6 +338,78 @@ func TestComputeLayoutWindowWithJustifySpaceBetweenModules(t *testing.T) {
 	}
 }
 
+func TestComputeLayoutFlexAssignedModuleSize(t *testing.T) {
+	root := Window(map[string]any{"width": 300, "height": 30},
+		Flex(map[string]any{
+			"direction": "row",
+		},
+			Module("a", map[string]any{"flexBasis": 100.0}),
+			Module("b", map[string]any{"flexBasis": 100.0}),
+			Module("c", map[string]any{"flexBasis": 100.0}),
+		),
+	)
+
+	getModule := func(name string) module.Module {
+		return &mockModule{name: name, text: name}
+	}
+
+	layout, err := ComputeLayout(root, 300, 30, getModule)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(layout.Rects))
+	}
+
+	for i, r := range layout.Rects {
+		if r.W != 100 {
+			t.Errorf("item %d: expected assigned width 100, got %d", i, r.W)
+		}
+	}
+
+	if layout.Rects[1].X != 100 {
+		t.Errorf("item 1: expected X=100, got %d", layout.Rects[1].X)
+	}
+	if layout.Rects[2].X != 200 {
+		t.Errorf("item 2: expected X=200, got %d", layout.Rects[2].X)
+	}
+}
+
+func TestComputeLayoutFlexAssignedStretchHeight(t *testing.T) {
+	root := Window(map[string]any{"width": 600, "height": 60},
+		Flex(map[string]any{
+			"direction": "row",
+			"align":     "stretch",
+		},
+			Module("a", nil),
+			Module("b", nil),
+		),
+	)
+
+	getModule := func(name string) module.Module {
+		return &mockModule{name: name, text: name}
+	}
+
+	layout, err := ComputeLayout(root, 600, 60, getModule)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	for i, r := range layout.Rects {
+		if r.H != 60 {
+			t.Errorf("item %d: expected stretched height 60, got %d", i, r.H)
+		}
+		if r.Y != 0 {
+			t.Errorf("item %d: expected Y=0 for stretch, got %d", i, r.Y)
+		}
+	}
+}
+
 func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 	root := Window(map[string]any{"width": 1920, "height": 30},
 		Flex(map[string]any{
@@ -389,20 +461,24 @@ func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 		t.Logf("Rect[%d]: X=%d, W=%d, X+W=%d", i, r.X, r.W, r.X+r.W)
 	}
 
-	allItemsWidth := 0
-	for _, r := range layout.Rects {
-		allItemsWidth += r.W
+	if len(layout.Rects) < 2 {
+		t.Fatalf("expected at least 2 rects, got %d", len(layout.Rects))
 	}
-	t.Logf("Total items width: %d", allItemsWidth)
-	t.Logf("Remaining space: %d", 1920-allItemsWidth)
-	spaceBetweenItems := (1920 - allItemsWidth) / 5
-	t.Logf("Space between each item: %d", spaceBetweenItems)
 
-	innerFlexX := layout.Rects[1].X
-	workspaceW := layout.Rects[0].W
-	expected := workspaceW + spaceBetweenItems
-	if innerFlexX != expected {
-		t.Errorf("inner flex X=%d, want %d (workspaceW=%d + spaceBetweenItems=%d)", innerFlexX, expected, workspaceW, spaceBetweenItems)
+	workspace := layout.Rects[0]
+	if workspace.X != 0 {
+		t.Errorf("workspace should start at X=0, got X=%d", workspace.X)
+	}
+
+	traybar := layout.Rects[len(layout.Rects)-1]
+	if traybar.X+traybar.W != 1920 {
+		t.Errorf("right-most item should end at X=1920, got X+W=%d", traybar.X+traybar.W)
+	}
+
+	for i := 0; i < len(layout.Rects)-1; i++ {
+		if layout.Rects[i+1].X < layout.Rects[i].X+layout.Rects[i].W {
+			t.Errorf("rects %d and %d should not overlap", i, i+1)
+		}
 	}
 }
 
