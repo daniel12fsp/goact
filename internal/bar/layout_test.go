@@ -502,3 +502,62 @@ func TestCalculateModulePositions_MultipleUnitsUseTheirOwnOffsets(t *testing.T) 
 		t.Errorf("module 2 position = (%d, %d), want (2, 300)", positions[2].Index, positions[2].X)
 	}
 }
+
+func TestHasExplicitPosition(t *testing.T) {
+	if hasExplicitPosition([]module.LayoutUnit{{Position: ""}, {Position: "unknown"}}) {
+		t.Fatalf("expected no explicit position")
+	}
+
+	if !hasExplicitPosition([]module.LayoutUnit{{Position: "left"}}) {
+		t.Fatalf("expected explicit position to be detected")
+	}
+}
+
+func TestPositionUnitsByPosition_NoExplicitPositionPreservesFlexOffsets(t *testing.T) {
+	b := &Bar{}
+
+	units := []module.LayoutUnit{
+		{Name: "left", ModuleIndices: []int{0}, Flex: 0, Position: ""},
+		{Name: "center", ModuleIndices: []int{1}, Flex: 1, Position: ""},
+		{Name: "right", ModuleIndices: []int{2}, Flex: 0, Position: ""},
+	}
+	widths := []int{100, 0, 150}
+
+	flexUnits := computeFlexLayout(units, widths, 500, 30, "flex-start", "center")
+	got := b.positionUnitsByPosition(flexUnits, 500)
+
+	if len(got) != 3 {
+		t.Fatalf("expected 3 units, got %d", len(got))
+	}
+	if got[0].XOffset != 0 {
+		t.Errorf("left x offset should stay 0, got %d", got[0].XOffset)
+	}
+	if got[1].XOffset != 100 {
+		t.Errorf("center x offset should stay 100, got %d", got[1].XOffset)
+	}
+	if got[2].XOffset != 350 {
+		t.Errorf("right x offset should stay 350, got %d", got[2].XOffset)
+	}
+}
+
+func TestPositionUnitsByPosition_ExplicitPositionsOverrideOffsets(t *testing.T) {
+	b := &Bar{}
+
+	units := []module.LayoutUnit{
+		{Name: "left", Width: 100, Position: "left", XOffset: 10},
+		{Name: "center", Width: 200, Position: "center", XOffset: 20},
+		{Name: "right", Width: 150, Position: "right", XOffset: 30},
+	}
+
+	got := b.positionUnitsByPosition(units, 1000)
+
+	if got[0].XOffset != 0 {
+		t.Errorf("left should be at x=0, got %d", got[0].XOffset)
+	}
+	if got[1].XOffset != 120 {
+		t.Errorf("center should be at x=120, got %d", got[1].XOffset)
+	}
+	if got[2].XOffset != 850 {
+		t.Errorf("right should be at x=850, got %d", got[2].XOffset)
+	}
+}

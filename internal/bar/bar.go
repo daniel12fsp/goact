@@ -797,7 +797,9 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 
 	units = computeFlexLayout(units, moduleWidths, barWidth, barHeight, b.justifyContent, b.alignItems)
-	units = b.positionUnitsByPosition(units, barWidth)
+	if hasExplicitPosition(units) {
+		units = b.positionUnitsByPosition(units, barWidth)
+	}
 
 	if b.debugLayout {
 		log.Info("bar: layout debug", "units", len(units), "justify", b.justifyContent)
@@ -1192,6 +1194,9 @@ func (b *Bar) positionUnitsByPosition(units []module.LayoutUnit, barWidth int) [
 	if len(units) == 0 {
 		return units
 	}
+	if !hasExplicitPosition(units) {
+		return units
+	}
 
 	const groupSpacing = 20
 
@@ -1230,6 +1235,16 @@ func (b *Bar) positionUnitsByPosition(units []module.LayoutUnit, barWidth int) [
 
 	_ = centerWidth
 	return units
+}
+
+func hasExplicitPosition(units []module.LayoutUnit) bool {
+	for _, unit := range units {
+		switch unit.Position {
+		case "left", "center", "right":
+			return true
+		}
+	}
+	return false
 }
 
 type modulePosition struct {
@@ -1290,8 +1305,10 @@ func (b *Bar) walkAndRegisterClicks(node *module.Node) {
 }
 
 func (b *Bar) RunDebugRender(ctx context.Context) error {
-	if err := b.loadModules(ctx); err != nil {
-		return fmt.Errorf("failed to load modules: %w", err)
+	if len(b.modules) == 0 {
+		if err := b.loadModules(ctx); err != nil {
+			return fmt.Errorf("failed to load modules: %w", err)
+		}
 	}
 
 	moduleOutputs := make(map[string]*module.RenderTree, len(b.modules))
@@ -1322,6 +1339,11 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 
 	if err := b.registerUIClickHandlers(ctx); err != nil {
 		log.Error("bar: failed to register UI click handlers", "error", err)
+	}
+
+	trees = ui.FlattenRenderTree(mergedTree)
+	if len(trees) == 0 {
+		return nil
 	}
 
 	position := display.PositionTop
@@ -1378,7 +1400,9 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	}
 
 	units = computeFlexLayout(units, moduleWidths, barWidth, barHeight, b.justifyContent, b.alignItems)
-	units = b.positionUnitsByPosition(units, barWidth)
+	if hasExplicitPosition(units) {
+		units = b.positionUnitsByPosition(units, barWidth)
+	}
 
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
