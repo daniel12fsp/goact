@@ -1,3 +1,5 @@
+svg image is not respect the bar background when svg part translucid
+
 Rearchetera
 1 - three it will be four render(png, x11, text, debug)
 2 - png, x11, text uses the position from flexbox engine

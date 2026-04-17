@@ -54,6 +54,21 @@ func resolveConfigPath(configPath, theme string) (string, error) {
 	}
 }
 
+func parseLogLevel(level string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info", "":
+		return slog.LevelInfo, nil
+	case "warn", "warning":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	default:
+		return slog.LevelInfo, fmt.Errorf("invalid log level %q (valid: debug, info, warn, error)", level)
+	}
+}
+
 func main() {
 	var debugModule string
 	var debugLayout bool
@@ -63,6 +78,7 @@ func main() {
 	var headlessRender bool
 	var configPath string
 	var theme string
+	var logLevel string
 	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
 	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
 	flag.BoolVar(&debugRender, "debug-render", false, "Output layout debug info to stdout and exit")
@@ -71,11 +87,19 @@ func main() {
 	flag.BoolVar(&headlessRender, "headless-render", false, "Render debug output without display backend")
 	flag.StringVar(&configPath, "config", "", "Path to config TOML file (overrides -theme)")
 	flag.StringVar(&theme, "theme", "", "Theme preset: modern, minimalist, random, obsidian, steel, or ember")
+	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
 	flag.Parse()
 
 	renderOnce := debugRender || debugImagePath != "" || headlessRender
 
-	log.Init(os.Stderr, slog.LevelDebug)
+	level, err := parseLogLevel(logLevel)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid startup options: %v\n", err)
+		os.Exit(1)
+	}
+
+	log.SetDebugModule(strings.TrimSpace(debugModule))
+	log.Init(os.Stderr, level)
 
 	ctx, cancel := context.WithCancel(context.Background())
 
