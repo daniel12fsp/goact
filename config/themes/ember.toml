@@ -1,0 +1,142 @@
+[bar]
+display = "x11"
+position = "bottom"
+height = 32
+font = "Monaspace Neon"
+justify_content = "space-between"
+align_items = "center"
+tray_enabled = false
+tray_width = 100
+tray_position = "right"
+
+[theme]
+background = "#17120F"
+foreground = "#F0E3D6"
+error_color = "#FF7A59"
+module_gap = 3
+group_spacing = 17
+icon_font_size = 15
+text_font_size = 12
+icon_spacing = 6
+separator_width = 10
+border_radius = 8
+
+[security]
+allow_exec = false
+allow_network = false
+max_update_hz = 30
+config_permissions = "strict"
+
+[modules]
+order = []
+
+[ui]
+enabled = true
+height = 32
+
+[modules.workspace.style]
+padding = [4, 8, 4, 8]
+margin = [0, 3, 0, 3]
+border_width = 1
+selected_bg = "#E29A2D"
+selected_fg = "#22160A"
+selected_border = "#F5BF63"
+urgent_bg = "#D95A3A"
+urgent_fg = "#FFF4EE"
+urgent_border = "#F28A6D"
+normal_fg = "#D2BDA8"
+normal_border = "#6A4C37"
+
+[modules.workspace.segment]
+background = "#E29A2D"
+foreground = "#22160A"
+separator_background = "#E29A2D"
+border_radius = 8
+
+[modules.disk]
+enabled = true
+mount_point = "/"
+update_interval = "30s"
+icon = ""
+flex = 0
+
+[modules.disk.segment]
+background = "#A86A2A"
+foreground = "#FFF1E2"
+separator_background = "#A86A2A"
+border_radius = 8
+
+[modules.cpu]
+enabled = true
+update_interval = "60s"
+icon = ""
+flex = 0
+
+[modules.cpu.segment]
+background = "#8A7B2A"
+foreground = "#FFFBD9"
+separator_background = "#8A7B2A"
+border_radius = 8
+
+[modules.ram]
+enabled = true
+update_interval = "2s"
+icon = ""
+flex = 1
+
+[modules.ram.segment]
+background = "#7A4A35"
+foreground = "#FFEFE6"
+separator_background = "#7A4A35"
+border_radius = 8
+
+[modules.battery]
+enabled = false
+
+[modules.battery.segment]
+background = "#6E8A3A"
+foreground = "#F4FFE2"
+separator_background = "#6E8A3A"
+border_radius = 8
+
+[modules.volume]
+enabled = false
+
+[modules.volume.segment]
+background = "#9A5C3A"
+foreground = "#FFF0E8"
+separator_background = "#9A5C3A"
+border_radius = 8
+
+[modules.microphone]
+enabled = false
+
+[modules.microphone.segment]
+background = "#8C3F5F"
+foreground = "#FFEAF4"
+separator_background = "#8C3F5F"
+border_radius = 8
+
+[modules.datetime]
+enabled = true
+format = "2006-01-02 15:04:05"
+flex = 0
+padding = [0, 10, 0, 10]
+
+[modules.datetime.segment]
+background = "#3A2A1F"
+foreground = "#F6E7DA"
+separator_background = "#3A2A1F"
+border_radius = 8
+
+[modules.space]
+enabled = true
+
+[modules.traybar]
+enabled = true
+
+[modules.traybar.segment]
+background = "#2A1F18"
+foreground = "#EEDCCD"
+separator_background = "#2A1F18"
+border_radius = 8

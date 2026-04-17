@@ -864,8 +864,14 @@ func ValidateConfig(cfg *Config) error {
 		return fmt.Errorf("invalid display backend: %s (valid: auto, x11)", cfg.Bar.Display)
 	}
 
-	if cfg.Bar.Position != "top" && cfg.Bar.Position != "bottom" {
-		return fmt.Errorf("invalid bar position: %s", cfg.Bar.Position)
+	validPosition := map[string]bool{
+		"top":    true,
+		"bottom": true,
+		"left":   true,
+		"right":  true,
+	}
+	if !validPosition[cfg.Bar.Position] {
+		return fmt.Errorf("invalid bar position: %s (valid: top, bottom, left, right)", cfg.Bar.Position)
 	}
 
 	if cfg.Bar.Height < 1 || cfg.Bar.Height > 500 {

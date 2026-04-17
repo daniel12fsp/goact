@@ -207,7 +207,7 @@ func TestValidateConfig(t *testing.T) {
 		{
 			name: "invalid position",
 			config: &Config{
-				Bar:      BarConfig{Display: "auto", Position: "left", Height: 30},
+				Bar:      BarConfig{Display: "auto", Position: "middle", Height: 30},
 				Security: SecurityConfig{ConfigPerms: "strict", MaxUpdateHz: 30},
 			},
 			wantErr: true,

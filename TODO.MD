@@ -1,3 +1,9 @@
+Rearchetera
+1 - three it will be four render(png, x11, text, debug)
+2 - png, x11, text uses the position from flexbox engine
+3 - debug is only informational
+4 -
+
 LOGS
 logs must be saved in file /tmp/my_bar
 add on the agents.md, every exception need to be print and saved on the logs

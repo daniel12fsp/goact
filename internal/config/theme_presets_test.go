@@ -6,7 +6,7 @@ import (
 )
 
 func TestThemePresetsLoadAndValidate(t *testing.T) {
-	themes := []string{"modern", "minimalist", "random"}
+	themes := []string{"modern", "minimalist", "random", "obsidian", "steel", "ember"}
 
 	for _, theme := range themes {
 		t.Run(theme, func(t *testing.T) {

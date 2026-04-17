@@ -3,6 +3,8 @@ package bar
 import (
 	"context"
 	"fmt"
+	"image/png"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +48,8 @@ type Bar struct {
 	parsedOrder    []orderItem
 	justifyContent string
 	alignItems     string
+	debugImagePath string
+	debugWidth     int
 
 	mu         sync.RWMutex
 	running    bool
@@ -64,6 +68,44 @@ func New(cfg *config.Config, debugLayout, debugRender bool) *Bar {
 		updateChan:  make(chan struct{}, 100),
 		stopChan:    make(chan struct{}),
 	}
+}
+
+func (b *Bar) SetDebugImagePath(path string) {
+	b.debugImagePath = path
+}
+
+func (b *Bar) SetDebugWidth(width int) {
+	b.debugWidth = width
+}
+
+func (b *Bar) StartHeadless() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	log.Info("bar: starting headless initialization")
+
+	fonts, err := render.NewFontManager(b.config.Bar.Font)
+	if err != nil {
+		return fmt.Errorf("failed to initialize font manager: %w", err)
+	}
+	b.fonts = fonts
+
+	canvasRenderer, err := render.NewCanvasRendererWithIcons(fonts, render.NewIconProvider())
+	if err != nil {
+		fonts.Close()
+		return fmt.Errorf("failed to initialize canvas renderer: %w", err)
+	}
+	b.canvasRenderer = canvasRenderer
+	b.canvasRenderer.SetTheme(b.config.Theme)
+	b.canvasRenderer.SetDebugRender(b.debugRender)
+
+	b.clickHdlr = NewClickHandler()
+	b.running = true
+	b.stopped = false
+
+	log.Info("bar: headless position", "position", b.config.Bar.Position)
+
+	return nil
 }
 
 func (b *Bar) parseOrder() []orderItem {
@@ -99,7 +141,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 					result = append(result, orderItem{
 						name:     name,
 						flex:     parseElementFlex(child),
-						position: "",
+						position: parseElementPosition(child),
 					})
 				}
 			case "flex":
@@ -108,7 +150,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 					result = append(result, orderItem{
 						name:     "",
 						flex:     parseElementFlex(child),
-						position: "",
+						position: parseElementPosition(child),
 						isGroup:  true,
 						children: childItems,
 					})
@@ -117,7 +159,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 				result = append(result, orderItem{
 					name:     child.Type,
 					flex:     parseElementFlex(child),
-					position: "",
+					position: parseElementPosition(child),
 				})
 			}
 		}
@@ -126,7 +168,7 @@ func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
 			result = append(result, orderItem{
 				name:     name,
 				flex:     parseElementFlex(el),
-				position: "",
+				position: parseElementPosition(el),
 			})
 		}
 	case "button", "text":
@@ -145,7 +187,7 @@ func parseUIFlexChildren(el ui.Element) []orderItem {
 				items = append(items, orderItem{
 					name:     "",
 					flex:     parseElementFlex(child),
-					position: "",
+					position: parseElementPosition(child),
 					isGroup:  true,
 					children: childItems,
 				})
@@ -155,14 +197,14 @@ func parseUIFlexChildren(el ui.Element) []orderItem {
 				items = append(items, orderItem{
 					name:     name,
 					flex:     parseElementFlex(child),
-					position: "",
+					position: parseElementPosition(child),
 				})
 			}
 		case "text", "button":
 			items = append(items, orderItem{
 				name:     child.Type,
 				flex:     parseElementFlex(child),
-				position: "",
+				position: parseElementPosition(child),
 			})
 		}
 	}
@@ -209,6 +251,18 @@ func parseElementFlex(el ui.Element) int {
 	}
 
 	return 0
+}
+
+func parseElementPosition(el ui.Element) string {
+	if el.Props == nil {
+		return ""
+	}
+	if v, ok := el.Props["position"].(string); ok {
+		if v == "left" || v == "center" || v == "right" {
+			return v
+		}
+	}
+	return ""
 }
 
 func (b *Bar) Start(ctx context.Context) error {
@@ -552,11 +606,11 @@ func (b *Bar) loadModules(ctx context.Context) error {
 				log.Debug("bar: surface does NOT implement GetWindow", "surface", fmt.Sprintf("%T", b.surface))
 			}
 
-			// Use bar height from surface
+			// Use bar barHeight from surface
 			if s, ok := b.surface.(interface{ GetHeight() int }); ok {
-				height := s.GetHeight()
-				log.Debug("bar: setting bar height", "height", height)
-				h.SetBarHeight(height)
+				barHeight := s.GetHeight()
+				log.Debug("bar: setting bar barHeight", "barHeight", barHeight)
+				h.SetBarHeight(barHeight)
 			}
 		}
 
@@ -708,8 +762,11 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 			barWidth = s.GetWidth()
 		}
 	}
+	if b.debugWidth > 0 {
+		barWidth = b.debugWidth
+	}
 
-	height := b.config.Bar.Height
+	barHeight := b.config.Bar.Height
 
 	separatorWidth := b.config.Theme.SeparatorWidth
 	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
@@ -735,11 +792,12 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 			}
 		}
 		if units[i].ContentHeight == 0 {
-			units[i].ContentHeight = height
+			units[i].ContentHeight = barHeight
 		}
 	}
 
-	units = computeFlexLayout(units, moduleWidths, barWidth, height, b.justifyContent, b.alignItems)
+	units = computeFlexLayout(units, moduleWidths, barWidth, barHeight, b.justifyContent, b.alignItems)
+	units = b.positionUnitsByPosition(units, barWidth)
 
 	if b.debugLayout {
 		log.Info("bar: layout debug", "units", len(units), "justify", b.justifyContent)
@@ -758,7 +816,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 
 	log.Debug("bar: calling canvasRenderer.Image", "surface_type", fmt.Sprintf("%T", b.surface))
-	img, regions, err := b.canvasRenderer.Image(trees, barWidth, height, bg, fg, units)
+	img, regions, err := b.canvasRenderer.Image(trees, barWidth, barHeight, bg, fg, units)
 	if err != nil {
 		log.Error("bar: canvas image render failed", "error", err)
 		return fmt.Errorf("canvas image render failed: %w", err)
@@ -767,7 +825,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		log.Error("bar: canvas returned nil image")
 		return fmt.Errorf("canvas returned nil image")
 	}
-	log.Debug("bar: canvas rendered", "width", img.Bounds().Dx(), "height", img.Bounds().Dy(), "region_count", len(regions))
+	log.Debug("bar: canvas rendered", "width", img.Bounds().Dx(), "barHeight", img.Bounds().Dy(), "region_count", len(regions))
 
 	for i, r := range regions {
 		log.Debug("bar: click region", "index", i, "bounds", r.Bounds, "action", r.Action, "moduleName", r.ModuleName)
@@ -846,6 +904,7 @@ func (b *Bar) buildTreeLayoutUnits(trees []*module.RenderTree) []module.LayoutUn
 	for i := range trees {
 		name := ""
 		flexValue := 0
+		positionValue := ""
 		if i < len(order) {
 			if order[i].isGroup {
 				name = "group"
@@ -853,6 +912,7 @@ func (b *Bar) buildTreeLayoutUnits(trees []*module.RenderTree) []module.LayoutUn
 				name = order[i].name
 			}
 			flexValue = order[i].flex
+			positionValue = order[i].position
 		}
 		if trees[i] != nil && trees[i].Root != nil && trees[i].Root.ModuleName != "" && name == "" {
 			name = trees[i].Root.ModuleName
@@ -863,7 +923,7 @@ func (b *Bar) buildTreeLayoutUnits(trees []*module.RenderTree) []module.LayoutUn
 			ModuleIndices: []int{i},
 			Flex:          flexValue,
 			Justify:       barJustify,
-			Position:      "",
+			Position:      positionValue,
 		})
 	}
 
@@ -1264,14 +1324,30 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		log.Error("bar: failed to register UI click handlers", "error", err)
 	}
 
+	position := display.PositionTop
+	switch b.config.Bar.Position {
+	case "bottom":
+		position = display.PositionBottom
+	case "left":
+		position = display.PositionLeft
+	case "right":
+		position = display.PositionRight
+	}
+
 	barWidth := 1920
+	barHeight := b.config.Bar.Height
 	if b.surface != nil {
 		if s, ok := b.surface.(interface{ GetWidth() int }); ok {
 			barWidth = s.GetWidth()
 		}
 	}
+	if b.debugWidth > 0 {
+		barWidth = b.debugWidth
+	}
 
-	height := b.config.Bar.Height
+	if position == display.PositionLeft || position == display.PositionRight {
+		barWidth, barHeight = barHeight, barWidth
+	}
 
 	separatorWidth := b.config.Theme.SeparatorWidth
 	moduleWidths := b.getModuleWidthsWithSeparators(trees, separatorWidth)
@@ -1297,11 +1373,12 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 			}
 		}
 		if units[i].ContentHeight == 0 {
-			units[i].ContentHeight = height
+			units[i].ContentHeight = barHeight
 		}
 	}
 
-	units = computeFlexLayout(units, moduleWidths, barWidth, height, b.justifyContent, b.alignItems)
+	units = computeFlexLayout(units, moduleWidths, barWidth, barHeight, b.justifyContent, b.alignItems)
+	units = b.positionUnitsByPosition(units, barWidth)
 
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
@@ -1312,9 +1389,23 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		fg = &module.Color{R: b.config.Theme.Foreground.R, G: b.config.Theme.Foreground.G, B: b.config.Theme.Foreground.B, A: b.config.Theme.Foreground.A}
 	}
 
-	_, regions, err := b.canvasRenderer.Image(trees, barWidth, height, bg, fg, units)
+	img, regions, err := b.canvasRenderer.Image(trees, barWidth, barHeight, bg, fg, units)
 	if err != nil {
 		return fmt.Errorf("failed to render canvas: %w", err)
+	}
+
+	if b.debugImagePath != "" {
+		f, err := os.Create(b.debugImagePath)
+		if err != nil {
+			return fmt.Errorf("failed to create debug image file: %w", err)
+		}
+		defer f.Close()
+
+		if err := png.Encode(f, img); err != nil {
+			return fmt.Errorf("failed to encode debug image: %w", err)
+		}
+
+		log.Info("bar: debug image written", "path", b.debugImagePath, "width", barWidth, "barHeight", barHeight)
 	}
 
 	fmt.Println("=== DEBUG RENDER ===")
@@ -1324,11 +1415,11 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		if name == "" {
 			name = "(group)"
 		}
-		fmt.Printf("  module=%s x=%d y=%d w=%d h=%d flex=%d\n", name, unit.XOffset, unit.YOffset, unit.Width, height, unit.Flex)
+		fmt.Printf("  module=%s x=%d y=%d w=%d h=%d flex=%d\n", name, unit.XOffset, unit.YOffset, unit.Width, barHeight, unit.Flex)
 	}
 
 	fmt.Println("\nlayout (tree with click actions):")
-	b.printLayoutTree(mergedTree.Root, units, regions, height, 0, units, "")
+	b.printLayoutTree(mergedTree.Root, units, regions, barHeight, 0, units, "")
 
 	if len(regions) > 0 {
 		fmt.Println("\nclick_regions (from render):")
@@ -1345,9 +1436,9 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	return nil
 }
 
-func (b *Bar) calculateLayoutTreeNodeDimensions(node *module.Node, height int) (width, h int) {
+func (b *Bar) calculateLayoutTreeNodeDimensions(node *module.Node, barHeight int) (width, h int) {
 	if node == nil {
-		return 0, height
+		return 0, barHeight
 	}
 
 	fontSize := node.Style.FontSize
@@ -1377,7 +1468,7 @@ func (b *Bar) calculateLayoutTreeNodeDimensions(node *module.Node, height int) (
 		totalW := 0
 		maxH := 0
 		for _, child := range node.Children {
-			cw, ch := b.calculateLayoutTreeNodeDimensions(child, height)
+			cw, ch := b.calculateLayoutTreeNodeDimensions(child, barHeight)
 			totalW += cw
 			if ch > maxH {
 				maxH = ch
@@ -1387,17 +1478,17 @@ func (b *Bar) calculateLayoutTreeNodeDimensions(node *module.Node, height int) (
 		h = maxH + paddingH + marginH
 	default:
 		width = 50 + paddingW + marginW
-		h = height + paddingH + marginH
+		h = barHeight + paddingH + marginH
 	}
 
 	if h <= 0 {
-		h = height
+		h = barHeight
 	}
 
 	return
 }
 
-func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regions []render.ClickRegion, height, depth int, allUnits []module.LayoutUnit, parentName string) {
+func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regions []render.ClickRegion, barHeight, depth int, allUnits []module.LayoutUnit, parentName string) {
 	if node == nil {
 		return
 	}
@@ -1458,7 +1549,7 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 			margin[0], margin[1], margin[2], margin[3],
 			len(node.Children))
 		for _, child := range node.Children {
-			b.printLayoutTree(child, units, regions, height, depth+1, allUnits, childName)
+			b.printLayoutTree(child, units, regions, barHeight, depth+1, allUnits, childName)
 		}
 	case module.NodeText:
 		clickStr := "click=none"
@@ -1472,7 +1563,7 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 				x, y, w, h = cx, cy, cw, ch
 				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
 			} else {
-				w, h = b.calculateLayoutTreeNodeDimensions(node, height)
+				w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
 				clickStr = fmt.Sprintf("click_action=%s", actionPayload(node.Action))
 			}
 		} else if effectiveModuleName != "" {
@@ -1480,10 +1571,10 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 				x, y, w, h = cx, cy, cw, ch
 				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
 			} else {
-				w, h = b.calculateLayoutTreeNodeDimensions(node, height)
+				w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
 			}
 		} else {
-			w, h = b.calculateLayoutTreeNodeDimensions(node, height)
+			w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
 		}
 		padding := node.Style.Padding
 		margin := node.Style.Margin
@@ -1519,7 +1610,7 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 				x, y, w, h = cx, cy, cw, ch
 				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
 			} else {
-				w, h = b.calculateLayoutTreeNodeDimensions(node, height)
+				w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
 				clickStr = fmt.Sprintf("click_action=%s", actionPayload(node.Action))
 			}
 		} else if effectiveModuleName != "" {
@@ -1527,10 +1618,10 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 				x, y, w, h = cx, cy, cw, ch
 				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
 			} else {
-				w, h = b.calculateLayoutTreeNodeDimensions(node, height)
+				w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
 			}
 		} else {
-			w, h = b.calculateLayoutTreeNodeDimensions(node, height)
+			w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
 		}
 		padding := node.Style.Padding
 		margin := node.Style.Margin
@@ -1560,19 +1651,19 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 	default:
 		if len(node.Children) > 0 {
 			for _, child := range node.Children {
-				b.printLayoutTree(child, units, regions, height, depth, allUnits, parentName)
+				b.printLayoutTree(child, units, regions, barHeight, depth, allUnits, parentName)
 			}
 		}
 	}
 }
 
-func calculateBarPosition(pos display.Position, width, height int) (int, int) {
+func calculateBarPosition(pos display.Position, width, barHeight int) (int, int) {
 	x, y := 0, 0
 	switch pos {
 	case display.PositionTop:
 		y = 0
 	case display.PositionBottom:
-		y = 1080 - height
+		y = 1080 - barHeight
 	case display.PositionLeft:
 		x = 0
 	case display.PositionRight:
@@ -1591,14 +1682,14 @@ func calculateBarPositionFromSurface(surface display.BarSurface, pos display.Pos
 	}
 
 	width := surface.GetWidth()
-	height := surface.GetHeight()
+	barHeight := surface.GetHeight()
 
 	x, y := 0, 0
 	switch pos {
 	case display.PositionTop:
 		y = 0
 	case display.PositionBottom:
-		y = screenHeight - height
+		y = screenHeight - barHeight
 	case display.PositionLeft:
 		x = 0
 	case display.PositionRight:

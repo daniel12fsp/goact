@@ -43,8 +43,14 @@ func resolveConfigPath(configPath, theme string) (string, error) {
 		return "config/themes/minimalist.toml", nil
 	case "random":
 		return "config/themes/random.toml", nil
+	case "obsidian":
+		return "config/themes/obsidian.toml", nil
+	case "steel":
+		return "config/themes/steel.toml", nil
+	case "ember":
+		return "config/themes/ember.toml", nil
 	default:
-		return "", fmt.Errorf("invalid theme %q (valid: modern, minimalist, random)", theme)
+		return "", fmt.Errorf("invalid theme %q (valid: modern, minimalist, random, obsidian, steel, ember)", theme)
 	}
 }
 
@@ -52,14 +58,24 @@ func main() {
 	var debugModule string
 	var debugLayout bool
 	var debugRender bool
+	var debugImagePath string
+	var debugWidth int
+	var headlessRender bool
 	var configPath string
 	var theme string
 	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
 	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
 	flag.BoolVar(&debugRender, "debug-render", false, "Output layout debug info to stdout and exit")
+	flag.StringVar(&debugImagePath, "debug-image", "", "Write debug render PNG to path")
+	flag.IntVar(&debugWidth, "debug-width", 0, "Debug render width in pixels (default uses surface width or 1920)")
+	flag.BoolVar(&headlessRender, "headless-render", false, "Render debug output without display backend")
 	flag.StringVar(&configPath, "config", "", "Path to config TOML file (overrides -theme)")
-	flag.StringVar(&theme, "theme", "", "Theme preset: modern, minimalist, or random")
+	flag.StringVar(&theme, "theme", "", "Theme preset: modern, minimalist, random, obsidian, steel, or ember")
 	flag.Parse()
+
+	if debugImagePath != "" || headlessRender {
+		debugRender = true
+	}
 
 	log.Init(os.Stderr, slog.LevelDebug)
 
@@ -92,12 +108,22 @@ func main() {
 	}
 
 	b := bar.New(cfg, debugLayout, debugRender)
-	if err := b.Start(ctx); err != nil {
-		log.Error("failed to start bar", "error", err)
-		os.Exit(1)
-	}
+	b.SetDebugImagePath(debugImagePath)
+	b.SetDebugWidth(debugWidth)
 
 	if debugRender {
+		if headlessRender {
+			if err := b.StartHeadless(); err != nil {
+				log.Error("failed to start headless render", "error", err)
+				os.Exit(1)
+			}
+		} else {
+			if err := b.Start(ctx); err != nil {
+				log.Error("failed to start bar", "error", err)
+				os.Exit(1)
+			}
+		}
+
 		if err := b.RunDebugRender(ctx); err != nil {
 			log.Error("debug render failed", "error", err)
 			b.Stop()
@@ -105,6 +131,11 @@ func main() {
 		}
 		b.Stop()
 		os.Exit(0)
+	}
+
+	if err := b.Start(ctx); err != nil {
+		log.Error("failed to start bar", "error", err)
+		os.Exit(1)
 	}
 	defer b.Stop()
 

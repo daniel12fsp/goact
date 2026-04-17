@@ -28,7 +28,7 @@ func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {
 		return
 	}
 
-	cfg, err := config.LoadConfig("../config/default.toml")
+	cfg, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
 	if err != nil {
 		t.Fatalf("failed to load config: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestTraybar_EventLoopWithIconsDocked(t *testing.T) {
 		t.Skip("DISPLAY not set, skipping X11 integration test")
 	}
 
-	cfg, err := config.LoadConfig("../config/default.toml")
+	cfg, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
 	if err != nil {
 		t.Skipf("failed to load config: %v", err)
 	}

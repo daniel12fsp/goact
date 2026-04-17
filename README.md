@@ -115,6 +115,9 @@ Use `-theme` to quickly apply a preset config:
 ./my_bar -theme modern
 ./my_bar -theme minimalist
 ./my_bar -theme random
+./my_bar -theme obsidian
+./my_bar -theme steel
+./my_bar -theme ember
 ```
 
 Available theme preset files:
@@ -122,6 +125,9 @@ Available theme preset files:
 - `config/themes/modern.toml`
 - `config/themes/minimalist.toml`
 - `config/themes/random.toml`
+- `config/themes/obsidian.toml`
+- `config/themes/steel.toml`
+- `config/themes/ember.toml`
 
 Flag precedence:
 

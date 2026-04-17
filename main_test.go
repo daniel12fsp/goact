@@ -30,6 +30,21 @@ func TestResolveConfigPath(t *testing.T) {
 			expected: "config/themes/random.toml",
 		},
 		{
+			name:     "obsidian theme resolves to obsidian config",
+			theme:    "obsidian",
+			expected: "config/themes/obsidian.toml",
+		},
+		{
+			name:     "steel theme resolves to steel config",
+			theme:    "steel",
+			expected: "config/themes/steel.toml",
+		},
+		{
+			name:     "ember theme resolves to ember config",
+			theme:    "ember",
+			expected: "config/themes/ember.toml",
+		},
+		{
 			name:       "config overrides theme",
 			configPath: "custom/config.toml",
 			theme:      "modern",
