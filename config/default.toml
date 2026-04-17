@@ -35,7 +35,7 @@ enabled = true
 height = 30
 
 [modules.workspace.style]
-padding = [5, 5, 5, 5]
+padding = [4, 4, 4, 4]
 margin = [0, 2, 0, 2]
 border_width = 1
 selected_bg = "#5A96FF"

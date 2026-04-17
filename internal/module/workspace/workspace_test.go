@@ -108,8 +108,8 @@ func TestWorkspaceModuleDefaultStyle(t *testing.T) {
 	style := m.style
 	m.mu.Unlock()
 
-	if style.Padding != [4]int{5, 5, 5, 5} {
-		t.Errorf("expected padding [5,5,5,5], got %v", style.Padding)
+	if style.Padding != [4]int{4, 4, 4, 4} {
+		t.Errorf("expected padding [4,4,4,4], got %v", style.Padding)
 	}
 	if style.BorderWidth != 1 {
 		t.Errorf("expected border width 1, got %d", style.BorderWidth)
@@ -182,8 +182,8 @@ func TestWorkspaceModuleCreateNodeVisible(t *testing.T) {
 	if child.Text != "main" {
 		t.Errorf("expected text 'main', got '%s'", child.Text)
 	}
-	if child.Style.Padding != [4]int{5, 5, 5, 5} {
-		t.Errorf("expected padding [5,5,5,5], got %v", child.Style.Padding)
+	if child.Style.Padding != [4]int{4, 4, 4, 4} {
+		t.Errorf("expected padding [4,4,4,4], got %v", child.Style.Padding)
 	}
 	if child.Style.BorderWidth != 1 {
 		t.Errorf("expected border width 1, got %d", child.Style.BorderWidth)

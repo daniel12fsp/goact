@@ -315,7 +315,7 @@ func DefaultWorkspaceConfig() WorkspaceConfig {
 		Backend: "auto",
 		Flex:    0,
 		Style: WorkspaceStyleConfig{
-			Padding:        [4]int{5, 5, 5, 5},
+			Padding:        [4]int{4, 4, 4, 4},
 			Margin:         [4]int{0, 2, 0, 2},
 			BorderWidth:    1,
 			SelectedBg:     &ColorConfig{R: 90, G: 150, B: 255, A: 255},
@@ -395,10 +395,10 @@ func DefaultBatteryIcons() BatteryIcons {
 
 func DefaultVolumeIcons() VolumeIcons {
 	return VolumeIcons{
-		Muted:         "\ufa80",
-		Low:           "\ufa7f",
-		Medium:        "\uf57f",
-		High:          "\uf57e",
+		Muted:         "\uf6a9",
+		Low:           "\uf026",
+		Medium:        "\uf027",
+		High:          "\uf028",
 		MutedIconSrc:  "volume-muted",
 		LowIconSrc:    "volume-low",
 		MediumIconSrc: "volume-medium",
