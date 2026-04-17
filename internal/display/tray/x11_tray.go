@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -17,7 +18,6 @@ import (
 
 const (
 	DockSocketPath = "/tmp/my_bar_tray_dock.sock"
-	SocketTimeout  = 5 * time.Second
 )
 
 var (
@@ -34,6 +34,7 @@ type TrayHost struct {
 
 	icons     IconList
 	iconSize  int
+	spacing   int
 	barHeight int
 	owning    bool
 	xOffset   int
@@ -50,6 +51,7 @@ type TrayConfig struct {
 	Screen    int
 	BarWindow xproto.Window
 	IconSize  int
+	Spacing   int
 	BarHeight int
 }
 
@@ -78,6 +80,7 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 		barWindow: cfg.BarWindow,
 		icons:     make(IconList, 0),
 		iconSize:  DefaultIconSize,
+		spacing:   DefaultSpacing,
 		barHeight: cfg.BarHeight,
 		atoms:     make(map[string]xproto.Atom),
 		stopChan:  make(chan struct{}),
@@ -85,6 +88,10 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 
 	if cfg.IconSize > 0 {
 		host.iconSize = cfg.IconSize
+	}
+
+	if cfg.Spacing > 0 {
+		host.spacing = cfg.Spacing
 	}
 
 	if host.barHeight <= 0 {
@@ -103,6 +110,10 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 }
 
 func (h *TrayHost) startSocketListener() error {
+	if err := os.Remove(DockSocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to cleanup existing socket: %w", err)
+	}
+
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{
 		Name: DockSocketPath,
 		Net:  "unix",
@@ -111,12 +122,11 @@ func (h *TrayHost) startSocketListener() error {
 		return fmt.Errorf("failed to create socket: %w", err)
 	}
 
-	ln.SetDeadline(time.Now().Add(SocketTimeout))
 	h.sockLn = ln
 
-	go func() {
-		for h.sockLn != nil {
-			conn, err := h.sockLn.Accept()
+	go func(listener *net.UnixListener) {
+		for {
+			conn, err := listener.Accept()
 			if err != nil {
 				if ne, ok := err.(net.Error); ok && ne.Temporary() {
 					continue
@@ -125,7 +135,7 @@ func (h *TrayHost) startSocketListener() error {
 			}
 			h.handleSocketConn(conn)
 		}
-	}()
+	}(ln)
 
 	log.Debug("traybar: socket listener started", "path", DockSocketPath)
 	return nil
@@ -275,10 +285,7 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 }
 
 func (h *TrayHost) ProcessEvents(ctx context.Context) error {
-	log.Debug("traybar: ProcessEvents loop starting", "conn", h.conn)
-
-	opcodeAtom := h.atoms[AtomNetSystemTrayOpcode]
-	log.Debug("traybar: listening for opcode atom", "opcodeAtom", opcodeAtom)
+	log.Debug("traybar: ProcessEvents loop starting")
 
 	h.conn.Sync()
 
@@ -291,46 +298,33 @@ func (h *TrayHost) ProcessEvents(ctx context.Context) error {
 			log.Debug("traybar: ProcessEvents loop exiting via stopChan")
 			return nil
 		default:
-			log.Debug("traybar: wait for event (blocking)")
 			ev, err := h.conn.WaitForEvent()
 			if err != nil {
-				log.Debug("traybar: WaitForEvent error", "error", err)
+				if errors.Is(err, net.ErrClosed) {
+					return nil
+				}
 				return fmt.Errorf("event error: %w", err)
 			}
 			if ev == nil {
-				log.Debug("traybar: WaitForEvent nil")
 				continue
 			}
 
-			log.Debug("traybar: received X11 event", "type", fmt.Sprintf("%T", ev), "window", fmt.Sprintf("%v", ev))
-
 			switch e := ev.(type) {
 			case xproto.ClientMessageEvent:
-				log.Debug("traybar: ClientMessageEvent", "window", e.Window, "type", e.Type, "format", e.Format)
 				h.handleClientMessage(e)
 			case xproto.DestroyNotifyEvent:
-				log.Debug("traybar: DestroyNotifyEvent", "window", e.Window)
 				h.undockIcon(e.Window)
-			default:
-				log.Debug("traybar: unhandled event type", "type", fmt.Sprintf("%T", ev))
 			}
 		}
 	}
 }
 
 func (h *TrayHost) handleClientMessage(ev xproto.ClientMessageEvent) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
+	h.mu.RLock()
 	opcodeAtom := h.atoms[AtomNetSystemTrayOpcode]
-
-	log.Debug("traybar: handleClientMessage",
-		"ev.Type", ev.Type,
-		"opcodeAtom", opcodeAtom,
-		"barWindow", h.barWindow)
+	h.mu.RUnlock()
 
 	if ev.Type != opcodeAtom {
-		log.Debug("traybar: type mismatch, skipping", "ev.Type", ev.Type, "expected", opcodeAtom)
 		return
 	}
 
@@ -341,17 +335,21 @@ func (h *TrayHost) handleClientMessage(ev xproto.ClientMessageEvent) {
 	}
 
 	opcode := data[1]
-	log.Debug("traybar: opcode", "opcode", opcode)
 
 	switch opcode {
 	case OpcodeRequestDock:
 		window := xproto.Window(data[2])
-		log.Debug("traybar: received dock request", "window", window)
 		h.dockIcon(window)
 	}
 }
 
 func (h *TrayHost) dockIcon(window xproto.Window) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.dockIconLocked(window)
+}
+
+func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	log.Debug("traybar: dockIcon called", "window", window, "currentIcons", len(h.icons))
 
 	for _, icon := range h.icons {
@@ -362,9 +360,8 @@ func (h *TrayHost) dockIcon(window xproto.Window) {
 	}
 
 	icon := NewTrayIcon(window)
-	h.icons = append(h.icons, icon)
 
-	x, y := h.calculateIconPosition(len(h.icons) - 1)
+	x, y := h.calculateIconPosition(len(h.icons))
 
 	if err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, int16(x), int16(y)).Check(); err != nil {
 		log.Debug("traybar: ReparentWindow failed", "window", window, "x", x, "y", y, "error", err)
@@ -390,6 +387,7 @@ func (h *TrayHost) dockIcon(window xproto.Window) {
 	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), uint32(h.iconSize))
 
 	icon.SetEmbedded()
+	h.icons = append(h.icons, icon)
 	log.Debug("traybar: icon marked as embedded", "window", window, "state", icon.State)
 }
 
@@ -400,8 +398,25 @@ func (h *TrayHost) SetXOffset(offset int) {
 	h.repositionIconsLocked()
 }
 
+func (h *TrayHost) SetSpacing(spacing int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if spacing <= 0 {
+		return
+	}
+
+	h.spacing = spacing
+	h.repositionIconsLocked()
+}
+
 func (h *TrayHost) calculateIconPosition(index int) (int16, int16) {
-	x := int16(h.xOffset + index*(int(h.iconSize)+DefaultSpacing))
+	spacing := h.spacing
+	if spacing <= 0 {
+		spacing = DefaultSpacing
+	}
+
+	x := int16(h.xOffset + index*(int(h.iconSize)+spacing))
 	y := int16((h.barHeight - h.iconSize) / 2)
 
 	return x, y
@@ -422,8 +437,13 @@ func (h *TrayHost) undockIcon(window xproto.Window) {
 }
 
 func (h *TrayHost) repositionIconsLocked() {
+	spacing := h.spacing
+	if spacing <= 0 {
+		spacing = DefaultSpacing
+	}
+
 	for i, icon := range h.icons {
-		x := int16(h.xOffset + i*(int(h.iconSize)+DefaultSpacing))
+		x := int16(h.xOffset + i*(int(h.iconSize)+spacing))
 		y := int16((h.barHeight - h.iconSize) / 2)
 
 		xproto.ConfigureWindow(h.conn, icon.Window,
@@ -497,6 +517,10 @@ func (h *TrayHost) Close() error {
 		h.sockLn = nil
 	}
 
+	if err := os.Remove(DockSocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Debug("traybar: failed to remove socket path", "path", DockSocketPath, "error", err)
+	}
+
 	h.icons = nil
 	h.owning = false
 
@@ -530,4 +554,5 @@ type Host interface {
 	ProcessEvents(ctx context.Context) error
 	Close() error
 	SetXOffset(offset int)
+	SetSpacing(spacing int)
 }

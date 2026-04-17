@@ -285,6 +285,8 @@ func (m *mockTrayHost) ProcessEvents(ctx context.Context) error {
 
 func (m *mockTrayHost) SetXOffset(offset int) {}
 
+func (m *mockTrayHost) SetSpacing(spacing int) {}
+
 func (m *mockTrayHost) GetIconCount() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

@@ -420,6 +420,8 @@ func (m *blockingMockHost) Close() error {
 
 func (m *blockingMockHost) SetXOffset(offset int) {}
 
+func (m *blockingMockHost) SetSpacing(spacing int) {}
+
 func (m *blockingMockHost) GetIconCount() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -427,6 +429,8 @@ func (m *blockingMockHost) GetIconCount() int {
 }
 
 func (m *errorMockHost) SetXOffset(offset int) {}
+
+func (m *errorMockHost) SetSpacing(spacing int) {}
 
 func (m *errorMockHost) GetIconCount() int {
 	return len(m.icons)
