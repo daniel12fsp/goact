@@ -32,6 +32,11 @@ type orderItem struct {
 	children []orderItem
 }
 
+var (
+	detectDisplay     = display.DetectDisplay
+	newDisplayBackend = display.NewDisplayBackend
+)
+
 type Bar struct {
 	config         *config.Config
 	backend        display.DisplayBackend
@@ -291,14 +296,14 @@ func (b *Bar) Start(ctx context.Context) error {
 	backendType := b.config.Bar.Display
 	if backendType == display.DisplayAuto {
 		var err error
-		backendType, err = display.DetectDisplay()
+		backendType, err = detectDisplay()
 		if err != nil {
 			return fmt.Errorf("failed to detect display: %w", err)
 		}
 	}
 	log.Debug("bar: display backend", "type", backendType)
 
-	backend, err := display.NewDisplayBackend(backendType)
+	backend, err := newDisplayBackend(backendType)
 	if err != nil {
 		return fmt.Errorf("failed to create display backend: %w", err)
 	}
@@ -323,6 +328,7 @@ func (b *Bar) Start(ctx context.Context) error {
 		return fmt.Errorf("failed to initialize display backend: %w", err)
 	}
 	b.backend = backend
+	b.clickHdlr = NewClickHandler()
 
 	if setter, ok := backend.(interface{ SetClickHandler(func(interface{}) error) }); ok {
 		setter.SetClickHandler(func(action interface{}) error {
@@ -374,14 +380,6 @@ func (b *Bar) Start(ctx context.Context) error {
 		}
 	}
 
-	b.clickHdlr = NewClickHandler()
-
-	// Show surface BEFORE loading modules so GetWindow() returns valid window
-	if err := surface.Show(); err != nil {
-		backend.Close()
-		return fmt.Errorf("failed to show bar: %w", err)
-	}
-
 	// Position the bar window on screen based on config
 	barX, barY := calculateBarPositionFromSurface(surface, position)
 	if err := surface.SetPosition(barX, barY); err != nil {
@@ -391,6 +389,16 @@ func (b *Bar) Start(ctx context.Context) error {
 	if err := b.loadModules(ctx); err != nil {
 		backend.Close()
 		return fmt.Errorf("failed to load modules: %w", err)
+	}
+
+	if err := b.updateDisplay(ctx); err != nil {
+		backend.Close()
+		return fmt.Errorf("failed initial render: %w", err)
+	}
+
+	if err := surface.Show(); err != nil {
+		backend.Close()
+		return fmt.Errorf("failed to show bar: %w", err)
 	}
 
 	b.running = true

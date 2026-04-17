@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/color"
 	"strings"
 	"sync"
 	"time"
@@ -133,8 +132,6 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 
 	log.Debug("x11: Update rendering", "width", width, "height", height)
 
-	avgColor := computeAverageColor(rgba)
-
 	gc, err := xproto.NewGcontextId(s.conn)
 	if err != nil {
 		log.Error("x11: failed to create gc", "error", err)
@@ -142,18 +139,15 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 	}
 	defer xproto.FreeGC(s.conn, gc)
 
-	pixel := avgColorToPixel(avgColor)
-	xproto.CreateGC(s.conn, gc, xproto.Drawable(s.window),
-		xproto.GcForeground,
-		[]uint32{pixel})
-
-	xproto.PolyFillRectangle(s.conn, xproto.Drawable(s.window), gc,
-		[]xproto.Rectangle{
-			{0, 0, uint16(width), uint16(height)},
-		})
+	err = xproto.CreateGCChecked(s.conn, gc, xproto.Drawable(s.window), 0, nil).Check()
+	if err != nil {
+		log.Error("x11: failed to create gc", "error", err)
+		return err
+	}
 
 	depth := s.screen.RootDepth
-	pixData := imageToZPixmapWithDepth(rgba, depth)
+	bitsPerPixel, scanlinePad := x11PixmapFormatForDepth(s.conn, depth)
+	pixData := imageToZPixmapWithFormat(rgba, depth, bitsPerPixel, scanlinePad)
 
 	imgID, err := xproto.NewPixmapId(s.conn)
 	if err != nil {
@@ -162,43 +156,35 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 	}
 	defer xproto.FreePixmap(s.conn, imgID)
 
-	xproto.CreatePixmap(s.conn, depth, imgID, xproto.Drawable(s.window),
-		uint16(width), uint16(height))
+	err = xproto.CreatePixmapChecked(s.conn, depth, imgID, xproto.Drawable(s.window),
+		uint16(width), uint16(height)).Check()
+	if err != nil {
+		log.Error("x11: failed to create pixmap", "error", err)
+		return err
+	}
 
-	xproto.PutImage(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(imgID), gc,
-		uint16(width), uint16(height), 0, 0, 0, byte(depth), pixData)
+	err = xproto.PutImageChecked(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(imgID), gc,
+		uint16(width), uint16(height), 0, 0, 0, byte(depth), pixData).Check()
+	if err != nil {
+		log.Error("x11: failed to put image", "error", err, "depth", depth, "bits_per_pixel", bitsPerPixel, "scanline_pad", scanlinePad)
+		return err
+	}
 
-	xproto.CopyArea(s.conn, xproto.Drawable(imgID), xproto.Drawable(s.window), gc,
-		0, 0, 0, 0, uint16(width), uint16(height))
+	err = xproto.CopyAreaChecked(s.conn, xproto.Drawable(imgID), xproto.Drawable(s.window), gc,
+		0, 0, 0, 0, uint16(width), uint16(height)).Check()
+	if err != nil {
+		log.Error("x11: failed to copy pixmap to window", "error", err)
+		return err
+	}
+
+	s.conn.Sync()
 
 	if s.backend != nil {
 		s.backend.setRegions(regions)
 	}
 
-	log.Debug("x11: Update complete with image", "avg_color", avgColor)
+	log.Debug("x11: Update complete with image")
 	return nil
-}
-
-func computeAverageColor(rgba *image.RGBA) color.RGBA {
-	bounds := rgba.Bounds()
-	var r, g, b, count int
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			c := rgba.RGBAAt(x, y)
-			r += int(c.R)
-			g += int(c.G)
-			b += int(c.B)
-			count++
-		}
-	}
-	if count == 0 {
-		return color.RGBA{30, 30, 30, 255}
-	}
-	return color.RGBA{uint8(r / count), uint8(g / count), uint8(b / count), 255}
-}
-
-func avgColorToPixel(c color.RGBA) uint32 {
-	return uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B)
 }
 
 func (s *X11BarSurface) GetWidth() int {
@@ -304,6 +290,81 @@ func imageToZPixmapWithDepth(rgba *image.RGBA, depth uint8) []byte {
 				data[idx+2] = c.R
 				data[idx+3] = c.A
 				idx += 4
+			}
+		}
+	}
+
+	return data
+}
+
+func x11PixmapFormatForDepth(conn *xgb.Conn, depth uint8) (uint8, uint8) {
+	if conn == nil {
+		return 32, 32
+	}
+
+	setup := xproto.Setup(conn)
+	for _, f := range setup.PixmapFormats {
+		if f.Depth == depth {
+			bitsPerPixel := f.BitsPerPixel
+			scanlinePad := f.ScanlinePad
+			if bitsPerPixel == 0 {
+				bitsPerPixel = 32
+			}
+			if scanlinePad == 0 {
+				scanlinePad = 32
+			}
+			return bitsPerPixel, scanlinePad
+		}
+	}
+
+	return 32, 32
+}
+
+func imageToZPixmapWithFormat(rgba *image.RGBA, depth, bitsPerPixel, scanlinePad uint8) []byte {
+	bounds := rgba.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+
+	bytesPerPixel := int((bitsPerPixel + 7) / 8)
+	if bytesPerPixel <= 0 {
+		bytesPerPixel = 4
+	}
+
+	padBytes := int((scanlinePad + 7) / 8)
+	if padBytes <= 0 {
+		padBytes = 4
+	}
+
+	rawRowBytes := width * bytesPerPixel
+	paddedRowBytes := rawRowBytes
+	remainder := paddedRowBytes % padBytes
+	if remainder != 0 {
+		paddedRowBytes += padBytes - remainder
+	}
+
+	data := make([]byte, paddedRowBytes*height)
+
+	for y := 0; y < height; y++ {
+		rowStart := y * paddedRowBytes
+		for x := 0; x < width; x++ {
+			pixelStart := rowStart + x*bytesPerPixel
+			c := rgba.RGBAAt(x, y)
+			data[pixelStart+0] = c.B
+			if bytesPerPixel > 1 {
+				data[pixelStart+1] = c.G
+			}
+			if bytesPerPixel > 2 {
+				data[pixelStart+2] = c.R
+			}
+			if bytesPerPixel > 3 {
+				if depth == 32 {
+					data[pixelStart+3] = c.A
+				} else {
+					data[pixelStart+3] = 0
+				}
 			}
 		}
 	}

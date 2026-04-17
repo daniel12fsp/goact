@@ -624,12 +624,41 @@ func (r *CanvasRenderer) renderIconWithFg(node *module.Node, c *Canvas, x, y, wi
 
 			for dy := 0; dy < bounds.Dy() && dy < height; dy++ {
 				for dx := 0; dx < bounds.Dx() && dx < width; dx++ {
-					img.Set(x+dx, y+verticalOffset+dy, srcImg.At(dx, dy))
+					dstX := x + dx
+					dstY := y + verticalOffset + dy
+					if dstX < 0 || dstY < 0 || dstX >= img.Bounds().Dx() || dstY >= img.Bounds().Dy() {
+						continue
+					}
+					src := color.RGBAModel.Convert(srcImg.At(bounds.Min.X+dx, bounds.Min.Y+dy)).(color.RGBA)
+					dst := img.RGBAAt(dstX, dstY)
+					img.SetRGBA(dstX, dstY, blendRGBAOver(dst, src))
 				}
 			}
 			return
 		}
 	}
+}
+
+func blendRGBAOver(dst, src color.RGBA) color.RGBA {
+	if src.A == 255 {
+		return src
+	}
+	if src.A == 0 {
+		return dst
+	}
+
+	sa := float64(src.A) / 255.0
+	da := float64(dst.A) / 255.0
+	outA := sa + da*(1.0-sa)
+	if outA <= 0 {
+		return color.RGBA{}
+	}
+
+	r := (float64(src.R)*sa + float64(dst.R)*da*(1.0-sa)) / outA
+	g := (float64(src.G)*sa + float64(dst.G)*da*(1.0-sa)) / outA
+	b := (float64(src.B)*sa + float64(dst.B)*da*(1.0-sa)) / outA
+
+	return color.RGBA{R: uint8(r + 0.5), G: uint8(g + 0.5), B: uint8(b + 0.5), A: uint8(outA*255.0 + 0.5)}
 }
 
 func (r *CanvasRenderer) renderIconToImage(node *module.Node, c *Canvas, x, y, width, height int) {

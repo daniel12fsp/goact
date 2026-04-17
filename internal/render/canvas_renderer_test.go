@@ -694,3 +694,23 @@ func nonBackgroundPixels(img interface {
 	}
 	return count
 }
+
+func TestBlendRGBAOver(t *testing.T) {
+	dst := color.RGBA{R: 30, G: 30, B: 30, A: 255}
+	src := color.RGBA{R: 255, G: 255, B: 255, A: 128}
+
+	got := blendRGBAOver(dst, src)
+
+	if got.R < 140 || got.R > 143 {
+		t.Fatalf("unexpected blended red: got=%d", got.R)
+	}
+	if got.G < 140 || got.G > 143 {
+		t.Fatalf("unexpected blended green: got=%d", got.G)
+	}
+	if got.B < 140 || got.B > 143 {
+		t.Fatalf("unexpected blended blue: got=%d", got.B)
+	}
+	if got.A != 255 {
+		t.Fatalf("unexpected blended alpha: got=%d want=255", got.A)
+	}
+}
