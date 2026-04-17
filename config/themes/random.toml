@@ -10,9 +10,9 @@ tray_width = 100
 tray_position = "right"
 
 [theme]
-background = "#080614"
-foreground = "#F4F8FF"
-error_color = "#FF3A6F"
+background = "#2A1B38"
+foreground = "#F4D03F"
+error_color = "#F4D03F"
 module_gap = 3
 group_spacing = 14
 icon_font_size = 16
@@ -38,19 +38,19 @@ height = 36
 padding = [4, 9, 4, 9]
 margin = [0, 3, 0, 3]
 border_width = 2
-selected_bg = "#39FF14"
-selected_fg = "#0A0A0A"
-selected_border = "#B4FF78"
-urgent_bg = "#FF3A6F"
-urgent_fg = "#FFFFFF"
-urgent_border = "#FF8AAD"
-normal_fg = "#C5C4FF"
-normal_border = "#59519C"
+selected_bg = "#F4D03F"
+selected_fg = "#1D1228"
+selected_border = "#FFE37A"
+urgent_bg = "#FF7F50"
+urgent_fg = "#1D1228"
+urgent_border = "#FFB08C"
+normal_fg = "#B39DDB"
+normal_border = "#7A679F"
 
 [modules.workspace.segment]
-background = "#39FF14"
-foreground = "#0A0A0A"
-separator_background = "#39FF14"
+background = "#F4D03F"
+foreground = "#1D1228"
+separator_background = "#F4D03F"
 border_radius = 12
 
 [modules.disk]
@@ -61,9 +61,9 @@ icon = ""
 flex = 0
 
 [modules.disk.segment]
-background = "#FF9F1C"
-foreground = "#160D00"
-separator_background = "#FF9F1C"
+background = "#4C2A60"
+foreground = "#B39DDB"
+separator_background = "#4C2A60"
 border_radius = 12
 
 [modules.cpu]
@@ -73,9 +73,9 @@ icon = ""
 flex = 0
 
 [modules.cpu.segment]
-background = "#FF0099"
-foreground = "#FFFFFF"
-separator_background = "#FF0099"
+background = "#58306D"
+foreground = "#B39DDB"
+separator_background = "#58306D"
 border_radius = 12
 
 [modules.ram]
@@ -85,9 +85,9 @@ icon = ""
 flex = 1
 
 [modules.ram.segment]
-background = "#00F5FF"
-foreground = "#050E12"
-separator_background = "#00F5FF"
+background = "#64397B"
+foreground = "#B39DDB"
+separator_background = "#64397B"
 border_radius = 12
 
 [modules.battery]
@@ -124,9 +124,9 @@ flex = 0
 padding = [0, 10, 0, 10]
 
 [modules.datetime.segment]
-background = "#8142FF"
-foreground = "#F6F4FF"
-separator_background = "#8142FF"
+background = "#F4D03F"
+foreground = "#1D1228"
+separator_background = "#F4D03F"
 border_radius = 12
 
 [modules.space]
@@ -136,7 +136,7 @@ enabled = true
 enabled = true
 
 [modules.traybar.segment]
-background = "#1F184A"
-foreground = "#EBEEFF"
-separator_background = "#1F184A"
+background = "#452558"
+foreground = "#B39DDB"
+separator_background = "#452558"
 border_radius = 12

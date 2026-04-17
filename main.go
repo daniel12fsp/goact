@@ -73,9 +73,7 @@ func main() {
 	flag.StringVar(&theme, "theme", "", "Theme preset: modern, minimalist, random, obsidian, steel, or ember")
 	flag.Parse()
 
-	if debugImagePath != "" || headlessRender {
-		debugRender = true
-	}
+	renderOnce := debugRender || debugImagePath != "" || headlessRender
 
 	log.Init(os.Stderr, slog.LevelDebug)
 
@@ -111,7 +109,7 @@ func main() {
 	b.SetDebugImagePath(debugImagePath)
 	b.SetDebugWidth(debugWidth)
 
-	if debugRender {
+	if renderOnce {
 		if headlessRender {
 			if err := b.StartHeadless(); err != nil {
 				log.Error("failed to start headless render", "error", err)

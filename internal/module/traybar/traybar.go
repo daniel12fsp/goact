@@ -172,6 +172,11 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 	segment := m.segment
 	m.mu.RUnlock()
 
+	errColor := colorConfigToModule(segment.Foreground)
+	if errColor == nil {
+		errColor = &module.Color{R: 220, G: 220, B: 220, A: 255}
+	}
+
 	errorWidth := iconSize + 60
 
 	return &module.RenderTree{
@@ -190,7 +195,7 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 					IconSrc: "error",
 					Text:    "!",
 					Style: module.Style{
-						Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+						Color: errColor,
 						Width: iconSize,
 					},
 				},
@@ -198,7 +203,7 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 					Type: module.NodeText,
 					Text: msg,
 					Style: module.Style{
-						Color:   &module.Color{R: 255, G: 100, B: 100, A: 255},
+						Color:   errColor,
 						Padding: [4]int{0, 4, 0, 4},
 					},
 				},
