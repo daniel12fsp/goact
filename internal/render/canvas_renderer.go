@@ -101,10 +101,25 @@ func (r *CanvasRenderer) Image(trees []*module.RenderTree, width, height int, bg
 
 				seg := unit.Segment
 				contentY := unit.YOffset
-				contentH := height - contentY
+				if contentY < 0 {
+					contentY = 0
+				}
+
+				contentH := unit.ContentHeight
 				if contentH <= 0 {
 					contentH = height
-					contentY = 0
+				}
+
+				if contentY >= height {
+					continue
+				}
+
+				if contentY+contentH > height {
+					contentH = height - contentY
+				}
+
+				if contentH <= 0 {
+					continue
 				}
 				if seg.Background != nil || seg.BorderRadius > 0 {
 					segBg := ColorFromModuleColor(seg.Background)

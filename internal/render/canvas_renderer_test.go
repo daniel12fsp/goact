@@ -489,6 +489,195 @@ func TestCanvasRenderer_Image_NoOverlapForDatetimeAndButtonText(t *testing.T) {
 	}
 }
 
+func TestCanvasRenderer_Image_TextRespectsYOffsetAndContentHeight(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	renderer.SetTheme(config.ThemeConfig{
+		Background:   &config.ColorConfig{R: 30, G: 30, B: 30, A: 255},
+		Foreground:   &config.ColorConfig{R: 200, G: 200, B: 200, A: 255},
+		TextFontSize: 12,
+	})
+
+	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
+	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+
+	yOffset := 8
+	contentHeight := 14
+	units := []module.LayoutUnit{{
+		Name:          "text",
+		ModuleIndices: []int{0},
+		Width:         120,
+		XOffset:       0,
+		YOffset:       yOffset,
+		ContentHeight: contentHeight,
+	}}
+
+	img, _, err := renderer.Image(
+		[]*module.RenderTree{{Root: &module.Node{Type: module.NodeText, Text: "TXT", Style: module.Style{FontSize: 12}}}},
+		200,
+		30,
+		bg,
+		fg,
+		units,
+	)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+
+	minY, maxY, ok := nonBackgroundYBounds(img, bg)
+	if !ok {
+		t.Fatal("expected rendered text pixels")
+	}
+
+	if minY < yOffset {
+		t.Fatalf("text starts above layout band: minY=%d, yOffset=%d", minY, yOffset)
+	}
+	if maxY >= yOffset+contentHeight {
+		t.Fatalf("text exceeds layout band: maxY=%d, bandEnd=%d", maxY, yOffset+contentHeight)
+	}
+}
+
+func TestCanvasRenderer_Image_IconRespectsYOffsetAndContentHeight(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRendererWithIcons(fonts, NewIconProvider())
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	renderer.SetTheme(config.ThemeConfig{
+		Background: &config.ColorConfig{R: 1, G: 2, B: 3, A: 255},
+		Foreground: &config.ColorConfig{R: 255, G: 255, B: 255, A: 255},
+	})
+
+	bg := &module.Color{R: 1, G: 2, B: 3, A: 255}
+	fg := &module.Color{R: 255, G: 255, B: 255, A: 255}
+
+	yOffset := 8
+	contentHeight := 14
+	units := []module.LayoutUnit{{
+		Name:          "icon",
+		ModuleIndices: []int{0},
+		Width:         20,
+		XOffset:       0,
+		YOffset:       yOffset,
+		ContentHeight: contentHeight,
+	}}
+
+	img, _, err := renderer.Image(
+		[]*module.RenderTree{{Root: &module.Node{Type: module.NodeIcon, IconSrc: "cpu", Style: module.Style{FontSize: 12, Width: 12}}}},
+		200,
+		30,
+		bg,
+		fg,
+		units,
+	)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+
+	minY, maxY, ok := nonBackgroundYBounds(img, bg)
+	if !ok {
+		t.Fatal("expected rendered icon pixels")
+	}
+
+	if minY < yOffset {
+		t.Fatalf("icon starts above layout band: minY=%d, yOffset=%d", minY, yOffset)
+	}
+	if maxY >= yOffset+contentHeight {
+		t.Fatalf("icon exceeds layout band: maxY=%d, bandEnd=%d", maxY, yOffset+contentHeight)
+	}
+}
+
+func TestCanvasRenderer_Image_SkipsRenderWhenYOffsetOutsideCanvas(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	renderer.SetTheme(config.ThemeConfig{
+		Background:   &config.ColorConfig{R: 30, G: 30, B: 30, A: 255},
+		Foreground:   &config.ColorConfig{R: 200, G: 200, B: 200, A: 255},
+		TextFontSize: 12,
+	})
+
+	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
+	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+
+	units := []module.LayoutUnit{{
+		Name:          "text",
+		ModuleIndices: []int{0},
+		Width:         120,
+		XOffset:       0,
+		YOffset:       40,
+		ContentHeight: 10,
+	}}
+
+	img, _, err := renderer.Image(
+		[]*module.RenderTree{{Root: &module.Node{Type: module.NodeText, Text: "TXT", Style: module.Style{FontSize: 12}}}},
+		200,
+		30,
+		bg,
+		fg,
+		units,
+	)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+
+	if nonBackgroundPixels(img, bg) != 0 {
+		t.Fatal("expected no rendered pixels when yOffset is outside canvas")
+	}
+}
+
+func nonBackgroundYBounds(img interface {
+	Bounds() image.Rectangle
+	At(int, int) color.Color
+}, bg *module.Color) (minY int, maxY int, ok bool) {
+	bounds := img.Bounds()
+	minY = bounds.Max.Y
+	maxY = bounds.Min.Y - 1
+
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			r, g, b, a := img.At(x, y).RGBA()
+			if uint8(r>>8) != bg.R || uint8(g>>8) != bg.G || uint8(b>>8) != bg.B || uint8(a>>8) != bg.A {
+				if y < minY {
+					minY = y
+				}
+				if y > maxY {
+					maxY = y
+				}
+			}
+		}
+	}
+
+	if maxY < minY {
+		return 0, 0, false
+	}
+
+	return minY, maxY, true
+}
+
 func nonBackgroundPixels(img interface {
 	Bounds() image.Rectangle
 	At(int, int) color.Color
