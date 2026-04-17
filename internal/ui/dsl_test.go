@@ -213,7 +213,7 @@ func findButtonElement(el Element, text string) bool {
 
 func TestBarUIcontainsAllModules(t *testing.T) {
 	ui := BarUI()
-	expected := []string{"workspace", "cpu", "disk", "battery", "datetime", "traybar"}
+	expected := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime", "traybar"}
 	for _, name := range expected {
 		if !findModuleElement(ui, name) {
 			t.Errorf("expected Module('%s') in BarUI", name)

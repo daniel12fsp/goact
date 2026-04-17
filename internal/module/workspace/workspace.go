@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"my_bar/internal/config"
@@ -136,6 +137,7 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 	if ws.Name == "" {
 		text = ws.ID
 	}
+	payload := workspaceActionPayload(ws)
 
 	m.mu.RLock()
 	style := m.style
@@ -175,11 +177,18 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 				},
 				Action: &module.Action{
 					Type:    module.ActionClick,
-					Payload: ws.ID,
+					Payload: payload,
 				},
 			},
 		},
 	}
+}
+
+func workspaceActionPayload(ws wm.Workspace) string {
+	if name := strings.TrimSpace(ws.Name); name != "" {
+		return name
+	}
+	return strings.TrimSpace(ws.ID)
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {

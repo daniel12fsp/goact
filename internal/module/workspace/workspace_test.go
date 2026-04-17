@@ -197,8 +197,38 @@ func TestWorkspaceModuleCreateNodeVisible(t *testing.T) {
 	if child.Action == nil || child.Action.Type != module.ActionClick {
 		t.Error("expected click action on visible workspace")
 	}
-	if child.Action.Payload != "1" {
-		t.Errorf("expected action payload '1', got '%s'", child.Action.Payload)
+	if child.Action.Payload != "main" {
+		t.Errorf("expected action payload 'main', got '%s'", child.Action.Payload)
+	}
+}
+
+func TestWorkspaceModuleCreateNodeUsesIDWhenNameMissing(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	ws := wm.Workspace{ID: "4", Name: "", Visible: true}
+	node := m.createWorkspaceNode(ws)
+
+	child := node.Children[0]
+	if child.Action == nil {
+		t.Fatal("expected click action")
+	}
+	if child.Action.Payload != "4" {
+		t.Errorf("expected action payload '4', got '%s'", child.Action.Payload)
+	}
+}
+
+func TestWorkspaceModuleHandleActionSwitchesWorkspace(t *testing.T) {
+	m := New().(*WorkspaceModule)
+	testWM := &mockWM{}
+	m.wm = testWM
+
+	err := m.HandleAction(&module.Action{Type: module.ActionClick, Payload: "2:web"})
+	if err != nil {
+		t.Fatalf("HandleAction() returned error: %v", err)
+	}
+
+	if testWM.switchedTo != "2:web" {
+		t.Errorf("expected switch target '2:web', got '%s'", testWM.switchedTo)
 	}
 }
 
@@ -236,6 +266,33 @@ func TestWorkspaceModuleCreateNodeNormal(t *testing.T) {
 }
 
 type mockModuleHost struct{}
+
+type mockWM struct {
+	switchedTo string
+}
+
+func (m *mockWM) Name() string {
+	return "mock"
+}
+
+func (m *mockWM) GetWorkspaces() ([]wm.Workspace, error) {
+	return nil, nil
+}
+
+func (m *mockWM) SwitchWorkspace(id string) error {
+	m.switchedTo = id
+	return nil
+}
+
+func (m *mockWM) Subscribe() <-chan wm.WMEvent {
+	ch := make(chan wm.WMEvent)
+	close(ch)
+	return ch
+}
+
+func (m *mockWM) Close() error {
+	return nil
+}
 
 func (m *mockModuleHost) OpenConfig(path string) (io.ReadCloser, error) {
 	return nil, nil

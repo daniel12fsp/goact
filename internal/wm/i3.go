@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 
 	"my_bar/internal/log"
@@ -113,8 +115,28 @@ func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 }
 
 func (i *I3Adapter) SwitchWorkspace(id string) error {
-	_, err := i.sendCommand(i3MessageTypeRunCommand, fmt.Sprintf("workspace number %s", id))
+	command, err := workspaceSwitchCommand(id)
+	if err != nil {
+		return err
+	}
+
+	_, err = i.sendCommand(i3MessageTypeRunCommand, command)
 	return err
+}
+
+func workspaceSwitchCommand(target string) (string, error) {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return "", fmt.Errorf("workspace id is empty")
+	}
+
+	if _, err := strconv.Atoi(target); err == nil {
+		return fmt.Sprintf("workspace number %s", target), nil
+	}
+
+	escaped := strings.ReplaceAll(target, "\\", "\\\\")
+	escaped = strings.ReplaceAll(escaped, `"`, `\\"`)
+	return fmt.Sprintf("workspace \"%s\"", escaped), nil
 }
 
 func (i *I3Adapter) Subscribe() <-chan WMEvent {

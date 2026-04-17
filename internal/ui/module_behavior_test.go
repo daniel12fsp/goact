@@ -1,0 +1,61 @@
+package ui
+
+import (
+	"context"
+	"testing"
+
+	"my_bar/internal/module"
+)
+
+func TestRenderBarWithModules_UsesRAMModuleOutput(t *testing.T) {
+	tree, err := RenderBarWithModules(context.Background(), map[string]*module.RenderTree{
+		"ram": {
+			Root: &module.Node{Type: module.NodeText, Text: "ram-ok"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("RenderBarWithModules() returned error: %v", err)
+	}
+
+	if !FindNodeByText(tree.Root, "ram-ok") {
+		t.Fatal("expected ram module output to be present")
+	}
+	if FindNodeByText(tree.Root, "memory") {
+		t.Fatal("did not expect fallback module text 'memory'")
+	}
+}
+
+func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type:       module.NodeContainer,
+					ModuleName: "workspace",
+					Children: []*module.Node{
+						{
+							Type: module.NodeText,
+							Text: "1",
+							Action: &module.Action{
+								Type:    module.ActionClick,
+								Payload: "1",
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 1 {
+		t.Fatalf("expected 1 flattened tree, got %d", len(flat))
+	}
+	if flat[0].Root == nil {
+		t.Fatal("expected flattened root")
+	}
+	if flat[0].Root.ModuleName != "workspace" {
+		t.Fatalf("expected module name 'workspace', got '%s'", flat[0].Root.ModuleName)
+	}
+}

@@ -74,26 +74,33 @@ func removeNestedContainers(node *module.Node, parentModuleName string) *module.
 	if node == nil {
 		return nil
 	}
+	effectiveModuleName := parentModuleName
+	if node.ModuleName != "" {
+		effectiveModuleName = node.ModuleName
+	}
 	if node.Type == module.NodeText || node.Type == module.NodeIcon || node.Type == module.NodeProgress {
-		if node.ModuleName == "" && parentModuleName != "" {
-			node.ModuleName = parentModuleName
+		if node.ModuleName == "" && effectiveModuleName != "" {
+			node.ModuleName = effectiveModuleName
 		}
 		return node
 	}
 	if len(node.Children) == 1 && node.Children[0].Type == module.NodeContainer {
-		return removeNestedContainers(node.Children[0], parentModuleName)
+		return removeNestedContainers(node.Children[0], effectiveModuleName)
 	}
 	if len(node.Children) == 1 {
 		child := node.Children[0]
-		if child.ModuleName == "" && parentModuleName != "" {
-			child.ModuleName = parentModuleName
+		if child.ModuleName == "" && effectiveModuleName != "" {
+			child.ModuleName = effectiveModuleName
 		}
 		return child
 	}
 	newNode := *node
 	newNode.Children = make([]*module.Node, 0)
 	for _, child := range node.Children {
-		newNode.Children = append(newNode.Children, removeNestedContainers(child, parentModuleName))
+		newNode.Children = append(newNode.Children, removeNestedContainers(child, effectiveModuleName))
+	}
+	if newNode.ModuleName == "" && effectiveModuleName != "" {
+		newNode.ModuleName = effectiveModuleName
 	}
 	return &newNode
 }

@@ -137,3 +137,29 @@ func TestI3Adapter_Name(t *testing.T) {
 		t.Errorf("Expected name 'i3', got %s", adapter.Name())
 	}
 }
+
+func TestWorkspaceSwitchCommand_Number(t *testing.T) {
+	cmd, err := workspaceSwitchCommand("2")
+	if err != nil {
+		t.Fatalf("workspaceSwitchCommand() returned error: %v", err)
+	}
+	if cmd != "workspace number 2" {
+		t.Fatalf("expected 'workspace number 2', got %q", cmd)
+	}
+}
+
+func TestWorkspaceSwitchCommand_Name(t *testing.T) {
+	cmd, err := workspaceSwitchCommand("2:web")
+	if err != nil {
+		t.Fatalf("workspaceSwitchCommand() returned error: %v", err)
+	}
+	if cmd != "workspace \"2:web\"" {
+		t.Fatalf("expected 'workspace \"2:web\"', got %q", cmd)
+	}
+}
+
+func TestWorkspaceSwitchCommand_Empty(t *testing.T) {
+	if _, err := workspaceSwitchCommand("   "); err == nil {
+		t.Fatal("expected error for empty workspace target")
+	}
+}

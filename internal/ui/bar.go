@@ -44,14 +44,12 @@ func BarUI() Element {
 				"gap":       3,
 			},
 				Module("cpu", nil),
+				Module("ram", nil),
 				Module("disk", nil),
 				Module("battery", nil),
+				Module("volume", nil),
+				Module("microphone", nil),
 				Module("datetime", nil),
-				Button("Click Me", map[string]any{
-					"onClick": func() {
-						log.Info("button clicked")
-					},
-				}),
 				Module("traybar", nil),
 			),
 		),
