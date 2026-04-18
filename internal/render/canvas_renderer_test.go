@@ -278,6 +278,58 @@ func TestCanvasRenderer_MeasureNode_WithPaddingAndMargin(t *testing.T) {
 	}
 }
 
+func TestCanvasRenderer_Image_ModuleNameAloneDoesNotForceInteractive(t *testing.T) {
+	fonts, err := NewFontManager("testdata/test.ttf")
+	if err != nil {
+		t.Skip("test font not available, skipping")
+	}
+	defer fonts.Close()
+
+	renderer, err := NewCanvasRenderer(fonts)
+	if err != nil {
+		t.Fatalf("failed to create canvas renderer: %v", err)
+	}
+
+	trees := []*module.RenderTree{
+		{
+			Root: &module.Node{
+				Type:       module.NodeText,
+				Text:       "CPU",
+				ModuleName: "cpu",
+				Style: module.Style{
+					FontSize: 12,
+				},
+			},
+		},
+	}
+
+	bg := &module.Color{R: 0, G: 0, B: 0, A: 255}
+	fg := &module.Color{R: 255, G: 255, B: 255, A: 255}
+
+	_, regions, err := renderer.Image(trees, 500, 30, bg, fg, nil)
+	if err != nil {
+		t.Fatalf("Image failed: %v", err)
+	}
+	if len(regions) == 0 {
+		t.Fatal("expected at least one click region")
+	}
+
+	foundModule := false
+	for _, region := range regions {
+		if region.ModuleName != "cpu" {
+			continue
+		}
+		foundModule = true
+		if region.Interactive {
+			t.Fatal("expected non-interactive region when only module name is set")
+		}
+	}
+
+	if !foundModule {
+		t.Fatal("expected at least one region for module cpu")
+	}
+}
+
 func TestCanvasRenderer_MeasureNodeDimensions(t *testing.T) {
 	fonts, err := NewFontManager("testdata/test.ttf")
 	if err != nil {
