@@ -193,3 +193,33 @@ func TestPositionUnitsByPosition_ExplicitPositionsOverrideOffsets(t *testing.T) 
 		t.Errorf("right should be at x=850, got %d", got[2].XOffset)
 	}
 }
+
+func TestCollectModuleNames_RecursesGroups(t *testing.T) {
+	items := []orderItem{
+		{name: "workspace"},
+		{name: "text"},
+		{
+			isGroup: true,
+			children: []orderItem{
+				{name: "cpu"},
+				{name: "button"},
+				{
+					isGroup: true,
+					children: []orderItem{
+						{name: "ram"},
+					},
+				},
+			},
+		},
+	}
+
+	var got []string
+	collectModuleNames(items, &got)
+
+	if len(got) != 3 {
+		t.Fatalf("expected 3 module names, got %d (%v)", len(got), got)
+	}
+	if got[0] != "workspace" || got[1] != "cpu" || got[2] != "ram" {
+		t.Fatalf("unexpected module order: %v", got)
+	}
+}

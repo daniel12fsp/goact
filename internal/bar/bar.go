@@ -428,11 +428,7 @@ func (b *Bar) loadModules(ctx context.Context) error {
 	log.Info("bar: using align items", "value", b.alignItems)
 
 	moduleOrder := make([]string, 0, len(b.parsedOrder))
-	for _, item := range b.parsedOrder {
-		if item.name != "" && item.name != "text" && item.name != "button" {
-			moduleOrder = append(moduleOrder, item.name)
-		}
-	}
+	collectModuleNames(b.parsedOrder, &moduleOrder)
 	log.Debug("loading modules", "order", moduleOrder)
 
 	loadedModules := make(map[string]bool)
@@ -498,6 +494,19 @@ func (b *Bar) loadModules(ctx context.Context) error {
 
 	log.Debug("modules loaded", "count", len(b.modules))
 	return nil
+}
+
+func collectModuleNames(items []orderItem, out *[]string) {
+	for _, item := range items {
+		if item.isGroup {
+			collectModuleNames(item.children, out)
+			continue
+		}
+		if item.name == "" || item.name == "text" || item.name == "button" {
+			continue
+		}
+		*out = append(*out, item.name)
+	}
 }
 
 func (b *Bar) stopModules() {
