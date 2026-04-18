@@ -123,21 +123,6 @@ func (b *Bar) StartHeadless() error {
 	return nil
 }
 
-func defaultOrder() []orderItem {
-	return []orderItem{
-		{name: "workspace"},
-		{name: "cpu"},
-		{name: "ram"},
-		{name: "disk"},
-		{name: "battery"},
-		{name: "volume"},
-		{name: "microphone"},
-		{name: "datetime"},
-		{name: "traybar"},
-		{name: "space", flex: 1},
-	}
-}
-
 func newModuleByName(name string) module.Module {
 	switch name {
 	case "workspace":
@@ -427,7 +412,10 @@ func (b *Bar) Stop() error {
 }
 
 func (b *Bar) loadModules(ctx context.Context) error {
-	b.parsedOrder = defaultOrder()
+	b.parsedOrder = parseUIOrder(ui.BarUIWithTheme(toComponentTheme(b.config.Theme)), nil)
+	if len(b.parsedOrder) == 0 {
+		return fmt.Errorf("failed to derive module order from ui DSL")
+	}
 	b.justifyContent = b.config.Bar.JustifyContent
 	b.alignItems = b.config.Bar.AlignItems
 	if b.justifyContent == "" {
@@ -441,13 +429,11 @@ func (b *Bar) loadModules(ctx context.Context) error {
 
 	moduleOrder := make([]string, 0, len(b.parsedOrder))
 	for _, item := range b.parsedOrder {
-		if item.name != "" {
+		if item.name != "" && item.name != "text" && item.name != "button" {
 			moduleOrder = append(moduleOrder, item.name)
 		}
 	}
 	log.Debug("loading modules", "order", moduleOrder)
-
-	builtinModules := make(map[string]module.Module)
 
 	loadedModules := make(map[string]bool)
 	for _, moduleName := range moduleOrder {
@@ -460,8 +446,6 @@ func (b *Bar) loadModules(ctx context.Context) error {
 			log.Warn("module not found", "module", moduleName)
 			continue
 		}
-		builtinModules[moduleName] = mod
-
 		host := NewHost()
 
 		if h, ok := host.(*hostImpl); ok && b.surface != nil {
@@ -511,10 +495,6 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		})
 		b.moduleKeys = append(b.moduleKeys, moduleName)
 	}
-
-	ui.SetModuleProvider(func(name string) module.Module {
-		return builtinModules[name]
-	})
 
 	log.Debug("modules loaded", "count", len(b.modules))
 	return nil
@@ -571,16 +551,10 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 
 	log.Debug("bar: merged tree", "root_type", mergedTree.Root.Type, "children", len(mergedTree.Root.Children))
 
-	if err := b.registerUIClickHandlers(ctx, moduleOutputs); err != nil {
-		log.Error("bar: failed to register UI click handlers", "error", err)
-	}
-
 	trees = ui.FlattenRenderTree(mergedTree)
 	if len(trees) == 0 {
 		return nil
 	}
-
-	trees = ui.FlattenRenderTree(mergedTree)
 	log.Debug("bar: flattened tree count", "count", len(trees))
 	if len(trees) == 0 {
 		log.Debug("bar: no trees to render after flatten")
@@ -698,17 +672,6 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	return nil
 }
 
-func (b *Bar) getModuleWidths(trees []*module.RenderTree) []int {
-	const modulePadding = 10
-	widths := make([]int, len(trees))
-	for i, tree := range trees {
-		if tree != nil && tree.Root != nil {
-			widths[i] = b.canvasRenderer.MeasureNode(tree.Root) + modulePadding
-		}
-	}
-	return widths
-}
-
 func (b *Bar) getModuleWidthsWithSeparators(trees []*module.RenderTree, separatorWidth int) []int {
 	const modulePadding = 10
 	widths := make([]int, len(trees))
@@ -787,217 +750,6 @@ func (b *Bar) layoutOrderItems() []orderItem {
 	return items
 }
 
-func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []module.LayoutUnit {
-	var units []module.LayoutUnit
-
-	moduleNameToIndex := make(map[string]int)
-	for i, name := range moduleNames {
-		moduleNameToIndex[name] = i
-	}
-
-	barJustify := b.justifyContent
-	if barJustify == "" {
-		barJustify = "flex-start"
-	}
-
-	for _, item := range b.parsedOrder {
-		if idx, exists := moduleNameToIndex[item.name]; exists {
-			flexValue := 0
-			if idx < len(moduleFlexValues) {
-				flexValue = moduleFlexValues[idx]
-			}
-			units = append(units, module.LayoutUnit{
-				Name:          item.name,
-				ModuleIndices: []int{idx},
-				Flex:          flexValue,
-				Justify:       barJustify,
-				Position:      item.position,
-			})
-		}
-	}
-
-	return units
-}
-
-func (b *Bar) buildLayoutUnitsWithSegment(moduleNames []string, moduleWidths []int) []module.LayoutUnit {
-	var units []module.LayoutUnit
-
-	moduleNameToIndex := make(map[string]int)
-	for i, name := range moduleNames {
-		moduleNameToIndex[name] = i
-	}
-
-	barJustify := b.justifyContent
-	if barJustify == "" {
-		barJustify = "flex-start"
-	}
-
-	for _, item := range b.parsedOrder {
-		if item.isGroup && len(item.children) > 0 {
-			var indices []int
-			groupWidth := 0
-			for _, child := range item.children {
-				if child.name != "" && child.name != "text" && child.name != "button" {
-					if idx, exists := moduleNameToIndex[child.name]; exists {
-						indices = append(indices, idx)
-						if idx < len(moduleWidths) {
-							groupWidth += moduleWidths[idx]
-						}
-					}
-				}
-			}
-			if len(indices) > 0 {
-				units = append(units, module.LayoutUnit{
-					Name:          "group",
-					ModuleIndices: indices,
-					Flex:          item.flex,
-					Width:         groupWidth,
-					Justify:       barJustify,
-					Position:      "",
-				})
-			}
-		} else if idx, exists := moduleNameToIndex[item.name]; exists {
-			flexValue := item.flex
-			units = append(units, module.LayoutUnit{
-				Name:          item.name,
-				ModuleIndices: []int{idx},
-				Flex:          flexValue,
-				Justify:       barJustify,
-				Position:      item.position,
-			})
-		}
-	}
-
-	return units
-}
-
-func (b *Bar) calculateFlexLayout(units []module.LayoutUnit, widths []int, barWidth int) []module.LayoutUnit {
-	fixedWidth := 0
-	flexUnits := []int{}
-
-	for i, unit := range units {
-		unitWidth := 0
-		for _, idx := range unit.ModuleIndices {
-			if idx < len(widths) {
-				unitWidth += widths[idx]
-			}
-		}
-		units[i].Width = unitWidth
-
-		if unit.Flex == 0 {
-			fixedWidth += unitWidth
-		} else {
-			flexUnits = append(flexUnits, i)
-		}
-	}
-
-	remaining := barWidth - fixedWidth
-	if remaining > 0 && len(flexUnits) > 0 {
-		totalFlex := 0
-		for _, idx := range flexUnits {
-			totalFlex += units[idx].Flex
-		}
-
-		if totalFlex > 0 {
-			for _, idx := range flexUnits {
-				flexWidth := (remaining * units[idx].Flex) / totalFlex
-				units[idx].Width = flexWidth
-			}
-		}
-	}
-
-	return units
-}
-
-func (b *Bar) positionUnits(units []module.LayoutUnit, barWidth, barHeight int, justify string) []module.LayoutUnit {
-	totalWidth := 0
-	for _, unit := range units {
-		totalWidth += unit.Width
-	}
-
-	if len(units) == 0 {
-		return units
-	}
-
-	for i := range units {
-		marginTop := units[i].Margin[0]
-		contentH := units[i].ContentHeight
-		if contentH == 0 {
-			contentH = barHeight
-		}
-		alignY := 0
-		switch b.alignItems {
-		case "flex-end", "end":
-			alignY = barHeight - contentH
-		case "center":
-			alignY = (barHeight - contentH) / 2
-		case "stretch":
-			alignY = (barHeight - contentH) / 2
-		case "flex-start", "start":
-			alignY = 0
-		}
-		units[i].YOffset = marginTop + alignY
-	}
-
-	switch justify {
-	case "space-between":
-		if len(units) > 1 && barWidth > totalWidth {
-			spacing := (barWidth - totalWidth) / (len(units) - 1)
-			x := 0
-			for i := range units {
-				units[i].XOffset = x
-				x += units[i].Width + spacing
-			}
-			return units
-		}
-	case "space-around":
-		if barWidth > totalWidth && len(units) > 0 {
-			spacing := (barWidth - totalWidth) / len(units)
-			x := spacing / 2
-			for i := range units {
-				units[i].XOffset = x
-				x += units[i].Width + spacing
-			}
-			return units
-		}
-	case "space-evenly":
-		if barWidth > totalWidth && len(units) > 0 {
-			spacing := (barWidth - totalWidth) / (len(units) + 1)
-			x := spacing
-			for i := range units {
-				units[i].XOffset = x
-				x += units[i].Width + spacing
-			}
-			return units
-		}
-	case "center":
-		if barWidth > totalWidth {
-			x := (barWidth - totalWidth) / 2
-			for i := range units {
-				units[i].XOffset = x
-				x += units[i].Width
-			}
-			return units
-		}
-	case "flex-end", "right":
-		if barWidth > totalWidth {
-			x := barWidth - totalWidth
-			for i := range units {
-				units[i].XOffset = x
-				x += units[i].Width
-			}
-			return units
-		}
-	}
-
-	x := 0
-	for i := range units {
-		units[i].XOffset = x
-		x += units[i].Width
-	}
-	return units
-}
-
 func (b *Bar) positionUnitsByPosition(units []module.LayoutUnit, barWidth int) []module.LayoutUnit {
 	if len(units) == 0 {
 		return units
@@ -1055,62 +807,6 @@ func hasExplicitPosition(units []module.LayoutUnit) bool {
 	return false
 }
 
-type modulePosition struct {
-	Index int
-	X     int
-}
-
-func calculateModulePositions(units []module.LayoutUnit, moduleWidths []int) []modulePosition {
-	positions := make([]modulePosition, 0, len(units))
-	for _, unit := range units {
-		currentX := unit.XOffset
-		for _, idx := range unit.ModuleIndices {
-			positions = append(positions, modulePosition{Index: idx, X: currentX})
-			if idx >= 0 && idx < len(moduleWidths) {
-				currentX += moduleWidths[idx]
-			}
-		}
-	}
-	return positions
-}
-
-func (b *Bar) registerUIClickHandlers(ctx context.Context, moduleOutputs map[string]*module.RenderTree) error {
-	uiTree, err := ui.RenderBarWithModulesAndTheme(ctx, moduleOutputs, toComponentTheme(b.config.Theme))
-	if err != nil {
-		return err
-	}
-	b.walkAndRegisterClicks(uiTree.Root)
-	return nil
-}
-
-func (b *Bar) walkAndRegisterClicks(node *module.Node) {
-	if node == nil {
-		return
-	}
-	if node.Interactive && node.EventPayload != "" {
-		payload := node.EventPayload
-		log.Debug("bar: registering click handler", "payload", payload)
-		existing := b.clickHdlr.GetHandler(payload)
-		if existing != nil {
-			oldHandler := existing
-			b.clickHdlr.RegisterModule(payload, func(ev module.UIEvent) bool {
-				oldHandler(ev)
-				ui.InvokeClickHandler(payload)
-				return true
-			})
-		} else {
-			b.clickHdlr.RegisterModule(payload, func(ev module.UIEvent) bool {
-				_ = ev
-				ui.InvokeClickHandler(payload)
-				return true
-			})
-		}
-	}
-	for _, child := range node.Children {
-		b.walkAndRegisterClicks(child)
-	}
-}
-
 func (b *Bar) RunDebugRender(ctx context.Context) error {
 	if len(b.modules) == 0 {
 		if err := b.loadModules(ctx); err != nil {
@@ -1143,10 +839,6 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	mergedTree, err := ui.RenderBarWithModulesAndTheme(ctx, moduleOutputs, toComponentTheme(b.config.Theme))
 	if err != nil {
 		log.Error("bar: merged render failed", "error", err)
-	}
-
-	if err := b.registerUIClickHandlers(ctx, moduleOutputs); err != nil {
-		log.Error("bar: failed to register UI click handlers", "error", err)
 	}
 
 	trees = ui.FlattenRenderTree(mergedTree)

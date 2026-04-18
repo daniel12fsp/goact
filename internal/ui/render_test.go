@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"my_bar/internal/bar_components"
 )
@@ -265,17 +266,17 @@ func TestFlattenRenderTreeNil(t *testing.T) {
 }
 
 func TestInvokeClickHandler_StoredHandlerCalled(t *testing.T) {
-	clickHandlersLock.Lock()
-	clickHandlers["test-btn"] = func() {
-		println("TEST_HANDLER_CALLED")
-	}
-	clickHandlersLock.Unlock()
-
+	ResetClickHandlers()
+	called := make(chan struct{}, 1)
+	RegisterClickHandler("test-btn", func() {
+		called <- struct{}{}
+	})
 	InvokeClickHandler("test-btn")
-
-	clickHandlersLock.Lock()
-	delete(clickHandlers, "test-btn")
-	clickHandlersLock.Unlock()
+	select {
+	case <-called:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("expected click handler to be called")
+	}
 }
 
 func TestInvokeClickHandler_MissingHandler(t *testing.T) {
@@ -301,20 +302,12 @@ func TestRenderBarWithModules_ButtonHasPayload(t *testing.T) {
 }
 
 func TestRenderBarWithModules_ButtonHandlerStored(t *testing.T) {
-	clickHandlersLock.Lock()
-	clickHandlers["Click Me"] = func() {
-		println("UI_BUTTON_CLICKED")
+	ResetClickHandlers()
+	_, err := RenderBar(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
-	clickHandlersLock.Unlock()
-
-	InvokeClickHandler("Click Me")
-
-	clickHandlersLock.Lock()
-	_, exists := clickHandlers["Click Me"]
-	delete(clickHandlers, "Click Me")
-	clickHandlersLock.Unlock()
-
-	if !exists {
+	if !HasClickHandler("Click Me") {
 		t.Error("expected handler to be stored")
 	}
 }

@@ -11,20 +11,19 @@ type TextComponent struct {
 }
 
 type ButtonComponent struct {
-	text            string
-	props           map[string]any
-	registerOnClick func(payload string, fn func())
+	text  string
+	props map[string]any
 }
 
 func NewTextComponent(text string) *TextComponent {
 	return &TextComponent{text: text}
 }
 
-func NewButtonComponent(text string, props map[string]any, registerOnClick func(payload string, fn func())) *ButtonComponent {
+func NewButtonComponent(text string, props map[string]any) *ButtonComponent {
 	if props == nil {
 		props = make(map[string]any)
 	}
-	return &ButtonComponent{text: text, props: props, registerOnClick: registerOnClick}
+	return &ButtonComponent{text: text, props: props}
 }
 
 func (c *TextComponent) Trigger(_ context.Context, _ func()) {}
@@ -45,8 +44,8 @@ func (c *ButtonComponent) Render(_ context.Context) (*RenderTree, error) {
 	if onClickProp := c.props["onClick"]; onClickProp != nil {
 		payload = c.text
 		interactive = true
-		if fn, ok := onClickProp.(func()); ok && c.registerOnClick != nil {
-			c.registerOnClick(c.text, fn)
+		if fn, ok := onClickProp.(func()); ok {
+			RegisterClickHandler(c.text, fn)
 		}
 	}
 	return &RenderTree{
