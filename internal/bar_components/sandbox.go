@@ -200,10 +200,6 @@ func (w *wrappedModule) Stop() error {
 	return w.module.Stop()
 }
 
-func (w *wrappedModule) SetPosition(x int) {
-	w.module.SetPosition(x)
-}
-
 func (s *Sandbox) ActiveGoroutines() int64 {
 	return atomic.LoadInt64(&s.activeCount)
 }
@@ -393,10 +389,6 @@ func (w *capabilityWrappedModule) Stop() error {
 	}()
 
 	return w.module.Stop()
-}
-
-func (w *capabilityWrappedModule) SetPosition(x int) {
-	w.module.SetPosition(x)
 }
 
 func (w *wrappedModule) HandleEvent(ctx context.Context, ev UIEvent) bool {

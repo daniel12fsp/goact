@@ -6,13 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"my_bar/internal/config"
-	"my_bar/internal/flex"
-	"my_bar/internal/log"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/config"
+	"my_bar/internal/log"
 	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
-	"my_bar/internal/ui/components"
 )
 
 type CPUModule struct {
@@ -25,8 +23,6 @@ type CPUModule struct {
 	padding        [4]int
 	segment        config.SegmentConfig
 }
-
-var _ components.Component = (*CPUModule)(nil)
 
 func init() {
 	registry.Register("cpu", New)
@@ -208,33 +204,10 @@ func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	}, nil
 }
 
-func (m *CPUModule) SetPosition(x int) {}
-
 func (m *CPUModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
-}
-
-func (m *CPUModule) Trigger(ctx context.Context, requestUpdate func()) {
-	_ = ctx
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-}
-
-func (m *CPUModule) GetLayout() flex.Item {
-	return flex.Item{}
-}
-
-func (m *CPUModule) Handle(ctx context.Context, ev components.Event) bool {
-	return m.HandleEvent(ctx, module.UIEvent{
-		Type:   module.UIEventType(ev.Type),
-		Target: module.WindowHandle(ev.Target),
-		X:      ev.X,
-		Y:      ev.Y,
-		KeySym: ev.KeySym,
-	})
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {

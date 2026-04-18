@@ -5,9 +5,9 @@ import (
 	"image"
 	"testing"
 
+	module "my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/display"
-	"my_bar/internal/bar_components"
 	"my_bar/internal/registry"
 	"my_bar/internal/render"
 )
@@ -62,7 +62,6 @@ func (m *startupOrderModule) Render(ctx context.Context) (*module.RenderTree, er
 }
 func (m *startupOrderModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *startupOrderModule) Stop() error                                             { return nil }
-func (m *startupOrderModule) SetPosition(x int)                                       {}
 func (m *startupOrderModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev

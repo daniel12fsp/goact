@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"my_bar/internal/flex"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/flex"
 )
 
 func TestConvertDirection(t *testing.T) {
@@ -513,9 +513,6 @@ func (m *mockModule) Stop() error {
 	return nil
 }
 
-func (m *mockModule) SetPosition(x int) {
-}
-
 func (m *mockModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
@@ -639,8 +636,7 @@ func (m *mockModuleForTest) Render(ctx context.Context) (*module.RenderTree, err
 func (m *mockModuleForTest) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
-func (m *mockModuleForTest) Stop() error       { return nil }
-func (m *mockModuleForTest) SetPosition(x int) {}
+func (m *mockModuleForTest) Stop() error { return nil }
 func (m *mockModuleForTest) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev

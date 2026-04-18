@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/jezek/xgb/xproto"
-	"my_bar/internal/display/tray"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/display/tray"
 	"my_bar/internal/registry"
 )
 
@@ -195,35 +195,6 @@ func TestTraybarSetOnIconChange_NilCallback(t *testing.T) {
 	}()
 
 	mod.notifyIconChange(5)
-}
-
-func TestTraybarSetXOffset(t *testing.T) {
-	mod := New().(*TraybarModule)
-
-	mockHost := newMockTrayHost()
-	mod.trayHost = mockHost
-
-	mod.SetXOffset(100)
-
-	if mod.xOffset != 100 {
-		t.Errorf("xOffset = %d, want 100", mod.xOffset)
-	}
-}
-
-func TestTraybarSetXOffset_NoHost(t *testing.T) {
-	mod := New().(*TraybarModule)
-
-	defer func() {
-		if r := recover(); r != nil {
-			t.Errorf("unexpected panic: %v", r)
-		}
-	}()
-
-	mod.SetXOffset(100)
-
-	if mod.xOffset != 100 {
-		t.Errorf("xOffset = %d, want 100", mod.xOffset)
-	}
 }
 
 func extractNodeText(node *module.Node) string {

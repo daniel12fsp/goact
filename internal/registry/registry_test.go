@@ -20,8 +20,7 @@ func (m *mockModule) Render(ctx context.Context) (*module.RenderTree, error) {
 func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
-func (m *mockModule) Stop() error       { return nil }
-func (m *mockModule) SetPosition(x int) {}
+func (m *mockModule) Stop() error { return nil }
 func (m *mockModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev

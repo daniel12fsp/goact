@@ -7,13 +7,11 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/display/tray"
-	"my_bar/internal/flex"
 	"my_bar/internal/log"
-	"my_bar/internal/bar_components"
 	"my_bar/internal/registry"
-	"my_bar/internal/ui/components"
 )
 
 func init() {
@@ -26,7 +24,6 @@ type TraybarModule struct {
 	iconSize      int
 	spacing       int
 	padding       [4]int
-	xOffset       int
 	stopped       bool
 	lastLogState  string
 	lastIconCount int
@@ -36,8 +33,6 @@ type TraybarModule struct {
 	ownConn       *xgb.Conn
 	segment       config.SegmentConfig
 }
-
-var _ components.Component = (*TraybarModule)(nil)
 
 const (
 	stateNoTray   = "no_tray"
@@ -257,7 +252,6 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 	m.stopped = false
 	iconSize := m.iconSize
 	spacing := m.spacing
-	xOffset := m.xOffset
 	m.mu.Unlock()
 
 	if host == nil {
@@ -319,10 +313,6 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 	}
 
 	log.Debug("traybar: selection acquired successfully")
-
-	if xOffset != 0 {
-		th.SetXOffset(xOffset)
-	}
 
 	m.mu.Lock()
 	if m.stopped {
@@ -467,53 +457,10 @@ func (m *TraybarModule) SetSpacing(spacing int) {
 	}
 }
 
-func (m *TraybarModule) SetXOffset(offset int) {
-	m.mu.Lock()
-	h := m.trayHost
-	m.xOffset = offset
-	m.mu.Unlock()
-
-	defer func() {
-		if r := recover(); r != nil {
-			log.Error("traybar: panic in SetXOffset", "panic", r)
-		}
-	}()
-
-	log.Debug("traybar: setting x offset", "offset", offset)
-	if h != nil {
-		h.SetXOffset(offset)
-	}
-}
-
-func (m *TraybarModule) SetPosition(x int) {
-	m.SetXOffset(x)
-}
-
 func (m *TraybarModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
-}
-
-func (m *TraybarModule) Trigger(ctx context.Context, requestUpdate func()) {
-	_ = ctx
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-}
-
-func (m *TraybarModule) GetLayout() flex.Item {
-	return flex.Item{}
-}
-
-func (m *TraybarModule) Handle(ctx context.Context, ev components.Event) bool {
-	return m.HandleEvent(ctx, module.UIEvent{
-		Type:   module.UIEventType(ev.Type),
-		Target: module.WindowHandle(ev.Target),
-		X:      ev.X,
-		Y:      ev.Y,
-		KeySym: ev.KeySym,
-	})
 }
 
 func (m *TraybarModule) CalculateWidth() int {

@@ -8,10 +8,8 @@ import (
 
 	module "my_bar/internal/bar_components"
 	"my_bar/internal/config"
-	"my_bar/internal/flex"
 	"my_bar/internal/log"
 	"my_bar/internal/registry"
-	"my_bar/internal/ui/components"
 	"my_bar/internal/wm"
 )
 
@@ -25,8 +23,6 @@ type WorkspaceModule struct {
 	segment  config.SegmentConfig
 	buttons  map[string]*WorkspaceButtonComponent
 }
-
-var _ components.Component = (*WorkspaceModule)(nil)
 
 func init() {
 	registry.Register("workspace", New)
@@ -338,8 +334,6 @@ func (m *WorkspaceModule) SwitchWorkspace(id string) error {
 	return windowManager.SwitchWorkspace(id)
 }
 
-func (m *WorkspaceModule) SetPosition(x int) {}
-
 func (m *WorkspaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	if ev.Type != module.UIEventButtonPress {
@@ -353,25 +347,4 @@ func (m *WorkspaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bo
 		return false
 	}
 	return true
-}
-
-func (m *WorkspaceModule) Trigger(ctx context.Context, requestUpdate func()) {
-	_ = ctx
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-}
-
-func (m *WorkspaceModule) GetLayout() flex.Item {
-	return flex.Item{}
-}
-
-func (m *WorkspaceModule) Handle(ctx context.Context, ev components.Event) bool {
-	return m.HandleEvent(ctx, module.UIEvent{
-		Type:   module.UIEventType(ev.Type),
-		Target: module.WindowHandle(ev.Target),
-		X:      ev.X,
-		Y:      ev.Y,
-		KeySym: ev.KeySym,
-	})
 }

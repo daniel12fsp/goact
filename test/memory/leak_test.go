@@ -356,7 +356,6 @@ func (m *testModule) Render(ctx context.Context) (*module.RenderTree, error) {
 }
 func (m *testModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *testModule) Stop() error                                             { return nil }
-func (m *testModule) SetPosition(x int)                                       {}
 func (m *testModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev

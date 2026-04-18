@@ -13,10 +13,10 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/jezek/xgb/xproto"
 
+	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/display"
 	"my_bar/internal/log"
-	"my_bar/internal/bar_components"
 	"my_bar/internal/registry"
 	"my_bar/internal/render"
 	"my_bar/internal/tray"
@@ -835,7 +835,6 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	}
 
 	b.clickHdlr.SetRegions(regions)
-	b.applyModulePositionsFromRegions(regions)
 
 	for _, r := range regions {
 		handler := b.clickHdlr.GetHandler(r.ModuleName)
@@ -956,28 +955,6 @@ func (b *Bar) layoutOrderItems() []orderItem {
 		items = append(items, item)
 	}
 	return items
-}
-
-func (b *Bar) applyModulePositionsFromRegions(regions []render.ClickRegion) {
-	moduleX := make(map[string]int)
-	for _, r := range regions {
-		if r.ModuleName == "" {
-			continue
-		}
-		x, exists := moduleX[r.ModuleName]
-		if !exists || r.X < x {
-			moduleX[r.ModuleName] = r.X
-		}
-	}
-
-	for _, mod := range b.modules {
-		if mod == nil {
-			continue
-		}
-		if x, ok := moduleX[mod.Name()]; ok {
-			mod.SetPosition(x)
-		}
-	}
 }
 
 func (b *Bar) buildLayoutUnits(moduleNames []string, moduleFlexValues []int) []module.LayoutUnit {

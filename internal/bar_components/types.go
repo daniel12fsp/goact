@@ -35,7 +35,6 @@ type Module interface {
 	Render(ctx context.Context) (*RenderTree, error)
 	Start(ctx context.Context, host ModuleHost) error
 	Stop() error
-	SetPosition(x int)
 	HandleEvent(ctx context.Context, ev UIEvent) bool
 }
 

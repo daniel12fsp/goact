@@ -73,12 +73,6 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 	return nil
 }
 
-func (h *ClickHandler) GetRegions() []render.ClickRegion {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.regions
-}
-
 func (h *ClickHandler) GetHandler(key string) func(ev module.UIEvent) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()

@@ -285,10 +285,6 @@ func (w *PluginSandboxWrapper) Stop() error {
 	return w.module.Stop()
 }
 
-func (w *PluginSandboxWrapper) SetPosition(x int) {
-	w.module.SetPosition(x)
-}
-
 func (w *PluginSandboxWrapper) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	return w.module.HandleEvent(ctx, ev)
 }

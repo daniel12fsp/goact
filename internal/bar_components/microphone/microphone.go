@@ -7,13 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"my_bar/internal/config"
-	"my_bar/internal/flex"
-	"my_bar/internal/log"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/config"
+	"my_bar/internal/log"
 	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
-	"my_bar/internal/ui/components"
 )
 
 type MicrophoneModule struct {
@@ -28,8 +26,6 @@ type MicrophoneModule struct {
 	padding        [4]int
 	segment        config.SegmentConfig
 }
-
-var _ components.Component = (*MicrophoneModule)(nil)
 
 func init() {
 	registry.Register("microphone", New)
@@ -272,35 +268,6 @@ func (m *MicrophoneModule) setVolume(delta int) error {
 	}
 
 	return cmd.Run()
-}
-
-func (m *MicrophoneModule) SetPosition(x int) {}
-
-func (m *MicrophoneModule) Trigger(ctx context.Context, requestUpdate func()) {
-	_ = ctx
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-}
-
-func (m *MicrophoneModule) GetLayout() flex.Item {
-	return flex.Item{}
-}
-
-func (m *MicrophoneModule) Handle(ctx context.Context, ev components.Event) bool {
-	payload := ""
-	switch ev.Type {
-	case components.EventButtonPress:
-		payload = "toggle"
-	}
-	return m.HandleEvent(ctx, module.UIEvent{
-		Type:    module.UIEventType(ev.Type),
-		Target:  module.WindowHandle(ev.Target),
-		X:       ev.X,
-		Y:       ev.Y,
-		KeySym:  ev.KeySym,
-		Payload: payload,
-	})
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {

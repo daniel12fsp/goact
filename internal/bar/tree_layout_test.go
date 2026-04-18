@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"my_bar/internal/bar_components"
-	"my_bar/internal/render"
 )
 
 func TestBuildTreeLayoutUnits_UsesTreeIndicesAndFlexOrder(t *testing.T) {
@@ -42,31 +41,8 @@ func TestBuildTreeLayoutUnits_UsesTreeIndicesAndFlexOrder(t *testing.T) {
 	}
 }
 
-func TestApplyModulePositionsFromRegions_UsesLeftMostRegion(t *testing.T) {
-	workspace := &positionCaptureModule{name: "workspace"}
-	cpu := &positionCaptureModule{name: "cpu"}
-
-	b := &Bar{modules: []module.Module{workspace, cpu}}
-	regions := []render.ClickRegion{
-		{ModuleName: "workspace", X: 120},
-		{ModuleName: "workspace", X: 80},
-		{ModuleName: "cpu", X: 400},
-		{ModuleName: "", X: 5},
-	}
-
-	b.applyModulePositionsFromRegions(regions)
-
-	if workspace.position != 80 {
-		t.Errorf("workspace position = %d, want 80", workspace.position)
-	}
-	if cpu.position != 400 {
-		t.Errorf("cpu position = %d, want 400", cpu.position)
-	}
-}
-
 type positionCaptureModule struct {
-	name     string
-	position int
+	name string
 }
 
 func (m *positionCaptureModule) Name() string {
@@ -87,10 +63,6 @@ func (m *positionCaptureModule) Start(ctx context.Context, host module.ModuleHos
 
 func (m *positionCaptureModule) Stop() error {
 	return nil
-}
-
-func (m *positionCaptureModule) SetPosition(x int) {
-	m.position = x
 }
 
 func (m *positionCaptureModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
