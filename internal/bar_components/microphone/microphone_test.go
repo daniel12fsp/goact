@@ -14,24 +14,6 @@ func TestMicrophoneModuleName(t *testing.T) {
 	}
 }
 
-func TestMicrophoneModuleCapabilities(t *testing.T) {
-	m := New()
-	caps := m.Capabilities()
-	if len(caps) == 0 {
-		t.Fatal("expected capabilities")
-	}
-	found := false
-	for _, cap := range caps {
-		if cap == "exec" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Error("expected exec capability")
-	}
-}
-
 func TestMicrophoneModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

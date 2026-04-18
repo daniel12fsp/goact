@@ -14,14 +14,6 @@ func TestCPUModuleName(t *testing.T) {
 	}
 }
 
-func TestCPUModuleCapabilities(t *testing.T) {
-	m := New()
-	caps := m.Capabilities()
-	if len(caps) != 0 {
-		t.Errorf("expected no capabilities, got %v", caps)
-	}
-}
-
 func TestCPUModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

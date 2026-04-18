@@ -18,19 +18,6 @@ func TestWorkspaceModuleName(t *testing.T) {
 	}
 }
 
-func TestWorkspaceModuleCapabilities(t *testing.T) {
-	m := New()
-	caps := m.Capabilities()
-
-	if len(caps) != 1 {
-		t.Fatalf("expected 1 capability, got %d", len(caps))
-	}
-
-	if caps[0] != module.CapIPC {
-		t.Errorf("expected capability CapIPC, got %s", caps[0])
-	}
-}
-
 func TestWorkspaceModuleOutputNoWM(t *testing.T) {
 	m := New()
 	ctx := context.Background()

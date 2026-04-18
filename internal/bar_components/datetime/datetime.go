@@ -39,10 +39,6 @@ func (m *DateTimeModule) Name() string {
 	return "datetime"
 }
 
-func (m *DateTimeModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *DateTimeModule) Configure(cfg interface{}) error {
 	datetimeCfg, ok := cfg.(*config.DateTimeConfig)
 	if !ok {

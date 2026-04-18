@@ -55,10 +55,6 @@ func (m *TraybarModule) Name() string {
 	return "traybar"
 }
 
-func (m *TraybarModule) Capabilities() []module.Capability {
-	return []module.Capability{module.CapIPC}
-}
-
 func (m *TraybarModule) Configure(cfg interface{}) error {
 	traybarCfg, ok := cfg.(*config.TraybarConfig)
 	if !ok {

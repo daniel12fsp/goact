@@ -12,8 +12,7 @@ type mockModule struct {
 	name string
 }
 
-func (m *mockModule) Name() string                      { return m.name }
-func (m *mockModule) Capabilities() []module.Capability { return nil }
+func (m *mockModule) Name() string { return m.name }
 func (m *mockModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "test"}}, nil
 }

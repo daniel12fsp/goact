@@ -43,10 +43,6 @@ func (m *CPUModule) Name() string {
 	return "cpu"
 }
 
-func (m *CPUModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *CPUModule) Configure(cfg interface{}) error {
 	cpuCfg, ok := cfg.(*config.CPUConfig)
 	if !ok {

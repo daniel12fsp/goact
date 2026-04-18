@@ -25,10 +25,6 @@ func (m *SpaceModule) Name() string {
 	return "space"
 }
 
-func (m *SpaceModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *SpaceModule) Configure(cfg interface{}) error {
 	if cfg == nil {
 		return nil

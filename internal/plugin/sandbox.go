@@ -197,7 +197,7 @@ func (s *PluginSandbox) DisableSeccomp() {
 }
 
 func (s *PluginSandbox) WrapModule(m module.Module) module.Module {
-	return module.WrapModuleWithCaps(m, m.Capabilities(), s.moduleSbox)
+	return module.WrapModule(m, s.moduleSbox)
 }
 
 func (s *PluginSandbox) GetLimits() module.Limits {
@@ -267,10 +267,6 @@ func NewPluginSandboxWrapper(m module.Module, pluginSandbox *PluginSandbox, goSa
 
 func (w *PluginSandboxWrapper) Name() string {
 	return w.module.Name()
-}
-
-func (w *PluginSandboxWrapper) Capabilities() []module.Capability {
-	return w.module.Capabilities()
 }
 
 func (w *PluginSandboxWrapper) Render(ctx context.Context) (*module.RenderTree, error) {

@@ -42,10 +42,6 @@ func (m *WorkspaceModule) Name() string {
 	return "workspace"
 }
 
-func (m *WorkspaceModule) Capabilities() []module.Capability {
-	return []module.Capability{module.CapIPC}
-}
-
 func (m *WorkspaceModule) Configure(cfg interface{}) error {
 	wsCfg, ok := cfg.(*config.WorkspaceConfig)
 	if !ok {

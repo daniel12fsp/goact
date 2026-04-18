@@ -46,10 +46,6 @@ func (m *VolumeModule) Name() string {
 	return "volume"
 }
 
-func (m *VolumeModule) Capabilities() []module.Capability {
-	return []module.Capability{module.CapExec}
-}
-
 func (m *VolumeModule) Configure(cfg interface{}) error {
 	volumeCfg, ok := cfg.(*config.VolumeConfig)
 	if !ok {

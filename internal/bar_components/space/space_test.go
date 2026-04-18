@@ -6,22 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/config"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/config"
 )
 
 func TestSpaceModuleName(t *testing.T) {
 	m := New()
 	if m.Name() != "space" {
 		t.Errorf("expected name 'space', got '%s'", m.Name())
-	}
-}
-
-func TestSpaceModuleCapabilities(t *testing.T) {
-	m := New()
-	caps := m.Capabilities()
-	if caps != nil {
-		t.Errorf("expected nil capabilities, got %v", caps)
 	}
 }
 

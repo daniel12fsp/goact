@@ -501,10 +501,6 @@ func (m *mockModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	}, nil
 }
 
-func (m *mockModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
@@ -623,8 +619,7 @@ func TestGetOuterFlexAlign(t *testing.T) {
 
 type mockModuleForTest struct{}
 
-func (m *mockModuleForTest) Name() string                      { return "mock" }
-func (m *mockModuleForTest) Capabilities() []module.Capability { return nil }
+func (m *mockModuleForTest) Name() string { return "mock" }
 func (m *mockModuleForTest) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{

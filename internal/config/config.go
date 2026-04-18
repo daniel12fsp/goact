@@ -11,11 +11,10 @@ import (
 )
 
 type Config struct {
-	Bar      BarConfig      `toml:"bar"`
-	Theme    ThemeConfig    `toml:"theme"`
-	Security SecurityConfig `toml:"security"`
-	Modules  ModulesConfig  `toml:"modules"`
-	UI       UIConfig       `toml:"ui"`
+	Bar     BarConfig     `toml:"bar"`
+	Theme   ThemeConfig   `toml:"theme"`
+	Modules ModulesConfig `toml:"modules"`
+	UI      UIConfig      `toml:"ui"`
 }
 
 type BarConfig struct {
@@ -25,19 +24,10 @@ type BarConfig struct {
 	Font           string `toml:"font"`
 	JustifyContent string `toml:"justify_content"`
 	AlignItems     string `toml:"align_items"`
+	MaxUpdateHz    int    `toml:"max_update_hz"`
 	TrayEnabled    bool   `toml:"tray_enabled"`
 	TrayWidth      int    `toml:"tray_width"`
 	TrayPosition   string `toml:"tray_position"`
-}
-
-type SecurityConfig struct {
-	AllowExec            bool   `toml:"allow_exec"`
-	AllowNetwork         bool   `toml:"allow_network"`
-	MaxUpdateHz          int    `toml:"max_update_hz"`
-	ConfigPerms          string `toml:"config_permissions"`
-	VerifyPlugins        bool   `toml:"verify_plugins"`
-	StrictPlugins        bool   `toml:"strict_plugins"`
-	AllowUnsignedPlugins bool   `toml:"allow_unsigned_plugins"`
 }
 
 type ModulesConfig struct {
@@ -48,7 +38,6 @@ type ModulesConfig struct {
 type ModuleConfig struct {
 	Enabled        bool           `toml:"enabled"`
 	Plugin         string         `toml:"plugin"`
-	Capabilities   []string       `toml:"capabilities"`
 	UpdateInterval string         `toml:"update_interval"`
 	Config         toml.Primitive `toml:"config"`
 }
@@ -59,10 +48,9 @@ type UIConfig struct {
 }
 
 type PluginConfig struct {
-	Enabled        bool     `toml:"enabled"`
-	Plugin         string   `toml:"plugin"`
-	Capabilities   []string `toml:"capabilities"`
-	UpdateInterval string   `toml:"update_interval"`
+	Enabled        bool   `toml:"enabled"`
+	Plugin         string `toml:"plugin"`
+	UpdateInterval string `toml:"update_interval"`
 }
 
 type BatteryConfig struct {
@@ -830,11 +818,8 @@ func applyDefaults(cfg *Config) {
 	if cfg.Bar.AlignItems == "" {
 		cfg.Bar.AlignItems = "center"
 	}
-	if cfg.Security.ConfigPerms == "" {
-		cfg.Security.ConfigPerms = "strict"
-	}
-	if cfg.Security.MaxUpdateHz == 0 {
-		cfg.Security.MaxUpdateHz = 30
+	if cfg.Bar.MaxUpdateHz == 0 {
+		cfg.Bar.MaxUpdateHz = 30
 	}
 	if !cfg.UI.Enabled {
 		cfg.UI.Enabled = true
@@ -891,12 +876,8 @@ func ValidateConfig(cfg *Config) error {
 		return fmt.Errorf("invalid justify_content: %s (valid: %v)", cfg.Bar.JustifyContent, validJustifyValues)
 	}
 
-	if cfg.Security.ConfigPerms != "strict" && cfg.Security.ConfigPerms != "loose" {
-		return fmt.Errorf("invalid config_permissions: %s", cfg.Security.ConfigPerms)
-	}
-
-	if cfg.Security.MaxUpdateHz < 1 || cfg.Security.MaxUpdateHz > 1000 {
-		return fmt.Errorf("invalid max_update_hz: %d (must be 1-1000)", cfg.Security.MaxUpdateHz)
+	if cfg.Bar.MaxUpdateHz < 1 || cfg.Bar.MaxUpdateHz > 1000 {
+		return fmt.Errorf("invalid max_update_hz: %d (must be 1-1000)", cfg.Bar.MaxUpdateHz)
 	}
 
 	return nil

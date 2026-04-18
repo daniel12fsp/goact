@@ -6,15 +6,6 @@ import (
 	"time"
 )
 
-type Capability string
-
-const (
-	CapFilesystem Capability = "filesystem"
-	CapNetwork    Capability = "network"
-	CapIPC        Capability = "ipc"
-	CapExec       Capability = "exec"
-)
-
 type EventType string
 
 const (
@@ -31,7 +22,6 @@ type Event struct {
 
 type Module interface {
 	Name() string
-	Capabilities() []Capability
 	Render(ctx context.Context) (*RenderTree, error)
 	Start(ctx context.Context, host ModuleHost) error
 	Stop() error

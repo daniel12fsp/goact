@@ -45,10 +45,6 @@ func (m *DiskModule) Name() string {
 	return "disk"
 }
 
-func (m *DiskModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *DiskModule) Configure(cfg interface{}) error {
 	diskCfg, ok := cfg.(*config.DiskConfig)
 	if !ok {

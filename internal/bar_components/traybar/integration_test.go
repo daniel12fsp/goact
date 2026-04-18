@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/config"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/config"
 	"my_bar/internal/registry"
 )
 
@@ -18,26 +18,6 @@ func TestTraybarRegisteredInRegistry(t *testing.T) {
 	}
 	if mod.Name() != "traybar" {
 		t.Errorf("expected module name 'traybar', got '%s'", mod.Name())
-	}
-}
-
-func TestTraybarHasRequiredCapabilities(t *testing.T) {
-	mod, exists := registry.Get("traybar")
-	if !exists {
-		t.Fatal("traybar not registered")
-	}
-
-	caps := mod.Capabilities()
-	found := false
-	for _, cap := range caps {
-		if cap == module.CapIPC {
-			found = true
-			break
-		}
-	}
-
-	if !found {
-		t.Error("traybar must declare CapIPC for system tray access")
 	}
 }
 
@@ -71,7 +51,7 @@ func TestTraybarLifecycle(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	host := newMockHost(mod.Capabilities())
+	host := newMockHost()
 
 	if err := mod.Start(ctx, host); err != nil {
 		t.Errorf("Start() should not error: %v", err)
@@ -93,12 +73,9 @@ func TestTraybarLifecycle(t *testing.T) {
 func TestConfigWithTraybar(t *testing.T) {
 	cfg := &config.Config{
 		Bar: config.BarConfig{
-			Display:  "auto",
-			Position: "top",
-			Height:   30,
-		},
-		Security: config.SecurityConfig{
-			ConfigPerms: "strict",
+			Display:     "auto",
+			Position:    "top",
+			Height:      30,
 			MaxUpdateHz: 30,
 		},
 		Modules: config.ModulesConfig{
@@ -124,11 +101,10 @@ func containsErrorIndicator(node *module.Node) bool {
 }
 
 type mockHost struct {
-	caps []module.Capability
 }
 
-func newMockHost(caps []module.Capability) *mockHost {
-	return &mockHost{caps: caps}
+func newMockHost() *mockHost {
+	return &mockHost{}
 }
 
 func (m *mockHost) OpenConfig(path string) (io.ReadCloser, error) {

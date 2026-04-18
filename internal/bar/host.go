@@ -1,21 +1,12 @@
 package bar
 
 import (
-	"errors"
 	"io"
 	"os"
 	"sync"
 	"time"
 
 	"my_bar/internal/bar_components"
-)
-
-var (
-	ErrCapabilityDenied = errors.New("capability denied")
-	ErrFilesystemAccess = errors.New("filesystem access denied")
-	ErrNetworkAccess    = errors.New("network access denied")
-	ErrIPCAccess        = errors.New("ipc access denied")
-	ErrExecAccess       = errors.New("exec access denied")
 )
 
 type HostOption func(*hostImpl)
@@ -28,22 +19,15 @@ func WithConfigDir(dir string) HostOption {
 
 type hostImpl struct {
 	mu            sync.RWMutex
-	capabilities  map[module.Capability]bool
 	eventChannels []chan module.Event
 	configDir     string
 	window        module.WindowHandle
 	barHeight     int
 }
 
-func NewHost(capabilities []module.Capability, opts ...HostOption) module.ModuleHost {
-	caps := make(map[module.Capability]bool)
-	for _, cap := range capabilities {
-		caps[cap] = true
-	}
-
+func NewHost(opts ...HostOption) module.ModuleHost {
 	h := &hostImpl{
-		capabilities: caps,
-		configDir:    os.Getenv("HOME") + "/.config/my_bar",
+		configDir: os.Getenv("HOME") + "/.config/my_bar",
 	}
 
 	for _, opt := range opts {
@@ -78,10 +62,6 @@ func (h *hostImpl) GetBarHeight() int {
 }
 
 func (h *hostImpl) OpenConfig(path string) (io.ReadCloser, error) {
-	if !h.hasCapability(module.CapFilesystem) {
-		return nil, ErrCapabilityDenied
-	}
-
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -112,12 +92,6 @@ func (h *hostImpl) Schedule(d time.Duration, fn func()) {
 	}()
 }
 
-func (h *hostImpl) hasCapability(cap module.Capability) bool {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return h.capabilities[cap]
-}
-
 func (h *hostImpl) broadcastEvent(event module.Event) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
@@ -128,26 +102,4 @@ func (h *hostImpl) broadcastEvent(event module.Event) {
 		default:
 		}
 	}
-}
-
-type CapabilityChecker interface {
-	CheckCapability(cap module.Capability) error
-}
-
-func (h *hostImpl) CheckCapability(cap module.Capability) error {
-	if !h.hasCapability(cap) {
-		switch cap {
-		case module.CapFilesystem:
-			return ErrFilesystemAccess
-		case module.CapNetwork:
-			return ErrNetworkAccess
-		case module.CapIPC:
-			return ErrIPCAccess
-		case module.CapExec:
-			return ErrExecAccess
-		default:
-			return ErrCapabilityDenied
-		}
-	}
-	return nil
 }

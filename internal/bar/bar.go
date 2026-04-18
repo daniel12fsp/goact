@@ -471,7 +471,7 @@ func (b *Bar) Run(ctx context.Context) error {
 }
 
 func (b *Bar) runUpdateLoop(ctx context.Context) error {
-	updateInterval := time.Second / time.Duration(b.config.Security.MaxUpdateHz)
+	updateInterval := time.Second / time.Duration(b.config.Bar.MaxUpdateHz)
 	updateTicker := time.NewTicker(updateInterval)
 	defer updateTicker.Stop()
 
@@ -580,8 +580,7 @@ func (b *Bar) loadModules(ctx context.Context) error {
 			continue
 		}
 
-		caps := mod.Capabilities()
-		host := NewHost(caps)
+		host := NewHost()
 
 		if h, ok := host.(*hostImpl); ok && b.surface != nil {
 			log.Debug("bar: checking surface for GetWindow", "surface_type", fmt.Sprintf("%T", b.surface))

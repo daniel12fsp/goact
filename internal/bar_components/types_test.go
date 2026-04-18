@@ -4,17 +4,6 @@ import (
 	"testing"
 )
 
-func TestCapabilityConstants(t *testing.T) {
-	caps := []Capability{CapFilesystem, CapNetwork, CapIPC, CapExec}
-	expected := []string{"filesystem", "network", "ipc", "exec"}
-
-	for i, cap := range caps {
-		if string(cap) != expected[i] {
-			t.Errorf("Capability[%d] = %s, want %s", i, cap, expected[i])
-		}
-	}
-}
-
 func TestEventTypeConstants(t *testing.T) {
 	events := []EventType{
 		EventTypeWorkspaceChange,

@@ -21,26 +21,6 @@ func TestTraybarModuleRegistration(t *testing.T) {
 	}
 }
 
-func TestTraybarCapabilities(t *testing.T) {
-	mod := New()
-	caps := mod.Capabilities()
-
-	if len(caps) != 1 {
-		t.Errorf("expected 1 capability, got %d", len(caps))
-	}
-
-	hasIPC := false
-	for _, cap := range caps {
-		if cap == module.CapIPC {
-			hasIPC = true
-			break
-		}
-	}
-	if !hasIPC {
-		t.Error("expected CapIPC capability")
-	}
-}
-
 func TestTraybarOutput_NoHost(t *testing.T) {
 	mod := New().(*TraybarModule)
 

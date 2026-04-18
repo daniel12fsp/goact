@@ -163,8 +163,6 @@ func (m *mockLayoutModule) Render(ctx context.Context) (*module.RenderTree, erro
 	}, nil
 }
 
-func (m *mockLayoutModule) Capabilities() []module.Capability { return nil }
-
 func (m *mockLayoutModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 
 func (m *mockLayoutModule) Stop() error { return nil }
@@ -1690,7 +1688,6 @@ func (m *errorModule) Name() string { return m.name }
 func (m *errorModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return nil, m.err
 }
-func (m *errorModule) Capabilities() []module.Capability                       { return nil }
 func (m *errorModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *errorModule) Stop() error                                             { return nil }
 
@@ -1702,7 +1699,6 @@ func (m *nilModule) Name() string { return m.name }
 func (m *nilModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return nil, nil
 }
-func (m *nilModule) Capabilities() []module.Capability                       { return nil }
 func (m *nilModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *nilModule) Stop() error                                             { return nil }
 
@@ -1722,7 +1718,6 @@ func (m *variableSizeModule) Render(ctx context.Context) (*module.RenderTree, er
 		},
 	}, nil
 }
-func (m *variableSizeModule) Capabilities() []module.Capability                       { return nil }
 func (m *variableSizeModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *variableSizeModule) Stop() error                                             { return nil }
 

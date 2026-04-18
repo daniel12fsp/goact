@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"my_bar/internal/bar"
-	"my_bar/internal/config"
 	"my_bar/internal/bar_components"
 	_ "my_bar/internal/bar_components/traybar"
+	"my_bar/internal/config"
 	"my_bar/internal/registry"
 )
 
@@ -140,7 +140,6 @@ func TestTraybar_EventLoopWithIconsDocked(t *testing.T) {
 type mockModuleHost struct {
 	window    interface{}
 	barHeight int
-	caps      []module.Capability
 }
 
 func (m *mockModuleHost) OpenConfig(path string) (io.ReadCloser, error) {

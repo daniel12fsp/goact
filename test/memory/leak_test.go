@@ -346,8 +346,7 @@ type testModule struct {
 	outputFunc func(context.Context) (*module.RenderTree, error)
 }
 
-func (m *testModule) Name() string                      { return m.name }
-func (m *testModule) Capabilities() []module.Capability { return nil }
+func (m *testModule) Name() string { return m.name }
 func (m *testModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	if m.outputFunc != nil {
 		return m.outputFunc(ctx)

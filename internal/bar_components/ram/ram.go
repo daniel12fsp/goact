@@ -47,10 +47,6 @@ func (m *RamModule) Name() string {
 	return "ram"
 }
 
-func (m *RamModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *RamModule) Configure(cfg interface{}) error {
 	ramCfg, ok := cfg.(*config.RAMConfig)
 	if !ok {

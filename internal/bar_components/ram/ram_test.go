@@ -14,14 +14,6 @@ func TestRamModuleName(t *testing.T) {
 	}
 }
 
-func TestRamModuleCapabilities(t *testing.T) {
-	m := New()
-	caps := m.Capabilities()
-	if len(caps) != 0 {
-		t.Errorf("expected no capabilities, got %v", caps)
-	}
-}
-
 func TestRamModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

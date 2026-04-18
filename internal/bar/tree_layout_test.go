@@ -49,10 +49,6 @@ func (m *positionCaptureModule) Name() string {
 	return m.name
 }
 
-func (m *positionCaptureModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *positionCaptureModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: m.name, ModuleName: m.name}}, nil
 }

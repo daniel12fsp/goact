@@ -46,10 +46,6 @@ func (m *MicrophoneModule) Name() string {
 	return "microphone"
 }
 
-func (m *MicrophoneModule) Capabilities() []module.Capability {
-	return []module.Capability{module.CapExec}
-}
-
 func (m *MicrophoneModule) Configure(cfg interface{}) error {
 	micCfg, ok := cfg.(*config.MicrophoneConfig)
 	if !ok {

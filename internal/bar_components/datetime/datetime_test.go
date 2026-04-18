@@ -16,14 +16,6 @@ func TestDateTimeModuleName(t *testing.T) {
 	}
 }
 
-func TestDateTimeModuleCapabilities(t *testing.T) {
-	m := New()
-	caps := m.Capabilities()
-	if caps != nil {
-		t.Errorf("expected nil capabilities, got %v", caps)
-	}
-}
-
 func TestDateTimeModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

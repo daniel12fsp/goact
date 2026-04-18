@@ -54,9 +54,6 @@ func (b *startupOrderBackend) SetClickHandler(handler func(interface{}) error) {
 type startupOrderModule struct{}
 
 func (m *startupOrderModule) Name() string { return "startup_order_module" }
-func (m *startupOrderModule) Capabilities() []module.Capability {
-	return nil
-}
 func (m *startupOrderModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "ok", ModuleName: m.Name()}}, nil
 }
@@ -86,14 +83,12 @@ func TestStart_RendersBeforeShow(t *testing.T) {
 
 	cfg := &config.Config{
 		Bar: config.BarConfig{
-			Display:  display.DisplayX11,
-			Position: "top",
-			Height:   30,
-		},
-		Theme: config.DefaultThemeConfig(),
-		Security: config.SecurityConfig{
+			Display:     display.DisplayX11,
+			Position:    "top",
+			Height:      30,
 			MaxUpdateHz: 1,
 		},
+		Theme: config.DefaultThemeConfig(),
 		Modules: config.ModulesConfig{
 			Order: []string{"startup_order_module"},
 		},

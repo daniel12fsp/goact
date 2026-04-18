@@ -5,6 +5,7 @@ height = 30
 font = "FiraCode Nerd Font"
 justify_content = "space-between"
 align_items = "center"
+max_update_hz = 30
 tray_enabled = false
 tray_width = 100
 tray_position = "right"
@@ -20,12 +21,6 @@ text_font_size = 12
 icon_spacing = 5
 separator_width = 12
 border_radius = 4
-
-[security]
-allow_exec = false
-allow_network = false
-max_update_hz = 30
-config_permissions = "strict"
 
 [modules]
 order = []

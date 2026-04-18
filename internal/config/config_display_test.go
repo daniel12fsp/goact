@@ -22,13 +22,10 @@ func TestValidateConfig_OnlyAcceptsX11(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &Config{
 				Bar: BarConfig{
-					Display:  tt.display,
-					Position: "top",
-					Height:   30,
-				},
-				Security: SecurityConfig{
+					Display:     tt.display,
+					Position:    "top",
+					Height:      30,
 					MaxUpdateHz: 30,
-					ConfigPerms: "strict",
 				},
 			}
 			err := ValidateConfig(cfg)
@@ -42,13 +39,10 @@ func TestValidateConfig_OnlyAcceptsX11(t *testing.T) {
 func TestValidateConfig_X11DisplayBackend(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "x11",
-			Position: "top",
-			Height:   30,
-		},
-		Security: SecurityConfig{
+			Display:     "x11",
+			Position:    "top",
+			Height:      30,
 			MaxUpdateHz: 30,
-			ConfigPerms: "strict",
 		},
 	}
 
@@ -61,13 +55,10 @@ func TestValidateConfig_X11DisplayBackend(t *testing.T) {
 func TestValidateConfig_AcceptsAuto(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "auto",
-			Position: "top",
-			Height:   30,
-		},
-		Security: SecurityConfig{
+			Display:     "auto",
+			Position:    "top",
+			Height:      30,
 			MaxUpdateHz: 30,
-			ConfigPerms: "strict",
 		},
 	}
 
@@ -80,11 +71,9 @@ func TestValidateConfig_AcceptsAuto(t *testing.T) {
 func TestValidateConfig_RejectsUnknownDisplayA(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "display2",
-			Position: "top",
-			Height:   30,
-		},
-		Security: SecurityConfig{
+			Display:     "display2",
+			Position:    "top",
+			Height:      30,
 			MaxUpdateHz: 30,
 		},
 	}
@@ -98,11 +87,9 @@ func TestValidateConfig_RejectsUnknownDisplayA(t *testing.T) {
 func TestValidateConfig_RejectsUnknownDisplayB(t *testing.T) {
 	cfg := &Config{
 		Bar: BarConfig{
-			Display:  "not-real",
-			Position: "top",
-			Height:   30,
-		},
-		Security: SecurityConfig{
+			Display:     "not-real",
+			Position:    "top",
+			Height:      30,
 			MaxUpdateHz: 30,
 		},
 	}

@@ -7,9 +7,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/bar_components"
 	"my_bar/internal/plugin"
 )
 
@@ -50,13 +50,6 @@ func LoadPluginsFromConfig(cfg *config.Config) error {
 		return fmt.Errorf("failed to create plugin loader: %w", err)
 	}
 
-	verifier, err := plugin.NewSignatureVerifier()
-	if err != nil {
-		return fmt.Errorf("failed to create signature verifier: %w", err)
-	}
-
-	verifier.SetStrict(cfg.Security.StrictPlugins)
-
 	for moduleName, primitive := range cfg.Modules.Modules {
 		plugincfg, err := config.ParsePluginConfig(primitive)
 		if err != nil {
@@ -73,17 +66,6 @@ func LoadPluginsFromConfig(cfg *config.Config) error {
 		}
 
 		pluginPath := plugincfg.Plugin
-
-		if cfg.Security.VerifyPlugins {
-			if err := verifier.VerifyPlugin(pluginPath); err != nil {
-				if err == plugin.ErrNoSignature && cfg.Security.AllowUnsignedPlugins {
-					log.Warn("plugin is unsigned", "plugin", pluginPath)
-				} else if err != nil {
-					log.Error("plugin verification failed", "plugin", pluginPath, "error", err)
-					continue
-				}
-			}
-		}
 
 		m, err := loader.LoadPlugin(pluginPath)
 		if err != nil {

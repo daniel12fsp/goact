@@ -49,10 +49,6 @@ func (m *BatteryModule) Name() string {
 	return "battery"
 }
 
-func (m *BatteryModule) Capabilities() []module.Capability {
-	return nil
-}
-
 func (m *BatteryModule) Configure(cfg interface{}) error {
 	batteryCfg, ok := cfg.(*config.BatteryConfig)
 	if !ok {

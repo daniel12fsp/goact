@@ -8,7 +8,6 @@ import (
 
 type testModule struct {
 	name         string
-	caps         []Capability
 	outputFunc   func(context.Context) (*RenderTree, error)
 	startFunc    func(context.Context, ModuleHost) error
 	stopFunc     func() error
@@ -16,8 +15,7 @@ type testModule struct {
 	neverReturns bool
 }
 
-func (m *testModule) Name() string               { return m.name }
-func (m *testModule) Capabilities() []Capability { return m.caps }
+func (m *testModule) Name() string { return m.name }
 func (m *testModule) Render(ctx context.Context) (*RenderTree, error) {
 	if m.panics {
 		panic("intentional panic")
@@ -93,20 +91,6 @@ func TestWrappedModule_Name(t *testing.T) {
 
 	if wrapped.Name() != "test_module" {
 		t.Errorf("Name() = %s, want test_module", wrapped.Name())
-	}
-}
-
-func TestWrappedModule_Capabilities(t *testing.T) {
-	mod := &testModule{
-		name: "test",
-		caps: []Capability{CapFilesystem, CapNetwork},
-	}
-	sandbox := NewSandbox(Limits{})
-	wrapped := WrapModule(mod, sandbox)
-
-	caps := wrapped.Capabilities()
-	if len(caps) != 2 {
-		t.Errorf("Capabilities() returned %d caps, want 2", len(caps))
 	}
 }
 

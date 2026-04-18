@@ -12,14 +12,9 @@ func TestLoadConfigWithUI(t *testing.T) {
 display = "x11"
 position = "top"
 height = 30
+max_update_hz = 30
 justify_content = "space-between"
 align_items = "center"
-
-[security]
-allow_exec = false
-allow_network = false
-max_update_hz = 30
-config_permissions = "strict"
 
 [modules]
 order = ["workspace", "disk", "cpu", "ram", "battery"]
@@ -83,12 +78,6 @@ display = "x11"
 position = "top"
 height = 30
 
-[security]
-allow_exec = false
-allow_network = false
-max_update_hz = 30
-config_permissions = "strict"
-
 [modules]
 order = ["workspace"]
 `
@@ -119,12 +108,6 @@ func TestLoadConfigEmptyGroups(t *testing.T) {
 display = "x11"
 position = "top"
 height = 30
-
-[security]
-allow_exec = false
-allow_network = false
-max_update_hz = 30
-config_permissions = "strict"
 
 [modules]
 order = ["workspace"]
