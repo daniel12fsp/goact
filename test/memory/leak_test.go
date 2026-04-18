@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/bar_components"
+	"my_bar/internal/bar/bar_components"
 )
 
 func TestMemoryLeaks_Modules(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"my_bar/internal/bar_components"
+	"my_bar/internal/bar/bar_components"
 )
 
 type HostOption func(*hostImpl)

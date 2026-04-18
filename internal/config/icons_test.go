@@ -18,7 +18,7 @@ func TestDefaultIconsAreNotEmpty(t *testing.T) {
 	if batteryIcons.Low == "" {
 		t.Error("DefaultBatteryIcons.Low is empty")
 	}
-	
+
 	volumeIcons := DefaultVolumeIcons()
 	if volumeIcons.Muted == "" {
 		t.Error("DefaultVolumeIcons.Muted is empty")
@@ -32,7 +32,7 @@ func TestDefaultIconsAreNotEmpty(t *testing.T) {
 	if volumeIcons.High == "" {
 		t.Error("DefaultVolumeIcons.High is empty")
 	}
-	
+
 	micIcons := DefaultMicrophoneIcons()
 	if micIcons.Muted == "" {
 		t.Error("DefaultMicrophoneIcons.Muted is empty")
@@ -40,19 +40,19 @@ func TestDefaultIconsAreNotEmpty(t *testing.T) {
 	if micIcons.Active == "" {
 		t.Error("DefaultMicrophoneIcons.Active is empty")
 	}
-	
+
 	cpuCfg := DefaultCPUConfig()
 	if cpuCfg.Icon == "" {
 		t.Error("DefaultCPUConfig.Icon is empty")
 	}
-	
+
 	ramCfg := DefaultRAMConfig()
 	if ramCfg.Icon == "" {
 		t.Error("DefaultRAMConfig.Icon is empty")
 	}
-	
+
 	diskCfg := DefaultDiskConfig()
-	if diskCfg.Icon == ""{
+	if diskCfg.Icon == "" {
 		t.Error("DefaultDiskConfig.Icon is empty")
 	}
 }

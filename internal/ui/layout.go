@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
+	"my_bar/internal/bar/bar_components"
 	"my_bar/internal/flex"
-	"my_bar/internal/bar_components"
 )
 
 func convertDirection(val any) flex.Direction {

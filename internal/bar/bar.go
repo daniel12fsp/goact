@@ -11,17 +11,18 @@ import (
 
 	"github.com/jezek/xgb/xproto"
 
-	module "my_bar/internal/bar_components"
-	"my_bar/internal/bar_components/battery"
-	"my_bar/internal/bar_components/cpu"
-	"my_bar/internal/bar_components/datetime"
-	"my_bar/internal/bar_components/disk"
-	"my_bar/internal/bar_components/microphone"
-	"my_bar/internal/bar_components/ram"
-	"my_bar/internal/bar_components/space"
-	"my_bar/internal/bar_components/traybar"
-	"my_bar/internal/bar_components/volume"
-	"my_bar/internal/bar_components/workspace"
+	module "my_bar/internal/bar/bar_components"
+	_ "my_bar/internal/bar/bar_components/battery"
+	_ "my_bar/internal/bar/bar_components/cpu"
+	_ "my_bar/internal/bar/bar_components/datetime"
+	_ "my_bar/internal/bar/bar_components/disk"
+	_ "my_bar/internal/bar/bar_components/microphone"
+	_ "my_bar/internal/bar/bar_components/ram"
+	"my_bar/internal/bar/bar_components/registry"
+	_ "my_bar/internal/bar/bar_components/space"
+	_ "my_bar/internal/bar/bar_components/traybar"
+	_ "my_bar/internal/bar/bar_components/volume"
+	_ "my_bar/internal/bar/bar_components/workspace"
 	"my_bar/internal/config"
 	"my_bar/internal/display"
 	"my_bar/internal/log"
@@ -124,30 +125,7 @@ func (b *Bar) StartHeadless() error {
 }
 
 func newModuleByName(name string) module.Module {
-	switch name {
-	case "workspace":
-		return workspace.New()
-	case "cpu":
-		return cpu.New()
-	case "ram":
-		return ram.New()
-	case "disk":
-		return disk.New()
-	case "battery":
-		return battery.New()
-	case "volume":
-		return volume.New()
-	case "microphone":
-		return microphone.New()
-	case "datetime":
-		return datetime.New()
-	case "traybar":
-		return traybar.New()
-	case "space":
-		return space.New()
-	default:
-		return nil
-	}
+	return registry.New(name)
 }
 
 func (b *Bar) Start(ctx context.Context) error {
@@ -236,7 +214,6 @@ func (b *Bar) Start(ctx context.Context) error {
 	}
 	b.surface = surface
 
-	// Start tray process if enabled
 	if b.config.Bar.TrayEnabled {
 		trayCfg := tray.Config{
 			Width:    b.config.Bar.TrayWidth,
@@ -253,7 +230,6 @@ func (b *Bar) Start(ctx context.Context) error {
 		}
 	}
 
-	// Position the bar window on screen based on config
 	barX, barY := calculateBarPositionFromSurface(surface, position)
 	if err := surface.SetPosition(barX, barY); err != nil {
 		log.Warn("bar: failed to set position", "x", barX, "y", barY, "error", err)
@@ -287,7 +263,6 @@ func (b *Bar) Run(ctx context.Context) error {
 		return fmt.Errorf("bar not started")
 	}
 
-	// Position tray window relative to bar window if tray is enabled
 	if b.trayProcess != nil && b.surface != nil {
 		go func() {
 			time.Sleep(500 * time.Millisecond)
@@ -318,7 +293,6 @@ func (b *Bar) Run(ctx context.Context) error {
 		}()
 	}
 
-	// Run update loop in background goroutine
 	updateCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -327,13 +301,10 @@ func (b *Bar) Run(ctx context.Context) error {
 		updateErrChan <- b.runUpdateLoop(updateCtx)
 	}()
 
-	// Block on main thread with backend event loop
 	err := b.backend.ProcessEvents(ctx)
 
-	// Signal update loop to stop
 	cancel()
 
-	// Wait for update loop to finish
 	select {
 	case updateErr := <-updateErrChan:
 		if updateErr != nil && updateErr != context.Canceled {
@@ -397,10 +368,6 @@ func (b *Bar) Stop() error {
 		b.backend.Close()
 	}
 
-	if b.canvasRenderer != nil {
-		// CanvasRenderer doesn't need explicit close
-	}
-
 	if b.fonts != nil {
 		b.fonts.Close()
 	}
@@ -447,14 +414,12 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		if h, ok := host.(*hostImpl); ok && b.surface != nil {
 			log.Debug("bar: checking surface for GetWindow", "surface_type", fmt.Sprintf("%T", b.surface))
 
-			// Skip traybar module - handled by external tray process
 			if moduleName == "traybar" && b.trayProcess != nil {
 				log.Debug("bar: skipping traybar module (using external tray process)")
 				loadedModules[moduleName] = true
 				continue
 			}
 
-			// For other modules, use bar window
 			var win any
 			if getter, ok := b.surface.(interface{ GetWindow() any }); ok {
 				log.Debug("bar: surface implements GetWindow")
@@ -468,7 +433,6 @@ func (b *Bar) loadModules(ctx context.Context) error {
 				log.Debug("bar: surface does NOT implement GetWindow", "surface", fmt.Sprintf("%T", b.surface))
 			}
 
-			// Use bar barHeight from surface
 			if s, ok := b.surface.(interface{ GetHeight() int }); ok {
 				barHeight := s.GetHeight()
 				log.Debug("bar: setting bar barHeight", "barHeight", barHeight)
@@ -669,7 +633,6 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	err = b.surface.Update(img, regions, func(x, y int) error {
 		return b.clickHdlr.HandleClick(x, y)
 	}, func(x, y int, tooltip string) {
-		// hover handler - not implemented yet
 	})
 	if err != nil {
 		log.Error("bar: Update failed", "error", err)

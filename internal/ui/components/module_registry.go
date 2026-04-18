@@ -1,28 +1,49 @@
 package components
 
-func GetModuleComponent(kind string, props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
-	switch kind {
-	case "workspace":
+type moduleComponentFactory func(
+	props map[string]any,
+	moduleOutputs map[string]*RenderTree,
+	getModule func(string) RuntimeComponent,
+	text string,
+) Component
+
+var moduleComponentFactories = map[string]moduleComponentFactory{
+	"workspace": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewWorkspaceComponent(props, moduleOutputs, getModule, text)
-	case "cpu":
+	},
+	"cpu": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewCPUComponent(props, moduleOutputs, getModule, text)
-	case "ram":
+	},
+	"ram": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewRAMComponent(props, moduleOutputs, getModule, text)
-	case "disk":
+	},
+	"disk": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewDiskComponent(props, moduleOutputs, getModule, text)
-	case "battery":
+	},
+	"battery": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewBatteryComponent(props, moduleOutputs, getModule, text)
-	case "volume":
+	},
+	"volume": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewVolumeComponent(props, moduleOutputs, getModule, text)
-	case "microphone":
+	},
+	"microphone": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewMicrophoneComponent(props, moduleOutputs, getModule, text)
-	case "datetime":
+	},
+	"datetime": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewDatetimeComponent(props, moduleOutputs, getModule, text)
-	case "traybar":
+	},
+	"traybar": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewTraybarComponent(props, moduleOutputs, getModule, text)
-	case "space":
+	},
+	"space": func(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
 		return NewSpaceComponent(props, moduleOutputs, getModule, text)
-	default:
+	},
+}
+
+func GetModuleComponent(kind string, props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) Component {
+	factory, ok := moduleComponentFactories[kind]
+	if !ok {
 		panic("ui: unknown componentKind: " + kind)
 	}
+	return factory(props, moduleOutputs, getModule, text)
 }

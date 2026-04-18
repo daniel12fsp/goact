@@ -3,7 +3,7 @@ package render
 import (
 	"image/color"
 
-	"my_bar/internal/bar_components"
+	"my_bar/internal/bar/bar_components"
 )
 
 type PowerlineDirection int

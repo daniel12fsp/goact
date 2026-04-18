@@ -3,7 +3,7 @@ package bar
 import (
 	"testing"
 
-	module "my_bar/internal/bar_components"
+	module "my_bar/internal/bar/bar_components"
 )
 
 func TestNewHost_BasicCreation(t *testing.T) {

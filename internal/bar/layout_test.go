@@ -3,7 +3,7 @@ package bar
 import (
 	"testing"
 
-	module "my_bar/internal/bar_components"
+	module "my_bar/internal/bar/bar_components"
 	"my_bar/internal/flex"
 )
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"my_bar/internal/bar_components"
+	"my_bar/internal/bar/bar_components"
 	"my_bar/internal/flex"
 )
 

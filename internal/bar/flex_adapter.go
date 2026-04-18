@@ -1,8 +1,8 @@
 package bar
 
 import (
+	"my_bar/internal/bar/bar_components"
 	"my_bar/internal/flex"
-	"my_bar/internal/bar_components"
 )
 
 func convertContainer(justify string, align string) flex.Container {

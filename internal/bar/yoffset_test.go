@@ -3,8 +3,8 @@ package bar
 import (
 	"testing"
 
+	"my_bar/internal/bar/bar_components"
 	"my_bar/internal/flex"
-	"my_bar/internal/bar_components"
 )
 
 func TestApplyFlexRectsSetsYOffset(t *testing.T) {

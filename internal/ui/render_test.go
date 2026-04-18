@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/bar_components"
+	"my_bar/internal/bar/bar_components"
 )
 
 func TestRenderBarIncludesTextHello(t *testing.T) {
