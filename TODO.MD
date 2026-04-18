@@ -1,3 +1,9 @@
+remove reference for plugin, the bar use the component framework all the responsibility of render, position is integrate on the framework, there is not need for registration, the modules are component.
+
+the trigger need to have like setTimeout that trigger the render
+
+the goal bar to be component that has many other components. Remove all the complexity beside of be component, no registration, simple complete
+
 fusvg image is not respect the bar background when svg part translucid
 
 Rearchetera
