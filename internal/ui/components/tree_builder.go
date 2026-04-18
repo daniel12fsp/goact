@@ -26,6 +26,8 @@ func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*Ren
 
 func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) Component {
 	switch el.Type {
+	case "window", "flex":
+		return NewContainerComponent()
 	case "text":
 		return NewTextComponent(el.Text)
 	case "button":

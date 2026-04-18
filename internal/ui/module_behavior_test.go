@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"my_bar/internal/bar_components"
+	uicomponent "my_bar/internal/ui/components"
 )
 
 func TestRenderBarWithModules_UsesRAMModuleOutput(t *testing.T) {
@@ -72,7 +73,7 @@ func TestRenderBarWithLifecycle_PanicsWhenModuleKindMissing(t *testing.T) {
 		}
 	}()
 
-	_ = renderBarWithLifecycle(context.Background(), root, nil)
+	_ = uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil)
 }
 
 func TestRenderBarWithLifecycle_PanicsWhenModuleKindUnknown(t *testing.T) {
@@ -89,5 +90,5 @@ func TestRenderBarWithLifecycle_PanicsWhenModuleKindUnknown(t *testing.T) {
 		}
 	}()
 
-	_ = renderBarWithLifecycle(context.Background(), root, nil)
+	_ = uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil)
 }

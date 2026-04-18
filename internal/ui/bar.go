@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"time"
 
 	module "my_bar/internal/bar_components"
 	uicomponent "my_bar/internal/ui/components"
@@ -56,53 +55,8 @@ func RenderBarWithModules(ctx context.Context, moduleOutputs map[string]*module.
 }
 
 func RenderBarWithModulesAndTheme(ctx context.Context, moduleOutputs map[string]*module.RenderTree, theme *uicomponent.Theme) (*module.RenderTree, error) {
-	tree := renderBarWithLifecycle(ctx, BarUIWithTheme(theme), moduleOutputs)
+	tree := uicomponent.RenderElementTree(ctx, toComponentElement(BarUIWithTheme(theme)), moduleOutputs, nil)
 	return tree, nil
-}
-
-func renderBarWithLifecycle(ctx context.Context, root Element, moduleOutputs map[string]*module.RenderTree) *module.RenderTree {
-	app := uicomponent.NewApplication()
-	defer app.Close()
-
-	rootNode := uicomponent.BuildComponentTree(toComponentElement(root), moduleOutputs, nil)
-	if rootNode == nil {
-		return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}
-	}
-
-	updatedTrees := make(chan *module.RenderTree, 1)
-	app.OnUpdate = func() {
-		tree := uicomponent.RenderNodeTree(app.Context(), rootNode)
-		select {
-		case updatedTrees <- tree:
-		default:
-			select {
-			case <-updatedTrees:
-			default:
-			}
-			updatedTrees <- tree
-		}
-	}
-
-	loopCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go app.RunUpdateLoop(loopCtx)
-
-	uicomponent.TriggerSubtree(app.Context(), rootNode, app.RequestUpdate)
-
-	select {
-	case tree := <-updatedTrees:
-		if tree != nil {
-			return tree
-		}
-	case <-ctx.Done():
-	case <-time.After(100 * time.Millisecond):
-	}
-
-	if tree := uicomponent.RenderNodeTree(ctx, rootNode); tree != nil {
-		return tree
-	}
-
-	return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}
 }
 
 func toComponentElement(el Element) uicomponent.ElementSpec {
