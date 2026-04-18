@@ -15,7 +15,6 @@ type testModule struct {
 	neverReturns bool
 }
 
-func (m *testModule) Name() string { return m.name }
 func (m *testModule) Render(ctx context.Context) (*RenderTree, error) {
 	if m.panics {
 		panic("intentional panic")
@@ -81,16 +80,6 @@ func TestWrapModule_NilSandbox(t *testing.T) {
 
 	if wrapped == nil {
 		t.Error("WrapModule should create default sandbox if nil")
-	}
-}
-
-func TestWrappedModule_Name(t *testing.T) {
-	mod := &testModule{name: "test_module"}
-	sandbox := NewSandbox(Limits{MaxGoroutines: 5})
-	wrapped := WrapModule(mod, sandbox)
-
-	if wrapped.Name() != "test_module" {
-		t.Errorf("Name() = %s, want test_module", wrapped.Name())
 	}
 }
 

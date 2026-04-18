@@ -13,16 +13,7 @@ import (
 	"my_bar/internal/bar"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	_ "my_bar/internal/bar_components/battery"
-	_ "my_bar/internal/bar_components/cpu"
-	_ "my_bar/internal/bar_components/datetime"
-	_ "my_bar/internal/bar_components/disk"
-	_ "my_bar/internal/bar_components/microphone"
-	_ "my_bar/internal/bar_components/ram"
-	_ "my_bar/internal/bar_components/space"
-	_ "my_bar/internal/bar_components/traybar"
-	_ "my_bar/internal/bar_components/volume"
-	_ "my_bar/internal/bar_components/workspace"
+	moduleRegistry "my_bar/internal/registry"
 )
 
 const defaultConfigPath = "config/default.toml"
@@ -85,6 +76,7 @@ func main() {
 
 	log.SetDebugModule(strings.TrimSpace(debugModule))
 	log.Init(os.Stderr, level)
+	moduleRegistry.RegisterBuiltins()
 
 	ctx, cancel := context.WithCancel(context.Background())
 

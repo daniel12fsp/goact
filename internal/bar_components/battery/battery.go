@@ -9,7 +9,6 @@ import (
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
 )
 
@@ -30,10 +29,6 @@ type BatteryModule struct {
 
 const batteryBlinkInterval = 600 * time.Millisecond
 
-func init() {
-	registry.Register("battery", New)
-}
-
 func New() module.Module {
 	defaults := config.DefaultBatteryConfig()
 	return &BatteryModule{
@@ -43,10 +38,6 @@ func New() module.Module {
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 	}
-}
-
-func (m *BatteryModule) Name() string {
-	return "battery"
 }
 
 func (m *BatteryModule) Configure(cfg interface{}) error {

@@ -6,23 +6,14 @@ import (
 
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
-	"my_bar/internal/registry"
 )
 
 type SpaceModule struct {
 	background *module.Color
 }
 
-func init() {
-	registry.Register("space", New)
-}
-
 func New() module.Module {
 	return &SpaceModule{}
-}
-
-func (m *SpaceModule) Name() string {
-	return "space"
 }
 
 func (m *SpaceModule) Configure(cfg interface{}) error {

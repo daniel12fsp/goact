@@ -9,7 +9,6 @@ import (
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
 )
 
@@ -25,10 +24,6 @@ type DiskModule struct {
 	segment        config.SegmentConfig
 }
 
-func init() {
-	registry.Register("disk", New)
-}
-
 func New() module.Module {
 	defaultCfg := config.DefaultDiskConfig()
 	return &DiskModule{
@@ -39,10 +34,6 @@ func New() module.Module {
 		iconSrc:        defaultCfg.IconSrc,
 		padding:        defaultCfg.Padding,
 	}
-}
-
-func (m *DiskModule) Name() string {
-	return "disk"
 }
 
 func (m *DiskModule) Configure(cfg interface{}) error {

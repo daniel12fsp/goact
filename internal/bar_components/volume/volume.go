@@ -10,7 +10,6 @@ import (
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
 )
 
@@ -27,10 +26,6 @@ type VolumeModule struct {
 	segment        config.SegmentConfig
 }
 
-func init() {
-	registry.Register("volume", New)
-}
-
 func New() module.Module {
 	defaults := config.DefaultVolumeConfig()
 	return &VolumeModule{
@@ -40,10 +35,6 @@ func New() module.Module {
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 	}
-}
-
-func (m *VolumeModule) Name() string {
-	return "volume"
 }
 
 func (m *VolumeModule) Configure(cfg interface{}) error {

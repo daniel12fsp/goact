@@ -90,16 +90,6 @@ func (l *PluginLoader) LoadPlugin(pluginName string) (module.Module, error) {
 		return nil, errors.New("plugin Module() returned nil")
 	}
 
-	nameSym, err := p.Lookup("Name")
-	if err == nil {
-		if nameFunc, ok := nameSym.(func() string); ok {
-			pluginName := nameFunc()
-			if loadedModule.Name() != pluginName {
-				return nil, fmt.Errorf("plugin name mismatch: expected %s, got %s", pluginName, loadedModule.Name())
-			}
-		}
-	}
-
 	l.mu.Lock()
 	l.loaded[pluginName] = &loadedPlugin{
 		path:   absPath,

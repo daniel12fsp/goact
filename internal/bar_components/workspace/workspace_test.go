@@ -11,13 +11,6 @@ import (
 	"my_bar/internal/wm"
 )
 
-func TestWorkspaceModuleName(t *testing.T) {
-	m := New()
-	if m.Name() != "workspace" {
-		t.Errorf("expected name 'workspace', got '%s'", m.Name())
-	}
-}
-
 func TestWorkspaceModuleOutputNoWM(t *testing.T) {
 	m := New()
 	ctx := context.Background()
@@ -83,8 +76,8 @@ func TestWorkspaceModuleSetBackend(t *testing.T) {
 
 func TestWorkspaceModuleRegistration(t *testing.T) {
 	mod := New()
-	if mod.Name() != "workspace" {
-		t.Errorf("workspace module not properly registered")
+	if mod == nil {
+		t.Errorf("workspace module should be constructible")
 	}
 }
 

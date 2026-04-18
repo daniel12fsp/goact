@@ -11,12 +11,7 @@ import (
 	"my_bar/internal/config"
 	"my_bar/internal/display/tray"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 )
-
-func init() {
-	registry.Register("traybar", New)
-}
 
 type TraybarModule struct {
 	host          module.ModuleHost
@@ -49,10 +44,6 @@ func New() module.Module {
 		padding:  defaults.Padding,
 		stopChan: make(chan struct{}),
 	}
-}
-
-func (m *TraybarModule) Name() string {
-	return "traybar"
 }
 
 func (m *TraybarModule) Configure(cfg interface{}) error {

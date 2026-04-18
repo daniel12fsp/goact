@@ -62,10 +62,6 @@ func WrapModule(module Module, sandbox *Sandbox) Module {
 	}
 }
 
-func (w *wrappedModule) Name() string {
-	return w.module.Name()
-}
-
 func (w *wrappedModule) Render(ctx context.Context) (*RenderTree, error) {
 	if w.sandbox.stopped.Load() {
 		return nil, errors.New("sandbox stopped")

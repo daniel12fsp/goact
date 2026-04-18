@@ -9,7 +9,6 @@ import (
 	module "my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/wm"
 )
 
@@ -24,10 +23,6 @@ type WorkspaceModule struct {
 	buttons  map[string]*WorkspaceButtonComponent
 }
 
-func init() {
-	registry.Register("workspace", New)
-}
-
 func New() module.Module {
 	defaults := config.DefaultWorkspaceConfig()
 	return &WorkspaceModule{
@@ -36,10 +31,6 @@ func New() module.Module {
 		style:    defaults.Style,
 		buttons:  make(map[string]*WorkspaceButtonComponent),
 	}
-}
-
-func (m *WorkspaceModule) Name() string {
-	return "workspace"
 }
 
 func (m *WorkspaceModule) Configure(cfg interface{}) error {
@@ -97,7 +88,7 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 					},
 					{
 						Type: module.NodeText,
-						Text: m.Name(),
+						Text: "workspace",
 						Style: module.Style{
 							Color:   &module.Color{R: 255, G: 100, B: 100, A: 255},
 							Padding: [4]int{0, 4, 0, 4},

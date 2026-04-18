@@ -7,13 +7,6 @@ import (
 	module_test "my_bar/internal/bar_components/testing"
 )
 
-func TestVolumeModuleName(t *testing.T) {
-	m := New()
-	if m.Name() != "volume" {
-		t.Errorf("expected name 'volume', got %s", m.Name())
-	}
-}
-
 func TestVolumeModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

@@ -9,13 +9,6 @@ import (
 	module_test "my_bar/internal/bar_components/testing"
 )
 
-func TestBatteryModuleName(t *testing.T) {
-	m := New()
-	if m.Name() != "battery" {
-		t.Errorf("expected name 'battery', got %s", m.Name())
-	}
-}
-
 func TestBatteryModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

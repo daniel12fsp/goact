@@ -12,7 +12,6 @@ import (
 
 	"my_bar/internal/bar"
 	"my_bar/internal/bar_components"
-	_ "my_bar/internal/bar_components/traybar"
 	"my_bar/internal/config"
 	"my_bar/internal/registry"
 )
@@ -22,6 +21,7 @@ func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {
 		t.Skip("DISPLAY not set, skipping X11 integration test")
 	}
 
+	registry.RegisterBuiltins()
 	mod, exists := registry.Get("traybar")
 	if !exists {
 		t.Skip("traybar module not registered - import _ my_bar/internal/module/traybar in test package")
@@ -70,6 +70,7 @@ func TestTraybar_ModuleShowsAtLeastPlaceholder(t *testing.T) {
 		t.Skip("DISPLAY not set, skipping X11 integration test")
 	}
 
+	registry.RegisterBuiltins()
 	mod, exists := registry.Get("traybar")
 	if !exists {
 		t.Skip("traybar module not registered")

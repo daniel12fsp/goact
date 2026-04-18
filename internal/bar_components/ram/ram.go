@@ -9,7 +9,6 @@ import (
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
 )
 
@@ -28,10 +27,6 @@ type RamModule struct {
 
 const blinkInterval = 500 * time.Millisecond
 
-func init() {
-	registry.Register("ram", New)
-}
-
 func New() module.Module {
 	defaults := config.DefaultRAMConfig()
 	return &RamModule{
@@ -41,10 +36,6 @@ func New() module.Module {
 		iconSrc:        defaults.IconSrc,
 		padding:        defaults.Padding,
 	}
-}
-
-func (m *RamModule) Name() string {
-	return "ram"
 }
 
 func (m *RamModule) Configure(cfg interface{}) error {

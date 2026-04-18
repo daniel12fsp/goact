@@ -7,13 +7,6 @@ import (
 	module_test "my_bar/internal/bar_components/testing"
 )
 
-func TestDiskModuleName(t *testing.T) {
-	m := New()
-	if m.Name() != "disk" {
-		t.Errorf("expected name 'disk', got %s", m.Name())
-	}
-}
-
 func TestDiskModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

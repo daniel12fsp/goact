@@ -7,13 +7,6 @@ import (
 	module_test "my_bar/internal/bar_components/testing"
 )
 
-func TestMicrophoneModuleName(t *testing.T) {
-	m := New()
-	if m.Name() != "microphone" {
-		t.Errorf("expected name 'microphone', got %s", m.Name())
-	}
-}
-
 func TestMicrophoneModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

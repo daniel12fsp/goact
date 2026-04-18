@@ -8,18 +8,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 	"my_bar/internal/bar_components"
 	"my_bar/internal/display/tray"
-	"my_bar/internal/registry"
 )
-
-func TestTraybarModuleRegistration(t *testing.T) {
-	mod, ok := registry.Get("traybar")
-	if !ok {
-		t.Fatal("traybar module not registered")
-	}
-	if mod.Name() != "traybar" {
-		t.Errorf("expected name 'traybar', got '%s'", mod.Name())
-	}
-}
 
 func TestTraybarOutput_NoHost(t *testing.T) {
 	mod := New().(*TraybarModule)

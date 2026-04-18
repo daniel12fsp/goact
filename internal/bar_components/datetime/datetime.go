@@ -7,7 +7,6 @@ import (
 
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
-	"my_bar/internal/registry"
 )
 
 type DateTimeModule struct {
@@ -21,10 +20,6 @@ type DateTimeModule struct {
 	segment    config.SegmentConfig
 }
 
-func init() {
-	registry.Register("datetime", New)
-}
-
 func New() module.Module {
 	defaults := config.DefaultDateTimeConfig()
 	return &DateTimeModule{
@@ -33,10 +28,6 @@ func New() module.Module {
 		updateChan: make(chan struct{}, 1),
 		padding:    defaults.Padding,
 	}
-}
-
-func (m *DateTimeModule) Name() string {
-	return "datetime"
 }
 
 func (m *DateTimeModule) Configure(cfg interface{}) error {

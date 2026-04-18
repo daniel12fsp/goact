@@ -7,13 +7,6 @@ import (
 	module_test "my_bar/internal/bar_components/testing"
 )
 
-func TestCPUModuleName(t *testing.T) {
-	m := New()
-	if m.Name() != "cpu" {
-		t.Errorf("expected name 'cpu', got %s", m.Name())
-	}
-}
-
 func TestCPUModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()

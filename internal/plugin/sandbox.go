@@ -265,10 +265,6 @@ func NewPluginSandboxWrapper(m module.Module, pluginSandbox *PluginSandbox, goSa
 	}
 }
 
-func (w *PluginSandboxWrapper) Name() string {
-	return w.module.Name()
-}
-
 func (w *PluginSandboxWrapper) Render(ctx context.Context) (*module.RenderTree, error) {
 	return w.module.Render(ctx)
 }

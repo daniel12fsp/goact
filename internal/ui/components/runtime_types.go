@@ -31,7 +31,6 @@ type ModuleHost interface {
 }
 
 type RuntimeComponent interface {
-	Name() string
 	Render(ctx context.Context) (*RenderTree, error)
 	Start(ctx context.Context, host ModuleHost) error
 	Stop() error

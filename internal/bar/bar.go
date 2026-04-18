@@ -46,6 +46,7 @@ type Bar struct {
 	canvasRenderer *render.CanvasRenderer
 	fonts          *render.FontManager
 	modules        []module.Module
+	moduleKeys     []string
 	hosts          []module.ModuleHost
 	clickHdlr      *ClickHandler
 	debugLayout    bool
@@ -64,11 +65,13 @@ type Bar struct {
 }
 
 func New(cfg *config.Config, debugLayout, debugRender bool) *Bar {
+	registry.RegisterBuiltins()
 	return &Bar{
 		config:      cfg,
 		debugLayout: debugLayout,
 		debugRender: debugRender,
 		modules:     make([]module.Module, 0),
+		moduleKeys:  make([]string, 0),
 		hosts:       make([]module.ModuleHost, 0),
 		updateChan:  make(chan struct{}, 100),
 		stopChan:    make(chan struct{}),
@@ -666,9 +669,10 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		b.hosts = append(b.hosts, host)
 		loadedModules[moduleName] = true
 
-		b.clickHdlr.RegisterModule(mod.Name(), func(ev module.UIEvent) bool {
+		b.clickHdlr.RegisterModule(moduleName, func(ev module.UIEvent) bool {
 			return mod.HandleEvent(ctx, ev)
 		})
+		b.moduleKeys = append(b.moduleKeys, moduleName)
 	}
 
 	log.Debug("modules loaded", "count", len(b.modules))
@@ -696,6 +700,7 @@ func (b *Bar) stopModules() {
 		mod.Stop()
 	}
 	b.modules = b.modules[:0]
+	b.moduleKeys = b.moduleKeys[:0]
 	b.hosts = b.hosts[:0]
 }
 
@@ -711,9 +716,10 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	trees := make([]*module.RenderTree, len(b.modules))
 
 	for i, mod := range b.modules {
+		moduleName := b.moduleKeys[i]
 		tree, err := mod.Render(ctx)
 		if err != nil {
-			log.Error("bar: module output error", "module", mod.Name(), "error", err)
+			log.Error("bar: module output error", "module", moduleName, "error", err)
 			tree = &module.RenderTree{
 				Root: &module.Node{
 					Type: module.NodeText,
@@ -725,11 +731,11 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 			}
 		}
 		if tree != nil && tree.Root != nil {
-			log.Debug("bar: module output", "module", mod.Name(), "has_content", true)
+			log.Debug("bar: module output", "module", moduleName, "has_content", true)
 		} else {
-			log.Debug("bar: module output nil", "module", mod.Name())
+			log.Debug("bar: module output nil", "module", moduleName)
 		}
-		moduleOutputs[mod.Name()] = tree
+		moduleOutputs[moduleName] = tree
 		trees[i] = tree
 	}
 
@@ -1291,9 +1297,10 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	trees := make([]*module.RenderTree, len(b.modules))
 
 	for i, mod := range b.modules {
+		moduleName := b.moduleKeys[i]
 		tree, err := mod.Render(ctx)
 		if err != nil {
-			log.Error("bar: module output error", "module", mod.Name(), "error", err)
+			log.Error("bar: module output error", "module", moduleName, "error", err)
 			tree = &module.RenderTree{
 				Root: &module.Node{
 					Type: module.NodeText,
@@ -1304,7 +1311,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 				},
 			}
 		}
-		moduleOutputs[mod.Name()] = tree
+		moduleOutputs[moduleName] = tree
 		trees[i] = tree
 	}
 

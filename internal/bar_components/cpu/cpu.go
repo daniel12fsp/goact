@@ -9,7 +9,6 @@ import (
 	"my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
 )
 
@@ -24,10 +23,6 @@ type CPUModule struct {
 	segment        config.SegmentConfig
 }
 
-func init() {
-	registry.Register("cpu", New)
-}
-
 func New() module.Module {
 	defaults := config.DefaultCPUConfig()
 	return &CPUModule{
@@ -37,10 +32,6 @@ func New() module.Module {
 		iconSrc:        defaults.IconSrc,
 		padding:        defaults.Padding,
 	}
-}
-
-func (m *CPUModule) Name() string {
-	return "cpu"
 }
 
 func (m *CPUModule) Configure(cfg interface{}) error {

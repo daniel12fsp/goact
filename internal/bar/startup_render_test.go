@@ -53,9 +53,8 @@ func (b *startupOrderBackend) SetClickHandler(handler func(interface{}) error) {
 
 type startupOrderModule struct{}
 
-func (m *startupOrderModule) Name() string { return "startup_order_module" }
 func (m *startupOrderModule) Render(ctx context.Context) (*module.RenderTree, error) {
-	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "ok", ModuleName: m.Name()}}, nil
+	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "ok", ModuleName: "startup_order_module"}}, nil
 }
 func (m *startupOrderModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *startupOrderModule) Stop() error                                             { return nil }

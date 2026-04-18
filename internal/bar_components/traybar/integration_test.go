@@ -12,16 +12,18 @@ import (
 )
 
 func TestTraybarRegisteredInRegistry(t *testing.T) {
+	registry.RegisterBuiltins()
 	mod, exists := registry.Get("traybar")
 	if !exists {
-		t.Fatal("traybar not registered - check main.go imports")
+		t.Fatal("traybar not registered")
 	}
-	if mod.Name() != "traybar" {
-		t.Errorf("expected module name 'traybar', got '%s'", mod.Name())
+	if mod == nil {
+		t.Fatal("expected non-nil traybar module")
 	}
 }
 
 func TestTraybarGracefulWithoutDisplay(t *testing.T) {
+	registry.RegisterBuiltins()
 	mod, exists := registry.Get("traybar")
 	if !exists {
 		t.Fatal("traybar not registered")
@@ -45,6 +47,7 @@ func TestTraybarGracefulWithoutDisplay(t *testing.T) {
 }
 
 func TestTraybarLifecycle(t *testing.T) {
+	registry.RegisterBuiltins()
 	mod, exists := registry.Get("traybar")
 	if !exists {
 		t.Fatal("traybar not registered")
