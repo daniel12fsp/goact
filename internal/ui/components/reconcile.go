@@ -1,4 +1,4 @@
-package component
+package components
 
 type Reconciler struct {
 	backend Backend

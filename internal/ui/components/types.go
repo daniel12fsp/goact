@@ -1,4 +1,4 @@
-package component
+package components
 
 type WindowID uint32
 

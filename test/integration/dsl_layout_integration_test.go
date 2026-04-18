@@ -23,14 +23,14 @@ func TestDSLLayout_ComputesPositions(t *testing.T) {
 			"justify":   "space-between",
 			"gap":       0,
 		},
-			ui.Module("workspace", nil),
+			ui.Workspace(nil),
 			ui.Flex(map[string]any{
 				"direction": "row",
 				"justify":   "flex-start",
 				"gap":       3,
 			},
-				ui.Module("cpu", nil),
-				ui.Module("disk", nil),
+				ui.CPU(nil),
+				ui.Disk(nil),
 			),
 		),
 	)
@@ -103,8 +103,8 @@ func TestDSLLayout_CustomizablePositions(t *testing.T) {
 				"justify":   justify,
 				"gap":       gap,
 			},
-				ui.Module("left", nil),
-				ui.Module("right", nil),
+				ui.Workspace(ui.Named("left", nil)),
+				ui.Workspace(ui.Named("right", nil)),
 			),
 		)
 	}
@@ -256,7 +256,7 @@ func TestDSLLayout_SingleModule_AllJustifyValues(t *testing.T) {
 					"direction": "row",
 					"justify":   tt.justify,
 				},
-					ui.Module("test", nil),
+					ui.Workspace(ui.Named("test", nil)),
 				),
 			)
 
@@ -365,9 +365,9 @@ func TestDSLLayout_ColumnDirection_YPositions(t *testing.T) {
 					"direction": "column",
 					"justify":   tt.justify,
 				},
-					ui.Module("top", nil),
-					ui.Module("middle", nil),
-					ui.Module("bottom", nil),
+					ui.Workspace(ui.Named("top", nil)),
+					ui.Workspace(ui.Named("middle", nil)),
+					ui.Workspace(ui.Named("bottom", nil)),
 				),
 			)
 
@@ -407,9 +407,9 @@ func TestDSLLayout_GapAffectsPositions(t *testing.T) {
 			"justify":   "flex-start",
 			"gap":       10,
 		},
-			ui.Module("a", nil),
-			ui.Module("b", nil),
-			ui.Module("c", nil),
+			ui.Workspace(ui.Named("a", nil)),
+			ui.Workspace(ui.Named("b", nil)),
+			ui.Workspace(ui.Named("c", nil)),
 		),
 	)
 
@@ -495,9 +495,9 @@ func TestDSLLayout_RowDirection_AlignItemsYPositions(t *testing.T) {
 					"direction": "row",
 					"align":     tt.align,
 				},
-					ui.Module("a", nil),
-					ui.Module("b", nil),
-					ui.Module("c", nil),
+					ui.Workspace(ui.Named("a", nil)),
+					ui.Workspace(ui.Named("b", nil)),
+					ui.Workspace(ui.Named("c", nil)),
 				),
 			)
 
@@ -542,8 +542,8 @@ func TestDSLLayout_RowGapColumnGap_DirectionSpecific(t *testing.T) {
 				"direction": "row",
 				"gap":       15,
 			},
-				ui.Module("a", nil),
-				ui.Module("b", nil),
+				ui.Workspace(ui.Named("a", nil)),
+				ui.Workspace(ui.Named("b", nil)),
 			),
 		)
 
@@ -577,8 +577,8 @@ func TestDSLLayout_RowGapColumnGap_DirectionSpecific(t *testing.T) {
 				"direction": "column",
 				"gap":       20,
 			},
-				ui.Module("a", nil),
-				ui.Module("b", nil),
+				ui.Workspace(ui.Named("a", nil)),
+				ui.Workspace(ui.Named("b", nil)),
 			),
 		)
 
@@ -628,9 +628,9 @@ func TestDSLLayout_FlexGrow_PositionShift(t *testing.T) {
 			"direction": "row",
 			"justify":   "space-between",
 		},
-			ui.Module("left", map[string]any{"flexGrow": 0.0}),
-			ui.Module("middle", map[string]any{"flexGrow": 1.0}),
-			ui.Module("right", map[string]any{"flexGrow": 0.0}),
+			ui.Workspace(ui.Named("left", map[string]any{"flexGrow": 0.0})),
+			ui.Workspace(ui.Named("middle", map[string]any{"flexGrow": 1.0})),
+			ui.Workspace(ui.Named("right", map[string]any{"flexGrow": 0.0})),
 		),
 	)
 
@@ -678,10 +678,10 @@ func TestDSLLayout_FlexShrink_OverflowHandling(t *testing.T) {
 		ui.Flex(map[string]any{
 			"direction": "row",
 		},
-			ui.Module("a", map[string]any{"flexBasis": 100.0, "flexShrink": 1.0}),
-			ui.Module("b", map[string]any{"flexBasis": 100.0, "flexShrink": 2.0}),
-			ui.Module("c", map[string]any{"flexBasis": 100.0, "flexShrink": 1.0}),
-			ui.Module("d", map[string]any{"flexBasis": 100.0, "flexShrink": 0.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 100.0, "flexShrink": 1.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 100.0, "flexShrink": 2.0})),
+			ui.Workspace(ui.Named("c", map[string]any{"flexBasis": 100.0, "flexShrink": 1.0})),
+			ui.Workspace(ui.Named("d", map[string]any{"flexBasis": 100.0, "flexShrink": 0.0})),
 		),
 	)
 
@@ -730,9 +730,9 @@ func TestDSLLayout_FlexBasis_InitialSizing(t *testing.T) {
 		ui.Flex(map[string]any{
 			"direction": "row",
 		},
-			ui.Module("auto", map[string]any{"flexBasis": 0.0}),
-			ui.Module("explicit", map[string]any{"flexBasis": 150.0}),
-			ui.Module("auto2", map[string]any{"flexBasis": 0.0}),
+			ui.Workspace(ui.Named("auto", map[string]any{"flexBasis": 0.0})),
+			ui.Workspace(ui.Named("explicit", map[string]any{"flexBasis": 150.0})),
+			ui.Workspace(ui.Named("auto2", map[string]any{"flexBasis": 0.0})),
 		),
 	)
 
@@ -773,9 +773,9 @@ func TestDSLLayout_AlignSelf_YPositionOverride(t *testing.T) {
 			"direction": "row",
 			"align":     "flex-start",
 		},
-			ui.Module("a", map[string]any{"alignSelf": "flex-end"}),
-			ui.Module("b", nil),
-			ui.Module("c", map[string]any{"alignSelf": "center"}),
+			ui.Workspace(ui.Named("a", map[string]any{"alignSelf": "flex-end"})),
+			ui.Workspace(ui.Named("b", nil)),
+			ui.Workspace(ui.Named("c", map[string]any{"alignSelf": "center"})),
 		),
 	)
 
@@ -825,8 +825,8 @@ func TestDSLLayout_MinMaxConstraints_NeighborShift(t *testing.T) {
 			"direction": "row",
 			"justify":   "flex-start",
 		},
-			ui.Module("a", map[string]any{"maxW": 50.0, "flexGrow": 1.0}),
-			ui.Module("b", map[string]any{"flexGrow": 1.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"maxW": 50.0, "flexGrow": 1.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexGrow": 1.0})),
 		),
 	)
 
@@ -872,9 +872,9 @@ func TestDSLLayout_Wrap_SecondLinePositions(t *testing.T) {
 			"direction": "row",
 			"wrap":      true,
 		},
-			ui.Module("a", map[string]any{"flexBasis": 80.0}),
-			ui.Module("b", map[string]any{"flexBasis": 80.0}),
-			ui.Module("c", map[string]any{"flexBasis": 80.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 80.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 80.0})),
+			ui.Workspace(ui.Named("c", map[string]any{"flexBasis": 80.0})),
 		),
 	)
 
@@ -918,9 +918,9 @@ func TestDSLLayout_Wrap_JustifyPerLine(t *testing.T) {
 			"wrap":      true,
 			"justify":   "space-between",
 		},
-			ui.Module("a", map[string]any{"flexBasis": 100.0}),
-			ui.Module("b", map[string]any{"flexBasis": 100.0}),
-			ui.Module("c", map[string]any{"flexBasis": 100.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 100.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 100.0})),
+			ui.Workspace(ui.Named("c", map[string]any{"flexBasis": 100.0})),
 		),
 	)
 
@@ -984,8 +984,8 @@ func TestDSLLayout_AlignContent_LineSpacing(t *testing.T) {
 					"wrap":         true,
 					"alignContent": tt.alignContent,
 				},
-					ui.Module("a", map[string]any{"flexBasis": 150.0}),
-					ui.Module("b", map[string]any{"flexBasis": 150.0}),
+					ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 150.0})),
+					ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 150.0})),
 				),
 			)
 
@@ -1021,8 +1021,8 @@ func TestDSLLayout_WrapReverse_InvertedLines(t *testing.T) {
 			"wrap":          true,
 			"wrapDirection": "reverse",
 		},
-			ui.Module("a", map[string]any{"flexBasis": 100.0}),
-			ui.Module("b", map[string]any{"flexBasis": 100.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 100.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 100.0})),
 		),
 	)
 
@@ -1057,9 +1057,9 @@ func TestDSLLayout_ColumnWrap_MultiColumn(t *testing.T) {
 			"direction": "column",
 			"wrap":      true,
 		},
-			ui.Module("a", map[string]any{"flexBasis": 80.0}),
-			ui.Module("b", map[string]any{"flexBasis": 80.0}),
-			ui.Module("c", map[string]any{"flexBasis": 80.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 80.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 80.0})),
+			ui.Workspace(ui.Named("c", map[string]any{"flexBasis": 80.0})),
 		),
 	)
 
@@ -1102,13 +1102,13 @@ func TestDSLLayout_NestedFlex_InnerPositionsRelative(t *testing.T) {
 			"direction": "row",
 			"justify":   "space-between",
 		},
-			ui.Module("left", nil),
+			ui.Workspace(ui.Named("left", nil)),
 			ui.Flex(map[string]any{
 				"direction": "row",
 				"justify":   "flex-end",
 			},
-				ui.Module("inner1", nil),
-				ui.Module("inner2", nil),
+				ui.Workspace(ui.Named("inner1", nil)),
+				ui.Workspace(ui.Named("inner2", nil)),
 			),
 		),
 	)
@@ -1161,9 +1161,9 @@ func TestDSLLayout_ThreeLevelNesting_DeepPositions(t *testing.T) {
 					"direction": "row",
 					"justify":   "flex-end",
 				},
-					ui.Module("deep", nil),
+					ui.Workspace(ui.Named("deep", nil)),
 				),
-				ui.Module("sibling", nil),
+				ui.Workspace(ui.Named("sibling", nil)),
 			),
 		),
 	)
@@ -1210,10 +1210,10 @@ func TestDSLLayout_NestedMixedDirections_AxisSwitch(t *testing.T) {
 				"direction": "column",
 				"justify":   "space-between",
 			},
-				ui.Module("top", nil),
-				ui.Module("bottom", nil),
+				ui.Workspace(ui.Named("top", nil)),
+				ui.Workspace(ui.Named("bottom", nil)),
 			),
-			ui.Module("right", nil),
+			ui.Workspace(ui.Named("right", nil)),
 		),
 	)
 
@@ -1282,15 +1282,15 @@ func TestDSLLayout_NestedJustify_Combinations(t *testing.T) {
 					"direction": "row",
 					"justify":   tt.parentJustify,
 				},
-					ui.Module("left", nil),
+					ui.Workspace(ui.Named("left", nil)),
 					ui.Flex(map[string]any{
 						"direction": "row",
 						"justify":   tt.childJustify,
 					},
-						ui.Module("inner1", nil),
-						ui.Module("inner2", nil),
+						ui.Workspace(ui.Named("inner1", nil)),
+						ui.Workspace(ui.Named("inner2", nil)),
 					),
-					ui.Module("right", nil),
+					ui.Workspace(ui.Named("right", nil)),
 				),
 			)
 
@@ -1327,15 +1327,15 @@ func TestDSLLayout_NestedWrap_MultiLineInParent(t *testing.T) {
 			"direction": "row",
 			"justify":   "space-between",
 		},
-			ui.Module("left", nil),
+			ui.Workspace(ui.Named("left", nil)),
 			ui.Flex(map[string]any{
 				"direction": "row",
 				"wrap":      true,
 			},
-				ui.Module("a", map[string]any{"flexBasis": 200.0}),
-				ui.Module("b", map[string]any{"flexBasis": 200.0}),
+				ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 200.0})),
+				ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 200.0})),
 			),
-			ui.Module("right", nil),
+			ui.Workspace(ui.Named("right", nil)),
 		),
 	)
 
@@ -1368,13 +1368,13 @@ func TestDSLLayout_NestedAlignSelf_ChildOverride(t *testing.T) {
 			"direction": "row",
 			"align":     "flex-start",
 		},
-			ui.Module("a", nil),
+			ui.Workspace(ui.Named("a", nil)),
 			ui.Flex(map[string]any{
 				"direction": "row",
 				"align":     "center",
 			},
-				ui.Module("inner1", map[string]any{"alignSelf": "flex-end"}),
-				ui.Module("inner2", nil),
+				ui.Workspace(ui.Named("inner1", map[string]any{"alignSelf": "flex-end"})),
+				ui.Workspace(ui.Named("inner2", nil)),
 			),
 		),
 	)
@@ -1412,23 +1412,23 @@ func TestDSLLayout_BarLayout_LeftCenterRight(t *testing.T) {
 				"justify":   "flex-start",
 				"gap":       5,
 			},
-				ui.Module("workspace", nil),
-				ui.Module("window_title", nil),
+				ui.Workspace(nil),
+				ui.Workspace(ui.Named("window_title", nil)),
 			),
 			ui.Flex(map[string]any{
 				"direction": "row",
 				"justify":   "center",
 			},
-				ui.Module("clock", nil),
+				ui.Workspace(ui.Named("clock", nil)),
 			),
 			ui.Flex(map[string]any{
 				"direction": "row",
 				"justify":   "flex-end",
 				"gap":       3,
 			},
-				ui.Module("cpu", nil),
-				ui.Module("mem", nil),
-				ui.Module("traybar", nil),
+				ui.CPU(nil),
+				ui.Workspace(ui.Named("mem", nil)),
+				ui.Traybar(nil),
 			),
 		),
 	)
@@ -1542,9 +1542,9 @@ func TestDSLLayout_DynamicModules_PositionRecalc(t *testing.T) {
 			"direction": "row",
 			"justify":   "space-between",
 		},
-			ui.Module("left", nil),
-			ui.Module("clock", nil),
-			ui.Module("right", nil),
+			ui.Workspace(ui.Named("left", nil)),
+			ui.Workspace(ui.Named("clock", nil)),
+			ui.Workspace(ui.Named("right", nil)),
 		),
 	)
 
@@ -1591,16 +1591,16 @@ func TestDSLLayout_Overflow_TooManyModules(t *testing.T) {
 			"direction": "row",
 			"justify":   "flex-start",
 		},
-			ui.Module("m1", nil),
-			ui.Module("m2", nil),
-			ui.Module("m3", nil),
-			ui.Module("m4", nil),
-			ui.Module("m5", nil),
-			ui.Module("m6", nil),
-			ui.Module("m7", nil),
-			ui.Module("m8", nil),
-			ui.Module("m9", nil),
-			ui.Module("m10", nil),
+			ui.Workspace(ui.Named("m1", nil)),
+			ui.Workspace(ui.Named("m2", nil)),
+			ui.Workspace(ui.Named("m3", nil)),
+			ui.Workspace(ui.Named("m4", nil)),
+			ui.Workspace(ui.Named("m5", nil)),
+			ui.Workspace(ui.Named("m6", nil)),
+			ui.Workspace(ui.Named("m7", nil)),
+			ui.Workspace(ui.Named("m8", nil)),
+			ui.Workspace(ui.Named("m9", nil)),
+			ui.Workspace(ui.Named("m10", nil)),
 		),
 	)
 
@@ -1647,9 +1647,9 @@ func TestDSLLayout_MixedElements_TextButtonModule(t *testing.T) {
 		},
 			ui.Text("Status:"),
 			ui.Button("Click Me", nil),
-			ui.Module("status", nil),
+			ui.Workspace(ui.Named("status", nil)),
 			ui.Text("|"),
-			ui.Module("info", nil),
+			ui.Workspace(ui.Named("info", nil)),
 		),
 	)
 
@@ -1739,7 +1739,7 @@ func TestDSLLayout_ZeroWidthContainer_Error(t *testing.T) {
 		ui.Flex(map[string]any{
 			"direction": "row",
 		},
-			ui.Module("test", nil),
+			ui.Workspace(ui.Named("test", nil)),
 		),
 	)
 
@@ -1765,7 +1765,7 @@ func TestDSLLayout_NegativeDimensions_Error(t *testing.T) {
 		"height": 30,
 	},
 		ui.Flex(map[string]any{},
-			ui.Module("test", nil),
+			ui.Workspace(ui.Named("test", nil)),
 		),
 	)
 
@@ -1791,9 +1791,9 @@ func TestDSLLayout_ZeroIntrinsic_MinimumSize(t *testing.T) {
 			"direction": "row",
 			"justify":   "space-evenly",
 		},
-			ui.Module("empty1", nil),
-			ui.Module("empty2", nil),
-			ui.Module("empty3", nil),
+			ui.Workspace(ui.Named("empty1", nil)),
+			ui.Workspace(ui.Named("empty2", nil)),
+			ui.Workspace(ui.Named("empty3", nil)),
 		),
 	)
 
@@ -1830,8 +1830,8 @@ func TestDSLLayout_ExcessiveGap_NoNegativeSpace(t *testing.T) {
 			"direction": "row",
 			"gap":       200,
 		},
-			ui.Module("a", map[string]any{"flexBasis": 50.0}),
-			ui.Module("b", map[string]any{"flexBasis": 50.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 50.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 50.0})),
 		),
 	)
 
@@ -1869,9 +1869,9 @@ func TestDSLLayout_ModuleError_GracefulHandling(t *testing.T) {
 			"direction": "row",
 			"justify":   "space-between",
 		},
-			ui.Module("good1", nil),
-			ui.Module("error_module", nil),
-			ui.Module("good2", nil),
+			ui.Workspace(ui.Named("good1", nil)),
+			ui.Workspace(ui.Named("error_module", nil)),
+			ui.Workspace(ui.Named("good2", nil)),
 		),
 	)
 
@@ -1904,9 +1904,9 @@ func TestDSLLayout_ModuleNilOutput_Fallback(t *testing.T) {
 		ui.Flex(map[string]any{
 			"direction": "row",
 		},
-			ui.Module("good", nil),
-			ui.Module("nil_module", nil),
-			ui.Module("good2", nil),
+			ui.Workspace(ui.Named("good", nil)),
+			ui.Workspace(ui.Named("nil_module", nil)),
+			ui.Workspace(ui.Named("good2", nil)),
 		),
 	)
 
@@ -1939,9 +1939,9 @@ func TestDSLLayout_FractionalFlexGrow_Precision(t *testing.T) {
 		ui.Flex(map[string]any{
 			"direction": "row",
 		},
-			ui.Module("a", map[string]any{"flexGrow": 0.5}),
-			ui.Module("b", map[string]any{"flexGrow": 1.0}),
-			ui.Module("c", map[string]any{"flexGrow": 0.33}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexGrow": 0.5})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexGrow": 1.0})),
+			ui.Workspace(ui.Named("c", map[string]any{"flexGrow": 0.33})),
 		),
 	)
 
@@ -1991,7 +1991,7 @@ func TestDSLLayout_StressTest_1000Modules(t *testing.T) {
 
 	children := make([]ui.Element, 1000)
 	for i := 0; i < 1000; i++ {
-		children[i] = ui.Module("m"+string(rune(i)), map[string]any{"flexBasis": 100.0})
+		children[i] = ui.Workspace(ui.Named("m"+string(rune(i)), map[string]any{"flexBasis": 100.0}))
 	}
 
 	root := ui.Window(map[string]any{
@@ -2082,7 +2082,7 @@ func TestDSLLayout_InvalidProps_Error(t *testing.T) {
 				"height": 30,
 			},
 				ui.Flex(tt.props,
-					ui.Module("test", nil),
+					ui.Workspace(ui.Named("test", nil)),
 				),
 			)
 
@@ -2114,9 +2114,9 @@ func TestDSLLayout_AlignBaseline_VaryingHeights(t *testing.T) {
 			"direction": "row",
 			"align":     "baseline",
 		},
-			ui.Module("short", map[string]any{"intrinsicH": 20}),
-			ui.Module("tall", map[string]any{"intrinsicH": 60}),
-			ui.Module("medium", map[string]any{"intrinsicH": 40}),
+			ui.Workspace(ui.Named("short", map[string]any{"intrinsicH": 20})),
+			ui.Workspace(ui.Named("tall", map[string]any{"intrinsicH": 60})),
+			ui.Workspace(ui.Named("medium", map[string]any{"intrinsicH": 40})),
 		),
 	)
 
@@ -2156,9 +2156,9 @@ func TestDSLLayout_MinimumSize_OnePxClamp(t *testing.T) {
 		ui.Flex(map[string]any{
 			"direction": "row",
 		},
-			ui.Module("a", map[string]any{"flexBasis": 100.0, "flexShrink": 10.0}),
-			ui.Module("b", map[string]any{"flexBasis": 100.0, "flexShrink": 10.0}),
-			ui.Module("c", map[string]any{"flexBasis": 100.0, "flexShrink": 10.0}),
+			ui.Workspace(ui.Named("a", map[string]any{"flexBasis": 100.0, "flexShrink": 10.0})),
+			ui.Workspace(ui.Named("b", map[string]any{"flexBasis": 100.0, "flexShrink": 10.0})),
+			ui.Workspace(ui.Named("c", map[string]any{"flexBasis": 100.0, "flexShrink": 10.0})),
 		),
 	)
 

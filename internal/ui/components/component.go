@@ -1,14 +1,15 @@
-package component
+package components
 
 import (
 	"context"
 
 	"my_bar/internal/flex"
+	"my_bar/internal/module"
 )
 
 type Component interface {
 	Trigger(ctx context.Context, requestUpdate func())
-	Render(ctx context.Context) *Node
+	Render(ctx context.Context) *module.RenderTree
 	GetLayout() flex.Item
 	Handle(ctx context.Context, ev Event) bool
 }

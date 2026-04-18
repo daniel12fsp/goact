@@ -7,17 +7,17 @@ import (
 )
 
 func TestParseElementFlex(t *testing.T) {
-	moduleWithFlex := ui.Module("cpu", map[string]any{"flex": 2})
+	moduleWithFlex := ui.CPU(map[string]any{"flex": 2})
 	if got := parseElementFlex(moduleWithFlex); got != 2 {
 		t.Errorf("parseElementFlex() = %d, want 2", got)
 	}
 
-	moduleWithGrow := ui.Module("ram", map[string]any{"flexGrow": 3.0})
+	moduleWithGrow := ui.RAM(map[string]any{"flexGrow": 3.0})
 	if got := parseElementFlex(moduleWithGrow); got != 3 {
 		t.Errorf("parseElementFlex() with flexGrow = %d, want 3", got)
 	}
 
-	moduleNoFlex := ui.Module("disk", nil)
+	moduleNoFlex := ui.Disk(nil)
 	if got := parseElementFlex(moduleNoFlex); got != 0 {
 		t.Errorf("parseElementFlex() with no value = %d, want 0", got)
 	}
@@ -26,10 +26,10 @@ func TestParseElementFlex(t *testing.T) {
 func TestParseUIOrderPreservesFlex(t *testing.T) {
 	tree := ui.Window(nil,
 		ui.Flex(map[string]any{"direction": "row"},
-			ui.Module("workspace", map[string]any{"flex": 1}),
+			ui.Workspace(map[string]any{"flex": 1}),
 			ui.Flex(map[string]any{"direction": "row", "flex": 4},
-				ui.Module("cpu", map[string]any{"flex": 2}),
-				ui.Module("datetime", nil),
+				ui.CPU(map[string]any{"flex": 2}),
+				ui.Datetime(nil),
 			),
 		),
 	)

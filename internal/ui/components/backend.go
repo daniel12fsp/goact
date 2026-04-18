@@ -1,4 +1,4 @@
-package component
+package components
 
 type Backend interface {
 	CreateWindow(parent WindowID, box Box) (WindowID, error)

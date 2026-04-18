@@ -1,10 +1,11 @@
-package component
+package components
 
 import (
 	"context"
 	"sync"
 
 	"my_bar/internal/flex"
+	"my_bar/internal/module"
 )
 
 type mockComponent struct {
@@ -24,7 +25,7 @@ func (m *mockComponent) Trigger(ctx context.Context, requestUpdate func()) {
 	_ = ctx
 }
 
-func (m *mockComponent) Render(ctx context.Context) *Node {
+func (m *mockComponent) Render(ctx context.Context) *module.RenderTree {
 	_ = ctx
 	return nil
 }

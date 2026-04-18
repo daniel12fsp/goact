@@ -1,4 +1,4 @@
-package component
+package components
 
 type Node struct {
 	ID        string

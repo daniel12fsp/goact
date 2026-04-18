@@ -1,4 +1,4 @@
-package component
+package components
 
 import "my_bar/internal/flex"
 

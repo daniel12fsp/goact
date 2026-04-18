@@ -1,4 +1,4 @@
-package component
+package components
 
 func MountTree(backend Backend, root *Node, parent WindowID, reg *Registry) error {
 	if root == nil {

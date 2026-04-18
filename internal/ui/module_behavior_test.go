@@ -57,3 +57,37 @@ func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
 		t.Fatalf("expected module name 'workspace', got '%s'", flat[0].Root.ModuleName)
 	}
 }
+
+func TestRenderBarWithLifecycle_PanicsWhenModuleKindMissing(t *testing.T) {
+	root := Window(nil,
+		Flex(nil,
+			El("module", map[string]any{"name": "workspace"}),
+		),
+	)
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("expected panic when module componentKind is missing")
+		}
+	}()
+
+	_ = renderBarWithLifecycle(context.Background(), root, nil)
+}
+
+func TestRenderBarWithLifecycle_PanicsWhenModuleKindUnknown(t *testing.T) {
+	root := Window(nil,
+		Flex(nil,
+			El("module", map[string]any{"name": "workspace", propComponentKind: "unknown"}),
+		),
+	)
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("expected panic when module componentKind is unknown")
+		}
+	}()
+
+	_ = renderBarWithLifecycle(context.Background(), root, nil)
+}
