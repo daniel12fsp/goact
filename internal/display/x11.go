@@ -670,7 +670,7 @@ func (b *X11Backend) clickableRegionHit(x, y int, regions []render.ClickRegion) 
 	point := image.Pt(x, y)
 	for i := len(regions) - 1; i >= 0; i-- {
 		region := regions[i]
-		if point.In(region.Bounds) && region.Action != nil {
+		if point.In(region.Bounds) && region.Interactive {
 			return true
 		}
 	}

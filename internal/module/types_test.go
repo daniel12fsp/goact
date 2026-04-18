@@ -45,15 +45,6 @@ func TestNodeTypeConstants(t *testing.T) {
 	}
 }
 
-func TestActionTypeConstants(t *testing.T) {
-	types := []ActionType{ActionClick, ActionToggle, ActionCustom}
-	for i, at := range types {
-		if int(at) != i {
-			t.Errorf("ActionType[%d] = %d, want %d", i, at, i)
-		}
-	}
-}
-
 func TestColor(t *testing.T) {
 	c := Color{R: 255, G: 128, B: 64, A: 255}
 	if c.R != 255 || c.G != 128 || c.B != 64 || c.A != 255 {
@@ -116,17 +107,13 @@ func TestRenderTree(t *testing.T) {
 	}
 }
 
-func TestAction(t *testing.T) {
-	action := &Action{
-		Type:    ActionClick,
-		Payload: "workspace:1",
+func TestNodeEventPayload(t *testing.T) {
+	n := &Node{Type: NodeText, EventPayload: "workspace:1", Interactive: true}
+	if n.EventPayload != "workspace:1" {
+		t.Errorf("Node.EventPayload = %q, want %q", n.EventPayload, "workspace:1")
 	}
-
-	if action.Type != ActionClick {
-		t.Errorf("Action.Type = %d, want %d", action.Type, ActionClick)
-	}
-	if action.Payload != "workspace:1" {
-		t.Errorf("Action.Payload = %s, want workspace:1", action.Payload)
+	if !n.Interactive {
+		t.Error("Node.Interactive should be true")
 	}
 }
 

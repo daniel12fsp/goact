@@ -14,7 +14,7 @@ import (
 func TestX11ConnectionFailure(t *testing.T) {
 	mod := New().(*TraybarModule)
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Logf("Output returned error: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestSelectionAlreadyOwned(t *testing.T) {
 	mockHost.owning = false
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Logf("Output returned error: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestConnectionLostDuringOperation(t *testing.T) {
 	})
 	mod.trayHost = mockHost
 
-	tree1, err1 := mod.Output(context.Background())
+	tree1, err1 := mod.Render(context.Background())
 	if err1 != nil {
 		t.Errorf("First output error: %v", err1)
 	}
@@ -73,7 +73,7 @@ func TestConnectionLostDuringOperation(t *testing.T) {
 	mod.trayHost = nil
 	mod.mu.Unlock()
 
-	tree2, err2 := mod.Output(context.Background())
+	tree2, err2 := mod.Render(context.Background())
 	if err2 != nil {
 		t.Logf("Second output error (expected): %v", err2)
 	}
@@ -97,7 +97,7 @@ func TestInvalidIconWindow(t *testing.T) {
 	})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("Output error: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestMalformedXEmbedMessage(t *testing.T) {
 	})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("Output error: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestEmptyIconList(t *testing.T) {
 	mockHost.SetIcons([]*tray.TrayIcon{})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("Output error: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestNilIconList(t *testing.T) {
 	mockHost.SetIcons(nil)
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("Output error: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestIconStateTransitions(t *testing.T) {
 	})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("Output error: %v", err)
 	}
@@ -316,7 +316,7 @@ func TestMultipleStartStopCycles(t *testing.T) {
 		mod.trayHost = mockHost
 		mod.mu.Unlock()
 
-		_, err := mod.Output(context.Background())
+		_, err := mod.Render(context.Background())
 		if err != nil {
 			t.Errorf("Output %d error: %v", i, err)
 		}

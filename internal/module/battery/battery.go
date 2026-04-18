@@ -221,7 +221,7 @@ func getBatteryColor(capacity int, status string) *module.Color {
 	return &module.Color{R: 100, G: 200, B: 100, A: 255}
 }
 
-func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	capacity := m.capacity
 	status := m.status
@@ -345,6 +345,12 @@ func (m *BatteryModule) Output(ctx context.Context) (*module.RenderTree, error) 
 }
 
 func (m *BatteryModule) SetPosition(x int) {}
+
+func (m *BatteryModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
 	if c == nil {

@@ -491,7 +491,7 @@ func (m *mockModule) Name() string {
 	return m.name
 }
 
-func (m *mockModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *mockModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:  module.NodeText,
@@ -514,6 +514,12 @@ func (m *mockModule) Stop() error {
 }
 
 func (m *mockModule) SetPosition(x int) {
+}
+
+func (m *mockModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
 }
 
 func TestEstimateTextWidth(t *testing.T) {
@@ -622,7 +628,7 @@ type mockModuleForTest struct{}
 
 func (m *mockModuleForTest) Name() string                      { return "mock" }
 func (m *mockModuleForTest) Capabilities() []module.Capability { return nil }
-func (m *mockModuleForTest) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *mockModuleForTest) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeText,
@@ -635,3 +641,8 @@ func (m *mockModuleForTest) Start(ctx context.Context, host module.ModuleHost) e
 }
 func (m *mockModuleForTest) Stop() error       { return nil }
 func (m *mockModuleForTest) SetPosition(x int) {}
+func (m *mockModuleForTest) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}

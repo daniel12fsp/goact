@@ -340,22 +340,6 @@ func (b *Bar) Start(ctx context.Context) error {
 					return nil
 				}
 				return b.clickHdlr.HandleClick(a.X, a.Y)
-			case *module.Action:
-				if a == nil {
-					return nil
-				}
-				modName := ""
-				if len(a.Payload) > 0 {
-					parts := strings.SplitN(a.Payload, ":", 2)
-					if len(parts) > 1 {
-						modName = parts[0]
-						a.Payload = parts[1]
-					}
-				}
-				handler := b.clickHdlr.GetHandler(modName)
-				if handler != nil {
-					return handler(a)
-				}
 			}
 			return nil
 		})
@@ -683,9 +667,9 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		b.hosts = append(b.hosts, host)
 		loadedModules[moduleName] = true
 
-		if clickable, ok := mod.(module.ClickableModule); ok {
-			b.clickHdlr.RegisterModule(mod.Name(), clickable.HandleAction)
-		}
+		b.clickHdlr.RegisterModule(mod.Name(), func(ev module.UIEvent) bool {
+			return mod.HandleEvent(ctx, ev)
+		})
 	}
 
 	log.Debug("modules loaded", "count", len(b.modules))
@@ -728,7 +712,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	trees := make([]*module.RenderTree, len(b.modules))
 
 	for i, mod := range b.modules {
-		tree, err := mod.Output(ctx)
+		tree, err := mod.Render(ctx)
 		if err != nil {
 			log.Error("bar: module output error", "module", mod.Name(), "error", err)
 			tree = &module.RenderTree{
@@ -847,7 +831,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	log.Debug("bar: canvas rendered", "width", img.Bounds().Dx(), "barHeight", img.Bounds().Dy(), "region_count", len(regions))
 
 	for i, r := range regions {
-		log.Debug("bar: click region", "index", i, "bounds", r.Bounds, "action", r.Action, "moduleName", r.ModuleName)
+		log.Debug("bar: click region", "index", i, "bounds", r.Bounds, "payload", r.EventPayload, "moduleName", r.ModuleName)
 	}
 
 	b.clickHdlr.SetRegions(regions)
@@ -1296,23 +1280,22 @@ func (b *Bar) walkAndRegisterClicks(node *module.Node) {
 	if node == nil {
 		return
 	}
-	if node.Action != nil && node.Action.Type == module.ActionClick {
-		payload := node.Action.Payload
+	if node.Interactive && node.EventPayload != "" {
+		payload := node.EventPayload
 		log.Debug("bar: registering click handler", "payload", payload)
 		existing := b.clickHdlr.GetHandler(payload)
 		if existing != nil {
 			oldHandler := existing
-			b.clickHdlr.RegisterModule(payload, func(action *module.Action) error {
-				if err := oldHandler(action); err != nil {
-					return err
-				}
-				ui.InvokeClickHandler(action.Payload)
-				return nil
+			b.clickHdlr.RegisterModule(payload, func(ev module.UIEvent) bool {
+				oldHandler(ev)
+				ui.InvokeClickHandler(payload)
+				return true
 			})
 		} else {
-			b.clickHdlr.RegisterModule(payload, func(action *module.Action) error {
-				ui.InvokeClickHandler(action.Payload)
-				return nil
+			b.clickHdlr.RegisterModule(payload, func(ev module.UIEvent) bool {
+				_ = ev
+				ui.InvokeClickHandler(payload)
+				return true
 			})
 		}
 	}
@@ -1332,7 +1315,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	trees := make([]*module.RenderTree, len(b.modules))
 
 	for i, mod := range b.modules {
-		tree, err := mod.Output(ctx)
+		tree, err := mod.Render(ctx)
 		if err != nil {
 			log.Error("bar: module output error", "module", mod.Name(), "error", err)
 			tree = &module.RenderTree{
@@ -1539,9 +1522,9 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 		indent += "  "
 	}
 
-	findClickRegion := func(action interface{}) (int, int, int, int) {
+	findClickRegion := func(payload string) (int, int, int, int) {
 		for _, r := range regions {
-			if r.Action == action {
+			if r.EventPayload == payload {
 				return r.X, r.Y, r.Width, r.Height
 			}
 		}
@@ -1562,15 +1545,11 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 		return 0, 0, 0, 0
 	}
 
-	actionPayload := func(a interface{}) string {
-		if a == nil {
+	actionPayload := func(node *module.Node) string {
+		if node == nil {
 			return ""
 		}
-		m, ok := a.(*module.Action)
-		if !ok {
-			return ""
-		}
-		return m.Payload
+		return node.EventPayload
 	}
 
 	switch node.Type {
@@ -1599,13 +1578,14 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 		if effectiveModuleName == "" && parentName != "" {
 			effectiveModuleName = parentName
 		}
-		if node.Action != nil {
-			if cx, cy, cw, ch := findClickRegion(node.Action); cw != 0 || ch != 0 {
+		if node.Interactive && node.EventPayload != "" {
+			payload := actionPayload(node)
+			if cx, cy, cw, ch := findClickRegion(payload); cw != 0 || ch != 0 {
 				x, y, w, h = cx, cy, cw, ch
 				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
 			} else {
 				w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
-				clickStr = fmt.Sprintf("click_action=%s", actionPayload(node.Action))
+				clickStr = fmt.Sprintf("click_action=%s", payload)
 			}
 		} else if effectiveModuleName != "" {
 			if cx, cy, cw, ch := findClickRegionByModuleName(effectiveModuleName); cw != 0 || ch != 0 {
@@ -1646,13 +1626,14 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 		if effectiveModuleName == "" && parentName != "" {
 			effectiveModuleName = parentName
 		}
-		if node.Action != nil {
-			if cx, cy, cw, ch := findClickRegion(node.Action); cw != 0 || ch != 0 {
+		if node.Interactive && node.EventPayload != "" {
+			payload := actionPayload(node)
+			if cx, cy, cw, ch := findClickRegion(payload); cw != 0 || ch != 0 {
 				x, y, w, h = cx, cy, cw, ch
 				clickStr = fmt.Sprintf("click=(%d,%d,%d,%d)", x, y, w, h)
 			} else {
 				w, h = b.calculateLayoutTreeNodeDimensions(node, barHeight)
-				clickStr = fmt.Sprintf("click_action=%s", actionPayload(node.Action))
+				clickStr = fmt.Sprintf("click_action=%s", payload)
 			}
 		} else if effectiveModuleName != "" {
 			if cx, cy, cw, ch := findClickRegionByModuleName(effectiveModuleName); cw != 0 || ch != 0 {

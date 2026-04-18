@@ -146,7 +146,7 @@ func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.R
 		case "module":
 			name, _ := win.Element.Props["name"].(string)
 			if mod := getModule(name); mod != nil {
-				tree, err := mod.Output(context.Background())
+				tree, err := mod.Render(context.Background())
 				if err == nil && tree != nil {
 					trees = append(trees, tree)
 				}

@@ -160,7 +160,7 @@ func (m *VolumeModule) getVolumeIconSrc(volume int, muted bool) string {
 	}
 }
 
-func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	vol := m.volume
 	muted := m.muted
@@ -209,31 +209,38 @@ func (m *VolumeModule) Output(ctx context.Context) (*module.RenderTree, error) {
 						Color:    color,
 						FontSize: 12,
 					},
-					Action: &module.Action{
-						Type:    module.ActionClick,
-						Payload: "toggle",
-					},
+					EventPayload: "toggle",
+					Interactive:  true,
 				},
 			},
 		},
 	}, nil
 }
 
-func (m *VolumeModule) HandleAction(action *module.Action) error {
-	if action.Type != module.ActionClick {
-		return nil
+func (m *VolumeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	if ev.Type != module.UIEventButtonPress {
+		return false
 	}
-
-	switch action.Payload {
-	case "toggle":
-		return m.toggleMute()
+	switch ev.Payload {
 	case "up":
-		return m.setVolume(5)
+		if err := m.setVolume(5); err != nil {
+			return false
+		}
+		return true
 	case "down":
-		return m.setVolume(-5)
+		if err := m.setVolume(-5); err != nil {
+			return false
+		}
+		return true
+	case "", "toggle":
+		if err := m.toggleMute(); err != nil {
+			return false
+		}
+		return true
+	default:
+		return false
 	}
-
-	return nil
 }
 
 func (m *VolumeModule) toggleMute() error {

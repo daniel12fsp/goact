@@ -122,7 +122,7 @@ func (m *RamModule) updateLoop(ctx context.Context) {
 	}
 }
 
-func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	total, _, available, err := sysutil.GetMemInfo()
 	if err != nil {
 		log.Debug("ram: failed to get meminfo", "error", err)
@@ -271,6 +271,12 @@ func (m *RamModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 
 func (m *RamModule) SetPosition(x int) {}
+
+func (m *RamModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
 	if c == nil {

@@ -16,20 +16,20 @@ func TestRenderBarIncludesTextHello(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil tree with Root")
 	}
-	if !findNodeWithAction(tree.Root) {
-		t.Error("expected button with Action in RenderBar output")
+	if !findNodeWithInteractive(tree.Root) {
+		t.Error("expected interactive button node in RenderBar output")
 	}
 }
 
-func findNodeWithAction(root *module.Node) bool {
+func findNodeWithInteractive(root *module.Node) bool {
 	if root == nil {
 		return false
 	}
-	if root.Action != nil {
+	if root.Interactive {
 		return true
 	}
 	for _, child := range root.Children {
-		if findNodeWithAction(child) {
+		if findNodeWithInteractive(child) {
 			return true
 		}
 	}
@@ -44,8 +44,8 @@ func TestRenderBarIncludesButton(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil tree with Root")
 	}
-	if !findNodeWithAction(tree.Root) {
-		t.Error("expected button with Action in RenderBar output")
+	if !findNodeWithInteractive(tree.Root) {
+		t.Error("expected interactive button node in RenderBar output")
 	}
 }
 
@@ -75,8 +75,8 @@ func TestRenderBarWithModuleOutputs_IncludesTextHello(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil tree with Root")
 	}
-	if !findNodeWithAction(tree.Root) {
-		t.Error("expected button with Action in RenderBarWithModules output")
+	if !findNodeWithInteractive(tree.Root) {
+		t.Error("expected interactive button node in RenderBarWithModules output")
 	}
 }
 
@@ -93,8 +93,8 @@ func TestRenderBarWithModuleOutputs_IncludesButtonClickMe(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil tree with Root")
 	}
-	if !findNodeWithAction(tree.Root) {
-		t.Error("expected button with Action in RenderBarWithModules output")
+	if !findNodeWithInteractive(tree.Root) {
+		t.Error("expected interactive button node in RenderBarWithModules output")
 	}
 }
 
@@ -112,7 +112,7 @@ func TestRenderBarWithModuleOutputs_PreservesOrder(t *testing.T) {
 		t.Fatal("expected non-nil tree with Root")
 	}
 	cpuFound := FindNodeByText(tree.Root, "cpu")
-	buttonFound := findNodeWithAction(tree.Root)
+	buttonFound := findNodeWithInteractive(tree.Root)
 	if !cpuFound || !buttonFound {
 		t.Errorf("expected cpu module and button in output (cpu=%v, button=%v)", cpuFound, buttonFound)
 	}
@@ -122,9 +122,10 @@ func TestRenderBarWithModuleOutputs_ClickHandlerComposed(t *testing.T) {
 	moduleOutputs := map[string]*module.RenderTree{
 		"cpu": {
 			Root: &module.Node{
-				Type:   module.NodeText,
-				Text:   "cpu-module",
-				Action: &module.Action{Type: module.ActionClick, Payload: "module-click"},
+				Type:         module.NodeText,
+				Text:         "cpu-module",
+				EventPayload: "module-click",
+				Interactive:  true,
 			},
 		},
 	}
@@ -146,7 +147,7 @@ func findNodeWithPayload(root *module.Node, payload string) bool {
 	if root == nil {
 		return false
 	}
-	if root.Action != nil && root.Action.Payload == payload {
+	if root.EventPayload == payload {
 		return true
 	}
 	for _, child := range root.Children {
@@ -198,15 +199,16 @@ func TestFlattenRenderTree(t *testing.T) {
 	}
 }
 
-func TestFlattenRenderTree_PreservesActions(t *testing.T) {
+func TestFlattenRenderTree_PreservesEventPayload(t *testing.T) {
 	tree := &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
 			Children: []*module.Node{
 				{
-					Type:   module.NodeText,
-					Text:   "Click Me",
-					Action: &module.Action{Type: module.ActionClick, Payload: "Click Me"},
+					Type:         module.NodeText,
+					Text:         "Click Me",
+					EventPayload: "Click Me",
+					Interactive:  true,
 				},
 			},
 		},
@@ -215,11 +217,11 @@ func TestFlattenRenderTree_PreservesActions(t *testing.T) {
 	if len(flat) != 1 {
 		t.Errorf("expected 1 flattened tree, got %d", len(flat))
 	}
-	if flat[0].Root.Action == nil {
-		t.Error("expected Action to be preserved")
+	if !flat[0].Root.Interactive {
+		t.Error("expected interactive flag to be preserved")
 	}
-	if flat[0].Root.Action.Payload != "Click Me" {
-		t.Errorf("expected payload 'Click Me', got '%s'", flat[0].Root.Action.Payload)
+	if flat[0].Root.EventPayload != "Click Me" {
+		t.Errorf("expected payload 'Click Me', got '%s'", flat[0].Root.EventPayload)
 	}
 }
 
@@ -280,7 +282,7 @@ func TestInvokeClickHandler_MissingHandler(t *testing.T) {
 	InvokeClickHandler("nonexistent")
 }
 
-func TestRenderBarWithModules_ButtonHasAction(t *testing.T) {
+func TestRenderBarWithModules_ButtonHasPayload(t *testing.T) {
 	moduleOutputs := map[string]*module.RenderTree{
 		"cpu": {Root: &module.Node{Type: module.NodeText, Text: "cpu"}},
 	}
@@ -289,12 +291,12 @@ func TestRenderBarWithModules_ButtonHasAction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	btnAction := findButtonAction(tree.Root)
-	if btnAction == nil {
-		t.Error("expected button with Action in output")
+	btnPayload := findButtonPayload(tree.Root)
+	if btnPayload == "" {
+		t.Error("expected button payload in output")
 	}
-	if btnAction == nil || btnAction.Payload != "Click Me" {
-		t.Errorf("expected payload 'Click Me', got '%s'", btnAction.Payload)
+	if btnPayload != "Click Me" {
+		t.Errorf("expected payload 'Click Me', got '%s'", btnPayload)
 	}
 }
 
@@ -327,14 +329,14 @@ func TestRenderButton_FullClickFlow(t *testing.T) {
 	if btn == nil {
 		t.Fatal("button node not found")
 	}
-	if btn.Action == nil {
-		t.Fatal("button action is nil")
+	if !btn.Interactive {
+		t.Fatal("button should be interactive")
 	}
-	if btn.Action.Payload != "Click Me" {
-		t.Errorf("expected payload 'Click Me', got '%s'", btn.Action.Payload)
+	if btn.EventPayload != "Click Me" {
+		t.Errorf("expected payload 'Click Me', got '%s'", btn.EventPayload)
 	}
 
-	payload := btn.Action.Payload
+	payload := btn.EventPayload
 	InvokeClickHandler(payload)
 }
 
@@ -355,8 +357,8 @@ func printTree(node *module.Node, indent int) {
 		prefix += "  "
 	}
 	actionStr := ""
-	if node.Action != nil {
-		actionStr = " [Action:" + node.Action.Payload + "]"
+	if node.EventPayload != "" {
+		actionStr = " [payload:" + node.EventPayload + "]"
 	}
 	text := node.Text
 	if text == "" {
@@ -383,17 +385,17 @@ func findButtonNode(root *module.Node) *module.Node {
 	return nil
 }
 
-func findButtonAction(root *module.Node) *module.Action {
+func findButtonPayload(root *module.Node) string {
 	if root == nil {
-		return nil
+		return ""
 	}
-	if root.Type == module.NodeText && root.Action != nil && root.Action.Type == module.ActionClick {
-		return root.Action
+	if root.Type == module.NodeText && root.Interactive && root.EventPayload != "" {
+		return root.EventPayload
 	}
 	for _, child := range root.Children {
-		if action := findButtonAction(child); action != nil {
-			return action
+		if payload := findButtonPayload(child); payload != "" {
+			return payload
 		}
 	}
-	return nil
+	return ""
 }

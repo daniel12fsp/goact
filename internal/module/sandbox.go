@@ -89,7 +89,7 @@ func (w *wrappedModule) Capabilities() []Capability {
 	return w.module.Capabilities()
 }
 
-func (w *wrappedModule) Output(ctx context.Context) (*RenderTree, error) {
+func (w *wrappedModule) Render(ctx context.Context) (*RenderTree, error) {
 	if w.sandbox.stopped.Load() {
 		return nil, errors.New("sandbox stopped")
 	}
@@ -137,7 +137,7 @@ func (w *wrappedModule) Output(ctx context.Context) (*RenderTree, error) {
 				}{nil, fmt.Errorf("panic recovered: %v", r)}
 			}
 		}()
-		tree, err := w.module.Output(ctx)
+		tree, err := w.module.Render(ctx)
 		resultCh <- struct {
 			tree *RenderTree
 			err  error
@@ -282,7 +282,7 @@ func (w *capabilityWrappedModule) Capabilities() []Capability {
 	return w.capabilities
 }
 
-func (w *capabilityWrappedModule) Output(ctx context.Context) (*RenderTree, error) {
+func (w *capabilityWrappedModule) Render(ctx context.Context) (*RenderTree, error) {
 	if w.sandbox.stopped.Load() {
 		return nil, errors.New("sandbox stopped")
 	}
@@ -330,7 +330,7 @@ func (w *capabilityWrappedModule) Output(ctx context.Context) (*RenderTree, erro
 				}{nil, fmt.Errorf("panic recovered: %v", r)}
 			}
 		}()
-		tree, err := w.module.Output(ctx)
+		tree, err := w.module.Render(ctx)
 		resultCh <- struct {
 			tree *RenderTree
 			err  error
@@ -397,4 +397,12 @@ func (w *capabilityWrappedModule) Stop() error {
 
 func (w *capabilityWrappedModule) SetPosition(x int) {
 	w.module.SetPosition(x)
+}
+
+func (w *wrappedModule) HandleEvent(ctx context.Context, ev UIEvent) bool {
+	return w.module.HandleEvent(ctx, ev)
+}
+
+func (w *capabilityWrappedModule) HandleEvent(ctx context.Context, ev UIEvent) bool {
+	return w.module.HandleEvent(ctx, ev)
 }

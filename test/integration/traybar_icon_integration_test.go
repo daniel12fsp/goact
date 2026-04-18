@@ -46,7 +46,7 @@ func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {
 
 	time.Sleep(500 * time.Millisecond)
 
-	output, err := mod.Output(ctx)
+	output, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Output error: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestTraybar_ModuleShowsAtLeastPlaceholder(t *testing.T) {
 		t.Logf("Start error: %v (expected in headless)", err)
 	}
 
-	tree, err := mod.Output(ctx)
+	tree, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Output error: %v", err)
 	}

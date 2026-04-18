@@ -87,7 +87,7 @@ func parseHexColor(hex string) (*module.Color, error) {
 	}, nil
 }
 
-func (m *SpaceModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *SpaceModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
@@ -108,3 +108,9 @@ func (m *SpaceModule) Stop() error {
 }
 
 func (m *SpaceModule) SetPosition(x int) {}
+
+func (m *SpaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}

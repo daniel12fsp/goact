@@ -32,15 +32,11 @@ type Event struct {
 type Module interface {
 	Name() string
 	Capabilities() []Capability
-	Output(ctx context.Context) (*RenderTree, error)
+	Render(ctx context.Context) (*RenderTree, error)
 	Start(ctx context.Context, host ModuleHost) error
 	Stop() error
 	SetPosition(x int)
-}
-
-type ClickableModule interface {
-	Module
-	HandleAction(action *Action) error
+	HandleEvent(ctx context.Context, ev UIEvent) bool
 }
 
 type ConfigurableModule interface {
@@ -72,14 +68,15 @@ const (
 )
 
 type Node struct {
-	Type       NodeType
-	Children   []*Node
-	Text       string
-	IconSrc    string
-	Style      Style
-	Action     *Action
-	Tooltip    string
-	ModuleName string
+	Type         NodeType
+	Children     []*Node
+	Text         string
+	IconSrc      string
+	Style        Style
+	EventPayload string
+	Interactive  bool
+	Tooltip      string
+	ModuleName   string
 }
 
 type Style struct {
@@ -106,16 +103,21 @@ type Color struct {
 	A uint8
 }
 
-type ActionType int
+type UIEventType int
 
 const (
-	ActionClick ActionType = iota
-	ActionToggle
-	ActionCustom
+	UIEventButtonPress UIEventType = iota
+	UIEventMotion
+	UIEventKeyPress
+	UIEventExpose
 )
 
-type Action struct {
-	Type    ActionType
+type UIEvent struct {
+	Type    UIEventType
+	Target  WindowHandle
+	X       int
+	Y       int
+	KeySym  uint32
 	Payload string
 }
 

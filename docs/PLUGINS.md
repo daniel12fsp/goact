@@ -17,7 +17,7 @@ Every plugin must implement the `module.Module` interface:
 type Module interface {
     Name() string
     Capabilities() []Capability
-    Output(ctx context.Context) (*RenderTree, error)
+    Render(ctx context.Context) (*RenderTree, error)
     Start(ctx context.Context, host ModuleHost) error
     Stop() error
 }
@@ -52,7 +52,7 @@ func (m *MyModule) Capabilities() []module.Capability {
     return []module.Capability{module.CapNetwork}
 }
 
-func (m *MyModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *MyModule) Render(ctx context.Context) (*module.RenderTree, error) {
     m.mu.RLock()
     defer m.mu.RUnlock()
 
@@ -308,7 +308,7 @@ func TestMyModule(t *testing.T) {
     var _ module.Module = m
     
     // Test output
-    tree, err := m.Output(context.Background())
+    tree, err := m.Render(context.Background())
     if err != nil {
         t.Fatal(err)
     }

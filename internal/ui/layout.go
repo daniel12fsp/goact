@@ -209,7 +209,7 @@ func computeLayoutRecursive(el Element, offsetX, offsetY, availableW, availableH
 		if getModule != nil && !useAssignedSize {
 			name, _ := el.Props["name"].(string)
 			if mod := getModule(name); mod != nil {
-				tree, err := mod.Output(context.Background())
+				tree, err := mod.Render(context.Background())
 				if err == nil && tree != nil {
 					w = estimateTreeWidth(tree)
 					h = 20
@@ -311,7 +311,7 @@ func estimateElementSize(el Element, getModule func(string) module.Module) (int,
 		if getModule != nil {
 			name, _ := el.Props["name"].(string)
 			if mod := getModule(name); mod != nil {
-				tree, err := mod.Output(context.Background())
+				tree, err := mod.Render(context.Background())
 				if err == nil && tree != nil {
 					return estimateTreeWidth(tree), 20
 				}

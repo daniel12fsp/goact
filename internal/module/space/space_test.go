@@ -29,7 +29,7 @@ func TestSpaceModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()
 
-	tree, err := m.Output(ctx)
+	tree, err := m.Render(ctx)
 	if err != nil {
 		t.Fatalf("Output() returned error: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestSpaceModuleOutputWithBackground(t *testing.T) {
 		t.Fatalf("Configure() returned error: %v", err)
 	}
 
-	tree, err := m.Output(ctx)
+	tree, err := m.Render(ctx)
 	if err != nil {
 		t.Fatalf("Output() returned error: %v", err)
 	}

@@ -10,8 +10,9 @@ import (
 
 func TestClickHandler_GetHandler(t *testing.T) {
 	h := NewClickHandler()
-	h.RegisterModule("test-module", func(action *module.Action) error {
-		return nil
+	h.RegisterModule("test-module", func(ev module.UIEvent) bool {
+		_ = ev
+		return true
 	})
 	handler := h.GetHandler("test-module")
 	if handler == nil {
@@ -29,15 +30,16 @@ func TestClickHandler_GetHandlerMissing(t *testing.T) {
 
 func TestClickHandler_HandleClick_UIButton(t *testing.T) {
 	h := NewClickHandler()
-	h.RegisterModule("Click Me", func(action *module.Action) error {
-		println("UI_BUTTON_CLICKED")
-		return nil
+	h.RegisterModule("Click Me", func(ev module.UIEvent) bool {
+		_ = ev
+		return true
 	})
 
 	h.SetRegions([]render.ClickRegion{
 		{
-			Bounds: image.Rect(0, 0, 100, 30),
-			Action: &module.Action{Type: module.ActionClick, Payload: "Click Me"},
+			Bounds:       image.Rect(0, 0, 100, 30),
+			EventPayload: "Click Me",
+			Interactive:  true,
 		},
 	})
 
@@ -49,8 +51,9 @@ func TestClickHandler_HandleClick_UIButton(t *testing.T) {
 
 func TestClickHandler_RegisteredHandlersContainButton(t *testing.T) {
 	h := NewClickHandler()
-	h.RegisterModule("Click Me", func(action *module.Action) error {
-		return nil
+	h.RegisterModule("Click Me", func(ev module.UIEvent) bool {
+		_ = ev
+		return true
 	})
 
 	handler := h.GetHandler("Click Me")
@@ -61,10 +64,13 @@ func TestClickHandler_RegisteredHandlersContainButton(t *testing.T) {
 
 func TestClickHandler_CoordinateMatching(t *testing.T) {
 	h := NewClickHandler()
-	h.RegisterModule("Click Me", func(action *module.Action) error { return nil })
+	h.RegisterModule("Click Me", func(ev module.UIEvent) bool {
+		_ = ev
+		return true
+	})
 
 	h.SetRegions([]render.ClickRegion{
-		{Bounds: image.Rect(0, 0, 100, 30), Action: &module.Action{Type: module.ActionClick, Payload: "Click Me"}},
+		{Bounds: image.Rect(0, 0, 100, 30), EventPayload: "Click Me", Interactive: true},
 	})
 
 	err := h.HandleClick(50, 15)
@@ -75,5 +81,40 @@ func TestClickHandler_CoordinateMatching(t *testing.T) {
 	err = h.HandleClick(200, 200)
 	if err != nil {
 		t.Errorf("HandleClick outside bounds should not error: %v", err)
+	}
+}
+
+func TestClickHandler_HandleClick_PassesUIEventData(t *testing.T) {
+	h := NewClickHandler()
+	called := false
+	h.RegisterModule("workspace", func(ev module.UIEvent) bool {
+		called = true
+		if ev.Type != module.UIEventButtonPress {
+			t.Fatalf("event type = %v, want button press", ev.Type)
+		}
+		if ev.X != 12 || ev.Y != 7 {
+			t.Fatalf("event coords = (%d,%d), want (12,7)", ev.X, ev.Y)
+		}
+		if ev.Payload != "2:web" {
+			t.Fatalf("event payload = %q, want %q", ev.Payload, "2:web")
+		}
+		return true
+	})
+
+	h.SetRegions([]render.ClickRegion{
+		{
+			Bounds:       image.Rect(0, 0, 100, 30),
+			ModuleName:   "workspace",
+			EventPayload: "2:web",
+			Interactive:  true,
+		},
+	})
+
+	err := h.HandleClick(12, 7)
+	if err != nil {
+		t.Fatalf("HandleClick error: %v", err)
+	}
+	if !called {
+		t.Fatal("expected module event handler to be called")
 	}
 }

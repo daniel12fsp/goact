@@ -80,7 +80,7 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *TraybarModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	trayHost := m.trayHost
 	iconSize := m.iconSize
@@ -483,6 +483,12 @@ func (m *TraybarModule) SetXOffset(offset int) {
 
 func (m *TraybarModule) SetPosition(x int) {
 	m.SetXOffset(x)
+}
+
+func (m *TraybarModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
 }
 
 func (m *TraybarModule) CalculateWidth() int {

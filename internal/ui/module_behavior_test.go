@@ -35,12 +35,10 @@ func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
 					ModuleName: "workspace",
 					Children: []*module.Node{
 						{
-							Type: module.NodeText,
-							Text: "1",
-							Action: &module.Action{
-								Type:    module.ActionClick,
-								Payload: "1",
-							},
+							Type:         module.NodeText,
+							Text:         "1",
+							EventPayload: "1",
+							Interactive:  true,
 						},
 					},
 				},

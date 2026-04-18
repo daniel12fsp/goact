@@ -49,7 +49,7 @@ func TestTraybarGracefulWithoutDisplay(t *testing.T) {
 
 	ctx := context.Background()
 
-	tree, err := mod.Output(ctx)
+	tree, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Expected graceful handling, got error: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestTraybarLifecycle(t *testing.T) {
 		t.Errorf("Start() should not error: %v", err)
 	}
 
-	tree, err := mod.Output(ctx)
+	tree, err := mod.Render(ctx)
 	if err != nil {
 		t.Errorf("Output() should not error: %v", err)
 	}

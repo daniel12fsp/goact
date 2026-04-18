@@ -376,7 +376,7 @@ func TestRenderCreatesClickRegionForNodeWithoutAction(t *testing.T) {
 	}
 
 	if !found {
-		t.Error("expected ClickRegion with Tooltip for node without Action")
+		t.Error("expected ClickRegion with Tooltip for non-interactive node")
 	}
 }
 
@@ -394,9 +394,10 @@ func TestRenderCreatesClickRegionForAction(t *testing.T) {
 
 	tree := &module.RenderTree{
 		Root: &module.Node{
-			Type:   module.NodeText,
-			Text:   "Click Me",
-			Action: &module.Action{Type: module.ActionClick, Payload: "Click Me"},
+			Type:         module.NodeText,
+			Text:         "Click Me",
+			EventPayload: "Click Me",
+			Interactive:  true,
 			Style: module.Style{
 				FontSize: 12,
 			},
@@ -410,15 +411,14 @@ func TestRenderCreatesClickRegionForAction(t *testing.T) {
 
 	found := false
 	for _, region := range regions {
-		action, ok := region.Action.(*module.Action)
-		if ok && action.Type == module.ActionClick && action.Payload == "Click Me" {
+		if region.EventPayload == "Click Me" && region.Interactive {
 			found = true
 			break
 		}
 	}
 
 	if !found {
-		t.Error("expected ClickRegion with Action for button")
+		t.Error("expected ClickRegion with payload for button")
 	}
 }
 
@@ -436,10 +436,10 @@ func TestRenderCreatesClickRegionWithTooltip(t *testing.T) {
 
 	tree := &module.RenderTree{
 		Root: &module.Node{
-			Type:    module.NodeText,
-			Text:    "Test",
-			Tooltip: "My Tooltip",
-			Action:  &module.Action{Type: module.ActionClick},
+			Type:        module.NodeText,
+			Text:        "Test",
+			Tooltip:     "My Tooltip",
+			Interactive: true,
 			Style: module.Style{
 				FontSize: 12,
 			},

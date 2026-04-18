@@ -103,13 +103,8 @@ func ValidateNode(node *module.Node) error {
 		}
 	}
 
-	if node.Action != nil {
-		if node.Action.Type < module.ActionClick || node.Action.Type > module.ActionCustom {
-			return fmt.Errorf("invalid action type: %d", node.Action.Type)
-		}
-		if len(node.Action.Payload) > 10000 {
-			return fmt.Errorf("action payload too large: %d bytes", len(node.Action.Payload))
-		}
+	if len(node.EventPayload) > 10000 {
+		return fmt.Errorf("event payload too large: %d bytes", len(node.EventPayload))
 	}
 
 	for i, child := range node.Children {

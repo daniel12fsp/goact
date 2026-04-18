@@ -9,14 +9,15 @@ import (
 )
 
 type ClickRegion struct {
-	Bounds     image.Rectangle
-	Action     interface{}
-	X          int
-	Y          int
-	Width      int
-	Height     int
-	ModuleName string
-	Tooltip    string
+	Bounds       image.Rectangle
+	EventPayload string
+	Interactive  bool
+	X            int
+	Y            int
+	Width        int
+	Height       int
+	ModuleName   string
+	Tooltip      string
 }
 
 type Canvas struct {
@@ -86,15 +87,16 @@ func (c *Canvas) DrawText(x, y int, text string, face font.Face, col color.RGBA)
 	return nil
 }
 
-func (c *Canvas) SetClickRegion(bounds image.Rectangle, action interface{}, moduleName string) {
+func (c *Canvas) SetClickRegion(bounds image.Rectangle, moduleName string, payload string, interactive bool) {
 	c.clickRegions = append(c.clickRegions, ClickRegion{
-		Bounds:     bounds,
-		Action:     action,
-		X:          bounds.Min.X,
-		Y:          bounds.Min.Y,
-		Width:      bounds.Dx(),
-		Height:     bounds.Dy(),
-		ModuleName: moduleName,
+		Bounds:       bounds,
+		EventPayload: payload,
+		Interactive:  interactive,
+		X:            bounds.Min.X,
+		Y:            bounds.Min.Y,
+		Width:        bounds.Dx(),
+		Height:       bounds.Dy(),
+		ModuleName:   moduleName,
 	})
 }
 

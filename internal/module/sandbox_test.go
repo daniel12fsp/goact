@@ -18,7 +18,7 @@ type testModule struct {
 
 func (m *testModule) Name() string               { return m.name }
 func (m *testModule) Capabilities() []Capability { return m.caps }
-func (m *testModule) Output(ctx context.Context) (*RenderTree, error) {
+func (m *testModule) Render(ctx context.Context) (*RenderTree, error) {
 	if m.panics {
 		panic("intentional panic")
 	}
@@ -43,6 +43,12 @@ func (m *testModule) Stop() error {
 	return nil
 }
 func (m *testModule) SetPosition(x int) {}
+
+func (m *testModule) HandleEvent(ctx context.Context, ev UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func TestNewSandbox_Defaults(t *testing.T) {
 	sandbox := NewSandbox(Limits{})
@@ -112,7 +118,7 @@ func TestWrappedModule_Output(t *testing.T) {
 	wrapped := WrapModule(mod, sandbox)
 
 	ctx := context.Background()
-	tree, err := wrapped.Output(ctx)
+	tree, err := wrapped.Render(ctx)
 	if err != nil {
 		t.Errorf("Output() error = %v", err)
 	}
@@ -128,7 +134,7 @@ func TestWrappedModule_OutputWhenStopped(t *testing.T) {
 	wrapped.sandbox.stopped.Store(true)
 
 	ctx := context.Background()
-	_, err := wrapped.Output(ctx)
+	_, err := wrapped.Render(ctx)
 	if err == nil {
 		t.Error("Output() should error when sandbox is stopped")
 	}
@@ -140,7 +146,7 @@ func TestWrappedModule_PanicRecovery(t *testing.T) {
 	wrapped := WrapModule(mod, sandbox)
 
 	ctx := context.Background()
-	_, err := wrapped.Output(ctx)
+	_, err := wrapped.Render(ctx)
 	if err == nil {
 		t.Error("Output() should return error after panic")
 	}
@@ -156,7 +162,7 @@ func TestWrappedModule_Timeout(t *testing.T) {
 	wrapped := WrapModule(mod, sandbox)
 
 	ctx := context.Background()
-	_, err := wrapped.Output(ctx)
+	_, err := wrapped.Render(ctx)
 	if err == nil {
 		t.Error("Output() should timeout")
 	}
@@ -241,7 +247,7 @@ func TestWrappedModule_GoroutineLimit(t *testing.T) {
 	errCh := make(chan error, 3)
 	for i := 0; i < 3; i++ {
 		go func() {
-			_, err := wrapped.Output(ctx)
+			_, err := wrapped.Render(ctx)
 			errCh <- err
 		}()
 		time.Sleep(10 * time.Millisecond)

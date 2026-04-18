@@ -29,7 +29,7 @@ func TestConcurrentOutputCalls(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 10; j++ {
-				tree, err := mod.Output(context.Background())
+				tree, err := mod.Render(context.Background())
 				if err != nil {
 					atomic.AddInt64(&errorCount, 1)
 				} else if tree == nil {
@@ -69,7 +69,7 @@ func TestConcurrentSetIconSizeWithOutput(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
 				mod.SetIconSize(16 + (idx % 16))
-				tree, err := mod.Output(context.Background())
+				tree, err := mod.Render(context.Background())
 				if err != nil {
 					t.Errorf("Output error: %v", err)
 				}
@@ -99,7 +99,7 @@ func TestConcurrentSetSpacingWithOutput(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
 				mod.SetSpacing(2 + (idx % 8))
-				tree, err := mod.Output(context.Background())
+				tree, err := mod.Render(context.Background())
 				if err != nil {
 					t.Errorf("Output error: %v", err)
 				}
@@ -129,7 +129,7 @@ func TestStressOutputCalls(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 100; j++ {
-				_, err := mod.Output(context.Background())
+				_, err := mod.Render(context.Background())
 				if err == nil {
 					atomic.AddInt64(&callCount, 1)
 				}
@@ -167,7 +167,7 @@ func TestIconListConcurrentAccess(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 50; j++ {
-				_, err := mod.Output(context.Background())
+				_, err := mod.Render(context.Background())
 				if err != nil {
 					t.Errorf("Output error: %v", err)
 				}
@@ -197,7 +197,7 @@ func TestConcurrentStartStop(t *testing.T) {
 				mod.mu.Unlock()
 				atomic.AddInt64(&startCount, 1)
 
-				_, err := mod.Output(context.Background())
+				_, err := mod.Render(context.Background())
 				if err != nil {
 					t.Errorf("Output after start: %v", err)
 				}
@@ -254,7 +254,7 @@ func TestConcurrentIconModificationWhileOutput(t *testing.T) {
 
 		go func() {
 			defer wg.Done()
-			tree, err := mod.Output(context.Background())
+			tree, err := mod.Render(context.Background())
 			if err != nil {
 				t.Errorf("Output error: %v", err)
 			}

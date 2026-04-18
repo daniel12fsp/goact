@@ -253,20 +253,16 @@ func TestNodeWithLargePayload(t *testing.T) {
 
 			payload := strings.Repeat("a", size)
 
-			action := &module.Action{
-				Type:    module.ActionClick,
-				Payload: payload,
-			}
-
 			node := &module.Node{
-				Type:   module.NodeText,
-				Text:   "test",
-				Action: action,
+				Type:         module.NodeText,
+				Text:         "test",
+				EventPayload: payload,
+				Interactive:  true,
 			}
 
 			err := render.ValidateNode(node)
 			if size > 10000 && err == nil {
-				t.Errorf("ValidateNode should reject large action payloads (size=%d)", size)
+				t.Errorf("ValidateNode should reject large event payloads (size=%d)", size)
 			}
 		})
 	}

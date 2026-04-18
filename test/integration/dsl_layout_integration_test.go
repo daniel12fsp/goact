@@ -153,7 +153,7 @@ type mockLayoutModule struct {
 
 func (m *mockLayoutModule) Name() string { return m.name }
 
-func (m *mockLayoutModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *mockLayoutModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:  module.NodeText,
@@ -1689,7 +1689,7 @@ type errorModule struct {
 }
 
 func (m *errorModule) Name() string { return m.name }
-func (m *errorModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *errorModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return nil, m.err
 }
 func (m *errorModule) Capabilities() []module.Capability                       { return nil }
@@ -1702,7 +1702,7 @@ type nilModule struct {
 }
 
 func (m *nilModule) Name() string { return m.name }
-func (m *nilModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *nilModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return nil, nil
 }
 func (m *nilModule) Capabilities() []module.Capability                       { return nil }
@@ -1717,7 +1717,7 @@ type variableSizeModule struct {
 }
 
 func (m *variableSizeModule) Name() string { return m.name }
-func (m *variableSizeModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *variableSizeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:  module.NodeText,

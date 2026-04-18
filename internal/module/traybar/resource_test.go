@@ -62,7 +62,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 		}
 		mockHost.SetIcons(icons)
 
-		_, err := mod.Output(context.Background())
+		_, err := mod.Render(context.Background())
 		if err != nil {
 			t.Errorf("Output %d error: %v", i, err)
 		}
@@ -92,7 +92,7 @@ func TestResourceCleanupOnError(t *testing.T) {
 
 		mod.trayHost = nil
 
-		_, err := mod.Output(context.Background())
+		_, err := mod.Render(context.Background())
 		if err != nil {
 			t.Errorf("Output on nil host should not error: %v", err)
 		}
@@ -111,13 +111,13 @@ func TestConnectionCleanupOnX11Disconnect(t *testing.T) {
 	mod.trayHost = mockHost
 
 	for i := 0; i < 5; i++ {
-		_, _ = mod.Output(context.Background())
+		_, _ = mod.Render(context.Background())
 
 		mod.mu.Lock()
 		mod.trayHost = nil
 		mod.mu.Unlock()
 
-		_, _ = mod.Output(context.Background())
+		_, _ = mod.Render(context.Background())
 
 		mod.mu.Lock()
 		mod.trayHost = mockHost
@@ -149,7 +149,7 @@ func TestConcurrentResourceAccess(t *testing.T) {
 	}()
 
 	for i := 0; i < 100; i++ {
-		_, err := mod.Output(context.Background())
+		_, err := mod.Render(context.Background())
 		if err != nil {
 			t.Errorf("Output %d error: %v", i, err)
 		}
@@ -168,7 +168,7 @@ func TestRapidStartStopCycles(t *testing.T) {
 		mod.trayHost = mockHost
 		mod.mu.Unlock()
 
-		_, err := mod.Output(context.Background())
+		_, err := mod.Render(context.Background())
 		if err != nil {
 			t.Errorf("Output %d error: %v", i, err)
 		}

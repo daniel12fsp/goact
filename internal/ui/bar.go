@@ -37,6 +37,9 @@ func BarUI() Element {
 		},
 
 			Module("workspace", nil),
+			Button("Click Me", map[string]any{
+				"onClick": func() {},
+			}),
 
 			Flex(map[string]any{
 				"direction": "row",
@@ -99,7 +102,8 @@ func convertElementToRenderTreeWithModules(ctx context.Context, el Element, modu
 		}
 	case "button":
 		onClickProp := el.Props["onClick"]
-		var action *module.Action
+		payload := ""
+		interactive := false
 		if onClickProp != nil {
 			handlerKey := el.Text
 			if fn, ok := onClickProp.(func()); ok {
@@ -107,16 +111,15 @@ func convertElementToRenderTreeWithModules(ctx context.Context, el Element, modu
 				clickHandlers[handlerKey] = fn
 				clickHandlersLock.Unlock()
 			}
-			action = &module.Action{
-				Type:    module.ActionClick,
-				Payload: handlerKey,
-			}
+			payload = handlerKey
+			interactive = true
 		}
 		return &module.RenderTree{
 			Root: &module.Node{
-				Type:   module.NodeText,
-				Text:   el.Text,
-				Action: action,
+				Type:         module.NodeText,
+				Text:         el.Text,
+				EventPayload: payload,
+				Interactive:  interactive,
 			},
 		}
 	case "module":
@@ -135,7 +138,7 @@ func convertElementToRenderTreeWithModules(ctx context.Context, el Element, modu
 				}
 			} else {
 				var err error
-				tree, err = mod.Output(ctx)
+				tree, err = mod.Render(ctx)
 				if err != nil {
 					tree = &module.RenderTree{
 						Root: &module.Node{
@@ -171,14 +174,12 @@ func composeClickHandler(node *module.Node, payload string, onClick interface{})
 	if node == nil {
 		return
 	}
-	if node.Action != nil {
-		existingPayload := node.Action.Payload
-		node.Action.Payload = existingPayload + "|" + payload
+	if node.EventPayload != "" {
+		node.EventPayload = node.EventPayload + "|" + payload
+		node.Interactive = true
 	} else {
-		node.Action = &module.Action{
-			Type:    module.ActionClick,
-			Payload: payload,
-		}
+		node.EventPayload = payload
+		node.Interactive = true
 	}
 	for _, child := range node.Children {
 		composeClickHandler(child, payload, onClick)

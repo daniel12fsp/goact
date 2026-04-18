@@ -443,12 +443,13 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *module.Node, c *Canvas, x
 
 	if width > 0 && height > 0 {
 		bounds := image.Rect(x, y, x+width, y+height)
-		if node.Action != nil {
-			c.SetClickRegion(bounds, node.Action, node.ModuleName)
-		} else {
-			c.SetClickRegion(bounds, nil, node.ModuleName)
+		payload := node.EventPayload
+		interactive := node.Interactive
+		if node.ModuleName != "" {
+			interactive = true
 		}
-		if r.debugRender && node.Action != nil {
+		c.SetClickRegion(bounds, node.ModuleName, payload, interactive)
+		if r.debugRender && interactive {
 			c.DrawBorderedRect(x, y, width, height, color.RGBA{0, 0, 0, 0}, color.RGBA{255, 0, 0, 255}, 1)
 		}
 	}

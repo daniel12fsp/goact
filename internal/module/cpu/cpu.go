@@ -118,7 +118,7 @@ func (m *CPUModule) updateLoop(ctx context.Context) {
 	}
 }
 
-func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	usage, err := sysutil.GetCPUUsage()
 	if err != nil {
 		log.Debug("cpu: failed to get usage", "error", err)
@@ -205,6 +205,12 @@ func (m *CPUModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 
 func (m *CPUModule) SetPosition(x int) {}
+
+func (m *CPUModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
 	if c == nil {

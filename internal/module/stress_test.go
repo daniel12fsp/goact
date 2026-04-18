@@ -34,7 +34,7 @@ func TestGoroutineLimitUnderLoad(t *testing.T) {
 			defer wg.Done()
 			ctx := context.Background()
 			for j := 0; j < 10; j++ {
-				_, err := wrapped.Output(ctx)
+				_, err := wrapped.Render(ctx)
 				if err != nil {
 					atomic.AddInt64(&errorCount, 1)
 				} else {
@@ -85,7 +85,7 @@ func TestMemoryLimitWithLargeOutputs(t *testing.T) {
 
 	ctx := context.Background()
 	for i := 0; i < 5; i++ {
-		tree, err := wrapped.Output(ctx)
+		tree, err := wrapped.Render(ctx)
 		if err != nil {
 			t.Logf("Output %d: error=%v", i, err)
 		} else {
@@ -115,7 +115,7 @@ func TestUpdateFrequencyThrottling(t *testing.T) {
 
 	start := time.Now()
 	for i := 0; i < 5; i++ {
-		_, _ = wrapped.Output(ctx)
+		_, _ = wrapped.Render(ctx)
 	}
 	elapsed := time.Since(start)
 
@@ -142,7 +142,7 @@ func TestTimeoutEnforcement(t *testing.T) {
 	ctx := context.Background()
 
 	start := time.Now()
-	_, err := wrapped.Output(ctx)
+	_, err := wrapped.Render(ctx)
 	elapsed := time.Since(start)
 
 	if err == nil {
@@ -181,7 +181,7 @@ func TestConcurrentModuleAccess(t *testing.T) {
 			defer wg.Done()
 			ctx := context.Background()
 			for j := 0; j < 10; j++ {
-				tree, err := wrapped.Output(ctx)
+				tree, err := wrapped.Render(ctx)
 				if err != nil {
 					atomic.AddInt64(&errorCount, 1)
 				} else if tree == nil {
@@ -221,7 +221,7 @@ func TestBurstLoad(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := wrapped.Output(ctx)
+			_, err := wrapped.Render(ctx)
 			if err != nil {
 				atomic.AddInt64(&errorCount, 1)
 			} else {
@@ -256,7 +256,7 @@ func TestResourceExhaustionRecovery(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < 10; i++ {
-		tree, err := wrapped.Output(ctx)
+		tree, err := wrapped.Render(ctx)
 		if err != nil {
 			t.Logf("Call %d: error (expected for overload): %v", i, err)
 		} else {
@@ -294,7 +294,7 @@ func TestLongRunningStability(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < 100; i++ {
-		_, err := wrapped.Output(ctx)
+		_, err := wrapped.Render(ctx)
 		if err != nil {
 			t.Errorf("Call %d failed: %v", i, err)
 		}

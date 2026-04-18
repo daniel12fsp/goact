@@ -21,7 +21,7 @@ func TestMemoryLeaks_Modules(t *testing.T) {
 	runtime.ReadMemStats(&statsBefore)
 
 	for i := 0; i < 100; i++ {
-		_, _ = mod.Output(context.Background())
+		_, _ = mod.Render(context.Background())
 	}
 
 	var statsAfter runtime.MemStats
@@ -96,7 +96,7 @@ func TestMemoryLeaks_Sandbox(t *testing.T) {
 	wrapped := module.WrapModule(mod, sandbox)
 
 	for i := 0; i < 100; i++ {
-		_, _ = wrapped.Output(context.Background())
+		_, _ = wrapped.Render(context.Background())
 	}
 
 	runtime.GC()
@@ -141,7 +141,7 @@ func TestMemoryLeaks_LargePayloads(t *testing.T) {
 	wrapped := module.WrapModule(mod, sandbox)
 
 	for i := 0; i < 10; i++ {
-		_, _ = wrapped.Output(context.Background())
+		_, _ = wrapped.Render(context.Background())
 	}
 
 	runtime.GC()
@@ -177,7 +177,7 @@ func TestMemoryLeaks_Goroutines(t *testing.T) {
 	wrapped := module.WrapModule(mod, sandbox)
 
 	for i := 0; i < 100; i++ {
-		_, _ = wrapped.Output(context.Background())
+		_, _ = wrapped.Render(context.Background())
 	}
 
 	time.Sleep(100 * time.Millisecond)
@@ -323,7 +323,7 @@ func TestMemoryLeaks_LongRunning(t *testing.T) {
 	runtime.ReadMemStats(&statsBefore)
 
 	for i := 0; i < 1000; i++ {
-		_, _ = wrapped.Output(context.Background())
+		_, _ = wrapped.Render(context.Background())
 	}
 
 	runtime.GC()
@@ -348,7 +348,7 @@ type testModule struct {
 
 func (m *testModule) Name() string                      { return m.name }
 func (m *testModule) Capabilities() []module.Capability { return nil }
-func (m *testModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *testModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	if m.outputFunc != nil {
 		return m.outputFunc(ctx)
 	}
@@ -357,3 +357,8 @@ func (m *testModule) Output(ctx context.Context) (*module.RenderTree, error) {
 func (m *testModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *testModule) Stop() error                                             { return nil }
 func (m *testModule) SetPosition(x int)                                       {}
+func (m *testModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}

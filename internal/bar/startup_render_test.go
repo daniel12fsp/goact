@@ -57,12 +57,17 @@ func (m *startupOrderModule) Name() string { return "startup_order_module" }
 func (m *startupOrderModule) Capabilities() []module.Capability {
 	return nil
 }
-func (m *startupOrderModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *startupOrderModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "ok", ModuleName: m.Name()}}, nil
 }
 func (m *startupOrderModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
 func (m *startupOrderModule) Stop() error                                             { return nil }
 func (m *startupOrderModule) SetPosition(x int)                                       {}
+func (m *startupOrderModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func TestStart_RendersBeforeShow(t *testing.T) {
 	registry.Register("startup_order_module", func() module.Module {

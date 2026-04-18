@@ -28,7 +28,7 @@ func TestDateTimeModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()
 
-	tree, err := m.Output(ctx)
+	tree, err := m.Render(ctx)
 	if err != nil {
 		t.Fatalf("Output() returned error: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestDateTimeModuleCustomFormat(t *testing.T) {
 	m.SetFormat("2006-01-02")
 
 	ctx := context.Background()
-	tree, err := m.Output(ctx)
+	tree, err := m.Render(ctx)
 	if err != nil {
 		t.Fatalf("Output() returned error: %v", err)
 	}

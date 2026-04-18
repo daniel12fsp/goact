@@ -35,7 +35,7 @@ func TestPanicInProcessEvents(t *testing.T) {
 	ctx := context.Background()
 	go mod.runEventLoop(ctx)
 
-	_, err := mod.Output(ctx)
+	_, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Output returned error: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestPanicInDockIcon(t *testing.T) {
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
 
-	_, err := mod.Output(context.Background())
+	_, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("Unexpected error: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestModuleSandboxRecovery(t *testing.T) {
 
 	ctx := context.Background()
 
-	tree, err := wrapped.Output(ctx)
+	tree, err := wrapped.Render(ctx)
 	if tree == nil {
 		t.Error("Output should return valid RenderTree even on error")
 	}
@@ -96,7 +96,7 @@ func TestPanicInGetIcons(t *testing.T) {
 		}
 	}()
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 
 	if tree == nil {
 		t.Error("Output should return non-nil tree even on panic")
@@ -137,7 +137,7 @@ func TestMultiplePanicsRecovery(t *testing.T) {
 				}
 			}()
 
-			_, err := mod.Output(context.Background())
+			_, err := mod.Render(context.Background())
 			_ = err
 		}()
 	}
@@ -153,7 +153,7 @@ func TestPanicRecoveryWithNilHost(t *testing.T) {
 		}
 	}()
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if tree == nil {
 		t.Error("Output should return error indicator for nil host")
 	}

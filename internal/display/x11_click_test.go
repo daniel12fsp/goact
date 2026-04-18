@@ -4,7 +4,6 @@ import (
 	"image"
 	"testing"
 
-	"my_bar/internal/module"
 	"my_bar/internal/render"
 )
 
@@ -13,13 +12,15 @@ func TestX11Backend_HandleButtonPress(t *testing.T) {
 
 	regions := []render.ClickRegion{
 		{
-			Bounds:     image.Rect(0, 0, 50, 30),
-			Action:     &module.Action{Type: module.ActionClick, Payload: "test:toggle"},
-			ModuleName: "testmod",
+			Bounds:       image.Rect(0, 0, 50, 30),
+			EventPayload: "test:toggle",
+			ModuleName:   "testmod",
+			Interactive:  true,
 		},
 		{
-			Bounds: image.Rect(50, 0, 100, 30),
-			Action: &module.Action{Type: module.ActionCustom, Payload: "other"},
+			Bounds:       image.Rect(50, 0, 100, 30),
+			EventPayload: "other",
+			Interactive:  true,
 		},
 	}
 	backend.setRegions(regions)
@@ -52,8 +53,9 @@ func TestX11Backend_HandleButtonPress_NoMatch(t *testing.T) {
 
 	regions := []render.ClickRegion{
 		{
-			Bounds: image.Rect(0, 0, 50, 30),
-			Action: &module.Action{Type: module.ActionClick, Payload: "test"},
+			Bounds:       image.Rect(0, 0, 50, 30),
+			EventPayload: "test",
+			Interactive:  true,
 		},
 	}
 	backend.setRegions(regions)
@@ -92,8 +94,9 @@ func TestX11Backend_HandleButtonPress_NoHandler(t *testing.T) {
 
 	regions := []render.ClickRegion{
 		{
-			Bounds: image.Rect(0, 0, 50, 30),
-			Action: &module.Action{Type: module.ActionClick, Payload: "test"},
+			Bounds:       image.Rect(0, 0, 50, 30),
+			EventPayload: "test",
+			Interactive:  true,
 		},
 	}
 	backend.setRegions(regions)
@@ -106,12 +109,13 @@ func TestX11Backend_HandleButtonPress_OverlappingPrefersClickable(t *testing.T) 
 
 	regions := []render.ClickRegion{
 		{
-			Bounds: image.Rect(0, 0, 100, 30),
-			Action: nil,
+			Bounds:      image.Rect(0, 0, 100, 30),
+			Interactive: false,
 		},
 		{
-			Bounds: image.Rect(10, 0, 80, 30),
-			Action: &module.Action{Type: module.ActionClick, Payload: "child"},
+			Bounds:       image.Rect(10, 0, 80, 30),
+			EventPayload: "child",
+			Interactive:  true,
 		},
 	}
 	backend.setRegions(regions)
@@ -132,8 +136,9 @@ func TestX11Backend_HandleButtonPress_OverlappingPrefersClickable(t *testing.T) 
 func TestX11Backend_HandleMotionNotify_TracksPointerState(t *testing.T) {
 	backend := &X11Backend{}
 	backend.setRegions([]render.ClickRegion{{
-		Bounds: image.Rect(0, 0, 50, 30),
-		Action: &module.Action{Type: module.ActionClick, Payload: "test"},
+		Bounds:       image.Rect(0, 0, 50, 30),
+		EventPayload: "test",
+		Interactive:  true,
 	}})
 
 	backend.handleMotionNotify(10, 10)
@@ -152,8 +157,9 @@ func TestX11Backend_GetRegions(t *testing.T) {
 
 	regions := []render.ClickRegion{
 		{
-			Bounds: image.Rect(0, 0, 50, 30),
-			Action: &module.Action{Type: module.ActionClick, Payload: "test"},
+			Bounds:       image.Rect(0, 0, 50, 30),
+			EventPayload: "test",
+			Interactive:  true,
 		},
 	}
 	backend.setRegions(regions)

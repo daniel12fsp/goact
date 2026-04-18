@@ -61,7 +61,7 @@ func (m *DateTimeModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *DateTimeModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	format := m.format
 	padding := m.padding
@@ -149,6 +149,12 @@ func (m *DateTimeModule) SetFormat(format string) {
 }
 
 func (m *DateTimeModule) SetPosition(x int) {}
+
+func (m *DateTimeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
 	if c == nil {

@@ -14,7 +14,7 @@ type mockModule struct {
 
 func (m *mockModule) Name() string                      { return m.name }
 func (m *mockModule) Capabilities() []module.Capability { return nil }
-func (m *mockModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *mockModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "test"}}, nil
 }
 func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
@@ -22,6 +22,11 @@ func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
 }
 func (m *mockModule) Stop() error       { return nil }
 func (m *mockModule) SetPosition(x int) {}
+func (m *mockModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func TestRegisterAndGet(t *testing.T) {
 	registryMu.Lock()

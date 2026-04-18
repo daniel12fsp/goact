@@ -273,8 +273,8 @@ func (w *PluginSandboxWrapper) Capabilities() []module.Capability {
 	return w.module.Capabilities()
 }
 
-func (w *PluginSandboxWrapper) Output(ctx context.Context) (*module.RenderTree, error) {
-	return w.module.Output(ctx)
+func (w *PluginSandboxWrapper) Render(ctx context.Context) (*module.RenderTree, error) {
+	return w.module.Render(ctx)
 }
 
 func (w *PluginSandboxWrapper) Start(ctx context.Context, host module.ModuleHost) error {
@@ -287,4 +287,8 @@ func (w *PluginSandboxWrapper) Stop() error {
 
 func (w *PluginSandboxWrapper) SetPosition(x int) {
 	w.module.SetPosition(x)
+}
+
+func (w *PluginSandboxWrapper) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	return w.module.HandleEvent(ctx, ev)
 }

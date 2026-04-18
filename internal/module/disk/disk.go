@@ -124,7 +124,7 @@ func (m *DiskModule) updateLoop(ctx context.Context) {
 	}
 }
 
-func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	mount := m.mountPoint
 	icon := m.icon
@@ -225,6 +225,12 @@ func (m *DiskModule) Output(ctx context.Context) (*module.RenderTree, error) {
 }
 
 func (m *DiskModule) SetPosition(x int) {}
+
+func (m *DiskModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	_ = ev
+	return false
+}
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
 	if c == nil {

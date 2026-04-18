@@ -44,7 +44,7 @@ func TestTraybarCapabilities(t *testing.T) {
 func TestTraybarOutput_NoHost(t *testing.T) {
 	mod := New().(*TraybarModule)
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
@@ -70,7 +70,7 @@ func TestTraybarOutput_WithMockHost(t *testing.T) {
 
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}

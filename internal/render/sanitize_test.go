@@ -201,14 +201,12 @@ func TestValidateNode_InvalidMargin(t *testing.T) {
 	}
 }
 
-func TestValidateNode_Action(t *testing.T) {
+func TestValidateNode_EventPayload(t *testing.T) {
 	node := &module.Node{
-		Type: module.NodeText,
-		Text: "test",
-		Action: &module.Action{
-			Type:    module.ActionClick,
-			Payload: "workspace:1",
-		},
+		Type:         module.NodeText,
+		Text:         "test",
+		EventPayload: "workspace:1",
+		Interactive:  true,
 	}
 
 	if err := ValidateNode(node); err != nil {
@@ -216,33 +214,17 @@ func TestValidateNode_Action(t *testing.T) {
 	}
 }
 
-func TestValidateNode_InvalidActionType(t *testing.T) {
-	node := &module.Node{
-		Type: module.NodeText,
-		Text: "test",
-		Action: &module.Action{
-			Type: module.ActionType(999),
-		},
-	}
-
-	if err := ValidateNode(node); err == nil {
-		t.Error("ValidateNode() should reject invalid action type")
-	}
-}
-
-func TestValidateNode_ActionPayloadTooLarge(t *testing.T) {
+func TestValidateNode_EventPayloadTooLarge(t *testing.T) {
 	payload := make([]byte, 10001)
 	for i := range payload {
 		payload[i] = 'a'
 	}
 
 	node := &module.Node{
-		Type: module.NodeText,
-		Text: "test",
-		Action: &module.Action{
-			Type:    module.ActionClick,
-			Payload: string(payload),
-		},
+		Type:         module.NodeText,
+		Text:         "test",
+		EventPayload: string(payload),
+		Interactive:  true,
 	}
 
 	if err := ValidateNode(node); err == nil {

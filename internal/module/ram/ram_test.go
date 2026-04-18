@@ -26,7 +26,7 @@ func TestRamModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()
 
-	tree, err := m.Output(ctx)
+	tree, err := m.Render(ctx)
 	if err != nil {
 		t.Fatalf("Output() error: %v", err)
 	}

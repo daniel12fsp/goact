@@ -35,7 +35,7 @@ func TestWorkspaceModuleOutputNoWM(t *testing.T) {
 	m := New()
 	ctx := context.Background()
 
-	tree, err := m.Output(ctx)
+	tree, err := m.Render(ctx)
 	if err != nil {
 		t.Fatalf("Output() returned error: %v", err)
 	}
@@ -194,11 +194,11 @@ func TestWorkspaceModuleCreateNodeVisible(t *testing.T) {
 	if child.Style.BorderColor == nil {
 		t.Error("expected border color for visible workspace")
 	}
-	if child.Action == nil || child.Action.Type != module.ActionClick {
-		t.Error("expected click action on visible workspace")
+	if !child.Interactive {
+		t.Error("expected interactive node on visible workspace")
 	}
-	if child.Action.Payload != "main" {
-		t.Errorf("expected action payload 'main', got '%s'", child.Action.Payload)
+	if child.EventPayload != "main" {
+		t.Errorf("expected event payload 'main', got '%s'", child.EventPayload)
 	}
 }
 
@@ -209,11 +209,11 @@ func TestWorkspaceModuleCreateNodeUsesIDWhenNameMissing(t *testing.T) {
 	node := m.createWorkspaceNode(ws)
 
 	child := node.Children[0]
-	if child.Action == nil {
-		t.Fatal("expected click action")
+	if !child.Interactive {
+		t.Fatal("expected interactive node")
 	}
-	if child.Action.Payload != "4" {
-		t.Errorf("expected action payload '4', got '%s'", child.Action.Payload)
+	if child.EventPayload != "4" {
+		t.Errorf("expected event payload '4', got '%s'", child.EventPayload)
 	}
 }
 
@@ -222,9 +222,9 @@ func TestWorkspaceModuleHandleActionSwitchesWorkspace(t *testing.T) {
 	testWM := &mockWM{}
 	m.wm = testWM
 
-	err := m.HandleAction(&module.Action{Type: module.ActionClick, Payload: "2:web"})
-	if err != nil {
-		t.Fatalf("HandleAction() returned error: %v", err)
+	handled := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "2:web"})
+	if !handled {
+		t.Fatal("HandleEvent() should handle workspace click payload")
 	}
 
 	if testWM.switchedTo != "2:web" {

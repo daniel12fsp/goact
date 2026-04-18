@@ -38,7 +38,7 @@ func TestPanicRecovery_InOutput(t *testing.T) {
 				}
 			}()
 
-			_, err := wrapped.Output(ctx)
+			_, err := wrapped.Render(ctx)
 
 			if err == nil {
 				t.Error("Expected error after panic")
@@ -117,7 +117,7 @@ func TestPanicRecovery_MultiplePanics(t *testing.T) {
 	mod.outputFunc = func(ctx context.Context) (*RenderTree, error) {
 		panic("panic 1")
 	}
-	_, _ = wrapped.Output(context.Background())
+	_, _ = wrapped.Render(context.Background())
 	if sandbox.PanicCount() != 1 {
 		t.Errorf("PanicCount after panic 1 = %d, want 1", sandbox.PanicCount())
 	}
@@ -127,7 +127,7 @@ func TestPanicRecovery_MultiplePanics(t *testing.T) {
 	}
 	sandbox.ResetPanicCount()
 
-	_, _ = wrapped.Output(context.Background())
+	_, _ = wrapped.Render(context.Background())
 	if sandbox.PanicCount() != 1 {
 		t.Errorf("PanicCount after panic 2 = %d, want 1", sandbox.PanicCount())
 	}
@@ -156,12 +156,12 @@ func TestPanicRecovery_BarContinues(t *testing.T) {
 	}
 	normalWrapped := WrapModule(normalMod, sandbox)
 
-	_, err := panicWrapped.Output(context.Background())
+	_, err := panicWrapped.Render(context.Background())
 	if err == nil {
 		t.Error("Panic module should return error")
 	}
 
-	_, err = normalWrapped.Output(context.Background())
+	_, err = normalWrapped.Render(context.Background())
 	if err != nil {
 		t.Errorf("Normal module should work: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestPanicRecovery_NilPointerDereference(t *testing.T) {
 		}
 	}()
 
-	_, err := wrapped.Output(context.Background())
+	_, err := wrapped.Render(context.Background())
 
 	_ = err
 }
@@ -223,7 +223,7 @@ func TestPanicRecovery_MapAccess(t *testing.T) {
 		}
 	}()
 
-	_, err := wrapped.Output(context.Background())
+	_, err := wrapped.Render(context.Background())
 
 	_ = err
 }
@@ -252,7 +252,7 @@ func TestPanicRecovery_ArrayOutOfBounds(t *testing.T) {
 		}
 	}()
 
-	_, err := wrapped.Output(context.Background())
+	_, err := wrapped.Render(context.Background())
 
 	_ = err
 }
@@ -274,7 +274,7 @@ func TestPanicRecovery_ChannelClosed(t *testing.T) {
 		return &RenderTree{Root: &Node{Type: NodeText, Text: "test"}}, nil
 	}
 
-	_, err := wrapped.Output(context.Background())
+	_, err := wrapped.Render(context.Background())
 
 	_ = err
 }
@@ -293,7 +293,7 @@ func TestPanicRecovery_ContextPanicRecovery(t *testing.T) {
 		return &RenderTree{Root: &Node{Type: NodeText, Text: "test"}}, nil
 	}
 
-	_, err := wrapped.Output(context.Background())
+	_, err := wrapped.Render(context.Background())
 	_ = err
 }
 

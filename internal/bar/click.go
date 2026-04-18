@@ -7,22 +7,23 @@ import (
 	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/render"
+	"my_bar/internal/ui"
 )
 
 type ClickHandler struct {
 	mu            sync.RWMutex
 	regions       []render.ClickRegion
-	moduleActions map[string]func(action *module.Action) error
+	moduleActions map[string]func(ev module.UIEvent) bool
 }
 
 func NewClickHandler() *ClickHandler {
 	return &ClickHandler{
 		regions:       make([]render.ClickRegion, 0),
-		moduleActions: make(map[string]func(action *module.Action) error),
+		moduleActions: make(map[string]func(ev module.UIEvent) bool),
 	}
 }
 
-func (h *ClickHandler) RegisterModule(name string, handler func(action *module.Action) error) {
+func (h *ClickHandler) RegisterModule(name string, handler func(ev module.UIEvent) bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.moduleActions[name] = handler
@@ -48,25 +49,21 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 	log.Debug("bar: HandleClick", "x", x, "y", y, "region_count", len(h.regions))
 	for _, region := range h.regions {
 		if point.In(region.Bounds) {
-			action, ok := region.Action.(*module.Action)
-			if !ok {
-				continue
-			}
-
-			log.Debug("bar: HandleClick region found", "payload", action.Payload, "moduleName", region.ModuleName)
+			log.Debug("bar: HandleClick region found", "moduleName", region.ModuleName)
+			ev := module.UIEvent{Type: module.UIEventButtonPress, X: x, Y: y, Payload: region.EventPayload}
 
 			if region.ModuleName != "" {
 				handler, exists := h.moduleActions[region.ModuleName]
 				log.Debug("bar: module handler lookup", "moduleName", region.ModuleName, "found", exists)
 				if exists && handler != nil {
-					return handler(action)
+					handler(ev)
+					return nil
 				}
 			}
 
-			handler, exists := h.moduleActions[action.Payload]
-			log.Debug("bar: payload handler lookup", "payload", action.Payload, "found", exists)
-			if exists && handler != nil {
-				return handler(action)
+			if region.EventPayload != "" {
+				ui.InvokeClickHandler(region.EventPayload)
+				return nil
 			}
 
 			return nil
@@ -82,7 +79,7 @@ func (h *ClickHandler) GetRegions() []render.ClickRegion {
 	return h.regions
 }
 
-func (h *ClickHandler) GetHandler(key string) func(action *module.Action) error {
+func (h *ClickHandler) GetHandler(key string) func(ev module.UIEvent) bool {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.moduleActions[key]

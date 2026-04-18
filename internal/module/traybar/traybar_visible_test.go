@@ -17,7 +17,7 @@ func TestTraybarOutput_EmptyOutputIsVisible(t *testing.T) {
 	mockHost.SetIcons([]*tray.TrayIcon{})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
 	})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 	})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 	mockHost.SetIcons([]*tray.TrayIcon{})
 	mod.trayHost = mockHost
 
-	tree, err := mod.Output(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

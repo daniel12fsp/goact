@@ -37,7 +37,7 @@ func TestOutputWithCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	tree, err := mod.Output(ctx)
+	tree, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Output with cancelled context returned error: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestStopDuringPendingOutput(t *testing.T) {
 	go func() {
 		defer close(done)
 		for i := 0; i < 10; i++ {
-			_, err := mod.Output(ctx)
+			_, err := mod.Render(ctx)
 			if err != nil {
 				t.Logf("Output %d returned error: %v", i, err)
 			}
@@ -113,7 +113,7 @@ func TestContextTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 
-	tree, err := mod.Output(ctx)
+	tree, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Output with timeout returned error: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestContextDeadlineExceeded(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-1*time.Second))
 	defer cancel()
 
-	tree, err := mod.Output(ctx)
+	tree, err := mod.Render(ctx)
 	if err != nil {
 		t.Logf("Output with past deadline returned error: %v", err)
 	}
@@ -155,13 +155,13 @@ func TestMultipleContexts(t *testing.T) {
 	ctx1 := context.Background()
 	ctx2, cancel := context.WithCancel(context.Background())
 
-	tree1, err1 := mod.Output(ctx1)
+	tree1, err1 := mod.Render(ctx1)
 	if err1 != nil {
 		t.Errorf("Output ctx1 error: %v", err1)
 	}
 
 	cancel()
-	tree2, err2 := mod.Output(ctx2)
+	tree2, err2 := mod.Render(ctx2)
 	if err2 != nil {
 		t.Logf("Output ctx2 error: %v", err2)
 	}
@@ -186,7 +186,7 @@ func TestConcurrentContextCancellation(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 			defer cancel()
 
-			_, err := mod.Output(ctx)
+			_, err := mod.Render(ctx)
 			results <- err
 		}()
 	}

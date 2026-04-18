@@ -57,7 +57,7 @@ func (m *WorkspaceModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *WorkspaceModule) Output(ctx context.Context) (*module.RenderTree, error) {
+func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	windowManager := m.wm
 	segment := m.segment
@@ -175,10 +175,8 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 					BorderWidth: style.BorderWidth,
 					BorderColor: borderColor,
 				},
-				Action: &module.Action{
-					Type:    module.ActionClick,
-					Payload: payload,
-				},
+				EventPayload: payload,
+				Interactive:  true,
 			},
 		},
 	}
@@ -279,12 +277,17 @@ func (m *WorkspaceModule) SwitchWorkspace(id string) error {
 
 func (m *WorkspaceModule) SetPosition(x int) {}
 
-func (m *WorkspaceModule) HandleAction(action *module.Action) error {
-	if action == nil {
-		return nil
+func (m *WorkspaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	_ = ctx
+	if ev.Type != module.UIEventButtonPress {
+		return false
 	}
-	if action.Type != module.ActionClick {
-		return nil
+	payload := strings.TrimSpace(ev.Payload)
+	if payload == "" {
+		return false
 	}
-	return m.SwitchWorkspace(action.Payload)
+	if err := m.SwitchWorkspace(payload); err != nil {
+		return false
+	}
+	return true
 }
