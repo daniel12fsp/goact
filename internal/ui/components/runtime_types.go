@@ -1,0 +1,133 @@
+package components
+
+import (
+	"context"
+	"io"
+	"time"
+)
+
+type HostEventType string
+
+const (
+	HostEventWorkspaceChange HostEventType = "workspace_change"
+	HostEventWindowFocus     HostEventType = "window_focus"
+	HostEventConfigReload    HostEventType = "config_reload"
+	HostEventDisplayChange   HostEventType = "display_change"
+)
+
+type HostEvent struct {
+	Type    HostEventType
+	Payload interface{}
+}
+
+type WindowHandle interface{}
+
+type ModuleHost interface {
+	OpenConfig(path string) (io.ReadCloser, error)
+	Subscribe(events ...HostEventType) <-chan HostEvent
+	Schedule(d time.Duration, fn func())
+	GetWindow() WindowHandle
+	GetBarHeight() int
+}
+
+type RuntimeComponent interface {
+	Name() string
+	Render(ctx context.Context) (*RenderTree, error)
+	Start(ctx context.Context, host ModuleHost) error
+	Stop() error
+	HandleEvent(ctx context.Context, ev UIEvent) bool
+}
+
+type ConfigurableRuntimeComponent interface {
+	RuntimeComponent
+	Configure(config interface{}) error
+}
+
+type RenderTree struct {
+	Root *RenderNode
+}
+
+type RenderNodeType int
+
+const (
+	RenderNodeContainer RenderNodeType = iota
+	RenderNodeText
+	RenderNodeIcon
+	RenderNodeProgress
+)
+
+type RenderNode struct {
+	Type         RenderNodeType
+	Children     []*RenderNode
+	Text         string
+	IconSrc      string
+	Style        RenderStyle
+	EventPayload string
+	Interactive  bool
+	Tooltip      string
+	ModuleName   string
+}
+
+type RenderStyle struct {
+	Color        *RenderColor
+	Background   *RenderColor
+	FontSize     int
+	FontWeight   int
+	Padding      [4]int
+	Margin       [4]int
+	BorderWidth  int
+	BorderColor  *RenderColor
+	Width        int
+	Flex         int
+	FlexShrink   int
+	FlexBasis    int
+	BorderRadius int
+	SeparatorBg  *RenderColor
+}
+
+type RenderColor struct {
+	R uint8
+	G uint8
+	B uint8
+	A uint8
+}
+
+type UIEventType int
+
+const (
+	UIEventButtonPress UIEventType = iota
+	UIEventMotion
+	UIEventKeyPress
+	UIEventExpose
+)
+
+type UIEvent struct {
+	Type    UIEventType
+	Target  WindowHandle
+	X       int
+	Y       int
+	KeySym  uint32
+	Payload string
+}
+
+type SegmentStyle struct {
+	Background   *RenderColor
+	Foreground   *RenderColor
+	SeparatorBg  *RenderColor
+	BorderRadius int
+}
+
+type LayoutUnit struct {
+	Name          string
+	ModuleIndices []int
+	Flex          int
+	Justify       string
+	Position      string
+	Width         int
+	XOffset       int
+	YOffset       int
+	ContentHeight int
+	Segment       SegmentStyle
+	Margin        [4]int
+	Padding       [4]int
+}

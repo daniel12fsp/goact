@@ -5,17 +5,16 @@ import (
 	"sync"
 
 	"my_bar/internal/flex"
-	"my_bar/internal/bar_components"
 )
 
 type Visualization struct {
-	renderFn func(context.Context) *module.RenderTree
+	renderFn func(context.Context) *RenderTree
 
 	mu   sync.RWMutex
-	tree *module.RenderTree
+	tree *RenderTree
 }
 
-func NewVisualization(renderFn func(context.Context) *module.RenderTree) *Visualization {
+func NewVisualization(renderFn func(context.Context) *RenderTree) *Visualization {
 	return &Visualization{renderFn: renderFn}
 }
 
@@ -25,7 +24,7 @@ func (v *Visualization) Trigger(_ context.Context, requestUpdate func()) {
 	}
 }
 
-func (v *Visualization) Render(ctx context.Context) (*module.RenderTree, error) {
+func (v *Visualization) Render(ctx context.Context) (*RenderTree, error) {
 	if v.renderFn == nil {
 		return nil, nil
 	}
@@ -36,7 +35,7 @@ func (v *Visualization) Render(ctx context.Context) (*module.RenderTree, error) 
 	return tree, nil
 }
 
-func (v *Visualization) LastRenderTree() *module.RenderTree {
+func (v *Visualization) LastRenderTree() *RenderTree {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	return v.tree

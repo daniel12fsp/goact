@@ -4,18 +4,17 @@ import (
 	"context"
 
 	"my_bar/internal/flex"
-	"my_bar/internal/bar_components"
 )
 
 type moduleBase struct {
 	name          string
 	text          string
 	props         map[string]any
-	moduleOutputs map[string]*module.RenderTree
-	getModule     func(string) module.Module
+	moduleOutputs map[string]*RenderTree
+	getModule     func(string) RuntimeComponent
 }
 
-func newModuleBase(name, text string, props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module) moduleBase {
+func newModuleBase(name, text string, props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) moduleBase {
 	if props == nil {
 		props = make(map[string]any)
 	}
@@ -36,10 +35,10 @@ func (m *moduleBase) Handle(_ context.Context, _ Event) bool {
 	return false
 }
 
-func (m *moduleBase) Render(ctx context.Context) (*module.RenderTree, error) {
+func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	tree := m.resolveTree(ctx)
 	if tree == nil || tree.Root == nil {
-		tree = &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: m.name}}
+		tree = &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: m.name}}
 	}
 	tree = cloneRenderTree(tree)
 	if onClickProp := m.props["onClick"]; onClickProp != nil {
@@ -51,7 +50,7 @@ func (m *moduleBase) Render(ctx context.Context) (*module.RenderTree, error) {
 	return tree, nil
 }
 
-func (m *moduleBase) resolveTree(ctx context.Context) *module.RenderTree {
+func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {
 	if t, ok := m.moduleOutputs[m.name]; ok && t != nil {
 		return t
 	}
@@ -69,7 +68,7 @@ func (m *moduleBase) resolveTree(ctx context.Context) *module.RenderTree {
 	return tree
 }
 
-func composeClickHandler(node *module.Node, payload string, onClick interface{}) {
+func composeClickHandler(node *RenderNode, payload string, onClick interface{}) {
 	if node == nil {
 		return
 	}
@@ -86,14 +85,14 @@ func composeClickHandler(node *module.Node, payload string, onClick interface{})
 	}
 }
 
-func cloneRenderTree(tree *module.RenderTree) *module.RenderTree {
+func cloneRenderTree(tree *RenderTree) *RenderTree {
 	if tree == nil || tree.Root == nil {
 		return tree
 	}
-	return &module.RenderTree{Root: cloneNode(tree.Root)}
+	return &RenderTree{Root: cloneNode(tree.Root)}
 }
 
-func cloneNode(node *module.Node) *module.Node {
+func cloneNode(node *RenderNode) *RenderNode {
 	if node == nil {
 		return nil
 	}
@@ -102,7 +101,7 @@ func cloneNode(node *module.Node) *module.Node {
 		cpy.Children = nil
 		return &cpy
 	}
-	cpy.Children = make([]*module.Node, 0, len(node.Children))
+	cpy.Children = make([]*RenderNode, 0, len(node.Children))
 	for _, child := range node.Children {
 		cpy.Children = append(cpy.Children, cloneNode(child))
 	}

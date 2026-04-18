@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	"my_bar/internal/flex"
-	"my_bar/internal/bar_components"
 )
 
 type mockComponent struct {
@@ -25,7 +24,7 @@ func (m *mockComponent) Trigger(ctx context.Context, requestUpdate func()) {
 	_ = ctx
 }
 
-func (m *mockComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (m *mockComponent) Render(ctx context.Context) (*RenderTree, error) {
 	_ = ctx
 	return nil, nil
 }

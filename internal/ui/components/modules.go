@@ -2,8 +2,6 @@ package components
 
 import (
 	"context"
-
-	"my_bar/internal/bar_components"
 )
 
 type WorkspaceComponent struct{ moduleBase }
@@ -17,43 +15,43 @@ type DatetimeComponent struct{ moduleBase }
 type TraybarComponent struct{ moduleBase }
 type SpaceComponent struct{ moduleBase }
 
-func NewWorkspaceComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *WorkspaceComponent {
+func NewWorkspaceComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *WorkspaceComponent {
 	return &WorkspaceComponent{moduleBase: newModuleBase(resolveModuleName(props, "workspace"), text, props, moduleOutputs, getModule)}
 }
 
-func NewCPUComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *CPUComponent {
+func NewCPUComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *CPUComponent {
 	return &CPUComponent{moduleBase: newModuleBase(resolveModuleName(props, "cpu"), text, props, moduleOutputs, getModule)}
 }
 
-func NewRAMComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *RAMComponent {
+func NewRAMComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *RAMComponent {
 	return &RAMComponent{moduleBase: newModuleBase(resolveModuleName(props, "ram"), text, props, moduleOutputs, getModule)}
 }
 
-func NewDiskComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *DiskComponent {
+func NewDiskComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *DiskComponent {
 	return &DiskComponent{moduleBase: newModuleBase(resolveModuleName(props, "disk"), text, props, moduleOutputs, getModule)}
 }
 
-func NewBatteryComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *BatteryComponent {
+func NewBatteryComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *BatteryComponent {
 	return &BatteryComponent{moduleBase: newModuleBase(resolveModuleName(props, "battery"), text, props, moduleOutputs, getModule)}
 }
 
-func NewVolumeComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *VolumeComponent {
+func NewVolumeComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *VolumeComponent {
 	return &VolumeComponent{moduleBase: newModuleBase(resolveModuleName(props, "volume"), text, props, moduleOutputs, getModule)}
 }
 
-func NewMicrophoneComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *MicrophoneComponent {
+func NewMicrophoneComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *MicrophoneComponent {
 	return &MicrophoneComponent{moduleBase: newModuleBase(resolveModuleName(props, "microphone"), text, props, moduleOutputs, getModule)}
 }
 
-func NewDatetimeComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *DatetimeComponent {
+func NewDatetimeComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *DatetimeComponent {
 	return &DatetimeComponent{moduleBase: newModuleBase(resolveModuleName(props, "datetime"), text, props, moduleOutputs, getModule)}
 }
 
-func NewTraybarComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *TraybarComponent {
+func NewTraybarComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *TraybarComponent {
 	return &TraybarComponent{moduleBase: newModuleBase(resolveModuleName(props, "traybar"), text, props, moduleOutputs, getModule)}
 }
 
-func NewSpaceComponent(props map[string]any, moduleOutputs map[string]*module.RenderTree, getModule func(string) module.Module, text string) *SpaceComponent {
+func NewSpaceComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *SpaceComponent {
 	return &SpaceComponent{moduleBase: newModuleBase(resolveModuleName(props, "space"), text, props, moduleOutputs, getModule)}
 }
 
@@ -67,33 +65,33 @@ func resolveModuleName(props map[string]any, defaultName string) string {
 	return defaultName
 }
 
-func (c *WorkspaceComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *WorkspaceComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *CPUComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *CPUComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *RAMComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *RAMComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *DiskComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *DiskComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *BatteryComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *BatteryComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *VolumeComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *VolumeComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *MicrophoneComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *MicrophoneComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *DatetimeComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *DatetimeComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *TraybarComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *TraybarComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *SpaceComponent) Render(ctx context.Context) (*module.RenderTree, error) {
+func (c *SpaceComponent) Render(ctx context.Context) (*RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }

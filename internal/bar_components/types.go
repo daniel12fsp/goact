@@ -1,133 +1,54 @@
 package module
 
-import (
-	"context"
-	"io"
-	"time"
-)
+import components "my_bar/internal/ui/components"
 
-type EventType string
+type EventType = components.HostEventType
 
 const (
-	EventTypeWorkspaceChange EventType = "workspace_change"
-	EventTypeWindowFocus     EventType = "window_focus"
-	EventTypeConfigReload    EventType = "config_reload"
-	EventTypeDisplayChange   EventType = "display_change"
+	EventTypeWorkspaceChange EventType = components.HostEventWorkspaceChange
+	EventTypeWindowFocus     EventType = components.HostEventWindowFocus
+	EventTypeConfigReload    EventType = components.HostEventConfigReload
+	EventTypeDisplayChange   EventType = components.HostEventDisplayChange
 )
 
-type Event struct {
-	Type    EventType
-	Payload interface{}
-}
+type Event = components.HostEvent
 
-type Module interface {
-	Name() string
-	Render(ctx context.Context) (*RenderTree, error)
-	Start(ctx context.Context, host ModuleHost) error
-	Stop() error
-	HandleEvent(ctx context.Context, ev UIEvent) bool
-}
+type Module = components.RuntimeComponent
 
-type ConfigurableModule interface {
-	Module
-	Configure(config interface{}) error
-}
+type ConfigurableModule = components.ConfigurableRuntimeComponent
 
-type WindowHandle interface{}
+type WindowHandle = components.WindowHandle
 
-type ModuleHost interface {
-	OpenConfig(path string) (io.ReadCloser, error)
-	Subscribe(events ...EventType) <-chan Event
-	Schedule(d time.Duration, fn func())
-	GetWindow() WindowHandle
-	GetBarHeight() int
-}
+type ModuleHost = components.ModuleHost
 
-type RenderTree struct {
-	Root *Node
-}
+type RenderTree = components.RenderTree
 
-type NodeType int
+type NodeType = components.RenderNodeType
 
 const (
-	NodeContainer NodeType = iota
-	NodeText
-	NodeIcon
-	NodeProgress
+	NodeContainer NodeType = components.RenderNodeContainer
+	NodeText      NodeType = components.RenderNodeText
+	NodeIcon      NodeType = components.RenderNodeIcon
+	NodeProgress  NodeType = components.RenderNodeProgress
 )
 
-type Node struct {
-	Type         NodeType
-	Children     []*Node
-	Text         string
-	IconSrc      string
-	Style        Style
-	EventPayload string
-	Interactive  bool
-	Tooltip      string
-	ModuleName   string
-}
+type Node = components.RenderNode
 
-type Style struct {
-	Color        *Color
-	Background   *Color
-	FontSize     int
-	FontWeight   int
-	Padding      [4]int
-	Margin       [4]int
-	BorderWidth  int
-	BorderColor  *Color
-	Width        int
-	Flex         int
-	FlexShrink   int
-	FlexBasis    int
-	BorderRadius int
-	SeparatorBg  *Color
-}
+type Style = components.RenderStyle
 
-type Color struct {
-	R uint8
-	G uint8
-	B uint8
-	A uint8
-}
+type Color = components.RenderColor
 
-type UIEventType int
+type UIEventType = components.UIEventType
 
 const (
-	UIEventButtonPress UIEventType = iota
-	UIEventMotion
-	UIEventKeyPress
-	UIEventExpose
+	UIEventButtonPress UIEventType = components.UIEventButtonPress
+	UIEventMotion      UIEventType = components.UIEventMotion
+	UIEventKeyPress    UIEventType = components.UIEventKeyPress
+	UIEventExpose      UIEventType = components.UIEventExpose
 )
 
-type UIEvent struct {
-	Type    UIEventType
-	Target  WindowHandle
-	X       int
-	Y       int
-	KeySym  uint32
-	Payload string
-}
+type UIEvent = components.UIEvent
 
-type SegmentStyle struct {
-	Background   *Color
-	Foreground   *Color
-	SeparatorBg  *Color
-	BorderRadius int
-}
+type SegmentStyle = components.SegmentStyle
 
-type LayoutUnit struct {
-	Name          string
-	ModuleIndices []int
-	Flex          int
-	Justify       string
-	Position      string
-	Width         int
-	XOffset       int
-	YOffset       int
-	ContentHeight int
-	Segment       SegmentStyle
-	Margin        [4]int
-	Padding       [4]int
-}
+type LayoutUnit = components.LayoutUnit
