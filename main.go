@@ -13,21 +13,28 @@ import (
 	"my_bar/internal/bar"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	moduleRegistry "my_bar/internal/registry"
 )
 
-const defaultConfigPath = "config/default.toml"
-
-func resolveConfigPath(configPath, theme string) (string, error) {
-	if configPath != "" {
-		return configPath, nil
+func buildRuntimeConfig() *config.Config {
+	return &config.Config{
+		Bar: config.BarConfig{
+			Display:        "x11",
+			Position:       "bottom",
+			Height:         30,
+			Font:           "FiraCode Nerd Font",
+			JustifyContent: "space-between",
+			AlignItems:     "center",
+			MaxUpdateHz:    30,
+			TrayEnabled:    false,
+			TrayWidth:      100,
+			TrayPosition:   "right",
+		},
+		Theme: config.DefaultThemeConfig(),
+		UI: config.UIConfig{
+			Enabled: true,
+			Height:  30,
+		},
 	}
-
-	if strings.TrimSpace(theme) == "" {
-		return defaultConfigPath, nil
-	}
-
-	return strings.TrimSpace(theme), nil
 }
 
 func parseLogLevel(level string) (slog.Level, error) {
@@ -52,8 +59,6 @@ func main() {
 	var debugImagePath string
 	var debugWidth int
 	var headlessRender bool
-	var configPath string
-	var theme string
 	var logLevel string
 	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
 	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
@@ -61,8 +66,6 @@ func main() {
 	flag.StringVar(&debugImagePath, "debug-image", "", "Write debug render PNG to path")
 	flag.IntVar(&debugWidth, "debug-width", 0, "Debug render width in pixels (default uses surface width or 1920)")
 	flag.BoolVar(&headlessRender, "headless-render", false, "Render debug output without display backend")
-	flag.StringVar(&configPath, "config", "", "Path to config TOML file (overrides -theme)")
-	flag.StringVar(&theme, "theme", "", "Path to theme TOML file (overridden by -config)")
 	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
 	flag.Parse()
 
@@ -76,7 +79,6 @@ func main() {
 
 	log.SetDebugModule(strings.TrimSpace(debugModule))
 	log.Init(os.Stderr, level)
-	moduleRegistry.RegisterBuiltins()
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -89,22 +91,7 @@ func main() {
 		cancel()
 	}()
 
-	resolvedConfigPath, err := resolveConfigPath(configPath, theme)
-	if err != nil {
-		log.Error("invalid startup options", "error", err)
-		os.Exit(1)
-	}
-
-	cfg, err := config.LoadConfig(resolvedConfigPath)
-	if err != nil {
-		log.Error("failed to load config", "error", err)
-		os.Exit(1)
-	}
-
-	if err := config.ValidateConfig(cfg); err != nil {
-		log.Error("config validation failed", "error", err)
-		os.Exit(1)
-	}
+	cfg := buildRuntimeConfig()
 
 	b := bar.New(cfg, debugLayout, debugRender)
 	b.SetDebugImagePath(debugImagePath)

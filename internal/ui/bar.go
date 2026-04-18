@@ -6,28 +6,26 @@ import (
 	"sync"
 	"time"
 
-	"my_bar/internal/log"
 	"my_bar/internal/bar_components"
-	"my_bar/internal/registry"
+	"my_bar/internal/log"
 	uicomponent "my_bar/internal/ui/components"
 )
 
 var (
 	clickHandlers     = make(map[string]func())
 	clickHandlersLock sync.RWMutex
+	moduleProvider    func(string) module.Module
 )
 
-func GetModule(name string) func(string) module.Module {
-	return func(n string) module.Module {
-		mod, ok := registry.Get(n)
-		if !ok {
-			return nil
-		}
-		return mod
-	}
+func SetModuleProvider(provider func(string) module.Module) {
+	moduleProvider = provider
 }
 
 func BarUI() Element {
+	return BarUIWithTheme(nil)
+}
+
+func BarUIWithTheme(theme *uicomponent.Theme) Element {
 	return Window(map[string]any{
 		"title":  "my_bar",
 		"width":  1920,
@@ -39,7 +37,7 @@ func BarUI() Element {
 			"gap":       0,
 		},
 
-			Workspace(nil),
+			Workspace(map[string]any{"interval": "1s", "theme": theme}),
 			Button("Click Me", map[string]any{
 				"onClick": func() {},
 			}),
@@ -49,25 +47,29 @@ func BarUI() Element {
 				"justify":   "flex-start",
 				"gap":       3,
 			},
-				CPU(nil),
-				RAM(nil),
-				Disk(nil),
-				Battery(nil),
-				Volume(nil),
-				Microphone(nil),
-				Datetime(nil),
-				Traybar(nil),
+				CPU(map[string]any{"interval": "60s", "theme": theme}),
+				RAM(map[string]any{"interval": "2s", "theme": theme}),
+				Disk(map[string]any{"interval": "30s", "theme": theme}),
+				Battery(map[string]any{"interval": "30s", "theme": theme}),
+				Volume(map[string]any{"interval": "2s", "theme": theme}),
+				Microphone(map[string]any{"interval": "2s", "theme": theme}),
+				Datetime(map[string]any{"interval": "1s", "theme": theme}),
+				Traybar(map[string]any{"interval": "1s", "theme": theme}),
 			),
 		),
 	)
 }
 
 func RenderBar(ctx context.Context) (*module.RenderTree, error) {
-	return RenderBarWithModules(ctx, nil)
+	return RenderBarWithModulesAndTheme(ctx, nil, nil)
 }
 
 func RenderBarWithModules(ctx context.Context, moduleOutputs map[string]*module.RenderTree) (*module.RenderTree, error) {
-	tree := renderBarWithLifecycle(ctx, BarUI(), moduleOutputs)
+	return RenderBarWithModulesAndTheme(ctx, moduleOutputs, nil)
+}
+
+func RenderBarWithModulesAndTheme(ctx context.Context, moduleOutputs map[string]*module.RenderTree, theme *uicomponent.Theme) (*module.RenderTree, error) {
+	tree := renderBarWithLifecycle(ctx, BarUIWithTheme(theme), moduleOutputs)
 	return tree, nil
 }
 
@@ -136,7 +138,7 @@ func componentForElement(el Element, moduleOutputs map[string]*module.RenderTree
 		if !ok || kind == "" {
 			panic("ui: module element missing componentKind")
 		}
-		return moduleComponentByKind(kind, el.Props, moduleOutputs, getModuleFromRegistry, el.Text)
+		return moduleComponentByKind(kind, el.Props, moduleOutputs, moduleProvider, el.Text)
 	default:
 		return nil
 	}
@@ -264,7 +266,10 @@ func convertElementToRenderTreeWithModules(ctx context.Context, el Element, modu
 		if t, ok := moduleOutputs[name]; ok && t != nil {
 			tree = composeModuleWithStaticElement(ctx, t, name, el)
 		} else {
-			mod := getModuleFromRegistry(name)
+			var mod module.Module
+			if moduleProvider != nil {
+				mod = moduleProvider(name)
+			}
 			if mod == nil {
 				tree = &module.RenderTree{
 					Root: &module.Node{
@@ -321,15 +326,6 @@ func composeClickHandler(node *module.Node, payload string, onClick interface{})
 		composeClickHandler(child, payload, onClick)
 	}
 }
-
-func getModuleFromRegistry(name string) module.Module {
-	mod, ok := registry.Get(name)
-	if !ok {
-		return nil
-	}
-	return mod
-}
-
 func InvokeClickHandler(payload string) {
 	clickHandlersLock.RLock()
 	defer clickHandlersLock.RUnlock()

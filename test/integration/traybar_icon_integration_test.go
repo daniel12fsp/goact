@@ -12,8 +12,7 @@ import (
 
 	"my_bar/internal/bar"
 	"my_bar/internal/bar_components"
-	"my_bar/internal/config"
-	"my_bar/internal/registry"
+	"my_bar/internal/bar_components/traybar"
 )
 
 func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {
@@ -21,17 +20,9 @@ func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {
 		t.Skip("DISPLAY not set, skipping X11 integration test")
 	}
 
-	registry.RegisterBuiltins()
-	mod, exists := registry.Get("traybar")
-	if !exists {
-		t.Skip("traybar module not registered - import _ my_bar/internal/module/traybar in test package")
-		return
-	}
+	mod := traybar.New()
 
-	cfg, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
-	if err != nil {
-		t.Fatalf("failed to load config: %v", err)
-	}
+	cfg := integrationRuntimeConfig()
 
 	barInstance := bar.New(cfg, false, false)
 
@@ -70,12 +61,7 @@ func TestTraybar_ModuleShowsAtLeastPlaceholder(t *testing.T) {
 		t.Skip("DISPLAY not set, skipping X11 integration test")
 	}
 
-	registry.RegisterBuiltins()
-	mod, exists := registry.Get("traybar")
-	if !exists {
-		t.Skip("traybar module not registered")
-		return
-	}
+	mod := traybar.New()
 
 	ctx := context.Background()
 	host := &mockModuleHost{
@@ -110,10 +96,7 @@ func TestTraybar_EventLoopWithIconsDocked(t *testing.T) {
 		t.Skip("DISPLAY not set, skipping X11 integration test")
 	}
 
-	cfg, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
-	if err != nil {
-		t.Skipf("failed to load config: %v", err)
-	}
+	cfg := integrationRuntimeConfig()
 
 	barInstance := bar.New(cfg, false, false)
 

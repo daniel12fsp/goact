@@ -116,6 +116,13 @@ type SegmentStyle struct {
 	BorderRadius int
 }
 
+type Theme struct {
+	Background     *RenderColor
+	Foreground     *RenderColor
+	SeparatorWidth int
+	BorderRadius   int
+}
+
 type LayoutUnit struct {
 	Name          string
 	ModuleIndices []int

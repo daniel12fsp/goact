@@ -5,10 +5,8 @@ import (
 	"image"
 	"testing"
 
-	module "my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/display"
-	"my_bar/internal/registry"
 	"my_bar/internal/render"
 )
 
@@ -51,24 +49,7 @@ func (b *startupOrderBackend) Name() string                            { return 
 func (b *startupOrderBackend) SetClickHandler(handler func(interface{}) error) {
 }
 
-type startupOrderModule struct{}
-
-func (m *startupOrderModule) Render(ctx context.Context) (*module.RenderTree, error) {
-	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: "ok", ModuleName: "startup_order_module"}}, nil
-}
-func (m *startupOrderModule) Start(ctx context.Context, host module.ModuleHost) error { return nil }
-func (m *startupOrderModule) Stop() error                                             { return nil }
-func (m *startupOrderModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
-	_ = ctx
-	_ = ev
-	return false
-}
-
 func TestStart_RendersBeforeShow(t *testing.T) {
-	registry.Register("startup_order_module", func() module.Module {
-		return &startupOrderModule{}
-	})
-
 	surface := &startupOrderSurface{}
 	backend := &startupOrderBackend{surface: surface}
 
@@ -88,9 +69,6 @@ func TestStart_RendersBeforeShow(t *testing.T) {
 			MaxUpdateHz: 1,
 		},
 		Theme: config.DefaultThemeConfig(),
-		Modules: config.ModulesConfig{
-			Order: []string{"startup_order_module"},
-		},
 	}
 
 	b := New(cfg, false, false)

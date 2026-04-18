@@ -11,23 +11,10 @@ import (
 	"testing"
 
 	"my_bar/internal/bar"
-	"my_bar/internal/config"
-
-	_ "my_bar/internal/bar_components/battery"
-	_ "my_bar/internal/bar_components/cpu"
-	_ "my_bar/internal/bar_components/datetime"
-	_ "my_bar/internal/bar_components/disk"
-	_ "my_bar/internal/bar_components/ram"
-	_ "my_bar/internal/bar_components/space"
-	_ "my_bar/internal/bar_components/traybar"
-	_ "my_bar/internal/bar_components/workspace"
 )
 
 func TestDebugRender_ShowsModuleIntegrations(t *testing.T) {
-	cfg, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
-	if err != nil {
-		t.Fatalf("failed to load config: %v", err)
-	}
+	cfg := integrationRuntimeConfig()
 
 	b := bar.New(cfg, false, true)
 
@@ -71,10 +58,7 @@ func TestDebugRender_ShowsModuleIntegrations(t *testing.T) {
 }
 
 func TestDebugRender_LayoutCustomizable(t *testing.T) {
-	cfg, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
-	if err != nil {
-		t.Fatalf("failed to load config: %v", err)
-	}
+	cfg := integrationRuntimeConfig()
 
 	b1 := bar.New(cfg, false, true)
 	ctx := context.Background()
@@ -94,10 +78,7 @@ func TestDebugRender_LayoutCustomizable(t *testing.T) {
 	}
 	height1 := matches1[0][5]
 
-	cfg2, err := config.LoadConfig("/mnt/6e55b6e6-2f8f-4cf8-9f04-e2e2cfb28569/home/code/personal/my_bar/config/default.toml")
-	if err != nil {
-		t.Fatalf("failed to load config: %v", err)
-	}
+	cfg2 := integrationRuntimeConfig()
 	cfg2.Bar.Height = 40
 
 	b2 := bar.New(cfg2, false, true)

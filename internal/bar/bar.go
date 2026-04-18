@@ -5,22 +5,30 @@ import (
 	"fmt"
 	"image/png"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/jezek/xgb/xproto"
 
-	"my_bar/internal/bar_components"
+	module "my_bar/internal/bar_components"
+	"my_bar/internal/bar_components/battery"
+	"my_bar/internal/bar_components/cpu"
+	"my_bar/internal/bar_components/datetime"
+	"my_bar/internal/bar_components/disk"
+	"my_bar/internal/bar_components/microphone"
+	"my_bar/internal/bar_components/ram"
+	"my_bar/internal/bar_components/space"
+	"my_bar/internal/bar_components/traybar"
+	"my_bar/internal/bar_components/volume"
+	"my_bar/internal/bar_components/workspace"
 	"my_bar/internal/config"
 	"my_bar/internal/display"
 	"my_bar/internal/log"
-	"my_bar/internal/registry"
 	"my_bar/internal/render"
 	"my_bar/internal/tray"
 	"my_bar/internal/ui"
+	uicomponent "my_bar/internal/ui/components"
 )
 
 type orderItem struct {
@@ -65,7 +73,6 @@ type Bar struct {
 }
 
 func New(cfg *config.Config, debugLayout, debugRender bool) *Bar {
-	registry.RegisterBuiltins()
 	return &Bar{
 		config:      cfg,
 		debugLayout: debugLayout,
@@ -116,161 +123,46 @@ func (b *Bar) StartHeadless() error {
 	return nil
 }
 
-func (b *Bar) parseOrder() []orderItem {
-	var result []orderItem
-
-	if b.config.UI.Enabled {
-		uiTree := ui.BarUI()
-		return parseUIOrder(uiTree, result)
+func defaultOrder() []orderItem {
+	return []orderItem{
+		{name: "workspace"},
+		{name: "cpu"},
+		{name: "ram"},
+		{name: "disk"},
+		{name: "battery"},
+		{name: "volume"},
+		{name: "microphone"},
+		{name: "datetime"},
+		{name: "traybar"},
+		{name: "space", flex: 1},
 	}
-
-	for _, item := range b.config.Modules.Order {
-		result = append(result, orderItem{
-			name:     item,
-			flex:     0,
-			position: "",
-		})
-	}
-
-	return result
 }
 
-func parseUIOrder(el ui.Element, result []orderItem) []orderItem {
-	switch el.Type {
-	case "window":
-		for _, child := range el.Children {
-			result = parseUIOrder(child, result)
-		}
-	case "flex":
-		for _, child := range el.Children {
-			switch child.Type {
-			case "module":
-				if name, ok := child.Props["name"].(string); ok {
-					result = append(result, orderItem{
-						name:     name,
-						flex:     parseElementFlex(child),
-						position: parseElementPosition(child),
-					})
-				}
-			case "flex":
-				childItems := parseUIFlexChildren(child)
-				if len(childItems) > 0 {
-					result = append(result, orderItem{
-						name:     "",
-						flex:     parseElementFlex(child),
-						position: parseElementPosition(child),
-						isGroup:  true,
-						children: childItems,
-					})
-				}
-			case "text", "button":
-				result = append(result, orderItem{
-					name:     child.Type,
-					flex:     parseElementFlex(child),
-					position: parseElementPosition(child),
-				})
-			}
-		}
-	case "module":
-		if name, ok := el.Props["name"].(string); ok {
-			result = append(result, orderItem{
-				name:     name,
-				flex:     parseElementFlex(el),
-				position: parseElementPosition(el),
-			})
-		}
-	case "button", "text":
+func newModuleByName(name string) module.Module {
+	switch name {
+	case "workspace":
+		return workspace.New()
+	case "cpu":
+		return cpu.New()
+	case "ram":
+		return ram.New()
+	case "disk":
+		return disk.New()
+	case "battery":
+		return battery.New()
+	case "volume":
+		return volume.New()
+	case "microphone":
+		return microphone.New()
+	case "datetime":
+		return datetime.New()
+	case "traybar":
+		return traybar.New()
+	case "space":
+		return space.New()
+	default:
+		return nil
 	}
-
-	return result
-}
-
-func parseUIFlexChildren(el ui.Element) []orderItem {
-	var items []orderItem
-	for _, child := range el.Children {
-		switch child.Type {
-		case "flex":
-			childItems := parseUIFlexChildren(child)
-			if len(childItems) > 0 {
-				items = append(items, orderItem{
-					name:     "",
-					flex:     parseElementFlex(child),
-					position: parseElementPosition(child),
-					isGroup:  true,
-					children: childItems,
-				})
-			}
-		case "module":
-			if name, ok := child.Props["name"].(string); ok {
-				items = append(items, orderItem{
-					name:     name,
-					flex:     parseElementFlex(child),
-					position: parseElementPosition(child),
-				})
-			}
-		case "text", "button":
-			items = append(items, orderItem{
-				name:     child.Type,
-				flex:     parseElementFlex(child),
-				position: parseElementPosition(child),
-			})
-		}
-	}
-	return items
-}
-
-func parseElementFlex(el ui.Element) int {
-	if el.Props == nil {
-		return 0
-	}
-
-	if v, ok := el.Props["flex"]; ok {
-		switch n := v.(type) {
-		case int:
-			if n > 0 {
-				return n
-			}
-		case float64:
-			if n > 0 {
-				return int(n)
-			}
-		case string:
-			if parsed, err := strconv.Atoi(n); err == nil && parsed > 0 {
-				return parsed
-			}
-		}
-	}
-
-	if v, ok := el.Props["flexGrow"]; ok {
-		switch n := v.(type) {
-		case int:
-			if n > 0 {
-				return n
-			}
-		case float64:
-			if n > 0 {
-				return int(n)
-			}
-		case string:
-			if parsed, err := strconv.Atoi(n); err == nil && parsed > 0 {
-				return parsed
-			}
-		}
-	}
-
-	return 0
-}
-
-func parseElementPosition(el ui.Element) string {
-	if el.Props == nil {
-		return ""
-	}
-	if v, ok := el.Props["position"].(string); ok {
-		if v == "left" || v == "center" || v == "right" {
-			return v
-		}
-	}
-	return ""
 }
 
 func (b *Bar) Start(ctx context.Context) error {
@@ -535,22 +427,9 @@ func (b *Bar) Stop() error {
 }
 
 func (b *Bar) loadModules(ctx context.Context) error {
-	b.parsedOrder = b.parseOrder()
-	log.Debug("parsed order", "items", len(b.parsedOrder))
-
-	if b.config.UI.Enabled {
-		b.justifyContent = ui.GetOuterFlexJustify(ui.BarUI())
-		if b.justifyContent == "" {
-			b.justifyContent = b.config.Bar.JustifyContent
-		}
-		b.alignItems = ui.GetOuterFlexAlign(ui.BarUI())
-		if b.alignItems == "" {
-			b.alignItems = b.config.Bar.AlignItems
-		}
-	} else {
-		b.justifyContent = b.config.Bar.JustifyContent
-		b.alignItems = b.config.Bar.AlignItems
-	}
+	b.parsedOrder = defaultOrder()
+	b.justifyContent = b.config.Bar.JustifyContent
+	b.alignItems = b.config.Bar.AlignItems
 	if b.justifyContent == "" {
 		b.justifyContent = "flex-start"
 	}
@@ -560,8 +439,15 @@ func (b *Bar) loadModules(ctx context.Context) error {
 	log.Info("bar: using justify content", "value", b.justifyContent)
 	log.Info("bar: using align items", "value", b.alignItems)
 
-	moduleOrder := b.expandOrderToModules()
+	moduleOrder := make([]string, 0, len(b.parsedOrder))
+	for _, item := range b.parsedOrder {
+		if item.name != "" {
+			moduleOrder = append(moduleOrder, item.name)
+		}
+	}
 	log.Debug("loading modules", "order", moduleOrder)
+
+	builtinModules := make(map[string]module.Module)
 
 	loadedModules := make(map[string]bool)
 	for _, moduleName := range moduleOrder {
@@ -569,19 +455,12 @@ func (b *Bar) loadModules(ctx context.Context) error {
 			continue
 		}
 
-		if primitive, exists := b.config.Modules.Modules[moduleName]; exists {
-			if modCfg, err := config.ParseModuleConfig(primitive); err == nil && modCfg != nil && !modCfg.Enabled {
-				log.Info("module skipped (disabled)", "module", moduleName)
-				loadedModules[moduleName] = true
-				continue
-			}
-		}
-
-		mod, ok := registry.Get(moduleName)
-		if !ok {
+		mod := newModuleByName(moduleName)
+		if mod == nil {
 			log.Warn("module not found", "module", moduleName)
 			continue
 		}
+		builtinModules[moduleName] = mod
 
 		host := NewHost()
 
@@ -617,48 +496,6 @@ func (b *Bar) loadModules(ctx context.Context) error {
 			}
 		}
 
-		if primitive, exists := b.config.Modules.Modules[moduleName]; exists {
-			if configurable, ok := mod.(module.ConfigurableModule); ok {
-				var cfg interface{}
-				var err error
-
-				switch moduleName {
-				case "battery":
-					cfg, err = config.ParseBatteryConfig(primitive)
-				case "volume":
-					cfg, err = config.ParseVolumeConfig(primitive)
-				case "microphone":
-					cfg, err = config.ParseMicrophoneConfig(primitive)
-				case "cpu":
-					cfg, err = config.ParseCPUConfig(primitive)
-				case "ram":
-					cfg, err = config.ParseRAMConfig(primitive)
-				case "disk":
-					cfg, err = config.ParseDiskConfig(primitive)
-				case "datetime":
-					cfg, err = config.ParseDateTimeConfig(primitive)
-				case "traybar":
-					cfg, err = config.ParseTraybarConfig(primitive)
-				case "space":
-					cfg, err = config.ParseSpaceConfig(primitive)
-				default:
-					var moduleCfg config.ModuleConfig
-					err = toml.PrimitiveDecode(primitive, &moduleCfg)
-					if err == nil {
-						cfg = &moduleCfg
-					}
-				}
-
-				if err != nil {
-					log.Error("failed to parse module config", "module", moduleName, "error", err)
-				} else if cfg != nil {
-					if err := configurable.Configure(cfg); err != nil {
-						log.Error("failed to configure module", "module", moduleName, "error", err)
-					}
-				}
-			}
-		}
-
 		if err := mod.Start(ctx, host); err != nil {
 			log.Error("failed to start module", "module", moduleName, "error", err)
 			continue
@@ -675,24 +512,12 @@ func (b *Bar) loadModules(ctx context.Context) error {
 		b.moduleKeys = append(b.moduleKeys, moduleName)
 	}
 
+	ui.SetModuleProvider(func(name string) module.Module {
+		return builtinModules[name]
+	})
+
 	log.Debug("modules loaded", "count", len(b.modules))
 	return nil
-}
-
-func (b *Bar) expandOrderToModules() []string {
-	var result []string
-	for _, item := range b.parsedOrder {
-		if item.isGroup && len(item.children) > 0 {
-			for _, child := range item.children {
-				if child.name != "" && child.name != "text" && child.name != "button" {
-					result = append(result, child.name)
-				}
-			}
-		} else if item.name != "" {
-			result = append(result, item.name)
-		}
-	}
-	return result
 }
 
 func (b *Bar) stopModules() {
@@ -739,14 +564,14 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 		trees[i] = tree
 	}
 
-	mergedTree, err := ui.RenderBarWithModules(ctx, moduleOutputs)
+	mergedTree, err := ui.RenderBarWithModulesAndTheme(ctx, moduleOutputs, toComponentTheme(b.config.Theme))
 	if err != nil {
 		log.Error("bar: merged render failed", "error", err)
 	}
 
 	log.Debug("bar: merged tree", "root_type", mergedTree.Root.Type, "children", len(mergedTree.Root.Children))
 
-	if err := b.registerUIClickHandlers(ctx); err != nil {
+	if err := b.registerUIClickHandlers(ctx, moduleOutputs); err != nil {
 		log.Error("bar: failed to register UI click handlers", "error", err)
 	}
 
@@ -1249,8 +1074,8 @@ func calculateModulePositions(units []module.LayoutUnit, moduleWidths []int) []m
 	return positions
 }
 
-func (b *Bar) registerUIClickHandlers(ctx context.Context) error {
-	uiTree, err := ui.RenderBarWithModules(ctx, nil)
+func (b *Bar) registerUIClickHandlers(ctx context.Context, moduleOutputs map[string]*module.RenderTree) error {
+	uiTree, err := ui.RenderBarWithModulesAndTheme(ctx, moduleOutputs, toComponentTheme(b.config.Theme))
 	if err != nil {
 		return err
 	}
@@ -1315,12 +1140,12 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 		trees[i] = tree
 	}
 
-	mergedTree, err := ui.RenderBarWithModules(ctx, moduleOutputs)
+	mergedTree, err := ui.RenderBarWithModulesAndTheme(ctx, moduleOutputs, toComponentTheme(b.config.Theme))
 	if err != nil {
 		log.Error("bar: merged render failed", "error", err)
 	}
 
-	if err := b.registerUIClickHandlers(ctx); err != nil {
+	if err := b.registerUIClickHandlers(ctx, moduleOutputs); err != nil {
 		log.Error("bar: failed to register UI click handlers", "error", err)
 	}
 
@@ -1660,6 +1485,20 @@ func (b *Bar) printLayoutTree(node *module.Node, units []module.LayoutUnit, regi
 			}
 		}
 	}
+}
+
+func toComponentTheme(theme config.ThemeConfig) *uicomponent.Theme {
+	t := &uicomponent.Theme{
+		SeparatorWidth: theme.SeparatorWidth,
+		BorderRadius:   theme.BorderRadius,
+	}
+	if theme.Background != nil {
+		t.Background = &uicomponent.RenderColor{R: theme.Background.R, G: theme.Background.G, B: theme.Background.B, A: theme.Background.A}
+	}
+	if theme.Foreground != nil {
+		t.Foreground = &uicomponent.RenderColor{R: theme.Foreground.R, G: theme.Foreground.G, B: theme.Foreground.B, A: theme.Foreground.A}
+	}
+	return t
 }
 
 func calculateBarPosition(pos display.Position, width, barHeight int) (int, int) {

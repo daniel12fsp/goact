@@ -2,6 +2,8 @@ package components
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"my_bar/internal/flex"
 )
@@ -12,6 +14,7 @@ type moduleBase struct {
 	props         map[string]any
 	moduleOutputs map[string]*RenderTree
 	getModule     func(string) RuntimeComponent
+	triggerOnce   sync.Once
 }
 
 func newModuleBase(name, text string, props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) moduleBase {
@@ -21,10 +24,31 @@ func newModuleBase(name, text string, props map[string]any, moduleOutputs map[st
 	return moduleBase{name: name, text: text, props: props, moduleOutputs: moduleOutputs, getModule: getModule}
 }
 
-func (m *moduleBase) Trigger(_ context.Context, requestUpdate func()) {
-	if requestUpdate != nil {
-		requestUpdate()
+func (m *moduleBase) Trigger(ctx context.Context, requestUpdate func()) {
+	if requestUpdate == nil {
+		return
 	}
+	m.triggerOnce.Do(func() {
+		interval := time.Minute
+		if raw, ok := m.props["interval"].(string); ok && raw != "" {
+			if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+				interval = d
+			}
+		}
+		requestUpdate()
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					requestUpdate()
+				}
+			}
+		}()
+	})
 }
 
 func (m *moduleBase) GetLayout() flex.Item {
@@ -46,8 +70,28 @@ func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	}
 	if tree.Root != nil {
 		tree.Root.ModuleName = m.name
+		m.applyTheme(tree.Root)
 	}
 	return tree, nil
+}
+
+func (m *moduleBase) applyTheme(root *RenderNode) {
+	if root == nil {
+		return
+	}
+	theme, ok := m.props["theme"].(*Theme)
+	if !ok || theme == nil {
+		return
+	}
+	if root.Style.Background == nil {
+		root.Style.Background = theme.Background
+	}
+	if root.Style.Color == nil {
+		root.Style.Color = theme.Foreground
+	}
+	if root.Style.BorderRadius == 0 {
+		root.Style.BorderRadius = theme.BorderRadius
+	}
 }
 
 func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {

@@ -7,27 +7,19 @@ import (
 	"time"
 
 	"my_bar/internal/bar_components"
+	"my_bar/internal/bar_components/traybar"
 	"my_bar/internal/config"
-	"my_bar/internal/registry"
 )
 
-func TestTraybarRegisteredInRegistry(t *testing.T) {
-	registry.RegisterBuiltins()
-	mod, exists := registry.Get("traybar")
-	if !exists {
-		t.Fatal("traybar not registered")
-	}
+func TestTraybarInstantiation(t *testing.T) {
+	mod := traybar.New()
 	if mod == nil {
 		t.Fatal("expected non-nil traybar module")
 	}
 }
 
 func TestTraybarGracefulWithoutDisplay(t *testing.T) {
-	registry.RegisterBuiltins()
-	mod, exists := registry.Get("traybar")
-	if !exists {
-		t.Fatal("traybar not registered")
-	}
+	mod := traybar.New()
 
 	ctx := context.Background()
 
@@ -47,11 +39,7 @@ func TestTraybarGracefulWithoutDisplay(t *testing.T) {
 }
 
 func TestTraybarLifecycle(t *testing.T) {
-	registry.RegisterBuiltins()
-	mod, exists := registry.Get("traybar")
-	if !exists {
-		t.Fatal("traybar not registered")
-	}
+	mod := traybar.New()
 
 	ctx := context.Background()
 	host := newMockHost()
