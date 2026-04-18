@@ -73,6 +73,34 @@ func TestTraybarConfig(t *testing.T) {
 	}
 }
 
+func TestBarWindowFromHandle(t *testing.T) {
+	tests := []struct {
+		name  string
+		input any
+		want  xproto.Window
+		ok    bool
+	}{
+		{name: "xproto_window", input: xproto.Window(99), want: xproto.Window(99), ok: true},
+		{name: "uintptr", input: uintptr(42), want: xproto.Window(42), ok: true},
+		{name: "uint32", input: uint32(77), want: xproto.Window(77), ok: true},
+		{name: "int", input: 123, want: xproto.Window(123), ok: true},
+		{name: "zero_int", input: 0, want: 0, ok: false},
+		{name: "unsupported", input: "win", want: 0, ok: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := barWindowFromHandle(tt.input)
+			if ok != tt.ok {
+				t.Fatalf("barWindowFromHandle() ok = %v, want %v", ok, tt.ok)
+			}
+			if got != tt.want {
+				t.Fatalf("barWindowFromHandle() got = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestTraybarStop(t *testing.T) {
 	mod := New().(*TraybarModule)
 	mod.trayHost = newMockTrayHost()

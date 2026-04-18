@@ -41,6 +41,10 @@ type orderItem struct {
 	children []orderItem
 }
 
+type trayXOffsetSetter interface {
+	SetXOffset(offset int)
+}
+
 var (
 	detectDisplay     = display.DetectDisplay
 	newDisplayBackend = display.NewDisplayBackend
@@ -578,6 +582,7 @@ func (b *Bar) updateDisplay(ctx context.Context) error {
 	if hasExplicitPosition(units) {
 		units = b.positionUnitsByPosition(units, barWidth)
 	}
+	b.applyTraybarXOffset(units)
 
 	if b.debugLayout {
 		log.Info("bar: layout debug", "units", len(units), "justify", b.justifyContent)
@@ -779,6 +784,32 @@ func hasExplicitPosition(units []module.LayoutUnit) bool {
 	return false
 }
 
+func (b *Bar) applyTraybarXOffset(units []module.LayoutUnit) {
+	trayX := 0
+	hasTrayLayout := false
+	for _, unit := range units {
+		if unit.Name == "traybar" {
+			trayX = unit.XOffset
+			hasTrayLayout = true
+			break
+		}
+	}
+	if !hasTrayLayout {
+		return
+	}
+
+	for i, mod := range b.modules {
+		if i >= len(b.moduleKeys) || b.moduleKeys[i] != "traybar" {
+			continue
+		}
+		setter, ok := mod.(trayXOffsetSetter)
+		if !ok {
+			continue
+		}
+		setter.SetXOffset(trayX)
+	}
+}
+
 func (b *Bar) RunDebugRender(ctx context.Context) error {
 	if len(b.modules) == 0 {
 		if err := b.loadModules(ctx); err != nil {
@@ -875,6 +906,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	if hasExplicitPosition(units) {
 		units = b.positionUnitsByPosition(units, barWidth)
 	}
+	b.applyTraybarXOffset(units)
 
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}

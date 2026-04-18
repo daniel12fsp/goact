@@ -260,22 +260,15 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 
 	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
 
-	var barWindow xproto.Window
-	switch w := win.(type) {
-	case xproto.Window:
-		log.Debug("traybar: window is xproto.Window", "window", w)
-		barWindow = w
-	case uintptr:
-		log.Debug("traybar: window is uintptr", "window", w)
-		barWindow = xproto.Window(w)
-	default:
-		log.Debug("traybar: unknown window type", "type", fmt.Sprintf("%T", win))
+	barWindow, ok := barWindowFromHandle(win)
+	if !ok {
+		log.Error("traybar: unsupported bar window handle type", "type", fmt.Sprintf("%T", win))
 		return nil
 	}
 
 	ownConn, err := xgb.NewConnDisplay("")
 	if err != nil {
-		log.Debug("traybar: failed to create X11 connection", "error", err)
+		log.Error("traybar: failed to create X11 connection", "error", err)
 		return nil
 	}
 	log.Debug("traybar: X11 connection established")
@@ -292,14 +285,14 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 
 	th, err := tray.NewTrayHost(cfg)
 	if err != nil {
-		log.Debug("traybar: failed to create tray host", "error", err)
+		log.Error("traybar: failed to create tray host", "error", err)
 		ownConn.Close()
 		return nil
 	}
 	log.Debug("traybar: tray host created", "barWindow", barWindow, "iconSize", iconSize, "spacing", spacing)
 
 	if err := th.AcquireSelection(); err != nil {
-		log.Debug("traybar: failed to acquire selection", "error", err)
+		log.Error("traybar: failed to acquire selection", "error", err)
 		th.Close()
 		ownConn.Close()
 		return nil
@@ -450,6 +443,16 @@ func (m *TraybarModule) SetSpacing(spacing int) {
 	}
 }
 
+func (m *TraybarModule) SetXOffset(offset int) {
+	m.mu.RLock()
+	h := m.trayHost
+	m.mu.RUnlock()
+
+	if h != nil {
+		h.SetXOffset(offset)
+	}
+}
+
 func (m *TraybarModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
@@ -508,4 +511,22 @@ func (m *TraybarModule) notifyIconChange(count int) {
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
+}
+
+func barWindowFromHandle(win any) (xproto.Window, bool) {
+	switch w := win.(type) {
+	case xproto.Window:
+		return w, true
+	case uintptr:
+		return xproto.Window(w), true
+	case uint32:
+		return xproto.Window(w), true
+	case int:
+		if w <= 0 {
+			return 0, false
+		}
+		return xproto.Window(w), true
+	default:
+		return 0, false
+	}
 }
