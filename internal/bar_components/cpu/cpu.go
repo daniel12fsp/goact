@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"my_bar/internal/bar_components"
+	"my_bar/internal/bar_components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/sysutil"
@@ -14,24 +15,24 @@ import (
 
 type CPUModule struct {
 	mu             sync.RWMutex
-	host           module.ModuleHost
-	stopChan       chan struct{}
 	updateInterval time.Duration
 	icon           string
 	iconSrc        string
 	padding        [4]int
 	segment        config.SegmentConfig
+	poller         *shared.Poller
 }
 
 func New() module.Module {
 	defaults := config.DefaultCPUConfig()
-	return &CPUModule{
+	m := &CPUModule{
 		updateInterval: 2 * time.Second,
-		stopChan:       make(chan struct{}),
 		icon:           defaults.Icon,
 		iconSrc:        defaults.IconSrc,
 		padding:        defaults.Padding,
 	}
+	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
+	return m
 }
 
 func (m *CPUModule) Configure(cfg interface{}) error {
@@ -49,6 +50,7 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
+		m.poller.SetInterval(duration)
 	}
 
 	if cpuCfg.Icon != "" {
@@ -65,44 +67,18 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 }
 
 func (m *CPUModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.mu.Lock()
-	m.host = host
-	m.stopChan = make(chan struct{})
-	m.mu.Unlock()
-
-	go m.updateLoop(ctx)
+	m.poller.Start(ctx, host)
 	return nil
 }
 
 func (m *CPUModule) Stop() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	select {
-	case <-m.stopChan:
-	default:
-		close(m.stopChan)
-	}
-
+	m.poller.Stop()
 	return nil
 }
 
-func (m *CPUModule) updateLoop(ctx context.Context) {
-	ticker := time.NewTicker(m.updateInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-m.stopChan:
-			return
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if m.host != nil {
-				m.host.Schedule(0, func() {})
-			}
-		}
-	}
+func (m *CPUModule) pollTick(ctx context.Context) bool {
+	_ = ctx
+	return true
 }
 
 func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
@@ -114,32 +90,7 @@ func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
 		iconSrc := m.iconSrc
 		padding := m.padding
 		m.mu.RUnlock()
-		return &module.RenderTree{
-			Root: &module.Node{
-				Type: module.NodeContainer,
-				Style: module.Style{
-					Padding: padding,
-				},
-				Children: []*module.Node{
-					{
-						Type:    module.NodeIcon,
-						IconSrc: iconSrc,
-						Text:    icon,
-						Style: module.Style{
-							Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
-							Padding: [4]int{0, 5, 0, 0},
-						},
-					},
-					{
-						Type: module.NodeText,
-						Text: "ERR",
-						Style: module.Style{
-							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
-						},
-					},
-				},
-			},
-		}, nil
+		return shared.ErrorRow(padding, iconSrc, icon, "ERR"), nil
 	}
 
 	text := fmt.Sprintf("%.0f%%", usage)
@@ -153,53 +104,12 @@ func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
 
 	iconFontSize := 14
 	textFontSize := 12
-	fg := colorConfigToModule(segment.Foreground)
-	if fg == nil {
-		fg = &module.Color{R: 255, G: 255, B: 255, A: 255}
-	}
-
-	return &module.RenderTree{
-		Root: &module.Node{
-			Type: module.NodeContainer,
-			Style: module.Style{
-				Padding:      padding,
-				Background:   colorConfigToModule(segment.Background),
-				BorderRadius: segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-			},
-			Children: []*module.Node{
-				{
-					Type:    module.NodeIcon,
-					IconSrc: iconSrc,
-					Text:    icon,
-					Style: module.Style{
-						Color:    fg,
-						FontSize: iconFontSize,
-						Padding:  [4]int{0, 5, 0, 0},
-					},
-				},
-				{
-					Type: module.NodeText,
-					Text: text,
-					Style: module.Style{
-						Color:    fg,
-						FontSize: textFontSize,
-					},
-				},
-			},
-		},
-	}, nil
+	fg := shared.DefaultForeground(segment, module.Color{R: 255, G: 255, B: 255, A: 255})
+	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }
 
 func (m *CPUModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
-}
-
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
-	if c == nil {
-		return nil
-	}
-	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }

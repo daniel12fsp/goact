@@ -3,11 +3,11 @@ package microphone
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"sync"
 	"time"
 
 	"my_bar/internal/bar_components"
+	"my_bar/internal/bar_components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/sysutil"
@@ -15,8 +15,6 @@ import (
 
 type MicrophoneModule struct {
 	mu             sync.RWMutex
-	host           module.ModuleHost
-	stopChan       chan struct{}
 	updateInterval time.Duration
 	volume         int
 	muted          bool
@@ -24,17 +22,19 @@ type MicrophoneModule struct {
 	iconSrcs       config.MicrophoneIcons
 	padding        [4]int
 	segment        config.SegmentConfig
+	poller         *shared.Poller
 }
 
 func New() module.Module {
 	defaults := config.DefaultMicrophoneConfig()
-	return &MicrophoneModule{
+	m := &MicrophoneModule{
 		updateInterval: 1 * time.Second,
-		stopChan:       make(chan struct{}),
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 	}
+	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
+	return m
 }
 
 func (m *MicrophoneModule) Configure(cfg interface{}) error {
@@ -52,6 +52,7 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
+		m.poller.SetInterval(duration)
 	}
 
 	m.icons = micCfg.Icons
@@ -62,54 +63,27 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 }
 
 func (m *MicrophoneModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.mu.Lock()
-	m.host = host
-	m.stopChan = make(chan struct{})
-	m.mu.Unlock()
-
-	go m.updateLoop(ctx)
+	m.poller.Start(ctx, host)
 	return nil
 }
 
 func (m *MicrophoneModule) Stop() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	select {
-	case <-m.stopChan:
-	default:
-		close(m.stopChan)
-	}
-
+	m.poller.Stop()
 	return nil
 }
 
-func (m *MicrophoneModule) updateLoop(ctx context.Context) {
-	ticker := time.NewTicker(m.updateInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-m.stopChan:
-			return
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			vol, muted, err := sysutil.GetMicLevel()
-			if err != nil {
-				log.Debug("microphone: failed to get level", "error", err)
-				continue
-			}
-			m.mu.Lock()
-			m.volume = vol
-			m.muted = muted
-			m.mu.Unlock()
-
-			if m.host != nil {
-				m.host.Schedule(0, func() {})
-			}
-		}
+func (m *MicrophoneModule) pollTick(ctx context.Context) bool {
+	_ = ctx
+	vol, muted, err := sysutil.GetMicLevel()
+	if err != nil {
+		log.Debug("microphone: failed to get level", "error", err)
+		return false
 	}
+	m.mu.Lock()
+	m.volume = vol
+	m.muted = muted
+	m.mu.Unlock()
+	return true
 }
 
 func (m *MicrophoneModule) getMicIcon(volume int, muted bool) string {
@@ -218,48 +192,13 @@ func (m *MicrophoneModule) HandleEvent(ctx context.Context, ev module.UIEvent) b
 }
 
 func (m *MicrophoneModule) toggleMute() error {
-	backend := sysutil.DetectAudioBackend()
-	var cmd *exec.Cmd
-
-	switch backend {
-	case "pipewire", "pulseaudio":
-		cmd = exec.Command("pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle")
-	case "alsa":
-		cmd = exec.Command("amixer", "set", "Capture", "toggle")
-	default:
-		return fmt.Errorf("no audio backend available")
-	}
-
-	return cmd.Run()
+	return shared.ToggleMute(shared.AudioTargetSource)
 }
 
 func (m *MicrophoneModule) setVolume(delta int) error {
-	backend := sysutil.DetectAudioBackend()
-	var cmd *exec.Cmd
-
-	switch backend {
-	case "pipewire", "pulseaudio":
-		if delta > 0 {
-			cmd = exec.Command("pactl", "set-source-volume", "@DEFAULT_SOURCE@", fmt.Sprintf("+%d%%", delta))
-		} else {
-			cmd = exec.Command("pactl", "set-source-volume", "@DEFAULT_SOURCE@", fmt.Sprintf("%d%%", delta))
-		}
-	case "alsa":
-		if delta > 0 {
-			cmd = exec.Command("amixer", "set", "Capture", fmt.Sprintf("%d%%+", delta))
-		} else {
-			cmd = exec.Command("amixer", "set", "Capture", fmt.Sprintf("%d%%-", -delta))
-		}
-	default:
-		return fmt.Errorf("no audio backend available")
-	}
-
-	return cmd.Run()
+	return shared.SetVolume(shared.AudioTargetSource, delta)
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
-	if c == nil {
-		return nil
-	}
-	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	return shared.ColorFromConfig(c)
 }

@@ -5,29 +5,24 @@ import (
 	"sync"
 	"time"
 
-	"my_bar/internal/bar_components"
+	module "my_bar/internal/bar_components"
+	"my_bar/internal/bar_components/shared"
 	"my_bar/internal/config"
 )
 
 type DateTimeModule struct {
-	format     string
-	host       module.ModuleHost
-	mu         sync.RWMutex
-	stopChan   chan struct{}
-	stopped    bool
-	updateChan chan struct{}
-	padding    [4]int
-	segment    config.SegmentConfig
+	format  string
+	mu      sync.RWMutex
+	padding [4]int
+	segment config.SegmentConfig
+	poller  *shared.Poller
 }
 
 func New() module.Module {
 	defaults := config.DefaultDateTimeConfig()
-	return &DateTimeModule{
-		format:     defaults.Format,
-		stopChan:   make(chan struct{}),
-		updateChan: make(chan struct{}, 1),
-		padding:    defaults.Padding,
-	}
+	m := &DateTimeModule{format: defaults.Format, padding: defaults.Padding}
+	m.poller = shared.NewPoller(time.Second, m.pollTick)
+	return m
 }
 
 func (m *DateTimeModule) Configure(cfg interface{}) error {
@@ -57,20 +52,12 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 
 	now := time.Now()
 
-	fg := colorConfigToModule(segment.Foreground)
-	if fg == nil {
-		fg = &module.Color{R: 255, G: 255, B: 255, A: 255}
-	}
+	fg := shared.DefaultForeground(segment, module.Color{R: 255, G: 255, B: 255, A: 255})
 
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type: module.NodeContainer,
-			Style: module.Style{
-				Padding:      padding,
-				Background:   colorConfigToModule(segment.Background),
-				BorderRadius: segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-			},
+			Type:  module.NodeContainer,
+			Style: shared.SegmentContainerStyle(padding, segment),
 			Children: []*module.Node{
 				{
 					Type: module.NodeText,
@@ -85,48 +72,18 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 }
 
 func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.mu.Lock()
-	m.host = host
-	m.stopChan = make(chan struct{})
-	m.stopped = false
-	m.mu.Unlock()
-
-	go m.updateLoop(ctx)
-
+	m.poller.Start(ctx, host)
 	return nil
 }
 
 func (m *DateTimeModule) Stop() error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.stopped {
-		return nil
-	}
-
-	m.stopped = true
-	close(m.stopChan)
-
+	m.poller.Stop()
 	return nil
 }
 
-func (m *DateTimeModule) updateLoop(ctx context.Context) {
-	ticker := time.NewTicker(1 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-m.stopChan:
-			return
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			select {
-			case m.updateChan <- struct{}{}:
-			default:
-			}
-		}
-	}
+func (m *DateTimeModule) pollTick(ctx context.Context) bool {
+	_ = ctx
+	return true
 }
 
 func (m *DateTimeModule) SetFormat(format string) {
@@ -139,11 +96,4 @@ func (m *DateTimeModule) HandleEvent(ctx context.Context, ev module.UIEvent) boo
 	_ = ctx
 	_ = ev
 	return false
-}
-
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
-	if c == nil {
-		return nil
-	}
-	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }

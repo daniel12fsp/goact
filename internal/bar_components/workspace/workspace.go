@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	module "my_bar/internal/bar_components"
+	"my_bar/internal/bar_components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/wm"
@@ -234,10 +235,7 @@ func workspaceNumber(name string) string {
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
-	if c == nil {
-		return nil
-	}
-	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	return shared.ColorFromConfig(c)
 }
 
 func (m *WorkspaceModule) Start(ctx context.Context, host module.ModuleHost) error {
