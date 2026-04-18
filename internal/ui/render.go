@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 func FindNodeByText(root *module.Node, text string) bool {

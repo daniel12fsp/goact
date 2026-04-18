@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"my_bar/internal/flex"
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 type mockComponent struct {

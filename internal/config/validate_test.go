@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 type mockModule struct {

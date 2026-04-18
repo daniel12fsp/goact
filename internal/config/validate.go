@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 var (

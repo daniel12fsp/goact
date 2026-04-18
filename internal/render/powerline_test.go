@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 func TestDrawPowerlineSeparator_RendersTriangle(t *testing.T) {

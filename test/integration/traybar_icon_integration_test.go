@@ -12,8 +12,8 @@ import (
 
 	"my_bar/internal/bar"
 	"my_bar/internal/config"
-	"my_bar/internal/module"
-	_ "my_bar/internal/module/traybar"
+	"my_bar/internal/bar_components"
+	_ "my_bar/internal/bar_components/traybar"
 	"my_bar/internal/registry"
 )
 

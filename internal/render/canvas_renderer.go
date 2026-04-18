@@ -6,7 +6,7 @@ import (
 
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 type CanvasRenderer struct {

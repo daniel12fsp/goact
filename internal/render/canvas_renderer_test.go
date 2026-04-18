@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"my_bar/internal/config"
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 func TestCanvasRenderer_ThemeConfig(t *testing.T) {

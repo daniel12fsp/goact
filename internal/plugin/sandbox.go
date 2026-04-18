@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"sync"
 
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 
 	"golang.org/x/sys/unix"
 )

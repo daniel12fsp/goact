@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 )
 
 func TestNewSeccompSandbox(t *testing.T) {

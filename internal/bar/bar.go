@@ -16,7 +16,7 @@ import (
 	"my_bar/internal/config"
 	"my_bar/internal/display"
 	"my_bar/internal/log"
-	"my_bar/internal/module"
+	"my_bar/internal/bar_components"
 	"my_bar/internal/registry"
 	"my_bar/internal/render"
 	"my_bar/internal/tray"

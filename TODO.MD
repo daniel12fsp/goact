@@ -1,4 +1,4 @@
-svg image is not respect the bar background when svg part translucid
+fusvg image is not respect the bar background when svg part translucid
 
 Rearchetera
 1 - three it will be four render(png, x11, text, debug)
