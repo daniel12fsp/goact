@@ -67,33 +67,33 @@ func resolveModuleName(props map[string]any, defaultName string) string {
 	return defaultName
 }
 
-func (c *WorkspaceComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *WorkspaceComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *CPUComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *CPUComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *RAMComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *RAMComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *DiskComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *DiskComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *BatteryComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *BatteryComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *VolumeComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *VolumeComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *MicrophoneComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *MicrophoneComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *DatetimeComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *DatetimeComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *TraybarComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *TraybarComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }
-func (c *SpaceComponent) Render(ctx context.Context) *module.RenderTree {
+func (c *SpaceComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	return c.moduleBase.Render(ctx)
 }

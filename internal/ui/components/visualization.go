@@ -25,15 +25,15 @@ func (v *Visualization) Trigger(_ context.Context, requestUpdate func()) {
 	}
 }
 
-func (v *Visualization) Render(ctx context.Context) *module.RenderTree {
+func (v *Visualization) Render(ctx context.Context) (*module.RenderTree, error) {
 	if v.renderFn == nil {
-		return nil
+		return nil, nil
 	}
 	tree := v.renderFn(ctx)
 	v.mu.Lock()
 	v.tree = tree
 	v.mu.Unlock()
-	return tree
+	return tree, nil
 }
 
 func (v *Visualization) LastRenderTree() *module.RenderTree {

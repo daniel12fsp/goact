@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"my_bar/internal/config"
+	"my_bar/internal/flex"
 	"my_bar/internal/log"
 	"my_bar/internal/module"
 	"my_bar/internal/registry"
 	"my_bar/internal/sysutil"
+	"my_bar/internal/ui/components"
 )
 
 type BatteryModule struct {
@@ -27,6 +29,8 @@ type BatteryModule struct {
 	padding        [4]int
 	segment        config.SegmentConfig
 }
+
+var _ components.Component = (*BatteryModule)(nil)
 
 const batteryBlinkInterval = 600 * time.Millisecond
 
@@ -350,6 +354,27 @@ func (m *BatteryModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool
 	_ = ctx
 	_ = ev
 	return false
+}
+
+func (m *BatteryModule) Trigger(ctx context.Context, requestUpdate func()) {
+	_ = ctx
+	if requestUpdate != nil {
+		requestUpdate()
+	}
+}
+
+func (m *BatteryModule) GetLayout() flex.Item {
+	return flex.Item{}
+}
+
+func (m *BatteryModule) Handle(ctx context.Context, ev components.Event) bool {
+	return m.HandleEvent(ctx, module.UIEvent{
+		Type:   module.UIEventType(ev.Type),
+		Target: module.WindowHandle(ev.Target),
+		X:      ev.X,
+		Y:      ev.Y,
+		KeySym: ev.KeySym,
+	})
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {

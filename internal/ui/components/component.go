@@ -9,7 +9,7 @@ import (
 
 type Component interface {
 	Trigger(ctx context.Context, requestUpdate func())
-	Render(ctx context.Context) *module.RenderTree
+	Render(ctx context.Context) (*module.RenderTree, error)
 	GetLayout() flex.Item
 	Handle(ctx context.Context, ev Event) bool
 }

@@ -36,7 +36,7 @@ func (m *moduleBase) Handle(_ context.Context, _ Event) bool {
 	return false
 }
 
-func (m *moduleBase) Render(ctx context.Context) *module.RenderTree {
+func (m *moduleBase) Render(ctx context.Context) (*module.RenderTree, error) {
 	tree := m.resolveTree(ctx)
 	if tree == nil || tree.Root == nil {
 		tree = &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: m.name}}
@@ -48,7 +48,7 @@ func (m *moduleBase) Render(ctx context.Context) *module.RenderTree {
 	if tree.Root != nil {
 		tree.Root.ModuleName = m.name
 	}
-	return tree
+	return tree, nil
 }
 
 func (m *moduleBase) resolveTree(ctx context.Context) *module.RenderTree {

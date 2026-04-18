@@ -30,8 +30,8 @@ func NewButtonComponent(text string, props map[string]any, registerOnClick func(
 
 func (c *TextComponent) Trigger(_ context.Context, _ func()) {}
 
-func (c *TextComponent) Render(_ context.Context) *module.RenderTree {
-	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: c.text}}
+func (c *TextComponent) Render(_ context.Context) (*module.RenderTree, error) {
+	return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: c.text}}, nil
 }
 
 func (c *TextComponent) GetLayout() flex.Item { return flex.Item{} }
@@ -40,7 +40,7 @@ func (c *TextComponent) Handle(_ context.Context, _ Event) bool { return false }
 
 func (c *ButtonComponent) Trigger(_ context.Context, _ func()) {}
 
-func (c *ButtonComponent) Render(_ context.Context) *module.RenderTree {
+func (c *ButtonComponent) Render(_ context.Context) (*module.RenderTree, error) {
 	payload := ""
 	interactive := false
 	if onClickProp := c.props["onClick"]; onClickProp != nil {
@@ -52,7 +52,7 @@ func (c *ButtonComponent) Render(_ context.Context) *module.RenderTree {
 	}
 	return &module.RenderTree{
 		Root: &module.Node{Type: module.NodeText, Text: c.text, EventPayload: payload, Interactive: interactive},
-	}
+	}, nil
 }
 
 func (c *ButtonComponent) GetLayout() flex.Item { return flex.Item{} }

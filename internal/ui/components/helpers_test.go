@@ -25,9 +25,9 @@ func (m *mockComponent) Trigger(ctx context.Context, requestUpdate func()) {
 	_ = ctx
 }
 
-func (m *mockComponent) Render(ctx context.Context) *module.RenderTree {
+func (m *mockComponent) Render(ctx context.Context) (*module.RenderTree, error) {
 	_ = ctx
-	return nil
+	return nil, nil
 }
 
 func (m *mockComponent) GetLayout() flex.Item {

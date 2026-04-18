@@ -182,7 +182,10 @@ func renderComponentNode(ctx context.Context, node *uicomponent.Node) *module.No
 		return nil
 	}
 	if node.Component != nil {
-		tree := node.Component.Render(ctx)
+		tree, err := node.Component.Render(ctx)
+		if err != nil {
+			return &module.Node{Type: module.NodeText, Text: "component render error"}
+		}
 		if tree != nil && tree.Root != nil {
 			return tree.Root
 		}
