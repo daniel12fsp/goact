@@ -118,3 +118,36 @@ func TestClickHandler_HandleClick_PassesUIEventData(t *testing.T) {
 		t.Fatal("expected module event handler to be called")
 	}
 }
+
+func TestClickHandler_HandleClick_PrefersNestedRegionPayload(t *testing.T) {
+	h := NewClickHandler()
+	called := false
+	h.RegisterModule("workspace", func(ev module.UIEvent) bool {
+		called = true
+		if ev.Payload != "2:web" {
+			return false
+		}
+		return true
+	})
+
+	h.SetRegions([]render.ClickRegion{
+		{
+			Bounds:     image.Rect(0, 0, 100, 30),
+			ModuleName: "workspace",
+		},
+		{
+			Bounds:       image.Rect(10, 0, 90, 30),
+			ModuleName:   "workspace",
+			EventPayload: "2:web",
+			Interactive:  true,
+		},
+	})
+
+	err := h.HandleClick(20, 15)
+	if err != nil {
+		t.Fatalf("HandleClick error: %v", err)
+	}
+	if !called {
+		t.Fatal("expected module handler to be called for nested region")
+	}
+}

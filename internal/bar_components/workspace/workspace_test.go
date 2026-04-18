@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/config"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/config"
 	"my_bar/internal/wm"
 )
 
@@ -172,15 +172,19 @@ func TestWorkspaceModuleCreateNodeVisible(t *testing.T) {
 	m := New().(*WorkspaceModule)
 
 	ws := wm.Workspace{ID: "1", Name: "main", Visible: true}
-	node := m.createWorkspaceNode(ws)
+	nodes := m.renderWorkspaceItems(context.Background(), []wm.Workspace{ws})
+	if len(nodes) != 1 {
+		t.Fatalf("expected 1 node, got %d", len(nodes))
+	}
+	node := nodes[0]
 
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child, got %d", len(node.Children))
 	}
 
 	child := node.Children[0]
-	if child.Text != "main" {
-		t.Errorf("expected text 'main', got '%s'", child.Text)
+	if child.Text != "1" {
+		t.Errorf("expected text '1', got '%s'", child.Text)
 	}
 	if child.Style.Padding != [4]int{4, 4, 4, 4} {
 		t.Errorf("expected padding [4,4,4,4], got %v", child.Style.Padding)
@@ -197,8 +201,8 @@ func TestWorkspaceModuleCreateNodeVisible(t *testing.T) {
 	if !child.Interactive {
 		t.Error("expected interactive node on visible workspace")
 	}
-	if child.EventPayload != "main" {
-		t.Errorf("expected event payload 'main', got '%s'", child.EventPayload)
+	if child.EventPayload != "1" {
+		t.Errorf("expected event payload '1', got '%s'", child.EventPayload)
 	}
 }
 
@@ -206,7 +210,11 @@ func TestWorkspaceModuleCreateNodeUsesIDWhenNameMissing(t *testing.T) {
 	m := New().(*WorkspaceModule)
 
 	ws := wm.Workspace{ID: "4", Name: "", Visible: true}
-	node := m.createWorkspaceNode(ws)
+	nodes := m.renderWorkspaceItems(context.Background(), []wm.Workspace{ws})
+	if len(nodes) != 1 {
+		t.Fatalf("expected 1 node, got %d", len(nodes))
+	}
+	node := nodes[0]
 
 	child := node.Children[0]
 	if !child.Interactive {
@@ -214,6 +222,57 @@ func TestWorkspaceModuleCreateNodeUsesIDWhenNameMissing(t *testing.T) {
 	}
 	if child.EventPayload != "4" {
 		t.Errorf("expected event payload '4', got '%s'", child.EventPayload)
+	}
+}
+
+func TestWorkspaceModuleCreateNodeUsesWorkspaceNumberFromName(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	ws := wm.Workspace{ID: "", Name: "2:web", Visible: true}
+	nodes := m.renderWorkspaceItems(context.Background(), []wm.Workspace{ws})
+	if len(nodes) != 1 {
+		t.Fatalf("expected 1 node, got %d", len(nodes))
+	}
+	node := nodes[0]
+
+	child := node.Children[0]
+	if child.Text != "2" {
+		t.Errorf("expected text '2', got '%s'", child.Text)
+	}
+	if child.EventPayload != "2:web" {
+		t.Errorf("expected event payload '2:web', got '%s'", child.EventPayload)
+	}
+}
+
+func TestWorkspaceModuleRenderWorkspaceItemsMapsEachWorkspaceToButton(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	items := m.renderWorkspaceItems(context.Background(), []wm.Workspace{
+		{ID: "1", Name: "1:code"},
+		{ID: "2", Name: "2:web"},
+	})
+
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(items))
+	}
+
+	first := items[0].Children[0]
+	if first.Text != "1" {
+		t.Errorf("expected first text '1', got '%s'", first.Text)
+	}
+	if first.EventPayload != "1" {
+		t.Errorf("expected first payload '1', got '%s'", first.EventPayload)
+	}
+
+	second := items[1].Children[0]
+	if second.Text != "2" {
+		t.Errorf("expected second text '2', got '%s'", second.Text)
+	}
+	if second.EventPayload != "2" {
+		t.Errorf("expected second payload '2', got '%s'", second.EventPayload)
+	}
+	if !second.Interactive {
+		t.Error("expected second item to be interactive")
 	}
 }
 
@@ -236,7 +295,11 @@ func TestWorkspaceModuleCreateNodeUrgent(t *testing.T) {
 	m := New().(*WorkspaceModule)
 
 	ws := wm.Workspace{ID: "2", Name: "urgent", Urgent: true}
-	node := m.createWorkspaceNode(ws)
+	nodes := m.renderWorkspaceItems(context.Background(), []wm.Workspace{ws})
+	if len(nodes) != 1 {
+		t.Fatalf("expected 1 node, got %d", len(nodes))
+	}
+	node := nodes[0]
 
 	child := node.Children[0]
 	if child.Style.Background == nil {
@@ -251,7 +314,11 @@ func TestWorkspaceModuleCreateNodeNormal(t *testing.T) {
 	m := New().(*WorkspaceModule)
 
 	ws := wm.Workspace{ID: "3", Name: "other"}
-	node := m.createWorkspaceNode(ws)
+	nodes := m.renderWorkspaceItems(context.Background(), []wm.Workspace{ws})
+	if len(nodes) != 1 {
+		t.Fatalf("expected 1 node, got %d", len(nodes))
+	}
+	node := nodes[0]
 
 	child := node.Children[0]
 	if child.Style.Background != nil {
@@ -262,6 +329,70 @@ func TestWorkspaceModuleCreateNodeNormal(t *testing.T) {
 	}
 	if child.Style.BorderColor == nil {
 		t.Error("expected border color for normal workspace")
+	}
+}
+
+func TestWorkspaceButtonComponentRender(t *testing.T) {
+	style := module.Style{BorderWidth: 1}
+	button := NewWorkspaceButtonComponent("2", "2", "2:web", style)
+
+	tree, err := button.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() returned error: %v", err)
+	}
+	if tree == nil || tree.Root == nil {
+		t.Fatal("expected non-nil render tree root")
+	}
+	if len(tree.Root.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(tree.Root.Children))
+	}
+	child := tree.Root.Children[0]
+	if child.Text != "2" {
+		t.Errorf("expected text '2', got '%s'", child.Text)
+	}
+	if child.EventPayload != "2:web" {
+		t.Errorf("expected payload '2:web', got '%s'", child.EventPayload)
+	}
+	if !child.Interactive {
+		t.Error("expected interactive child")
+	}
+}
+
+func TestWorkspaceModuleButtonLifecycleTriggerOnce(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	m.renderWorkspaceItems(context.Background(), []wm.Workspace{{ID: "1", Name: "1:code"}})
+	button := m.buttons["1"]
+	if button == nil {
+		t.Fatal("expected button to be mounted")
+	}
+	if button.TriggerCalls() != 1 {
+		t.Fatalf("expected trigger calls 1, got %d", button.TriggerCalls())
+	}
+
+	m.renderWorkspaceItems(context.Background(), []wm.Workspace{{ID: "1", Name: "1:web"}})
+	if m.buttons["1"] != button {
+		t.Fatal("expected mounted button to be reused")
+	}
+	if button.TriggerCalls() != 1 {
+		t.Fatalf("expected trigger calls to remain 1, got %d", button.TriggerCalls())
+	}
+}
+
+func TestWorkspaceModuleButtonLifecycleUnmount(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	m.renderWorkspaceItems(context.Background(), []wm.Workspace{{ID: "1", Name: "1:code"}, {ID: "2", Name: "2:web"}})
+	if len(m.buttons) != 2 {
+		t.Fatalf("expected 2 mounted buttons, got %d", len(m.buttons))
+	}
+
+	m.renderWorkspaceItems(context.Background(), []wm.Workspace{{ID: "1", Name: "1:code"}})
+	if len(m.buttons) != 1 {
+		t.Fatalf("expected 1 mounted button, got %d", len(m.buttons))
+	}
+	if _, exists := m.buttons["2"]; exists {
+		t.Fatal("expected button '2' to be unmounted")
 	}
 }
 

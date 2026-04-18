@@ -4,8 +4,8 @@ import (
 	"image"
 	"sync"
 
-	"my_bar/internal/log"
 	"my_bar/internal/bar_components"
+	"my_bar/internal/log"
 	"my_bar/internal/render"
 	"my_bar/internal/ui"
 )
@@ -47,7 +47,8 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 
 	point := image.Pt(x, y)
 	log.Debug("bar: HandleClick", "x", x, "y", y, "region_count", len(h.regions))
-	for _, region := range h.regions {
+	for i := len(h.regions) - 1; i >= 0; i-- {
+		region := h.regions[i]
 		if point.In(region.Bounds) {
 			log.Debug("bar: HandleClick region found", "moduleName", region.ModuleName)
 			ev := module.UIEvent{Type: module.UIEventButtonPress, X: x, Y: y, Payload: region.EventPayload}
@@ -56,8 +57,9 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 				handler, exists := h.moduleActions[region.ModuleName]
 				log.Debug("bar: module handler lookup", "moduleName", region.ModuleName, "found", exists)
 				if exists && handler != nil {
-					handler(ev)
-					return nil
+					if handler(ev) {
+						return nil
+					}
 				}
 			}
 
@@ -65,8 +67,6 @@ func (h *ClickHandler) HandleClick(x, y int) error {
 				ui.InvokeClickHandler(region.EventPayload)
 				return nil
 			}
-
-			return nil
 		}
 	}
 	log.Debug("bar: no region matched in HandleClick", "x", x, "y", y)

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
+	module "my_bar/internal/bar_components"
 	"my_bar/internal/config"
 	"my_bar/internal/flex"
 	"my_bar/internal/log"
-	"my_bar/internal/bar_components"
 	"my_bar/internal/registry"
 	"my_bar/internal/ui/components"
 	"my_bar/internal/wm"
@@ -23,6 +23,7 @@ type WorkspaceModule struct {
 	stopChan chan struct{}
 	style    config.WorkspaceStyleConfig
 	segment  config.SegmentConfig
+	buttons  map[string]*WorkspaceButtonComponent
 }
 
 var _ components.Component = (*WorkspaceModule)(nil)
@@ -37,6 +38,7 @@ func New() module.Module {
 		wmType:   wm.WMTypeAuto,
 		stopChan: make(chan struct{}),
 		style:    defaults.Style,
+		buttons:  make(map[string]*WorkspaceButtonComponent),
 	}
 }
 
@@ -116,12 +118,7 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 
 	log.Debug("workspace: got workspaces", "count", len(workspaces))
 
-	children := make([]*module.Node, 0, len(workspaces))
-
-	for _, ws := range workspaces {
-		workspaceNode := m.createWorkspaceNode(ws)
-		children = append(children, workspaceNode)
-	}
+	children := m.renderWorkspaceItems(ctx, workspaces)
 
 	return &module.RenderTree{
 		Root: &module.Node{
@@ -136,17 +133,54 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 	}, nil
 }
 
-func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
-	text := ws.Name
-	if ws.Name == "" {
-		text = ws.ID
+func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces []wm.Workspace) []*module.Node {
+	m.mu.Lock()
+	if m.buttons == nil {
+		m.buttons = make(map[string]*WorkspaceButtonComponent)
 	}
-	payload := workspaceActionPayload(ws)
-
-	m.mu.RLock()
 	style := m.style
-	m.mu.RUnlock()
 
+	next := make(map[string]struct{}, len(workspaces))
+	buttons := make([]*WorkspaceButtonComponent, 0, len(workspaces))
+	for _, ws := range workspaces {
+		payload := workspaceActionPayload(ws)
+		if payload == "" {
+			continue
+		}
+		label := workspaceText(ws)
+		buttonStyle := workspaceButtonStyle(style, ws)
+		button, exists := m.buttons[payload]
+		if !exists {
+			button = NewWorkspaceButtonComponent(payload, label, payload, buttonStyle)
+			m.buttons[payload] = button
+			button.Trigger(ctx, nil)
+		} else {
+			button.SetState(label, payload, buttonStyle)
+		}
+		next[payload] = struct{}{}
+		buttons = append(buttons, button)
+	}
+
+	for key := range m.buttons {
+		if _, keep := next[key]; !keep {
+			delete(m.buttons, key)
+		}
+	}
+	m.mu.Unlock()
+
+	items := make([]*module.Node, 0, len(buttons))
+	for _, button := range buttons {
+		tree, err := button.Render(ctx)
+		if err != nil || tree == nil || tree.Root == nil {
+			continue
+		}
+		items = append(items, tree.Root)
+	}
+
+	return items
+}
+
+func workspaceButtonStyle(style config.WorkspaceStyleConfig, ws wm.Workspace) module.Style {
 	var color *module.Color
 	var bgColor *module.Color
 	var borderColor *module.Color
@@ -165,32 +199,55 @@ func (m *WorkspaceModule) createWorkspaceNode(ws wm.Workspace) *module.Node {
 		borderColor = colorConfigToModule(style.NormalBorder)
 	}
 
-	return &module.Node{
-		Type: module.NodeContainer,
-		Children: []*module.Node{
-			{
-				Type: module.NodeText,
-				Text: text,
-				Style: module.Style{
-					Color:       color,
-					Background:  bgColor,
-					Padding:     style.Padding,
-					Margin:      style.Margin,
-					BorderWidth: style.BorderWidth,
-					BorderColor: borderColor,
-				},
-				EventPayload: payload,
-				Interactive:  true,
-			},
-		},
+	return module.Style{
+		Color:       color,
+		Background:  bgColor,
+		Padding:     style.Padding,
+		Margin:      style.Margin,
+		BorderWidth: style.BorderWidth,
+		BorderColor: borderColor,
 	}
 }
 
+func workspaceText(ws wm.Workspace) string {
+	id := strings.TrimSpace(ws.ID)
+	if id != "" {
+		return id
+	}
+
+	name := strings.TrimSpace(ws.Name)
+	if name == "" {
+		return ""
+	}
+
+	if number := workspaceNumber(name); number != "" {
+		return number
+	}
+
+	return name
+}
+
 func workspaceActionPayload(ws wm.Workspace) string {
-	if name := strings.TrimSpace(ws.Name); name != "" {
+	if id := strings.TrimSpace(ws.ID); id != "" {
+		return id
+	}
+	name := strings.TrimSpace(ws.Name)
+	if name != "" {
 		return name
 	}
-	return strings.TrimSpace(ws.ID)
+	return ""
+}
+
+func workspaceNumber(name string) string {
+	for i := 0; i < len(name); i++ {
+		if name[i] < '0' || name[i] > '9' {
+			if i == 0 {
+				return ""
+			}
+			return name[:i]
+		}
+	}
+	return name
 }
 
 func colorConfigToModule(c *config.ColorConfig) *module.Color {
@@ -233,8 +290,10 @@ func (m *WorkspaceModule) Stop() error {
 	if m.wm != nil {
 		err := m.wm.Close()
 		m.wm = nil
+		m.buttons = make(map[string]*WorkspaceButtonComponent)
 		return err
 	}
+	m.buttons = make(map[string]*WorkspaceButtonComponent)
 
 	return nil
 }
