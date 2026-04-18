@@ -332,21 +332,30 @@ func (b *Bar) Start(ctx context.Context) error {
 
 	if setter, ok := backend.(interface{ SetClickHandler(func(interface{}) error) }); ok {
 		setter.SetClickHandler(func(action interface{}) error {
-			a, ok := action.(*module.Action)
-			if !ok {
-				return nil
-			}
-			modName := ""
-			if len(a.Payload) > 0 {
-				parts := strings.SplitN(a.Payload, ":", 2)
-				if len(parts) > 1 {
-					modName = parts[0]
-					a.Payload = parts[1]
+			switch a := action.(type) {
+			case display.ClickPoint:
+				return b.clickHdlr.HandleClick(a.X, a.Y)
+			case *display.ClickPoint:
+				if a == nil {
+					return nil
 				}
-			}
-			handler := b.clickHdlr.GetHandler(modName)
-			if handler != nil {
-				return handler(a)
+				return b.clickHdlr.HandleClick(a.X, a.Y)
+			case *module.Action:
+				if a == nil {
+					return nil
+				}
+				modName := ""
+				if len(a.Payload) > 0 {
+					parts := strings.SplitN(a.Payload, ":", 2)
+					if len(parts) > 1 {
+						modName = parts[0]
+						a.Payload = parts[1]
+					}
+				}
+				handler := b.clickHdlr.GetHandler(modName)
+				if handler != nil {
+					return handler(a)
+				}
 			}
 			return nil
 		})

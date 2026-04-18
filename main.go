@@ -32,26 +32,11 @@ func resolveConfigPath(configPath, theme string) (string, error) {
 		return configPath, nil
 	}
 
-	if theme == "" {
+	if strings.TrimSpace(theme) == "" {
 		return defaultConfigPath, nil
 	}
 
-	switch strings.ToLower(strings.TrimSpace(theme)) {
-	case "modern":
-		return "config/themes/modern.toml", nil
-	case "minimalist":
-		return "config/themes/minimalist.toml", nil
-	case "random":
-		return "config/themes/random.toml", nil
-	case "obsidian":
-		return "config/themes/obsidian.toml", nil
-	case "steel":
-		return "config/themes/steel.toml", nil
-	case "ember":
-		return "config/themes/ember.toml", nil
-	default:
-		return "", fmt.Errorf("invalid theme %q (valid: modern, minimalist, random, obsidian, steel, ember)", theme)
-	}
+	return strings.TrimSpace(theme), nil
 }
 
 func parseLogLevel(level string) (slog.Level, error) {
@@ -86,7 +71,7 @@ func main() {
 	flag.IntVar(&debugWidth, "debug-width", 0, "Debug render width in pixels (default uses surface width or 1920)")
 	flag.BoolVar(&headlessRender, "headless-render", false, "Render debug output without display backend")
 	flag.StringVar(&configPath, "config", "", "Path to config TOML file (overrides -theme)")
-	flag.StringVar(&theme, "theme", "", "Theme preset: modern, minimalist, random, obsidian, steel, or ember")
+	flag.StringVar(&theme, "theme", "", "Path to theme TOML file (overridden by -config)")
 	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
 	flag.Parse()
 

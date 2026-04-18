@@ -373,18 +373,26 @@ func imageToZPixmapWithFormat(rgba *image.RGBA, depth, bitsPerPixel, scanlinePad
 }
 
 type X11Backend struct {
-	config       *DisplayConfig
-	conn         *xgb.Conn
-	screen       *xproto.ScreenInfo
-	barWindow    xproto.Window
-	barWidth     int
-	barHeight    int
-	closed       bool
-	surface      *X11BarSurface
-	regions      []render.ClickRegion
-	clickHandler func(interface{}) error
-	mu           sync.RWMutex
+	config        *DisplayConfig
+	conn          *xgb.Conn
+	screen        *xproto.ScreenInfo
+	barWindow     xproto.Window
+	barWidth      int
+	barHeight     int
+	closed        bool
+	surface       *X11BarSurface
+	regions       []render.ClickRegion
+	clickHandler  func(interface{}) error
+	defaultCursor xproto.Cursor
+	pointerCursor xproto.Cursor
+	pointerActive bool
+	mu            sync.RWMutex
 }
+
+const (
+	x11CursorGlyphHand2   = 60
+	x11CursorGlyphLeftPtr = 68
+)
 
 func NewX11Backend() *X11Backend {
 	return &X11Backend{}
@@ -439,17 +447,107 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 		0, 0, uint16(width), uint16(b.barHeight), 0,
 		xproto.WindowClassInputOutput, b.screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
-		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease}).Check()
+		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion}).Check()
 	if err != nil {
 		return nil, err
 	}
 
 	log.Debug("x11: created bar window", "window", windowID, "width", width, "height", b.barHeight)
 
+	if err := b.initCursors(windowID); err != nil {
+		log.Warn("x11: failed to initialize cursors", "error", err)
+	}
+
 	b.barWindow = windowID
 	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, b.barHeight, b)
 	b.surface = surface
 	return surface, nil
+}
+
+func (b *X11Backend) initCursors(window xproto.Window) error {
+	if b.conn == nil || window == 0 {
+		return nil
+	}
+
+	fontID, err := xproto.NewFontId(b.conn)
+	if err != nil {
+		return err
+	}
+
+	fontName := "cursor"
+	if err := xproto.OpenFontChecked(b.conn, fontID, uint16(len(fontName)), fontName).Check(); err != nil {
+		return err
+	}
+	defer xproto.CloseFont(b.conn, fontID)
+
+	defaultCursor, err := xproto.NewCursorId(b.conn)
+	if err != nil {
+		return err
+	}
+
+	pointerCursor, err := xproto.NewCursorId(b.conn)
+	if err != nil {
+		xproto.FreeCursor(b.conn, defaultCursor)
+		return err
+	}
+
+	if err := xproto.CreateGlyphCursorChecked(
+		b.conn,
+		defaultCursor,
+		fontID,
+		fontID,
+		x11CursorGlyphLeftPtr,
+		x11CursorGlyphLeftPtr+1,
+		0,
+		0,
+		0,
+		65535,
+		65535,
+		65535,
+	).Check(); err != nil {
+		xproto.FreeCursor(b.conn, defaultCursor)
+		xproto.FreeCursor(b.conn, pointerCursor)
+		return err
+	}
+
+	if err := xproto.CreateGlyphCursorChecked(
+		b.conn,
+		pointerCursor,
+		fontID,
+		fontID,
+		x11CursorGlyphHand2,
+		x11CursorGlyphHand2+1,
+		0,
+		0,
+		0,
+		65535,
+		65535,
+		65535,
+	).Check(); err != nil {
+		xproto.FreeCursor(b.conn, defaultCursor)
+		xproto.FreeCursor(b.conn, pointerCursor)
+		return err
+	}
+
+	b.mu.Lock()
+	b.defaultCursor = defaultCursor
+	b.pointerCursor = pointerCursor
+	b.pointerActive = false
+	b.mu.Unlock()
+
+	return b.setWindowCursor(defaultCursor)
+}
+
+func (b *X11Backend) setWindowCursor(cursor xproto.Cursor) error {
+	if b.conn == nil || b.barWindow == 0 || cursor == 0 {
+		return nil
+	}
+	return xproto.ChangeWindowAttributesChecked(
+		b.conn,
+		b.barWindow,
+		xproto.CwCursor,
+		[]uint32{uint32(cursor)},
+	).Check()
 }
 
 func defaultBarWidth(screen *xproto.ScreenInfo, requestedWidth int) int {
@@ -562,9 +660,45 @@ func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 			case xproto.ButtonPressEvent:
 				b.handleButtonPress(int(e.EventX), int(e.EventY))
 			case xproto.MotionNotifyEvent:
-				// hover not implemented
+				b.handleMotionNotify(int(e.EventX), int(e.EventY))
 			}
 		}
+	}
+}
+
+func (b *X11Backend) clickableRegionHit(x, y int, regions []render.ClickRegion) bool {
+	point := image.Pt(x, y)
+	for i := len(regions) - 1; i >= 0; i-- {
+		region := regions[i]
+		if point.In(region.Bounds) && region.Action != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *X11Backend) handleMotionNotify(x, y int) {
+	b.mu.RLock()
+	regions := make([]render.ClickRegion, len(b.regions))
+	copy(regions, b.regions)
+	currentPointer := b.pointerActive
+	b.mu.RUnlock()
+
+	hit := b.clickableRegionHit(x, y, regions)
+	if hit == currentPointer {
+		return
+	}
+
+	b.mu.Lock()
+	b.pointerActive = hit
+	cursor := b.defaultCursor
+	if hit {
+		cursor = b.pointerCursor
+	}
+	b.mu.Unlock()
+
+	if err := b.setWindowCursor(cursor); err != nil {
+		log.Warn("x11: failed to change cursor", "error", err)
 	}
 }
 
@@ -580,19 +714,14 @@ func (b *X11Backend) handleButtonPress(x, y int) {
 		return
 	}
 
-	point := image.Pt(x, y)
-	log.Debug("x11: handleButtonPress", "x", x, "y", y, "region_count", len(regions))
-	for i, r := range regions {
-		log.Debug("x11: checking region", "index", i, "bounds", r.Bounds, "action", r.Action, "moduleName", r.ModuleName, "point_in_bounds", point.In(r.Bounds))
-		if point.In(r.Bounds) {
-			log.Debug("x11: click region matched", "bounds", r.Bounds, "action", r.Action)
-			if err := clickHandler(r.Action); err != nil {
-				log.Error("x11: click handler error", "error", err)
-			}
-			return
-		}
+	if !b.clickableRegionHit(x, y, regions) {
+		log.Debug("x11: no clickable region matched", "x", x, "y", y)
+		return
 	}
-	log.Debug("x11: no region matched", "x", x, "y", y)
+
+	if err := clickHandler(ClickPoint{X: x, Y: y}); err != nil {
+		log.Error("x11: click handler error", "error", err)
+	}
 }
 
 func (b *X11Backend) ProcessTrayEvents() error {
@@ -607,6 +736,12 @@ func (b *X11Backend) Close() error {
 
 	if b.barWindow != 0 && b.conn != nil {
 		xproto.DestroyWindow(b.conn, b.barWindow)
+	}
+	if b.defaultCursor != 0 && b.conn != nil {
+		xproto.FreeCursor(b.conn, b.defaultCursor)
+	}
+	if b.pointerCursor != 0 && b.conn != nil {
+		xproto.FreeCursor(b.conn, b.pointerCursor)
 	}
 	if b.conn != nil {
 		b.conn.Close()

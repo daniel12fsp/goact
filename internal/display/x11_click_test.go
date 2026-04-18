@@ -25,10 +25,14 @@ func TestX11Backend_HandleButtonPress(t *testing.T) {
 	backend.setRegions(regions)
 
 	handlerCalled := false
-	var receivedAction interface{}
+	var receivedClick ClickPoint
 	backend.SetClickHandler(func(action interface{}) error {
 		handlerCalled = true
-		receivedAction = action
+		clickPoint, ok := action.(ClickPoint)
+		if !ok {
+			t.Fatalf("expected ClickPoint, got %T", action)
+		}
+		receivedClick = clickPoint
 		return nil
 	})
 
@@ -38,17 +42,8 @@ func TestX11Backend_HandleButtonPress(t *testing.T) {
 		t.Error("expected handler to be called")
 	}
 
-	action, ok := receivedAction.(*module.Action)
-	if !ok {
-		t.Fatalf("expected *module.Action, got %T", receivedAction)
-	}
-
-	if action.Type != module.ActionClick {
-		t.Errorf("expected ActionClick, got %v", action.Type)
-	}
-
-	if action.Payload != "test:toggle" {
-		t.Errorf("expected payload 'test:toggle', got %q", action.Payload)
+	if receivedClick.X != 25 || receivedClick.Y != 15 {
+		t.Errorf("expected click point (25,15), got (%d,%d)", receivedClick.X, receivedClick.Y)
 	}
 }
 
@@ -104,6 +99,52 @@ func TestX11Backend_HandleButtonPress_NoHandler(t *testing.T) {
 	backend.setRegions(regions)
 
 	backend.handleButtonPress(25, 15)
+}
+
+func TestX11Backend_HandleButtonPress_OverlappingPrefersClickable(t *testing.T) {
+	backend := &X11Backend{}
+
+	regions := []render.ClickRegion{
+		{
+			Bounds: image.Rect(0, 0, 100, 30),
+			Action: nil,
+		},
+		{
+			Bounds: image.Rect(10, 0, 80, 30),
+			Action: &module.Action{Type: module.ActionClick, Payload: "child"},
+		},
+	}
+	backend.setRegions(regions)
+
+	handlerCalled := false
+	backend.SetClickHandler(func(action interface{}) error {
+		handlerCalled = true
+		return nil
+	})
+
+	backend.handleButtonPress(20, 15)
+
+	if !handlerCalled {
+		t.Error("expected handler to be called for clickable topmost region")
+	}
+}
+
+func TestX11Backend_HandleMotionNotify_TracksPointerState(t *testing.T) {
+	backend := &X11Backend{}
+	backend.setRegions([]render.ClickRegion{{
+		Bounds: image.Rect(0, 0, 50, 30),
+		Action: &module.Action{Type: module.ActionClick, Payload: "test"},
+	}})
+
+	backend.handleMotionNotify(10, 10)
+	if !backend.pointerActive {
+		t.Fatal("expected pointerActive to be true on clickable region")
+	}
+
+	backend.handleMotionNotify(100, 10)
+	if backend.pointerActive {
+		t.Fatal("expected pointerActive to be false outside clickable region")
+	}
 }
 
 func TestX11Backend_GetRegions(t *testing.T) {

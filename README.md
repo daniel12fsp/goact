@@ -107,20 +107,20 @@ Use `-config` to load a custom config file:
 ./my_bar -config ~/.config/my_bar/config.toml
 ```
 
-### Theme Presets
+### Theme Config Path
 
-Use `-theme` to quickly apply a preset config:
+Use `-theme` with a path to a TOML theme config file:
 
 ```bash
-./my_bar -theme modern
-./my_bar -theme minimalist
-./my_bar -theme random
-./my_bar -theme obsidian
-./my_bar -theme steel
-./my_bar -theme ember
+./my_bar -theme config/themes/modern.toml
+./my_bar -theme config/themes/minimalist.toml
+./my_bar -theme config/themes/random.toml
+./my_bar -theme config/themes/obsidian.toml
+./my_bar -theme config/themes/steel.toml
+./my_bar -theme config/themes/ember.toml
 ```
 
-Available theme preset files:
+Available theme config files:
 
 - `config/themes/modern.toml`
 - `config/themes/minimalist.toml`

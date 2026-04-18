@@ -15,45 +15,20 @@ func TestResolveConfigPath(t *testing.T) {
 			expected: "config/default.toml",
 		},
 		{
-			name:     "modern theme resolves to modern config",
-			theme:    "modern",
+			name:     "theme path is used directly",
+			theme:    "config/themes/modern.toml",
 			expected: "config/themes/modern.toml",
 		},
 		{
-			name:     "minimalist theme resolves to minimalist config",
-			theme:    "minimalist",
+			name:     "theme path is trimmed",
+			theme:    "  config/themes/minimalist.toml  ",
 			expected: "config/themes/minimalist.toml",
-		},
-		{
-			name:     "random theme resolves to random config",
-			theme:    "random",
-			expected: "config/themes/random.toml",
-		},
-		{
-			name:     "obsidian theme resolves to obsidian config",
-			theme:    "obsidian",
-			expected: "config/themes/obsidian.toml",
-		},
-		{
-			name:     "steel theme resolves to steel config",
-			theme:    "steel",
-			expected: "config/themes/steel.toml",
-		},
-		{
-			name:     "ember theme resolves to ember config",
-			theme:    "ember",
-			expected: "config/themes/ember.toml",
 		},
 		{
 			name:       "config overrides theme",
 			configPath: "custom/config.toml",
-			theme:      "modern",
+			theme:      "config/themes/modern.toml",
 			expected:   "custom/config.toml",
-		},
-		{
-			name:    "invalid theme returns error",
-			theme:   "nope",
-			wantErr: true,
 		},
 	}
 

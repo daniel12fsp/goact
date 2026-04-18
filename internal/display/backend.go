@@ -67,6 +67,11 @@ type DisplayBackend interface {
 	SetClickHandler(handler func(interface{}) error)
 }
 
+type ClickPoint struct {
+	X int
+	Y int
+}
+
 type BarSurface interface {
 	SetSize(width, height int) error
 	SetPosition(x, y int) error
