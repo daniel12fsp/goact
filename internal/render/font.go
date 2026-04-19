@@ -157,6 +157,7 @@ func (fm *FontManager) selectDefaultFont() {
 	}
 }
 
+// TODO remove hasNerdFont
 func (fm *FontManager) hasNerdFont() bool {
 	fm.mu.RLock()
 	defer fm.mu.RUnlock()
@@ -264,6 +265,7 @@ func (fm *FontManager) MeasureText(text string, size int) (width, height int, er
 	return width, height, nil
 }
 
+// TODO remove hasNerdFont
 func (fm *FontManager) HasGlyph(text string, size int) bool {
 	face, err := fm.GetFace(size)
 	if err != nil {

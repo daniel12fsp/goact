@@ -4,7 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/bar_components"
+	dsl "my_bar/internal/dsl"
 	uicomponent "my_bar/internal/ui/components"
 )
 
@@ -60,9 +61,9 @@ func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
 }
 
 func TestRenderBarWithLifecycle_PanicsWhenModuleKindMissing(t *testing.T) {
-	root := Window(nil,
-		Flex(nil,
-			El("module", map[string]any{"name": "workspace"}),
+	root := dsl.Window(nil,
+		dsl.Flex(nil,
+			dsl.El("module", map[string]any{"name": "workspace"}),
 		),
 	)
 
@@ -77,9 +78,9 @@ func TestRenderBarWithLifecycle_PanicsWhenModuleKindMissing(t *testing.T) {
 }
 
 func TestRenderBarWithLifecycle_PanicsWhenModuleKindUnknown(t *testing.T) {
-	root := Window(nil,
-		Flex(nil,
-			El("module", map[string]any{"name": "workspace", propComponentKind: "unknown"}),
+	root := dsl.Window(nil,
+		dsl.Flex(nil,
+			dsl.El("module", map[string]any{"name": "workspace", propComponentKind: "unknown"}),
 		),
 	)
 

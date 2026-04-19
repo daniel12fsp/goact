@@ -1,4 +1,4 @@
-package ui
+package dsl
 
 import (
 	"testing"
@@ -82,8 +82,8 @@ func TestModule(t *testing.T) {
 	if m.Props["name"] != "workspace" {
 		t.Errorf("expected name 'workspace', got %v", m.Props["name"])
 	}
-	if m.Props[propComponentKind] != componentWorkspace {
-		t.Errorf("expected component kind 'workspace', got %v", m.Props[propComponentKind])
+	if m.Props[PropComponentKind] != ComponentWorkspace {
+		t.Errorf("expected component kind 'workspace', got %v", m.Props[PropComponentKind])
 	}
 }
 
@@ -92,8 +92,8 @@ func TestModuleNilProps(t *testing.T) {
 	if m.Props["name"] != "datetime" {
 		t.Errorf("expected name 'datetime', got %v", m.Props["name"])
 	}
-	if m.Props[propComponentKind] != componentDatetime {
-		t.Errorf("expected component kind 'datetime', got %v", m.Props[propComponentKind])
+	if m.Props[PropComponentKind] != ComponentDatetime {
+		t.Errorf("expected component kind 'datetime', got %v", m.Props[PropComponentKind])
 	}
 }
 
@@ -177,14 +177,6 @@ func TestNestedElements(t *testing.T) {
 	}
 }
 
-func TestBarUIcontainsHelloText(t *testing.T) {
-	ui := BarUI()
-	found := findButtonElement(ui, "Click Me")
-	if !found {
-		t.Error("expected Button('Click Me') in BarUI")
-	}
-}
-
 func findTextElement(el Element, text string) bool {
 	if el.Type == "text" && el.Text == text {
 		return true
@@ -197,14 +189,6 @@ func findTextElement(el Element, text string) bool {
 	return false
 }
 
-func TestBarUIcontainsButton(t *testing.T) {
-	ui := BarUI()
-	found := findButtonElement(ui, "Click Me")
-	if !found {
-		t.Error("expected Button('Click Me') in BarUI")
-	}
-}
-
 func findButtonElement(el Element, text string) bool {
 	if el.Type == "button" && el.Text == text {
 		return true
@@ -215,16 +199,6 @@ func findButtonElement(el Element, text string) bool {
 		}
 	}
 	return false
-}
-
-func TestBarUIcontainsAllModules(t *testing.T) {
-	ui := BarUI()
-	expected := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime", "traybar"}
-	for _, name := range expected {
-		if !findModuleElement(ui, name) {
-			t.Errorf("expected Module('%s') in BarUI", name)
-		}
-	}
 }
 
 func findModuleElement(el Element, name string) bool {

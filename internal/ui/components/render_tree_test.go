@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	flex "my_bar/internal/ui_toolkit/flex"
+	flex "my_bar/internal/flex"
 )
 
 type renderTreeComponent struct {

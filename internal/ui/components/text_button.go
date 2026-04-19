@@ -3,7 +3,7 @@ package components
 import (
 	"context"
 
-	flex "my_bar/internal/ui_toolkit/flex"
+	flex "my_bar/internal/flex"
 )
 
 type TextComponent struct {

@@ -10,11 +10,13 @@ import (
 
 	module "my_bar/internal/bar/bar_components"
 	"my_bar/internal/render"
-	flex "my_bar/internal/ui_toolkit/flex"
+
+	dsl "my_bar/internal/dsl"
+	flex "my_bar/internal/flex"
 )
 
 type WindowInfo struct {
-	Element Element
+	Element dsl.Element
 	Window  xproto.Window
 	Rect    flex.Rect
 }
@@ -43,7 +45,7 @@ func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo
 	}
 }
 
-func (r *Renderer) Render(root Element, parentW, parentH int, getModule func(string) module.Module) ([]WindowInfo, error) {
+func (r *Renderer) Render(root dsl.Element, parentW, parentH int, getModule func(string) module.Module) ([]WindowInfo, error) {
 	layout, err := ComputeLayout(root, parentW, parentH, getModule)
 	if err != nil {
 		return nil, err
@@ -58,7 +60,7 @@ func (r *Renderer) Render(root Element, parentW, parentH int, getModule func(str
 	return r.windows, nil
 }
 
-func (r *Renderer) createWindowsRecursive(el Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) module.Module) error {
+func (r *Renderer) createWindowsRecursive(el dsl.Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) module.Module) error {
 	if el.Type == "window" {
 		for i, child := range el.Children {
 			if i == 0 && len(layout.Rects) > 0 {
@@ -101,7 +103,7 @@ func (r *Renderer) createWindowsRecursive(el Element, layout *LayoutResult, offs
 	return nil
 }
 
-func (r *Renderer) createWindowForElement(el Element, rect flex.Rect) error {
+func (r *Renderer) createWindowForElement(el dsl.Element, rect flex.Rect) error {
 	windowID, err := xproto.NewWindowId(r.conn)
 	if err != nil {
 		return err
@@ -139,7 +141,7 @@ func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.R
 			img.Set(x, y, bgColor)
 		}
 	}
-
+	//TODO unnecessary
 	var trees []*module.RenderTree
 	for _, win := range r.windows {
 		switch win.Element.Type {
@@ -192,7 +194,7 @@ func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.R
 	return img, nil
 }
 
-func (r *Renderer) GetWindowAt(x, y int) *Element {
+func (r *Renderer) GetWindowAt(x, y int) *dsl.Element {
 	for i := len(r.windows) - 1; i >= 0; i-- {
 		win := r.windows[i]
 		if x >= win.Rect.X && x < win.Rect.X+win.Rect.W &&

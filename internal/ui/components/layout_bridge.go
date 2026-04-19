@@ -1,6 +1,6 @@
 package components
 
-import flex "my_bar/internal/ui_toolkit/flex"
+import flex "my_bar/internal/flex"
 
 type LayoutResult struct {
 	Nodes []*Node

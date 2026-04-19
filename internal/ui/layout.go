@@ -5,8 +5,31 @@ import (
 	"strconv"
 
 	module "my_bar/internal/bar/bar_components"
-	flex "my_bar/internal/ui_toolkit/flex"
+	flex "my_bar/internal/flex"
+
+	dsl "my_bar/internal/dsl"
 )
+
+type Element = dsl.Element
+
+var Window = dsl.Window
+var Flex = dsl.Flex
+var Button = dsl.Button
+var Text = dsl.Text
+var Named = dsl.Named
+var Workspace = dsl.Workspace
+var CPU = dsl.CPU
+var RAM = dsl.RAM
+var Disk = dsl.Disk
+var Battery = dsl.Battery
+var Volume = dsl.Volume
+var Microphone = dsl.Microphone
+var Datetime = dsl.Datetime
+var Traybar = dsl.Traybar
+var Space = dsl.Space
+var El = dsl.El
+
+const propComponentKind = dsl.PropComponentKind
 
 func convertDirection(val any) flex.Direction {
 	if s, ok := val.(string); ok {

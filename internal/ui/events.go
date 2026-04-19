@@ -1,9 +1,13 @@
 package ui
 
-import "my_bar/internal/log"
+import (
+	"my_bar/internal/log"
 
-type ClickHandler func(Element) error
-type HoverHandler func(Element) (string, bool)
+	dsl "my_bar/internal/dsl"
+)
+
+type ClickHandler func(dsl.Element) error
+type HoverHandler func(dsl.Element) (string, bool)
 
 type EventDispatcher struct {
 	windows []WindowInfo
@@ -34,7 +38,7 @@ func (d *EventDispatcher) HandleButtonPress(x, y int) error {
 				if handler, ok := cb.(func()); ok {
 					log.Debug("ui: calling onClick handler (func())")
 					handler()
-				} else if handlerFn, ok := cb.(func(Element)); ok {
+				} else if handlerFn, ok := cb.(func(dsl.Element)); ok {
 					log.Debug("ui: calling onClick handler (func(Element))")
 					handlerFn(win.Element)
 				}
@@ -63,7 +67,7 @@ func (d *EventDispatcher) HandleMotionNotify(x, y int) (string, bool) {
 	return "", false
 }
 
-func (d *EventDispatcher) GetElementAt(x, y int) *Element {
+func (d *EventDispatcher) GetElementAt(x, y int) *dsl.Element {
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		win := d.windows[i]
 		if x >= win.Rect.X && x < win.Rect.X+win.Rect.W &&

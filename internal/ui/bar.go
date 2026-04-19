@@ -5,42 +5,44 @@ import (
 
 	module "my_bar/internal/bar/bar_components"
 	uicomponent "my_bar/internal/ui/components"
+
+	dsl "my_bar/internal/dsl"
 )
 
-func BarUI() Element {
+func BarUI() dsl.Element {
 	return BarUIWithTheme(nil)
 }
 
-func BarUIWithTheme(theme *uicomponent.Theme) Element {
-	return Window(map[string]any{
+func BarUIWithTheme(theme *uicomponent.Theme) dsl.Element {
+	return dsl.Window(map[string]any{
 		"title":  "my_bar",
 		"width":  1920,
 		"height": 30,
 	},
-		Flex(map[string]any{
+		dsl.Flex(map[string]any{
 			"direction": "row",
 			"justify":   "space-between",
 			"gap":       0,
 		},
 
-			Workspace(map[string]any{"interval": "1s", "theme": theme}),
-			Button("Click Me", map[string]any{
+			dsl.Workspace(map[string]any{"interval": "1s", "theme": theme}),
+			dsl.Button("Click Me", map[string]any{
 				"onClick": func() {},
 			}),
 
-			Flex(map[string]any{
+			dsl.Flex(map[string]any{
 				"direction": "row",
 				"justify":   "flex-start",
 				"gap":       3,
 			},
-				CPU(map[string]any{"interval": "60s", "theme": theme}),
-				RAM(map[string]any{"interval": "2s", "theme": theme}),
-				Disk(map[string]any{"interval": "30s", "theme": theme}),
-				Battery(map[string]any{"interval": "30s", "theme": theme}),
-				Volume(map[string]any{"interval": "2s", "theme": theme}),
-				Microphone(map[string]any{"interval": "2s", "theme": theme}),
-				Datetime(map[string]any{"interval": "1s", "theme": theme}),
-				Traybar(map[string]any{"interval": "1s", "theme": theme}),
+				dsl.CPU(map[string]any{"interval": "60s", "theme": theme}),
+				dsl.RAM(map[string]any{"interval": "2s", "theme": theme}),
+				dsl.Disk(map[string]any{"interval": "30s", "theme": theme}),
+				dsl.Battery(map[string]any{"interval": "30s", "theme": theme}),
+				dsl.Volume(map[string]any{"interval": "2s", "theme": theme}),
+				dsl.Microphone(map[string]any{"interval": "2s", "theme": theme}),
+				dsl.Datetime(map[string]any{"interval": "1s", "theme": theme}),
+				dsl.Traybar(map[string]any{"interval": "1s", "theme": theme}),
 			),
 		),
 	)
@@ -59,7 +61,7 @@ func RenderBarWithModulesAndTheme(ctx context.Context, moduleOutputs map[string]
 	return tree, nil
 }
 
-func toComponentElement(el Element) uicomponent.ElementSpec {
+func toComponentElement(el dsl.Element) uicomponent.ElementSpec {
 	out := uicomponent.ElementSpec{
 		Type:  el.Type,
 		Props: el.Props,

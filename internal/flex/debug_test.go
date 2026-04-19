@@ -1,4 +1,4 @@
-package ui_toolkit
+package flex
 
 import "testing"
 

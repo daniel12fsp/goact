@@ -1,4 +1,4 @@
-package ui
+package dsl
 
 type Element struct {
 	Type     string
@@ -8,16 +8,16 @@ type Element struct {
 }
 
 const (
-	propComponentKind   = "componentKind"
-	componentWorkspace  = "workspace"
-	componentCPU        = "cpu"
-	componentRAM        = "ram"
-	componentDisk       = "disk"
-	componentBattery    = "battery"
-	componentVolume     = "volume"
-	componentMicrophone = "microphone"
-	componentDatetime   = "datetime"
-	componentTraybar    = "traybar"
+	PropComponentKind   = "componentKind"
+	ComponentWorkspace  = "workspace"
+	ComponentCPU        = "cpu"
+	ComponentRAM        = "ram"
+	ComponentDisk       = "disk"
+	ComponentBattery    = "battery"
+	ComponentVolume     = "volume"
+	ComponentMicrophone = "microphone"
+	ComponentDatetime   = "datetime"
+	ComponentTraybar    = "traybar"
 	componentSpace      = "space"
 )
 
@@ -61,8 +61,8 @@ func Workspace(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "workspace"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentWorkspace
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentWorkspace
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -74,8 +74,8 @@ func CPU(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "cpu"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentCPU
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentCPU
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -87,8 +87,8 @@ func RAM(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "ram"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentRAM
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentRAM
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -100,8 +100,8 @@ func Disk(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "disk"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentDisk
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentDisk
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -113,8 +113,8 @@ func Battery(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "battery"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentBattery
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentBattery
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -126,8 +126,8 @@ func Volume(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "volume"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentVolume
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentVolume
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -139,8 +139,8 @@ func Microphone(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "microphone"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentMicrophone
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentMicrophone
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -152,8 +152,8 @@ func Datetime(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "datetime"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentDatetime
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentDatetime
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -165,8 +165,8 @@ func Traybar(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "traybar"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentTraybar
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = ComponentTraybar
 	}
 	return Element{Type: "module", Props: props}
 }
@@ -178,8 +178,8 @@ func Space(props map[string]any) Element {
 	if _, ok := props["name"]; !ok {
 		props["name"] = "space"
 	}
-	if _, ok := props[propComponentKind]; !ok {
-		props[propComponentKind] = componentSpace
+	if _, ok := props[PropComponentKind]; !ok {
+		props[PropComponentKind] = componentSpace
 	}
 	return Element{Type: "module", Props: props}
 }
