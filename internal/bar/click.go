@@ -4,7 +4,7 @@ import (
 	"image"
 	"sync"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	"my_bar/internal/log"
 	"my_bar/internal/render"
 	"my_bar/internal/ui"

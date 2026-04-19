@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 )
 
 func SanitizeText(text string) string {

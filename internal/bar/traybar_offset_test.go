@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	module "my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 )
 
 type trayOffsetCaptureModule struct {

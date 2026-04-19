@@ -4,7 +4,7 @@ import (
 	"image"
 	"image/color"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 )

@@ -2,11 +2,10 @@ package bar
 
 import (
 	"io"
+	module "my_bar/internal/bar/components"
 	"os"
 	"sync"
 	"time"
-
-	"my_bar/internal/bar/bar_components"
 )
 
 type HostOption func(*hostImpl)

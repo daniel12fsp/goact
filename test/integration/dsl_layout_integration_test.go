@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	"my_bar/internal/ui"
 )
 

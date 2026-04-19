@@ -3,7 +3,7 @@ package ui
 import (
 	"context"
 
-	module "my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	uicomponent "my_bar/internal/ui/components"
 
 	dsl "my_bar/internal/dsl"

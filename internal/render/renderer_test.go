@@ -5,7 +5,7 @@ package render
 import (
 	"testing"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 )
 
 func TestRenderWithModules_JustifyGroup(t *testing.T) {

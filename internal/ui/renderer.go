@@ -8,7 +8,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	module "my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	"my_bar/internal/render"
 
 	dsl "my_bar/internal/dsl"

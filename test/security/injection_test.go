@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	"my_bar/internal/render"
 )
 

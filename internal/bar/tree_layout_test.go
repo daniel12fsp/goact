@@ -2,9 +2,8 @@ package bar
 
 import (
 	"context"
+	module "my_bar/internal/bar/components"
 	"testing"
-
-	"my_bar/internal/bar/bar_components"
 )
 
 func TestBuildTreeLayoutUnits_UsesTreeIndicesAndFlexOrder(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	module "my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	flex "my_bar/internal/flex"
 
 	dsl "my_bar/internal/dsl"
