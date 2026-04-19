@@ -7,16 +7,11 @@ import (
 	"sync"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/registry"
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/wm"
 )
-
-func init() {
-	registry.Register("workspace", New)
-}
 
 type WorkspaceModule struct {
 	wmType   wm.WMType

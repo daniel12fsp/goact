@@ -12,17 +12,16 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	module "my_bar/internal/bar/components"
-	_ "my_bar/internal/bar/components/battery"
-	_ "my_bar/internal/bar/components/cpu"
-	_ "my_bar/internal/bar/components/datetime"
-	_ "my_bar/internal/bar/components/disk"
-	_ "my_bar/internal/bar/components/microphone"
-	_ "my_bar/internal/bar/components/ram"
-	"my_bar/internal/bar/components/registry"
-	_ "my_bar/internal/bar/components/space"
-	_ "my_bar/internal/bar/components/traybar"
-	_ "my_bar/internal/bar/components/volume"
-	_ "my_bar/internal/bar/components/workspace"
+	"my_bar/internal/bar/components/battery"
+	"my_bar/internal/bar/components/cpu"
+	"my_bar/internal/bar/components/datetime"
+	"my_bar/internal/bar/components/disk"
+	"my_bar/internal/bar/components/microphone"
+	"my_bar/internal/bar/components/ram"
+	"my_bar/internal/bar/components/space"
+	"my_bar/internal/bar/components/traybar"
+	"my_bar/internal/bar/components/volume"
+	"my_bar/internal/bar/components/workspace"
 	"my_bar/internal/config"
 	"my_bar/internal/display"
 	"my_bar/internal/log"
@@ -128,8 +127,24 @@ func (b *Bar) StartHeadless() error {
 	return nil
 }
 
+var moduleConstructors = map[string]func() module.Module{
+	"workspace":  func() module.Module { return workspace.New() },
+	"cpu":        func() module.Module { return cpu.New() },
+	"ram":        func() module.Module { return ram.New() },
+	"disk":       func() module.Module { return disk.New() },
+	"battery":    func() module.Module { return battery.New() },
+	"volume":     func() module.Module { return volume.New() },
+	"microphone": func() module.Module { return microphone.New() },
+	"datetime":   func() module.Module { return datetime.New() },
+	"traybar":    func() module.Module { return traybar.New() },
+	"space":      func() module.Module { return space.New() },
+}
+
 func newModuleByName(name string) module.Module {
-	return registry.New(name)
+	if ctor, ok := moduleConstructors[name]; ok {
+		return ctor()
+	}
+	return nil
 }
 
 func (b *Bar) Start(ctx context.Context) error {

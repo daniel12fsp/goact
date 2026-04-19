@@ -6,8 +6,6 @@ import (
 )
 
 type Application struct {
-	Registry *Registry
-
 	updates  chan struct{}
 	OnUpdate func()
 
@@ -20,10 +18,9 @@ type Application struct {
 func NewApplication() *Application {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Application{
-		Registry: NewRegistry(),
-		updates:  make(chan struct{}, 1),
-		ctx:      ctx,
-		cancel:   cancel,
+		updates: make(chan struct{}, 1),
+		ctx:     ctx,
+		cancel:  cancel,
 	}
 }
 

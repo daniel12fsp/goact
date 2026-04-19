@@ -48,17 +48,16 @@ func TestRequestUpdateChannel_SignalsMainLoopForReRender(t *testing.T) {
 
 func TestCleanupOnUnmount_StopsBackgroundGoroutinesAndDestroysWindows(t *testing.T) {
 	backend := newFakeBackend()
-	reg := NewRegistry()
 	root := NewNode("root", "root", &mockComponent{})
-	if err := MountTree(backend, root, 0, reg); err != nil {
+	if err := MountTree(backend, root, 0); err != nil {
 		t.Fatalf("mount failed: %v", err)
 	}
-	if err := UnmountTree(backend, root, reg); err != nil {
+	if err := UnmountTree(backend, root); err != nil {
 		t.Fatalf("unmount failed: %v", err)
 	}
 	CleanupSubtree(root)
 
-	if reg.Len() != 0 {
-		t.Fatalf("expected empty registry, got %d", reg.Len())
+	if len(backend.destroyed) != 1 {
+		t.Fatalf("expected 1 destroyed window, got %d", len(backend.destroyed))
 	}
 }

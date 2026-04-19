@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/registry"
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/display/tray"
@@ -15,10 +14,6 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
-
-func init() {
-	registry.Register("traybar", New)
-}
 
 type TraybarModule struct {
 	host          module.ModuleHost

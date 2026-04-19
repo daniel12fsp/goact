@@ -5,13 +5,8 @@ import (
 	"strconv"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/registry"
 	"my_bar/internal/config"
 )
-
-func init() {
-	registry.Register("space", New)
-}
 
 type SpaceModule struct {
 	background *module.Color

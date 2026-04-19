@@ -3,12 +3,11 @@ package components
 import "context"
 
 type Dispatcher struct {
-	registry *Registry
-	byWin    map[WindowID]*Node
+	byWin map[WindowID]*Node
 }
 
-func NewDispatcher(reg *Registry) *Dispatcher {
-	return &Dispatcher{registry: reg, byWin: make(map[WindowID]*Node)}
+func NewDispatcher() *Dispatcher {
+	return &Dispatcher{byWin: make(map[WindowID]*Node)}
 }
 
 func (d *Dispatcher) IndexTree(root *Node) {
@@ -30,11 +29,6 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev Event) bool {
 			return true
 		}
 		node = node.Parent
-	}
-	if d.registry != nil {
-		if c, ok := d.registry.Lookup(ev.Target); ok && c != nil {
-			return c.Handle(ctx, ev)
-		}
 	}
 	return false
 }

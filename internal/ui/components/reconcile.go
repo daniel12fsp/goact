@@ -9,7 +9,7 @@ func NewReconciler(backend Backend) *Reconciler {
 	return &Reconciler{backend: backend, prev: make(map[string]WindowID)}
 }
 
-func (r *Reconciler) Reconcile(root *Node, layout *LayoutResult, reg *Registry, parent WindowID) error {
+func (r *Reconciler) Reconcile(root *Node, layout *LayoutResult, parent WindowID) error {
 	if root == nil || layout == nil {
 		return nil
 	}
@@ -24,9 +24,6 @@ func (r *Reconciler) Reconcile(root *Node, layout *LayoutResult, reg *Registry, 
 				return err
 			}
 			node.Window = win
-			if node.Component != nil && reg != nil {
-				reg.Register(win, node.Component)
-			}
 			r.prev[node.ID] = win
 			continue
 		}

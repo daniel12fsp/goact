@@ -3,7 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
-	module "my_bar/internal/bar/bar_components"
+	module "my_bar/internal/bar/components"
 	"testing"
 	"time"
 )

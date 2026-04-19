@@ -61,52 +61,43 @@ func Named(name string, props map[string]any) map[string]any {
 }
 
 func Workspace(props map[string]any) Element {
-	return Element{Type: "module", Props: props, Constructor: components.NewWorkspaceComponent}
+	return Element{Type: "module", Props: Named("workspace", props), Constructor: components.NewWorkspaceComponent}
 }
 
 func CPU(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewCPUComponent}
+	return Element{Type: "module", Props: Named("cpu", props), Constructor: components.NewCPUComponent}
 }
 
 func RAM(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewRAMComponent}
+	return Element{Type: "module", Props: Named("ram", props), Constructor: components.NewRAMComponent}
 }
 
 func Disk(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewDiskComponent}
+	return Element{Type: "module", Props: Named("disk", props), Constructor: components.NewDiskComponent}
 }
 
 func Battery(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewBatteryComponent}
+	return Element{Type: "module", Props: Named("battery", props), Constructor: components.NewBatteryComponent}
 }
 
 func Volume(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewVolumeComponent}
+	return Element{Type: "module", Props: Named("volume", props), Constructor: components.NewVolumeComponent}
 }
 
 func Microphone(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewMicrophoneComponent}
+	return Element{Type: "module", Props: Named("microphone", props), Constructor: components.NewMicrophoneComponent}
 }
 
 func Datetime(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewDatetimeComponent}
+	return Element{Type: "module", Props: Named("datetime", props), Constructor: components.NewDatetimeComponent}
 }
 
 func Traybar(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewTraybarComponent}
+	return Element{Type: "module", Props: Named("traybar", props), Constructor: components.NewTraybarComponent}
 }
 
 func Space(props map[string]any) Element {
-
-	return Element{Type: "module", Props: props, Constructor: components.NewSpaceComponent}
+	return Element{Type: "module", Props: Named("space", props), Constructor: components.NewSpaceComponent}
 }
 
 func El(typ string, props map[string]any, children ...Element) Element {

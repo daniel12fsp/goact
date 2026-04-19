@@ -2,13 +2,11 @@ package components
 
 import (
 	"context"
-	"sync"
 	"testing"
 )
 
 func TestEventDispatch_LookupAndHandle(t *testing.T) {
-	reg := NewRegistry()
-	d := NewDispatcher(reg)
+	d := NewDispatcher()
 	m := &mockComponent{handleReturn: true}
 	n := NewNode("n", "div", m)
 	n.Window = 10
@@ -21,8 +19,7 @@ func TestEventDispatch_LookupAndHandle(t *testing.T) {
 }
 
 func TestBubbling_PropagatesToParentWhenChildReturnsFalse(t *testing.T) {
-	reg := NewRegistry()
-	d := NewDispatcher(reg)
+	d := NewDispatcher()
 
 	parentComp := &mockComponent{handleReturn: true}
 	childComp := &mockComponent{handleReturn: false}
@@ -39,26 +36,5 @@ func TestBubbling_PropagatesToParentWhenChildReturnsFalse(t *testing.T) {
 	}
 	if parentComp.handleCalls != 1 {
 		t.Fatalf("expected parent handle calls 1, got %d", parentComp.handleCalls)
-	}
-}
-
-func TestConcurrentEvents_RegistryRemainsConsistentUnderLoad(t *testing.T) {
-	reg := NewRegistry()
-	m := &mockComponent{handleReturn: true}
-	reg.Register(99, m)
-
-	d := NewDispatcher(reg)
-	var wg sync.WaitGroup
-	for i := 0; i < 500; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			d.Dispatch(context.Background(), Event{Type: EventButtonPress, Target: 99})
-		}()
-	}
-	wg.Wait()
-
-	if reg.Len() != 1 {
-		t.Fatalf("expected registry len 1, got %d", reg.Len())
 	}
 }

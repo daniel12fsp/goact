@@ -6,14 +6,9 @@ import (
 	"time"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/registry"
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 )
-
-func init() {
-	registry.Register("datetime", New)
-}
 
 type DateTimeModule struct {
 	format  string

@@ -11,8 +11,7 @@ func TestFocusTracking_SetsFocusedWindowOnInputComponentClick(t *testing.T) {
 }
 
 func TestKeyPressRouting_OnlyGoesToFocusedComponent(t *testing.T) {
-	reg := NewRegistry()
-	d := NewDispatcher(reg)
+	d := NewDispatcher()
 
 	focusedComp := &mockComponent{handleReturn: true}
 	otherComp := &mockComponent{handleReturn: true}

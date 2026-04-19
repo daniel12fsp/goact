@@ -4,7 +4,6 @@ import "testing"
 
 func TestMountRecursive_CreatesCorrectWindowHierarchy(t *testing.T) {
 	backend := newFakeBackend()
-	reg := NewRegistry()
 
 	root := NewNode("root", "root", &mockComponent{})
 	childA := NewNode("child.a", "div", &mockComponent{})
@@ -14,12 +13,8 @@ func TestMountRecursive_CreatesCorrectWindowHierarchy(t *testing.T) {
 	root.AddChild(childA)
 	root.AddChild(childB)
 
-	if err := MountTree(backend, root, 0, reg); err != nil {
+	if err := MountTree(backend, root, 0); err != nil {
 		t.Fatalf("MountTree() error: %v", err)
-	}
-
-	if reg.Len() != 4 {
-		t.Fatalf("expected 4 registered components, got %d", reg.Len())
 	}
 
 	if backend.parentOf[root.Window] != 0 {
@@ -36,23 +31,19 @@ func TestMountRecursive_CreatesCorrectWindowHierarchy(t *testing.T) {
 	}
 }
 
-func TestUnmount_DestroysWindowsAndCleansRegistry(t *testing.T) {
+func TestUnmount_DestroysWindows(t *testing.T) {
 	backend := newFakeBackend()
-	reg := NewRegistry()
 	root := NewNode("root", "root", &mockComponent{})
 	child := NewNode("child", "div", &mockComponent{})
 	root.AddChild(child)
 
-	if err := MountTree(backend, root, 0, reg); err != nil {
+	if err := MountTree(backend, root, 0); err != nil {
 		t.Fatalf("MountTree() error: %v", err)
 	}
-	if err := UnmountTree(backend, root, reg); err != nil {
+	if err := UnmountTree(backend, root); err != nil {
 		t.Fatalf("UnmountTree() error: %v", err)
 	}
 
-	if reg.Len() != 0 {
-		t.Fatalf("expected empty registry, got %d", reg.Len())
-	}
 	if len(backend.destroyed) != 2 {
 		t.Fatalf("expected 2 destroyed windows, got %d", len(backend.destroyed))
 	}
