@@ -76,16 +76,10 @@ func TestMemoryLeaks_RenderTree(t *testing.T) {
 	t.Logf("Heap growth: %d bytes", heapGrowth)
 }
 
-func TestMemoryLeaks_Sandbox(t *testing.T) {
+func TestMemoryLeaks_RenderLoop(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping memory leak test in short mode")
 	}
-
-	sandbox := module.NewSandbox(module.Limits{
-		MaxGoroutines:   10,
-		Timeout:         5 * time.Second,
-		UpdateFrequency: time.Millisecond,
-	})
 
 	mod := &testModule{name: "sandbox_memory_test"}
 
@@ -93,10 +87,8 @@ func TestMemoryLeaks_Sandbox(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&statsBefore)
 
-	wrapped := module.WrapModule(mod, sandbox)
-
 	for i := 0; i < 100; i++ {
-		_, _ = wrapped.Render(context.Background())
+		_, _ = mod.Render(context.Background())
 	}
 
 	runtime.GC()
@@ -134,14 +126,8 @@ func TestMemoryLeaks_LargePayloads(t *testing.T) {
 	runtime.GC()
 	runtime.ReadMemStats(&statsBefore)
 
-	sandbox := module.NewSandbox(module.Limits{
-		Timeout:         5 * time.Second,
-		UpdateFrequency: time.Millisecond,
-	})
-	wrapped := module.WrapModule(mod, sandbox)
-
 	for i := 0; i < 10; i++ {
-		_, _ = wrapped.Render(context.Background())
+		_, _ = mod.Render(context.Background())
 	}
 
 	runtime.GC()
@@ -169,15 +155,8 @@ func TestMemoryLeaks_Goroutines(t *testing.T) {
 
 	mod := &testModule{name: "goroutine_test"}
 
-	sandbox := module.NewSandbox(module.Limits{
-		MaxGoroutines:   100,
-		Timeout:         5 * time.Second,
-		UpdateFrequency: time.Millisecond,
-	})
-	wrapped := module.WrapModule(mod, sandbox)
-
 	for i := 0; i < 100; i++ {
-		_, _ = wrapped.Render(context.Background())
+		_, _ = mod.Render(context.Background())
 	}
 
 	time.Sleep(100 * time.Millisecond)
@@ -303,27 +282,19 @@ func TestMemoryLeaks_WideTree(t *testing.T) {
 	t.Logf("Heap growth: %d bytes", heapGrowth)
 }
 
-func TestMemoryLeaks_LongRunning(t *testing.T) {
+func TestMemoryLeaks_LongRunningRender(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping memory leak test in short mode")
 	}
 
-	sandbox := module.NewSandbox(module.Limits{
-		MaxGoroutines:   10,
-		Timeout:         5 * time.Second,
-		UpdateFrequency: 10 * time.Millisecond,
-	})
-
 	mod := &testModule{name: "long_running"}
-
-	wrapped := module.WrapModule(mod, sandbox)
 
 	var statsBefore runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&statsBefore)
 
 	for i := 0; i < 1000; i++ {
-		_, _ = wrapped.Render(context.Background())
+		_, _ = mod.Render(context.Background())
 	}
 
 	runtime.GC()

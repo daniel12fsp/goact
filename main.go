@@ -6,13 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
-	"my_bar/internal/bar"
 	"my_bar/internal/config"
+	dsl "my_bar/internal/dsl"
 	"my_bar/internal/log"
+	uicomponent "my_bar/internal/ui/components"
 )
 
 func buildRuntimeConfig() *config.Config {
@@ -53,23 +52,9 @@ func parseLogLevel(level string) (slog.Level, error) {
 }
 
 func main() {
-	var debugModule string
-	var debugLayout bool
-	var debugRender bool
-	var debugImagePath string
-	var debugWidth int
-	var headlessRender bool
 	var logLevel string
-	flag.StringVar(&debugModule, "debug-module", "", "Enable debug logs for specific module (e.g., traybar, workspace)")
-	flag.BoolVar(&debugLayout, "debug-layout", false, "Enable layout debug visualization")
-	flag.BoolVar(&debugRender, "debug-render", false, "Output layout debug info to stdout and exit")
-	flag.StringVar(&debugImagePath, "debug-image", "", "Write debug render PNG to path")
-	flag.IntVar(&debugWidth, "debug-width", 0, "Debug render width in pixels (default uses surface width or 1920)")
-	flag.BoolVar(&headlessRender, "headless-render", false, "Render debug output without display backend")
 	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
 	flag.Parse()
-
-	renderOnce := debugRender || debugImagePath != "" || headlessRender
 
 	level, err := parseLogLevel(logLevel)
 	if err != nil {
@@ -77,56 +62,65 @@ func main() {
 		os.Exit(1)
 	}
 
-	log.SetDebugModule(strings.TrimSpace(debugModule))
+	log.SetDebugModule("")
 	log.Init(os.Stderr, level)
 
-	ctx, cancel := context.WithCancel(context.Background())
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
-	go func() {
-		<-sigChan
-		log.Info("received interrupt signal, shutting down")
-		cancel()
-	}()
-
 	cfg := buildRuntimeConfig()
-
-	b := bar.New(cfg, debugLayout, debugRender)
-	b.SetDebugImagePath(debugImagePath)
-	b.SetDebugWidth(debugWidth)
-
-	if renderOnce {
-		if headlessRender {
-			if err := b.StartHeadless(); err != nil {
-				log.Error("failed to start headless render", "error", err)
-				os.Exit(1)
-			}
-		} else {
-			if err := b.Start(ctx); err != nil {
-				log.Error("failed to start bar", "error", err)
-				os.Exit(1)
-			}
-		}
-
-		if err := b.RunDebugRender(ctx); err != nil {
-			log.Error("debug render failed", "error", err)
-			b.Stop()
-			os.Exit(1)
-		}
-		b.Stop()
-		os.Exit(0)
-	}
-
-	if err := b.Start(ctx); err != nil {
-		log.Error("failed to start bar", "error", err)
+	theme := toComponentTheme(cfg.Theme)
+	renderTree := uicomponent.RenderElementTree(context.Background(), toElementSpec(barDSL(theme)), nil, nil)
+	if renderTree == nil || renderTree.Root == nil {
+		log.Error("render failed", "error", "nil render tree")
 		os.Exit(1)
 	}
-	defer b.Stop()
 
-	if err := b.Run(ctx); err != nil && err != context.Canceled {
-		log.Error("bar error", "error", err)
-		os.Exit(1)
+	log.Info("dsl render complete", "root_type", renderTree.Root.Type, "children", len(renderTree.Root.Children), "log_level", strings.ToLower(logLevel))
+}
+
+func barDSL(theme *uicomponent.Theme) dsl.Element {
+	return dsl.Window(map[string]any{"title": "my_bar", "width": 1920, "height": 30},
+		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+			dsl.Workspace(map[string]any{"interval": "1s", "theme": theme}),
+			dsl.Button("Click Me", map[string]any{"onClick": func() {}}),
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 3},
+				dsl.CPU(map[string]any{"interval": "60s", "theme": theme}),
+				dsl.RAM(map[string]any{"interval": "2s", "theme": theme}),
+				dsl.Disk(map[string]any{"interval": "30s", "theme": theme}),
+				dsl.Battery(map[string]any{"interval": "30s", "theme": theme}),
+				dsl.Volume(map[string]any{"interval": "2s", "theme": theme}),
+				dsl.Microphone(map[string]any{"interval": "2s", "theme": theme}),
+				dsl.Datetime(map[string]any{"interval": "1s", "theme": theme}),
+				dsl.Traybar(map[string]any{"interval": "1s", "theme": theme}),
+			),
+		),
+	)
+}
+
+func toElementSpec(el dsl.Element) uicomponent.ElementSpec {
+	out := uicomponent.ElementSpec{
+		Type:        el.Type,
+		Props:       el.Props,
+		Text:        el.Text,
+		Constructor: el.Constructor,
 	}
+	if len(el.Children) > 0 {
+		out.Children = make([]uicomponent.ElementSpec, 0, len(el.Children))
+		for _, child := range el.Children {
+			out.Children = append(out.Children, toElementSpec(child))
+		}
+	}
+	return out
+}
+
+func toComponentTheme(theme config.ThemeConfig) *uicomponent.Theme {
+	t := &uicomponent.Theme{
+		SeparatorWidth: theme.SeparatorWidth,
+		BorderRadius:   theme.BorderRadius,
+	}
+	if theme.Background != nil {
+		t.Background = &uicomponent.RenderColor{R: theme.Background.R, G: theme.Background.G, B: theme.Background.B, A: theme.Background.A}
+	}
+	if theme.Foreground != nil {
+		t.Foreground = &uicomponent.RenderColor{R: theme.Foreground.R, G: theme.Foreground.G, B: theme.Foreground.B, A: theme.Foreground.A}
+	}
+	return t
 }

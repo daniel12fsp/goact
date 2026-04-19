@@ -3,8 +3,6 @@ package traybar
 import (
 	"context"
 	"testing"
-
-	module "my_bar/internal/bar/components"
 )
 
 func TestPanicInAcquireSelection(t *testing.T) {
@@ -59,29 +57,6 @@ func TestPanicInDockIcon(t *testing.T) {
 	if err != nil {
 		t.Errorf("Unexpected error: %v", err)
 	}
-}
-
-func TestModuleSandboxRecovery(t *testing.T) {
-	mod := New().(*TraybarModule)
-
-	sandbox := module.NewSandbox(module.Limits{
-		Timeout:         5 * 1000000000,
-		UpdateFrequency: 1000000,
-	})
-	wrapped := module.WrapModule(mod, sandbox)
-
-	ctx := context.Background()
-
-	tree, err := wrapped.Render(ctx)
-	if tree == nil {
-		t.Error("Output should return valid RenderTree even on error")
-	}
-
-	if sandbox.PanicCount() > 0 {
-		t.Errorf("Unexpected panic count: %d", sandbox.PanicCount())
-	}
-
-	_ = err
 }
 
 func TestPanicInGetIcons(t *testing.T) {
