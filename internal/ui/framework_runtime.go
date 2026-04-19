@@ -20,6 +20,14 @@ type RuntimeProvider interface {
 	ThemeConfig() config.ThemeConfig
 }
 
+type runtimeWindowSetter interface {
+	SetRuntimeWindow(window any, barHeight int)
+}
+
+type runtimeEventDispatcher interface {
+	DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool
+}
+
 type RuntimeStyle struct {
 	BackendTarget string
 	Position      string
@@ -210,6 +218,10 @@ func NewFrameworkRuntime(provider RuntimeProvider) (*FrameworkRuntime, error) {
 		fontManager:    fonts,
 	}
 
+	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
+		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
+	}
+
 	backend.SetClickHandler(rt.handleClickAction)
 	return rt, nil
 }
@@ -221,7 +233,15 @@ func (rt *FrameworkRuntime) click(x, y int) error {
 	for i := len(rt.regions) - 1; i >= 0; i-- {
 		region := rt.regions[i]
 		if point.In(region.Bounds) && region.EventPayload != "" {
-			InvokeClickHandler(region.EventPayload)
+			handled := false
+			if region.ModuleName != "" {
+				if dispatcher, ok := rt.provider.(runtimeEventDispatcher); ok {
+					handled = dispatcher.DispatchModuleEvent(context.Background(), region.ModuleName, region.EventPayload)
+				}
+			}
+			if !handled {
+				InvokeClickHandler(region.EventPayload)
+			}
 			return nil
 		}
 	}

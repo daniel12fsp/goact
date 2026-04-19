@@ -2,8 +2,10 @@ package traybar
 
 import (
 	"context"
+	"io"
 	"sync"
 	"testing"
+	"time"
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/display/tray"
@@ -195,6 +197,30 @@ func TestTraybarSetOnIconChange_NilCallback(t *testing.T) {
 	mod.notifyIconChange(5)
 }
 
+func TestTraybarStartStoresHostWhenWindowUnavailable(t *testing.T) {
+	mod := New().(*TraybarModule)
+	host := &mockModuleHost{window: nil, barHeight: 30}
+
+	if err := mod.Start(context.Background(), host); err != nil {
+		t.Fatalf("Start() returned error: %v", err)
+	}
+
+	mod.mu.RLock()
+	gotHost := mod.host
+	mod.mu.RUnlock()
+	if gotHost != host {
+		t.Fatal("expected module host to be stored for deferred tray init")
+	}
+
+	tree, err := mod.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() returned error: %v", err)
+	}
+	if tree == nil || tree.Root == nil {
+		t.Fatal("expected non-nil render tree")
+	}
+}
+
 func extractNodeText(node *module.Node) string {
 	if node.Type == module.NodeText {
 		return node.Text
@@ -260,4 +286,34 @@ func (m *mockTrayHost) GetIconCount() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return len(m.icons)
+}
+
+type mockModuleHost struct {
+	window    module.WindowHandle
+	barHeight int
+}
+
+func (m *mockModuleHost) OpenConfig(path string) (io.ReadCloser, error) {
+	_ = path
+	return nil, nil
+}
+
+func (m *mockModuleHost) Subscribe(events ...module.EventType) <-chan module.Event {
+	_ = events
+	return make(chan module.Event, 1)
+}
+
+func (m *mockModuleHost) Schedule(d time.Duration, fn func()) {
+	_ = d
+	if fn != nil {
+		fn()
+	}
+}
+
+func (m *mockModuleHost) GetWindow() module.WindowHandle {
+	return m.window
+}
+
+func (m *mockModuleHost) GetBarHeight() int {
+	return m.barHeight
 }

@@ -50,6 +50,7 @@ var dslModuleOrder = []string{
 type Bar struct {
 	config         *config.Config
 	modules        map[string]module.Module
+	moduleHosts    map[string]*hostImpl
 	moduleOrder    []string
 	app            *uicomponent.App
 	theme          *uicomponent.Theme
@@ -94,6 +95,7 @@ func (b *Bar) Start(ctx context.Context) error {
 	}
 
 	b.modules = make(map[string]module.Module, len(dslModuleOrder))
+	b.moduleHosts = make(map[string]*hostImpl, len(dslModuleOrder))
 	b.moduleOrder = make([]string, 0, len(dslModuleOrder))
 
 	for _, moduleName := range dslModuleOrder {
@@ -103,8 +105,12 @@ func (b *Bar) Start(ctx context.Context) error {
 		}
 		mod := ctor()
 		host := NewHost()
+		if concreteHost, ok := host.(*hostImpl); ok {
+			b.moduleHosts[moduleName] = concreteHost
+		}
 		if err := mod.Start(ctx, host); err != nil {
 			log.Error("bar: failed to start module", "module", moduleName, "error", err)
+			delete(b.moduleHosts, moduleName)
 			continue
 		}
 		b.modules[moduleName] = mod
@@ -116,6 +122,7 @@ func (b *Bar) Start(ctx context.Context) error {
 			_ = b.modules[name].Stop()
 		}
 		b.modules = nil
+		b.moduleHosts = nil
 		b.moduleOrder = nil
 		return err
 	}
@@ -190,9 +197,36 @@ func (b *Bar) Stop() error {
 		_ = b.modules[name].Stop()
 	}
 	b.modules = nil
+	b.moduleHosts = nil
 	b.moduleOrder = nil
 	b.started = false
 	return nil
+}
+
+func (b *Bar) SetRuntimeWindow(window any, barHeight int) {
+	b.mu.RLock()
+	hosts := make([]*hostImpl, 0, len(b.moduleHosts))
+	for _, host := range b.moduleHosts {
+		hosts = append(hosts, host)
+	}
+	b.mu.RUnlock()
+
+	for _, host := range hosts {
+		host.SetWindow(window)
+		host.SetBarHeight(barHeight)
+	}
+}
+
+func (b *Bar) DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool {
+	b.mu.RLock()
+	mod := b.modules[moduleName]
+	b.mu.RUnlock()
+
+	if mod == nil || payload == "" {
+		return false
+	}
+
+	return mod.HandleEvent(ctx, module.UIEvent{Type: module.UIEventButtonPress, Payload: payload})
 }
 
 func (b *Bar) getModule(name string) uicomponent.RuntimeComponent {
