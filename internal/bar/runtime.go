@@ -48,9 +48,9 @@ var dslModuleOrder = []string{
 
 type Bar struct {
 	config         *config.Config
-	modules        []module.Module
-	moduleKeys     []string
-	hosts          []module.ModuleHost
+	modules        map[string]module.Module
+	moduleOrder    []string
+	app            *uicomponent.App
 	theme          *uicomponent.Theme
 	debugImagePath string
 	debugWidth     int
@@ -63,7 +63,13 @@ func New(cfg *config.Config, _ bool, _ bool) *Bar {
 	if cfg == nil {
 		cfg = &config.Config{Theme: config.DefaultThemeConfig()}
 	}
-	return &Bar{config: cfg, theme: toComponentTheme(cfg.Theme)}
+	theme := toComponentTheme(cfg.Theme)
+	root := render(theme)
+	app := uicomponent.NewApp(toElementSpec(root))
+	b := &Bar{config: cfg, theme: theme, app: app}
+	app.SetModuleResolver(b.getModule)
+	app.ConfigureTheme(theme)
+	return b
 }
 
 func (b *Bar) SetDebugImagePath(path string) {
@@ -86,6 +92,9 @@ func (b *Bar) Start(ctx context.Context) error {
 		return nil
 	}
 
+	b.modules = make(map[string]module.Module, len(dslModuleOrder))
+	b.moduleOrder = make([]string, 0, len(dslModuleOrder))
+
 	for _, moduleName := range dslModuleOrder {
 		ctor, ok := moduleConstructors[moduleName]
 		if !ok {
@@ -97,9 +106,17 @@ func (b *Bar) Start(ctx context.Context) error {
 			log.Error("bar: failed to start module", "module", moduleName, "error", err)
 			continue
 		}
-		b.modules = append(b.modules, mod)
-		b.moduleKeys = append(b.moduleKeys, moduleName)
-		b.hosts = append(b.hosts, host)
+		b.modules[moduleName] = mod
+		b.moduleOrder = append(b.moduleOrder, moduleName)
+	}
+
+	if err := b.app.Start(ctx); err != nil {
+		for _, name := range b.moduleOrder {
+			_ = b.modules[name].Stop()
+		}
+		b.modules = nil
+		b.moduleOrder = nil
+		return err
 	}
 
 	b.started = true
@@ -113,29 +130,11 @@ func (b *Bar) Trigger(_ context.Context, requestUpdate func()) {
 }
 
 func (b *Bar) Render(ctx context.Context) (*module.RenderTree, error) {
-	b.mu.RLock()
-	keys := append([]string(nil), b.moduleKeys...)
-	mods := append([]module.Module(nil), b.modules...)
-	theme := b.theme
-	b.mu.RUnlock()
-
-	moduleOutputs := make(map[string]*module.RenderTree, len(mods))
-	for i, mod := range mods {
-		if i >= len(keys) {
-			continue
-		}
-		tree, err := mod.Render(ctx)
-		if err != nil {
-			moduleOutputs[keys[i]] = &module.RenderTree{
-				Root: &module.Node{Type: module.NodeText, Text: fmt.Sprintf("Error: %v", err)},
-			}
-			continue
-		}
-		moduleOutputs[keys[i]] = tree
+	tree, err := b.app.Render(ctx)
+	if err != nil {
+		return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: fmt.Sprintf("Error: %v", err)}}, nil
 	}
-
-	root := render(theme)
-	return uicomponent.RenderElementTree(ctx, toElementSpec(root), moduleOutputs, nil), nil
+	return tree, nil
 }
 
 func (b *Bar) GetLayout() flex.Item {
@@ -169,14 +168,26 @@ func (b *Bar) Stop() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	for _, mod := range b.modules {
-		_ = mod.Stop()
+	if b.app != nil {
+		_ = b.app.Stop()
+	}
+
+	for _, name := range b.moduleOrder {
+		_ = b.modules[name].Stop()
 	}
 	b.modules = nil
-	b.moduleKeys = nil
-	b.hosts = nil
+	b.moduleOrder = nil
 	b.started = false
 	return nil
+}
+
+func (b *Bar) getModule(name string) uicomponent.RuntimeComponent {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	if b.modules == nil {
+		return nil
+	}
+	return b.modules[name]
 }
 
 func toComponentTheme(theme config.ThemeConfig) *uicomponent.Theme {
