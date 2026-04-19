@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"my_bar/internal/flex"
+	flex "my_bar/internal/ui_toolkit/flex"
 )
 
 type moduleBase struct {

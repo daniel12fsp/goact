@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	module "my_bar/internal/bar/bar_components"
-	"my_bar/internal/flex"
+	flex "my_bar/internal/ui_toolkit/flex"
 )
 
 func TestFlexAdapter_FixedWidth(t *testing.T) {
