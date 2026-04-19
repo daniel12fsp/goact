@@ -7,8 +7,8 @@ import (
 	"time"
 
 	module "my_bar/internal/bar/components"
+	"my_bar/internal/bar/components/wm"
 	"my_bar/internal/config"
-	"my_bar/internal/wm"
 )
 
 func TestWorkspaceModuleOutputNoWM(t *testing.T) {

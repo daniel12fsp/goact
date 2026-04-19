@@ -8,9 +8,9 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
+	"my_bar/internal/bar/components/wm"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/wm"
 )
 
 type WorkspaceModule struct {
