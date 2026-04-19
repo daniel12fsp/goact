@@ -134,7 +134,8 @@ func (b *Bar) Render(ctx context.Context) (*module.RenderTree, error) {
 		moduleOutputs[keys[i]] = tree
 	}
 
-	return ui.RenderBarWithModulesAndTheme(ctx, moduleOutputs, theme)
+	root := render(theme)
+	return uicomponent.RenderElementTree(ctx, toElementSpec(root), moduleOutputs, nil), nil
 }
 
 func (b *Bar) GetLayout() flex.Item {

@@ -191,7 +191,7 @@ func main() {
 			fg = &module.Color{R: cfg.Theme.Foreground.R, G: cfg.Theme.Foreground.G, B: cfg.Theme.Foreground.B, A: cfg.Theme.Foreground.A}
 		}
 
-		layoutUnits := ui.ComputeTopLevelLayoutUnits(ui.BarUI(), trees, width, cfg.Bar.Height, canvasRenderer.MeasureNode)
+		layoutUnits := ui.ComputeTopLevelLayoutUnits(barpkg.RenderRoot(cfg.Theme), trees, width, cfg.Bar.Height, canvasRenderer.MeasureNode)
 		img, newRegions, err := canvasRenderer.Image(trees, width, cfg.Bar.Height, bg, fg, layoutUnits)
 		if err != nil {
 			return err
