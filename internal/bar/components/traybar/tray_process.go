@@ -1,4 +1,4 @@
-package tray
+package traybar
 
 import (
 	"context"
@@ -28,7 +28,7 @@ var (
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 
-type Config struct {
+type TrayConfig struct {
 	Width      int
 	Height     int
 	Position   string
@@ -43,14 +43,14 @@ type TrayProcess struct {
 	window     xproto.Window
 	screen     *xproto.ScreenInfo
 	trayHost   *tray.TrayHost
-	config     Config
+	config     TrayConfig
 	stopChan   chan struct{}
 	socketPath string
 	ctx        context.Context
 	cancel     context.CancelFunc
 }
 
-func New(config Config) *TrayProcess {
+func NewTrayProcess(config TrayConfig) *TrayProcess {
 	if config.Width <= 0 {
 		config.Width = 100
 	}
