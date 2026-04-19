@@ -60,36 +60,15 @@ func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
 	}
 }
 
-func TestRenderBarWithLifecycle_PanicsWhenModuleKindMissing(t *testing.T) {
+func TestRenderBarWithLifecycle_UsesConstructor(t *testing.T) {
 	root := dsl.Window(nil,
 		dsl.Flex(nil,
-			dsl.El("module", map[string]any{"name": "workspace"}),
+			dsl.RAM(nil),
 		),
 	)
 
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("expected panic when module componentKind is missing")
-		}
-	}()
-
-	_ = uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil)
-}
-
-func TestRenderBarWithLifecycle_PanicsWhenModuleKindUnknown(t *testing.T) {
-	root := dsl.Window(nil,
-		dsl.Flex(nil,
-			dsl.El("module", map[string]any{"name": "workspace", propComponentKind: "unknown"}),
-		),
-	)
-
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("expected panic when module componentKind is unknown")
-		}
-	}()
-
-	_ = uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil)
+	tree := uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil)
+	if tree == nil {
+		t.Fatal("expected render tree")
+	}
 }

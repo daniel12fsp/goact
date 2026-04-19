@@ -1,14 +1,16 @@
 package components
 
-import "fmt"
-
-const componentKindProp = "componentKind"
+import (
+	"fmt"
+	"reflect"
+)
 
 type ElementSpec struct {
-	Type     string
-	Props    map[string]any
-	Children []ElementSpec
-	Text     string
+	Type        string
+	Props       map[string]any
+	Children    []ElementSpec
+	Text        string
+	Constructor any
 }
 
 func BuildComponentTree(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) *Node {
@@ -24,6 +26,7 @@ func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*Ren
 	return node
 }
 
+// TODO do i need this
 func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) Component {
 	switch el.Type {
 	case "window", "flex":
@@ -33,11 +36,16 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 	case "button":
 		return NewButtonComponent(el.Text, el.Props)
 	case "module":
-		kind, ok := el.Props[componentKindProp].(string)
-		if !ok || kind == "" {
-			panic("ui: module element missing componentKind")
+		if el.Constructor == nil {
+			panic("ui: module element missing constructor")
 		}
-		return GetModuleComponent(kind, el.Props, moduleOutputs, getModule, el.Text)
+		result := reflect.ValueOf(el.Constructor).Call([]reflect.Value{
+			reflect.ValueOf(el.Props),
+			reflect.ValueOf(moduleOutputs),
+			reflect.ValueOf(getModule),
+			reflect.ValueOf(el.Text),
+		})[0].Interface()
+		return result.(Component)
 	default:
 		return nil
 	}

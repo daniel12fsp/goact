@@ -82,8 +82,8 @@ func TestModule(t *testing.T) {
 	if m.Props["name"] != "workspace" {
 		t.Errorf("expected name 'workspace', got %v", m.Props["name"])
 	}
-	if m.Props[PropComponentKind] != ComponentWorkspace {
-		t.Errorf("expected component kind 'workspace', got %v", m.Props[PropComponentKind])
+	if m.Constructor == nil {
+		t.Error("expected constructor to be set")
 	}
 }
 
@@ -92,8 +92,8 @@ func TestModuleNilProps(t *testing.T) {
 	if m.Props["name"] != "datetime" {
 		t.Errorf("expected name 'datetime', got %v", m.Props["name"])
 	}
-	if m.Props[PropComponentKind] != ComponentDatetime {
-		t.Errorf("expected component kind 'datetime', got %v", m.Props[PropComponentKind])
+	if m.Constructor == nil {
+		t.Error("expected constructor to be set")
 	}
 }
 

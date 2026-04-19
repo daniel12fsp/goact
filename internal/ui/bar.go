@@ -63,9 +63,10 @@ func RenderBarWithModulesAndTheme(ctx context.Context, moduleOutputs map[string]
 
 func toComponentElement(el dsl.Element) uicomponent.ElementSpec {
 	out := uicomponent.ElementSpec{
-		Type:  el.Type,
-		Props: el.Props,
-		Text:  el.Text,
+		Type:        el.Type,
+		Props:       el.Props,
+		Text:        el.Text,
+		Constructor: el.Constructor,
 	}
 	if len(el.Children) > 0 {
 		out.Children = make([]uicomponent.ElementSpec, 0, len(el.Children))

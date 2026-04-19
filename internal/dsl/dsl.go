@@ -1,10 +1,15 @@
 package dsl
 
+import (
+	"my_bar/internal/ui/components"
+)
+
 type Element struct {
-	Type     string
-	Props    map[string]any
-	Children []Element
-	Text     string
+	Type        string
+	Props       map[string]any
+	Children    []Element
+	Text        string
+	Constructor any
 }
 
 const (
@@ -21,6 +26,7 @@ const (
 	componentSpace      = "space"
 )
 
+// TODO here can be more simple, Do i need to pass type, maybe it's something that can be dynamic link to specific implementation
 func Window(props map[string]any, children ...Element) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -55,139 +61,56 @@ func Named(name string, props map[string]any) map[string]any {
 }
 
 func Workspace(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "workspace"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentWorkspace
-	}
-	return Element{Type: "module", Props: props}
+	return Element{Type: "module", Props: props, Constructor: components.NewWorkspaceComponent}
 }
 
 func CPU(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "cpu"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentCPU
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewCPUComponent}
 }
 
 func RAM(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "ram"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentRAM
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewRAMComponent}
 }
 
 func Disk(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "disk"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentDisk
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewDiskComponent}
 }
 
 func Battery(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "battery"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentBattery
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewBatteryComponent}
 }
 
 func Volume(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "volume"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentVolume
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewVolumeComponent}
 }
 
 func Microphone(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "microphone"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentMicrophone
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewMicrophoneComponent}
 }
 
 func Datetime(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "datetime"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentDatetime
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewDatetimeComponent}
 }
 
 func Traybar(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "traybar"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = ComponentTraybar
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewTraybarComponent}
 }
 
 func Space(props map[string]any) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
-	if _, ok := props["name"]; !ok {
-		props["name"] = "space"
-	}
-	if _, ok := props[PropComponentKind]; !ok {
-		props[PropComponentKind] = componentSpace
-	}
-	return Element{Type: "module", Props: props}
+
+	return Element{Type: "module", Props: props, Constructor: components.NewSpaceComponent}
 }
 
 func El(typ string, props map[string]any, children ...Element) Element {
-	if props == nil {
-		props = make(map[string]any)
-	}
+
 	return Element{Type: typ, Props: props, Children: children}
 }
 
