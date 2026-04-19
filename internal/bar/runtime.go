@@ -16,6 +16,7 @@ import (
 	"my_bar/internal/bar/components/volume"
 	"my_bar/internal/bar/components/workspace"
 	"my_bar/internal/config"
+	dsl "my_bar/internal/dsl"
 	flex "my_bar/internal/flex"
 	"my_bar/internal/log"
 	"my_bar/internal/ui"
@@ -162,6 +163,19 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	count := len(ui.FlattenRenderTree(tree))
 	fmt.Printf("module_count=%d\n", count)
 	return nil
+}
+
+func (b *Bar) RuntimeRoot() dsl.Element {
+	b.mu.RLock()
+	theme := b.config.Theme
+	b.mu.RUnlock()
+	return RenderRoot(theme)
+}
+
+func (b *Bar) ThemeConfig() config.ThemeConfig {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.config.Theme
 }
 
 func (b *Bar) Stop() error {

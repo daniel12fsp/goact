@@ -426,12 +426,9 @@ func (b *X11Backend) Init(cfg *DisplayConfig) error {
 }
 
 func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
-	width := defaultBarWidth(b.screen, opts.Width)
+	x, y, width, height := barGeometryForPosition(b.screen, opts)
 	b.barWidth = width
-	b.barHeight = opts.Height
-	if b.barHeight <= 0 {
-		b.barHeight = 30
-	}
+	b.barHeight = height
 
 	bgColor := b.screen.BlackPixel
 	if opts.Background != 0 {
@@ -444,7 +441,7 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 	}
 
 	err = xproto.CreateWindowChecked(b.conn, b.screen.RootDepth, windowID, b.screen.Root,
-		0, 0, uint16(width), uint16(b.barHeight), 0,
+		int16(x), int16(y), uint16(width), uint16(height), 0,
 		xproto.WindowClassInputOutput, b.screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
 		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion}).Check()
@@ -452,16 +449,50 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 		return nil, err
 	}
 
-	log.Debug("x11: created bar window", "window", windowID, "width", width, "height", b.barHeight)
+	log.Debug("x11: created bar window", "window", windowID, "x", x, "y", y, "width", width, "height", height, "position", opts.Position)
 
 	if err := b.initCursors(windowID); err != nil {
 		log.Warn("x11: failed to initialize cursors", "error", err)
 	}
 
 	b.barWindow = windowID
-	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, b.barHeight, b)
+	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, height, b)
 	b.surface = surface
 	return surface, nil
+}
+
+func barGeometryForPosition(screen *xproto.ScreenInfo, opts BarOptions) (x, y, width, height int) {
+	thickness := opts.Height
+	if thickness <= 0 {
+		thickness = 30
+	}
+
+	screenW := 1920
+	screenH := 1080
+	if screen != nil {
+		if screen.WidthInPixels > 0 {
+			screenW = int(screen.WidthInPixels)
+		}
+		if screen.HeightInPixels > 0 {
+			screenH = int(screen.HeightInPixels)
+		}
+	}
+
+	if opts.Position == PositionLeft || opts.Position == PositionRight {
+		width = thickness
+		height = screenH
+		if opts.Position == PositionRight {
+			x = screenW - width
+		}
+		return x, y, width, height
+	}
+
+	width = defaultBarWidth(screen, opts.Width)
+	height = thickness
+	if opts.Position == PositionBottom {
+		y = screenH - height
+	}
+	return x, y, width, height
 }
 
 func (b *X11Backend) initCursors(window xproto.Window) error {

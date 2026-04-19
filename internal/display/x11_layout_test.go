@@ -28,3 +28,19 @@ func TestDefaultBarWidth_FallsBackToDefault(t *testing.T) {
 		t.Errorf("defaultBarWidth() = %d, want 1920", got)
 	}
 }
+
+func TestBarGeometryForPosition_Bottom(t *testing.T) {
+	screen := &xproto.ScreenInfo{WidthInPixels: 1920, HeightInPixels: 1080}
+	x, y, w, h := barGeometryForPosition(screen, BarOptions{Position: PositionBottom, Height: 30})
+	if x != 0 || y != 1050 || w != 1920 || h != 30 {
+		t.Fatalf("barGeometryForPosition(bottom) = (%d,%d,%d,%d), want (0,1050,1920,30)", x, y, w, h)
+	}
+}
+
+func TestBarGeometryForPosition_Right(t *testing.T) {
+	screen := &xproto.ScreenInfo{WidthInPixels: 1920, HeightInPixels: 1080}
+	x, y, w, h := barGeometryForPosition(screen, BarOptions{Position: PositionRight, Height: 40})
+	if x != 1880 || y != 0 || w != 40 || h != 1080 {
+		t.Fatalf("barGeometryForPosition(right) = (%d,%d,%d,%d), want (1880,0,40,1080)", x, y, w, h)
+	}
+}

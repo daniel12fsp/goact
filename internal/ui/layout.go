@@ -107,15 +107,12 @@ func convertGap(val any) int {
 }
 
 func propsToContainer(props map[string]any) flex.Container {
-	if props == nil {
-		return flex.Container{}
-	}
 	return flex.Container{
-		Direction:      convertDirection(props["direction"]),
-		Wrap:           convertWrap(props["wrap"]),
-		JustifyContent: convertJustifyContent(props["justify"]),
-		AlignItems:     convertAlignItems(props["align"]),
-		Gap:            convertGap(props["gap"]),
+		Direction:      convertDirection(propValue(props, "direction")),
+		Wrap:           convertWrap(propValue(props, "wrap")),
+		JustifyContent: convertJustifyContent(propValue(props, "justify")),
+		AlignItems:     convertAlignItems(propValue(props, "align")),
+		Gap:            convertGap(propValue(props, "gap")),
 	}
 }
 
@@ -125,44 +122,48 @@ func propsToItem(props map[string]any) flex.Item {
 	}
 	item := flex.Item{}
 
-	if n, ok := props["flexGrow"].(float64); ok {
+	if n, ok := propValue(props, "flexGrow").(float64); ok {
 		item.FlexGrow = n
+	} else if n, ok := propValue(props, "flexGrow").(int); ok {
+		item.FlexGrow = float64(n)
 	}
-	if n, ok := props["flexShrink"].(float64); ok {
+	if n, ok := propValue(props, "flexShrink").(float64); ok {
 		item.FlexShrink = n
+	} else if n, ok := propValue(props, "flexShrink").(int); ok {
+		item.FlexShrink = float64(n)
 	}
-	if n, ok := props["flexBasis"].(int); ok {
+	if n, ok := propValue(props, "flexBasis").(int); ok {
 		item.FlexBasis = n
-	} else if n, ok := props["flexBasis"].(float64); ok {
+	} else if n, ok := propValue(props, "flexBasis").(float64); ok {
 		item.FlexBasis = int(n)
 	}
-	if n, ok := props["minW"].(int); ok {
+	if n, ok := propValue(props, "minW").(int); ok {
 		item.MinW = n
-	} else if n, ok := props["minW"].(float64); ok {
+	} else if n, ok := propValue(props, "minW").(float64); ok {
 		item.MinW = int(n)
 	}
-	if n, ok := props["minH"].(int); ok {
+	if n, ok := propValue(props, "minH").(int); ok {
 		item.MinH = n
-	} else if n, ok := props["minH"].(float64); ok {
+	} else if n, ok := propValue(props, "minH").(float64); ok {
 		item.MinH = int(n)
 	}
-	if n, ok := props["maxW"].(int); ok {
+	if n, ok := propValue(props, "maxW").(int); ok {
 		item.MaxW = n
-	} else if n, ok := props["maxW"].(float64); ok {
+	} else if n, ok := propValue(props, "maxW").(float64); ok {
 		item.MaxW = int(n)
 	}
-	if n, ok := props["maxH"].(int); ok {
+	if n, ok := propValue(props, "maxH").(int); ok {
 		item.MaxH = n
-	} else if n, ok := props["maxH"].(float64); ok {
+	} else if n, ok := propValue(props, "maxH").(float64); ok {
 		item.MaxH = int(n)
 	}
-	if n, ok := props["intrinsicW"].(int); ok {
+	if n, ok := propValue(props, "intrinsicW").(int); ok {
 		item.IntrinsicW = n
 	}
-	if n, ok := props["intrinsicH"].(int); ok {
+	if n, ok := propValue(props, "intrinsicH").(int); ok {
 		item.IntrinsicH = n
 	}
-	if val, ok := props["alignSelf"]; ok {
+	if val := propValue(props, "alignSelf"); val != nil {
 		item.AlignSelf = convertAlignItems(val)
 	}
 
@@ -431,10 +432,8 @@ func GetOuterFlexJustify(root Element) string {
 		root = root.Children[0]
 	}
 	if root.Type == "flex" {
-		if props := root.Props; props != nil {
-			if j, ok := props["justify"].(string); ok {
-				return j
-			}
+		if j, ok := propValue(root.Props, "justify").(string); ok {
+			return j
 		}
 	}
 	return ""
@@ -445,11 +444,27 @@ func GetOuterFlexAlign(root Element) string {
 		root = root.Children[0]
 	}
 	if root.Type == "flex" {
-		if props := root.Props; props != nil {
-			if a, ok := props["align"].(string); ok {
-				return a
-			}
+		if a, ok := propValue(root.Props, "align").(string); ok {
+			return a
 		}
 	}
 	return ""
+}
+
+func propValue(props map[string]any, key string) any {
+	if props == nil {
+		return nil
+	}
+	if value, ok := props[key]; ok {
+		return value
+	}
+	styleRaw, ok := props["style"]
+	if !ok {
+		return nil
+	}
+	style, ok := styleRaw.(map[string]any)
+	if !ok {
+		return nil
+	}
+	return style[key]
 }

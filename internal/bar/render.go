@@ -11,7 +11,16 @@ func RenderRoot(theme config.ThemeConfig) dsl.Element {
 }
 
 func render(theme *uicomponent.Theme) dsl.Element {
-	return dsl.Window(map[string]any{"title": "my_bar", "width": 1920, "height": 30},
+	return dsl.Window(map[string]any{
+		"title":  "my_bar",
+		"width":  1920,
+		"height": 30,
+		"style": map[string]any{
+			"position":    "bottom",
+			"font":        "FiraCode Nerd Font",
+			"maxUpdateHz": 30,
+		},
+	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
 			dsl.Workspace(map[string]any{"interval": "1s", "theme": theme}),
 			dsl.Button("Click Me", map[string]any{"onClick": func() {}}),
