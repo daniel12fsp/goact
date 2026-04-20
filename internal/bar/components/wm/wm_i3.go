@@ -7,14 +7,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"my_bar/internal/log"
+)
+
+const (
+	maxRetries        = 10
+	initialBackoff    = 100 * time.Millisecond
+	maxBackoff        = 10 * time.Second
+	backoffMultiplier = 2.0
 )
 
 const (
@@ -23,6 +32,18 @@ const (
 	i3MessageTypeGetWorkspaces = 1
 	i3MessageTypeSubscribe     = 2
 )
+
+func isConnectionError(err error) bool {
+	if err == nil {
+		return false
+	}
+	errStr := err.Error()
+	return strings.Contains(errStr, "broken pipe") ||
+		strings.Contains(errStr, "connection reset") ||
+		strings.Contains(errStr, "use of closed") ||
+		strings.Contains(errStr, "connection refused") ||
+		errors.Is(err, io.EOF)
+}
 
 var (
 	ErrNoConnection = errors.New("not connected to i3")
@@ -44,7 +65,7 @@ type I3Adapter struct {
 	conn       net.Conn
 	reader     *bufio.Reader
 	writer     *bufio.Writer
-	mu         sync.Mutex
+	mu         sync.RWMutex
 	events     chan WMEvent
 	done       chan struct{}
 	readerDone chan struct{}
@@ -77,6 +98,45 @@ func NewI3Adapter() (*I3Adapter, error) {
 	go adapter.readerLoop()
 
 	return adapter, nil
+}
+
+func (i *I3Adapter) reconnect() error {
+	i.mu.Lock()
+	if i.conn != nil {
+		i.conn.Close()
+	}
+	i.conn = nil
+	i.reader = nil
+	i.writer = nil
+	i.mu.Unlock()
+
+	socketPath, err := findI3Socket()
+	if err != nil {
+		return fmt.Errorf("i3 socket not found (i3 not running?): %w", err)
+	}
+
+	conn, err := net.Dial("unix", socketPath)
+	if err != nil {
+		return fmt.Errorf("failed to connect to i3 socket: %w", err)
+	}
+
+	i.mu.Lock()
+	i.socketPath = socketPath
+	i.conn = conn
+	i.reader = bufio.NewReader(conn)
+	i.writer = bufio.NewWriter(conn)
+	i.done = make(chan struct{})
+	i.events = make(chan WMEvent, 10)
+	i.mu.Unlock()
+
+	go i.readerLoop()
+
+	_, err = i.sendCommand(i3MessageTypeSubscribe, `["workspace","window"]`)
+	if err != nil {
+		log.Warn("i3: failed to resubscribe after reconnect", "error", err)
+	}
+
+	return nil
 }
 
 func (i *I3Adapter) Name() string {
@@ -164,13 +224,14 @@ func (i *I3Adapter) readerLoop() {
 	for {
 		select {
 		case <-i.done:
+			log.Debug("i3: readerLoop done")
 			return
 		default:
 		}
 
 		msg, err := i.readMessage()
 		if err != nil {
-			log.Debug("i3: readerLoop error", "error", err)
+			log.Warn("i3: readerLoop error", "error", err)
 			i.pendingMu.Lock()
 			for _, pending := range i.pending {
 				pending.errChan <- err
@@ -232,42 +293,114 @@ func (i *I3Adapter) handleReply(msg *i3Reply) {
 }
 
 func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error) {
-	i.mu.Lock()
-	if i.conn == nil {
-		i.mu.Unlock()
-		return nil, ErrNoConnection
-	}
-	i.mu.Unlock()
+	var lastErr error
 
-	replyChan := make(chan *i3Reply, 1)
-	errChan := make(chan error, 1)
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		i.mu.RLock()
+		hasConn := i.conn != nil
+		i.mu.RUnlock()
 
-	i.pendingMu.Lock()
-	i.pending[msgType] = &pendingReply{
-		replyChan: replyChan,
-		errChan:   errChan,
-	}
-	i.pendingMu.Unlock()
+		if !hasConn {
+			if err := i.reconnect(); err != nil {
+				lastErr = err
 
-	i.mu.Lock()
-	err := i.writeMessage(msgType, []byte(payload))
-	i.mu.Unlock()
+				if strings.Contains(err.Error(), "socket not found") {
+					log.Error("i3: window manager not running, giving up",
+						"attempts", attempt+1, "error", err)
+					return nil, err
+				}
 
-	if err != nil {
+				backoff := time.Duration(float64(initialBackoff) * math.Pow(backoffMultiplier, float64(attempt)))
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+
+				log.Warn("i3: reconnection failed, backing off",
+					"attempt", attempt+1, "maxRetries", maxRetries,
+					"backoff", backoff, "error", err)
+				time.Sleep(backoff)
+				continue
+			}
+		}
+
+		replyChan := make(chan *i3Reply, 1)
+		errChan := make(chan error, 1)
+
 		i.pendingMu.Lock()
-		delete(i.pending, msgType)
+		i.pending[msgType] = &pendingReply{
+			replyChan: replyChan,
+			errChan:   errChan,
+		}
 		i.pendingMu.Unlock()
-		return nil, err
+
+		i.mu.Lock()
+		err := i.writeMessage(msgType, []byte(payload))
+		i.mu.Unlock()
+
+		if err != nil {
+			i.pendingMu.Lock()
+			delete(i.pending, msgType)
+			i.pendingMu.Unlock()
+			lastErr = err
+
+			log.Warn("i3: writeMessage error", "error", err, "isConnectionError", isConnectionError(err))
+			if isConnectionError(err) {
+				i.mu.Lock()
+				if i.conn != nil {
+					i.conn.Close()
+				}
+				i.conn = nil
+				i.mu.Unlock()
+
+				backoff := time.Duration(float64(initialBackoff) * math.Pow(backoffMultiplier, float64(attempt)))
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+
+				log.Warn("i3: connection lost, retrying",
+					"attempt", attempt+1, "maxRetries", maxRetries,
+					"backoff", backoff, "error", err)
+				time.Sleep(backoff)
+				continue
+			}
+
+			return nil, err
+		}
+
+		select {
+		case reply := <-replyChan:
+			return reply, nil
+		case err := <-errChan:
+			lastErr = err
+
+			if isConnectionError(err) {
+				i.mu.Lock()
+				if i.conn != nil {
+					i.conn.Close()
+				}
+				i.conn = nil
+				i.mu.Unlock()
+
+				backoff := time.Duration(float64(initialBackoff) * math.Pow(backoffMultiplier, float64(attempt)))
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+
+				log.Warn("i3: connection lost while waiting for response, retrying",
+					"attempt", attempt+1, "maxRetries", maxRetries,
+					"backoff", backoff, "error", err)
+				time.Sleep(backoff)
+				continue
+			}
+			return nil, err
+		case <-i.done:
+			return nil, ErrNoConnection
+		}
 	}
 
-	select {
-	case reply := <-replyChan:
-		return reply, nil
-	case err := <-errChan:
-		return nil, err
-	case <-i.done:
-		return nil, ErrNoConnection
-	}
+	log.Error("i3: reconnection failed after max retries",
+		"maxRetries", maxRetries, "lastError", lastErr)
+	return nil, fmt.Errorf("i3 connection failed after %d retries: %w", maxRetries, lastErr)
 }
 
 func (i *I3Adapter) Close() error {

@@ -75,6 +75,16 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 	log.Debug("workspace: getting workspaces")
 	workspaces, err := windowManager.GetWorkspaces()
 	if err != nil {
+		errMsg := err.Error()
+		if strings.Contains(errMsg, "socket not found") ||
+			strings.Contains(errMsg, "i3 not running") ||
+			strings.Contains(errMsg, "broken pipe") ||
+			strings.Contains(errMsg, "connection failed after") ||
+			strings.Contains(errMsg, "not connected") {
+			log.Debug("workspace: no window manager available", "error", err)
+			return nil, nil
+		}
+
 		log.Error("workspace module error", "error", err)
 		return &module.RenderTree{
 			Root: &module.Node{
