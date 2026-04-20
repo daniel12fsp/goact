@@ -168,7 +168,7 @@ main.go
 ├── internal/bar/render.go         ← Render tree creation
 ├── internal/config/config.go     ← Configuration
 ├── internal/log/log.go        ← Logging
-├── internal/sysutil/          ← System utilities (instance lock)
+├── internal/bar/instance_lock.go   ← System utilities (instance lock)
 └── internal/ui_toolkit/ui/    ← UI Framework
 
 internal/ui_toolkit/

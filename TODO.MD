@@ -1,3 +1,5 @@
+config is not necessary anymore remove @internal/config and the references. if some config need to be added for any component need to be update inside of component in internal/bar/component. config as props on DSL is prefere
+
 svg handle need to be more generic accept other types of images
 create component DSL formmat able to render images, svg, png
 props it will be width, height, size, props images suggest some import props that i need to add, in case the image not exist have fall back "no image" + file name

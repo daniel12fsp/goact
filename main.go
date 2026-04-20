@@ -13,7 +13,6 @@ import (
 	"my_bar/internal/bar"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 	"my_bar/internal/ui_toolkit/ui"
 )
 
@@ -72,7 +71,7 @@ func run() int {
 	log.SetDebugModule("")
 	log.Init(os.Stderr, level)
 
-	instanceLock, err := sysutil.AcquireInstanceLock("my_bar")
+	instanceLock, err := bar.AcquireInstanceLock("my_bar")
 	if err != nil {
 		log.Error("startup: another my_bar instance is running", "error", err)
 		log.Warn("traybar feature disabled - another instance owns the lock")

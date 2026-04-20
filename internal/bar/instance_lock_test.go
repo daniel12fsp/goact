@@ -1,4 +1,4 @@
-package sysutil
+package bar
 
 import (
 	"errors"

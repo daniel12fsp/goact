@@ -10,7 +10,6 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 	"my_bar/internal/ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb"
@@ -18,21 +17,23 @@ import (
 )
 
 type TraybarModule struct {
-	host             module.ModuleHost
-	trayHost         tray.Host
-	iconSize         int
-	spacing          int
-	padding          [4]int
-	stopped          bool
-	lastLogState     string
-	lastIconCount    int
-	onIconChange     func(int)
-	mu               sync.RWMutex
-	stopChan         chan struct{}
-	ownConn          *xgb.Conn
-	segment          config.SegmentConfig
-	lastInitAttempt  time.Time
-	initRetryBackoff time.Duration
+	host              module.ModuleHost
+	trayHost          tray.Host
+	iconSize          int
+	spacing           int
+	padding           [4]int
+	stopped           bool
+	lastLogState      string
+	lastIconCount     int
+	onIconChange      func(int)
+	mu                sync.RWMutex
+	stopChan          chan struct{}
+	ownConn           *xgb.Conn
+	segment           config.SegmentConfig
+	lastInitAttempt   time.Time
+	initRetryBackoff  time.Duration
+	wasLockedOut      bool
+	instanceLockError error
 }
 
 const (
@@ -75,7 +76,7 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 }
 
 func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) {
-	if sysutil.WasLockedOut {
+	if m.wasLockedOut {
 		return nil, nil
 	}
 
@@ -251,7 +252,7 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 		}
 	}()
 
-	if sysutil.WasLockedOut {
+	if m.wasLockedOut {
 		log.Info("traybar: disabled - another my_bar instance owns the lock")
 		return nil
 	}
@@ -271,7 +272,7 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 }
 
 func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
-	if sysutil.WasLockedOut {
+	if m.wasLockedOut {
 		return false
 	}
 
