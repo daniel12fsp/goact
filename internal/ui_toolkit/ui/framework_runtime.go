@@ -9,9 +9,9 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/config"
-	"my_bar/internal/display"
-	dsl "my_bar/internal/dsl"
-	renderpkg "my_bar/internal/render"
+	dsl "my_bar/internal/ui_toolkit/dsl"
+	renderpkg "my_bar/internal/ui_toolkit/render"
+	"my_bar/internal/ui_toolkit/target/display"
 )
 
 type RuntimeProvider interface {

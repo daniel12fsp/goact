@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	module "my_bar/internal/bar/components"
-	flex "my_bar/internal/flex"
+	flex "my_bar/internal/ui_toolkit/flex"
 
-	dsl "my_bar/internal/dsl"
+	dsl "my_bar/internal/ui_toolkit/dsl"
 )
 
 type Element = dsl.Element

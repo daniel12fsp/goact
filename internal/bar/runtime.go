@@ -16,11 +16,11 @@ import (
 	"my_bar/internal/bar/components/volume"
 	"my_bar/internal/bar/components/workspace"
 	"my_bar/internal/config"
-	dsl "my_bar/internal/dsl"
-	flex "my_bar/internal/flex"
 	"my_bar/internal/log"
-	"my_bar/internal/ui"
-	uicomponent "my_bar/internal/ui/components"
+	dsl "my_bar/internal/ui_toolkit/dsl"
+	flex "my_bar/internal/ui_toolkit/flex"
+	"my_bar/internal/ui_toolkit/ui"
+	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 var moduleConstructors = map[string]func() module.Module{

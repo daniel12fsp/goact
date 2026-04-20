@@ -2,8 +2,8 @@ package bar
 
 import (
 	"my_bar/internal/config"
-	dsl "my_bar/internal/dsl"
-	uicomponent "my_bar/internal/ui/components"
+	dsl "my_bar/internal/ui_toolkit/dsl"
+	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 func RenderRoot(theme config.ThemeConfig) dsl.Element {

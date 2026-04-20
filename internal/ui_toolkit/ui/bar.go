@@ -4,9 +4,9 @@ import (
 	"context"
 
 	module "my_bar/internal/bar/components"
-	uicomponent "my_bar/internal/ui/components"
+	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 
-	dsl "my_bar/internal/dsl"
+	dsl "my_bar/internal/ui_toolkit/dsl"
 )
 
 func BarUI() dsl.Element {

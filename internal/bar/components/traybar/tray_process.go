@@ -12,8 +12,8 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	"my_bar/internal/display/tray"
 	"my_bar/internal/log"
+	"my_bar/internal/ui_toolkit/target/display/tray"
 )
 
 const (

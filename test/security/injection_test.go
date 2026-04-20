@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/render"
+	"my_bar/internal/ui_toolkit/render"
 )
 
 func TestHTMLInjection(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"my_bar/internal/config"
-	uicomponent "my_bar/internal/ui/components"
+	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 func TestBarImplementsComponent(t *testing.T) {

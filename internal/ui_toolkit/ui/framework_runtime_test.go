@@ -8,8 +8,8 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/config"
-	dsl "my_bar/internal/dsl"
-	renderpkg "my_bar/internal/render"
+	dsl "my_bar/internal/ui_toolkit/dsl"
+	renderpkg "my_bar/internal/ui_toolkit/render"
 )
 
 func TestRuntimeStyleFromRoot_AppliesWindowStyle(t *testing.T) {

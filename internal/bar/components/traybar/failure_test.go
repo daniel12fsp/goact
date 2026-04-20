@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	"my_bar/internal/display/tray"
+	"my_bar/internal/ui_toolkit/target/display/tray"
 )
 
 func TestX11ConnectionFailure(t *testing.T) {

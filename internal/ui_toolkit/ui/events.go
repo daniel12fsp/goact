@@ -3,7 +3,7 @@ package ui
 import (
 	"my_bar/internal/log"
 
-	dsl "my_bar/internal/dsl"
+	dsl "my_bar/internal/ui_toolkit/dsl"
 )
 
 type ClickHandler func(dsl.Element) error

@@ -9,10 +9,10 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/render"
+	"my_bar/internal/ui_toolkit/render"
 
-	dsl "my_bar/internal/dsl"
-	flex "my_bar/internal/flex"
+	dsl "my_bar/internal/ui_toolkit/dsl"
+	flex "my_bar/internal/ui_toolkit/flex"
 )
 
 type WindowInfo struct {

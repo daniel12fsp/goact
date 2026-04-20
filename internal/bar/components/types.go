@@ -1,6 +1,6 @@
 package module
 
-import components "my_bar/internal/ui/components"
+import components "my_bar/internal/ui_toolkit/ui/components"
 
 type EventType = components.HostEventType
 

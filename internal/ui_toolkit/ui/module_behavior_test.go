@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	module "my_bar/internal/bar/components"
-	dsl "my_bar/internal/dsl"
-	uicomponent "my_bar/internal/ui/components"
+	dsl "my_bar/internal/ui_toolkit/dsl"
+	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 func TestRenderBarWithModules_UsesRAMModuleOutput(t *testing.T) {

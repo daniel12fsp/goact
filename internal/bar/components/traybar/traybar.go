@@ -9,22 +9,22 @@ import (
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
-	"my_bar/internal/display/tray"
 	"my_bar/internal/log"
+	"my_bar/internal/ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
 type TraybarModule struct {
-	host          module.ModuleHost
-	trayHost      tray.Host
-	iconSize      int
-	spacing       int
-	padding       [4]int
-	stopped       bool
-	lastLogState  string
-	lastIconCount int
+	host             module.ModuleHost
+	trayHost         tray.Host
+	iconSize         int
+	spacing          int
+	padding          [4]int
+	stopped          bool
+	lastLogState     string
+	lastIconCount    int
 	onIconChange     func(int)
 	mu               sync.RWMutex
 	stopChan         chan struct{}

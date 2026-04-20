@@ -9,7 +9,7 @@ import (
 	"time"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/ui"
+	"my_bar/internal/ui_toolkit/ui"
 )
 
 func TestDSLLayout_ComputesPositions(t *testing.T) {

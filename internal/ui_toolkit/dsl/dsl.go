@@ -1,7 +1,7 @@
 package dsl
 
 import (
-	"my_bar/internal/ui/components"
+	"my_bar/internal/ui_toolkit/ui/components"
 )
 
 type Element struct {

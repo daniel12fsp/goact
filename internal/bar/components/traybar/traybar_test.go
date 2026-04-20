@@ -8,7 +8,7 @@ import (
 	"time"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/display/tray"
+	"my_bar/internal/ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb/xproto"
 )

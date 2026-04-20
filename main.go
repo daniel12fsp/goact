@@ -14,7 +14,7 @@ import (
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/sysutil"
-	"my_bar/internal/ui"
+	"my_bar/internal/ui_toolkit/ui"
 )
 
 func buildRuntimeConfig() *config.Config {

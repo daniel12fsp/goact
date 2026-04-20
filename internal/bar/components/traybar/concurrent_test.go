@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/jezek/xgb/xproto"
-	"my_bar/internal/display/tray"
+	"my_bar/internal/ui_toolkit/target/display/tray"
 )
 
 func TestConcurrentOutputCalls(t *testing.T) {

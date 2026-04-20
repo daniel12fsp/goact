@@ -15,7 +15,7 @@ import (
 	barpkg "my_bar/internal/bar"
 	"my_bar/internal/log"
 	"my_bar/internal/sysutil"
-	"my_bar/internal/ui"
+	"my_bar/internal/ui_toolkit/ui"
 )
 
 func parseLogLevel(level string) (slog.Level, error) {

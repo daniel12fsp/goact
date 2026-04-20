@@ -2,9 +2,9 @@ package ui
 
 import (
 	module "my_bar/internal/bar/components"
-	flex "my_bar/internal/flex"
+	flex "my_bar/internal/ui_toolkit/flex"
 
-	dsl "my_bar/internal/dsl"
+	dsl "my_bar/internal/ui_toolkit/dsl"
 )
 
 func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*module.RenderTree, parentW, parentH int, measureNode func(*module.Node) int) []module.LayoutUnit {
