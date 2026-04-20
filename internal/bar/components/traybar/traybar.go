@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
@@ -24,11 +25,13 @@ type TraybarModule struct {
 	stopped       bool
 	lastLogState  string
 	lastIconCount int
-	onIconChange  func(int)
-	mu            sync.RWMutex
-	stopChan      chan struct{}
-	ownConn       *xgb.Conn
-	segment       config.SegmentConfig
+	onIconChange     func(int)
+	mu               sync.RWMutex
+	stopChan         chan struct{}
+	ownConn          *xgb.Conn
+	segment          config.SegmentConfig
+	lastInitAttempt  time.Time
+	initRetryBackoff time.Duration
 }
 
 const (
@@ -41,10 +44,11 @@ const (
 func New() module.Module {
 	defaults := config.DefaultTraybarConfig()
 	return &TraybarModule{
-		iconSize: defaults.IconSize,
-		spacing:  defaults.Spacing,
-		padding:  defaults.Padding,
-		stopChan: make(chan struct{}),
+		iconSize:         defaults.IconSize,
+		spacing:          defaults.Spacing,
+		padding:          defaults.Padding,
+		stopChan:         make(chan struct{}),
+		initRetryBackoff: 2 * time.Second,
 	}
 }
 
@@ -266,7 +270,22 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 	iconSize := m.iconSize
 	spacing := m.spacing
 	stopChan := m.stopChan
+	lastInitAttempt := m.lastInitAttempt
+	initRetryBackoff := m.initRetryBackoff
 	m.mu.RUnlock()
+
+	if !lastInitAttempt.IsZero() && initRetryBackoff > 0 && time.Since(lastInitAttempt) < initRetryBackoff {
+		return false
+	}
+
+	m.mu.Lock()
+	if m.trayHost != nil || m.stopped {
+		hasTrayHost := m.trayHost != nil
+		m.mu.Unlock()
+		return hasTrayHost
+	}
+	m.lastInitAttempt = time.Now()
+	m.mu.Unlock()
 
 	if host == nil {
 		log.Debug("traybar: host is nil, skipping tray host init")

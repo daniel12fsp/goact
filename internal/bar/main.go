@@ -14,6 +14,7 @@ import (
 
 	barpkg "my_bar/internal/bar"
 	"my_bar/internal/log"
+	"my_bar/internal/sysutil"
 	"my_bar/internal/ui"
 )
 
@@ -43,6 +44,18 @@ func main() {
 		os.Exit(1)
 	}
 	log.Init(os.Stderr, level)
+
+	instanceLock, err := sysutil.AcquireInstanceLock("my_bar")
+	if err != nil {
+		log.Error("startup blocked", "error", err)
+		log.Error("disable i3bar/polybar tray feature", "hint", "my_bar fully supports traybar")
+		os.Exit(1)
+	}
+	defer func() {
+		if releaseErr := instanceLock.Release(); releaseErr != nil {
+			log.Warn("failed to release instance lock", "error", releaseErr)
+		}
+	}()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

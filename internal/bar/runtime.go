@@ -61,6 +61,10 @@ type Bar struct {
 	started bool
 }
 
+type trayOffsetModule interface {
+	SetXOffset(offset int)
+}
+
 func New(cfg *config.Config, _ bool, _ bool) *Bar {
 	if cfg == nil {
 		cfg = &config.Config{Theme: config.DefaultThemeConfig()}
@@ -227,6 +231,19 @@ func (b *Bar) DispatchModuleEvent(ctx context.Context, moduleName, payload strin
 	}
 
 	return mod.HandleEvent(ctx, module.UIEvent{Type: module.UIEventButtonPress, Payload: payload})
+}
+
+func (b *Bar) SetModuleOffset(moduleName string, x int) {
+	b.mu.RLock()
+	mod := b.modules[moduleName]
+	b.mu.RUnlock()
+	if mod == nil {
+		return
+	}
+
+	if m, ok := mod.(trayOffsetModule); ok {
+		m.SetXOffset(x)
+	}
 }
 
 func (b *Bar) getModule(name string) uicomponent.RuntimeComponent {

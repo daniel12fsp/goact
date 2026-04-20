@@ -88,6 +88,33 @@ func TestFrameworkRuntimeClick_FallsBackToGlobalHandler(t *testing.T) {
 	}
 }
 
+func TestModuleLeftBound(t *testing.T) {
+	regions := []renderpkg.ClickRegion{
+		{Bounds: image.Rect(120, 0, 140, 30), ModuleName: "traybar"},
+		{Bounds: image.Rect(90, 0, 110, 30), ModuleName: "traybar"},
+		{Bounds: image.Rect(10, 0, 20, 30), ModuleName: "workspace"},
+	}
+
+	x, ok := moduleLeftBound(regions, "traybar")
+	if !ok {
+		t.Fatal("expected traybar bound")
+	}
+	if x != 90 {
+		t.Fatalf("left bound = %d, want 90", x)
+	}
+}
+
+func TestModuleLeftBound_NotFound(t *testing.T) {
+	regions := []renderpkg.ClickRegion{
+		{Bounds: image.Rect(10, 0, 20, 30), ModuleName: "workspace"},
+	}
+
+	_, ok := moduleLeftBound(regions, "traybar")
+	if ok {
+		t.Fatal("expected no traybar bound")
+	}
+}
+
 type stubRuntimeProvider struct {
 	dispatchHandled bool
 	dispatchCalls   int

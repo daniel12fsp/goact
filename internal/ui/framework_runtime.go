@@ -28,6 +28,10 @@ type runtimeEventDispatcher interface {
 	DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool
 }
 
+type runtimeModuleOffsetSetter interface {
+	SetModuleOffset(moduleName string, x int)
+}
+
 type RuntimeStyle struct {
 	BackendTarget string
 	Position      string
@@ -288,11 +292,36 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		return err
 	}
 
+	if offsetSetter, ok := rt.provider.(runtimeModuleOffsetSetter); ok {
+		if trayX, ok := moduleLeftBound(newRegions, "traybar"); ok {
+			offsetSetter.SetModuleOffset("traybar", trayX)
+		}
+	}
+
 	rt.mu.Lock()
 	rt.regions = newRegions
 	rt.mu.Unlock()
 
 	return rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {})
+}
+
+func moduleLeftBound(regions []renderpkg.ClickRegion, moduleName string) (int, bool) {
+	found := false
+	minX := 0
+	for _, region := range regions {
+		if region.ModuleName != moduleName {
+			continue
+		}
+		if region.Bounds.Dx() <= 0 {
+			continue
+		}
+		if !found || region.Bounds.Min.X < minX {
+			minX = region.Bounds.Min.X
+			found = true
+		}
+	}
+
+	return minX, found
 }
 
 func (rt *FrameworkRuntime) Run(ctx context.Context) error {
