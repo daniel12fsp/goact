@@ -1,10 +1,7 @@
-remove reference for plugin, the bar use the component framework all the responsibility of render, position is integrate on the framework, there is not need for registration, the modules are component.
-
-the trigger need to have like setTimeout that trigger the render
-
-the goal bar to be component that has many other components. Remove all the complexity beside of be component, no registration, simple complete
-
-fusvg image is not respect the bar background when svg part translucid
+svg handle need to be more generic accept other types of images
+create component DSL formmat able to render images, svg, png
+props it will be width, height, size, props images suggest some import props that i need to add, in case the image not exist have fall back "no image" + file name
+update bar package components to use this new DSL component
 
 Rearchetera
 1 - three it will be four render(png, x11, text, debug)
@@ -15,13 +12,6 @@ Rearchetera
 LOGS
 logs must be saved in file /tmp/my_bar
 add on the agents.md, every exception need to be print and saved on the logs
-
-custom module
-module can be custom bash command
-the output of the command it will be text show for the module
-icon can be customizavel buy using svg image
-execution shedule this can happens for other module as well for default 60s, but configurabel by config
-all module can be see as custom module. the command for all module it will on defaul config file. migrate all module to this simple struct and update default config
 
 remove dead code
 remove the max of external dependency
