@@ -10,6 +10,7 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
+	"my_bar/internal/sysutil"
 	"my_bar/internal/ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb"
@@ -74,6 +75,10 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 }
 
 func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) {
+	if sysutil.WasLockedOut {
+		return nil, nil
+	}
+
 	m.mu.RLock()
 	trayHost := m.trayHost
 	iconSize := m.iconSize
@@ -246,6 +251,11 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 		}
 	}()
 
+	if sysutil.WasLockedOut {
+		log.Info("traybar: disabled - another my_bar instance owns the lock")
+		return nil
+	}
+
 	log.Info("traybar: starting module")
 
 	m.mu.Lock()
@@ -261,6 +271,10 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 }
 
 func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
+	if sysutil.WasLockedOut {
+		return false
+	}
+
 	m.mu.RLock()
 	if m.trayHost != nil || m.stopped {
 		hasTrayHost := m.trayHost != nil

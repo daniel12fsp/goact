@@ -48,7 +48,7 @@ func (m *moduleBase) Handle(_ context.Context, _ Event) bool {
 func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	tree := m.resolveTree(ctx)
 	if tree == nil || tree.Root == nil {
-		tree = &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: m.name}}
+		return nil, nil
 	}
 	tree = cloneRenderTree(tree)
 	if onClickProp := m.props["onClick"]; onClickProp != nil {
@@ -83,6 +83,9 @@ func (m *moduleBase) applyTheme(root *RenderNode) {
 func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {
 	if t, ok := m.moduleOutputs[m.name]; ok && t != nil {
 		return t
+	}
+	if t, ok := m.moduleOutputs[m.name]; ok && t == nil {
+		return nil
 	}
 	mod := m.resolveRuntimeModule()
 	if mod == nil {

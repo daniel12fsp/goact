@@ -13,6 +13,8 @@ import (
 
 var ErrInstanceAlreadyRunning = errors.New("instance already running")
 
+var WasLockedOut bool
+
 type InstanceLock struct {
 	file *os.File
 	path string
@@ -34,6 +36,7 @@ func AcquireInstanceLock(appName string) (*InstanceLock, error) {
 	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = file.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) {
+			WasLockedOut = true
 			return nil, fmt.Errorf("%w: %s", ErrInstanceAlreadyRunning, name)
 		}
 		return nil, fmt.Errorf("acquire lock %s: %w", lockPath, err)

@@ -31,9 +31,6 @@ func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*module.RenderTree, pa
 		if tree != nil && tree.Root != nil {
 			item.IntrinsicW = measureNode(tree.Root)
 		}
-		if item.IntrinsicW <= 0 {
-			item.IntrinsicW = 50
-		}
 		if item.IntrinsicH <= 0 {
 			item.IntrinsicH = parentH
 		}

@@ -74,9 +74,8 @@ func run() int {
 
 	instanceLock, err := sysutil.AcquireInstanceLock("my_bar")
 	if err != nil {
-		log.Error("startup blocked", "error", err)
-		log.Error("disable i3bar/polybar tray feature", "hint", "my_bar fully supports traybar")
-		return 1
+		log.Error("startup: another my_bar instance is running", "error", err)
+		log.Warn("traybar feature disabled - another instance owns the lock")
 	}
 	defer func() {
 		if releaseErr := instanceLock.Release(); releaseErr != nil {
