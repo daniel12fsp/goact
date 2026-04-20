@@ -39,10 +39,15 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 		if el.Constructor == nil {
 			panic("ui: module element missing constructor")
 		}
+		moduleValue := reflect.Zero(reflect.TypeOf((*RuntimeComponent)(nil)).Elem())
+		if moduleInstance, ok := el.Props["moduleInstance"]; ok && moduleInstance != nil {
+			moduleValue = reflect.ValueOf(moduleInstance)
+		}
 		result := reflect.ValueOf(el.Constructor).Call([]reflect.Value{
 			reflect.ValueOf(el.Props),
 			reflect.ValueOf(moduleOutputs),
 			reflect.ValueOf(getModule),
+			moduleValue,
 			reflect.ValueOf(el.Text),
 		})[0].Interface()
 		return result.(Component)

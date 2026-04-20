@@ -13,7 +13,14 @@ type SpaceModule struct {
 }
 
 func New() module.Module {
-	return &SpaceModule{}
+	defaults := defaultConfig()
+	mod := &SpaceModule{}
+	if defaults.Background != "" {
+		if color, err := parseHexColor(defaults.Background); err == nil {
+			mod.background = color
+		}
+	}
+	return mod
 }
 
 func (m *SpaceModule) Configure(cfg interface{}) error {

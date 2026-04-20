@@ -37,6 +37,11 @@ type RuntimeComponent interface {
 	HandleEvent(ctx context.Context, ev UIEvent) bool
 }
 
+type TriggerableRuntimeComponent interface {
+	RuntimeComponent
+	Trigger(ctx context.Context, requestUpdate func())
+}
+
 type ConfigurableRuntimeComponent interface {
 	RuntimeComponent
 	Configure(config interface{}) error

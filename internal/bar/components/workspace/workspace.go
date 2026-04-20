@@ -25,11 +25,12 @@ type WorkspaceModule struct {
 }
 
 func New() module.Module {
-	defaults := config.DefaultWorkspaceConfig()
+	defaults := defaultConfig()
 	return &WorkspaceModule{
 		wmType:   wm.WMTypeAuto,
 		stopChan: make(chan struct{}),
 		style:    defaults.Style,
+		segment:  defaults.Segment,
 		buttons:  make(map[string]*WorkspaceButtonComponent),
 	}
 }

@@ -1,0 +1,25 @@
+package traybar
+
+import (
+	"time"
+
+	"my_bar/internal/config"
+)
+
+type componentConfig struct {
+	IconSize         int
+	Spacing          int
+	Padding          [4]int
+	Segment          config.SegmentConfig
+	InitRetryBackoff time.Duration
+}
+
+func defaultConfig() componentConfig {
+	return componentConfig{
+		IconSize:         24,
+		Spacing:          4,
+		Padding:          [4]int{0, 10, 0, 10},
+		Segment:          config.DefaultSegmentConfig(60, 60, 60, 220, 220, 220),
+		InitRetryBackoff: 2 * time.Second,
+	}
+}

@@ -26,7 +26,7 @@ func (c *renderTreeComponent) Handle(_ context.Context, _ Event) bool { return f
 func TestRenderNodeTree_UsesComponentRoot(t *testing.T) {
 	root := NewNode("root", "module", &renderTreeComponent{tree: &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: "ok"}}})
 
-	tree := RenderNodeTree(context.Background(), root)
+	tree := RenderNodeTree(context.Background(), nil, root)
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil render tree")
 	}
@@ -39,7 +39,7 @@ func TestRenderNodeTree_FallsBackToChildren(t *testing.T) {
 	root := NewNode("root", "container", nil)
 	root.AddChild(NewNode("child", "text", &renderTreeComponent{tree: &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: "child"}}}))
 
-	tree := RenderNodeTree(context.Background(), root)
+	tree := RenderNodeTree(context.Background(), nil, root)
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil render tree")
 	}
@@ -54,7 +54,7 @@ func TestRenderNodeTree_FallsBackToChildren(t *testing.T) {
 func TestRenderNodeTree_MapsRenderError(t *testing.T) {
 	root := NewNode("root", "module", &renderTreeComponent{err: errors.New("boom")})
 
-	tree := RenderNodeTree(context.Background(), root)
+	tree := RenderNodeTree(context.Background(), nil, root)
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected non-nil render tree")
 	}

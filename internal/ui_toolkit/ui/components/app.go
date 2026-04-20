@@ -60,7 +60,6 @@ func (a *App) Start(ctx context.Context) error {
 	a.node = BuildComponentTree(a.root, a.moduleOutputs, a.getModule)
 
 	go a.app.RunUpdateLoop(ctx)
-	TriggerSubtree(a.app.Context(), a.node, a.app.RequestUpdate)
 
 	a.started = true
 	return nil
@@ -84,7 +83,7 @@ func (a *App) Render(ctx context.Context) (*RenderTree, error) {
 	if node == nil {
 		return &RenderTree{Root: &RenderNode{Type: RenderNodeContainer}}, nil
 	}
-	return RenderNodeTree(ctx, node), nil
+	return RenderNodeTree(ctx, a.app, node), nil
 }
 
 func (a *App) Stop() error {

@@ -11,18 +11,17 @@ import (
 )
 
 type DateTimeModule struct {
-	format  string
-	mu      sync.RWMutex
-	padding [4]int
-	segment config.SegmentConfig
-	poller  *shared.Poller
+	format         string
+	mu             sync.RWMutex
+	triggerOnce    sync.Once
+	updateInterval time.Duration
+	padding        [4]int
+	segment        config.SegmentConfig
 }
 
 func New() module.Module {
-	defaults := config.DefaultDateTimeConfig()
-	m := &DateTimeModule{format: defaults.Format, padding: defaults.Padding}
-	m.poller = shared.NewPoller(time.Second, m.pollTick)
-	return m
+	defaults := defaultConfig()
+	return &DateTimeModule{format: defaults.Format, padding: defaults.Padding, segment: defaults.Segment, updateInterval: defaults.UpdateInterval}
 }
 
 func (m *DateTimeModule) Configure(cfg interface{}) error {
@@ -72,18 +71,43 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 }
 
 func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.poller.Start(ctx, host)
+	_ = ctx
+	_ = host
 	return nil
 }
 
 func (m *DateTimeModule) Stop() error {
-	m.poller.Stop()
 	return nil
 }
 
-func (m *DateTimeModule) pollTick(ctx context.Context) bool {
-	_ = ctx
-	return true
+func (m *DateTimeModule) Trigger(ctx context.Context, requestUpdate func()) {
+	m.triggerOnce.Do(func() {
+		if requestUpdate != nil {
+			requestUpdate()
+		}
+
+		m.mu.RLock()
+		interval := m.updateInterval
+		m.mu.RUnlock()
+		if interval <= 0 {
+			interval = time.Second
+		}
+
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if requestUpdate != nil {
+						requestUpdate()
+					}
+				}
+			}
+		}()
+	})
 }
 
 func (m *DateTimeModule) SetFormat(format string) {

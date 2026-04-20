@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	module "my_bar/internal/bar/components"
+	"my_bar/internal/bar/components/ram"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
@@ -63,7 +64,7 @@ func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
 func TestRenderBarWithLifecycle_UsesConstructor(t *testing.T) {
 	root := dsl.Window(nil,
 		dsl.Flex(nil,
-			dsl.RAM(nil),
+			dsl.RAM(nil, ram.New()),
 		),
 	)
 

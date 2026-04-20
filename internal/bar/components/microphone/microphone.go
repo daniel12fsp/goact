@@ -10,11 +10,11 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 )
 
 type MicrophoneModule struct {
 	mu             sync.RWMutex
+	triggerOnce    sync.Once
 	updateInterval time.Duration
 	volume         int
 	muted          bool
@@ -22,18 +22,18 @@ type MicrophoneModule struct {
 	iconSrcs       config.MicrophoneIcons
 	padding        [4]int
 	segment        config.SegmentConfig
-	poller         *shared.Poller
+	hasInfo        bool
 }
 
 func New() module.Module {
-	defaults := config.DefaultMicrophoneConfig()
+	defaults := defaultConfig()
 	m := &MicrophoneModule{
-		updateInterval: 1 * time.Second,
+		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
+		segment:        defaults.Segment,
 	}
-	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
 	return m
 }
 
@@ -52,7 +52,6 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
-		m.poller.SetInterval(duration)
 	}
 
 	m.icons = micCfg.Icons
@@ -63,27 +62,61 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 }
 
 func (m *MicrophoneModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.poller.Start(ctx, host)
+	_ = ctx
+	_ = host
 	return nil
 }
 
 func (m *MicrophoneModule) Stop() error {
-	m.poller.Stop()
 	return nil
 }
 
-func (m *MicrophoneModule) pollTick(ctx context.Context) bool {
-	_ = ctx
-	vol, muted, err := sysutil.GetMicLevel()
+func (m *MicrophoneModule) Trigger(ctx context.Context, requestUpdate func()) {
+	m.triggerOnce.Do(func() {
+		m.refreshMic()
+		if requestUpdate != nil {
+			requestUpdate()
+		}
+
+		m.mu.RLock()
+		interval := m.updateInterval
+		m.mu.RUnlock()
+		if interval <= 0 {
+			interval = time.Second
+		}
+
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					m.refreshMic()
+					if requestUpdate != nil {
+						requestUpdate()
+					}
+				}
+			}
+		}()
+	})
+}
+
+func (m *MicrophoneModule) refreshMic() {
+	vol, muted, err := shared.GetMicLevel()
 	if err != nil {
 		log.Debug("microphone: failed to get level", "error", err)
-		return false
+		m.mu.Lock()
+		m.hasInfo = false
+		m.mu.Unlock()
+		return
 	}
 	m.mu.Lock()
 	m.volume = vol
 	m.muted = muted
+	m.hasInfo = true
 	m.mu.Unlock()
-	return true
 }
 
 func (m *MicrophoneModule) getMicIcon(volume int, muted bool) string {
@@ -112,9 +145,14 @@ func (m *MicrophoneModule) Render(ctx context.Context) (*module.RenderTree, erro
 	m.mu.RLock()
 	vol := m.volume
 	muted := m.muted
+	hasInfo := m.hasInfo
 	padding := m.padding
 	segment := m.segment
 	m.mu.RUnlock()
+
+	if !hasInfo {
+		return shared.ErrorRow(padding, "microphone-muted", m.icons.Muted, "ERR"), nil
+	}
 
 	var color *module.Color
 	if muted || vol == 0 {

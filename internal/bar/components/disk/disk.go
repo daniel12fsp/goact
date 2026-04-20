@@ -10,30 +10,32 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 )
 
 type DiskModule struct {
 	mu             sync.RWMutex
+	triggerOnce    sync.Once
 	mountPoint     string
 	updateInterval time.Duration
+	used           uint64
+	total          uint64
+	hasMetrics     bool
 	icon           string
 	iconSrc        string
 	padding        [4]int
 	segment        config.SegmentConfig
-	poller         *shared.Poller
 }
 
 func New() module.Module {
-	defaultCfg := config.DefaultDiskConfig()
+	defaultCfg := defaultConfig()
 	m := &DiskModule{
 		mountPoint:     defaultCfg.MountPoint,
-		updateInterval: 30 * time.Second,
+		updateInterval: defaultCfg.UpdateInterval,
 		icon:           defaultCfg.Icon,
 		iconSrc:        defaultCfg.IconSrc,
 		padding:        defaultCfg.Padding,
+		segment:        defaultCfg.Segment,
 	}
-	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
 	return m
 }
 
@@ -52,7 +54,6 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
-		m.poller.SetInterval(duration)
 	}
 
 	if diskCfg.MountPoint != "" {
@@ -73,32 +74,81 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 }
 
 func (m *DiskModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.poller.Start(ctx, host)
+	_ = ctx
+	_ = host
 	return nil
 }
 
 func (m *DiskModule) Stop() error {
-	m.poller.Stop()
 	return nil
 }
 
-func (m *DiskModule) pollTick(ctx context.Context) bool {
-	_ = ctx
-	return true
+func (m *DiskModule) Trigger(ctx context.Context, requestUpdate func()) {
+	m.triggerOnce.Do(func() {
+		m.refreshDiskUsage()
+		if requestUpdate != nil {
+			requestUpdate()
+		}
+
+		m.mu.RLock()
+		interval := m.updateInterval
+		m.mu.RUnlock()
+		if interval <= 0 {
+			interval = 30 * time.Second
+		}
+
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					m.refreshDiskUsage()
+					if requestUpdate != nil {
+						requestUpdate()
+					}
+				}
+			}
+		}()
+	})
+}
+
+func (m *DiskModule) refreshDiskUsage() {
+	m.mu.RLock()
+	mount := m.mountPoint
+	m.mu.RUnlock()
+
+	used, total, err := readDiskUsage(mount)
+	if err != nil {
+		log.Debug("disk: failed to get usage", "error", err)
+		m.mu.Lock()
+		m.hasMetrics = false
+		m.mu.Unlock()
+		return
+	}
+	m.mu.Lock()
+	m.used = used
+	m.total = total
+	m.hasMetrics = true
+	m.mu.Unlock()
 }
 
 func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	mount := m.mountPoint
+	used := m.used
+	total := m.total
+	hasMetrics := m.hasMetrics
 	icon := m.icon
 	iconSrc := m.iconSrc
 	padding := m.padding
 	segment := m.segment
 	m.mu.RUnlock()
 
-	used, total, err := sysutil.GetDiskUsage(mount)
-	if err != nil {
-		log.Debug("disk: failed to get usage", "error", err)
+	_ = mount
+	if !hasMetrics {
 		return shared.ErrorRow(padding, iconSrc, icon, "ERR"), nil
 	}
 

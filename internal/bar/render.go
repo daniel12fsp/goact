@@ -1,17 +1,51 @@
 package bar
 
 import (
+	module "my_bar/internal/bar/components"
+	"my_bar/internal/bar/components/battery"
+	"my_bar/internal/bar/components/cpu"
+	"my_bar/internal/bar/components/datetime"
+	"my_bar/internal/bar/components/disk"
+	"my_bar/internal/bar/components/microphone"
+	"my_bar/internal/bar/components/ram"
+	"my_bar/internal/bar/components/traybar"
+	"my_bar/internal/bar/components/volume"
+	"my_bar/internal/bar/components/workspace"
 	"my_bar/internal/config"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 func RenderRoot(theme config.ThemeConfig) dsl.Element {
-	return render(toComponentTheme(theme))
+	root, _, _ := render(toComponentTheme(theme))
+	return root
 }
 
-func render(theme *uicomponent.Theme) dsl.Element {
-	return dsl.Window(map[string]any{
+func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []string) {
+	workspaceModule := workspace.New()
+	cpuModule := cpu.New()
+	ramModule := ram.New()
+	diskModule := disk.New()
+	batteryModule := battery.New()
+	volumeModule := volume.New()
+	microphoneModule := microphone.New()
+	datetimeModule := datetime.New()
+	traybarModule := traybar.New()
+
+	modules := map[string]module.Module{
+		"workspace":  workspaceModule,
+		"cpu":        cpuModule,
+		"ram":        ramModule,
+		"disk":       diskModule,
+		"battery":    batteryModule,
+		"volume":     volumeModule,
+		"microphone": microphoneModule,
+		"datetime":   datetimeModule,
+		"traybar":    traybarModule,
+	}
+	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime", "traybar"}
+
+	root := dsl.Window(map[string]any{
 		"title":  "my_bar",
 		"width":  1920,
 		"height": 30,
@@ -22,20 +56,22 @@ func render(theme *uicomponent.Theme) dsl.Element {
 		},
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
-			dsl.Workspace(map[string]any{"interval": "1s", "theme": theme}),
+			dsl.Workspace(map[string]any{"interval": "1s", "theme": theme}, workspaceModule),
 			dsl.Button("Click Me", map[string]any{"onClick": func() {}}),
 			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 3},
-				dsl.CPU(map[string]any{"interval": "60s", "theme": theme}),
-				dsl.RAM(map[string]any{"interval": "2s", "theme": theme}),
-				dsl.Disk(map[string]any{"interval": "30s", "theme": theme}),
-				dsl.Battery(map[string]any{"interval": "30s", "theme": theme}),
-				dsl.Volume(map[string]any{"interval": "2s", "theme": theme}),
-				dsl.Microphone(map[string]any{"interval": "2s", "theme": theme}),
-				dsl.Datetime(map[string]any{"interval": "1s", "theme": theme}),
-				dsl.Traybar(map[string]any{"interval": "1s", "theme": theme}),
+				dsl.CPU(map[string]any{"interval": "60s", "theme": theme}, cpuModule),
+				dsl.RAM(map[string]any{"interval": "2s", "theme": theme}, ramModule),
+				dsl.Disk(map[string]any{"interval": "30s", "theme": theme}, diskModule),
+				dsl.Battery(map[string]any{"interval": "30s", "theme": theme}, batteryModule),
+				dsl.Volume(map[string]any{"interval": "2s", "theme": theme}, volumeModule),
+				dsl.Microphone(map[string]any{"interval": "2s", "theme": theme}, microphoneModule),
+				dsl.Datetime(map[string]any{"interval": "1s", "theme": theme}, datetimeModule),
+				dsl.Traybar(map[string]any{"interval": "1s", "theme": theme}, traybarModule),
 			),
 		),
 	)
+
+	return root, modules, order
 }
 
 func toElementSpec(el dsl.Element) uicomponent.ElementSpec {

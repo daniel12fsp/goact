@@ -10,32 +10,34 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 )
 
 type RamModule struct {
 	mu             sync.RWMutex
+	triggerOnce    sync.Once
 	updateInterval time.Duration
+	total          uint64
+	available      uint64
+	hasMetrics     bool
 	blinkState     bool
 	lastBlink      time.Time
 	icon           string
 	iconSrc        string
 	padding        [4]int
 	segment        config.SegmentConfig
-	poller         *shared.Poller
 }
 
 const blinkInterval = 500 * time.Millisecond
 
 func New() module.Module {
-	defaults := config.DefaultRAMConfig()
+	defaults := defaultConfig()
 	m := &RamModule{
-		updateInterval: 2 * time.Second,
+		updateInterval: defaults.UpdateInterval,
 		icon:           defaults.Icon,
 		iconSrc:        defaults.IconSrc,
 		padding:        defaults.Padding,
+		segment:        defaults.Segment,
 	}
-	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
 	return m
 }
 
@@ -54,7 +56,6 @@ func (m *RamModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
-		m.poller.SetInterval(duration)
 	}
 
 	if ramCfg.Icon != "" {
@@ -71,29 +72,75 @@ func (m *RamModule) Configure(cfg interface{}) error {
 }
 
 func (m *RamModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.poller.Start(ctx, host)
+	_ = ctx
+	_ = host
 	return nil
 }
 
 func (m *RamModule) Stop() error {
-	m.poller.Stop()
 	return nil
 }
 
-func (m *RamModule) pollTick(ctx context.Context) bool {
-	_ = ctx
-	return true
+func (m *RamModule) Trigger(ctx context.Context, requestUpdate func()) {
+	m.triggerOnce.Do(func() {
+		m.refreshMemInfo()
+		if requestUpdate != nil {
+			requestUpdate()
+		}
+
+		m.mu.RLock()
+		interval := m.updateInterval
+		m.mu.RUnlock()
+		if interval <= 0 {
+			interval = 2 * time.Second
+		}
+
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					m.refreshMemInfo()
+					if requestUpdate != nil {
+						requestUpdate()
+					}
+				}
+			}
+		}()
+	})
+}
+
+func (m *RamModule) refreshMemInfo() {
+	total, _, available, err := readMemInfo()
+	if err != nil {
+		log.Debug("ram: failed to get meminfo", "error", err)
+		m.mu.Lock()
+		m.hasMetrics = false
+		m.mu.Unlock()
+		return
+	}
+	m.mu.Lock()
+	m.total = total
+	m.available = available
+	m.hasMetrics = true
+	m.mu.Unlock()
 }
 
 func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
-	total, _, available, err := sysutil.GetMemInfo()
-	if err != nil {
-		log.Debug("ram: failed to get meminfo", "error", err)
-		m.mu.RLock()
-		icon := m.icon
-		iconSrc := m.iconSrc
-		padding := m.padding
-		m.mu.RUnlock()
+	m.mu.RLock()
+	total := m.total
+	available := m.available
+	hasMetrics := m.hasMetrics
+	icon := m.icon
+	iconSrc := m.iconSrc
+	padding := m.padding
+	segment := m.segment
+	m.mu.RUnlock()
+
+	if !hasMetrics {
 		return shared.ErrorRow(padding, iconSrc, icon, "ERR"), nil
 	}
 
@@ -125,10 +172,6 @@ func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 		m.blinkState = false
 	}
 	blinkState := m.blinkState
-	icon := m.icon
-	iconSrc := m.iconSrc
-	padding := m.padding
-	segment := m.segment
 	m.mu.Unlock()
 
 	if shouldBlink && blinkState {

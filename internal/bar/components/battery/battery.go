@@ -10,11 +10,11 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 )
 
 type BatteryModule struct {
 	mu             sync.RWMutex
+	triggerOnce    sync.Once
 	updateInterval time.Duration
 	capacity       int
 	status         string
@@ -24,20 +24,20 @@ type BatteryModule struct {
 	iconSrcs       config.BatteryIcons
 	padding        [4]int
 	segment        config.SegmentConfig
-	poller         *shared.Poller
+	hasInfo        bool
 }
 
 const batteryBlinkInterval = 600 * time.Millisecond
 
 func New() module.Module {
-	defaults := config.DefaultBatteryConfig()
+	defaults := defaultConfig()
 	m := &BatteryModule{
-		updateInterval: 5 * time.Second,
+		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
+		segment:        defaults.Segment,
 	}
-	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
 	return m
 }
 
@@ -56,7 +56,6 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
-		m.poller.SetInterval(duration)
 	}
 
 	m.icons = batteryCfg.Icons
@@ -67,27 +66,61 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 }
 
 func (m *BatteryModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.poller.Start(ctx, host)
+	_ = ctx
+	_ = host
 	return nil
 }
 
 func (m *BatteryModule) Stop() error {
-	m.poller.Stop()
 	return nil
 }
 
-func (m *BatteryModule) pollTick(ctx context.Context) bool {
-	_ = ctx
-	capacity, status, err := sysutil.GetBatteryInfo()
+func (m *BatteryModule) Trigger(ctx context.Context, requestUpdate func()) {
+	m.triggerOnce.Do(func() {
+		m.refreshBatteryInfo()
+		if requestUpdate != nil {
+			requestUpdate()
+		}
+
+		m.mu.RLock()
+		interval := m.updateInterval
+		m.mu.RUnlock()
+		if interval <= 0 {
+			interval = 5 * time.Second
+		}
+
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					m.refreshBatteryInfo()
+					if requestUpdate != nil {
+						requestUpdate()
+					}
+				}
+			}
+		}()
+	})
+}
+
+func (m *BatteryModule) refreshBatteryInfo() {
+	capacity, status, err := readBatteryInfo()
 	if err != nil {
 		log.Debug("battery: failed to get info", "error", err)
-		return false
+		m.mu.Lock()
+		m.hasInfo = false
+		m.mu.Unlock()
+		return
 	}
 	m.mu.Lock()
 	m.capacity = capacity
 	m.status = status
+	m.hasInfo = true
 	m.mu.Unlock()
-	return true
 }
 
 func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
@@ -187,6 +220,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	m.mu.RLock()
 	capacity := m.capacity
 	status := m.status
+	hasInfo := m.hasInfo
 	padding := m.padding
 	segment := m.segment
 	m.mu.RUnlock()
@@ -196,7 +230,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 		naFg = &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
-	if status == "" {
+	if !hasInfo || status == "" {
 		return &module.RenderTree{
 			Root: &module.Node{
 				Type: module.NodeContainer,

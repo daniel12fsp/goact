@@ -6,15 +6,6 @@ import (
 	"sync"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/battery"
-	"my_bar/internal/bar/components/cpu"
-	"my_bar/internal/bar/components/datetime"
-	"my_bar/internal/bar/components/disk"
-	"my_bar/internal/bar/components/microphone"
-	"my_bar/internal/bar/components/ram"
-	"my_bar/internal/bar/components/traybar"
-	"my_bar/internal/bar/components/volume"
-	"my_bar/internal/bar/components/workspace"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
 	dsl "my_bar/internal/ui_toolkit/dsl"
@@ -22,30 +13,6 @@ import (
 	"my_bar/internal/ui_toolkit/ui"
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
-
-var moduleConstructors = map[string]func() module.Module{
-	"workspace":  func() module.Module { return workspace.New() },
-	"cpu":        func() module.Module { return cpu.New() },
-	"ram":        func() module.Module { return ram.New() },
-	"disk":       func() module.Module { return disk.New() },
-	"battery":    func() module.Module { return battery.New() },
-	"volume":     func() module.Module { return volume.New() },
-	"microphone": func() module.Module { return microphone.New() },
-	"datetime":   func() module.Module { return datetime.New() },
-	"traybar":    func() module.Module { return traybar.New() },
-}
-
-var dslModuleOrder = []string{
-	"workspace",
-	"cpu",
-	"ram",
-	"disk",
-	"battery",
-	"volume",
-	"microphone",
-	"datetime",
-	"traybar",
-}
 
 type Bar struct {
 	config         *config.Config
@@ -70,9 +37,9 @@ func New(cfg *config.Config, _ bool, _ bool) *Bar {
 		cfg = &config.Config{Theme: config.DefaultThemeConfig()}
 	}
 	theme := toComponentTheme(cfg.Theme)
-	root := render(theme)
+	root, modules, moduleOrder := render(theme)
 	app := uicomponent.NewApp(toElementSpec(root))
-	b := &Bar{config: cfg, theme: theme, app: app}
+	b := &Bar{config: cfg, theme: theme, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]*hostImpl, len(moduleOrder))}
 	app.SetModuleResolver(b.getModule)
 	app.ConfigureTheme(theme)
 	return b
@@ -98,16 +65,14 @@ func (b *Bar) Start(ctx context.Context) error {
 		return nil
 	}
 
-	b.modules = make(map[string]module.Module, len(dslModuleOrder))
-	b.moduleHosts = make(map[string]*hostImpl, len(dslModuleOrder))
-	b.moduleOrder = make([]string, 0, len(dslModuleOrder))
+	b.moduleHosts = make(map[string]*hostImpl, len(b.moduleOrder))
 
-	for _, moduleName := range dslModuleOrder {
-		ctor, ok := moduleConstructors[moduleName]
-		if !ok {
+	startedModules := make([]string, 0, len(b.moduleOrder))
+	for _, moduleName := range b.moduleOrder {
+		mod := b.modules[moduleName]
+		if mod == nil {
 			continue
 		}
-		mod := ctor()
 		host := NewHost()
 		if concreteHost, ok := host.(*hostImpl); ok {
 			b.moduleHosts[moduleName] = concreteHost
@@ -117,17 +82,14 @@ func (b *Bar) Start(ctx context.Context) error {
 			delete(b.moduleHosts, moduleName)
 			continue
 		}
-		b.modules[moduleName] = mod
-		b.moduleOrder = append(b.moduleOrder, moduleName)
+		startedModules = append(startedModules, moduleName)
 	}
 
 	if err := b.app.Start(ctx); err != nil {
-		for _, name := range b.moduleOrder {
+		for _, name := range startedModules {
 			_ = b.modules[name].Stop()
 		}
-		b.modules = nil
 		b.moduleHosts = nil
-		b.moduleOrder = nil
 		return err
 	}
 
@@ -198,11 +160,11 @@ func (b *Bar) Stop() error {
 	}
 
 	for _, name := range b.moduleOrder {
-		_ = b.modules[name].Stop()
+		if mod := b.modules[name]; mod != nil {
+			_ = mod.Stop()
+		}
 	}
-	b.modules = nil
 	b.moduleHosts = nil
-	b.moduleOrder = nil
 	b.started = false
 	return nil
 }

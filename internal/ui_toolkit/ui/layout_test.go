@@ -301,8 +301,8 @@ func TestComputeLayoutWindowWithJustifySpaceBetweenModules(t *testing.T) {
 			"justify":   "space-between",
 			"gap":       0,
 		},
-			Workspace(nil),
-			Datetime(nil),
+			Workspace(nil, nil),
+			Datetime(nil, nil),
 		),
 	)
 
@@ -343,9 +343,9 @@ func TestComputeLayoutFlexAssignedModuleSize(t *testing.T) {
 		Flex(map[string]any{
 			"direction": "row",
 		},
-			Workspace(Named("a", map[string]any{"flexBasis": 100.0})),
-			Workspace(Named("b", map[string]any{"flexBasis": 100.0})),
-			Workspace(Named("c", map[string]any{"flexBasis": 100.0})),
+			Workspace(Named("a", map[string]any{"flexBasis": 100.0}), nil),
+			Workspace(Named("b", map[string]any{"flexBasis": 100.0}), nil),
+			Workspace(Named("c", map[string]any{"flexBasis": 100.0}), nil),
 		),
 	)
 
@@ -382,8 +382,8 @@ func TestComputeLayoutFlexAssignedStretchHeight(t *testing.T) {
 			"direction": "row",
 			"align":     "stretch",
 		},
-			Workspace(Named("a", nil)),
-			Workspace(Named("b", nil)),
+			Workspace(Named("a", nil), nil),
+			Workspace(Named("b", nil), nil),
 		),
 	)
 
@@ -417,14 +417,14 @@ func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 			"justify":   "space-between",
 			"gap":       0,
 		},
-			Workspace(nil),
+			Workspace(nil, nil),
 			Flex(map[string]any{
 				"direction": "row",
 				"justify":   "flex-start",
 				"gap":       3,
 			},
-				CPU(nil),
-				Workspace(Named("memory", nil)),
+				CPU(nil, nil),
+				Workspace(Named("memory", nil), nil),
 				Flex(map[string]any{
 					"direction": "row",
 					"gap":       5,
@@ -432,7 +432,7 @@ func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 					Text("Hello"),
 					Button("Click Me", nil),
 				),
-				Traybar(nil),
+				Traybar(nil, nil),
 			),
 		),
 	)
@@ -579,7 +579,7 @@ func TestCollectFlexItems(t *testing.T) {
 
 func TestCollectFlexItemsWithModule(t *testing.T) {
 	flexEl := Flex(nil,
-		Workspace(nil),
+		Workspace(nil, nil),
 	)
 
 	getModule := func(name string) module.Module {

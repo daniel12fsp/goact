@@ -3,7 +3,6 @@ package components
 import (
 	"context"
 	"sync"
-	"time"
 
 	flex "my_bar/internal/ui_toolkit/flex"
 )
@@ -14,14 +13,15 @@ type moduleBase struct {
 	props         map[string]any
 	moduleOutputs map[string]*RenderTree
 	getModule     func(string) RuntimeComponent
+	runtimeModule RuntimeComponent
 	triggerOnce   sync.Once
 }
 
-func newModuleBase(name, text string, props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) moduleBase {
+func newModuleBase(name, text string, props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, runtimeModule RuntimeComponent) moduleBase {
 	if props == nil {
 		props = make(map[string]any)
 	}
-	return moduleBase{name: name, text: text, props: props, moduleOutputs: moduleOutputs, getModule: getModule}
+	return moduleBase{name: name, text: text, props: props, moduleOutputs: moduleOutputs, getModule: getModule, runtimeModule: runtimeModule}
 }
 
 func (m *moduleBase) Trigger(ctx context.Context, requestUpdate func()) {
@@ -29,25 +29,11 @@ func (m *moduleBase) Trigger(ctx context.Context, requestUpdate func()) {
 		return
 	}
 	m.triggerOnce.Do(func() {
-		interval := time.Minute
-		if raw, ok := m.props["interval"].(string); ok && raw != "" {
-			if d, err := time.ParseDuration(raw); err == nil && d > 0 {
-				interval = d
-			}
+		if triggerable, ok := m.resolveRuntimeModule().(TriggerableRuntimeComponent); ok {
+			triggerable.Trigger(ctx, requestUpdate)
+			return
 		}
 		requestUpdate()
-		ticker := time.NewTicker(interval)
-		go func() {
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					requestUpdate()
-				}
-			}
-		}()
 	})
 }
 
@@ -98,10 +84,7 @@ func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {
 	if t, ok := m.moduleOutputs[m.name]; ok && t != nil {
 		return t
 	}
-	if m.getModule == nil {
-		return nil
-	}
-	mod := m.getModule(m.name)
+	mod := m.resolveRuntimeModule()
 	if mod == nil {
 		return nil
 	}
@@ -110,6 +93,16 @@ func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {
 		return nil
 	}
 	return tree
+}
+
+func (m *moduleBase) resolveRuntimeModule() RuntimeComponent {
+	if m.runtimeModule != nil {
+		return m.runtimeModule
+	}
+	if m.getModule == nil {
+		return nil
+	}
+	return m.getModule(m.name)
 }
 
 func composeClickHandler(node *RenderNode, payload string, onClick interface{}) {

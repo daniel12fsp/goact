@@ -15,44 +15,44 @@ type DatetimeComponent struct{ moduleBase }
 type TraybarComponent struct{ moduleBase }
 type SpaceComponent struct{ moduleBase }
 
-func NewWorkspaceComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *WorkspaceComponent {
-	return &WorkspaceComponent{moduleBase: newModuleBase(resolveModuleName(props, "workspace"), text, props, moduleOutputs, getModule)}
+func NewWorkspaceComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *WorkspaceComponent {
+	return &WorkspaceComponent{moduleBase: newModuleBase(resolveModuleName(props, "workspace"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewCPUComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *CPUComponent {
-	return &CPUComponent{moduleBase: newModuleBase(resolveModuleName(props, "cpu"), text, props, moduleOutputs, getModule)}
+func NewCPUComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *CPUComponent {
+	return &CPUComponent{moduleBase: newModuleBase(resolveModuleName(props, "cpu"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewRAMComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *RAMComponent {
-	return &RAMComponent{moduleBase: newModuleBase(resolveModuleName(props, "ram"), text, props, moduleOutputs, getModule)}
+func NewRAMComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *RAMComponent {
+	return &RAMComponent{moduleBase: newModuleBase(resolveModuleName(props, "ram"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewDiskComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *DiskComponent {
-	return &DiskComponent{moduleBase: newModuleBase(resolveModuleName(props, "disk"), text, props, moduleOutputs, getModule)}
+func NewDiskComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *DiskComponent {
+	return &DiskComponent{moduleBase: newModuleBase(resolveModuleName(props, "disk"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewBatteryComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *BatteryComponent {
-	return &BatteryComponent{moduleBase: newModuleBase(resolveModuleName(props, "battery"), text, props, moduleOutputs, getModule)}
+func NewBatteryComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *BatteryComponent {
+	return &BatteryComponent{moduleBase: newModuleBase(resolveModuleName(props, "battery"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewVolumeComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *VolumeComponent {
-	return &VolumeComponent{moduleBase: newModuleBase(resolveModuleName(props, "volume"), text, props, moduleOutputs, getModule)}
+func NewVolumeComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *VolumeComponent {
+	return &VolumeComponent{moduleBase: newModuleBase(resolveModuleName(props, "volume"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewMicrophoneComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *MicrophoneComponent {
-	return &MicrophoneComponent{moduleBase: newModuleBase(resolveModuleName(props, "microphone"), text, props, moduleOutputs, getModule)}
+func NewMicrophoneComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *MicrophoneComponent {
+	return &MicrophoneComponent{moduleBase: newModuleBase(resolveModuleName(props, "microphone"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewDatetimeComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *DatetimeComponent {
-	return &DatetimeComponent{moduleBase: newModuleBase(resolveModuleName(props, "datetime"), text, props, moduleOutputs, getModule)}
+func NewDatetimeComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *DatetimeComponent {
+	return &DatetimeComponent{moduleBase: newModuleBase(resolveModuleName(props, "datetime"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewTraybarComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *TraybarComponent {
-	return &TraybarComponent{moduleBase: newModuleBase(resolveModuleName(props, "traybar"), text, props, moduleOutputs, getModule)}
+func NewTraybarComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *TraybarComponent {
+	return &TraybarComponent{moduleBase: newModuleBase(resolveModuleName(props, "traybar"), text, props, moduleOutputs, getModule, module)}
 }
 
-func NewSpaceComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, text string) *SpaceComponent {
-	return &SpaceComponent{moduleBase: newModuleBase(resolveModuleName(props, "space"), text, props, moduleOutputs, getModule)}
+func NewSpaceComponent(props map[string]any, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, module RuntimeComponent, text string) *SpaceComponent {
+	return &SpaceComponent{moduleBase: newModuleBase(resolveModuleName(props, "space"), text, props, moduleOutputs, getModule, module)}
 }
 
 func resolveModuleName(props map[string]any, defaultName string) string {

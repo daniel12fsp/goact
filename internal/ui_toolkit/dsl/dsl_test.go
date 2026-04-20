@@ -75,7 +75,7 @@ func TestText(t *testing.T) {
 }
 
 func TestModule(t *testing.T) {
-	m := Workspace(map[string]any{"align": "center"})
+	m := Workspace(map[string]any{"align": "center"}, nil)
 	if m.Type != "module" {
 		t.Errorf("expected type module, got %s", m.Type)
 	}
@@ -88,7 +88,7 @@ func TestModule(t *testing.T) {
 }
 
 func TestModuleNilProps(t *testing.T) {
-	m := Datetime(nil)
+	m := Datetime(nil, nil)
 	if m.Props["name"] != "datetime" {
 		t.Errorf("expected name 'datetime', got %v", m.Props["name"])
 	}
@@ -162,8 +162,8 @@ func TestNestedElements(t *testing.T) {
 			Button("Click", nil),
 		),
 		Flex(map[string]any{"direction": "row"},
-			Workspace(nil),
-			Datetime(nil),
+			Workspace(nil, nil),
+			Datetime(nil, nil),
 		),
 	)
 

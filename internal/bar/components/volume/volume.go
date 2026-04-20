@@ -10,11 +10,11 @@ import (
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/config"
 	"my_bar/internal/log"
-	"my_bar/internal/sysutil"
 )
 
 type VolumeModule struct {
 	mu             sync.RWMutex
+	triggerOnce    sync.Once
 	updateInterval time.Duration
 	volume         int
 	muted          bool
@@ -22,18 +22,18 @@ type VolumeModule struct {
 	iconSrcs       config.VolumeIcons
 	padding        [4]int
 	segment        config.SegmentConfig
-	poller         *shared.Poller
+	hasInfo        bool
 }
 
 func New() module.Module {
-	defaults := config.DefaultVolumeConfig()
+	defaults := defaultConfig()
 	m := &VolumeModule{
-		updateInterval: 1 * time.Second,
+		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
+		segment:        defaults.Segment,
 	}
-	m.poller = shared.NewPoller(m.updateInterval, m.pollTick)
 	return m
 }
 
@@ -52,7 +52,6 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 			return fmt.Errorf("invalid update_interval: %w", err)
 		}
 		m.updateInterval = duration
-		m.poller.SetInterval(duration)
 	}
 
 	m.icons = volumeCfg.Icons
@@ -63,27 +62,61 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 }
 
 func (m *VolumeModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.poller.Start(ctx, host)
+	_ = ctx
+	_ = host
 	return nil
 }
 
 func (m *VolumeModule) Stop() error {
-	m.poller.Stop()
 	return nil
 }
 
-func (m *VolumeModule) pollTick(ctx context.Context) bool {
-	_ = ctx
-	vol, muted, err := sysutil.GetAudioVolume()
+func (m *VolumeModule) Trigger(ctx context.Context, requestUpdate func()) {
+	m.triggerOnce.Do(func() {
+		m.refreshVolume()
+		if requestUpdate != nil {
+			requestUpdate()
+		}
+
+		m.mu.RLock()
+		interval := m.updateInterval
+		m.mu.RUnlock()
+		if interval <= 0 {
+			interval = time.Second
+		}
+
+		ticker := time.NewTicker(interval)
+		go func() {
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					m.refreshVolume()
+					if requestUpdate != nil {
+						requestUpdate()
+					}
+				}
+			}
+		}()
+	})
+}
+
+func (m *VolumeModule) refreshVolume() {
+	vol, muted, err := shared.GetAudioVolume()
 	if err != nil {
 		log.Debug("volume: failed to get volume", "error", err)
-		return false
+		m.mu.Lock()
+		m.hasInfo = false
+		m.mu.Unlock()
+		return
 	}
 	m.mu.Lock()
 	m.volume = vol
 	m.muted = muted
+	m.hasInfo = true
 	m.mu.Unlock()
-	return true
 }
 
 func (m *VolumeModule) getVolumeIcon(volume int, muted bool) string {
@@ -125,9 +158,14 @@ func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	vol := m.volume
 	muted := m.muted
+	hasInfo := m.hasInfo
 	padding := m.padding
 	segment := m.segment
 	m.mu.RUnlock()
+
+	if !hasInfo {
+		return shared.ErrorRow(padding, "volume-muted", m.icons.Muted, "ERR"), nil
+	}
 
 	var color *module.Color
 	if muted || vol == 0 {

@@ -42,13 +42,14 @@ const (
 )
 
 func New() module.Module {
-	defaults := config.DefaultTraybarConfig()
+	defaults := defaultConfig()
 	return &TraybarModule{
 		iconSize:         defaults.IconSize,
 		spacing:          defaults.Spacing,
 		padding:          defaults.Padding,
+		segment:          defaults.Segment,
 		stopChan:         make(chan struct{}),
-		initRetryBackoff: 2 * time.Second,
+		initRetryBackoff: defaults.InitRetryBackoff,
 	}
 }
 
