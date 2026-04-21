@@ -2,7 +2,7 @@
 
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **my_bar** (3906 symbols, 7947 relationships, 180 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **my_bar** (3598 symbols, 7132 relationships, 120 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
@@ -43,20 +43,27 @@ This project is indexed by GitNexus as **my_bar** (3906 symbols, 7947 relationsh
 
 <!-- gitnexus:end -->
 
+## Architectural Mandates (STRICT)
+
+- **Dependency Inversion (CRITICAL):** - `ui_toolkit` MUST NOT import anything from `internal/bar`. `ui_toolkit` is a low-level primitive library.
+  - If `ui_toolkit` needs to render app-specific logic, it must do so via interfaces (e.g., `Renderable`) or registered callbacks.
+- **Backend-Agnosticism:** - All rendering must flow through the `render.Driver` interface.
+  - Adding a new backend (X11, PNG, Console) requires implementing the `Driver` interface, NOT modifying the `CanvasRenderer` logic.
+- **Component Registry:** - Do not hardcode components in the renderer. Use a registry pattern where the `bar` layer registers components at startup.
+- **Image Handling:** - Do not load images directly in `ui_toolkit`. Use the `AssetProvider` interface. If an image is missing, the `CanvasRenderer` must trigger the "No Image" fallback.
+
 ## Go Development Rules
 
 - **Before marking any Go work as complete**:
-  1. Run `go clean -testcache` to clear test cache
-  2. Run `go test -race ./...` (NO `-v` = compact output, failures only)
-  3. Fix any failures first
-- Tests must pass 100% (no failures, no skipped tests) before considering work done
-- Include BOTH clean + test verification output in your final response when making code changes
-- Use full sequence: `go clean -testcache && go test -race ./...` for fresh, race-safe validation
+  1. Run `go clean -testcache`
+  2. Run `go test -race ./...` (Failures only)
+  3. Run `golangci-lint run`
+- **Verification Workflow**:
+  - All new code must be testable via `MockDriver`. Do not write code that requires a physical display/file system access to unit test.
+  - If a backend-specific feature is added, it must live in `internal/ui_toolkit/backend/{name}`.
 
-## Verification Workflow
+## Standards for New Features
 
-**MANDATORY before "work complete"**:
-
-```bash
-go clean -testcache && go test -race ./... && golangci-lint run
-```
+1. **DSL First:** UI components should be declared via the `dsl` package.
+2. **Genericity:** Ensure all `Props` objects in components are generic and type-safe.
+3. **Decoupling:** If you find yourself importing `my_bar/internal/bar` inside `ui_toolkit`, **STOP**. Refactor to an interface/provider pattern instead.
