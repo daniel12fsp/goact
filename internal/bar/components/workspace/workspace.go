@@ -90,9 +90,10 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 				Type: module.NodeContainer,
 				Children: []*module.Node{
 					{
-						Type:    module.NodeIcon,
-						IconSrc: "error",
-						Text:    "✗",
+						Type:     module.NodeImage,
+						ImageSrc: "error.svg",
+						ImageAlt: "error",
+						Text:     "✗",
 						Style: module.Style{
 							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
 						},

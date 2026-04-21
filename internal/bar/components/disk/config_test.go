@@ -32,7 +32,7 @@ func TestDefaultConfigMountPoint(t *testing.T) {
 func TestDefaultConfigIconsCharging(t *testing.T) {
 	cfg := defaultConfig()
 
-	if cfg.IconSrc == "" {
-		t.Error("expected IconSrc")
+	if cfg.ImageSrc == "" {
+		t.Error("expected ImageSrc")
 	}
 }

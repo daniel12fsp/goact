@@ -26,7 +26,7 @@ func TestEventTypeConstants(t *testing.T) {
 }
 
 func TestNodeTypeConstants(t *testing.T) {
-	types := []NodeType{NodeContainer, NodeText, NodeIcon, NodeProgress}
+	types := []NodeType{NodeContainer, NodeText, NodeImage, NodeProgress}
 	for i, nt := range types {
 		if int(nt) != i {
 			t.Errorf("NodeType[%d] = %d, want %d", i, nt, i)

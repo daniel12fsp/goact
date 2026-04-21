@@ -193,7 +193,7 @@ type FrameworkRuntime struct {
 	regions []renderpkg.ClickRegion
 }
 
-func NewFrameworkRuntime(provider RuntimeProvider) (*FrameworkRuntime, error) {
+func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvider) (*FrameworkRuntime, error) {
 	if provider == nil {
 		return nil, fmt.Errorf("runtime provider is nil")
 	}
@@ -207,7 +207,7 @@ func NewFrameworkRuntime(provider RuntimeProvider) (*FrameworkRuntime, error) {
 		return nil, fmt.Errorf("initialize font manager: %w", err)
 	}
 
-	canvasRenderer, err := renderpkg.NewCanvasRendererWithIcons(fonts, renderpkg.NewIconProvider())
+	canvasRenderer, err := renderpkg.NewCanvasRendererWithImages(fonts, images)
 	if err != nil {
 		_ = fonts.Close()
 		return nil, fmt.Errorf("initialize canvas renderer: %w", err)

@@ -56,7 +56,7 @@ type RenderNodeType int
 const (
 	RenderNodeContainer RenderNodeType = iota
 	RenderNodeText
-	RenderNodeIcon
+	RenderNodeImage
 	RenderNodeProgress
 )
 
@@ -64,7 +64,9 @@ type RenderNode struct {
 	Type         RenderNodeType
 	Children     []*RenderNode
 	Text         string
-	IconSrc      string
+	ImageSrc     string
+	ImageFit     string
+	ImageAlt     string
 	Style        RenderStyle
 	EventPayload string
 	Interactive  bool
@@ -151,7 +153,7 @@ type NodeType = RenderNodeType
 const (
 	NodeContainer NodeType = RenderNodeContainer
 	NodeText      NodeType = RenderNodeText
-	NodeIcon      NodeType = RenderNodeIcon
+	NodeImage     NodeType = RenderNodeImage
 	NodeProgress  NodeType = RenderNodeProgress
 )
 

@@ -36,9 +36,10 @@ func MetricRow(
 			Style: SegmentContainerStyle(padding, segment),
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: iconSrc,
-					Text:    icon,
+					Type:     module.NodeImage,
+					ImageSrc: iconSrc,
+					ImageAlt: icon,
+					Text:     icon,
 					Style: module.Style{
 						Color:    fg,
 						FontSize: iconFontSize,
@@ -67,9 +68,10 @@ func ErrorRow(padding [4]int, iconSrc string, icon string, text string) *module.
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: iconSrc,
-					Text:    icon,
+					Type:     module.NodeImage,
+					ImageSrc: iconSrc,
+					ImageAlt: icon,
+					Text:     icon,
 					Style: module.Style{
 						Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
 						Padding: [4]int{0, 5, 0, 0},

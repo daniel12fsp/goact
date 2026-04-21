@@ -31,7 +31,7 @@ func New() module.Module {
 		mountPoint:     defaultCfg.MountPoint,
 		updateInterval: defaultCfg.UpdateInterval,
 		icon:           defaultCfg.Icon,
-		iconSrc:        defaultCfg.IconSrc,
+		iconSrc:        defaultCfg.ImageSrc,
 		padding:        defaultCfg.Padding,
 		segment:        defaultCfg.Segment,
 	}
@@ -50,7 +50,7 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 	m.mountPoint = diskCfg.MountPoint
 	m.updateInterval = diskCfg.UpdateInterval
 	m.icon = diskCfg.Icon
-	m.iconSrc = diskCfg.IconSrc
+	m.iconSrc = diskCfg.ImageSrc
 	m.padding = diskCfg.Padding
 	m.segment = diskCfg.Segment
 	return nil

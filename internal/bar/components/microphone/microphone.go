@@ -29,7 +29,7 @@ func New() module.Module {
 	m := &MicrophoneModule{
 		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
-		iconSrcs:       defaults.IconSrcs,
+		iconSrcs:       defaults.ImageSrcs,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
 	}
@@ -47,7 +47,7 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 
 	m.updateInterval = micCfg.UpdateInterval
 	m.icons = micCfg.Icons
-	m.iconSrcs = micCfg.IconSrcs
+	m.iconSrcs = micCfg.ImageSrcs
 	m.padding = micCfg.Padding
 	m.segment = micCfg.Segment
 	return nil
@@ -122,15 +122,15 @@ func (m *MicrophoneModule) getMicIcon(volume int, muted bool) string {
 	return icons.Active
 }
 
-func (m *MicrophoneModule) getMicIconSrc(volume int, muted bool) string {
+func (m *MicrophoneModule) getMicImageSrc(volume int, muted bool) string {
 	m.mu.RLock()
 	iconSrcs := m.iconSrcs
 	m.mu.RUnlock()
 
 	if muted || volume == 0 {
-		return iconSrcs.MutedIconSrc
+		return iconSrcs.MutedImageSrc
 	}
-	return iconSrcs.ActiveIconSrc
+	return iconSrcs.ActiveImageSrc
 }
 
 func (m *MicrophoneModule) Render(ctx context.Context) (*module.RenderTree, error) {
@@ -143,7 +143,7 @@ func (m *MicrophoneModule) Render(ctx context.Context) (*module.RenderTree, erro
 	m.mu.RUnlock()
 
 	if !hasInfo {
-		return shared.ErrorRow(padding, "microphone-muted", m.icons.Muted, "ERR"), nil
+		return shared.ErrorRow(padding, "microphone-muted.svg", m.icons.Muted, "ERR"), nil
 	}
 
 	var color *module.Color
@@ -157,7 +157,7 @@ func (m *MicrophoneModule) Render(ctx context.Context) (*module.RenderTree, erro
 	}
 
 	icon := m.getMicIcon(vol, muted)
-	iconSrc := m.getMicIconSrc(vol, muted)
+	iconSrc := m.getMicImageSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
 
 	return &module.RenderTree{
@@ -171,9 +171,10 @@ func (m *MicrophoneModule) Render(ctx context.Context) (*module.RenderTree, erro
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: iconSrc,
-					Text:    icon,
+					Type:     module.NodeImage,
+					ImageSrc: iconSrc,
+					ImageAlt: icon,
+					Text:     icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,

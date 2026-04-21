@@ -11,16 +11,16 @@ type VolumeIcons struct {
 	Low           string
 	Medium        string
 	High          string
-	MutedIconSrc  string
-	LowIconSrc    string
-	MediumIconSrc string
-	HighIconSrc   string
+	MutedImageSrc  string
+	LowImageSrc    string
+	MediumImageSrc string
+	HighImageSrc   string
 }
 
 type componentConfig struct {
 	UpdateInterval time.Duration
 	Icons          VolumeIcons
-	IconSrcs       VolumeIcons
+	ImageSrcs       VolumeIcons
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -33,16 +33,16 @@ func defaultConfig() componentConfig {
 			Low:           "\uf026",
 			Medium:        "\uf027",
 			High:          "\uf028",
-			MutedIconSrc:  "volume-muted",
-			LowIconSrc:    "volume-low",
-			MediumIconSrc: "volume-medium",
-			HighIconSrc:   "volume-high",
+			MutedImageSrc:  "volume-muted.svg",
+			LowImageSrc:    "volume-low.svg",
+			MediumImageSrc: "volume-medium.svg",
+			HighImageSrc:   "volume-high.svg",
 		},
-		IconSrcs: VolumeIcons{
-			MutedIconSrc:  "volume-muted",
-			LowIconSrc:    "volume-low",
-			MediumIconSrc: "volume-medium",
-			HighIconSrc:   "volume-high",
+		ImageSrcs: VolumeIcons{
+			MutedImageSrc:  "volume-muted.svg",
+			LowImageSrc:    "volume-low.svg",
+			MediumImageSrc: "volume-medium.svg",
+			HighImageSrc:   "volume-high.svg",
 		},
 		Padding: [4]int{0, 10, 0, 10},
 		Segment: shared.DefaultSegmentConfig(100, 149, 237, 255, 255, 255),

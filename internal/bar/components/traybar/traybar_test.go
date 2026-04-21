@@ -56,8 +56,8 @@ func TestTraybarOutput_WithMockHost(t *testing.T) {
 	}
 
 	for i, child := range tree.Root.Children {
-		if child.Type != module.NodeIcon {
-			t.Errorf("child %d: expected NodeIcon, got %d", i, child.Type)
+		if child.Type != module.NodeImage {
+			t.Errorf("child %d: expected NodeImage, got %d", i, child.Type)
 		}
 	}
 }

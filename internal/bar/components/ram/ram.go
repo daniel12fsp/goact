@@ -33,7 +33,7 @@ func New() module.Module {
 	m := &RamModule{
 		updateInterval: defaults.UpdateInterval,
 		icon:           defaults.Icon,
-		iconSrc:        defaults.IconSrc,
+		iconSrc:        defaults.ImageSrc,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
 	}
@@ -51,7 +51,7 @@ func (m *RamModule) Configure(cfg interface{}) error {
 
 	m.updateInterval = ramCfg.UpdateInterval
 	m.icon = ramCfg.Icon
-	m.iconSrc = ramCfg.IconSrc
+	m.iconSrc = ramCfg.ImageSrc
 	m.padding = ramCfg.Padding
 	m.segment = ramCfg.Segment
 	return nil

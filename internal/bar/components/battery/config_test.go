@@ -30,20 +30,20 @@ func TestDefaultConfigIcons(t *testing.T) {
 	}
 }
 
-func TestDefaultConfigIconSrcs(t *testing.T) {
+func TestDefaultConfigImageSrcs(t *testing.T) {
 	cfg := defaultConfig()
 
-	if cfg.IconSrcs.ChargingIconSrc == "" {
-		t.Error("expected ChargingIconSrc")
+	if cfg.ImageSrcs.ChargingImageSrc == "" {
+		t.Error("expected ChargingImageSrc")
 	}
-	if cfg.IconSrcs.DischargingIconSrc == "" {
-		t.Error("expected DischargingIconSrc")
+	if cfg.ImageSrcs.DischargingImageSrc == "" {
+		t.Error("expected DischargingImageSrc")
 	}
-	if cfg.IconSrcs.FullIconSrc == "" {
-		t.Error("expected FullIconSrc")
+	if cfg.ImageSrcs.FullImageSrc == "" {
+		t.Error("expected FullImageSrc")
 	}
-	if cfg.IconSrcs.LowIconSrc == "" {
-		t.Error("expected LowIconSrc")
+	if cfg.ImageSrcs.LowImageSrc == "" {
+		t.Error("expected LowImageSrc")
 	}
 }
 

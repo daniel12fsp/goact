@@ -28,7 +28,7 @@ func New() module.Module {
 	m := &CPUModule{
 		updateInterval: defaults.UpdateInterval,
 		icon:           defaults.Icon,
-		iconSrc:        defaults.IconSrc,
+		iconSrc:        defaults.ImageSrc,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
 	}
@@ -46,7 +46,7 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 
 	m.updateInterval = cpuCfg.UpdateInterval
 	m.icon = cpuCfg.Icon
-	m.iconSrc = cpuCfg.IconSrc
+	m.iconSrc = cpuCfg.ImageSrc
 	m.padding = cpuCfg.Padding
 	m.segment = cpuCfg.Segment
 	return nil

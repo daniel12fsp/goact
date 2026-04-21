@@ -21,10 +21,10 @@ func TestDefaultConfigIcon(t *testing.T) {
 	}
 }
 
-func TestDefaultConfigIconSrc(t *testing.T) {
+func TestDefaultConfigImageSrc(t *testing.T) {
 	cfg := defaultConfig()
 
-	if cfg.IconSrc == "" {
-		t.Error("expected IconSrc")
+	if cfg.ImageSrc == "" {
+		t.Error("expected ImageSrc")
 	}
 }

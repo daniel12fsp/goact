@@ -56,7 +56,7 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 
 	m.updateInterval = batteryCfg.UpdateInterval
 	m.icons = batteryCfg.Icons
-	m.iconSrcs = batteryCfg.IconSrcs
+	m.iconSrcs = batteryCfg.ImageSrcs
 	m.padding = batteryCfg.Padding
 	m.segment = batteryCfg.Segment
 	return nil
@@ -140,21 +140,21 @@ func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
 	return icons.Discharging
 }
 
-func (m *BatteryModule) getIconSrc(capacity int, status string) string {
+func (m *BatteryModule) getImageSrc(capacity int, status string) string {
 	m.mu.RLock()
 	iconSrcs := m.iconSrcs
 	m.mu.RUnlock()
 
 	if status == BatteryStatusCharging {
-		return iconSrcs.ChargingIconSrc
+		return iconSrcs.ChargingImageSrc
 	}
 	if status == BatteryStatusFull || capacity >= 100 {
-		return iconSrcs.FullIconSrc
+		return iconSrcs.FullImageSrc
 	}
 	if capacity < 15 {
-		return iconSrcs.LowIconSrc
+		return iconSrcs.LowImageSrc
 	}
-	return iconSrcs.DischargingIconSrc
+	return iconSrcs.DischargingImageSrc
 }
 
 func getBatteryColor(capacity int, status string) *module.Color {
@@ -209,7 +209,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	}
 
 	icon := m.getBatteryIcon(capacity, status)
-	iconSrc := m.getIconSrc(capacity, status)
+	iconSrc := m.getImageSrc(capacity, status)
 	color := getBatteryColor(capacity, status)
 
 	return m.renderNormal(iconSrc, icon, color, padding, segment), nil
@@ -227,9 +227,10 @@ func (m *BatteryModule) renderNA(fg *module.Color, padding [4]int, segment share
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: "",
-					Text:    "",
+					Type:     module.NodeImage,
+					ImageSrc: "",
+					ImageAlt: "battery",
+					Text:     "",
 					Style: module.Style{
 						Color:   fg,
 						Padding: [4]int{0, 5, 0, 0},
@@ -259,9 +260,10 @@ func (m *BatteryModule) renderLowBatteryBlink(padding [4]int, segment shared.Seg
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: "battery-low",
-					Text:    m.getBatteryIcon(m.capacity, m.status),
+					Type:     module.NodeImage,
+					ImageSrc: "battery-low.svg",
+					ImageAlt: "battery low",
+					Text:     m.getBatteryIcon(m.capacity, m.status),
 					Style: module.Style{
 						Color:    &module.Color{R: 255, G: 255, B: 255, A: 128},
 						FontSize: 14,
@@ -285,9 +287,10 @@ func (m *BatteryModule) renderNormal(iconSrc, icon string, color *module.Color, 
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: iconSrc,
-					Text:    icon,
+					Type:     module.NodeImage,
+					ImageSrc: iconSrc,
+					ImageAlt: icon,
+					Text:     icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,

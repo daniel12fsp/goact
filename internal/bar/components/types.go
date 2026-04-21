@@ -28,7 +28,7 @@ type NodeType = components.RenderNodeType
 const (
 	NodeContainer NodeType = components.RenderNodeContainer
 	NodeText      NodeType = components.RenderNodeText
-	NodeIcon      NodeType = components.RenderNodeIcon
+	NodeImage     NodeType = components.RenderNodeImage
 	NodeProgress  NodeType = components.RenderNodeProgress
 )
 

@@ -147,8 +147,9 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	children := make([]*module.Node, len(icons))
 	for i, icon := range icons {
 		children[i] = &module.Node{
-			Type: module.NodeIcon,
-			Text: icon.Name,
+			Type:     module.NodeImage,
+			Text:     icon.Name,
+			ImageAlt: icon.Name,
 			Style: module.Style{
 				Width: iconSize,
 			},
@@ -204,9 +205,10 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: "error",
-					Text:    "!",
+					Type:     module.NodeImage,
+					ImageSrc: "error.svg",
+					ImageAlt: "error",
+					Text:     "!",
 					Style: module.Style{
 						Color: errColor,
 						Width: iconSize,

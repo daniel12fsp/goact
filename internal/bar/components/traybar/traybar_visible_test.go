@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	module "my_bar/internal/bar/components"
+	baricons "my_bar/internal/bar/icons"
 	"my_bar/internal/ui_toolkit/render"
 	"my_bar/internal/ui_toolkit/target/display/tray"
 
@@ -60,8 +61,8 @@ func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
 	}
 
 	for i, child := range tree.Root.Children {
-		if child.Type != module.NodeIcon {
-			t.Errorf("child %d: expected NodeIcon, got %d", i, child.Type)
+		if child.Type != module.NodeImage {
+			t.Errorf("child %d: expected NodeImage, got %d", i, child.Type)
 		}
 		if child.Style.Width <= 0 {
 			t.Errorf("child %d: expected positive width, got %d", i, child.Style.Width)
@@ -125,7 +126,7 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 		t.Errorf("error closing fonts: %v", err)
 	}
 
-	renderer, err := render.NewCanvasRendererWithIcons(fonts, render.NewIconProvider())
+	renderer, err := render.NewCanvasRendererWithImages(fonts, baricons.NewImageProvider())
 	if err != nil {
 		t.Fatalf("failed to create canvas renderer: %v", err)
 	}
@@ -170,7 +171,7 @@ func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 		t.Errorf("error closing fonts: %v", err)
 	}
 
-	renderer, err := render.NewCanvasRendererWithIcons(fonts, render.NewIconProvider())
+	renderer, err := render.NewCanvasRendererWithImages(fonts, baricons.NewImageProvider())
 	if err != nil {
 		t.Fatalf("failed to create canvas renderer: %v", err)
 	}
@@ -224,7 +225,7 @@ func measureNodeWidth(node *module.Node) int {
 			fontSize = 12
 		}
 		return len(node.Text)*fontSize/2 + node.Style.Padding[1] + node.Style.Padding[3]
-	case module.NodeIcon:
+	case module.NodeImage:
 		if node.Style.Width > 0 {
 			return node.Style.Width
 		}

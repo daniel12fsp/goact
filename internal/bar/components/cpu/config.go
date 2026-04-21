@@ -9,7 +9,7 @@ import (
 type componentConfig struct {
 	UpdateInterval time.Duration
 	Icon           string
-	IconSrc        string
+	ImageSrc        string
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -18,7 +18,7 @@ func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: 2 * time.Second,
 		Icon:           "\uf4bc",
-		IconSrc:        "cpu",
+		ImageSrc:        "cpu.svg",
 		Padding:        [4]int{0, 10, 0, 10},
 		Segment:        shared.DefaultSegmentConfig(100, 200, 100, 30, 30, 30),
 	}

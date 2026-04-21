@@ -10,7 +10,7 @@ type componentConfig struct {
 	MountPoint     string
 	UpdateInterval time.Duration
 	Icon           string
-	IconSrc        string
+	ImageSrc        string
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -20,7 +20,7 @@ func defaultConfig() componentConfig {
 		MountPoint:     "/",
 		UpdateInterval: 30 * time.Second,
 		Icon:           "\uf0e4",
-		IconSrc:        "disk",
+		ImageSrc:        "disk.svg",
 		Padding:        [4]int{0, 10, 0, 10},
 		Segment:        shared.DefaultSegmentConfig(100, 200, 200, 30, 30, 30),
 	}

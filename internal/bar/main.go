@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	barpkg "my_bar/internal/bar"
+	baricons "my_bar/internal/bar/icons"
 	"my_bar/internal/log"
 
 	"my_bar/internal/ui_toolkit/ui"
@@ -73,7 +74,7 @@ func main() {
 	}
 	defer b.Stop()
 
-	rt, err := ui.NewFrameworkRuntime(b)
+	rt, err := ui.NewFrameworkRuntime(b, baricons.NewImageProvider())
 	if err != nil {
 		log.Error("framework runtime init failed", "error", err)
 		os.Exit(1)

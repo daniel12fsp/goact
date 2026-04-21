@@ -99,7 +99,7 @@ func removeNestedContainers(node *components.RenderNode, parentModuleName string
 }
 
 func isLeafRenderable(node *components.RenderNode) bool {
-	return node.Type == components.RenderNodeText || node.Type == components.RenderNodeIcon || node.Type == components.RenderNodeProgress
+	return node.Type == components.RenderNodeText || node.Type == components.RenderNodeImage || node.Type == components.RenderNodeProgress
 }
 
 func withModuleName(node *components.RenderNode, moduleName string) *components.RenderNode {

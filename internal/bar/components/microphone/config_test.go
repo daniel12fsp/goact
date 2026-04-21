@@ -24,13 +24,13 @@ func TestDefaultConfigIcons(t *testing.T) {
 	}
 }
 
-func TestDefaultConfigIconSrcs(t *testing.T) {
+func TestDefaultConfigImageSrcs(t *testing.T) {
 	cfg := defaultConfig()
 
-	if cfg.IconSrcs.MutedIconSrc == "" {
-		t.Error("expected MutedIconSrc")
+	if cfg.ImageSrcs.MutedImageSrc == "" {
+		t.Error("expected MutedImageSrc")
 	}
-	if cfg.IconSrcs.ActiveIconSrc == "" {
-		t.Error("expected ActiveIconSrc")
+	if cfg.ImageSrcs.ActiveImageSrc == "" {
+		t.Error("expected ActiveImageSrc")
 	}
 }

@@ -10,7 +10,7 @@ import (
 
 type CanvasRenderer struct {
 	fonts       *FontManager
-	icons       *IconProvider
+	images      ImageProvider
 	theme       ThemeConfig
 	debugRender bool
 }
@@ -29,11 +29,14 @@ type ThemeConfig struct {
 }
 
 func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, icons: NewIconProvider(), theme: DefaultThemeConfig()}, nil
+	return &CanvasRenderer{fonts: fonts, images: NoopImageProvider{}, theme: DefaultThemeConfig()}, nil
 }
 
-func NewCanvasRendererWithIcons(fonts *FontManager, icons *IconProvider) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, icons: icons, theme: DefaultThemeConfig()}, nil
+func NewCanvasRendererWithImages(fonts *FontManager, images ImageProvider) (*CanvasRenderer, error) {
+	if images == nil {
+		images = NoopImageProvider{}
+	}
+	return &CanvasRenderer{fonts: fonts, images: images, theme: DefaultThemeConfig()}, nil
 }
 
 func (r *CanvasRenderer) SetTheme(theme ThemeConfig) {
@@ -283,7 +286,7 @@ func (r *CanvasRenderer) measureNode(node *components.RenderNode) int {
 	case components.RenderNodeText:
 		textWidth, _ := r.measureText(node.Text, fontSize)
 		return textWidth + paddingW + marginW + borderW
-	case components.RenderNodeIcon:
+	case components.RenderNodeImage:
 		w := fontSize
 		if node.Style.Width > 0 {
 			w = node.Style.Width
@@ -336,7 +339,7 @@ func (r *CanvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 		textWidth, textHeight := r.measureText(node.Text, fontSize)
 		width = textWidth + paddingW + marginW + borderW
 		height = textHeight + paddingH + marginH + borderW
-	case components.RenderNodeIcon:
+	case components.RenderNodeImage:
 		width = fontSize
 		if node.Style.Width > 0 {
 			width = node.Style.Width
@@ -414,8 +417,8 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 	switch node.Type {
 	case components.RenderNodeText:
 		r.renderTextWithFg(node, c, x, y, width, height, defaultFg)
-	case components.RenderNodeIcon:
-		r.renderIconWithFg(node, c, x, y, width, height, defaultFg)
+	case components.RenderNodeImage:
+		r.renderImageWithFallback(node, c, x, y, width, height)
 	case components.RenderNodeContainer:
 		paddingLeft := node.Style.Padding[3]
 		paddingTop := node.Style.Padding[0]
@@ -550,8 +553,8 @@ func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	_ = c.DrawText(textX, textY, node.Text, face, textColor)
 }
 
-//nolint:gocyclo,nestif // icon rendering supports image compositing and fallback paths
-func (r *CanvasRenderer) renderIconWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, _ *color.RGBA) {
+//nolint:gocyclo,nestif // image rendering supports compositing and fallback paths
+func (r *CanvasRenderer) renderImageWithFallback(node *components.RenderNode, c *Canvas, x, y, width, height int) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
 		fontSize = r.theme.IconFontSize
@@ -565,9 +568,10 @@ func (r *CanvasRenderer) renderIconWithFg(node *components.RenderNode, c *Canvas
 		imgSize = node.Style.Width
 	}
 
-	if r.icons != nil && node.IconSrc != "" {
-		srcImg := r.icons.GetImage(node.IconSrc, imgSize)
-		if srcImg != nil {
+	if r.images != nil && node.ImageSrc != "" {
+		drawable, err := r.images.GetImage(node.ImageSrc, imgSize)
+		if err == nil && drawable != nil && drawable.Image() != nil {
+			srcImg := drawable.Image()
 			bounds := srcImg.Bounds()
 			img := c.Image()
 
@@ -591,6 +595,46 @@ func (r *CanvasRenderer) renderIconWithFg(node *components.RenderNode, c *Canvas
 			return
 		}
 	}
+
+	alt := node.ImageAlt
+	if alt == "" {
+		alt = "No image"
+	}
+	r.drawImagePlaceholder(c, x, y, width, height, alt)
+}
+
+func (r *CanvasRenderer) drawImagePlaceholder(c *Canvas, x, y, width, height int, text string) {
+	if width <= 0 || height <= 0 {
+		return
+	}
+	placeholderBg := color.RGBA{R: 60, G: 60, B: 60, A: 255}
+	placeholderFg := color.RGBA{R: 220, G: 220, B: 220, A: 255}
+	c.DrawBorderedRect(x, y, width, height, placeholderBg, placeholderFg, 1)
+
+	if text == "" || r.fonts == nil {
+		return
+	}
+
+	fontSize := r.theme.TextFontSize
+	if fontSize <= 0 {
+		fontSize = 12
+	}
+	face, err := r.fonts.GetFace(fontSize)
+	if err != nil {
+		return
+	}
+	maxChars := width / (fontSize / 2)
+	if maxChars <= 0 {
+		return
+	}
+	if len(text) > maxChars {
+		if maxChars > 3 {
+			text = text[:maxChars-3] + "..."
+		} else {
+			text = text[:maxChars]
+		}
+	}
+	_ = c.DrawText(x+2, y+(height-fontSize)/2, text, face, placeholderFg)
 }
 
 func blendRGBAOver(dst, src color.RGBA) color.RGBA {

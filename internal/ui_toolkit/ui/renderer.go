@@ -32,8 +32,8 @@ type Renderer struct {
 	fgColor        uint32
 }
 
-func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm *render.FontManager, bg, fg uint32) *Renderer {
-	canvasRenderer, _ := render.NewCanvasRendererWithIcons(fm, render.NewIconProvider())
+func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm *render.FontManager, bg, fg uint32, images render.ImageProvider) *Renderer {
+	canvasRenderer, _ := render.NewCanvasRendererWithImages(fm, images)
 	return &Renderer{
 		canvasRenderer: canvasRenderer,
 		fontManager:    fm,

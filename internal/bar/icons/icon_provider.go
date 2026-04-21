@@ -3,13 +3,19 @@ package bar
 import (
 	"bytes"
 	"embed"
+	"fmt"
 	"image"
-	"image/color"
+	"image/png"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
+
+	"my_bar/internal/ui_toolkit/render"
 )
 
 var (
@@ -17,72 +23,133 @@ var (
 	iconFS embed.FS
 )
 
-type IconProvider struct {
-	images map[string]map[int]*image.RGBA
+type ImageProvider struct {
+	images map[string]map[int]render.DrawableImage
 	mu     sync.RWMutex
 }
 
-func NewIconProvider() *IconProvider {
-	return &IconProvider{
-		images: make(map[string]map[int]*image.RGBA),
+func NewImageProvider() *ImageProvider {
+	return &ImageProvider{
+		images: make(map[string]map[int]render.DrawableImage),
 	}
 }
 
-func (p *IconProvider) Has(name string) bool {
-	_, err := fs.ReadFile(iconFS, name+".svg")
+func (p *ImageProvider) Has(src string) bool {
+	_, err := p.readAsset(src)
 	return err == nil
 }
 
-func (p *IconProvider) ListAvailable() []string {
+func (p *ImageProvider) ListAvailable() []string {
 	entries, err := fs.ReadDir(iconFS, ".")
 	if err != nil {
 		return nil
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		names = append(names, e.Name()[:len(e.Name())-4])
+		names = append(names, e.Name())
 	}
 	return names
 }
 
-func (p *IconProvider) GetImage(name string, size int) image.Image {
+func (p *ImageProvider) GetImage(src string, size int) (render.DrawableImage, error) {
 	if size <= 0 {
 		size = 14
 	}
 
 	p.mu.RLock()
-	if sizes, ok := p.images[name]; ok {
+	if sizes, ok := p.images[src]; ok {
 		if img, ok := sizes[size]; ok {
 			p.mu.RUnlock()
-			return img
+			return img, nil
 		}
 	}
 	p.mu.RUnlock()
 
-	data, err := fs.ReadFile(iconFS, name+".svg")
+	data, err := p.readAsset(src)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
-	img := renderSVG(data, size)
-	if img == nil {
-		return nil
+	img, err := decodeImage(data, strings.ToLower(filepath.Ext(src)), size)
+	if err != nil {
+		return nil, err
+	}
+	drawable := render.NewStaticImage(img)
+	if drawable == nil {
+		return nil, fmt.Errorf("failed to decode image: %s", src)
 	}
 
 	p.mu.Lock()
-	if p.images[name] == nil {
-		p.images[name] = make(map[int]*image.RGBA)
+	if p.images[src] == nil {
+		p.images[src] = make(map[int]render.DrawableImage)
 	}
-	p.images[name][size] = img
+	p.images[src][size] = drawable
 	p.mu.Unlock()
 
-	return img
+	return drawable, nil
+}
+
+func (p *ImageProvider) readAsset(src string) ([]byte, error) {
+	trimmed := strings.TrimSpace(src)
+	if trimmed == "" {
+		return nil, fmt.Errorf("empty image source")
+	}
+
+	embedCandidate := filepath.Base(trimmed)
+	if data, err := fs.ReadFile(iconFS, embedCandidate); err == nil {
+		return data, nil
+	}
+
+	data, err := os.ReadFile(trimmed)
+	if err != nil {
+		return nil, fmt.Errorf("read image %q: %w", src, err)
+	}
+	return data, nil
+}
+
+func decodeImage(data []byte, ext string, size int) (image.Image, error) {
+	switch ext {
+	case ".svg":
+		img := renderSVG(data, size)
+		if img == nil {
+			return nil, fmt.Errorf("decode svg")
+		}
+		return img, nil
+	case ".png":
+		srcImg, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			return nil, fmt.Errorf("decode png: %w", err)
+		}
+		return resizeNearest(srcImg, size, size), nil
+	default:
+		return nil, fmt.Errorf("unsupported image format %q", ext)
+	}
+}
+
+func resizeNearest(src image.Image, targetW, targetH int) *image.RGBA {
+	if targetW <= 0 || targetH <= 0 {
+		targetW = src.Bounds().Dx()
+		targetH = src.Bounds().Dy()
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, targetW, targetH))
+	sb := src.Bounds()
+	if sb.Dx() == 0 || sb.Dy() == 0 {
+		return dst
+	}
+	for y := 0; y < targetH; y++ {
+		sy := sb.Min.Y + (y*sb.Dy())/targetH
+		for x := 0; x < targetW; x++ {
+			sx := sb.Min.X + (x*sb.Dx())/targetW
+			dst.Set(x, y, src.At(sx, sy))
+		}
+	}
+	return dst
 }
 
 func renderSVG(svgData []byte, size int) *image.RGBA {
 	icon, err := oksvg.ReadIconStream(bytes.NewReader(svgData))
 	if err != nil {
-		return createFallbackImage(size)
+		return nil
 	}
 
 	w := float64(size)
@@ -95,15 +162,5 @@ func renderSVG(svgData []byte, size int) *image.RGBA {
 
 	icon.Draw(raster, 1.0)
 
-	return img
-}
-
-func createFallbackImage(size int) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, size, size))
-	for y := 0; y < size; y++ {
-		for x := 0; x < size; x++ {
-			img.SetRGBA(x, y, color.RGBA{R: 255, G: 255, B: 255, A: 255})
-		}
-	}
 	return img
 }

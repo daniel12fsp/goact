@@ -47,7 +47,7 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 
 	m.updateInterval = volumeCfg.UpdateInterval
 	m.icons = volumeCfg.Icons
-	m.iconSrcs = volumeCfg.IconSrcs
+	m.iconSrcs = volumeCfg.ImageSrcs
 	m.padding = volumeCfg.Padding
 	m.segment = volumeCfg.Segment
 	return nil
@@ -129,20 +129,20 @@ func (m *VolumeModule) getVolumeIcon(volume int, muted bool) string {
 	}
 }
 
-func (m *VolumeModule) getVolumeIconSrc(volume int, muted bool) string {
+func (m *VolumeModule) getVolumeImageSrc(volume int, muted bool) string {
 	m.mu.RLock()
 	iconSrcs := m.iconSrcs
 	m.mu.RUnlock()
 
 	if muted || volume == 0 {
-		return iconSrcs.MutedIconSrc
+		return iconSrcs.MutedImageSrc
 	}
 	if volume < 30 {
-		return iconSrcs.LowIconSrc
+		return iconSrcs.LowImageSrc
 	} else if volume < 70 {
-		return iconSrcs.MediumIconSrc
+		return iconSrcs.MediumImageSrc
 	} else {
-		return iconSrcs.HighIconSrc
+		return iconSrcs.HighImageSrc
 	}
 }
 
@@ -156,7 +156,7 @@ func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RUnlock()
 
 	if !hasInfo {
-		return shared.ErrorRow(padding, "volume-muted", m.icons.Muted, "ERR"), nil
+		return shared.ErrorRow(padding, "volume-muted.svg", m.icons.Muted, "ERR"), nil
 	}
 
 	var color *module.Color
@@ -170,7 +170,7 @@ func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	}
 
 	icon := m.getVolumeIcon(vol, muted)
-	iconSrc := m.getVolumeIconSrc(vol, muted)
+	iconSrc := m.getVolumeImageSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
 
 	return &module.RenderTree{
@@ -184,9 +184,10 @@ func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 			},
 			Children: []*module.Node{
 				{
-					Type:    module.NodeIcon,
-					IconSrc: iconSrc,
-					Text:    icon,
+					Type:     module.NodeImage,
+					ImageSrc: iconSrc,
+					ImageAlt: icon,
+					Text:     icon,
 					Style: module.Style{
 						Color:    color,
 						FontSize: 14,
