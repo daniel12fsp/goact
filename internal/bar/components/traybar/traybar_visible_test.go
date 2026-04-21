@@ -121,7 +121,9 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 	if err != nil {
 		t.Skipf("font manager unavailable: %v", err)
 	}
-	defer fonts.Close()
+	if err := fonts.Close(); err != nil {
+		t.Errorf("error closing fonts: %v", err)
+	}
 
 	renderer, err := render.NewCanvasRendererWithIcons(fonts, render.NewIconProvider())
 	if err != nil {
@@ -164,7 +166,9 @@ func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 	if err != nil {
 		t.Skipf("font manager unavailable: %v", err)
 	}
-	defer fonts.Close()
+	if err := fonts.Close(); err != nil {
+		t.Errorf("error closing fonts: %v", err)
+	}
 
 	renderer, err := render.NewCanvasRendererWithIcons(fonts, render.NewIconProvider())
 	if err != nil {

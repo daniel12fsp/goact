@@ -137,27 +137,7 @@ func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
 		return icons.Low
 	}
 
-	if capacity >= 95 {
-		return icons.Discharging
-	} else if capacity >= 85 {
-		return icons.Discharging
-	} else if capacity >= 75 {
-		return icons.Discharging
-	} else if capacity >= 65 {
-		return icons.Discharging
-	} else if capacity >= 55 {
-		return icons.Discharging
-	} else if capacity >= 45 {
-		return icons.Discharging
-	} else if capacity >= 35 {
-		return icons.Discharging
-	} else if capacity >= 25 {
-		return icons.Discharging
-	} else if capacity >= 15 {
-		return icons.Discharging
-	} else {
-		return icons.Low
-	}
+	return icons.Discharging
 }
 
 func (m *BatteryModule) getIconSrc(capacity int, status string) string {
@@ -165,10 +145,10 @@ func (m *BatteryModule) getIconSrc(capacity int, status string) string {
 	iconSrcs := m.iconSrcs
 	m.mu.RUnlock()
 
-	if status == "Charging" {
+	if status == BatteryStatusCharging {
 		return iconSrcs.ChargingIconSrc
 	}
-	if status == "Full" || capacity >= 100 {
+	if status == BatteryStatusFull || capacity >= 100 {
 		return iconSrcs.FullIconSrc
 	}
 	if capacity < 15 {
@@ -182,7 +162,7 @@ func getBatteryColor(capacity int, status string) *module.Color {
 		return &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
-	if status == "Charging" {
+	if status == BatteryStatusCharging {
 		return &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
@@ -208,38 +188,10 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	}
 
 	if !hasInfo || status == "" {
-		return &module.RenderTree{
-			Root: &module.Node{
-				Type: module.NodeContainer,
-				Style: module.Style{
-					Padding:      padding,
-					Background:   colorConfigToModule(segment.Background),
-					BorderRadius: segment.BorderRadius,
-					SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-				},
-				Children: []*module.Node{
-					{
-						Type:    module.NodeIcon,
-						IconSrc: "",
-						Text:    "",
-						Style: module.Style{
-							Color:   naFg,
-							Padding: [4]int{0, 5, 0, 0},
-						},
-					},
-					{
-						Type: module.NodeText,
-						Text: "N/A",
-						Style: module.Style{
-							Color: naFg,
-						},
-					},
-				},
-			},
-		}, nil
+		return m.renderNA(naFg, padding, segment), nil
 	}
 
-	shouldBlink := capacity < 15 && status != "Charging"
+	shouldBlink := capacity < 15 && status != BatteryStatusCharging
 
 	m.mu.Lock()
 	now := time.Now()
@@ -253,37 +205,75 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	m.mu.Unlock()
 
 	if shouldBlink && blinkState {
-		return &module.RenderTree{
-			Root: &module.Node{
-				Type: module.NodeContainer,
-				Style: module.Style{
-					Padding:      padding,
-					Background:   colorConfigToModule(segment.Background),
-					BorderRadius: segment.BorderRadius,
-					SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-				},
-				Children: []*module.Node{
-					{
-						Type:    module.NodeIcon,
-						IconSrc: "battery-low",
-						Text:    m.getBatteryIcon(capacity, status),
-						Style: module.Style{
-							Color:    &module.Color{R: 255, G: 255, B: 255, A: 128},
-							FontSize: 14,
-							Padding:  [4]int{0, 5, 0, 0},
-						},
-					},
-				},
-			},
-		}, nil
+		return m.renderLowBatteryBlink(padding, segment), nil
 	}
 
 	icon := m.getBatteryIcon(capacity, status)
 	iconSrc := m.getIconSrc(capacity, status)
 	color := getBatteryColor(capacity, status)
 
-	text := fmt.Sprintf("%d%%", capacity)
+	return m.renderNormal(iconSrc, icon, color, padding, segment), nil
+}
 
+func (m *BatteryModule) renderNA(fg *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
+			},
+			Children: []*module.Node{
+				{
+					Type:    module.NodeIcon,
+					IconSrc: "",
+					Text:    "",
+					Style: module.Style{
+						Color:   fg,
+						Padding: [4]int{0, 5, 0, 0},
+					},
+				},
+				{
+					Type: module.NodeText,
+					Text: "N/A",
+					Style: module.Style{
+						Color: fg,
+					},
+				},
+			},
+		},
+	}
+}
+
+func (m *BatteryModule) renderLowBatteryBlink(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
+			},
+			Children: []*module.Node{
+				{
+					Type:    module.NodeIcon,
+					IconSrc: "battery-low",
+					Text:    m.getBatteryIcon(m.capacity, m.status),
+					Style: module.Style{
+						Color:    &module.Color{R: 255, G: 255, B: 255, A: 128},
+						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (m *BatteryModule) renderNormal(iconSrc, icon string, color *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
@@ -306,7 +296,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 				},
 				{
 					Type: module.NodeText,
-					Text: text,
+					Text: fmt.Sprintf("%d%%", m.capacity),
 					Style: module.Style{
 						Color:    color,
 						FontSize: 12,
@@ -314,7 +304,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 				},
 			},
 		},
-	}, nil
+	}
 }
 
 func (m *BatteryModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
