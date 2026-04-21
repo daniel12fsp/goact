@@ -10,6 +10,12 @@ import (
 
 var ErrNoAudioBackend = errors.New("no audio backend available")
 
+const (
+	AudioBackendPipeWire   = "pipewire"
+	AudioBackendPulseAudio = "pulseaudio"
+	AudioBackendALSA       = "alsa"
+)
+
 type AudioTarget int
 
 const (
@@ -42,9 +48,9 @@ func GetAudioVolume() (volume int, muted bool, err error) {
 	}
 
 	switch backend {
-	case "pipewire", "pulseaudio":
+	case AudioBackendPipeWire, AudioBackendPulseAudio:
 		return getPulseAudioVolume()
-	case "alsa":
+	case AudioBackendALSA:
 		return getALSAPulseVolume()
 	default:
 		return 0, false, ErrNoAudioBackend
@@ -58,9 +64,9 @@ func GetMicLevel() (volume int, muted bool, err error) {
 	}
 
 	switch backend {
-	case "pipewire", "pulseaudio":
+	case AudioBackendPipeWire, AudioBackendPulseAudio:
 		return getPulseAudioMicLevel()
-	case "alsa":
+	case AudioBackendALSA:
 		return getALSAMicLevel()
 	default:
 		return 0, false, ErrNoAudioBackend
@@ -72,16 +78,16 @@ func DetectAudioBackend() string {
 		if err := exec.Command("pactl", "info").Run(); err == nil {
 			if hasCommand("pw-cli") {
 				if err := exec.Command("pw-cli", "info", "0").Run(); err == nil {
-					return "pipewire"
+					return AudioBackendPipeWire
 				}
 			}
-			return "pulseaudio"
+			return AudioBackendPulseAudio
 		}
 	}
 
 	if hasCommand("amixer") {
 		if err := exec.Command("amixer", "scontrols").Run(); err == nil {
-			return "alsa"
+			return AudioBackendALSA
 		}
 	}
 
@@ -90,12 +96,12 @@ func DetectAudioBackend() string {
 
 func muteCommand(backend string, target AudioTarget) (*exec.Cmd, error) {
 	switch backend {
-	case "pipewire", "pulseaudio":
+	case AudioBackendPipeWire, AudioBackendPulseAudio:
 		if target == AudioTargetSink {
 			return exec.Command("pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"), nil
 		}
 		return exec.Command("pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"), nil
-	case "alsa":
+	case AudioBackendALSA:
 		if target == AudioTargetSink {
 			return exec.Command("amixer", "set", "Master", "toggle"), nil
 		}
@@ -107,7 +113,7 @@ func muteCommand(backend string, target AudioTarget) (*exec.Cmd, error) {
 
 func volumeCommand(backend string, target AudioTarget, delta int) (*exec.Cmd, error) {
 	switch backend {
-	case "pipewire", "pulseaudio":
+	case AudioBackendPipeWire, AudioBackendPulseAudio:
 		subject := "@DEFAULT_SINK@"
 		action := "set-sink-volume"
 		if target == AudioTargetSource {
@@ -118,7 +124,7 @@ func volumeCommand(backend string, target AudioTarget, delta int) (*exec.Cmd, er
 			return exec.Command("pactl", action, subject, fmt.Sprintf("+%d%%", delta)), nil
 		}
 		return exec.Command("pactl", action, subject, fmt.Sprintf("%d%%", delta)), nil
-	case "alsa":
+	case AudioBackendALSA:
 		control := "Master"
 		if target == AudioTargetSource {
 			control = "Capture"

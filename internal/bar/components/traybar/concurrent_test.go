@@ -54,36 +54,18 @@ func TestConcurrentOutputCalls(t *testing.T) {
 }
 
 func TestConcurrentSetIconSizeWithOutput(t *testing.T) {
-	mod := New().(*TraybarModule)
-	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	runConcurrentModifierTest(t, func(mod *TraybarModule, idx int) {
+		mod.SetIconSize(16 + (idx % 16))
 	})
-	mod.trayHost = mockHost
-
-	var wg sync.WaitGroup
-
-	for i := 0; i < 10; i++ {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			for j := 0; j < 20; j++ {
-				mod.SetIconSize(16 + (idx % 16))
-				tree, err := mod.Render(context.Background())
-				if err != nil {
-					t.Errorf("Output error: %v", err)
-				}
-				if tree == nil {
-					t.Error("Unexpected nil tree")
-				}
-			}
-		}(i)
-	}
-
-	wg.Wait()
 }
 
 func TestConcurrentSetSpacingWithOutput(t *testing.T) {
+	runConcurrentModifierTest(t, func(mod *TraybarModule, idx int) {
+		mod.SetSpacing(2 + (idx % 8))
+	})
+}
+
+func runConcurrentModifierTest(t *testing.T, modifier func(*TraybarModule, int)) {
 	mod := New().(*TraybarModule)
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons([]*tray.TrayIcon{
@@ -98,7 +80,7 @@ func TestConcurrentSetSpacingWithOutput(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				mod.SetSpacing(2 + (idx % 8))
+				modifier(mod, idx)
 				tree, err := mod.Render(context.Background())
 				if err != nil {
 					t.Errorf("Output error: %v", err)

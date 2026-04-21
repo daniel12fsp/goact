@@ -12,24 +12,24 @@ import (
 
 type Element = dsl.Element
 
-var Window = dsl.Window
-var Flex = dsl.Flex
-var Button = dsl.Button
-var Text = dsl.Text
-var Named = dsl.Named
-var Workspace = dsl.Workspace
-var CPU = dsl.CPU
-var RAM = dsl.RAM
-var Disk = dsl.Disk
-var Battery = dsl.Battery
-var Volume = dsl.Volume
-var Microphone = dsl.Microphone
-var Datetime = dsl.Datetime
-var Traybar = dsl.Traybar
-var Space = dsl.Space
-var El = dsl.El
-
-const propComponentKind = dsl.PropComponentKind
+var (
+	Window     = dsl.Window
+	Flex       = dsl.Flex
+	Button     = dsl.Button
+	Text       = dsl.Text
+	Named      = dsl.Named
+	Workspace  = dsl.Workspace
+	CPU        = dsl.CPU
+	RAM        = dsl.RAM
+	Disk       = dsl.Disk
+	Battery    = dsl.Battery
+	Volume     = dsl.Volume
+	Microphone = dsl.Microphone
+	Datetime   = dsl.Datetime
+	Traybar    = dsl.Traybar
+	Space      = dsl.Space
+	El         = dsl.El
+)
 
 func convertDirection(val any) flex.Direction {
 	if s, ok := val.(string); ok {

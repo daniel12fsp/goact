@@ -16,23 +16,22 @@ import (
 )
 
 type TraybarModule struct {
-	host              module.ModuleHost
-	trayHost          tray.Host
-	iconSize          int
-	spacing           int
-	padding           [4]int
-	stopped           bool
-	lastLogState      string
-	lastIconCount     int
-	onIconChange      func(int)
-	mu                sync.RWMutex
-	stopChan          chan struct{}
-	ownConn           *xgb.Conn
-	segment           shared.SegmentConfig
-	lastInitAttempt   time.Time
-	initRetryBackoff  time.Duration
-	wasLockedOut      bool
-	instanceLockError error
+	host             module.ModuleHost
+	trayHost         tray.Host
+	iconSize         int
+	spacing          int
+	padding          [4]int
+	stopped          bool
+	lastLogState     string
+	lastIconCount    int
+	onIconChange     func(int)
+	mu               sync.RWMutex
+	stopChan         chan struct{}
+	ownConn          *xgb.Conn
+	segment          shared.SegmentConfig
+	lastInitAttempt  time.Time
+	initRetryBackoff time.Duration
+	wasLockedOut     bool
 }
 
 const (
@@ -347,7 +346,7 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 
 	if err := th.AcquireSelection(); err != nil {
 		log.Error("traybar: failed to acquire selection", "error", err)
-		th.Close()
+		_ = th.Close()
 		ownConn.Close()
 		return false
 	}
@@ -357,7 +356,7 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 	m.mu.Lock()
 	if m.stopped || m.trayHost != nil || m.stopChan != stopChan {
 		m.mu.Unlock()
-		th.Close()
+		_ = th.Close()
 		ownConn.Close()
 		return false
 	}

@@ -11,6 +11,11 @@ import (
 	"my_bar/internal/log"
 )
 
+const (
+	BatteryStatusCharging = "Charging"
+	BatteryStatusFull     = "Full"
+)
+
 type BatteryModule struct {
 	mu             sync.RWMutex
 	triggerOnce    sync.Once
@@ -120,31 +125,11 @@ func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
 	icons := m.icons
 	m.mu.RUnlock()
 
-	if status == "Charging" {
-		if capacity >= 95 {
-			return icons.Charging
-		} else if capacity >= 85 {
-			return icons.Charging
-		} else if capacity >= 75 {
-			return icons.Charging
-		} else if capacity >= 65 {
-			return icons.Charging
-		} else if capacity >= 55 {
-			return icons.Charging
-		} else if capacity >= 45 {
-			return icons.Charging
-		} else if capacity >= 35 {
-			return icons.Charging
-		} else if capacity >= 25 {
-			return icons.Charging
-		} else if capacity >= 15 {
-			return icons.Charging
-		} else {
-			return icons.Charging
-		}
+	if status == BatteryStatusCharging {
+		return icons.Charging
 	}
 
-	if status == "Full" || capacity >= 100 {
+	if status == BatteryStatusFull || capacity >= 100 {
 		return icons.Full
 	}
 

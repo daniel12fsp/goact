@@ -171,101 +171,87 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 }
 
 func computeRowLines(container Container, parentW, parentH int, items []Item, gap int) ([][]int, []int) {
-	if !container.Wrap {
-		indices := make([]int, len(items))
-		for i := range indices {
-			indices[i] = i
-		}
-		return [][]int{indices}, []int{computeMaxIntrinsicH(items)}
-	}
-
-	var lines [][]int
-	var currentLine []int
-	currentWidth := 0
-
-	for i, item := range items {
-		itemW := item.FlexBasis
-		if itemW == 0 {
-			itemW = item.IntrinsicW
-		}
-
-		needsWrap := currentWidth+itemW > parentW && len(currentLine) > 0
-
-		if needsWrap {
-			lines = append(lines, currentLine)
-			currentLine = []int{}
-			currentWidth = 0
-		}
-
-		currentLine = append(currentLine, i)
-		currentWidth += itemW + gap
-	}
-
-	if len(currentLine) > 0 {
-		lines = append(lines, currentLine)
-	}
-
-	lineHeights := make([]int, len(lines))
-	for i, line := range lines {
-		maxH := 0
-		for _, itemIdx := range line {
-			if items[itemIdx].IntrinsicH > maxH {
-				maxH = items[itemIdx].IntrinsicH
-			}
-		}
-		lineHeights[i] = maxH
-	}
-
-	return lines, lineHeights
+	return computeLines(container, parentW, parentH, items, gap, true)
 }
 
 func computeColumnLines(container Container, parentW, parentH int, items []Item, gap int) ([][]int, []int) {
+	return computeLines(container, parentW, parentH, items, gap, false)
+}
+
+func computeLines(container Container, parentW, parentH int, items []Item, gap int, isRow bool) ([][]int, []int) {
 	if !container.Wrap {
 		indices := make([]int, len(items))
 		for i := range indices {
 			indices[i] = i
+		}
+		if isRow {
+			return [][]int{indices}, []int{computeMaxIntrinsicH(items)}
 		}
 		return [][]int{indices}, []int{computeMaxIntrinsicW(items)}
 	}
 
 	var lines [][]int
 	var currentLine []int
-	currentHeight := 0
+	var currentSize int
+
+	getIntrinsic := func(item Item) int {
+		if isRow {
+			sz := item.FlexBasis
+			if sz == 0 {
+				sz = item.IntrinsicW
+			}
+			return sz
+		}
+		sz := item.FlexBasis
+		if sz == 0 {
+			sz = item.IntrinsicH
+		}
+		return sz
+	}
+
+	getCrossSize := func(item Item) int {
+		if isRow {
+			return item.IntrinsicH
+		}
+		return item.IntrinsicW
+	}
+
+	parentSize := parentW
+	if !isRow {
+		parentSize = parentH
+	}
 
 	for i, item := range items {
-		itemH := item.FlexBasis
-		if itemH == 0 {
-			itemH = item.IntrinsicH
-		}
+		itemSize := getIntrinsic(item)
 
-		needsWrap := currentHeight+itemH > parentH && len(currentLine) > 0
+		needsWrap := currentSize+itemSize > parentSize && len(currentLine) > 0
 
 		if needsWrap {
 			lines = append(lines, currentLine)
 			currentLine = []int{}
-			currentHeight = 0
+			currentSize = 0
 		}
 
 		currentLine = append(currentLine, i)
-		currentHeight += itemH + gap
+		currentSize += itemSize + gap
 	}
 
 	if len(currentLine) > 0 {
 		lines = append(lines, currentLine)
 	}
 
-	lineWidths := make([]int, len(lines))
+	lineSizes := make([]int, len(lines))
 	for i, line := range lines {
-		maxW := 0
+		maxCross := 0
 		for _, itemIdx := range line {
-			if items[itemIdx].IntrinsicW > maxW {
-				maxW = items[itemIdx].IntrinsicW
+			if getCrossSize(items[itemIdx]) > maxCross {
+				maxCross = getCrossSize(items[itemIdx])
 			}
 		}
-		lineWidths[i] = maxW
+		lineSizes[i] = maxCross
 	}
 
-	return lines, lineWidths
+	return lines, lineSizes
 }
 
 func computeMaxIntrinsicH(items []Item) int {

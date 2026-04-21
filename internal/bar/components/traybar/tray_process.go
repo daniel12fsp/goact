@@ -165,7 +165,7 @@ func (t *TrayProcess) runEventLoop(ctx context.Context) {
 					log.Error("tray: panic in ProcessEvents", "panic", r)
 				}
 			}()
-			t.trayHost.ProcessEvents(ctx)
+			_ = t.trayHost.ProcessEvents(ctx)
 			log.Debug("tray: ProcessEvents returned")
 		}()
 	}
@@ -173,7 +173,7 @@ func (t *TrayProcess) runEventLoop(ctx context.Context) {
 	<-t.stopChan
 	log.Debug("tray: event loop exiting")
 	if t.trayHost != nil {
-		t.trayHost.Close()
+		_ = t.trayHost.Close()
 	}
 }
 
@@ -190,7 +190,7 @@ func (t *TrayProcess) Stop() error {
 	}
 
 	if t.trayHost != nil {
-		t.trayHost.Close()
+		_ = t.trayHost.Close()
 	}
 
 	close(t.stopChan)
@@ -203,7 +203,7 @@ func (t *TrayProcess) Stop() error {
 		t.conn.Close()
 	}
 
-	os.Remove(t.socketPath)
+	_ = os.Remove(t.socketPath)
 
 	t.running = false
 
@@ -275,9 +275,9 @@ func (t *TrayProcess) SendBarWindow(barWindow xproto.Window) error {
 	if err != nil {
 		return fmt.Errorf("failed to dial socket: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
-	conn.SetDeadline(time.Now().Add(SocketTimeout))
+	_ = conn.SetDeadline(time.Now().Add(SocketTimeout))
 
 	data := make([]byte, 4)
 	data[0] = byte(barWindow >> 24)
