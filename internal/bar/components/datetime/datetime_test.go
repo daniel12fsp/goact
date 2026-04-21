@@ -3,6 +3,7 @@ package datetime
 import (
 	"context"
 	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,6 +61,54 @@ func TestDateTimeModuleLifecycle(t *testing.T) {
 	err = m.Stop()
 	if err != nil {
 		t.Fatalf("Stop() returned error: %v", err)
+	}
+}
+
+func TestDateTimeModuleTriggerStopsAndRestarts(t *testing.T) {
+	m := New().(*DateTimeModule)
+	m.updateInterval = 10 * time.Millisecond
+	host := &mockModuleHost{}
+
+	if err := m.Start(context.Background(), host); err != nil {
+		t.Fatalf("Start() returned error: %v", err)
+	}
+
+	var updates int32
+	m.Trigger(context.Background(), func() {
+		atomic.AddInt32(&updates, 1)
+	})
+
+	time.Sleep(35 * time.Millisecond)
+	beforeStop := atomic.LoadInt32(&updates)
+	if beforeStop < 2 {
+		t.Fatalf("expected at least 2 updates before stop, got %d", beforeStop)
+	}
+
+	if err := m.Stop(); err != nil {
+		t.Fatalf("Stop() returned error: %v", err)
+	}
+
+	time.Sleep(30 * time.Millisecond)
+	afterStop := atomic.LoadInt32(&updates)
+	if afterStop != beforeStop {
+		t.Fatalf("expected updates to stop after Stop(), got before=%d after=%d", beforeStop, afterStop)
+	}
+
+	if err := m.Start(context.Background(), host); err != nil {
+		t.Fatalf("second Start() returned error: %v", err)
+	}
+	m.Trigger(context.Background(), func() {
+		atomic.AddInt32(&updates, 1)
+	})
+	time.Sleep(20 * time.Millisecond)
+
+	afterRestart := atomic.LoadInt32(&updates)
+	if afterRestart <= afterStop {
+		t.Fatalf("expected updates to resume after restart, got before=%d after=%d", afterStop, afterRestart)
+	}
+
+	if err := m.Stop(); err != nil {
+		t.Fatalf("final Stop() returned error: %v", err)
 	}
 }
 

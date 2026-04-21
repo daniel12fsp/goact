@@ -18,7 +18,6 @@ const (
 
 type BatteryModule struct {
 	mu             sync.RWMutex
-	triggerOnce    sync.Once
 	updateInterval time.Duration
 	capacity       int
 	status         string
@@ -29,6 +28,10 @@ type BatteryModule struct {
 	padding        [4]int
 	segment        shared.SegmentConfig
 	hasInfo        bool
+	runCtx         context.Context
+	runCancel      context.CancelFunc
+	polling        bool
+	pollWG         sync.WaitGroup
 }
 
 const batteryBlinkInterval = 600 * time.Millisecond
@@ -50,6 +53,11 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	if !ok {
 		return fmt.Errorf("invalid config type for battery module")
 	}
+	m.applyConfig(batteryCfg)
+	return nil
+}
+
+func (m *BatteryModule) applyConfig(batteryCfg componentConfig) {
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -59,49 +67,78 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	m.iconSrcs = batteryCfg.ImageSrcs
 	m.padding = batteryCfg.Padding
 	m.segment = batteryCfg.Segment
-	return nil
 }
 
 func (m *BatteryModule) Start(ctx context.Context, host module.ModuleHost) error {
-	_ = ctx
+	m.mu.Lock()
+	if m.runCancel == nil {
+		m.runCtx, m.runCancel = context.WithCancel(ctx)
+	}
+	m.mu.Unlock()
 	_ = host
 	return nil
 }
 
 func (m *BatteryModule) Stop() error {
+	m.mu.Lock()
+	cancel := m.runCancel
+	if cancel == nil {
+		m.mu.Unlock()
+		return nil
+	}
+	m.runCancel = nil
+	m.runCtx = nil
+	m.mu.Unlock()
+
+	cancel()
+	m.pollWG.Wait()
+
+	m.mu.Lock()
+	m.polling = false
+	m.mu.Unlock()
 	return nil
 }
 
 func (m *BatteryModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.triggerOnce.Do(func() {
-		m.refreshBatteryInfo()
-		if requestUpdate != nil {
-			requestUpdate()
-		}
+	m.mu.Lock()
+	if m.runCancel == nil {
+		m.runCtx, m.runCancel = context.WithCancel(ctx)
+	}
+	if m.polling {
+		m.mu.Unlock()
+		return
+	}
+	runCtx := m.runCtx
+	interval := m.updateInterval
+	m.polling = true
+	m.pollWG.Add(1)
+	m.mu.Unlock()
 
-		m.mu.RLock()
-		interval := m.updateInterval
-		m.mu.RUnlock()
-		if interval <= 0 {
-			interval = 5 * time.Second
-		}
+	m.refreshBatteryInfo()
+	if requestUpdate != nil {
+		requestUpdate()
+	}
 
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+
+	go func() {
+		defer m.pollWG.Done()
 		ticker := time.NewTicker(interval)
-		go func() {
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					m.refreshBatteryInfo()
-					if requestUpdate != nil {
-						requestUpdate()
-					}
+		defer ticker.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-ticker.C:
+				m.refreshBatteryInfo()
+				if requestUpdate != nil {
+					requestUpdate()
 				}
 			}
-		}()
-	})
+		}
+	}()
 }
 
 func (m *BatteryModule) refreshBatteryInfo() {

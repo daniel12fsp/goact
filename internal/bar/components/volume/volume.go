@@ -13,7 +13,6 @@ import (
 
 type VolumeModule struct {
 	mu             sync.RWMutex
-	triggerOnce    sync.Once
 	updateInterval time.Duration
 	volume         int
 	muted          bool
@@ -22,6 +21,10 @@ type VolumeModule struct {
 	padding        [4]int
 	segment        shared.SegmentConfig
 	hasInfo        bool
+	runCtx         context.Context
+	runCancel      context.CancelFunc
+	polling        bool
+	pollWG         sync.WaitGroup
 }
 
 func New() module.Module {
@@ -41,6 +44,11 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	if !ok {
 		return fmt.Errorf("invalid config type for volume module")
 	}
+	m.applyConfig(volumeCfg)
+	return nil
+}
+
+func (m *VolumeModule) applyConfig(volumeCfg componentConfig) {
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -50,49 +58,78 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	m.iconSrcs = volumeCfg.ImageSrcs
 	m.padding = volumeCfg.Padding
 	m.segment = volumeCfg.Segment
-	return nil
 }
 
 func (m *VolumeModule) Start(ctx context.Context, host module.ModuleHost) error {
-	_ = ctx
+	m.mu.Lock()
+	if m.runCancel == nil {
+		m.runCtx, m.runCancel = context.WithCancel(ctx)
+	}
+	m.mu.Unlock()
 	_ = host
 	return nil
 }
 
 func (m *VolumeModule) Stop() error {
+	m.mu.Lock()
+	cancel := m.runCancel
+	if cancel == nil {
+		m.mu.Unlock()
+		return nil
+	}
+	m.runCancel = nil
+	m.runCtx = nil
+	m.mu.Unlock()
+
+	cancel()
+	m.pollWG.Wait()
+
+	m.mu.Lock()
+	m.polling = false
+	m.mu.Unlock()
 	return nil
 }
 
 func (m *VolumeModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.triggerOnce.Do(func() {
-		m.refreshVolume()
-		if requestUpdate != nil {
-			requestUpdate()
-		}
+	m.mu.Lock()
+	if m.runCancel == nil {
+		m.runCtx, m.runCancel = context.WithCancel(ctx)
+	}
+	if m.polling {
+		m.mu.Unlock()
+		return
+	}
+	runCtx := m.runCtx
+	interval := m.updateInterval
+	m.polling = true
+	m.pollWG.Add(1)
+	m.mu.Unlock()
 
-		m.mu.RLock()
-		interval := m.updateInterval
-		m.mu.RUnlock()
-		if interval <= 0 {
-			interval = time.Second
-		}
+	m.refreshVolume()
+	if requestUpdate != nil {
+		requestUpdate()
+	}
 
+	if interval <= 0 {
+		interval = time.Second
+	}
+
+	go func() {
+		defer m.pollWG.Done()
 		ticker := time.NewTicker(interval)
-		go func() {
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					m.refreshVolume()
-					if requestUpdate != nil {
-						requestUpdate()
-					}
+		defer ticker.Stop()
+		for {
+			select {
+			case <-runCtx.Done():
+				return
+			case <-ticker.C:
+				m.refreshVolume()
+				if requestUpdate != nil {
+					requestUpdate()
 				}
 			}
-		}()
-	})
+		}
+	}()
 }
 
 func (m *VolumeModule) refreshVolume() {

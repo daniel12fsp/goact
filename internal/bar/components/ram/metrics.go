@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"my_bar/internal/log"
 )
 
 func readMemInfo() (total, free, available uint64, err error) {
@@ -14,7 +16,9 @@ func readMemInfo() (total, free, available uint64, err error) {
 		return 0, 0, 0, fmt.Errorf("failed to open /proc/meminfo: %w", err)
 	}
 	defer func() {
-		_ = file.Close()
+		if closeErr := file.Close(); closeErr != nil {
+			log.Debug("ram: close /proc/meminfo failed", "error", closeErr)
+		}
 	}()
 
 	scanner := bufio.NewScanner(file)

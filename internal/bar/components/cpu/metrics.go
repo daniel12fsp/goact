@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"my_bar/internal/log"
 )
 
 type cpuStats struct {
@@ -27,7 +29,9 @@ func readCPUUsage() (float64, error) {
 		return 0, fmt.Errorf("failed to open /proc/stat: %w", err)
 	}
 	defer func() {
-		_ = file.Close()
+		if closeErr := file.Close(); closeErr != nil {
+			log.Debug("cpu: close /proc/stat failed", "error", closeErr)
+		}
 	}()
 
 	scanner := bufio.NewScanner(file)
