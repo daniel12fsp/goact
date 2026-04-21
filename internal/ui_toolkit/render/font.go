@@ -73,12 +73,6 @@ func NewFontManager(preferredFont string) (*FontManager, error) {
 	fm.selectDefaultFont()
 	log.Info("font: selected default font", "path", fm.defaultFont)
 
-	if !fm.hasNerdFont() {
-		log.Warn("font: no Nerd Font found - icons may not display correctly")
-	} else {
-		log.Info("font: Nerd Font detected")
-	}
-
 	return fm, nil
 }
 
@@ -155,23 +149,6 @@ func (fm *FontManager) selectDefaultFont() {
 		fm.defaultFont = path
 		return
 	}
-}
-
-// TODO remove hasNerdFont
-func (fm *FontManager) hasNerdFont() bool {
-	fm.mu.RLock()
-	defer fm.mu.RUnlock()
-
-	nerdPatterns := []string{"nerd", "nfd", "nf", "hack", "firacode", "jetbrainsmono", "cascadiacode", "meslo", "symbols"}
-	for name := range fm.fonts {
-		lowerName := strings.ToLower(name)
-		for _, pattern := range nerdPatterns {
-			if strings.Contains(lowerName, pattern) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (fm *FontManager) GetFace(size int) (font.Face, error) {
@@ -263,22 +240,6 @@ func (fm *FontManager) MeasureText(text string, size int) (width, height int, er
 	width = drawer.MeasureString(text).Ceil()
 
 	return width, height, nil
-}
-
-// TODO remove hasNerdFont
-func (fm *FontManager) HasGlyph(text string, size int) bool {
-	face, err := fm.GetFace(size)
-	if err != nil {
-		return false
-	}
-
-	for _, r := range text {
-		_, ok := face.GlyphAdvance(r)
-		if ok {
-			return true
-		}
-	}
-	return false
 }
 
 func (fm *FontManager) ListFonts() []string {
