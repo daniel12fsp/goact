@@ -34,9 +34,17 @@ type BatteryModule struct {
 	pollWG         sync.WaitGroup
 }
 
+type Option func(*BatteryModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *BatteryModule) {
+		m.applyConfig(cfg)
+	}
+}
+
 const batteryBlinkInterval = 600 * time.Millisecond
 
-func New() module.Module {
+func New(opts ...Option) module.Module {
 	defaults := defaultConfig()
 	m := &BatteryModule{
 		updateInterval: defaults.UpdateInterval,
@@ -44,6 +52,11 @@ func New() module.Module {
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
 	}
 	return m
 }

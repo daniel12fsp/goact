@@ -92,3 +92,17 @@ func TestCPUModuleTriggerStopsAndRestarts(t *testing.T) {
 		t.Fatalf("final Stop() error: %v", err)
 	}
 }
+
+func TestCPUModuleWithConfigOption(t *testing.T) {
+	m := New(WithConfig(componentConfig{UpdateInterval: 5 * time.Second, Icon: "cpuX", ImageSrc: "cpuX.svg", Padding: [4]int{1, 2, 3, 4}})).(*CPUModule)
+
+	if m.updateInterval != 5*time.Second {
+		t.Fatalf("expected update interval to be set by option")
+	}
+	if m.icon != "cpuX" {
+		t.Fatalf("expected icon to be set by option")
+	}
+	if m.iconSrc != "cpuX.svg" {
+		t.Fatalf("expected image src to be set by option")
+	}
+}

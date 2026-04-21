@@ -27,7 +27,15 @@ type VolumeModule struct {
 	pollWG         sync.WaitGroup
 }
 
-func New() module.Module {
+type Option func(*VolumeModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *VolumeModule) {
+		m.applyConfig(cfg)
+	}
+}
+
+func New(opts ...Option) module.Module {
 	defaults := defaultConfig()
 	m := &VolumeModule{
 		updateInterval: defaults.UpdateInterval,
@@ -35,6 +43,11 @@ func New() module.Module {
 		iconSrcs:       defaults.Icons,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
 	}
 	return m
 }

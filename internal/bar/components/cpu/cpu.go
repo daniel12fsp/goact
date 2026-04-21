@@ -26,7 +26,15 @@ type CPUModule struct {
 	pollWG         sync.WaitGroup
 }
 
-func New() module.Module {
+type Option func(*CPUModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *CPUModule) {
+		m.applyConfig(cfg)
+	}
+}
+
+func New(opts ...Option) module.Module {
 	defaults := defaultConfig()
 	m := &CPUModule{
 		updateInterval: defaults.UpdateInterval,
@@ -34,6 +42,11 @@ func New() module.Module {
 		iconSrc:        defaults.ImageSrc,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
 	}
 	return m
 }

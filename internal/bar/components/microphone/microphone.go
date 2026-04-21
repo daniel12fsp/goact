@@ -27,7 +27,15 @@ type MicrophoneModule struct {
 	pollWG         sync.WaitGroup
 }
 
-func New() module.Module {
+type Option func(*MicrophoneModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *MicrophoneModule) {
+		m.applyConfig(cfg)
+	}
+}
+
+func New(opts ...Option) module.Module {
 	defaults := defaultConfig()
 	m := &MicrophoneModule{
 		updateInterval: defaults.UpdateInterval,
@@ -35,6 +43,11 @@ func New() module.Module {
 		iconSrcs:       defaults.ImageSrcs,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
 	}
 	return m
 }

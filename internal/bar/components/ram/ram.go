@@ -29,9 +29,17 @@ type RamModule struct {
 	pollWG         sync.WaitGroup
 }
 
+type Option func(*RamModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *RamModule) {
+		m.applyConfig(cfg)
+	}
+}
+
 const blinkInterval = 500 * time.Millisecond
 
-func New() module.Module {
+func New(opts ...Option) module.Module {
 	defaults := defaultConfig()
 	m := &RamModule{
 		updateInterval: defaults.UpdateInterval,
@@ -39,6 +47,11 @@ func New() module.Module {
 		iconSrc:        defaults.ImageSrc,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
 	}
 	return m
 }

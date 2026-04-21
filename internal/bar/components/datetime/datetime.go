@@ -21,9 +21,23 @@ type DateTimeModule struct {
 	pollWG         sync.WaitGroup
 }
 
-func New() module.Module {
+type Option func(*DateTimeModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *DateTimeModule) {
+		m.applyConfig(cfg)
+	}
+}
+
+func New(opts ...Option) module.Module {
 	defaults := defaultConfig()
-	return &DateTimeModule{format: defaults.Format, padding: defaults.Padding, segment: defaults.Segment, updateInterval: defaults.UpdateInterval}
+	m := &DateTimeModule{format: defaults.Format, padding: defaults.Padding, segment: defaults.Segment, updateInterval: defaults.UpdateInterval}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
+	}
+	return m
 }
 
 func (m *DateTimeModule) Configure(cfg interface{}) error {
@@ -31,6 +45,11 @@ func (m *DateTimeModule) Configure(cfg interface{}) error {
 	if !ok {
 		return nil
 	}
+	m.applyConfig(datetimeCfg)
+	return nil
+}
+
+func (m *DateTimeModule) applyConfig(datetimeCfg componentConfig) {
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -38,10 +57,12 @@ func (m *DateTimeModule) Configure(cfg interface{}) error {
 	if datetimeCfg.Format != "" {
 		m.format = datetimeCfg.Format
 	}
+	if datetimeCfg.UpdateInterval > 0 {
+		m.updateInterval = datetimeCfg.UpdateInterval
+	}
 
 	m.padding = datetimeCfg.Padding
 	m.segment = datetimeCfg.Segment
-	return nil
 }
 
 func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error) {

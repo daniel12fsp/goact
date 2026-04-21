@@ -28,7 +28,15 @@ type DiskModule struct {
 	pollWG         sync.WaitGroup
 }
 
-func New() module.Module {
+type Option func(*DiskModule)
+
+func WithConfig(cfg componentConfig) Option {
+	return func(m *DiskModule) {
+		m.applyConfig(cfg)
+	}
+}
+
+func New(opts ...Option) module.Module {
 	defaultCfg := defaultConfig()
 	m := &DiskModule{
 		mountPoint:     defaultCfg.MountPoint,
@@ -37,6 +45,11 @@ func New() module.Module {
 		iconSrc:        defaultCfg.ImageSrc,
 		padding:        defaultCfg.Padding,
 		segment:        defaultCfg.Segment,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
 	}
 	return m
 }

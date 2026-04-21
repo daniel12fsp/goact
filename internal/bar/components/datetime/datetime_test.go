@@ -148,6 +148,17 @@ func TestDateTimeModuleRegistration(t *testing.T) {
 	}
 }
 
+func TestDateTimeModuleWithConfigOption(t *testing.T) {
+	m := New(WithConfig(componentConfig{Format: "2006", UpdateInterval: 2 * time.Second})).(*DateTimeModule)
+
+	if m.format != "2006" {
+		t.Fatalf("expected format to be set by option")
+	}
+	if m.updateInterval != 2*time.Second {
+		t.Fatalf("expected update interval to be set by option")
+	}
+}
+
 type mockModuleHost struct{}
 
 func (m *mockModuleHost) OpenConfig(path string) (io.ReadCloser, error) {
