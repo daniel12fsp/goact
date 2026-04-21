@@ -1,0 +1,20 @@
+linters:
+  enable:
+    - staticcheck # Bugs, style, unused code
+    - gocyclo # Cyclomatic complexity
+    - gochecknoglobals # Global vars (coupling risk)
+    - funlen # Long functions
+    - nestif # Nested ifs
+    - dupl # Duplication
+    - goconst # Magic numbers
+linters-settings:
+  gocyclo:
+    min-complexity: 15
+  funlen:
+    lines: 100
+    statements: 50
+run:
+  timeout: 5m
+  tests: true
+issues:
+  exclude-use-default: false
