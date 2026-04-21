@@ -194,18 +194,18 @@ func (m *BatteryModule) getIconSrc(capacity int, status string) string {
 
 func getBatteryColor(capacity int, status string) *module.Color {
 	if capacity >= 100 || status == "Full" {
-		return &module.Color{R: 100, G: 149, B: 237, A: 255}
+		return &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
 	if status == "Charging" {
-		return &module.Color{R: 100, G: 200, B: 100, A: 255}
+		return &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
 	if capacity < 15 {
-		return &module.Color{R: 255, G: 100, B: 100, A: 255}
+		return &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
-	return &module.Color{R: 100, G: 200, B: 100, A: 255}
+	return &module.Color{R: 255, G: 255, B: 255, A: 255}
 }
 
 func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) {
@@ -283,7 +283,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 						IconSrc: "battery-low",
 						Text:    m.getBatteryIcon(capacity, status),
 						Style: module.Style{
-							Color:    &module.Color{R: 255, G: 100, B: 100, A: 128},
+							Color:    &module.Color{R: 255, G: 255, B: 255, A: 128},
 							FontSize: 14,
 							Padding:  [4]int{0, 5, 0, 0},
 						},
