@@ -61,16 +61,17 @@ type pendingReply struct {
 }
 
 type I3Adapter struct {
-	socketPath string
-	conn       net.Conn
-	reader     *bufio.Reader
-	writer     *bufio.Writer
-	mu         sync.RWMutex
-	events     chan WMEvent
-	done       chan struct{}
-	readerDone chan struct{}
-	pending    map[uint32]*pendingReply
-	pendingMu  sync.Mutex
+	socketPath   string
+	conn         net.Conn
+	reader       *bufio.Reader
+	writer       *bufio.Writer
+	mu           sync.RWMutex
+	events       chan WMEvent
+	eventsClosed bool
+	done         chan struct{}
+	readerDone   chan struct{}
+	pending      map[uint32]*pendingReply
+	pendingMu    sync.Mutex
 }
 
 func NewI3Adapter() (*I3Adapter, error) {
@@ -205,13 +206,19 @@ func (i *I3Adapter) Subscribe() <-chan WMEvent {
 	i.mu.Unlock()
 
 	if conn == nil {
-		close(i.events)
+		if !i.eventsClosed {
+			i.eventsClosed = true
+			close(i.events)
+		}
 		return i.events
 	}
 
 	_, err := i.sendCommand(i3MessageTypeSubscribe, `["workspace","window"]`)
 	if err != nil {
-		close(i.events)
+		if !i.eventsClosed {
+			i.eventsClosed = true
+			close(i.events)
+		}
 		return i.events
 	}
 
@@ -238,7 +245,10 @@ func (i *I3Adapter) readerLoop() {
 			}
 			i.pending = make(map[uint32]*pendingReply)
 			i.pendingMu.Unlock()
-			close(i.events)
+			if !i.eventsClosed {
+				i.eventsClosed = true
+				close(i.events)
+			}
 			return
 		}
 
