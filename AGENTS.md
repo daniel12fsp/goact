@@ -55,9 +55,10 @@ This project is indexed by GitNexus as **my_bar** (3598 symbols, 7132 relationsh
 ## Go Development Rules
 
 - **Before marking any Go work as complete**:
-  1. Run `go clean -testcache`
-  2. Run `go test -race ./...` (Failures only)
-  3. Run `golangci-lint run`
+  1. Run `golangci-lint run`
+  2. Run `go clean -testcache`
+  3. Run `go test -race ./... -timeout 3m ./...` (Failures only)
+  4. RUn `go build`
 - **Verification Workflow**:
   - All new code must be testable via `MockDriver`. Do not write code that requires a physical display/file system access to unit test.
   - If a backend-specific feature is added, it must live in `internal/ui_toolkit/backend/{name}`.
