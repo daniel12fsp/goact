@@ -16,6 +16,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
+//nolint:gochecknoglobals // CLI flags are process-level configuration
 var (
 	flagDisplay = flag.String("display", "", "X11 display (default: $DISPLAY)")
 	flagDebug   = flag.Bool("debug", false, "Enable debug logs")
@@ -50,6 +51,7 @@ func main() {
 	}
 }
 
+//nolint:gocyclo // startup + event loop intentionally handles multiple independent paths
 func runTrayIcon(display string) error {
 	conn, err := xgb.NewConnDisplay(display)
 	if err != nil {
@@ -134,6 +136,10 @@ func runTrayIcon(display string) error {
 		cancel()
 	}()
 
+	return waitForTrayEvents(ctx, conn, screen, iconWindow)
+}
+
+func waitForTrayEvents(ctx context.Context, conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) error {
 	eventChan := make(chan error, 1)
 	go func() {
 		for {
@@ -145,21 +151,7 @@ func runTrayIcon(display string) error {
 			if ev == nil {
 				continue
 			}
-			if *flagDebug {
-				log.Printf("event: %T", ev)
-			}
-			switch e := ev.(type) {
-			case xproto.ExposeEvent:
-				if e.Window == iconWindow && e.Count == 0 {
-					log.Printf("window exposed")
-					sendDockRequestSocket(iconWindow)
-					sendDockRequestX11(conn, screen, iconWindow)
-				}
-			case xproto.ClientMessageEvent:
-				if *flagDebug {
-					log.Printf("client message: window=%d, type=%d", e.Window, e.Type)
-				}
-			}
+			handleTrayEvent(ev, conn, screen, iconWindow)
 		}
 	}()
 
@@ -172,6 +164,25 @@ func runTrayIcon(display string) error {
 	}
 }
 
+func handleTrayEvent(ev xgb.Event, conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) {
+	if *flagDebug {
+		log.Printf("event: %T", ev)
+	}
+
+	switch e := ev.(type) {
+	case xproto.ExposeEvent:
+		if e.Window == iconWindow && e.Count == 0 {
+			log.Printf("window exposed")
+			sendDockRequestSocket(iconWindow)
+			sendDockRequestX11(conn, screen, iconWindow)
+		}
+	case xproto.ClientMessageEvent:
+		if *flagDebug {
+			log.Printf("client message: window=%d, type=%d", e.Window, e.Type)
+		}
+	}
+}
+
 func sendDockRequestSocket(iconWindow xproto.Window) {
 	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{
 		Name: dockSocketPath,
@@ -181,7 +192,9 @@ func sendDockRequestSocket(iconWindow xproto.Window) {
 		log.Printf("socket dial failed (continuing without): %v", err)
 		return
 	}
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	var buf [4]byte
 	binary.BigEndian.PutUint32(buf[:], uint32(iconWindow))

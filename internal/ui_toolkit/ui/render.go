@@ -78,29 +78,33 @@ func removeNestedContainers(node *components.RenderNode, parentModuleName string
 	if node.ModuleName != "" {
 		effectiveModuleName = node.ModuleName
 	}
-	if node.Type == components.RenderNodeText || node.Type == components.RenderNodeIcon || node.Type == components.RenderNodeProgress {
-		if node.ModuleName == "" && effectiveModuleName != "" {
-			node.ModuleName = effectiveModuleName
-		}
-		return node
+	if isLeafRenderable(node) {
+		return withModuleName(node, effectiveModuleName)
 	}
-	if len(node.Children) == 1 && node.Children[0].Type == components.RenderNodeContainer {
-		return removeNestedContainers(node.Children[0], effectiveModuleName)
-	}
+
 	if len(node.Children) == 1 {
 		child := node.Children[0]
-		if child.ModuleName == "" && effectiveModuleName != "" {
-			child.ModuleName = effectiveModuleName
+		if child.Type == components.RenderNodeContainer {
+			return removeNestedContainers(child, effectiveModuleName)
 		}
-		return child
+		return withModuleName(child, effectiveModuleName)
 	}
+
 	newNode := *node
-	newNode.Children = make([]*components.RenderNode, 0)
+	newNode.Children = make([]*components.RenderNode, 0, len(node.Children))
 	for _, child := range node.Children {
 		newNode.Children = append(newNode.Children, removeNestedContainers(child, effectiveModuleName))
 	}
-	if newNode.ModuleName == "" && effectiveModuleName != "" {
-		newNode.ModuleName = effectiveModuleName
+	return withModuleName(&newNode, effectiveModuleName)
+}
+
+func isLeafRenderable(node *components.RenderNode) bool {
+	return node.Type == components.RenderNodeText || node.Type == components.RenderNodeIcon || node.Type == components.RenderNodeProgress
+}
+
+func withModuleName(node *components.RenderNode, moduleName string) *components.RenderNode {
+	if node.ModuleName == "" && moduleName != "" {
+		node.ModuleName = moduleName
 	}
-	return &newNode
+	return node
 }

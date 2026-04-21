@@ -11,7 +11,9 @@ func RenderElementTree(ctx context.Context, root ElementSpec, moduleOutputs map[
 	if err := app.Start(ctx); err != nil {
 		return &RenderTree{Root: &RenderNode{Type: RenderNodeContainer}}
 	}
-	defer app.Stop()
+	defer func() {
+		_ = app.Stop()
+	}()
 
 	tree, err := app.Render(ctx)
 	if err != nil || tree == nil {

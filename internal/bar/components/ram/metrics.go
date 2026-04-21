@@ -13,7 +13,9 @@ func readMemInfo() (total, free, available uint64, err error) {
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("failed to open /proc/meminfo: %w", err)
 	}
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {

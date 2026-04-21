@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+//nolint:gochecknoglobals // package-level logger configuration is process-wide by design
 var (
 	logger          *slog.Logger
 	debugModuleName string

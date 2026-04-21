@@ -9,6 +9,7 @@ import (
 	"my_bar/internal/ui_toolkit/ui/components"
 )
 
+//nolint:nestif // sanitization maps runes to escaped output through explicit branches
 func SanitizeText(text string) string {
 	var builder strings.Builder
 	builder.Grow(len(text) + len(text)/10)
@@ -35,6 +36,7 @@ func SanitizeText(text string) string {
 	return builder.String()
 }
 
+//nolint:gocyclo // validation checks many independent safety invariants
 func ValidateNode(node *components.RenderNode) error {
 	if node == nil {
 		return fmt.Errorf("node is nil")

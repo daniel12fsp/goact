@@ -8,6 +8,8 @@ import (
 	flex "my_bar/internal/ui_toolkit/flex"
 )
 
+const workspaceModuleName = "workspace"
+
 func TestConvertDirection(t *testing.T) {
 	tests := []struct {
 		input    any
@@ -307,8 +309,8 @@ func TestComputeLayoutWindowWithJustifySpaceBetweenModules(t *testing.T) {
 	)
 
 	getModule := func(name string) module.Module {
-		if name == "workspace" {
-			return &mockModule{name: "workspace", text: "workspace1"}
+		if name == workspaceModuleName {
+			return &mockModule{name: workspaceModuleName, text: "workspace1"}
 		}
 		if name == "datetime" {
 			return &mockModule{name: "datetime", text: "12:00"}

@@ -8,7 +8,9 @@ import (
 
 func TestTrigger_RunsExactlyOnceAfterMountAndCanSpawnGoroutines(t *testing.T) {
 	app := NewApplication()
-	defer app.Close()
+	defer func() {
+		_ = app.Close()
+	}()
 
 	m := &mockComponent{}
 	n := NewNode("n1", "div", m)
@@ -23,7 +25,9 @@ func TestTrigger_RunsExactlyOnceAfterMountAndCanSpawnGoroutines(t *testing.T) {
 
 func TestRequestUpdateChannel_SignalsMainLoopForReRender(t *testing.T) {
 	app := NewApplication()
-	defer app.Close()
+	defer func() {
+		_ = app.Close()
+	}()
 
 	updates := make(chan struct{}, 1)
 	app.OnUpdate = func() {

@@ -43,6 +43,12 @@ type RuntimeStyle struct {
 	MaxUpdateHz   int
 }
 
+const (
+	positionBottom = "bottom"
+	positionLeft   = "left"
+	positionRight  = "right"
+)
+
 func defaultRuntimeStyle() RuntimeStyle {
 	return RuntimeStyle{
 		BackendTarget: display.DisplayX11,
@@ -54,11 +60,21 @@ func defaultRuntimeStyle() RuntimeStyle {
 
 func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 	rs := defaultRuntimeStyle()
+	applyRootRuntimeStyle(&rs, root)
 
+	style, _ := root.GetProp("style").(map[string]any)
+	if style == nil {
+		return rs
+	}
+
+	applyStyleRuntimeStyle(&rs, style)
+	return rs
+}
+
+func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
 	if h, ok := toInt(root.GetProp("height")); ok && h > 0 {
 		rs.Height = h
 	}
-
 	if v, ok := root.GetProp("backendTarget").(string); ok && v != "" {
 		rs.BackendTarget = v
 	}
@@ -71,12 +87,16 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 	if hz, ok := toInt(root.GetProp("maxUpdateHz")); ok && hz > 0 {
 		rs.MaxUpdateHz = hz
 	}
+}
 
-	style, _ := root.GetProp("style").(map[string]any)
-	if style == nil {
-		return rs
-	}
+func applyStyleRuntimeStyle(rs *RuntimeStyle, style map[string]any) {
+	applyBackendStyle(rs, style)
+	applyWindowStyle(rs, style)
+	applyFontStyle(rs, style)
+	applyRefreshStyle(rs, style)
+}
 
+func applyBackendStyle(rs *RuntimeStyle, style map[string]any) {
 	if v, ok := style["backendTarget"].(string); ok && v != "" {
 		rs.BackendTarget = v
 	}
@@ -85,6 +105,9 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 			rs.BackendTarget = target
 		}
 	}
+}
+
+func applyWindowStyle(rs *RuntimeStyle, style map[string]any) {
 	if v, ok := style["position"].(string); ok && v != "" {
 		rs.Position = v
 	}
@@ -93,6 +116,9 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 			rs.Position = pos
 		}
 	}
+}
+
+func applyFontStyle(rs *RuntimeStyle, style map[string]any) {
 	if v, ok := style["font"].(string); ok && v != "" {
 		rs.Font = v
 	}
@@ -101,6 +127,9 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 			rs.Font = family
 		}
 	}
+}
+
+func applyRefreshStyle(rs *RuntimeStyle, style map[string]any) {
 	if hz, ok := toInt(style["maxUpdateHz"]); ok && hz > 0 {
 		rs.MaxUpdateHz = hz
 	}
@@ -109,8 +138,6 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 			rs.MaxUpdateHz = hz
 		}
 	}
-
-	return rs
 }
 
 func toInt(v any) (int, bool) {
@@ -130,11 +157,11 @@ func toInt(v any) (int, bool) {
 
 func toDisplayPosition(position string) display.Position {
 	switch position {
-	case "bottom":
+	case positionBottom:
 		return display.PositionBottom
-	case "left":
+	case positionLeft:
 		return display.PositionLeft
-	case "right":
+	case positionRight:
 		return display.PositionRight
 	default:
 		return display.PositionTop
@@ -182,34 +209,34 @@ func NewFrameworkRuntime(provider RuntimeProvider) (*FrameworkRuntime, error) {
 
 	canvasRenderer, err := renderpkg.NewCanvasRendererWithIcons(fonts, renderpkg.NewIconProvider())
 	if err != nil {
-		fonts.Close()
+		_ = fonts.Close()
 		return nil, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 	canvasRenderer.SetTheme(theme)
 
 	backendType, err := resolveBackendType(style.BackendTarget)
 	if err != nil {
-		fonts.Close()
+		_ = fonts.Close()
 		return nil, fmt.Errorf("resolve backend type: %w", err)
 	}
 
 	backend, err := display.NewDisplayBackend(backendType)
 	if err != nil {
-		fonts.Close()
+		_ = fonts.Close()
 		return nil, fmt.Errorf("create display backend: %w", err)
 	}
 
 	position := toDisplayPosition(style.Position)
 	if err := backend.Init(&display.DisplayConfig{Type: backendType, Position: position, Height: style.Height}); err != nil {
-		backend.Close()
-		fonts.Close()
+		_ = backend.Close()
+		_ = fonts.Close()
 		return nil, fmt.Errorf("initialize display backend: %w", err)
 	}
 
 	surface, err := backend.CreateBar(display.BarOptions{Position: position, Height: style.Height})
 	if err != nil {
-		backend.Close()
-		fonts.Close()
+		_ = backend.Close()
+		_ = fonts.Close()
 		return nil, fmt.Errorf("create bar surface: %w", err)
 	}
 

@@ -4,9 +4,7 @@ import "testing"
 
 func TestComponentInterface_SatisfiesAllMethods(t *testing.T) {
 	var c Component = &mockComponent{}
-	if c == nil {
-		t.Fatal("expected non-nil component")
-	}
+	_ = c
 }
 
 func TestNodeTree_ImmutableBoundingBox(t *testing.T) {

@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const clickMePayload = "Click Me"
+
 func TestRenderBarIncludesTextHello(t *testing.T) {
 	tree, err := RenderBar(context.Background())
 	if err != nil {
@@ -137,7 +139,7 @@ func TestRenderBarWithModuleOutputs_ClickHandlerComposed(t *testing.T) {
 		t.Fatal("expected non-nil tree with Root")
 	}
 	hasModuleAction := findNodeWithPayload(tree.Root, "module-click")
-	hasButtonAction := findNodeWithPayload(tree.Root, "Click Me")
+	hasButtonAction := findNodeWithPayload(tree.Root, clickMePayload)
 	if !hasModuleAction || !hasButtonAction {
 		t.Errorf("expected composed click handlers (module=%v, button=%v)", hasModuleAction, hasButtonAction)
 	}
@@ -206,8 +208,8 @@ func TestFlattenRenderTree_PreservesEventPayload(t *testing.T) {
 			Children: []*module.Node{
 				{
 					Type:         module.NodeText,
-					Text:         "Click Me",
-					EventPayload: "Click Me",
+					Text:         clickMePayload,
+					EventPayload: clickMePayload,
 					Interactive:  true,
 				},
 			},
@@ -220,7 +222,7 @@ func TestFlattenRenderTree_PreservesEventPayload(t *testing.T) {
 	if !flat[0].Root.Interactive {
 		t.Error("expected interactive flag to be preserved")
 	}
-	if flat[0].Root.EventPayload != "Click Me" {
+	if flat[0].Root.EventPayload != clickMePayload {
 		t.Errorf("expected payload 'Click Me', got '%s'", flat[0].Root.EventPayload)
 	}
 }
@@ -295,7 +297,7 @@ func TestRenderBarWithModules_ButtonHasPayload(t *testing.T) {
 	if btnPayload == "" {
 		t.Error("expected button payload in output")
 	}
-	if btnPayload != "Click Me" {
+	if btnPayload != clickMePayload {
 		t.Errorf("expected payload 'Click Me', got '%s'", btnPayload)
 	}
 }
@@ -306,7 +308,7 @@ func TestRenderBarWithModules_ButtonHandlerStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !HasClickHandler("Click Me") {
+	if !HasClickHandler(clickMePayload) {
 		t.Error("expected handler to be stored")
 	}
 }
@@ -324,7 +326,7 @@ func TestRenderButton_FullClickFlow(t *testing.T) {
 	if !btn.Interactive {
 		t.Fatal("button should be interactive")
 	}
-	if btn.EventPayload != "Click Me" {
+	if btn.EventPayload != clickMePayload {
 		t.Errorf("expected payload 'Click Me', got '%s'", btn.EventPayload)
 	}
 
@@ -366,7 +368,7 @@ func findButtonNode(root *module.Node) *module.Node {
 	if root == nil {
 		return nil
 	}
-	if root.Type == module.NodeText && root.Text == "Click Me" {
+	if root.Type == module.NodeText && root.Text == clickMePayload {
 		return root
 	}
 	for _, child := range root.Children {

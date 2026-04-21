@@ -33,6 +33,7 @@ type fontKey struct {
 	size int
 }
 
+//nolint:gochecknoglobals // static font preference list
 var preferredFonts = []string{
 	"DejaVuSansMono",
 	"DejaVu Sans Mono",
@@ -45,6 +46,7 @@ var preferredFonts = []string{
 	"Monospace",
 }
 
+//nolint:gochecknoglobals // default font search roots; extended at runtime
 var fontDirs = []string{
 	"/usr/share/fonts",
 	"/usr/local/share/fonts",

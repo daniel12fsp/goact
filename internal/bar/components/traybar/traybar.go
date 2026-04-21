@@ -2,6 +2,7 @@ package traybar
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -32,6 +33,15 @@ type TraybarModule struct {
 	lastInitAttempt  time.Time
 	initRetryBackoff time.Duration
 	wasLockedOut     bool
+}
+
+type trayInitState struct {
+	host       module.ModuleHost
+	iconSize   int
+	spacing    int
+	stopChan   chan struct{}
+	hasTray    bool
+	canAttempt bool
 }
 
 const (
@@ -274,42 +284,78 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 		return false
 	}
 
-	m.mu.RLock()
-	if m.trayHost != nil || m.stopped {
-		hasTrayHost := m.trayHost != nil
-		m.mu.RUnlock()
-		return hasTrayHost
+	state := m.getTrayInitState()
+	if !state.canAttempt {
+		return state.hasTray
 	}
-	host := m.host
-	iconSize := m.iconSize
-	spacing := m.spacing
-	stopChan := m.stopChan
-	lastInitAttempt := m.lastInitAttempt
-	initRetryBackoff := m.initRetryBackoff
-	m.mu.RUnlock()
 
-	if !lastInitAttempt.IsZero() && initRetryBackoff > 0 && time.Since(lastInitAttempt) < initRetryBackoff {
+	if !m.beginTrayInitAttempt() {
+		m.mu.RLock()
+		hasTray := m.trayHost != nil
+		m.mu.RUnlock()
+		return hasTray
+	}
+
+	th, ownConn, err := m.buildTrayHost(state.host, state.iconSize, state.spacing)
+	if err != nil {
 		return false
 	}
 
-	m.mu.Lock()
-	if m.trayHost != nil || m.stopped {
-		hasTrayHost := m.trayHost != nil
-		m.mu.Unlock()
-		return hasTrayHost
+	if !m.installTrayHost(th, ownConn, state.stopChan) {
+		closeTrayResources(th, ownConn)
+		return false
 	}
-	m.lastInitAttempt = time.Now()
-	m.mu.Unlock()
 
+	go m.runEventLoop(ctx)
+	return true
+}
+
+func (m *TraybarModule) getTrayInitState() trayInitState {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	state := trayInitState{
+		host:     m.host,
+		iconSize: m.iconSize,
+		spacing:  m.spacing,
+		stopChan: m.stopChan,
+		hasTray:  m.trayHost != nil,
+	}
+
+	if state.hasTray || m.stopped {
+		return state
+	}
+
+	if !m.lastInitAttempt.IsZero() && m.initRetryBackoff > 0 && time.Since(m.lastInitAttempt) < m.initRetryBackoff {
+		return state
+	}
+
+	state.canAttempt = true
+	return state
+}
+
+func (m *TraybarModule) beginTrayInitAttempt() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.trayHost != nil || m.stopped {
+		return false
+	}
+
+	m.lastInitAttempt = time.Now()
+	return true
+}
+
+func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int) (tray.Host, *xgb.Conn, error) {
 	if host == nil {
 		log.Debug("traybar: host is nil, skipping tray host init")
-		return false
+		return nil, nil, errors.New("host is nil")
 	}
 
 	win := host.GetWindow()
 	if win == nil {
 		log.Debug("traybar: no window available yet, deferring tray host init")
-		return false
+		return nil, nil, errors.New("window is nil")
 	}
 
 	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
@@ -317,13 +363,13 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 	barWindow, ok := barWindowFromHandle(win)
 	if !ok {
 		log.Error("traybar: unsupported bar window handle type", "type", fmt.Sprintf("%T", win))
-		return false
+		return nil, nil, errors.New("unsupported bar window handle")
 	}
 
 	ownConn, err := xgb.NewConnDisplay("")
 	if err != nil {
 		log.Error("traybar: failed to create X11 connection", "error", err)
-		return false
+		return nil, nil, err
 	}
 	log.Debug("traybar: X11 connection established")
 
@@ -340,7 +386,7 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 	if err != nil {
 		log.Error("traybar: failed to create tray host", "error", err)
 		ownConn.Close()
-		return false
+		return nil, nil, err
 	}
 	log.Debug("traybar: tray host created", "barWindow", barWindow, "iconSize", iconSize, "spacing", spacing)
 
@@ -348,24 +394,33 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 		log.Error("traybar: failed to acquire selection", "error", err)
 		_ = th.Close()
 		ownConn.Close()
-		return false
+		return nil, nil, err
 	}
 
 	log.Debug("traybar: selection acquired successfully")
+	return th, ownConn, nil
+}
 
+func (m *TraybarModule) installTrayHost(th tray.Host, ownConn *xgb.Conn, stopChan chan struct{}) bool {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	if m.stopped || m.trayHost != nil || m.stopChan != stopChan {
-		m.mu.Unlock()
-		_ = th.Close()
-		ownConn.Close()
 		return false
 	}
+
 	m.trayHost = th
 	m.ownConn = ownConn
-	m.mu.Unlock()
-
-	go m.runEventLoop(ctx)
 	return true
+}
+
+func closeTrayResources(th tray.Host, ownConn *xgb.Conn) {
+	if th != nil {
+		_ = th.Close()
+	}
+	if ownConn != nil {
+		ownConn.Close()
+	}
 }
 
 func (m *TraybarModule) runEventLoop(ctx context.Context) {

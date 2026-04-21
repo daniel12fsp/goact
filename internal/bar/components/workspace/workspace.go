@@ -276,36 +276,50 @@ func (m *WorkspaceModule) Start(ctx context.Context, host module.ModuleHost) err
 
 func (m *WorkspaceModule) Stop() error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.wm != nil {
-		err := m.wm.Close()
-		m.wm = nil
-		m.buttons = make(map[string]*WorkspaceButtonComponent)
-		return err
-	}
+	stopChan := m.stopChan
+	m.stopChan = nil
+	windowManager := m.wm
+	m.wm = nil
 	m.buttons = make(map[string]*WorkspaceButtonComponent)
+	m.mu.Unlock()
+
+	if stopChan != nil {
+		close(stopChan)
+	}
+
+	if windowManager != nil {
+		return windowManager.Close()
+	}
 
 	return nil
 }
 
 func (m *WorkspaceModule) watchEvents(ctx context.Context) {
-	if m.wm == nil {
+	m.mu.RLock()
+	windowManager := m.wm
+	stopChan := m.stopChan
+	host := m.host
+	m.mu.RUnlock()
+
+	if windowManager == nil {
 		return
 	}
 
-	eventChan := m.wm.Subscribe()
+	eventChan := windowManager.Subscribe()
 
 	for {
 		select {
-		case <-m.stopChan:
+		case <-stopChan:
 			return
 		case <-ctx.Done():
 			return
-		case event := <-eventChan:
+		case event, ok := <-eventChan:
+			if !ok {
+				return
+			}
 			_ = event
-			if m.host != nil {
-				m.host.Schedule(0, func() {})
+			if host != nil {
+				host.Schedule(0, func() {})
 			}
 		}
 	}

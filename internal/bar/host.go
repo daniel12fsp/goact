@@ -90,15 +90,3 @@ func (h *hostImpl) Schedule(d time.Duration, fn func()) {
 		fn()
 	}()
 }
-
-func (h *hostImpl) broadcastEvent(event module.Event) {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-
-	for _, ch := range h.eventChannels {
-		select {
-		case ch <- event:
-		default:
-		}
-	}
-}

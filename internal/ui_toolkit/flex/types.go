@@ -77,6 +77,7 @@ type Rect struct {
 	X, Y, W, H int
 }
 
+//nolint:gocyclo // flex layout computes wrapping, sizing, alignment, and justification in one pass
 func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 	if len(items) == 0 {
 		return nil
@@ -178,6 +179,7 @@ func computeColumnLines(container Container, parentW, parentH int, items []Item,
 	return computeLines(container, parentW, parentH, items, gap, false)
 }
 
+//nolint:gocyclo // line breaking handles row/column modes and wrapping constraints
 func computeLines(container Container, parentW, parentH int, items []Item, gap int, isRow bool) ([][]int, []int) {
 	if !container.Wrap {
 		indices := make([]int, len(items))
@@ -280,17 +282,14 @@ func computeMaxIntrinsicW(items []Item) int {
 	return maxW
 }
 
+//nolint:gocyclo,nestif // sizing blends grow/shrink logic with axis-specific stretching rules
 func computeItemSize(item Item, container Container, parentMainSize, parentCrossSize, itemPos int, lineItems []int, items []Item, gap int, lines [][]int, lineIdx int) (int, int) {
-	flexBasis := item.FlexBasis
-	if flexBasis == 0 {
-		flexBasis = item.IntrinsicW
-	}
 
 	flexGrow := item.FlexGrow
 	flexShrink := item.FlexShrink
 
 	if container.Direction == Row {
-		flexBasis = item.FlexBasis
+		flexBasis := item.FlexBasis
 		if flexBasis == 0 {
 			flexBasis = item.IntrinsicW
 		}
@@ -349,7 +348,7 @@ func computeItemSize(item Item, container Container, parentMainSize, parentCross
 		return w, h
 	}
 
-	flexBasis = item.FlexBasis
+	flexBasis := item.FlexBasis
 	if flexBasis == 0 {
 		flexBasis = item.IntrinsicH
 	}
@@ -415,6 +414,7 @@ func computeAlignX(item Item, container Container, itemW, parentW int) int {
 	}
 }
 
+//nolint:gocyclo,nestif // all justify-content modes are handled in one switch for both axes
 func applyJustifyContent(container Container, parentW, parentH int, result []Rect, lines [][]int, items []Item, gap int) {
 	for _, lineItems := range lines {
 		if len(lineItems) == 0 {

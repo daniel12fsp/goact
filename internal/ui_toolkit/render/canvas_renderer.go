@@ -70,6 +70,7 @@ type RenderOutput struct {
 	Height  int
 }
 
+//nolint:gocyclo,nestif,funlen // renderer handles layout-unit and fallback rendering paths with many style branches
 func (r *CanvasRenderer) Image(trees []*components.RenderTree, width, height int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []ClickRegion, error) {
 	log.Debug("canvas: Image called", "tree_count", len(trees), "width", width, "height", height)
 
@@ -190,75 +191,7 @@ func (r *CanvasRenderer) Image(trees []*components.RenderTree, width, height int
 	return canvas.Image(), canvas.GetClickRegions(), nil
 }
 
-func calculateModuleOffsets(widths []int, groupWidth int, justify string) []int {
-	offsets := make([]int, len(widths))
-	if len(widths) == 0 {
-		return offsets
-	}
-
-	totalWidth := 0
-	for _, w := range widths {
-		totalWidth += w
-	}
-
-	if groupWidth <= totalWidth {
-		x := 0
-		for i := range widths {
-			offsets[i] = x
-			x += widths[i]
-		}
-		return offsets
-	}
-
-	switch justify {
-	case "center":
-		x := (groupWidth - totalWidth) / 2
-		for i := range widths {
-			offsets[i] = x
-			x += widths[i]
-		}
-	case "flex-end", "right":
-		x := groupWidth - totalWidth
-		for i := range widths {
-			offsets[i] = x
-			x += widths[i]
-		}
-	case "space-between":
-		if len(widths) > 1 {
-			spacing := (groupWidth - totalWidth) / (len(widths) - 1)
-			x := 0
-			for i := range widths {
-				offsets[i] = x
-				x += widths[i] + spacing
-			}
-		} else {
-			offsets[0] = 0
-		}
-	case "space-around":
-		spacing := (groupWidth - totalWidth) / len(widths)
-		x := spacing / 2
-		for i := range widths {
-			offsets[i] = x
-			x += widths[i] + spacing
-		}
-	case "space-evenly":
-		spacing := (groupWidth - totalWidth) / (len(widths) + 1)
-		x := spacing
-		for i := range widths {
-			offsets[i] = x
-			x += widths[i] + spacing
-		}
-	default:
-		x := 0
-		for i := range widths {
-			offsets[i] = x
-			x += widths[i]
-		}
-	}
-
-	return offsets
-}
-
+//nolint:gocyclo // justify modes with gap handling are implemented inline
 func calculateModuleOffsetsWithGap(widths []int, groupWidth int, justify string, gap int) []int {
 	offsets := make([]int, len(widths))
 	if len(widths) == 0 {
@@ -506,6 +439,7 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 	}
 }
 
+//nolint:nestif // background drawing combines fill/border/radius permutations
 func (r *CanvasRenderer) renderBackground(node *components.RenderNode, c *Canvas, x, y, width, height int) {
 	if node.Style.Background == nil && node.Style.BorderWidth == 0 {
 		return
@@ -613,13 +547,10 @@ func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	}
 	textY += verticalOffset
 
-	c.DrawText(textX, textY, node.Text, face, textColor)
+	_ = c.DrawText(textX, textY, node.Text, face, textColor)
 }
 
-func (r *CanvasRenderer) renderTextToImage(node *components.RenderNode, c *Canvas, x, y, width, height int) {
-	r.renderTextWithFg(node, c, x, y, width, height, nil)
-}
-
+//nolint:gocyclo,nestif // icon rendering supports image compositing and fallback paths
 func (r *CanvasRenderer) renderIconWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, _ *color.RGBA) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
@@ -682,10 +613,6 @@ func blendRGBAOver(dst, src color.RGBA) color.RGBA {
 	b := (float64(src.B)*sa + float64(dst.B)*da*(1.0-sa)) / outA
 
 	return color.RGBA{R: uint8(r + 0.5), G: uint8(g + 0.5), B: uint8(b + 0.5), A: uint8(outA*255.0 + 0.5)}
-}
-
-func (r *CanvasRenderer) renderIconToImage(node *components.RenderNode, c *Canvas, x, y, width, height int) {
-	r.renderIconWithFg(node, c, x, y, width, height, nil)
 }
 
 func (r *CanvasRenderer) renderProgressToImage(node *components.RenderNode, c *Canvas, x, y, w, h int) {

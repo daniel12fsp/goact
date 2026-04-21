@@ -158,6 +158,7 @@ func (c *Canvas) DrawVLine(x, y, h int, col color.Color) {
 	}
 }
 
+//nolint:gocyclo // triangle rasterization handles clipping and edge intersections per scanline
 func (c *Canvas) DrawTriangle(x1, y1, x2, y2, x3, y3 int, col color.Color) {
 	minY := y1
 	maxY := y1

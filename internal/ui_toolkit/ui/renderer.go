@@ -61,43 +61,47 @@ func (r *Renderer) Render(root dsl.Element, parentW, parentH int, getModule func
 }
 
 func (r *Renderer) createWindowsRecursive(el dsl.Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) components.RuntimeComponent) error {
-	if el.Type == "window" {
-		for i, child := range el.Children {
-			if i == 0 && len(layout.Rects) > 0 {
-				childRect := layout.Rects[0]
-				if err := r.createWindowsRecursive(child, layout, childRect.X, childRect.Y, childRect.W, childRect.H, getModule); err != nil {
-					return err
-				}
-			} else {
-				if err := r.createWindowsRecursive(child, layout, offsetX, offsetY, parentW, parentH, getModule); err != nil {
-					return err
-				}
-			}
+	if el.Type == elementTypeWindow {
+		return r.createWindowChildren(el, layout, offsetX, offsetY, parentW, parentH, getModule)
+	}
+
+	if el.Type == elementTypeFlex {
+		return r.createFlexChildren(el, parentW, parentH, offsetX, offsetY, getModule)
+	}
+
+	return nil
+}
+
+func (r *Renderer) createWindowChildren(el dsl.Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) components.RuntimeComponent) error {
+	for i, child := range el.Children {
+		childX, childY, childW, childH := offsetX, offsetY, parentW, parentH
+		if i == 0 && len(layout.Rects) > 0 {
+			childRect := layout.Rects[0]
+			childX, childY, childW, childH = childRect.X, childRect.Y, childRect.W, childRect.H
 		}
+		if err := r.createWindowsRecursive(child, layout, childX, childY, childW, childH, getModule); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Renderer) createFlexChildren(el dsl.Element, parentW, parentH, offsetX, offsetY int, getModule func(string) components.RuntimeComponent) error {
+	container := propsToContainer(el.Props)
+	items, elements := collectFlexItems(el, getModule)
+	if len(items) == 0 {
 		return nil
 	}
 
-	if el.Type == "flex" {
-		container := propsToContainer(el.Props)
-		items, elements := collectFlexItems(el, getModule)
-		if len(items) > 0 {
-			rects := flex.Compute(container, parentW, parentH, items)
-			for i, rect := range rects {
-				if i < len(elements) {
-					childEl := elements[i]
-					childRect := flex.Rect{
-						X: rect.X + offsetX,
-						Y: rect.Y + offsetY,
-						W: rect.W,
-						H: rect.H,
-					}
-					if err := r.createWindowForElement(childEl, childRect); err != nil {
-						return err
-					}
-				}
-			}
+	rects := flex.Compute(container, parentW, parentH, items)
+	for i, rect := range rects {
+		if i >= len(elements) {
+			continue
 		}
-		return nil
+		childRect := flex.Rect{X: rect.X + offsetX, Y: rect.Y + offsetY, W: rect.W, H: rect.H}
+		if err := r.createWindowForElement(elements[i], childRect); err != nil {
+			return err
+		}
 	}
 
 	return nil

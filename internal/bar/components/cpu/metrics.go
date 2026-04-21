@@ -15,6 +15,7 @@ type cpuStats struct {
 	total uint64
 }
 
+//nolint:gochecknoglobals // package-level snapshot shared across polling calls
 var (
 	prevCPUStats cpuStats
 	statsMu      sync.Mutex
@@ -25,7 +26,9 @@ func readCPUUsage() (float64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("failed to open /proc/stat: %w", err)
 	}
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	scanner := bufio.NewScanner(file)
 	if !scanner.Scan() {

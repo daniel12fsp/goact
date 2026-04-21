@@ -11,6 +11,8 @@ import (
 	"my_bar/internal/ui_toolkit/target/display/tray"
 )
 
+const noTrayText = "No Tray"
+
 func TestX11ConnectionFailure(t *testing.T) {
 	mod := New().(*TraybarModule)
 
@@ -25,7 +27,7 @@ func TestX11ConnectionFailure(t *testing.T) {
 	}
 
 	text := extractNodeText(tree.Root)
-	if text != "No Tray" {
+	if text != noTrayText {
 		t.Errorf("Expected 'No Tray' for nil host, got '%s'", text)
 	}
 }
@@ -42,8 +44,9 @@ func TestSelectionAlreadyOwned(t *testing.T) {
 		t.Logf("Output returned error: %v", err)
 	}
 
-	if tree == nil {
+	if tree == nil || tree.Root == nil {
 		t.Error("Output should return valid tree even when selection not owned")
+		return
 	}
 
 	text := extractNodeText(tree.Root)
@@ -77,12 +80,13 @@ func TestConnectionLostDuringOperation(t *testing.T) {
 	if err2 != nil {
 		t.Logf("Second output error (expected): %v", err2)
 	}
-	if tree2 == nil {
+	if tree2 == nil || tree2.Root == nil {
 		t.Error("Second output should return error tree")
+		return
 	}
 
 	text := extractNodeText(tree2.Root)
-	if text != "No Tray" {
+	if text != noTrayText {
 		t.Errorf("Expected 'No Tray', got '%s'", text)
 	}
 }
@@ -102,8 +106,9 @@ func TestInvalidIconWindow(t *testing.T) {
 		t.Errorf("Output error: %v", err)
 	}
 
-	if tree == nil {
+	if tree == nil || tree.Root == nil {
 		t.Error("Output should return valid tree")
+		return
 	}
 
 	if len(tree.Root.Children) != 2 {
@@ -141,8 +146,9 @@ func TestEmptyIconList(t *testing.T) {
 		t.Errorf("Output error: %v", err)
 	}
 
-	if tree == nil {
+	if tree == nil || tree.Root == nil {
 		t.Error("Output should return valid tree")
+		return
 	}
 
 	if tree.Root.Type != 0 {

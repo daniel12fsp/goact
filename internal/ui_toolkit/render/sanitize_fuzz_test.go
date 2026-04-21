@@ -117,24 +117,6 @@ func FuzzValidateNodeDeep(f *testing.F) {
 	})
 }
 
-func generateLargeNode(size int) *module.Node {
-	root := &module.Node{
-		Type: module.NodeContainer,
-	}
-
-	current := root
-	for i := 0; i < size; i++ {
-		child := &module.Node{
-			Type: module.NodeText,
-			Text: strings.Repeat("a", 100),
-		}
-		current.Children = []*module.Node{child}
-		current = child
-	}
-
-	return root
-}
-
 func TestValidateNodeLargePayload(t *testing.T) {
 	defer func() {
 		if r := recover(); r != nil {

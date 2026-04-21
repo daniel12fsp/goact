@@ -74,21 +74,15 @@ func GetMicLevel() (volume int, muted bool, err error) {
 }
 
 func DetectAudioBackend() string {
-	if hasCommand("pactl") {
-		if err := exec.Command("pactl", "info").Run(); err == nil {
-			if hasCommand("pw-cli") {
-				if err := exec.Command("pw-cli", "info", "0").Run(); err == nil {
-					return AudioBackendPipeWire
-				}
-			}
-			return AudioBackendPulseAudio
+	if hasCommand("pactl") && commandRuns("pactl", "info") {
+		if hasCommand("pw-cli") && commandRuns("pw-cli", "info", "0") {
+			return AudioBackendPipeWire
 		}
+		return AudioBackendPulseAudio
 	}
 
-	if hasCommand("amixer") {
-		if err := exec.Command("amixer", "scontrols").Run(); err == nil {
-			return AudioBackendALSA
-		}
+	if hasCommand("amixer") && commandRuns("amixer", "scontrols") {
+		return AudioBackendALSA
 	}
 
 	return ""
@@ -141,6 +135,10 @@ func volumeCommand(backend string, target AudioTarget, delta int) (*exec.Cmd, er
 func hasCommand(cmd string) bool {
 	_, err := exec.LookPath(cmd)
 	return err == nil
+}
+
+func commandRuns(cmd string, args ...string) bool {
+	return exec.Command(cmd, args...).Run() == nil
 }
 
 func getPulseAudioVolume() (volume int, muted bool, err error) {

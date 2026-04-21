@@ -2,7 +2,6 @@ package wm
 
 import (
 	"errors"
-	"sync"
 )
 
 var ErrNotSupported = errors.New("workspace monitoring not supported for this window manager")
@@ -15,7 +14,6 @@ func NewGenericAdapter() *GenericAdapter {
 
 type GenericAdapter struct {
 	events chan WMEvent
-	mu     sync.Mutex
 }
 
 func (g *GenericAdapter) Name() string {

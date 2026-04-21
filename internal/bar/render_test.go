@@ -6,6 +6,8 @@ import (
 	"my_bar/internal/ui_toolkit/dsl"
 )
 
+const elementTypeWindow = "window"
+
 func TestRenderRoot(t *testing.T) {
 	theme := ThemeConfig{
 		SeparatorWidth: 10,
@@ -13,7 +15,7 @@ func TestRenderRoot(t *testing.T) {
 	}
 
 	root := RenderRoot(theme)
-	if root.Type != "window" {
+	if root.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", root.Type)
 	}
 }
@@ -22,7 +24,7 @@ func TestRenderRootDefaultTheme(t *testing.T) {
 	theme := DefaultThemeConfig()
 	root := RenderRoot(theme)
 
-	if root.Type != "window" {
+	if root.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", root.Type)
 	}
 }
@@ -42,7 +44,7 @@ func TestToElementSpecWindow(t *testing.T) {
 	el := dsl.Window(map[string]any{"title": "test"})
 	spec := toElementSpec(el)
 
-	if spec.Type != "window" {
+	if spec.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", spec.Type)
 	}
 	if spec.Props["title"] != "test" {

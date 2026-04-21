@@ -276,6 +276,7 @@ func TestColorConfigToModule(t *testing.T) {
 	modColor := colorConfigToModule(cfg)
 	if modColor == nil {
 		t.Error("expected non-nil color")
+		return
 	}
 	if modColor.R != 255 {
 		t.Errorf("expected R=255, got %d", modColor.R)

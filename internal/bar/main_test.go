@@ -65,7 +65,7 @@ func TestBarStartOnce(t *testing.T) {
 		t.Fatalf("Start() returned error: %v", err)
 	}
 
-	b.Stop()
+	_ = b.Stop()
 }
 
 func TestBarStartAndStop(t *testing.T) {
