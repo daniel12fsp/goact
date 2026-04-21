@@ -2,211 +2,169 @@
 
 ## Overview
 
-This is **my_bar**, a Go-based system bar (status bar) application with a custom UI toolkit. The codebase implements a complete bar application with:
+`my_bar` is a Go system bar application built on top of an internal, reusable UI framework (`internal/ui_toolkit`).
 
-- A flexbox-based layout engine
-- A DSL (Domain Specific Language) for declarative UI definition
-- Component-based rendering with lifecycle management
-- X11 display support
+The architecture is split into:
+- **Bar runtime layer** (`internal/bar`): module lifecycle, host wiring, runtime orchestration
+- **UI toolkit layer** (`internal/ui_toolkit`): DSL, component tree, layout, rendering, runtime backend bridge
+- **Feature modules** (`internal/bar/components/*`): battery/cpu/ram/disk/volume/microphone/workspace/traybar/datetime
 
-**Stats:** 150 files, 3803 symbols, 7811 relationships, 184 functional areas, 194 execution flows.
+This document is generated from the GitNexus knowledge graph for repo `my_bar`.
+
+**Codebase stats (GitNexus index):**
+- Files: **163**
+- Nodes (symbols): **3598**
+- Relationships: **7132**
+- Functional areas (communities): **179**
+- Execution flows (processes): **120**
 
 ---
 
 ## Functional Areas
 
-| Area | Symbols | Cohesion | Description |
-|------|---------|----------|-----------|
-| **Traybar** | 65 | 0.91 | UI toolkit core - window creation, event handling |
-| **Flex** | 57 | 0.97 | Flexbox layout algorithm implementation |
-| **Render** | 46 | 0.95 | Canvas rendering, text measurement, icons |
-| **Bar** | 39 | 0.91 | Bar core - runtime, module management |
-| **Dsl** | 31 | 0.81 | Domain-specific language for UI definition |
-| **Components** | 22 | 0.88 | Reusable UI components (button, text, container) |
-| **Config** | 10 | 0.95 | Configuration validation and theme handling |
+Top areas by aggregated symbol count (grouped by `heuristicLabel`):
+
+| Area | Communities | Symbols | Avg Cohesion |
+| --- | ---: | ---: | ---: |
+| Integration | 2 | 92 | 0.897 |
+| Components | 15 | 79 | 0.750 |
+| Traybar | 5 | 69 | 0.884 |
+| Ui | 8 | 68 | 0.758 |
+| Render | 7 | 68 | 0.930 |
+| Bar | 8 | 65 | 0.736 |
+| Flex | 2 | 58 | 0.876 |
+| Workspace | 7 | 37 | 0.965 |
+| Volume | 3 | 17 | 0.817 |
+| Icons | 3 | 14 | 1.000 |
+
+Interpretation:
+- **Bar + Components** contain module orchestration and domain behavior.
+- **Ui + Render + Flex** are the reusable UI toolkit core.
+- **Integration/Traybar/Workspace** are high-value integration points (WM/system/event plumbing).
 
 ---
 
 ## Key Execution Flows
 
-### 1. Main Startup Flow (`Main → Element`)
-**Path:** `main.go` → `runtime.go:New` → `render.go:render` → `dsl.go:Window` → `dsl.go:Element`
+The following five flows are the most architecturally important for startup, rendering, composition, and layout.
 
-```
-1. main (main.go:57)
-2. New (internal/bar/runtime.go:67)
-3. render (internal/bar/render.go:12)
-4. Window (internal/ui_toolkit/dsl/dsl.go:29)
-5. Element (internal/ui_toolkit/dsl/dsl.go:?)
-```
+### 1) Main Startup Flow (`Main -> Element`)
 
-This is the primary startup flow. The application:
-1. Parses command-line flags and acquires instance lock
-2. Creates a new Bar runtime with configuration
-3. Renders the UI tree via the DSL
-4. Creates Window/Element nodes
-5. Initializes the framework runtime for event handling
+Primary bootstrapping from runtime entry into DSL tree construction.
 
-### 2. Rendering Flow (`RenderBar → App`)
-**Path:** `bar.go:RenderBar` → `bar.go:RenderBarWithModulesAndTheme` → `lifecycle_render.go:RenderElementTree` → `app.go:NewApp` → `app.go:App`
+1. `main` - `internal/bar/main.go`
+2. `New` - `internal/bar/runtime.go`
+3. `render` - `internal/bar/render.go`
+4. `Window` - `internal/ui_toolkit/dsl/dsl.go`
+5. `Element` - `internal/ui_toolkit/dsl/dsl.go`
 
-```
-1. RenderBar (internal/ui_toolkit/ui/bar.go:?)
-2. RenderBarWithModulesAndTheme (internal/ui_toolkit/ui/bar.go:?)
-3. RenderElementTree (internal/ui_toolkit/ui/components/lifecycle_render.go:?)
-4. NewApp (internal/ui_toolkit/ui/components/app.go:?)
-5. App (internal/ui_toolkit/ui/components/app.go:?)
-```
+### 2) Render Pipeline (`RenderBar -> App`)
 
-Converts the DSL-element tree into actual rendering primitives and creates the App component for display.
+Converts DSL/UI composition into a renderable app object.
 
-### 3. Component Tree Building (`BuildComponentTree → ContainerComponent`)
-**Path:** `tree_builder.go:BuildComponentTree` → `tree_builder.go:buildComponentTree` → `tree_builder.go:ElementToComponent` → `container.go:NewContainerComponent` → `container.go:ContainerComponent`
+1. `RenderBar` - `internal/ui_toolkit/ui/bar.go`
+2. `RenderBarWithModulesAndTheme` - `internal/ui_toolkit/ui/bar.go`
+3. `RenderElementTree` - `internal/ui_toolkit/ui/components/lifecycle_render.go`
+4. `NewApp` - `internal/ui_toolkit/ui/components/app.go`
+5. `App` - `internal/ui_toolkit/ui/components/app.go`
 
-```
-1. BuildComponentTree (internal/ui_toolkit/ui/components/tree_builder.go:?)
-2. buildComponentTree (internal/ui_toolkit/ui/components/tree_builder.go:?)
-3. ElementToComponent (internal/ui_toolkit/ui/components/tree_builder.go:?)
-4. NewContainerComponent (internal/ui_toolkit/ui/components/container.go:?)
-5. ContainerComponent (internal/ui_toolkit/ui/components/container.go:?)
-```
+### 3) Component Materialization (`BuildComponentTree -> ContainerComponent`)
 
-Transforms the declarative DSL element tree into runtime Component objects with proper parent-child relationships.
+Transforms DSL elements into runtime components.
 
-### 4. Layout Computation (`ComputeLayoutRecursive → MeasureTreeWidth`)
-**Path:** `layout.go:computeLayoutRecursive` → `layout.go:computeFlexLayout` → `layout.go:estimateElementSize` → `layout.go:estimateTreeWidth` → `layout.go:measureTreeWidth`
+1. `BuildComponentTree` - `internal/ui_toolkit/ui/components/tree_builder.go`
+2. `buildComponentTree` - `internal/ui_toolkit/ui/components/tree_builder.go`
+3. `ElementToComponent` - `internal/ui_toolkit/ui/components/tree_builder.go`
+4. `NewContainerComponent` - `internal/ui_toolkit/ui/components/container.go`
+5. `ContainerComponent` - `internal/ui_toolkit/ui/components/container.go`
 
-```
-1. computeLayoutRecursive (internal/ui_toolkit/ui/layout.go:?)
-2. computeFlexLayout (internal/ui_toolkit/ui/layout.go:?)
-3. estimateElementSize (internal/ui_toolkit/ui/layout.go:?)
-4. estimateTreeWidth (internal/ui_toolkit/ui/layout.go:?)
-5. measureTreeWidth (internal/ui_toolkit/ui/layout.go:?)
-```
+### 4) Runtime Rebuild Path (`RuntimeRoot -> Element`)
 
-Recursive flexbox layout algorithm that measures tree width and computes element positions based on flex properties (justify-content, align-items, flex-wrap, etc.).
+Bar runtime exposes root reconstruction for runtime rendering updates.
 
-### 5. Runtime Rendering (`RuntimeRoot → Element`)
-**Path:** `runtime.go:RuntimeRoot` → `render.go:RenderRoot` → `render.go:render` → `dsl.go:Window` → `dsl.go:Element`
+1. `RuntimeRoot` - `internal/bar/runtime.go`
+2. `RenderRoot` - `internal/bar/render.go`
+3. `render` - `internal/bar/render.go`
+4. `Window` - `internal/ui_toolkit/dsl/dsl.go`
+5. `Element` - `internal/ui_toolkit/dsl/dsl.go`
 
-```
-1. RuntimeRoot (internal/bar/runtime.go:?)
-2. RenderRoot (internal/bar/render.go:8)
-3. render (internal/bar/render.go:12)
-4. Window (internal/ui_toolkit/dsl/dsl.go:29)
-5. Element (internal/ui_toolkit/dsl/dsl.go:?)
-```
+### 5) Layout Core (`ComputeLayout -> computeMaxIntrinsicW`)
 
-Alternative rendering entry point for re-rendering during runtime updates.
+Core width calculation path through UI layout bridge into flex engine.
+
+1. `ComputeLayout` - `internal/ui_toolkit/ui/layout.go`
+2. `Compute` - `internal/ui_toolkit/flex/types.go`
+3. `computeRowLines` - `internal/ui_toolkit/flex/types.go`
+4. `computeLines` - `internal/ui_toolkit/flex/types.go`
+5. `computeMaxIntrinsicW` - `internal/ui_toolkit/flex/types.go`
 
 ---
 
-## Architecture Diagram
+## Mermaid Architecture Diagram
 
 ```mermaid
 flowchart TD
-    subgraph Entry
-        A["main.go<br/>Entry Point"]
+    A["Entry\ninternal/bar/main.go"]
+
+    subgraph BarRuntime["Bar Runtime"]
+        B1["runtime.go\nBar.New / Start / Stop"]
+        B2["render.go\nRenderRoot + module registry"]
+        B3["components/*\nRuntime modules"]
     end
 
-    subgraph Core["Bar Core (39 symbols)"]
-        B["runtime.go<br/>Bar Runtime"]
-        C["render.go<br/>Render Root"]
+    subgraph DSL["DSL Layer"]
+        D1["dsl.go\nWindow / Flex / Module / Element"]
     end
 
-    subgraph Dsl["DSL (31 symbols)"]
-        D["dsl.go<br/>Window/Flex/Text"]
+    subgraph UIComp["UI Components"]
+        U1["tree_builder.go\nBuildComponentTree"]
+        U2["app.go\nApp lifecycle"]
+        U3["lifecycle_render.go\nRenderElementTree"]
     end
 
-    subgraph Components["Components (22 symbols)"]
-        E["tree_builder.go<br/>BuildComponentTree"]
-        F["container.go<br/>ContainerComponent"]
-        G["text_button.go<br/>TextComponent"]
-        H["app.go<br/>App"]
+    subgraph Layout["Layout Engine"]
+        L1["ui/layout.go\nComputeLayout"]
+        L2["flex/types.go\nCompute + intrinsic sizing"]
     end
 
-    subgraph Flexbox["Flex Layout (57 symbols)"]
-        I["layout.go<br/>computeLayoutRecursive"]
-        J["layout.go<br/>computeFlexLayout"]
+    subgraph Render["Render Backends"]
+        R1["render/*\nCanvasRenderer + Driver"]
+        R2["ui/framework_runtime.go\nruntime orchestration"]
     end
 
-    subgraph Rendering["Render (46 symbols)"]
-        K["bar.go<br/>RenderBar"]
-        L["canvas_renderer.go<br/>Canvas Render"]
-        M["lifecycle_render.go<br/>RenderElementTree"]
-    end
-
-    subgraph Config["Config (10 symbols)"]
-        N["config.go<br/>Config"]
-        O["validate.go<br/>Validation"]
-    end
-
-    A -->|1. Start| B
-    B -->|2. New Runtime| C
-    C -->|3. Render| D
-    D -->|4. DSL Tree| E
-    E -->|5. Build Tree| F
-    E -->|5. Build Tree| G
-    F -->|6. Layout| I
-    G -->|6. Layout| I
-    I -->|7. Flex Compute| J
-    J -->|8. Positions| K
-    K -->|9. Render| M
-    M -->|10. Create App| H
-    H -->|11. Display| L
-    B --> N
-    N --> O
+    A --> B1
+    B1 --> B2
+    B2 --> D1
+    D1 --> U1
+    U1 --> U3
+    U3 --> U2
+    U2 --> L1
+    L1 --> L2
+    U2 --> R1
+    R2 --> R1
+    B1 --> B3
+    B3 --> U2
 ```
 
 ---
 
-## Module Dependencies
+## Core Contracts
 
-```
-main.go
-├── internal/bar/runtime.go      ← Bar runtime initialization
-├── internal/bar/render.go         ← Render tree creation
-├── internal/config/config.go     ← Configuration
-├── internal/log/log.go        ← Logging
-├── internal/bar/instance_lock.go   ← System utilities (instance lock)
-└── internal/ui_toolkit/ui/    ← UI Framework
+### Runtime Component Contract (`internal/ui_toolkit/ui/components/runtime_types.go`)
+- `Render(ctx context.Context) (*RenderTree, error)`
+- `Start(ctx context.Context, host ModuleHost) error`
+- `Stop() error`
+- `HandleEvent(ctx context.Context, ev UIEvent) bool`
 
-internal/ui_toolkit/
-├── dsl/dsl.go               ← DSL (Window, Flex, Text, etc.)
-├── ui/
-│   ├── bar.go              ← RenderBar entry
-│   ├── renderer.go         ← Window creation
-│   ├── layout.go         ← Flexbox layout
-│   └── components/       ← Component implementations
-│       ├── container.go
-│       ├── text_button.go
-│       ├── app.go
-│       ├── tree_builder.go
-│       └── lifecycle_render.go
-└── render/
-    ├── canvas_renderer.go
-    ├── canvas.go
-    └── font.go
-```
+Optional extensions:
+- `Trigger(ctx context.Context, requestUpdate func())`
+- `Configure(config interface{}) error`
 
----
+### Module Host Contract
+- `OpenConfig(path string) (io.ReadCloser, error)`
+- `Subscribe(events ...HostEventType) <-chan HostEvent`
+- `Schedule(d time.Duration, fn func())`
+- `GetWindow() WindowHandle`
+- `GetBarHeight() int`
 
-## Key Interfaces
-
-### `bar.Runtime`
-- `Start(ctx context.Context) error` - Start all modules
-- `Stop()` - Stop all modules
-- `Render(ctx context.Context) (*Element, error)` - Render the UI tree
-
-### `dsl.Window` / `dsl.Flex` / `dsl.Text`
-Declarative DSL elements for building UI.
-
-### `Component` interface
-- `Render() interface{}` - Render to canvas
-- `Trigger(evt interface{}) bool` - Handle events
-- `Measure(width int) (int, int)` - Measure for layout
-
-### Layout Engine
-- `computeLayoutRecursive()` - Main layout entry
-- `computeFlexLayout()` - Flexbox algorithm
-- `estimateTreeWidth()` - Width measurement
+These contracts are the decoupling seam between app-specific modules and the backend-agnostic UI toolkit runtime.
