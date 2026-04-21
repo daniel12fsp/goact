@@ -1,5 +1,5 @@
-grab -g="_.{ts,tsx}" -g="\!_.spec.{ts,tsx}"
-
+```bash
+grab -g='!*_test*'
 ./llama-server \
  -m ./models/qwen3.5-27b/Qwen3.5-27B-UD-Q4_K_XL.gguf \
  -ngl 0 -c 8192 -t 12 \
@@ -17,3 +17,4 @@ grab -g="_.{ts,tsx}" -g="\!_.spec.{ts,tsx}"
  --ctx-size 24576 \
  --jinja \
  --mlock # Locks model in RAM (prevents swap thrashing)
+```
