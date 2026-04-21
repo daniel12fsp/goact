@@ -4,8 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	module "my_bar/internal/bar/components"
 	flex "my_bar/internal/ui_toolkit/flex"
+	"my_bar/internal/ui_toolkit/ui/components"
 
 	dsl "my_bar/internal/ui_toolkit/dsl"
 )
@@ -175,7 +175,7 @@ type LayoutResult struct {
 	Elements []Element
 }
 
-func ComputeLayout(root Element, parentW, parentH int, getModule func(string) module.Module) (*LayoutResult, error) {
+func ComputeLayout(root Element, parentW, parentH int, getModule func(string) components.RuntimeComponent) (*LayoutResult, error) {
 	var rects []flex.Rect
 	var elements []Element
 
@@ -187,7 +187,7 @@ func ComputeLayout(root Element, parentW, parentH int, getModule func(string) mo
 	}, nil
 }
 
-func computeLayoutRecursive(el Element, offsetX, offsetY, availableW, availableH int, useAssignedSize bool, getModule func(string) module.Module, rects *[]flex.Rect, elements *[]Element) (int, int) {
+func computeLayoutRecursive(el Element, offsetX, offsetY, availableW, availableH int, useAssignedSize bool, getModule func(string) components.RuntimeComponent, rects *[]flex.Rect, elements *[]Element) (int, int) {
 	switch el.Type {
 	case "window":
 		if len(el.Children) > 0 {
@@ -268,7 +268,7 @@ func computeLayoutRecursive(el Element, offsetX, offsetY, availableW, availableH
 	}
 }
 
-func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH int, getModule func(string) module.Module, rects *[]flex.Rect, elements *[]Element) (int, int) {
+func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH int, getModule func(string) components.RuntimeComponent, rects *[]flex.Rect, elements *[]Element) (int, int) {
 	if len(flexEl.Children) == 0 {
 		return 0, 0
 	}
@@ -277,7 +277,6 @@ func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH 
 
 	var items []flex.Item
 	var childElements []Element
-	var childSizes [][2]int
 
 	for _, child := range flexEl.Children {
 		item := propsToItem(child.Props)
@@ -288,7 +287,6 @@ func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH 
 
 		items = append(items, item)
 		childElements = append(childElements, child)
-		childSizes = append(childSizes, [2]int{w, h})
 	}
 
 	childRects := flex.Compute(container, availableW, availableH, items)
@@ -325,7 +323,7 @@ func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH 
 	return totalW, totalH
 }
 
-func estimateElementSize(el Element, getModule func(string) module.Module) (int, int) {
+func estimateElementSize(el Element, getModule func(string) components.RuntimeComponent) (int, int) {
 	switch el.Type {
 	case "text":
 		return estimateTextWidth(el.Text), 20
@@ -349,7 +347,7 @@ func estimateElementSize(el Element, getModule func(string) module.Module) (int,
 	}
 }
 
-func estimateFlexSize(flexEl Element, getModule func(string) module.Module) (int, int) {
+func estimateFlexSize(flexEl Element, getModule func(string) components.RuntimeComponent) (int, int) {
 	if len(flexEl.Children) == 0 {
 		return 0, 0
 	}
@@ -383,7 +381,7 @@ func estimateFlexSize(flexEl Element, getModule func(string) module.Module) (int
 	return totalW, totalH
 }
 
-func collectFlexItems(flexEl Element, getModule func(string) module.Module) ([]flex.Item, []Element) {
+func collectFlexItems(flexEl Element, getModule func(string) components.RuntimeComponent) ([]flex.Item, []Element) {
 	var items []flex.Item
 	var elements []Element
 
@@ -406,15 +404,15 @@ func estimateTextWidth(text string) int {
 	return len(text) * 8
 }
 
-func estimateTreeWidth(tree *module.RenderTree) int {
+func estimateTreeWidth(tree *components.RenderTree) int {
 	if tree == nil || tree.Root == nil {
 		return 50
 	}
 	return measureTreeWidth(tree.Root)
 }
 
-func measureTreeWidth(node *module.Node) int {
-	if node.Type == module.NodeText {
+func measureTreeWidth(node *components.RenderNode) int {
+	if node.Type == components.RenderNodeText {
 		return len(node.Text) * 8
 	}
 	w := 0

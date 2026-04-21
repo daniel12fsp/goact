@@ -4,16 +4,15 @@ import (
 	"context"
 	"testing"
 
-	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/ram"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 func TestRenderBarWithModules_UsesRAMModuleOutput(t *testing.T) {
-	tree, err := RenderBarWithModules(context.Background(), map[string]*module.RenderTree{
+	tree, err := RenderBarWithModules(context.Background(), map[string]*uicomponent.RenderTree{
 		"ram": {
-			Root: &module.Node{Type: module.NodeText, Text: "ram-ok"},
+			Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeText, Text: "ram-ok"},
 		},
 	})
 	if err != nil {
@@ -29,16 +28,16 @@ func TestRenderBarWithModules_UsesRAMModuleOutput(t *testing.T) {
 }
 
 func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
-	tree := &module.RenderTree{
-		Root: &module.Node{
-			Type: module.NodeContainer,
-			Children: []*module.Node{
+	tree := &uicomponent.RenderTree{
+		Root: &uicomponent.RenderNode{
+			Type: uicomponent.RenderNodeContainer,
+			Children: []*uicomponent.RenderNode{
 				{
-					Type:       module.NodeContainer,
+					Type:       uicomponent.RenderNodeContainer,
 					ModuleName: "workspace",
-					Children: []*module.Node{
+					Children: []*uicomponent.RenderNode{
 						{
-							Type:         module.NodeText,
+							Type:         uicomponent.RenderNodeText,
 							Text:         "1",
 							EventPayload: "1",
 							Interactive:  true,

@@ -3,22 +3,22 @@ package ui
 import (
 	"testing"
 
-	module "my_bar/internal/bar/components"
+	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
 func TestComputeTopLevelLayoutUnits(t *testing.T) {
 	root := BarUI()
-	trees := []*module.RenderTree{
-		{Root: &module.Node{Type: module.NodeText, Text: "workspace"}},
-		{Root: &module.Node{Type: module.NodeText, Text: "Click Me"}},
-		{Root: &module.Node{Type: module.NodeText, Text: "group"}},
+	trees := []*uicomponent.RenderTree{
+		{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeText, Text: "workspace"}},
+		{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeText, Text: "Click Me"}},
+		{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeText, Text: "group"}},
 	}
 
-	units := ComputeTopLevelLayoutUnits(root, trees, 1200, 30, func(n *module.Node) int {
+	units := ComputeTopLevelLayoutUnits(root, trees, 1200, 30, func(n *uicomponent.RenderNode) int {
 		if n == nil {
 			return 0
 		}
-		if n.Type == module.NodeText {
+		if n.Type == uicomponent.RenderNodeText {
 			return len(n.Text) * 8
 		}
 		return 50

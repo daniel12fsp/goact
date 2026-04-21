@@ -1,13 +1,13 @@
 package ui
 
 import (
-	module "my_bar/internal/bar/components"
 	flex "my_bar/internal/ui_toolkit/flex"
+	"my_bar/internal/ui_toolkit/ui/components"
 
 	dsl "my_bar/internal/ui_toolkit/dsl"
 )
 
-func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*module.RenderTree, parentW, parentH int, measureNode func(*module.Node) int) []module.LayoutUnit {
+func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*components.RenderTree, parentW, parentH int, measureNode func(*components.RenderNode) int) []components.LayoutUnit {
 	if measureNode == nil {
 		return nil
 	}
@@ -38,9 +38,9 @@ func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*module.RenderTree, pa
 	}
 
 	rects := flex.Compute(container, parentW, parentH, items)
-	units := make([]module.LayoutUnit, 0, len(rects))
+	units := make([]components.LayoutUnit, 0, len(rects))
 	for i, rect := range rects {
-		units = append(units, module.LayoutUnit{
+		units = append(units, components.LayoutUnit{
 			Name:          "unit",
 			ModuleIndices: []int{i},
 			Width:         rect.W,

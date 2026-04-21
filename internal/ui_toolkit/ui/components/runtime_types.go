@@ -142,3 +142,20 @@ type LayoutUnit struct {
 	Margin        [4]int
 	Padding       [4]int
 }
+
+// Backward-compatible aliases used by existing tests and adapters.
+type Module = RuntimeComponent
+type ConfigurableModule = ConfigurableRuntimeComponent
+type NodeType = RenderNodeType
+
+const (
+	NodeContainer NodeType = RenderNodeContainer
+	NodeText      NodeType = RenderNodeText
+	NodeIcon      NodeType = RenderNodeIcon
+	NodeProgress  NodeType = RenderNodeProgress
+)
+
+type RuntimeNode = RenderNode
+type RuntimeStyle = RenderStyle
+type RuntimeColor = RenderColor
+type RuntimeSegment = SegmentStyle

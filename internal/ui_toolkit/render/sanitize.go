@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	module "my_bar/internal/bar/components"
+	"my_bar/internal/ui_toolkit/ui/components"
 )
 
 func SanitizeText(text string) string {
@@ -35,7 +35,7 @@ func SanitizeText(text string) string {
 	return builder.String()
 }
 
-func ValidateNode(node *module.Node) error {
+func ValidateNode(node *components.RenderNode) error {
 	if node == nil {
 		return fmt.Errorf("node is nil")
 	}
@@ -79,7 +79,7 @@ func ValidateNode(node *module.Node) error {
 		}
 	}
 
-	if node.Type < module.NodeContainer || node.Type > module.NodeProgress {
+	if node.Type < components.RenderNodeContainer || node.Type > components.RenderNodeProgress {
 		return fmt.Errorf("invalid node type: %d", node.Type)
 	}
 
@@ -116,7 +116,7 @@ func ValidateNode(node *module.Node) error {
 	return nil
 }
 
-func ValidateRenderTree(tree *module.RenderTree) error {
+func ValidateRenderTree(tree *components.RenderTree) error {
 	if tree == nil {
 		return fmt.Errorf("render tree is nil")
 	}

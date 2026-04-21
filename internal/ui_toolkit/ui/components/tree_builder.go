@@ -2,15 +2,13 @@ package components
 
 import (
 	"fmt"
-	"reflect"
 )
 
 type ElementSpec struct {
-	Type        string
-	Props       map[string]any
-	Children    []ElementSpec
-	Text        string
-	Constructor any
+	Type     string
+	Props    map[string]any
+	Children []ElementSpec
+	Text     string
 }
 
 func BuildComponentTree(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) *Node {
@@ -36,21 +34,11 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 	case "button":
 		return NewButtonComponent(el.Text, el.Props)
 	case "module":
-		if el.Constructor == nil {
-			panic("ui: module element missing constructor")
+		var runtimeModule RuntimeComponent
+		if moduleInstance, ok := el.Props["moduleInstance"]; ok {
+			runtimeModule, _ = moduleInstance.(RuntimeComponent)
 		}
-		moduleValue := reflect.Zero(reflect.TypeOf((*RuntimeComponent)(nil)).Elem())
-		if moduleInstance, ok := el.Props["moduleInstance"]; ok && moduleInstance != nil {
-			moduleValue = reflect.ValueOf(moduleInstance)
-		}
-		result := reflect.ValueOf(el.Constructor).Call([]reflect.Value{
-			reflect.ValueOf(el.Props),
-			reflect.ValueOf(moduleOutputs),
-			reflect.ValueOf(getModule),
-			moduleValue,
-			reflect.ValueOf(el.Text),
-		})[0].Interface()
-		return result.(Component)
+		return NewModuleComponent(el.Props, moduleOutputs, getModule, runtimeModule, el.Text)
 	default:
 		return nil
 	}

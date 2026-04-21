@@ -5,11 +5,10 @@ import (
 )
 
 type Element struct {
-	Type        string
-	Props       map[string]any
-	Children    []Element
-	Text        string
-	Constructor any
+	Type     string
+	Props    map[string]any
+	Children []Element
+	Text     string
 }
 
 const (
@@ -61,64 +60,50 @@ func Named(name string, props map[string]any) map[string]any {
 	return props
 }
 
-func Workspace(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("workspace", props)
+func Module(name string, props map[string]any, module components.RuntimeComponent) Element {
+	props = Named(name, props)
 	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewWorkspaceComponent}
+	return Element{Type: "module", Props: props}
+}
+
+func Workspace(props map[string]any, module components.RuntimeComponent) Element {
+	return Module("workspace", props, module)
 }
 
 func CPU(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("cpu", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewCPUComponent}
+	return Module("cpu", props, module)
 }
 
 func RAM(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("ram", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewRAMComponent}
+	return Module("ram", props, module)
 }
 
 func Disk(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("disk", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewDiskComponent}
+	return Module("disk", props, module)
 }
 
 func Battery(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("battery", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewBatteryComponent}
+	return Module("battery", props, module)
 }
 
 func Volume(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("volume", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewVolumeComponent}
+	return Module("volume", props, module)
 }
 
 func Microphone(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("microphone", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewMicrophoneComponent}
+	return Module("microphone", props, module)
 }
 
 func Datetime(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("datetime", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewDatetimeComponent}
+	return Module("datetime", props, module)
 }
 
 func Traybar(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("traybar", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewTraybarComponent}
+	return Module("traybar", props, module)
 }
 
 func Space(props map[string]any, module components.RuntimeComponent) Element {
-	props = Named("space", props)
-	props[PropModuleInstance] = module
-	return Element{Type: "module", Props: props, Constructor: components.NewSpaceComponent}
+	return Module("space", props, module)
 }
 
 func El(typ string, props map[string]any, children ...Element) Element {

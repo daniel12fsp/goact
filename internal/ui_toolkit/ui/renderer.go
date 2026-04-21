@@ -8,8 +8,8 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	module "my_bar/internal/bar/components"
 	"my_bar/internal/ui_toolkit/render"
+	"my_bar/internal/ui_toolkit/ui/components"
 
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	flex "my_bar/internal/ui_toolkit/flex"
@@ -45,7 +45,7 @@ func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo
 	}
 }
 
-func (r *Renderer) Render(root dsl.Element, parentW, parentH int, getModule func(string) module.Module) ([]WindowInfo, error) {
+func (r *Renderer) Render(root dsl.Element, parentW, parentH int, getModule func(string) components.RuntimeComponent) ([]WindowInfo, error) {
 	layout, err := ComputeLayout(root, parentW, parentH, getModule)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func (r *Renderer) Render(root dsl.Element, parentW, parentH int, getModule func
 	return r.windows, nil
 }
 
-func (r *Renderer) createWindowsRecursive(el dsl.Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) module.Module) error {
+func (r *Renderer) createWindowsRecursive(el dsl.Element, layout *LayoutResult, offsetX, offsetY, parentW, parentH int, getModule func(string) components.RuntimeComponent) error {
 	if el.Type == "window" {
 		for i, child := range el.Children {
 			if i == 0 && len(layout.Rects) > 0 {
@@ -127,7 +127,7 @@ func (r *Renderer) createWindowForElement(el dsl.Element, rect flex.Rect) error 
 	return nil
 }
 
-func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.RGBA, error) {
+func (r *Renderer) RenderContent(getModule func(string) components.RuntimeComponent) (*image.RGBA, error) {
 	img := image.NewRGBA(image.Rect(0, 0, 800, 30))
 	bgColor := color.RGBA{
 		R: uint8((r.bgColor >> 16) & 0xff),
@@ -142,7 +142,7 @@ func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.R
 		}
 	}
 	//TODO unnecessary
-	var trees []*module.RenderTree
+	var trees []*components.RenderTree
 	for _, win := range r.windows {
 		switch win.Element.Type {
 		case "module":
@@ -154,17 +154,17 @@ func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.R
 				}
 			}
 		case "text":
-			tree := &module.RenderTree{
-				Root: &module.Node{
-					Type: module.NodeText,
+			tree := &components.RenderTree{
+				Root: &components.RenderNode{
+					Type: components.RenderNodeText,
 					Text: win.Element.Text,
 				},
 			}
 			trees = append(trees, tree)
 		case "button":
-			tree := &module.RenderTree{
-				Root: &module.Node{
-					Type: module.NodeText,
+			tree := &components.RenderTree{
+				Root: &components.RenderNode{
+					Type: components.RenderNodeText,
 					Text: win.Element.Text,
 				},
 			}
@@ -173,13 +173,13 @@ func (r *Renderer) RenderContent(getModule func(string) module.Module) (*image.R
 	}
 
 	if len(trees) > 0 {
-		bg := &module.Color{
+		bg := &components.RenderColor{
 			R: uint8((r.bgColor >> 16) & 0xff),
 			G: uint8((r.bgColor >> 8) & 0xff),
 			B: uint8(r.bgColor & 0xff),
 			A: 255,
 		}
-		fg := &module.Color{
+		fg := &components.RenderColor{
 			R: uint8((r.fgColor >> 16) & 0xff),
 			G: uint8((r.fgColor >> 8) & 0xff),
 			B: uint8(r.fgColor & 0xff),

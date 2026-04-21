@@ -62,17 +62,17 @@ func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []
 		},
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
-			dsl.Workspace(map[string]any{"interval": "1s", "theme": theme}, workspaceModule),
+			dsl.Module("workspace", map[string]any{"interval": "1s", "theme": theme}, workspaceModule),
 			dsl.Button("Click Me", map[string]any{"onClick": func() {}}),
 			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 3},
-				dsl.CPU(map[string]any{"interval": "60s", "theme": theme}, cpuModule),
-				dsl.RAM(map[string]any{"interval": "2s", "theme": theme}, ramModule),
-				dsl.Disk(map[string]any{"interval": "30s", "theme": theme}, diskModule),
-				dsl.Battery(map[string]any{"interval": "30s", "theme": theme}, batteryModule),
-				dsl.Volume(map[string]any{"interval": "2s", "theme": theme}, volumeModule),
-				dsl.Microphone(map[string]any{"interval": "2s", "theme": theme}, microphoneModule),
-				dsl.Datetime(map[string]any{"interval": "1s", "theme": theme}, datetimeModule),
-				dsl.Traybar(map[string]any{"interval": "1s", "theme": theme}, traybarModule),
+				dsl.Module("cpu", map[string]any{"interval": "60s", "theme": theme}, cpuModule),
+				dsl.Module("ram", map[string]any{"interval": "2s", "theme": theme}, ramModule),
+				dsl.Module("disk", map[string]any{"interval": "30s", "theme": theme}, diskModule),
+				dsl.Module("battery", map[string]any{"interval": "30s", "theme": theme}, batteryModule),
+				dsl.Module("volume", map[string]any{"interval": "2s", "theme": theme}, volumeModule),
+				dsl.Module("microphone", map[string]any{"interval": "2s", "theme": theme}, microphoneModule),
+				dsl.Module("datetime", map[string]any{"interval": "1s", "theme": theme}, datetimeModule),
+				dsl.Module("traybar", map[string]any{"interval": "1s", "theme": theme}, traybarModule),
 			),
 		),
 	)
@@ -82,10 +82,9 @@ func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []
 
 func toElementSpec(el dsl.Element) uicomponent.ElementSpec {
 	out := uicomponent.ElementSpec{
-		Type:        el.Type,
-		Props:       el.Props,
-		Text:        el.Text,
-		Constructor: el.Constructor,
+		Type:  el.Type,
+		Props: el.Props,
+		Text:  el.Text,
 	}
 	if len(el.Children) > 0 {
 		out.Children = make([]uicomponent.ElementSpec, 0, len(el.Children))

@@ -1,14 +1,14 @@
 package ui
 
 import (
-	module "my_bar/internal/bar/components"
+	"my_bar/internal/ui_toolkit/ui/components"
 )
 
-func FindNodeByText(root *module.Node, text string) bool {
+func FindNodeByText(root *components.RenderNode, text string) bool {
 	if root == nil {
 		return false
 	}
-	if root.Type == module.NodeText && root.Text == text {
+	if root.Type == components.RenderNodeText && root.Text == text {
 		return true
 	}
 	for _, child := range root.Children {
@@ -19,7 +19,7 @@ func FindNodeByText(root *module.Node, text string) bool {
 	return false
 }
 
-func FindNodeByType(root *module.Node, nodeType module.NodeType) bool {
+func FindNodeByType(root *components.RenderNode, nodeType components.RenderNodeType) bool {
 	if root == nil {
 		return false
 	}
@@ -34,8 +34,8 @@ func FindNodeByType(root *module.Node, nodeType module.NodeType) bool {
 	return false
 }
 
-func FindAllNodesByType(root *module.Node, nodeType module.NodeType) []*module.Node {
-	var result []*module.Node
+func FindAllNodesByType(root *components.RenderNode, nodeType components.RenderNodeType) []*components.RenderNode {
+	var result []*components.RenderNode
 	if root == nil {
 		return result
 	}
@@ -48,29 +48,29 @@ func FindAllNodesByType(root *module.Node, nodeType module.NodeType) []*module.N
 	return result
 }
 
-func FlattenRenderTree(tree *module.RenderTree) []*module.RenderTree {
+func FlattenRenderTree(tree *components.RenderTree) []*components.RenderTree {
 	if tree == nil || tree.Root == nil {
 		return nil
 	}
 
 	node := tree.Root
-	for node != nil && node.Type == module.NodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == module.NodeContainer {
+	for node != nil && node.Type == components.RenderNodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == components.RenderNodeContainer {
 		node = node.Children[0]
 	}
 	if node == nil {
 		return nil
 	}
 
-	var result []*module.RenderTree
+	var result []*components.RenderTree
 	for _, child := range node.Children {
 		if child != nil {
-			result = append(result, &module.RenderTree{Root: removeNestedContainers(child, node.ModuleName)})
+			result = append(result, &components.RenderTree{Root: removeNestedContainers(child, node.ModuleName)})
 		}
 	}
 	return result
 }
 
-func removeNestedContainers(node *module.Node, parentModuleName string) *module.Node {
+func removeNestedContainers(node *components.RenderNode, parentModuleName string) *components.RenderNode {
 	if node == nil {
 		return nil
 	}
@@ -78,13 +78,13 @@ func removeNestedContainers(node *module.Node, parentModuleName string) *module.
 	if node.ModuleName != "" {
 		effectiveModuleName = node.ModuleName
 	}
-	if node.Type == module.NodeText || node.Type == module.NodeIcon || node.Type == module.NodeProgress {
+	if node.Type == components.RenderNodeText || node.Type == components.RenderNodeIcon || node.Type == components.RenderNodeProgress {
 		if node.ModuleName == "" && effectiveModuleName != "" {
 			node.ModuleName = effectiveModuleName
 		}
 		return node
 	}
-	if len(node.Children) == 1 && node.Children[0].Type == module.NodeContainer {
+	if len(node.Children) == 1 && node.Children[0].Type == components.RenderNodeContainer {
 		return removeNestedContainers(node.Children[0], effectiveModuleName)
 	}
 	if len(node.Children) == 1 {
@@ -95,7 +95,7 @@ func removeNestedContainers(node *module.Node, parentModuleName string) *module.
 		return child
 	}
 	newNode := *node
-	newNode.Children = make([]*module.Node, 0)
+	newNode.Children = make([]*components.RenderNode, 0)
 	for _, child := range node.Children {
 		newNode.Children = append(newNode.Children, removeNestedContainers(child, effectiveModuleName))
 	}

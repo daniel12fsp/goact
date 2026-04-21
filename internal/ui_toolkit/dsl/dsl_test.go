@@ -82,8 +82,8 @@ func TestModule(t *testing.T) {
 	if m.Props["name"] != "workspace" {
 		t.Errorf("expected name 'workspace', got %v", m.Props["name"])
 	}
-	if m.Constructor == nil {
-		t.Error("expected constructor to be set")
+	if m.Props[PropModuleInstance] != nil {
+		t.Error("expected nil module instance for nil input")
 	}
 }
 
@@ -92,8 +92,8 @@ func TestModuleNilProps(t *testing.T) {
 	if m.Props["name"] != "datetime" {
 		t.Errorf("expected name 'datetime', got %v", m.Props["name"])
 	}
-	if m.Constructor == nil {
-		t.Error("expected constructor to be set")
+	if m.Props[PropModuleInstance] != nil {
+		t.Error("expected nil module instance for nil input")
 	}
 }
 
@@ -175,42 +175,4 @@ func TestNestedElements(t *testing.T) {
 	if len(flex1.Children) != 2 {
 		t.Errorf("expected 2 flex children, got %d", len(flex1.Children))
 	}
-}
-
-func findTextElement(el Element, text string) bool {
-	if el.Type == "text" && el.Text == text {
-		return true
-	}
-	for _, child := range el.Children {
-		if findTextElement(child, text) {
-			return true
-		}
-	}
-	return false
-}
-
-func findButtonElement(el Element, text string) bool {
-	if el.Type == "button" && el.Text == text {
-		return true
-	}
-	for _, child := range el.Children {
-		if findButtonElement(child, text) {
-			return true
-		}
-	}
-	return false
-}
-
-func findModuleElement(el Element, name string) bool {
-	if el.Type == "module" {
-		if n, ok := el.Props["name"].(string); ok && n == name {
-			return true
-		}
-	}
-	for _, child := range el.Children {
-		if findModuleElement(child, name) {
-			return true
-		}
-	}
-	return false
 }

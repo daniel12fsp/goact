@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	module "my_bar/internal/bar/components"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	renderpkg "my_bar/internal/ui_toolkit/render"
 	"my_bar/internal/ui_toolkit/target/display"
+	"my_bar/internal/ui_toolkit/ui/components"
 )
 
 type ThemeConfigProvider interface {
@@ -18,7 +18,7 @@ type ThemeConfigProvider interface {
 }
 
 type RuntimeProvider interface {
-	Render(context.Context) (*module.RenderTree, error)
+	Render(context.Context) (*components.RenderTree, error)
 	RuntimeRoot() dsl.Element
 	ThemeConfig() renderpkg.ThemeConfig
 }
@@ -280,8 +280,8 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		width = 1920
 	}
 
-	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
-	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+	bg := &components.RenderColor{R: 30, G: 30, B: 30, A: 255}
+	fg := &components.RenderColor{R: 200, G: 200, B: 200, A: 255}
 
 	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, rt.style.Height, rt.canvasRenderer.MeasureNode)
 	img, newRegions, err := rt.canvasRenderer.Image(trees, width, rt.style.Height, bg, fg, layoutUnits)

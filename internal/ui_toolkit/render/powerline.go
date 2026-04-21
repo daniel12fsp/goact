@@ -3,7 +3,7 @@ package render
 import (
 	"image/color"
 
-	module "my_bar/internal/bar/components"
+	"my_bar/internal/ui_toolkit/ui/components"
 )
 
 type PowerlineDirection int
@@ -64,7 +64,7 @@ func DrawPowerlineSeparator(canvas *Canvas, x, barHeight, sepWidth int, leftColo
 	}
 }
 
-func ColorFromModuleColor(c *module.Color) color.RGBA {
+func ColorFromModuleColor(c *components.RenderColor) color.RGBA {
 	if c == nil {
 		return color.RGBA{0, 0, 0, 0}
 	}
