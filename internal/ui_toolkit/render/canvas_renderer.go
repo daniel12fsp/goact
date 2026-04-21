@@ -5,31 +5,58 @@ import (
 	"image/color"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
 type CanvasRenderer struct {
 	fonts       *FontManager
 	icons       *IconProvider
-	theme       config.ThemeConfig
+	theme       ThemeConfig
 	debugRender bool
 }
 
+type ThemeConfig struct {
+	Background     string
+	Foreground     string
+	ErrorColor     string
+	ModuleGap      int
+	GroupSpacing   int
+	IconFontSize   int
+	TextFontSize   int
+	IconSpacing    int
+	SeparatorWidth int
+	BorderRadius   int
+}
+
 func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, icons: NewIconProvider(), theme: config.DefaultThemeConfig()}, nil
+	return &CanvasRenderer{fonts: fonts, icons: NewIconProvider(), theme: DefaultThemeConfig()}, nil
 }
 
 func NewCanvasRendererWithIcons(fonts *FontManager, icons *IconProvider) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, icons: icons, theme: config.DefaultThemeConfig()}, nil
+	return &CanvasRenderer{fonts: fonts, icons: icons, theme: DefaultThemeConfig()}, nil
 }
 
-func (r *CanvasRenderer) SetTheme(theme config.ThemeConfig) {
+func (r *CanvasRenderer) SetTheme(theme ThemeConfig) {
 	r.theme = theme
 }
 
-func (r *CanvasRenderer) Theme() config.ThemeConfig {
+func (r *CanvasRenderer) Theme() ThemeConfig {
 	return r.theme
+}
+
+func DefaultThemeConfig() ThemeConfig {
+	return ThemeConfig{
+		Background:     "#1e1e1e",
+		Foreground:     "#c8c8c8",
+		ErrorColor:     "#ff6464",
+		ModuleGap:      0,
+		GroupSpacing:   20,
+		IconFontSize:   14,
+		TextFontSize:   12,
+		IconSpacing:    5,
+		SeparatorWidth: 0,
+		BorderRadius:   0,
+	}
 }
 
 func (r *CanvasRenderer) SetDebugRender(enabled bool) {
@@ -565,8 +592,6 @@ func (r *CanvasRenderer) renderTextWithFg(node *module.Node, c *Canvas, x, y, wi
 		}
 	} else if defaultFg != nil {
 		textColor = *defaultFg
-	} else if r.theme.Foreground != nil {
-		textColor = color.RGBA{R: r.theme.Foreground.R, G: r.theme.Foreground.G, B: r.theme.Foreground.B, A: r.theme.Foreground.A}
 	} else {
 		textColor = color.RGBA{R: 200, G: 200, B: 200, A: 255}
 	}

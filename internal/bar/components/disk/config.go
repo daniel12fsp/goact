@@ -3,7 +3,7 @@ package disk
 import (
 	"time"
 
-	"my_bar/internal/config"
+	"my_bar/internal/bar/components/shared"
 )
 
 type componentConfig struct {
@@ -12,7 +12,7 @@ type componentConfig struct {
 	Icon           string
 	IconSrc        string
 	Padding        [4]int
-	Segment        config.SegmentConfig
+	Segment        shared.SegmentConfig
 }
 
 func defaultConfig() componentConfig {
@@ -22,6 +22,6 @@ func defaultConfig() componentConfig {
 		Icon:           "\uf0e4",
 		IconSrc:        "disk",
 		Padding:        [4]int{0, 10, 0, 10},
-		Segment:        config.DefaultSegmentConfig(100, 200, 200, 30, 30, 30),
+		Segment:        shared.DefaultSegmentConfig(100, 200, 200, 30, 30, 30),
 	}
 }

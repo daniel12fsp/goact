@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -20,10 +19,10 @@ type BatteryModule struct {
 	status         string
 	blinkState     bool
 	lastBlink      time.Time
-	icons          config.BatteryIcons
-	iconSrcs       config.BatteryIcons
+	icons          BatteryIcons
+	iconSrcs       BatteryIcons
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 	hasInfo        bool
 }
 
@@ -42,7 +41,7 @@ func New() module.Module {
 }
 
 func (m *BatteryModule) Configure(cfg interface{}) error {
-	batteryCfg, ok := cfg.(*config.BatteryConfig)
+	batteryCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for battery module")
 	}
@@ -50,16 +49,9 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if batteryCfg.UpdateInterval != "" {
-		duration, err := time.ParseDuration(batteryCfg.UpdateInterval)
-		if err != nil {
-			return fmt.Errorf("invalid update_interval: %w", err)
-		}
-		m.updateInterval = duration
-	}
-
+	m.updateInterval = batteryCfg.UpdateInterval
 	m.icons = batteryCfg.Icons
-	m.iconSrcs = batteryCfg.Icons
+	m.iconSrcs = batteryCfg.IconSrcs
 	m.padding = batteryCfg.Padding
 	m.segment = batteryCfg.Segment
 	return nil
@@ -346,6 +338,6 @@ func (m *BatteryModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool
 	return false
 }
 
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
+func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }

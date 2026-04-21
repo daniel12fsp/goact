@@ -9,7 +9,6 @@ import (
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
 	"my_bar/internal/bar/components/wm"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -19,8 +18,8 @@ type WorkspaceModule struct {
 	host     module.ModuleHost
 	mu       sync.RWMutex
 	stopChan chan struct{}
-	style    config.WorkspaceStyleConfig
-	segment  config.SegmentConfig
+	style    WorkspaceStyleConfig
+	segment  shared.SegmentConfig
 	buttons  map[string]*WorkspaceButtonComponent
 }
 
@@ -36,7 +35,7 @@ func New() module.Module {
 }
 
 func (m *WorkspaceModule) Configure(cfg interface{}) error {
-	wsCfg, ok := cfg.(*config.WorkspaceConfig)
+	wsCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return nil
 	}
@@ -175,7 +174,7 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 	return items
 }
 
-func workspaceButtonStyle(style config.WorkspaceStyleConfig, ws wm.Workspace) module.Style {
+func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace) module.Style {
 	var color *module.Color
 	var bgColor *module.Color
 	var borderColor *module.Color
@@ -245,7 +244,7 @@ func workspaceNumber(name string) string {
 	return name
 }
 
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
+func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
 

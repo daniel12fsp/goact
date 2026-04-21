@@ -3,14 +3,14 @@ package traybar
 import (
 	"time"
 
-	"my_bar/internal/config"
+	"my_bar/internal/bar/components/shared"
 )
 
 type componentConfig struct {
 	IconSize         int
 	Spacing          int
 	Padding          [4]int
-	Segment          config.SegmentConfig
+	Segment          shared.SegmentConfig
 	InitRetryBackoff time.Duration
 }
 
@@ -19,7 +19,7 @@ func defaultConfig() componentConfig {
 		IconSize:         24,
 		Spacing:          4,
 		Padding:          [4]int{0, 10, 0, 10},
-		Segment:          config.DefaultSegmentConfig(60, 60, 60, 220, 220, 220),
+		Segment:          shared.DefaultSegmentConfig(60, 60, 60, 220, 220, 220),
 		InitRetryBackoff: 2 * time.Second,
 	}
 }

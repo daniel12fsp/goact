@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -24,7 +23,7 @@ type RamModule struct {
 	icon           string
 	iconSrc        string
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 }
 
 const blinkInterval = 500 * time.Millisecond
@@ -42,7 +41,7 @@ func New() module.Module {
 }
 
 func (m *RamModule) Configure(cfg interface{}) error {
-	ramCfg, ok := cfg.(*config.RAMConfig)
+	ramCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for ram module")
 	}
@@ -50,22 +49,9 @@ func (m *RamModule) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if ramCfg.UpdateInterval != "" {
-		duration, err := time.ParseDuration(ramCfg.UpdateInterval)
-		if err != nil {
-			return fmt.Errorf("invalid update_interval: %w", err)
-		}
-		m.updateInterval = duration
-	}
-
-	if ramCfg.Icon != "" {
-		m.icon = ramCfg.Icon
-	}
-
-	if ramCfg.IconSrc != "" {
-		m.iconSrc = ramCfg.IconSrc
-	}
-
+	m.updateInterval = ramCfg.UpdateInterval
+	m.icon = ramCfg.Icon
+	m.iconSrc = ramCfg.IconSrc
 	m.padding = ramCfg.Padding
 	m.segment = ramCfg.Segment
 	return nil
@@ -177,7 +163,7 @@ func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	if shouldBlink && blinkState {
 		return shared.MetricRow(
 			padding,
-			config.SegmentConfig{},
+			shared.SegmentConfig{},
 			iconSrc,
 			icon,
 			text,

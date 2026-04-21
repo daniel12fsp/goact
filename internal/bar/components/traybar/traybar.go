@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/ui_toolkit/target/display/tray"
 
@@ -29,7 +28,7 @@ type TraybarModule struct {
 	mu                sync.RWMutex
 	stopChan          chan struct{}
 	ownConn           *xgb.Conn
-	segment           config.SegmentConfig
+	segment           shared.SegmentConfig
 	lastInitAttempt   time.Time
 	initRetryBackoff  time.Duration
 	wasLockedOut      bool
@@ -56,7 +55,7 @@ func New() module.Module {
 }
 
 func (m *TraybarModule) Configure(cfg interface{}) error {
-	traybarCfg, ok := cfg.(*config.TraybarConfig)
+	traybarCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return nil
 	}
@@ -562,7 +561,7 @@ func (m *TraybarModule) notifyIconChange(count int) {
 	}
 }
 
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
+func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
 

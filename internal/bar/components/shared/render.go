@@ -1,18 +1,8 @@
 package shared
 
-import (
-	module "my_bar/internal/bar/components"
-	"my_bar/internal/config"
-)
+import module "my_bar/internal/bar/components"
 
-func ColorFromConfig(c *config.ColorConfig) *module.Color {
-	if c == nil {
-		return nil
-	}
-	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-
-func DefaultForeground(segment config.SegmentConfig, fallback module.Color) *module.Color {
+func DefaultForeground(segment SegmentConfig, fallback module.Color) *module.Color {
 	fg := ColorFromConfig(segment.Foreground)
 	if fg != nil {
 		return fg
@@ -21,7 +11,7 @@ func DefaultForeground(segment config.SegmentConfig, fallback module.Color) *mod
 	return &copy
 }
 
-func SegmentContainerStyle(padding [4]int, segment config.SegmentConfig) module.Style {
+func SegmentContainerStyle(padding [4]int, segment SegmentConfig) module.Style {
 	return module.Style{
 		Padding:      padding,
 		Background:   ColorFromConfig(segment.Background),
@@ -32,7 +22,7 @@ func SegmentContainerStyle(padding [4]int, segment config.SegmentConfig) module.
 
 func MetricRow(
 	padding [4]int,
-	segment config.SegmentConfig,
+	segment SegmentConfig,
 	iconSrc string,
 	icon string,
 	text string,

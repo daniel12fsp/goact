@@ -11,30 +11,23 @@ import (
 	"syscall"
 
 	"my_bar/internal/bar"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 	"my_bar/internal/ui_toolkit/ui"
 )
 
-func buildRuntimeConfig() *config.Config {
-	return &config.Config{
-		Bar: config.BarConfig{
-			Display:        "x11",
-			Position:       "bottom",
-			Height:         30,
-			Font:           "FiraCode Nerd Font",
-			JustifyContent: "space-between",
-			AlignItems:     "center",
-			MaxUpdateHz:    30,
-			TrayEnabled:    false,
-			TrayWidth:      100,
-			TrayPosition:   "right",
-		},
-		Theme: config.DefaultThemeConfig(),
-		UI: config.UIConfig{
-			Enabled: true,
-			Height:  30,
-		},
+func buildRuntimeConfig() *bar.BarConfig {
+	return &bar.BarConfig{
+		Display:        "x11",
+		Position:       "bottom",
+		Height:         30,
+		Font:           "FiraCode Nerd Font",
+		JustifyContent: "space-between",
+		AlignItems:     "center",
+		MaxUpdateHz:    30,
+		TrayEnabled:    false,
+		TrayWidth:      100,
+		TrayPosition:   "right",
+		Theme:          bar.DefaultThemeConfig(),
 	}
 }
 

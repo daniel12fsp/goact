@@ -11,12 +11,18 @@ import (
 	"my_bar/internal/bar/components/traybar"
 	"my_bar/internal/bar/components/volume"
 	"my_bar/internal/bar/components/workspace"
-	"my_bar/internal/config"
 	dsl "my_bar/internal/ui_toolkit/dsl"
+	renderpkg "my_bar/internal/ui_toolkit/render"
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
-func RenderRoot(theme config.ThemeConfig) dsl.Element {
+type ThemeConfig = renderpkg.ThemeConfig
+
+func DefaultThemeConfig() ThemeConfig {
+	return renderpkg.DefaultThemeConfig()
+}
+
+func RenderRoot(theme ThemeConfig) dsl.Element {
 	root, _, _ := render(toComponentTheme(theme))
 	return root
 }

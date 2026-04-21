@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	flex "my_bar/internal/ui_toolkit/flex"
@@ -15,7 +14,7 @@ import (
 )
 
 type Bar struct {
-	config         *config.Config
+	config         *BarConfig
 	modules        map[string]module.Module
 	moduleHosts    map[string]*hostImpl
 	moduleOrder    []string
@@ -28,13 +27,27 @@ type Bar struct {
 	started bool
 }
 
+type BarConfig struct {
+	Display        string
+	Position       string
+	Height         int
+	Font           string
+	JustifyContent string
+	AlignItems     string
+	MaxUpdateHz    int
+	TrayEnabled    bool
+	TrayWidth      int
+	TrayPosition   string
+	Theme          ThemeConfig
+}
+
 type trayOffsetModule interface {
 	SetXOffset(offset int)
 }
 
-func New(cfg *config.Config, _ bool, _ bool) *Bar {
+func New(cfg *BarConfig, _ bool, _ bool) *Bar {
 	if cfg == nil {
-		cfg = &config.Config{Theme: config.DefaultThemeConfig()}
+		cfg = &BarConfig{Theme: DefaultThemeConfig()}
 	}
 	theme := toComponentTheme(cfg.Theme)
 	root, modules, moduleOrder := render(theme)
@@ -145,7 +158,7 @@ func (b *Bar) RuntimeRoot() dsl.Element {
 	return RenderRoot(theme)
 }
 
-func (b *Bar) ThemeConfig() config.ThemeConfig {
+func (b *Bar) ThemeConfig() ThemeConfig {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.config.Theme
@@ -217,16 +230,10 @@ func (b *Bar) getModule(name string) uicomponent.RuntimeComponent {
 	return b.modules[name]
 }
 
-func toComponentTheme(theme config.ThemeConfig) *uicomponent.Theme {
+func toComponentTheme(theme ThemeConfig) *uicomponent.Theme {
 	t := &uicomponent.Theme{
 		SeparatorWidth: theme.SeparatorWidth,
 		BorderRadius:   theme.BorderRadius,
-	}
-	if theme.Background != nil {
-		t.Background = &uicomponent.RenderColor{R: theme.Background.R, G: theme.Background.G, B: theme.Background.B, A: theme.Background.A}
-	}
-	if theme.Foreground != nil {
-		t.Foreground = &uicomponent.RenderColor{R: theme.Foreground.R, G: theme.Foreground.G, B: theme.Foreground.B, A: theme.Foreground.A}
 	}
 	return t
 }

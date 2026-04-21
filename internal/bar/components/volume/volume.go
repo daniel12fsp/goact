@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -18,10 +17,10 @@ type VolumeModule struct {
 	updateInterval time.Duration
 	volume         int
 	muted          bool
-	icons          config.VolumeIcons
-	iconSrcs       config.VolumeIcons
+	icons          VolumeIcons
+	iconSrcs       VolumeIcons
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 	hasInfo        bool
 }
 
@@ -38,7 +37,7 @@ func New() module.Module {
 }
 
 func (m *VolumeModule) Configure(cfg interface{}) error {
-	volumeCfg, ok := cfg.(*config.VolumeConfig)
+	volumeCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for volume module")
 	}
@@ -46,16 +45,9 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if volumeCfg.UpdateInterval != "" {
-		duration, err := time.ParseDuration(volumeCfg.UpdateInterval)
-		if err != nil {
-			return fmt.Errorf("invalid update_interval: %w", err)
-		}
-		m.updateInterval = duration
-	}
-
+	m.updateInterval = volumeCfg.UpdateInterval
 	m.icons = volumeCfg.Icons
-	m.iconSrcs = volumeCfg.Icons
+	m.iconSrcs = volumeCfg.IconSrcs
 	m.padding = volumeCfg.Padding
 	m.segment = volumeCfg.Segment
 	return nil
@@ -250,6 +242,6 @@ func (m *VolumeModule) setVolume(delta int) error {
 	return shared.SetVolume(shared.AudioTargetSink, delta)
 }
 
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
+func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }

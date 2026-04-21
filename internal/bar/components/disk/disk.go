@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -23,7 +22,7 @@ type DiskModule struct {
 	icon           string
 	iconSrc        string
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 }
 
 func New() module.Module {
@@ -40,7 +39,7 @@ func New() module.Module {
 }
 
 func (m *DiskModule) Configure(cfg interface{}) error {
-	diskCfg, ok := cfg.(*config.DiskConfig)
+	diskCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for disk module")
 	}
@@ -48,26 +47,10 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if diskCfg.UpdateInterval != "" {
-		duration, err := time.ParseDuration(diskCfg.UpdateInterval)
-		if err != nil {
-			return fmt.Errorf("invalid update_interval: %w", err)
-		}
-		m.updateInterval = duration
-	}
-
-	if diskCfg.MountPoint != "" {
-		m.mountPoint = diskCfg.MountPoint
-	}
-
-	if diskCfg.Icon != "" {
-		m.icon = diskCfg.Icon
-	}
-
-	if diskCfg.IconSrc != "" {
-		m.iconSrc = diskCfg.IconSrc
-	}
-
+	m.mountPoint = diskCfg.MountPoint
+	m.updateInterval = diskCfg.UpdateInterval
+	m.icon = diskCfg.Icon
+	m.iconSrc = diskCfg.IconSrc
 	m.padding = diskCfg.Padding
 	m.segment = diskCfg.Segment
 	return nil

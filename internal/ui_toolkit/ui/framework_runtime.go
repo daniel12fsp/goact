@@ -8,16 +8,19 @@ import (
 	"time"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/config"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	renderpkg "my_bar/internal/ui_toolkit/render"
 	"my_bar/internal/ui_toolkit/target/display"
 )
 
+type ThemeConfigProvider interface {
+	ThemeConfig() renderpkg.ThemeConfig
+}
+
 type RuntimeProvider interface {
 	Render(context.Context) (*module.RenderTree, error)
 	RuntimeRoot() dsl.Element
-	ThemeConfig() config.ThemeConfig
+	ThemeConfig() renderpkg.ThemeConfig
 }
 
 type runtimeWindowSetter interface {
@@ -151,7 +154,7 @@ func resolveBackendType(target string) (string, error) {
 type FrameworkRuntime struct {
 	provider       RuntimeProvider
 	root           dsl.Element
-	theme          config.ThemeConfig
+	theme          renderpkg.ThemeConfig
 	style          RuntimeStyle
 	backendType    string
 	backend        display.DisplayBackend
@@ -279,12 +282,6 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 
 	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
 	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
-	if rt.theme.Background != nil {
-		bg = &module.Color{R: rt.theme.Background.R, G: rt.theme.Background.G, B: rt.theme.Background.B, A: rt.theme.Background.A}
-	}
-	if rt.theme.Foreground != nil {
-		fg = &module.Color{R: rt.theme.Foreground.R, G: rt.theme.Foreground.G, B: rt.theme.Foreground.B, A: rt.theme.Foreground.A}
-	}
 
 	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, rt.style.Height, rt.canvasRenderer.MeasureNode)
 	img, newRegions, err := rt.canvasRenderer.Image(trees, width, rt.style.Height, bg, fg, layoutUnits)

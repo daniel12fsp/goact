@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -21,7 +20,7 @@ type CPUModule struct {
 	icon           string
 	iconSrc        string
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 }
 
 func New() module.Module {
@@ -37,7 +36,7 @@ func New() module.Module {
 }
 
 func (m *CPUModule) Configure(cfg interface{}) error {
-	cpuCfg, ok := cfg.(*config.CPUConfig)
+	cpuCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for cpu module")
 	}
@@ -45,22 +44,9 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if cpuCfg.UpdateInterval != "" {
-		duration, err := time.ParseDuration(cpuCfg.UpdateInterval)
-		if err != nil {
-			return fmt.Errorf("invalid update_interval: %w", err)
-		}
-		m.updateInterval = duration
-	}
-
-	if cpuCfg.Icon != "" {
-		m.icon = cpuCfg.Icon
-	}
-
-	if cpuCfg.IconSrc != "" {
-		m.iconSrc = cpuCfg.IconSrc
-	}
-
+	m.updateInterval = cpuCfg.UpdateInterval
+	m.icon = cpuCfg.Icon
+	m.iconSrc = cpuCfg.IconSrc
 	m.padding = cpuCfg.Padding
 	m.segment = cpuCfg.Segment
 	return nil

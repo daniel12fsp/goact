@@ -7,7 +7,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 )
 
 type DateTimeModule struct {
@@ -16,7 +15,7 @@ type DateTimeModule struct {
 	triggerOnce    sync.Once
 	updateInterval time.Duration
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 }
 
 func New() module.Module {
@@ -25,7 +24,7 @@ func New() module.Module {
 }
 
 func (m *DateTimeModule) Configure(cfg interface{}) error {
-	datetimeCfg, ok := cfg.(*config.DateTimeConfig)
+	datetimeCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return nil
 	}

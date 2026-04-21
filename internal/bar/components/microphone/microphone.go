@@ -8,7 +8,6 @@ import (
 
 	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/shared"
-	"my_bar/internal/config"
 	"my_bar/internal/log"
 )
 
@@ -18,10 +17,10 @@ type MicrophoneModule struct {
 	updateInterval time.Duration
 	volume         int
 	muted          bool
-	icons          config.MicrophoneIcons
-	iconSrcs       config.MicrophoneIcons
+	icons          MicrophoneIcons
+	iconSrcs       MicrophoneIcons
 	padding        [4]int
-	segment        config.SegmentConfig
+	segment        shared.SegmentConfig
 	hasInfo        bool
 }
 
@@ -30,7 +29,7 @@ func New() module.Module {
 	m := &MicrophoneModule{
 		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
-		iconSrcs:       defaults.Icons,
+		iconSrcs:       defaults.IconSrcs,
 		padding:        defaults.Padding,
 		segment:        defaults.Segment,
 	}
@@ -38,7 +37,7 @@ func New() module.Module {
 }
 
 func (m *MicrophoneModule) Configure(cfg interface{}) error {
-	micCfg, ok := cfg.(*config.MicrophoneConfig)
+	micCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for microphone module")
 	}
@@ -46,16 +45,9 @@ func (m *MicrophoneModule) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if micCfg.UpdateInterval != "" {
-		duration, err := time.ParseDuration(micCfg.UpdateInterval)
-		if err != nil {
-			return fmt.Errorf("invalid update_interval: %w", err)
-		}
-		m.updateInterval = duration
-	}
-
+	m.updateInterval = micCfg.UpdateInterval
 	m.icons = micCfg.Icons
-	m.iconSrcs = micCfg.Icons
+	m.iconSrcs = micCfg.IconSrcs
 	m.padding = micCfg.Padding
 	m.segment = micCfg.Segment
 	return nil
@@ -237,6 +229,6 @@ func (m *MicrophoneModule) setVolume(delta int) error {
 	return shared.SetVolume(shared.AudioTargetSource, delta)
 }
 
-func colorConfigToModule(c *config.ColorConfig) *module.Color {
+func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }

@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/config"
 )
 
 type SpaceModule struct {
@@ -28,7 +27,7 @@ func (m *SpaceModule) Configure(cfg interface{}) error {
 		return nil
 	}
 
-	spaceCfg, ok := cfg.(*config.SpaceConfig)
+	spaceCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return nil
 	}
