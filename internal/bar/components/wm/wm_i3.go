@@ -66,6 +66,7 @@ type I3Adapter struct {
 	reader       *bufio.Reader
 	writer       *bufio.Writer
 	mu           sync.RWMutex
+	closed       bool
 	events       chan WMEvent
 	eventsClosed bool
 	done         chan struct{}
@@ -337,13 +338,24 @@ func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error
 
 func (i *I3Adapter) Close() error {
 	i.mu.Lock()
-	defer i.mu.Unlock()
-
-	close(i.done)
+	if i.closed {
+		i.mu.Unlock()
+		return nil
+	}
+	i.closed = true
+	done := i.done
+	readerDone := i.readerDone
 
 	i.closeConnLocked()
+	i.mu.Unlock()
 
-	<-i.readerDone
+	if done != nil {
+		close(done)
+	}
+
+	if readerDone != nil {
+		<-readerDone
+	}
 
 	return nil
 }
