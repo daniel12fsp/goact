@@ -132,7 +132,7 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 			log.Debug("traybar: no icons to display")
 			m.updateLogState(stateNoIcons, 0)
 		}
-		return m.emptyOutput()
+		return nil, nil
 	}
 
 	if lastLogState != stateHasIcons || lastIconCount != len(icons) {
@@ -223,34 +223,6 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 					},
 				},
 			},
-		},
-	}, nil
-}
-
-func (m *TraybarModule) emptyOutput() (*module.RenderTree, error) {
-	defer func() {
-		if r := recover(); r != nil {
-			log.Error("traybar: panic in emptyOutput", "panic", r)
-		}
-	}()
-
-	m.mu.RLock()
-	iconSize := m.iconSize
-	padding := m.padding
-	segment := m.segment
-	m.mu.RUnlock()
-
-	return &module.RenderTree{
-		Root: &module.Node{
-			Type: module.NodeContainer,
-			Style: module.Style{
-				Width:        iconSize,
-				Padding:      padding,
-				Background:   colorConfigToModule(segment.Background),
-				BorderRadius: segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-			},
-			Children: []*module.Node{},
 		},
 	}, nil
 }

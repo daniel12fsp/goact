@@ -44,9 +44,11 @@ type RuntimeStyle struct {
 }
 
 const (
-	positionBottom = "bottom"
-	positionLeft   = "left"
-	positionRight  = "right"
+	positionBottom    = "bottom"
+	positionLeft      = "left"
+	positionRight     = "right"
+	scrollPayloadUp   = "up"
+	scrollPayloadDown = "down"
 )
 
 func defaultRuntimeStyle() RuntimeStyle {
@@ -261,23 +263,53 @@ func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvide
 }
 
 func (rt *FrameworkRuntime) click(x, y int) error {
+	return rt.clickWithButton(x, y, 0)
+}
+
+func clickPayloadForButton(moduleName, payload string, button int) string {
+	if payload == "" {
+		return ""
+	}
+
+	if moduleName == "volume" || moduleName == "microphone" {
+		switch button {
+		case 4:
+			return scrollPayloadUp
+		case 5:
+			return scrollPayloadDown
+		}
+	}
+
+	return payload
+}
+
+func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
 	point := image.Pt(x, y)
 	for i := len(rt.regions) - 1; i >= 0; i-- {
 		region := rt.regions[i]
-		if point.In(region.Bounds) && region.EventPayload != "" {
-			handled := false
-			if region.ModuleName != "" {
-				if dispatcher, ok := rt.provider.(runtimeEventDispatcher); ok {
-					handled = dispatcher.DispatchModuleEvent(context.Background(), region.ModuleName, region.EventPayload)
-				}
-			}
-			if !handled {
-				InvokeClickHandler(region.EventPayload)
-			}
+		if !point.In(region.Bounds) || region.EventPayload == "" {
+			continue
+		}
+
+		payload := clickPayloadForButton(region.ModuleName, region.EventPayload, button)
+		if payload == "" {
 			return nil
 		}
+
+		handled := false
+		if region.ModuleName != "" {
+			if dispatcher, ok := rt.provider.(runtimeEventDispatcher); ok {
+				handled = dispatcher.DispatchModuleEvent(context.Background(), region.ModuleName, payload)
+			}
+		}
+
+		if !handled {
+			InvokeClickHandler(payload)
+		}
+
+		return nil
 	}
 	return nil
 }
@@ -285,12 +317,12 @@ func (rt *FrameworkRuntime) click(x, y int) error {
 func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
 	switch a := action.(type) {
 	case display.ClickPoint:
-		return rt.click(a.X, a.Y)
+		return rt.clickWithButton(a.X, a.Y, a.Button)
 	case *display.ClickPoint:
 		if a == nil {
 			return nil
 		}
-		return rt.click(a.X, a.Y)
+		return rt.clickWithButton(a.X, a.Y, a.Button)
 	default:
 		return nil
 	}

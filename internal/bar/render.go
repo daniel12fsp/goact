@@ -63,7 +63,6 @@ func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
 			dsl.Module("workspace", map[string]any{"interval": "1s", "theme": theme}, workspaceModule),
-			dsl.Button("Click Me", map[string]any{"onClick": func() {}}),
 			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 3},
 				dsl.Module("cpu", map[string]any{"interval": "60s", "theme": theme}, cpuModule),
 				dsl.Module("ram", map[string]any{"interval": "2s", "theme": theme}, ramModule),

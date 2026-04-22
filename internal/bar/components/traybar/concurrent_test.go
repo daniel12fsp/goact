@@ -240,8 +240,8 @@ func TestConcurrentIconModificationWhileOutput(t *testing.T) {
 			if err != nil {
 				t.Errorf("Output error: %v", err)
 			}
-			if tree == nil || tree.Root == nil {
-				t.Error("Unexpected nil tree")
+			if tree != nil && tree.Root == nil {
+				t.Error("Unexpected nil root in non-nil tree")
 			}
 		}()
 	}

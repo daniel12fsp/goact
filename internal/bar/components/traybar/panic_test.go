@@ -73,8 +73,8 @@ func TestPanicInGetIcons(t *testing.T) {
 
 	tree, err := mod.Render(context.Background())
 
-	if tree == nil {
-		t.Error("Output should return non-nil tree even on panic")
+	if tree != nil {
+		t.Error("Expected nil tree when no tray icons are available")
 	}
 
 	_ = err

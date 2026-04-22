@@ -197,6 +197,7 @@ func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace) module.St
 	return module.Style{
 		Color:       color,
 		Background:  bgColor,
+		FontSize:    12,
 		Padding:     style.Padding,
 		Margin:      style.Margin,
 		BorderWidth: style.BorderWidth,

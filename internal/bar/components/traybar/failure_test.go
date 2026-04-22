@@ -146,17 +146,8 @@ func TestEmptyIconList(t *testing.T) {
 		t.Errorf("Output error: %v", err)
 	}
 
-	if tree == nil || tree.Root == nil {
-		t.Error("Output should return valid tree")
-		return
-	}
-
-	if tree.Root.Type != 0 {
-		t.Error("Expected empty container")
-	}
-
-	if len(tree.Root.Children) != 0 {
-		t.Errorf("Expected 0 children, got %d", len(tree.Root.Children))
+	if tree != nil {
+		t.Error("Expected nil tree when icon list is empty")
 	}
 }
 
@@ -171,8 +162,8 @@ func TestNilIconList(t *testing.T) {
 		t.Errorf("Output error: %v", err)
 	}
 
-	if tree == nil {
-		t.Error("Output should return valid tree")
+	if tree != nil {
+		t.Error("Expected nil tree when icon list is nil")
 	}
 }
 

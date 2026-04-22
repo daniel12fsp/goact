@@ -12,7 +12,7 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
-func TestTraybarOutput_EmptyOutputIsVisible(t *testing.T) {
+func TestTraybarOutput_EmptyOutputIsHidden(t *testing.T) {
 	mod := New().(*TraybarModule)
 
 	mockHost := newMockTrayHost()
@@ -23,14 +23,8 @@ func TestTraybarOutput_EmptyOutputIsVisible(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	if tree == nil || tree.Root == nil {
-		t.Fatal("expected non-nil tree with root")
-	}
-
-	width := measureTreeWidth(tree)
-	if width <= 0 {
-		t.Errorf("empty traybar should have visible width for reserved bar space, got %d", width)
+	if tree != nil {
+		t.Fatalf("expected nil tree when no tray icons, got %#v", tree)
 	}
 }
 
@@ -162,35 +156,9 @@ func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	fonts, err := render.NewFontManager("")
-	if err != nil {
-		t.Skipf("font manager unavailable: %v", err)
+	if tree != nil {
+		t.Fatal("expected nil tree when tray has no visible icons")
 	}
-	if err := fonts.Close(); err != nil {
-		t.Errorf("error closing fonts: %v", err)
-	}
-
-	renderer, err := render.NewCanvasRendererWithImages(fonts, baricons.NewImageProvider())
-	if err != nil {
-		t.Fatalf("failed to create canvas renderer: %v", err)
-	}
-
-	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
-	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
-
-	img, regions, err := renderer.Image([]*module.RenderTree{tree}, 1920, 30, bg, fg, nil)
-	if err != nil {
-		t.Fatalf("canvas render failed: %v", err)
-	}
-
-	hasContent := img != nil && img.Bounds().Dx() > 0
-
-	if !hasContent {
-		t.Error("empty traybar should produce visible canvas content for reserved bar space")
-	}
-
-	_ = regions
 }
 
 func measureTreeWidth(tree *module.RenderTree) int {
