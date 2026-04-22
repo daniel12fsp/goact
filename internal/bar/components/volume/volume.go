@@ -176,16 +176,19 @@ func (m *VolumeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool 
 		if err := m.setVolume(5); err != nil {
 			return false
 		}
+		m.refreshVolume()
 		return true
 	case "down":
 		if err := m.setVolume(-5); err != nil {
 			return false
 		}
+		m.refreshVolume()
 		return true
 	case "", "toggle":
 		if err := m.toggleMute(); err != nil {
 			return false
 		}
+		m.refreshVolume()
 		return true
 	default:
 		return false

@@ -190,7 +190,7 @@ func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace) module.St
 		borderColor = colorConfigToModule(style.UrgentBorder)
 	} else {
 		color = colorConfigToModule(style.NormalFg)
-		bgColor = nil
+		bgColor = colorConfigToModule(style.NormalBg)
 		borderColor = colorConfigToModule(style.NormalBorder)
 	}
 

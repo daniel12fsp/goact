@@ -17,7 +17,7 @@ func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: time.Second,
 		Format:         "2006-01-02 15:04:05",
-		Padding:        [4]int{0, 10, 0, 10},
+		Padding:        [4]int{0, 5, 0, 5},
 		Segment:        shared.DefaultSegmentConfig(60, 60, 60, 220, 220, 220),
 	}
 }

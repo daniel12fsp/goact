@@ -50,7 +50,7 @@ func TestDefaultConfigImageSrcs(t *testing.T) {
 func TestDefaultConfigPadding(t *testing.T) {
 	cfg := defaultConfig()
 
-	if cfg.Padding[0] != 0 || cfg.Padding[1] != 10 || cfg.Padding[2] != 0 || cfg.Padding[3] != 10 {
-		t.Errorf("expected padding [0,10,0,10], got %v", cfg.Padding)
+	if cfg.Padding[0] != 0 || cfg.Padding[1] != 5 || cfg.Padding[2] != 0 || cfg.Padding[3] != 5 {
+		t.Errorf("expected padding [0,5,0,5], got %v", cfg.Padding)
 	}
 }

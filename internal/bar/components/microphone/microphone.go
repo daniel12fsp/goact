@@ -163,16 +163,19 @@ func (m *MicrophoneModule) HandleEvent(ctx context.Context, ev module.UIEvent) b
 		if err := m.setVolume(5); err != nil {
 			return false
 		}
+		m.refreshMic()
 		return true
 	case "down":
 		if err := m.setVolume(-5); err != nil {
 			return false
 		}
+		m.refreshMic()
 		return true
 	case "", "toggle":
 		if err := m.toggleMute(); err != nil {
 			return false
 		}
+		m.refreshMic()
 		return true
 	default:
 		return false

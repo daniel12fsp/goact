@@ -7,8 +7,8 @@ import (
 )
 
 type MicrophoneIcons struct {
-	Muted         string
-	Active        string
+	Muted          string
+	Active         string
 	MutedImageSrc  string
 	ActiveImageSrc string
 }
@@ -16,7 +16,7 @@ type MicrophoneIcons struct {
 type componentConfig struct {
 	UpdateInterval time.Duration
 	Icons          MicrophoneIcons
-	ImageSrcs       MicrophoneIcons
+	ImageSrcs      MicrophoneIcons
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -25,8 +25,8 @@ func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: time.Second,
 		Icons: MicrophoneIcons{
-			Muted:         "\uf131",
-			Active:        "\uf130",
+			Muted:          "\uf131",
+			Active:         "\uf130",
 			MutedImageSrc:  "microphone-muted.svg",
 			ActiveImageSrc: "microphone-active.svg",
 		},
@@ -34,7 +34,7 @@ func defaultConfig() componentConfig {
 			MutedImageSrc:  "microphone-muted.svg",
 			ActiveImageSrc: "microphone-active.svg",
 		},
-		Padding: [4]int{0, 10, 0, 10},
+		Padding: [4]int{0, 5, 0, 5},
 		Segment: shared.DefaultSegmentConfig(180, 140, 220, 255, 255, 255),
 	}
 }

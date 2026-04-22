@@ -167,6 +167,7 @@ func TestWorkspaceButtonStyleNormal(t *testing.T) {
 	style := WorkspaceStyleConfig{
 		Padding:      [4]int{4, 4, 4, 4},
 		BorderWidth:  1,
+		NormalBg:     &shared.ColorConfig{R: 70, G: 130, B: 180, A: 255},
 		NormalFg:     &shared.ColorConfig{R: 150, G: 150, B: 150, A: 255},
 		NormalBorder: &shared.ColorConfig{R: 60, G: 60, B: 60, A: 255},
 	}
@@ -177,8 +178,8 @@ func TestWorkspaceButtonStyleNormal(t *testing.T) {
 	if style_result.Color == nil {
 		t.Error("expected color for normal workspace")
 	}
-	if style_result.Background != nil {
-		t.Error("expected no background for normal workspace")
+	if style_result.Background == nil {
+		t.Error("expected background for normal workspace")
 	}
 }
 

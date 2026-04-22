@@ -7,10 +7,10 @@ import (
 )
 
 type BatteryIcons struct {
-	Charging           string
-	Discharging        string
-	Full               string
-	Low                string
+	Charging            string
+	Discharging         string
+	Full                string
+	Low                 string
 	ChargingImageSrc    string
 	DischargingImageSrc string
 	FullImageSrc        string
@@ -20,7 +20,7 @@ type BatteryIcons struct {
 type componentConfig struct {
 	UpdateInterval time.Duration
 	Icons          BatteryIcons
-	ImageSrcs       BatteryIcons
+	ImageSrcs      BatteryIcons
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -29,10 +29,10 @@ func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: 5 * time.Second,
 		Icons: BatteryIcons{
-			Charging:           "\uf582",
-			Discharging:        "\uf581",
-			Full:               "\uf578",
-			Low:                "\uf583",
+			Charging:            "\uf582",
+			Discharging:         "\uf581",
+			Full:                "\uf578",
+			Low:                 "\uf583",
 			ChargingImageSrc:    "battery-charging.svg",
 			DischargingImageSrc: "battery-discharging.svg",
 			FullImageSrc:        "battery-full.svg",
@@ -44,7 +44,7 @@ func defaultConfig() componentConfig {
 			FullImageSrc:        "battery-full.svg",
 			LowImageSrc:         "battery-low.svg",
 		},
-		Padding: [4]int{0, 10, 0, 10},
+		Padding: [4]int{0, 5, 0, 5},
 		Segment: shared.DefaultSegmentConfig(100, 200, 100, 30, 30, 30),
 	}
 }
