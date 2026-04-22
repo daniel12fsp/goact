@@ -100,6 +100,37 @@ Core width calculation path through UI layout bridge into flex engine.
 
 ---
 
+## Key Files by Task
+
+Use this as a fast routing map for task-scoped context.
+
+| Task | Load First |
+| --- | --- |
+| Startup wiring | `internal/bar/main.go`, `internal/bar/runtime.go`, `internal/bar/render.go`, `internal/ui_toolkit/dsl/dsl.go` |
+| Render output changes | `internal/ui_toolkit/ui/bar.go`, `internal/ui_toolkit/ui/components/lifecycle_render.go`, `internal/ui_toolkit/ui/components/render_tree.go`, `internal/ui_toolkit/render/canvas_renderer.go` |
+| Layout behavior | `internal/ui_toolkit/ui/layout.go`, `internal/ui_toolkit/flex/types.go`, `internal/ui_toolkit/ui/components/layout_bridge.go` |
+| Runtime rebuild path | `internal/bar/runtime.go`, `internal/bar/render.go`, `internal/ui_toolkit/dsl/dsl.go`, `internal/ui_toolkit/ui/components/lifecycle_render.go` |
+| Component materialization | `internal/ui_toolkit/ui/components/tree_builder.go`, `internal/ui_toolkit/ui/components/container.go`, `internal/ui_toolkit/ui/components/module_base.go`, `internal/ui_toolkit/dsl/dsl.go` |
+| Module lifecycle | `internal/ui_toolkit/ui/components/runtime_types.go`, `internal/bar/components/types.go`, `internal/bar/runtime.go`, `internal/bar/components/shared/poller.go` |
+| Event handling / input | `internal/ui_toolkit/ui/components/events.go`, `internal/ui_toolkit/ui/components/handlers.go`, `internal/ui_toolkit/ui/components/focus.go`, `internal/ui_toolkit/ui/components/runtime_types.go` |
+| Traybar integration | `internal/bar/components/traybar/traybar.go`, `internal/bar/components/traybar/tray_process.go`, `internal/ui_toolkit/ui/components/runtime_types.go`, `docs/modules/traybar.md` |
+| Workspace + WM integration | `internal/bar/components/workspace/workspace.go`, `internal/bar/components/wm/wm_manager.go`, `internal/bar/components/wm/wm_detect.go`, `internal/ui_toolkit/ui/components/runtime_types.go` |
+| Component-specific logic | `internal/bar/components/<name>/*.go` (exclude `*_test.go` unless debugging) |
+
+Load broader framework internals only if the task cannot be completed from these entry files.
+
+## Architecture Edit Guardrails
+
+These rules are hard constraints for any refactor or feature work:
+
+- `internal/ui_toolkit` must not import `internal/bar` (dependency inversion).
+- Keep backend-specific behavior behind `render.Driver`; do not bypass render abstractions.
+- Register bar components via startup registry flow; avoid hardcoded ad hoc wiring.
+- Keep image access through `AssetProvider` path to preserve backend fallback behavior.
+- Keep tests colocated (`*_test.go`) even if context tooling excludes them by default.
+
+---
+
 ## Mermaid Architecture Diagram
 
 ```mermaid
