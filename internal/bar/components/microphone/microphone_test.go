@@ -2,7 +2,9 @@ package microphone
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	module_test "my_bar/internal/bar/components/testing"
 )
@@ -58,5 +60,56 @@ func TestGetMicIcon(t *testing.T) {
 			icon := m.getMicIcon(tt.volume, tt.muted)
 			_ = icon
 		})
+	}
+}
+
+func TestMicrophoneModuleTriggerStopsAndRestarts(t *testing.T) {
+	m := New().(*MicrophoneModule)
+	m.updateInterval = 10 * time.Millisecond
+	host := module_test.NewMockModuleHost()
+
+	if err := m.Start(context.Background(), host); err != nil {
+		t.Fatalf("Start() error: %v", err)
+	}
+
+	var updates int32
+	m.Trigger(context.Background(), func() {
+		atomic.AddInt32(&updates, 1)
+	})
+	time.Sleep(35 * time.Millisecond)
+
+	beforeStop := atomic.LoadInt32(&updates)
+	if beforeStop < 2 {
+		t.Fatalf("expected at least 2 updates before stop, got %d", beforeStop)
+	}
+
+	if err := m.Stop(); err != nil {
+		t.Fatalf("Stop() error: %v", err)
+	}
+	time.Sleep(30 * time.Millisecond)
+	afterStop := atomic.LoadInt32(&updates)
+	if afterStop > beforeStop+1 {
+		t.Fatalf("expected at most one in-flight update after Stop(), got before=%d after=%d", beforeStop, afterStop)
+	}
+	time.Sleep(30 * time.Millisecond)
+	afterSettled := atomic.LoadInt32(&updates)
+	if afterSettled != afterStop {
+		t.Fatalf("expected updates to settle after Stop(), got %d then %d", afterStop, afterSettled)
+	}
+
+	if err := m.Start(context.Background(), host); err != nil {
+		t.Fatalf("second Start() error: %v", err)
+	}
+	m.Trigger(context.Background(), func() {
+		atomic.AddInt32(&updates, 1)
+	})
+	time.Sleep(20 * time.Millisecond)
+	afterRestart := atomic.LoadInt32(&updates)
+	if afterRestart <= afterSettled {
+		t.Fatalf("expected updates to resume after restart, got before=%d after=%d", afterSettled, afterRestart)
+	}
+
+	if err := m.Stop(); err != nil {
+		t.Fatalf("final Stop() error: %v", err)
 	}
 }

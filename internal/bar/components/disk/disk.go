@@ -22,10 +22,7 @@ type DiskModule struct {
 	iconSrc        string
 	padding        [4]int
 	segment        shared.SegmentConfig
-	runCtx         context.Context
-	runCancel      context.CancelFunc
-	polling        bool
-	pollWG         sync.WaitGroup
+	poller         shared.Poller
 }
 
 type Option func(*DiskModule)
@@ -77,75 +74,21 @@ func (m *DiskModule) applyConfig(diskCfg componentConfig) {
 }
 
 func (m *DiskModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.mu.Lock()
-	if m.runCancel == nil {
-		m.runCtx, m.runCancel = context.WithCancel(ctx)
-	}
-	m.mu.Unlock()
+	m.poller.Start(ctx)
 	_ = host
 	return nil
 }
 
 func (m *DiskModule) Stop() error {
-	m.mu.Lock()
-	cancel := m.runCancel
-	if cancel == nil {
-		m.mu.Unlock()
-		return nil
-	}
-	m.runCancel = nil
-	m.runCtx = nil
-	m.mu.Unlock()
-
-	cancel()
-	m.pollWG.Wait()
-
-	m.mu.Lock()
-	m.polling = false
-	m.mu.Unlock()
+	m.poller.Stop()
 	return nil
 }
 
 func (m *DiskModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.Lock()
-	if m.runCancel == nil {
-		m.runCtx, m.runCancel = context.WithCancel(ctx)
-	}
-	if m.polling {
-		m.mu.Unlock()
-		return
-	}
-	runCtx := m.runCtx
+	m.mu.RLock()
 	interval := m.updateInterval
-	m.polling = true
-	m.pollWG.Add(1)
-	m.mu.Unlock()
-
-	m.refreshDiskUsage()
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-
-	if interval <= 0 {
-		interval = 30 * time.Second
-	}
-
-	go func() {
-		defer m.pollWG.Done()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case <-ticker.C:
-				m.refreshDiskUsage()
-				if requestUpdate != nil {
-					requestUpdate()
-				}
-			}
-		}
-	}()
+	m.mu.RUnlock()
+	m.poller.Trigger(ctx, interval, 30*time.Second, m.refreshDiskUsage, requestUpdate)
 }
 
 func (m *DiskModule) refreshDiskUsage() {
@@ -195,14 +138,8 @@ func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	}
 
 	percentage := int((used * 100) / total)
-	var usedGB float64
-	if used < 1024*1024*1024 {
-		usedGB = float64(used) / (1024 * 1024 * 1024)
-	} else {
-		usedGB = float64(used) / (1024 * 1024 * 1024)
-	}
-
-	var totalGB float64 = float64(total) / (1024 * 1024 * 1024)
+	usedGB := float64(used) / (1024 * 1024 * 1024)
+	totalGB := float64(total) / (1024 * 1024 * 1024)
 
 	text := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, percentage)
 

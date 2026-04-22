@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 var ErrNoAudioBackend = errors.New("no audio backend available")
@@ -21,6 +22,13 @@ type AudioTarget int
 const (
 	AudioTargetSink AudioTarget = iota
 	AudioTargetSource
+)
+
+var (
+	audioBackendOnce   sync.Once     //nolint:gochecknoglobals // process-wide cache for backend probing
+	audioBackendCached string        //nolint:gochecknoglobals // process-wide cache for backend probing
+	hasCommandFn       = hasCommand  //nolint:gochecknoglobals // test seam for command availability checks
+	commandRunsFn      = commandRuns //nolint:gochecknoglobals // test seam for command execution checks
 )
 
 func ToggleMute(target AudioTarget) error {
@@ -74,18 +82,30 @@ func GetMicLevel() (volume int, muted bool, err error) {
 }
 
 func DetectAudioBackend() string {
-	if hasCommand("pactl") && commandRuns("pactl", "info") {
-		if hasCommand("pw-cli") && commandRuns("pw-cli", "info", "0") {
+	audioBackendOnce.Do(func() {
+		audioBackendCached = detectAudioBackend()
+	})
+	return audioBackendCached
+}
+
+func detectAudioBackend() string {
+	if hasCommandFn("pactl") && commandRunsFn("pactl", "info") {
+		if hasCommandFn("pw-cli") && commandRunsFn("pw-cli", "info", "0") {
 			return AudioBackendPipeWire
 		}
 		return AudioBackendPulseAudio
 	}
 
-	if hasCommand("amixer") && commandRuns("amixer", "scontrols") {
+	if hasCommandFn("amixer") && commandRunsFn("amixer", "scontrols") {
 		return AudioBackendALSA
 	}
 
 	return ""
+}
+
+func resetAudioBackendCache() {
+	audioBackendCached = ""
+	audioBackendOnce = sync.Once{}
 }
 
 func muteCommand(backend string, target AudioTarget) (*exec.Cmd, error) {

@@ -103,8 +103,13 @@ func isLeafRenderable(node *components.RenderNode) bool {
 }
 
 func withModuleName(node *components.RenderNode, moduleName string) *components.RenderNode {
-	if node.ModuleName == "" && moduleName != "" {
-		node.ModuleName = moduleName
+	if node == nil {
+		return nil
 	}
-	return node
+	if node.ModuleName != "" || moduleName == "" {
+		return node
+	}
+	copy := *node
+	copy.ModuleName = moduleName
+	return &copy
 }

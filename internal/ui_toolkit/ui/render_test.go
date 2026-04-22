@@ -255,6 +255,39 @@ func TestFlattenRenderTree_UnwrapsSingleContainerChain(t *testing.T) {
 	}
 }
 
+func TestFlattenRenderTree_DoesNotMutateInputTree(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type:       module.NodeContainer,
+					ModuleName: "workspace",
+					Children: []*module.Node{
+						{Type: module.NodeText, Text: "left"},
+					},
+				},
+			},
+		},
+	}
+
+	if got := tree.Root.Children[0].Children[0].ModuleName; got != "" {
+		t.Fatalf("precondition failed: expected empty module name, got %q", got)
+	}
+
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 1 || flat[0] == nil || flat[0].Root == nil {
+		t.Fatalf("unexpected flattened output: %+v", flat)
+	}
+	if got := flat[0].Root.ModuleName; got != "workspace" {
+		t.Fatalf("expected flattened node to inherit module name, got %q", got)
+	}
+
+	if got := tree.Root.Children[0].Children[0].ModuleName; got != "" {
+		t.Fatalf("expected input tree to remain unmodified, got module name %q", got)
+	}
+}
+
 func TestFlattenRenderTreeNil(t *testing.T) {
 	flat := FlattenRenderTree(nil)
 	if flat != nil {

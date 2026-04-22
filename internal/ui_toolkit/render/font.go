@@ -46,10 +46,20 @@ var preferredFonts = []string{
 	"Monospace",
 }
 
-//nolint:gochecknoglobals // default font search roots; extended at runtime
+//nolint:gochecknoglobals // default font search roots
 var fontDirs = []string{
 	"/usr/share/fonts",
 	"/usr/local/share/fonts",
+}
+
+func buildFontSearchDirs(homeDir string) []string {
+	dirs := make([]string, 0, len(fontDirs)+2)
+	dirs = append(dirs, fontDirs...)
+	if homeDir != "" {
+		dirs = append(dirs, filepath.Join(homeDir, ".fonts"))
+		dirs = append(dirs, filepath.Join(homeDir, ".local/share/fonts"))
+	}
+	return dirs
 }
 
 func NewFontManager(preferredFont string) (*FontManager, error) {
@@ -80,12 +90,11 @@ func NewFontManager(preferredFont string) (*FontManager, error) {
 
 func (fm *FontManager) scanFontDirs() error {
 	homeDir, err := os.UserHomeDir()
-	if err == nil {
-		fontDirs = append(fontDirs, filepath.Join(homeDir, ".fonts"))
-		fontDirs = append(fontDirs, filepath.Join(homeDir, ".local/share/fonts"))
+	if err != nil {
+		homeDir = ""
 	}
 
-	for _, dir := range fontDirs {
+	for _, dir := range buildFontSearchDirs(homeDir) {
 		if _, err := os.Stat(dir); os.IsNotExist(err) {
 			continue
 		}

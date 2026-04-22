@@ -2,7 +2,9 @@ package battery
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	module "my_bar/internal/bar/components"
 
@@ -70,8 +72,9 @@ func TestGetBatteryColor(t *testing.T) {
 		wantB    uint8
 	}{
 		{"full white", 100, "Full", 255, 255, 255},
-		{"charging white", 50, "Charging", 255, 255, 255},
-		{"low white", 10, "Discharging", 255, 255, 255},
+		{"charging green", 50, "Charging", 120, 210, 120},
+		{"low red", 10, "Discharging", 255, 100, 100},
+		{"warning amber", 20, "Discharging", 255, 190, 110},
 		{"normal white", 60, "Discharging", 255, 255, 255},
 	}
 
@@ -90,5 +93,51 @@ func TestBatteryColorStructure(t *testing.T) {
 	color := &module.Color{R: 100, G: 200, B: 100, A: 255}
 	if color.R != 100 || color.G != 200 || color.B != 100 || color.A != 255 {
 		t.Errorf("color structure incorrect: %v", color)
+	}
+}
+
+func TestBatteryModuleTriggerStopsAndRestarts(t *testing.T) {
+	m := New().(*BatteryModule)
+	m.updateInterval = 10 * time.Millisecond
+	host := module_test.NewMockModuleHost()
+
+	if err := m.Start(context.Background(), host); err != nil {
+		t.Fatalf("Start() error: %v", err)
+	}
+
+	var updates int32
+	m.Trigger(context.Background(), func() {
+		atomic.AddInt32(&updates, 1)
+	})
+	time.Sleep(35 * time.Millisecond)
+
+	beforeStop := atomic.LoadInt32(&updates)
+	if beforeStop < 2 {
+		t.Fatalf("expected at least 2 updates before stop, got %d", beforeStop)
+	}
+
+	if err := m.Stop(); err != nil {
+		t.Fatalf("Stop() error: %v", err)
+	}
+	time.Sleep(30 * time.Millisecond)
+	afterStop := atomic.LoadInt32(&updates)
+	if afterStop != beforeStop {
+		t.Fatalf("expected updates to stop after Stop(), got before=%d after=%d", beforeStop, afterStop)
+	}
+
+	if err := m.Start(context.Background(), host); err != nil {
+		t.Fatalf("second Start() error: %v", err)
+	}
+	m.Trigger(context.Background(), func() {
+		atomic.AddInt32(&updates, 1)
+	})
+	time.Sleep(20 * time.Millisecond)
+	afterRestart := atomic.LoadInt32(&updates)
+	if afterRestart <= afterStop {
+		t.Fatalf("expected updates to resume after restart, got before=%d after=%d", afterStop, afterRestart)
+	}
+
+	if err := m.Stop(); err != nil {
+		t.Fatalf("final Stop() error: %v", err)
 	}
 }

@@ -33,17 +33,17 @@ func TestDefaultConfigIcons(t *testing.T) {
 func TestDefaultConfigImageSrcs(t *testing.T) {
 	cfg := defaultConfig()
 
-	if cfg.ImageSrcs.MutedImageSrc == "" {
-		t.Error("expected MutedImageSrc")
+	if cfg.ImageSrcs.Muted == "" {
+		t.Error("expected muted image source")
 	}
-	if cfg.ImageSrcs.LowImageSrc == "" {
-		t.Error("expected LowImageSrc")
+	if cfg.ImageSrcs.Low == "" {
+		t.Error("expected low image source")
 	}
-	if cfg.ImageSrcs.MediumImageSrc == "" {
-		t.Error("expected MediumImageSrc")
+	if cfg.ImageSrcs.Medium == "" {
+		t.Error("expected medium image source")
 	}
-	if cfg.ImageSrcs.HighImageSrc == "" {
-		t.Error("expected HighImageSrc")
+	if cfg.ImageSrcs.High == "" {
+		t.Error("expected high image source")
 	}
 }
 

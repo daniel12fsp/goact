@@ -441,8 +441,8 @@ func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 
 	getModule := func(name string) module.Module {
 		switch name {
-		case "workspace":
-			return &mockModule{name: "workspace", text: "1"}
+		case workspaceModuleName:
+			return &mockModule{name: workspaceModuleName, text: "1"}
 		case "cpu":
 			return &mockModule{name: "cpu", text: "CPU"}
 		case "memory":

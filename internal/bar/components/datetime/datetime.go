@@ -15,10 +15,7 @@ type DateTimeModule struct {
 	updateInterval time.Duration
 	padding        [4]int
 	segment        shared.SegmentConfig
-	runCtx         context.Context
-	runCancel      context.CancelFunc
-	polling        bool
-	pollWG         sync.WaitGroup
+	poller         shared.Poller
 }
 
 type Option func(*DateTimeModule)
@@ -94,73 +91,21 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 }
 
 func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.mu.Lock()
-	if m.runCancel == nil {
-		m.runCtx, m.runCancel = context.WithCancel(ctx)
-	}
-	m.mu.Unlock()
+	m.poller.Start(ctx)
 	_ = host
 	return nil
 }
 
 func (m *DateTimeModule) Stop() error {
-	m.mu.Lock()
-	cancel := m.runCancel
-	if cancel == nil {
-		m.mu.Unlock()
-		return nil
-	}
-	m.runCancel = nil
-	m.runCtx = nil
-	m.mu.Unlock()
-
-	cancel()
-	m.pollWG.Wait()
-
-	m.mu.Lock()
-	m.polling = false
-	m.mu.Unlock()
+	m.poller.Stop()
 	return nil
 }
 
 func (m *DateTimeModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.Lock()
-	if m.runCancel == nil {
-		m.runCtx, m.runCancel = context.WithCancel(ctx)
-	}
-	if m.polling {
-		m.mu.Unlock()
-		return
-	}
-	runCtx := m.runCtx
+	m.mu.RLock()
 	interval := m.updateInterval
-	m.polling = true
-	m.pollWG.Add(1)
-	m.mu.Unlock()
-
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-
-	if interval <= 0 {
-		interval = time.Second
-	}
-
-	go func() {
-		defer m.pollWG.Done()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case <-ticker.C:
-				if requestUpdate != nil {
-					requestUpdate()
-				}
-			}
-		}
-	}()
+	m.mu.RUnlock()
+	m.poller.Trigger(ctx, interval, time.Second, nil, requestUpdate)
 }
 
 func (m *DateTimeModule) SetFormat(format string) {

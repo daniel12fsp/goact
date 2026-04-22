@@ -28,10 +28,7 @@ type BatteryModule struct {
 	padding        [4]int
 	segment        shared.SegmentConfig
 	hasInfo        bool
-	runCtx         context.Context
-	runCancel      context.CancelFunc
-	polling        bool
-	pollWG         sync.WaitGroup
+	poller         shared.Poller
 }
 
 type Option func(*BatteryModule)
@@ -83,75 +80,21 @@ func (m *BatteryModule) applyConfig(batteryCfg componentConfig) {
 }
 
 func (m *BatteryModule) Start(ctx context.Context, host module.ModuleHost) error {
-	m.mu.Lock()
-	if m.runCancel == nil {
-		m.runCtx, m.runCancel = context.WithCancel(ctx)
-	}
-	m.mu.Unlock()
+	m.poller.Start(ctx)
 	_ = host
 	return nil
 }
 
 func (m *BatteryModule) Stop() error {
-	m.mu.Lock()
-	cancel := m.runCancel
-	if cancel == nil {
-		m.mu.Unlock()
-		return nil
-	}
-	m.runCancel = nil
-	m.runCtx = nil
-	m.mu.Unlock()
-
-	cancel()
-	m.pollWG.Wait()
-
-	m.mu.Lock()
-	m.polling = false
-	m.mu.Unlock()
+	m.poller.Stop()
 	return nil
 }
 
 func (m *BatteryModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.Lock()
-	if m.runCancel == nil {
-		m.runCtx, m.runCancel = context.WithCancel(ctx)
-	}
-	if m.polling {
-		m.mu.Unlock()
-		return
-	}
-	runCtx := m.runCtx
+	m.mu.RLock()
 	interval := m.updateInterval
-	m.polling = true
-	m.pollWG.Add(1)
-	m.mu.Unlock()
-
-	m.refreshBatteryInfo()
-	if requestUpdate != nil {
-		requestUpdate()
-	}
-
-	if interval <= 0 {
-		interval = 5 * time.Second
-	}
-
-	go func() {
-		defer m.pollWG.Done()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case <-ticker.C:
-				m.refreshBatteryInfo()
-				if requestUpdate != nil {
-					requestUpdate()
-				}
-			}
-		}
-	}()
+	m.mu.RUnlock()
+	m.poller.Trigger(ctx, interval, 5*time.Second, m.refreshBatteryInfo, requestUpdate)
 }
 
 func (m *BatteryModule) refreshBatteryInfo() {
@@ -208,16 +151,20 @@ func (m *BatteryModule) getImageSrc(capacity int, status string) string {
 }
 
 func getBatteryColor(capacity int, status string) *module.Color {
-	if capacity >= 100 || status == "Full" {
+	if capacity >= 100 || status == BatteryStatusFull {
 		return &module.Color{R: 255, G: 255, B: 255, A: 255}
 	}
 
 	if status == BatteryStatusCharging {
-		return &module.Color{R: 255, G: 255, B: 255, A: 255}
+		return &module.Color{R: 120, G: 210, B: 120, A: 255}
 	}
 
 	if capacity < 15 {
-		return &module.Color{R: 255, G: 255, B: 255, A: 255}
+		return &module.Color{R: 255, G: 100, B: 100, A: 255}
+	}
+
+	if capacity < 30 {
+		return &module.Color{R: 255, G: 190, B: 110, A: 255}
 	}
 
 	return &module.Color{R: 255, G: 255, B: 255, A: 255}
