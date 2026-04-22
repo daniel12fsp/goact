@@ -3,10 +3,13 @@ package bar
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"my_bar/internal/log"
 
 	"golang.org/x/sys/unix"
 )
@@ -25,6 +28,13 @@ func AcquireInstanceLock(appName string) (*InstanceLock, error) {
 	}
 
 	lockPath := filepath.Join(resolveLockDir(), name+".lock")
+	removedStaleLock, err := removeStaleLockFile(lockPath)
+	if err != nil {
+		return nil, fmt.Errorf("cleanup stale lock %s: %w", lockPath, err)
+	}
+	if removedStaleLock {
+		log.Info("instance lock: removed stale lock file", "path", lockPath)
+	}
 
 	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -45,6 +55,90 @@ func AcquireInstanceLock(appName string) (*InstanceLock, error) {
 	}
 
 	return &InstanceLock{file: file, path: lockPath}, nil
+}
+
+func removeStaleLockFile(lockPath string) (bool, error) {
+	file, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+
+	pid, hasPID := readLockPID(file)
+	if !hasPID || pid <= 0 {
+		return false, nil
+	}
+
+	exists, err := processExists(pid)
+	if err != nil {
+		return false, nil
+	}
+	if exists {
+		return false, nil
+	}
+
+	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return false, nil
+		}
+		return false, err
+	}
+	defer func() {
+		_ = unix.Flock(int(file.Fd()), unix.LOCK_UN)
+	}()
+
+	if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+
+	return true, nil
+}
+
+func readLockPID(file *os.File) (int, bool) {
+	if _, err := file.Seek(0, 0); err != nil {
+		return 0, false
+	}
+
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return 0, false
+	}
+
+	pidText := strings.TrimSpace(string(raw))
+	if pidText == "" {
+		return 0, false
+	}
+
+	pid, err := strconv.Atoi(pidText)
+	if err != nil {
+		return 0, false
+	}
+
+	return pid, true
+}
+
+func processExists(pid int) (bool, error) {
+	if pid <= 0 {
+		return false, nil
+	}
+
+	err := unix.Kill(pid, 0)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, unix.EPERM) {
+		return true, nil
+	}
+	if errors.Is(err, unix.ESRCH) {
+		return false, nil
+	}
+
+	return false, err
 }
 
 func (l *InstanceLock) Path() string {

@@ -59,9 +59,10 @@ func main() {
 	defer cancel()
 
 	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	go func() {
-		<-sigChan
+		sig := <-sigChan
+		log.Info("shutdown signal received", "signal", sig.String())
 		cancel()
 	}()
 
@@ -70,11 +71,6 @@ func main() {
 		log.Error("failed to start modules", "error", err)
 		os.Exit(1)
 	}
-	defer func() {
-		if err := b.Stop(); err != nil {
-			log.Error("stop failed", "error", err)
-		}
-	}()
 
 	rt, err := ui.NewFrameworkRuntime(b, baricons.NewImageProvider())
 	if err != nil {
@@ -84,6 +80,11 @@ func main() {
 	defer func() {
 		if err := rt.Close(); err != nil {
 			log.Error("close failed", "error", err)
+		}
+	}()
+	defer func() {
+		if err := b.Stop(); err != nil {
+			log.Error("stop failed", "error", err)
 		}
 	}()
 

@@ -70,4 +70,8 @@ This project is indexed by GitNexus as **my_bar** (4026 symbols, 8262 relationsh
 | Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
 | Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
 
+## 🔍 Traybar Testing
+
+See [docs/troubleshooting/traybar.md](docs/troubleshooting/traybar.md) for full guide (kill commands, test workflow, expected logs, debug commands).
+
 <!-- gitnexus:end -->
