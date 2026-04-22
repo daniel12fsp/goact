@@ -11,19 +11,21 @@ func TestDetectAudioBackend_CachesProbeResult(t *testing.T) {
 	var hasCommandCalls int32
 	var commandRunsCalls int32
 
-	oldHasCommand := hasCommandFn
-	oldCommandRuns := commandRunsFn
-	hasCommandFn = func(cmd string) bool {
-		atomic.AddInt32(&hasCommandCalls, 1)
-		return cmd == "pactl"
-	}
-	commandRunsFn = func(cmd string, args ...string) bool {
-		atomic.AddInt32(&commandRunsCalls, 1)
-		return cmd == "pactl"
-	}
+	SetAudioConfig(AudioConfig{
+		HasCommandFn: func(cmd string) bool {
+			atomic.AddInt32(&hasCommandCalls, 1)
+			return cmd == "pactl"
+		},
+		CommandRunsFn: func(cmd string, args ...string) bool {
+			atomic.AddInt32(&commandRunsCalls, 1)
+			return cmd == "pactl"
+		},
+	})
 	t.Cleanup(func() {
-		hasCommandFn = oldHasCommand
-		commandRunsFn = oldCommandRuns
+		SetAudioConfig(AudioConfig{
+			HasCommandFn:  hasCommand,
+			CommandRunsFn: commandRuns,
+		})
 	})
 
 	first := DetectAudioBackend()

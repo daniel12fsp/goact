@@ -24,11 +24,32 @@ const (
 	AudioTargetSource
 )
 
+// AudioConfig provides injection points for testing audio backends.
+// Use [SetAudioConfig] to override in tests.
+type AudioConfig struct {
+	HasCommandFn  func(cmd string) bool
+	CommandRunsFn func(cmd string, args ...string) bool
+}
+
+//nolint:gochecknoglobals // process-wide config with sealed init and test seam
+var audioCfg AudioConfig
+
+func init() {
+	audioCfg = AudioConfig{
+		HasCommandFn:  hasCommand,
+		CommandRunsFn: commandRuns,
+	}
+}
+
+// SetAudioConfig allows overriding command checks for testing.
+func SetAudioConfig(cfg AudioConfig) {
+	audioCfg = cfg
+}
+
+//nolint:gochecknoglobals // process-wide cache for backend probing
 var (
-	audioBackendOnce   sync.Once     //nolint:gochecknoglobals // process-wide cache for backend probing
-	audioBackendCached string        //nolint:gochecknoglobals // process-wide cache for backend probing
-	hasCommandFn       = hasCommand  //nolint:gochecknoglobals // test seam for command availability checks
-	commandRunsFn      = commandRuns //nolint:gochecknoglobals // test seam for command execution checks
+	audioBackendOnce   sync.Once
+	audioBackendCached string
 )
 
 func ToggleMute(target AudioTarget) error {
@@ -89,14 +110,14 @@ func DetectAudioBackend() string {
 }
 
 func detectAudioBackend() string {
-	if hasCommandFn("pactl") && commandRunsFn("pactl", "info") {
-		if hasCommandFn("pw-cli") && commandRunsFn("pw-cli", "info", "0") {
+	if audioCfg.HasCommandFn("pactl") && audioCfg.CommandRunsFn("pactl", "info") {
+		if audioCfg.HasCommandFn("pw-cli") && audioCfg.CommandRunsFn("pw-cli", "info", "0") {
 			return AudioBackendPipeWire
 		}
 		return AudioBackendPulseAudio
 	}
 
-	if hasCommandFn("amixer") && commandRunsFn("amixer", "scontrols") {
+	if audioCfg.HasCommandFn("amixer") && audioCfg.CommandRunsFn("amixer", "scontrols") {
 		return AudioBackendALSA
 	}
 

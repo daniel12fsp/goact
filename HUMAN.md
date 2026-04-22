@@ -17,4 +17,13 @@ grab -g='!*_test*'
  --ctx-size 24576 \
  --jinja \
  --mlock # Locks model in RAM (prevents swap thrashing)
+
+go run ./cmd/bar
+Or build + run:
+go build -o mybar ./cmd/bar && ./mybar
 ```
+
+1. `golangci-lint run`
+2. `go clean -testcache`
+3. `go test -race -timeout 3m ./...`
+4. `go build cmd/bar/main.go `

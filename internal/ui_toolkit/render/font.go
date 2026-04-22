@@ -33,28 +33,33 @@ type fontKey struct {
 	size int
 }
 
-//nolint:gochecknoglobals // static font preference list
-var preferredFonts = []string{
-	"DejaVuSansMono",
-	"DejaVu Sans Mono",
-	"LiberationMono",
-	"Liberation Mono",
-	"UbuntuMono",
-	"Ubuntu Mono",
-	"Courier New",
-	"Courier",
-	"Monospace",
+// PreferredFonts returns the preferred font family order.
+// Exposed for FontManager initialization.
+func PreferredFonts() []string {
+	return []string{
+		"DejaVuSansMono",
+		"DejaVu Sans Mono",
+		"LiberationMono",
+		"Liberation Mono",
+		"UbuntuMono",
+		"Ubuntu Mono",
+		"Courier New",
+		"Courier",
+		"Monospace",
+	}
 }
 
-//nolint:gochecknoglobals // default font search roots
-var fontDirs = []string{
-	"/usr/share/fonts",
-	"/usr/local/share/fonts",
+// FontDirs returns default font search directories.
+func FontDirs() []string {
+	return []string{
+		"/usr/share/fonts",
+		"/usr/local/share/fonts",
+	}
 }
 
 func buildFontSearchDirs(homeDir string) []string {
-	dirs := make([]string, 0, len(fontDirs)+2)
-	dirs = append(dirs, fontDirs...)
+	dirs := make([]string, 0, len(FontDirs())+2)
+	dirs = append(dirs, FontDirs()...)
 	if homeDir != "" {
 		dirs = append(dirs, filepath.Join(homeDir, ".fonts"))
 		dirs = append(dirs, filepath.Join(homeDir, ".local/share/fonts"))
@@ -147,7 +152,7 @@ func (fm *FontManager) selectDefaultFont() {
 		log.Warn("font: configured font not found", "font", fm.preferredFont)
 	}
 
-	for _, preferred := range preferredFonts {
+	for _, preferred := range PreferredFonts() {
 		for name, path := range fm.fonts {
 			if strings.Contains(strings.ToLower(name), strings.ToLower(strings.ReplaceAll(preferred, " ", ""))) {
 				fm.defaultFont = path

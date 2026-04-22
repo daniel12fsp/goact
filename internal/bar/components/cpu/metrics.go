@@ -17,11 +17,13 @@ type cpuStats struct {
 	total uint64
 }
 
-//nolint:gochecknoglobals // package-level snapshot shared across polling calls
-var (
-	prevCPUStats cpuStats
-	statsMu      sync.Mutex
-)
+type CPUTracker struct {
+	mu      sync.Mutex
+	prevCPU cpuStats
+}
+
+//nolint:gochecknoglobals // per-process CPU delta tracking
+var tracker CPUTracker
 
 func readCPUUsage() (float64, error) {
 	file, err := os.Open("/proc/stat")
@@ -53,17 +55,17 @@ func readCPUUsage() (float64, error) {
 		}
 	}
 
-	statsMu.Lock()
-	defer statsMu.Unlock()
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
 
-	if prevCPUStats.total == 0 {
-		prevCPUStats = cpuStats{idle: idle, total: total}
+	if tracker.prevCPU.total == 0 {
+		tracker.prevCPU = cpuStats{idle: idle, total: total}
 		return 0, nil
 	}
 
-	deltaIdle := idle - prevCPUStats.idle
-	deltaTotal := total - prevCPUStats.total
-	prevCPUStats = cpuStats{idle: idle, total: total}
+	deltaIdle := idle - tracker.prevCPU.idle
+	deltaTotal := total - tracker.prevCPU.total
+	tracker.prevCPU = cpuStats{idle: idle, total: total}
 
 	if deltaTotal == 0 {
 		return 0, nil

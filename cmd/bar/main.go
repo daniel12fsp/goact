@@ -1,5 +1,3 @@
-//go:build ignore
-
 package main
 
 import (
@@ -72,14 +70,22 @@ func main() {
 		log.Error("failed to start modules", "error", err)
 		os.Exit(1)
 	}
-	defer b.Stop()
+	defer func() {
+		if err := b.Stop(); err != nil {
+			log.Error("stop failed", "error", err)
+		}
+	}()
 
 	rt, err := ui.NewFrameworkRuntime(b, baricons.NewImageProvider())
 	if err != nil {
 		log.Error("framework runtime init failed", "error", err)
 		os.Exit(1)
 	}
-	defer rt.Close()
+	defer func() {
+		if err := rt.Close(); err != nil {
+			log.Error("close failed", "error", err)
+		}
+	}()
 
 	renderTree, err := b.Render(ctx)
 	if err != nil {
