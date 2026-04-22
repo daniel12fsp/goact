@@ -31,7 +31,7 @@
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **my_bar** (3821 symbols, 7930 relationships, 184 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **my_bar** (4026 symbols, 8262 relationships, 190 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
@@ -54,7 +54,6 @@ This project is indexed by GitNexus as **my_bar** (3821 symbols, 7930 relationsh
 
 | Resource | Use for |
 |----------|---------|
-| [ARCHITECTURE.md](./ARCHITECTURE.md) | Overall codebase architecture, key flows, mermaid diagram |
 | `gitnexus://repo/my_bar/context` | Codebase overview, check index freshness |
 | `gitnexus://repo/my_bar/clusters` | All functional areas |
 | `gitnexus://repo/my_bar/processes` | All execution flows |
