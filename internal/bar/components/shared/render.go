@@ -30,6 +30,35 @@ func MetricRow(
 	iconFontSize int,
 	textFontSize int,
 ) *module.RenderTree {
+	return metricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize, false, "")
+}
+
+func InteractiveMetricRow(
+	padding [4]int,
+	segment SegmentConfig,
+	iconSrc string,
+	icon string,
+	text string,
+	fg *module.Color,
+	iconFontSize int,
+	textFontSize int,
+	payload string,
+) *module.RenderTree {
+	return metricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize, true, payload)
+}
+
+func metricRow(
+	padding [4]int,
+	segment SegmentConfig,
+	iconSrc string,
+	icon string,
+	text string,
+	fg *module.Color,
+	iconFontSize int,
+	textFontSize int,
+	interactive bool,
+	payload string,
+) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:  module.NodeContainer,
@@ -53,6 +82,8 @@ func MetricRow(
 						Color:    fg,
 						FontSize: textFontSize,
 					},
+					EventPayload: payload,
+					Interactive:  interactive,
 				},
 			},
 		},

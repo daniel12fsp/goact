@@ -166,40 +166,7 @@ func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	iconSrc := m.getVolumeImageSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
 
-	return &module.RenderTree{
-		Root: &module.Node{
-			Type: module.NodeContainer,
-			Style: module.Style{
-				Padding:      padding,
-				Background:   colorConfigToModule(segment.Background),
-				BorderRadius: segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-			},
-			Children: []*module.Node{
-				{
-					Type:     module.NodeImage,
-					ImageSrc: iconSrc,
-					ImageAlt: icon,
-					Text:     icon,
-					Style: module.Style{
-						Color:    color,
-						FontSize: 14,
-						Padding:  [4]int{0, 5, 0, 0},
-					},
-				},
-				{
-					Type: module.NodeText,
-					Text: text,
-					Style: module.Style{
-						Color:    color,
-						FontSize: 12,
-					},
-					EventPayload: "toggle",
-					Interactive:  true,
-				},
-			},
-		},
-	}, nil
+	return shared.InteractiveMetricRow(padding, segment, iconSrc, icon, text, color, 14, 12, "toggle"), nil
 }
 
 func (m *VolumeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
