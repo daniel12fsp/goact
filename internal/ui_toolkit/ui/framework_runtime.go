@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"my_bar/internal/log"
 	dsl "my_bar/internal/ui_toolkit/dsl"
 	renderpkg "my_bar/internal/ui_toolkit/render"
 	"my_bar/internal/ui_toolkit/target/display"
@@ -155,6 +158,52 @@ func toInt(v any) (int, bool) {
 	default:
 		return 0, false
 	}
+}
+
+func parseThemeRenderColor(raw, field string, fallback components.RenderColor) components.RenderColor {
+	if parsed, ok := parseHexRenderColor(raw); ok {
+		return parsed
+	}
+	log.Warn("ui: invalid theme color; using fallback", "field", field, "value", raw)
+	return fallback
+}
+
+func parseHexRenderColor(raw string) (components.RenderColor, bool) {
+	value := strings.TrimSpace(raw)
+	value = strings.TrimPrefix(value, "#")
+	if len(value) != 6 && len(value) != 8 {
+		return components.RenderColor{}, false
+	}
+
+	r, ok := parseHexByte(value[0:2])
+	if !ok {
+		return components.RenderColor{}, false
+	}
+	g, ok := parseHexByte(value[2:4])
+	if !ok {
+		return components.RenderColor{}, false
+	}
+	b, ok := parseHexByte(value[4:6])
+	if !ok {
+		return components.RenderColor{}, false
+	}
+	a := uint8(255)
+	if len(value) == 8 {
+		a, ok = parseHexByte(value[6:8])
+		if !ok {
+			return components.RenderColor{}, false
+		}
+	}
+
+	return components.RenderColor{R: r, G: g, B: b, A: a}, true
+}
+
+func parseHexByte(value string) (uint8, bool) {
+	parsed, err := strconv.ParseUint(value, 16, 8)
+	if err != nil {
+		return 0, false
+	}
+	return uint8(parsed), true
 }
 
 func toDisplayPosition(position string) display.Position {
@@ -339,8 +388,12 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		width = 1920
 	}
 
-	bg := &components.RenderColor{R: 30, G: 30, B: 30, A: 255}
-	fg := &components.RenderColor{R: 200, G: 200, B: 200, A: 255}
+	bgFallback := components.RenderColor{R: 30, G: 30, B: 30, A: 255}
+	fgFallback := components.RenderColor{R: 200, G: 200, B: 200, A: 255}
+	bgColor := parseThemeRenderColor(rt.theme.Background, "Background", bgFallback)
+	fgColor := parseThemeRenderColor(rt.theme.Foreground, "Foreground", fgFallback)
+	bg := &bgColor
+	fg := &fgColor
 
 	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, rt.style.Height, rt.canvasRenderer.MeasureNode)
 	img, newRegions, err := rt.canvasRenderer.Image(trees, width, rt.style.Height, bg, fg, layoutUnits)

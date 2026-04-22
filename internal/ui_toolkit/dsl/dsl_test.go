@@ -113,11 +113,11 @@ func TestEl(t *testing.T) {
 func TestElementGetProp(t *testing.T) {
 	e := Element{
 		Type:  "test",
-		Props: map[string]any{"color": "red", "size": 10},
+		Props: map[string]any{"color": "#ff0000", "size": 10},
 	}
 
-	if e.GetProp("color") != "red" {
-		t.Errorf("expected red, got %v", e.GetProp("color"))
+	if e.GetProp("color") != "#ff0000" {
+		t.Errorf("expected #ff0000, got %v", e.GetProp("color"))
 	}
 	if e.GetProp("size") != 10 {
 		t.Errorf("expected 10, got %v", e.GetProp("size"))
