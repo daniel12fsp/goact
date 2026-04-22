@@ -1,0 +1,31 @@
+# Default LLM context filters
+
+# Tests are high-token. Include only when needed.
+**/*_test.go
+
+# Coverage and profiling
+
+coverage/
+coverage.out
+*.lcov
+*.prof
+
+# Build and temp outputs
+
+dist/
+target/
+tmp/
+temp/
+*.tmp
+
+# Dependencies and caches
+
+node_modules/
+.cache/
+
+# VCS and generated context dumps
+
+.git/
+.gitnexus/
+codegrab-output.md
+HUMAN.md
