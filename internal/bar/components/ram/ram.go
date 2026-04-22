@@ -75,7 +75,11 @@ func (m *RamModule) applyConfig(ramCfg componentConfig) {
 }
 
 func (m *RamModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.RLock()
+	interval := m.updateInterval
+	m.mu.RUnlock()
 	m.poller.Start(ctx)
+	m.poller.Trigger(ctx, interval, 2*time.Second, m.refreshMemInfo, nil)
 	_ = host
 	return nil
 }
@@ -83,13 +87,6 @@ func (m *RamModule) Start(ctx context.Context, host module.ModuleHost) error {
 func (m *RamModule) Stop() error {
 	m.poller.Stop()
 	return nil
-}
-
-func (m *RamModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.RLock()
-	interval := m.updateInterval
-	m.mu.RUnlock()
-	m.poller.Trigger(ctx, interval, 2*time.Second, m.refreshMemInfo, requestUpdate)
 }
 
 func (m *RamModule) refreshMemInfo() {

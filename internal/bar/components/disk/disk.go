@@ -74,7 +74,11 @@ func (m *DiskModule) applyConfig(diskCfg componentConfig) {
 }
 
 func (m *DiskModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.RLock()
+	interval := m.updateInterval
+	m.mu.RUnlock()
 	m.poller.Start(ctx)
+	m.poller.Trigger(ctx, interval, 30*time.Second, m.refreshDiskUsage, nil)
 	_ = host
 	return nil
 }
@@ -82,13 +86,6 @@ func (m *DiskModule) Start(ctx context.Context, host module.ModuleHost) error {
 func (m *DiskModule) Stop() error {
 	m.poller.Stop()
 	return nil
-}
-
-func (m *DiskModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.RLock()
-	interval := m.updateInterval
-	m.mu.RUnlock()
-	m.poller.Trigger(ctx, interval, 30*time.Second, m.refreshDiskUsage, requestUpdate)
 }
 
 func (m *DiskModule) refreshDiskUsage() {

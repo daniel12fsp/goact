@@ -108,6 +108,10 @@ func (m *moduleBase) resolveRuntimeModule() RuntimeComponent {
 	return m.getModule(m.name)
 }
 
+func (m *moduleBase) runtimeModuleInfo() (string, RuntimeComponent) {
+	return m.name, m.resolveRuntimeModule()
+}
+
 func composeClickHandler(node *RenderNode, payload string, onClick interface{}) {
 	if node == nil {
 		return

@@ -71,7 +71,11 @@ func (m *VolumeModule) applyConfig(volumeCfg componentConfig) {
 }
 
 func (m *VolumeModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.RLock()
+	interval := m.updateInterval
+	m.mu.RUnlock()
 	m.poller.Start(ctx)
+	m.poller.Trigger(ctx, interval, time.Second, m.refreshVolume, nil)
 	_ = host
 	return nil
 }
@@ -79,13 +83,6 @@ func (m *VolumeModule) Start(ctx context.Context, host module.ModuleHost) error 
 func (m *VolumeModule) Stop() error {
 	m.poller.Stop()
 	return nil
-}
-
-func (m *VolumeModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.RLock()
-	interval := m.updateInterval
-	m.mu.RUnlock()
-	m.poller.Trigger(ctx, interval, time.Second, m.refreshVolume, requestUpdate)
 }
 
 func (m *VolumeModule) refreshVolume() {

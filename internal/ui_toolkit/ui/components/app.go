@@ -7,12 +7,14 @@ import (
 )
 
 type App struct {
-	root          ElementSpec
-	app           *Application
-	node          *Node
-	theme         *Theme
-	moduleOutputs map[string]*RenderTree
-	getModule     func(string) RuntimeComponent
+	root           ElementSpec
+	app            *Application
+	node           *Node
+	theme          *Theme
+	moduleOutputs  map[string]*RenderTree
+	getModule      func(string) RuntimeComponent
+	moduleHost     func(string) ModuleHost
+	startedModules []RuntimeComponent
 
 	mu      sync.RWMutex
 	started bool
@@ -47,6 +49,12 @@ func (a *App) SetModuleResolver(getModule func(string) RuntimeComponent) {
 	a.getModule = getModule
 }
 
+func (a *App) SetModuleHostFactory(factory func(string) ModuleHost) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.moduleHost = factory
+}
+
 func (a *App) Start(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -58,6 +66,25 @@ func (a *App) Start(ctx context.Context) error {
 	a.app = NewApplication()
 	a.app.OnUpdate = func() {}
 	a.node = BuildComponentTree(a.root, a.moduleOutputs, a.getModule)
+	modules := collectRuntimeModules(a.node)
+	started := make([]RuntimeComponent, 0, len(modules))
+	for _, entry := range modules {
+		var host ModuleHost
+		if a.moduleHost != nil {
+			host = a.moduleHost(entry.name)
+		}
+		if err := entry.module.Start(ctx, host); err != nil {
+			for i := len(started) - 1; i >= 0; i-- {
+				_ = started[i].Stop()
+			}
+			_ = a.app.Close()
+			a.app = nil
+			a.node = nil
+			return err
+		}
+		started = append(started, entry.module)
+	}
+	a.startedModules = started
 
 	go a.app.RunUpdateLoop(ctx)
 
@@ -99,11 +126,54 @@ func (a *App) Stop() error {
 	}
 
 	CleanupSubtree(a.node)
+	for i := len(a.startedModules) - 1; i >= 0; i-- {
+		_ = a.startedModules[i].Stop()
+	}
+	a.startedModules = nil
 	err := a.app.Close()
 	a.node = nil
 	a.app = nil
 	a.started = false
 	return err
+}
+
+type runtimeModuleEntry struct {
+	name   string
+	module RuntimeComponent
+}
+
+type runtimeModuleProvider interface {
+	runtimeModuleInfo() (string, RuntimeComponent)
+}
+
+func collectRuntimeModules(root *Node) []runtimeModuleEntry {
+	if root == nil {
+		return nil
+	}
+
+	modules := make([]runtimeModuleEntry, 0)
+	seen := make(map[RuntimeComponent]struct{})
+	var visit func(*Node)
+	visit = func(node *Node) {
+		if node == nil {
+			return
+		}
+		provider, ok := node.Component.(runtimeModuleProvider)
+		if ok {
+			name, mod := provider.runtimeModuleInfo()
+			if mod != nil {
+				if _, exists := seen[mod]; !exists {
+					seen[mod] = struct{}{}
+					modules = append(modules, runtimeModuleEntry{name: name, module: mod})
+				}
+			}
+		}
+		for _, child := range node.Children {
+			visit(child)
+		}
+	}
+	visit(root)
+	return modules
 }
 
 type Application struct {

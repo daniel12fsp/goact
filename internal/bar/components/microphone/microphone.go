@@ -71,7 +71,11 @@ func (m *MicrophoneModule) applyConfig(micCfg componentConfig) {
 }
 
 func (m *MicrophoneModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.RLock()
+	interval := m.updateInterval
+	m.mu.RUnlock()
 	m.poller.Start(ctx)
+	m.poller.Trigger(ctx, interval, time.Second, m.refreshMic, nil)
 	_ = host
 	return nil
 }
@@ -79,13 +83,6 @@ func (m *MicrophoneModule) Start(ctx context.Context, host module.ModuleHost) er
 func (m *MicrophoneModule) Stop() error {
 	m.poller.Stop()
 	return nil
-}
-
-func (m *MicrophoneModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.RLock()
-	interval := m.updateInterval
-	m.mu.RUnlock()
-	m.poller.Trigger(ctx, interval, time.Second, m.refreshMic, requestUpdate)
 }
 
 func (m *MicrophoneModule) refreshMic() {

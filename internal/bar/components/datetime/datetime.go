@@ -91,7 +91,11 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 }
 
 func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) error {
+	m.mu.RLock()
+	interval := m.updateInterval
+	m.mu.RUnlock()
 	m.poller.Start(ctx)
+	m.poller.Trigger(ctx, interval, time.Second, nil, nil)
 	_ = host
 	return nil
 }
@@ -99,13 +103,6 @@ func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) erro
 func (m *DateTimeModule) Stop() error {
 	m.poller.Stop()
 	return nil
-}
-
-func (m *DateTimeModule) Trigger(ctx context.Context, requestUpdate func()) {
-	m.mu.RLock()
-	interval := m.updateInterval
-	m.mu.RUnlock()
-	m.poller.Trigger(ctx, interval, time.Second, nil, requestUpdate)
 }
 
 func (m *DateTimeModule) SetFormat(format string) {

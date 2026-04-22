@@ -54,6 +54,7 @@ func New(cfg *BarConfig, _ bool, _ bool) *Bar {
 	app := uicomponent.NewApp(toElementSpec(root))
 	b := &Bar{config: cfg, theme: theme, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]*hostImpl, len(moduleOrder))}
 	app.SetModuleResolver(b.getModule)
+	app.SetModuleHostFactory(b.createModuleHost)
 	app.ConfigureTheme(theme)
 	return b
 }
@@ -72,41 +73,25 @@ func (b *Bar) StartHeadless() error {
 
 func (b *Bar) Start(ctx context.Context) error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-
 	if b.started {
+		b.mu.Unlock()
 		return nil
 	}
-
 	b.moduleHosts = make(map[string]*hostImpl, len(b.moduleOrder))
+	app := b.app
+	b.mu.Unlock()
 
-	startedModules := make([]string, 0, len(b.moduleOrder))
-	for _, moduleName := range b.moduleOrder {
-		mod := b.modules[moduleName]
-		if mod == nil {
-			continue
-		}
-		host := NewHost()
-		if concreteHost, ok := host.(*hostImpl); ok {
-			b.moduleHosts[moduleName] = concreteHost
-		}
-		if err := mod.Start(ctx, host); err != nil {
-			log.Error("bar: failed to start module", "module", moduleName, "error", err)
-			delete(b.moduleHosts, moduleName)
-			continue
-		}
-		startedModules = append(startedModules, moduleName)
-	}
-
-	if err := b.app.Start(ctx); err != nil {
-		for _, name := range startedModules {
-			_ = b.modules[name].Stop()
-		}
+	if err := app.Start(ctx); err != nil {
+		log.Error("bar: failed to start ui app", "error", err)
+		b.mu.Lock()
 		b.moduleHosts = nil
+		b.mu.Unlock()
 		return err
 	}
 
+	b.mu.Lock()
 	b.started = true
+	b.mu.Unlock()
 	return nil
 }
 
@@ -166,20 +151,37 @@ func (b *Bar) ThemeConfig() ThemeConfig {
 
 func (b *Bar) Stop() error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	app := b.app
+	b.mu.Unlock()
 
-	if b.app != nil {
-		_ = b.app.Stop()
+	var stopErr error
+	if app != nil {
+		stopErr = app.Stop()
 	}
 
-	for _, name := range b.moduleOrder {
-		if mod := b.modules[name]; mod != nil {
-			_ = mod.Stop()
-		}
-	}
+	b.mu.Lock()
 	b.moduleHosts = nil
 	b.started = false
-	return nil
+	b.mu.Unlock()
+
+	return stopErr
+}
+
+func (b *Bar) createModuleHost(moduleName string) uicomponent.ModuleHost {
+	host := NewHost()
+	concreteHost, ok := host.(*hostImpl)
+	if !ok {
+		return host
+	}
+
+	b.mu.Lock()
+	if b.moduleHosts == nil {
+		b.moduleHosts = make(map[string]*hostImpl)
+	}
+	b.moduleHosts[moduleName] = concreteHost
+	b.mu.Unlock()
+
+	return host
 }
 
 func (b *Bar) SetRuntimeWindow(window any, barHeight int) {
