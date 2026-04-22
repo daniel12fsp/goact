@@ -49,3 +49,18 @@ Token measurement note:
 - Average token reduction: 59.5% (word-count proxy)
 - First-pass success change: Pending task execution benchmark
 - Regressions observed: None from lint/test/build validation
+
+<!-- llmctx-eval:start -->
+## Hybrid Routing Evaluation (2026-04-22)
+
+Command used for each task:
+- `go run ./cmd/context-pack --repo my_bar --max-files 12 --max-tokens 5000 --task "..."`
+
+| Task | Route | Mode | Confidence | Prompt Tokens | Files Loaded | Summarized Files |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Add module | `component-ram` | hybrid | 0.60 | 4727 | 12 | 0 |
+| DSL prop flow | `runtime-rebuild` | hybrid | 0.40 | 6108 | 12 | 1 |
+| Render defect | `render` | hybrid | 0.64 | 6515 | 7 | 2 |
+| Layout change | `render` | hybrid | 0.40 | 6518 | 7 | 3 |
+| Config path update | `module-lifecycle` | hybrid | 0.44 | 5783 | 12 | 1 |
+<!-- llmctx-eval:end -->

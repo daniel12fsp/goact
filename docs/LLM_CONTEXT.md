@@ -87,6 +87,17 @@ Examples:
 3. Attempt the change.
 4. Add Tier 3 files only if blocked.
 
+## Evaluation
+
+- Run hybrid routing eval:
+  - `go run ./cmd/context-pack --eval --repo my_bar --eval-format markdown`
+- Write eval artifacts:
+  - `bash scripts/context-eval.sh`
+- Install post-commit auto-eval hook:
+  - `bash scripts/install-context-eval-hook.sh`
+- Optional baseline update on each commit:
+  - `LLMCTX_UPDATE_BASELINE=1 git commit -m "..."`
+
 ## Architecture Guardrails
 
 - Keep `internal/ui_toolkit` independent of `internal/bar`.
