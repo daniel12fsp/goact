@@ -12,11 +12,11 @@ The architecture is split into:
 This document is generated from the GitNexus knowledge graph for repo `my_bar`.
 
 **Codebase stats (GitNexus index):**
-- Files: **163**
-- Nodes (symbols): **3598**
-- Relationships: **7132**
-- Functional areas (communities): **179**
-- Execution flows (processes): **120**
+- Files: **166**
+- Nodes (symbols): **3821**
+- Relationships: **7930**
+- Functional areas (communities): **192**
+- Execution flows (processes): **184**
 
 ---
 
