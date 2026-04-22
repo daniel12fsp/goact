@@ -83,7 +83,7 @@ func (r *CanvasRenderer) Image(trees []*components.RenderTree, width, height int
 		bgColor := color.RGBA{R: bg.R, G: bg.G, B: bg.B, A: bg.A}
 		canvas.Clear(bgColor)
 	} else {
-		canvas.Clear(color.RGBA{0, 0, 0, 255})
+		canvas.Clear(mustRGBAFromHex("#000000ff"))
 	}
 
 	separatorWidth := r.theme.SeparatorWidth
@@ -410,7 +410,7 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 		interactive := node.Interactive
 		c.SetClickRegion(bounds, node.ModuleName, payload, interactive)
 		if r.debugRender && interactive {
-			c.DrawBorderedRect(x, y, width, height, color.RGBA{0, 0, 0, 0}, color.RGBA{255, 0, 0, 255}, 1)
+			c.DrawBorderedRect(x, y, width, height, mustRGBAFromHex("#00000000"), mustRGBAFromHex("#ff0000ff"), 1)
 		}
 	}
 
@@ -503,9 +503,9 @@ func (r *CanvasRenderer) renderBackground(node *components.RenderNode, c *Canvas
 
 		borderRadius := node.Style.BorderRadius
 		if borderRadius > 0 {
-			c.DrawBorderedRoundedRect(bgX, bgY, bgW, bgH, borderRadius, color.RGBA{0, 0, 0, 0}, borderColor, node.Style.BorderWidth)
+			c.DrawBorderedRoundedRect(bgX, bgY, bgW, bgH, borderRadius, mustRGBAFromHex("#00000000"), borderColor, node.Style.BorderWidth)
 		} else {
-			c.DrawBorderedRect(bgX, bgY, bgW, bgH, color.RGBA{0, 0, 0, 0}, borderColor, node.Style.BorderWidth)
+			c.DrawBorderedRect(bgX, bgY, bgW, bgH, mustRGBAFromHex("#00000000"), borderColor, node.Style.BorderWidth)
 		}
 	}
 }
@@ -530,7 +530,7 @@ func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	} else if defaultFg != nil {
 		textColor = *defaultFg
 	} else {
-		textColor = color.RGBA{R: 200, G: 200, B: 200, A: 255}
+		textColor = mustRGBAFromHex("#c8c8c8ff")
 	}
 
 	face, err := r.fonts.GetFace(fontSize)
@@ -607,8 +607,8 @@ func (r *CanvasRenderer) drawImagePlaceholder(c *Canvas, x, y, width, height int
 	if width <= 0 || height <= 0 {
 		return
 	}
-	placeholderBg := color.RGBA{R: 60, G: 60, B: 60, A: 255}
-	placeholderFg := color.RGBA{R: 220, G: 220, B: 220, A: 255}
+	placeholderBg := mustRGBAFromHex("#3c3c3cff")
+	placeholderFg := mustRGBAFromHex("#dcdcdcff")
 	c.DrawBorderedRect(x, y, width, height, placeholderBg, placeholderFg, 1)
 
 	if text == "" || r.fonts == nil {
@@ -660,7 +660,7 @@ func blendRGBAOver(dst, src color.RGBA) color.RGBA {
 }
 
 func (r *CanvasRenderer) renderProgressToImage(node *components.RenderNode, c *Canvas, x, y, w, h int) {
-	bgColor := color.RGBA{R: 60, G: 60, B: 60, A: 255}
+	bgColor := mustRGBAFromHex("#3c3c3cff")
 	if node.Style.Background != nil {
 		bgColor = color.RGBA{
 			R: node.Style.Background.R,

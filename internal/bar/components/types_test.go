@@ -35,14 +35,14 @@ func TestNodeTypeConstants(t *testing.T) {
 }
 
 func TestColor(t *testing.T) {
-	c := Color{R: 255, G: 128, B: 64, A: 255}
+	c := Color{R: 0xff, G: 0x80, B: 0x40, A: 0xff}
 	if c.R != 255 || c.G != 128 || c.B != 64 || c.A != 255 {
 		t.Errorf("Color values incorrect")
 	}
 }
 
 func TestStyle(t *testing.T) {
-	color := &Color{R: 255, G: 255, B: 255, A: 255}
+	color := &Color{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	s := Style{
 		Color:      color,
 		Background: color,

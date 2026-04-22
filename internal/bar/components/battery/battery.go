@@ -149,22 +149,22 @@ func (m *BatteryModule) getImageSrc(capacity int, status string) string {
 
 func getBatteryColor(capacity int, status string) *module.Color {
 	if capacity >= 100 || status == BatteryStatusFull {
-		return &module.Color{R: 255, G: 255, B: 255, A: 255}
+		return shared.MustColorPtrFromHex("#ffffffff")
 	}
 
 	if status == BatteryStatusCharging {
-		return &module.Color{R: 120, G: 210, B: 120, A: 255}
+		return shared.MustColorPtrFromHex("#78d278ff")
 	}
 
 	if capacity < 15 {
-		return &module.Color{R: 255, G: 100, B: 100, A: 255}
+		return shared.MustColorPtrFromHex("#ff6464ff")
 	}
 
 	if capacity < 30 {
-		return &module.Color{R: 255, G: 190, B: 110, A: 255}
+		return shared.MustColorPtrFromHex("#ffbe6eff")
 	}
 
-	return &module.Color{R: 255, G: 255, B: 255, A: 255}
+	return shared.MustColorPtrFromHex("#ffffffff")
 }
 
 func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) {
@@ -178,7 +178,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 
 	naFg := colorConfigToModule(segment.Foreground)
 	if naFg == nil {
-		naFg = &module.Color{R: 255, G: 255, B: 255, A: 255}
+		naFg = shared.MustColorPtrFromHex("#ffffffff")
 	}
 
 	if !hasInfo || status == "" {
@@ -259,7 +259,7 @@ func (m *BatteryModule) renderLowBatteryBlink(padding [4]int, segment shared.Seg
 					ImageAlt: "battery low",
 					Text:     m.getBatteryIcon(m.capacity, m.status),
 					Style: module.Style{
-						Color:    &module.Color{R: 255, G: 255, B: 255, A: 128},
+						Color:    shared.MustColorPtrFromHex("#ffffff80"),
 						FontSize: 14,
 						Padding:  [4]int{0, 5, 0, 0},
 					},

@@ -50,19 +50,19 @@ func TestParseHexRenderColor(t *testing.T) {
 		{
 			name:  "rgb with hash",
 			in:    "#112233",
-			want:  components.RenderColor{R: 0x11, G: 0x22, B: 0x33, A: 0xff},
+			want:  mustParseHexRenderColor("#112233ff"),
 			valid: true,
 		},
 		{
 			name:  "rgba without hash",
 			in:    "11223344",
-			want:  components.RenderColor{R: 0x11, G: 0x22, B: 0x33, A: 0x44},
+			want:  mustParseHexRenderColor("#11223344"),
 			valid: true,
 		},
 		{
 			name:  "uppercase hex",
 			in:    "#A1B2C3D4",
-			want:  components.RenderColor{R: 0xa1, G: 0xb2, B: 0xc3, A: 0xd4},
+			want:  mustParseHexRenderColor("#a1b2c3d4"),
 			valid: true,
 		},
 		{name: "reject short rgb", in: "#abc", valid: false},
@@ -91,7 +91,7 @@ func TestParseThemeRenderColorInvalidLogsAndFallsBack(t *testing.T) {
 	var buf bytes.Buffer
 	log.Init(&buf, slog.LevelWarn)
 
-	fallback := components.RenderColor{R: 30, G: 30, B: 30, A: 255}
+	fallback := mustParseHexRenderColor("#1e1e1eff")
 	got := parseThemeRenderColor("#xyz", "Background", fallback)
 	if got != fallback {
 		t.Fatalf("expected fallback color, got %+v", got)

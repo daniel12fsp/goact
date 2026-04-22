@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/shared"
 	wm "my_bar/internal/bar/components/wm"
 )
 
@@ -128,9 +127,9 @@ func TestWorkspaceButtonStyleVisible(t *testing.T) {
 	style := WorkspaceStyleConfig{
 		Padding:        [4]int{4, 4, 4, 4},
 		BorderWidth:    1,
-		SelectedFg:     &shared.ColorConfig{R: 255, G: 255, B: 255, A: 255},
-		SelectedBg:     &shared.ColorConfig{R: 0, G: 100, B: 200, A: 255},
-		SelectedBorder: &shared.ColorConfig{R: 0, G: 150, B: 255, A: 255},
+		SelectedFg:     "#ffffffff",
+		SelectedBg:     "#0064c8ff",
+		SelectedBorder: "#0096ffff",
 	}
 
 	ws := wm.Workspace{ID: "1", Visible: true}
@@ -148,8 +147,8 @@ func TestWorkspaceButtonStyleUrgent(t *testing.T) {
 	style := WorkspaceStyleConfig{
 		Padding:     [4]int{4, 4, 4, 4},
 		BorderWidth: 1,
-		UrgentFg:    &shared.ColorConfig{R: 255, G: 255, B: 255, A: 255},
-		UrgentBg:    &shared.ColorConfig{R: 255, G: 0, B: 0, A: 255},
+		UrgentFg:    "#ffffffff",
+		UrgentBg:    "#ff0000ff",
 	}
 
 	ws := wm.Workspace{ID: "2", Urgent: true}
@@ -167,9 +166,9 @@ func TestWorkspaceButtonStyleNormal(t *testing.T) {
 	style := WorkspaceStyleConfig{
 		Padding:      [4]int{4, 4, 4, 4},
 		BorderWidth:  1,
-		NormalBg:     &shared.ColorConfig{R: 70, G: 130, B: 180, A: 255},
-		NormalFg:     &shared.ColorConfig{R: 150, G: 150, B: 150, A: 255},
-		NormalBorder: &shared.ColorConfig{R: 60, G: 60, B: 60, A: 255},
+		NormalBg:     "#4682b4ff",
+		NormalFg:     "#969696ff",
+		NormalBorder: "#3c3c3cff",
 	}
 
 	ws := wm.Workspace{ID: "3"}
@@ -271,10 +270,8 @@ func TestWorkspaceNumberEdgeCases(t *testing.T) {
 	}
 }
 
-func TestColorConfigToModule(t *testing.T) {
-	cfg := &shared.ColorConfig{R: 255, G: 128, B: 64, A: 255}
-
-	modColor := colorConfigToModule(cfg)
+func TestColorHexToModule(t *testing.T) {
+	modColor := colorHexToModule("#ff8040")
 	if modColor == nil {
 		t.Error("expected non-nil color")
 		return
@@ -284,8 +281,8 @@ func TestColorConfigToModule(t *testing.T) {
 	}
 }
 
-func TestColorConfigToModuleNil(t *testing.T) {
-	modColor := colorConfigToModule(nil)
+func TestColorHexToModuleNil(t *testing.T) {
+	modColor := colorHexToModule("")
 	if modColor != nil {
 		t.Error("expected nil for nil config")
 	}

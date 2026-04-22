@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	module "my_bar/internal/bar/components"
+	"my_bar/internal/bar/components/shared"
 	baricons "my_bar/internal/bar/icons"
 	"my_bar/internal/ui_toolkit/render"
 	"my_bar/internal/ui_toolkit/target/display/tray"
@@ -125,8 +126,8 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 		t.Fatalf("failed to create canvas renderer: %v", err)
 	}
 
-	bg := &module.Color{R: 30, G: 30, B: 30, A: 255}
-	fg := &module.Color{R: 200, G: 200, B: 200, A: 255}
+	bg := shared.MustColorPtrFromHex("#1e1e1eff")
+	fg := shared.MustColorPtrFromHex("#c8c8c8ff")
 
 	img, regions, err := renderer.Image([]*module.RenderTree{tree}, 1920, 30, bg, fg, nil)
 	if err != nil {

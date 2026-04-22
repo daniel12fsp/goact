@@ -39,6 +39,17 @@ func DefaultSegmentConfig(bgR, bgG, bgB, fgR, fgG, fgB uint8) SegmentConfig {
 	}
 }
 
+func DefaultSegmentConfigHex(background, foreground string) SegmentConfig {
+	bg := MustColorConfigFromHex(background)
+	fg := MustColorConfigFromHex(foreground)
+	return SegmentConfig{
+		Background:          bg,
+		Foreground:          fg,
+		SeparatorBackground: MustColorConfigFromHex(background),
+		BorderRadius:        4,
+	}
+}
+
 func (s *SegmentConfig) ApplyDefaults(defaults SegmentConfig) {
 	if s.Background == nil {
 		s.Background = defaults.Background

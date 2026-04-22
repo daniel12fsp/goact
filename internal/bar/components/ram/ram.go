@@ -157,7 +157,7 @@ func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 			iconSrc,
 			icon,
 			text,
-			&module.Color{R: 255, G: 100, B: 100, A: 128},
+			shared.MustColorPtrFromHex("#ff646480"),
 			14,
 			12,
 		), nil
@@ -168,9 +168,9 @@ func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 
 	var fg *module.Color
 	if shouldBlink {
-		fg = &module.Color{R: 255, G: 100, B: 100, A: 255}
+		fg = shared.MustColorPtrFromHex("#ff6464ff")
 	} else {
-		fg = shared.DefaultForeground(segment, module.Color{R: 255, G: 255, B: 255, A: 255})
+		fg = shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 	}
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }

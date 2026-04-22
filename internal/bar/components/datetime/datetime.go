@@ -71,7 +71,7 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 
 	now := time.Now()
 
-	fg := shared.DefaultForeground(segment, module.Color{R: 255, G: 255, B: 255, A: 255})
+	fg := shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 
 	return &module.RenderTree{
 		Root: &module.Node{

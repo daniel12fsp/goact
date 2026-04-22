@@ -168,6 +168,14 @@ func parseThemeRenderColor(raw, field string, fallback components.RenderColor) c
 	return fallback
 }
 
+func mustParseHexRenderColor(raw string) components.RenderColor {
+	parsed, ok := parseHexRenderColor(raw)
+	if !ok {
+		panic("invalid hardcoded hex color: " + raw)
+	}
+	return parsed
+}
+
 func parseHexRenderColor(raw string) (components.RenderColor, bool) {
 	value := strings.TrimSpace(raw)
 	value = strings.TrimPrefix(value, "#")
@@ -388,8 +396,8 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		width = 1920
 	}
 
-	bgFallback := components.RenderColor{R: 30, G: 30, B: 30, A: 255}
-	fgFallback := components.RenderColor{R: 200, G: 200, B: 200, A: 255}
+	bgFallback := mustParseHexRenderColor("#1e1e1eff")
+	fgFallback := mustParseHexRenderColor("#c8c8c8ff")
 	bgColor := parseThemeRenderColor(rt.theme.Background, "Background", bgFallback)
 	fgColor := parseThemeRenderColor(rt.theme.Foreground, "Foreground", fgFallback)
 	bg := &bgColor

@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -63,7 +64,7 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 						Type: module.NodeText,
 						Text: "No WM",
 						Style: module.Style{
-							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+							Color: shared.MustColorPtrFromHex("#ff6464ff"),
 						},
 					},
 				},
@@ -95,14 +96,14 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 						ImageAlt: "error",
 						Text:     "✗",
 						Style: module.Style{
-							Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+							Color: shared.MustColorPtrFromHex("#ff6464ff"),
 						},
 					},
 					{
 						Type: module.NodeText,
 						Text: "workspace",
 						Style: module.Style{
-							Color:   &module.Color{R: 255, G: 100, B: 100, A: 255},
+							Color:   shared.MustColorPtrFromHex("#ff6464ff"),
 							Padding: [4]int{0, 4, 0, 4},
 						},
 					},
@@ -181,17 +182,17 @@ func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace) module.St
 	var borderColor *module.Color
 
 	if ws.Visible {
-		color = colorConfigToModule(style.SelectedFg)
-		bgColor = colorConfigToModule(style.SelectedBg)
-		borderColor = colorConfigToModule(style.SelectedBorder)
+		color = colorHexToModule(style.SelectedFg)
+		bgColor = colorHexToModule(style.SelectedBg)
+		borderColor = colorHexToModule(style.SelectedBorder)
 	} else if ws.Urgent {
-		color = colorConfigToModule(style.UrgentFg)
-		bgColor = colorConfigToModule(style.UrgentBg)
-		borderColor = colorConfigToModule(style.UrgentBorder)
+		color = colorHexToModule(style.UrgentFg)
+		bgColor = colorHexToModule(style.UrgentBg)
+		borderColor = colorHexToModule(style.UrgentBorder)
 	} else {
-		color = colorConfigToModule(style.NormalFg)
-		bgColor = colorConfigToModule(style.NormalBg)
-		borderColor = colorConfigToModule(style.NormalBorder)
+		color = colorHexToModule(style.NormalFg)
+		bgColor = colorHexToModule(style.NormalBg)
+		borderColor = colorHexToModule(style.NormalBorder)
 	}
 
 	return module.Style{
@@ -246,8 +247,49 @@ func workspaceNumber(name string) string {
 	return name
 }
 
+func colorHexToModule(hexColor string) *module.Color {
+	value := strings.TrimSpace(hexColor)
+	if value == "" {
+		return nil
+	}
+	value = strings.TrimPrefix(value, "#")
+	if len(value) != 6 && len(value) != 8 {
+		return nil
+	}
+
+	r, ok := parseHexByte(value[0:2])
+	if !ok {
+		return nil
+	}
+	g, ok := parseHexByte(value[2:4])
+	if !ok {
+		return nil
+	}
+	b, ok := parseHexByte(value[4:6])
+	if !ok {
+		return nil
+	}
+	a := uint8(0xff)
+	if len(value) == 8 {
+		a, ok = parseHexByte(value[6:8])
+		if !ok {
+			return nil
+		}
+	}
+
+	return &module.Color{R: r, G: g, B: b, A: a}
+}
+
 func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
+}
+
+func parseHexByte(value string) (uint8, bool) {
+	parsed, err := strconv.ParseUint(value, 16, 8)
+	if err != nil {
+		return 0, false
+	}
+	return uint8(parsed), true
 }
 
 func (m *WorkspaceModule) Start(ctx context.Context, host module.ModuleHost) error {

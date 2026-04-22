@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	module "my_bar/internal/bar/components"
+	"my_bar/internal/bar/components/shared"
 
 	module_test "my_bar/internal/bar/components/testing"
 )
@@ -88,7 +88,7 @@ func TestGetBatteryColor(t *testing.T) {
 }
 
 func TestBatteryColorStructure(t *testing.T) {
-	color := &module.Color{R: 100, G: 200, B: 100, A: 255}
+	color := shared.MustColorPtrFromHex("#64c864ff")
 	if color.R != 100 || color.G != 200 || color.B != 100 || color.A != 255 {
 		t.Errorf("color structure incorrect: %v", color)
 	}

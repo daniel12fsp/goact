@@ -138,11 +138,11 @@ func (m *MicrophoneModule) Render(ctx context.Context) (*module.RenderTree, erro
 
 	var color *module.Color
 	if muted || vol == 0 {
-		color = &module.Color{R: 255, G: 100, B: 100, A: 255}
+		color = shared.MustColorPtrFromHex("#ff6464ff")
 	} else {
 		color = colorConfigToModule(segment.Foreground)
 		if color == nil {
-			color = &module.Color{R: 255, G: 255, B: 255, A: 255}
+			color = shared.MustColorPtrFromHex("#ffffffff")
 		}
 	}
 

@@ -142,7 +142,7 @@ func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
 
 	iconFontSize := 14
 	textFontSize := 12
-	fg := shared.DefaultForeground(segment, module.Color{R: 255, G: 255, B: 255, A: 255})
+	fg := shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }
 

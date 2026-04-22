@@ -7,7 +7,7 @@ import (
 )
 
 func TestColorConfigToColor(t *testing.T) {
-	cfg := &ColorConfig{R: 255, G: 128, B: 64, A: 200}
+	cfg := &ColorConfig{R: 0xff, G: 0x80, B: 0x40, A: 0xc8}
 
 	color := cfg.ToColor()
 	if color == nil {
@@ -37,7 +37,7 @@ func TestColorConfigToColorNil(t *testing.T) {
 }
 
 func TestColorFromConfig(t *testing.T) {
-	cfg := &ColorConfig{R: 100, G: 150, B: 200, A: 255}
+	cfg := &ColorConfig{R: 0x64, G: 0x96, B: 0xc8, A: 0xff}
 
 	color := ColorFromConfig(cfg)
 	if color == nil {
@@ -58,7 +58,7 @@ func TestColorFromConfigNil(t *testing.T) {
 }
 
 func TestSegmentConfigDefaultSegmentConfig(t *testing.T) {
-	seg := DefaultSegmentConfig(30, 30, 30, 200, 200, 200)
+	seg := DefaultSegmentConfigHex("#1e1e1eff", "#c8c8c8ff")
 
 	if seg.Background == nil {
 		t.Fatal("expected background to be set")
@@ -78,7 +78,7 @@ func TestSegmentConfigDefaultSegmentConfig(t *testing.T) {
 }
 
 func TestSegmentConfigApplyDefaults(t *testing.T) {
-	defaults := DefaultSegmentConfig(30, 30, 30, 200, 200, 200)
+	defaults := DefaultSegmentConfigHex("#1e1e1eff", "#c8c8c8ff")
 
 	seg := &SegmentConfig{}
 	seg.ApplyDefaults(defaults)
@@ -95,8 +95,8 @@ func TestSegmentConfigApplyDefaults(t *testing.T) {
 }
 
 func TestSegmentConfigApplyDefaultsPartial(t *testing.T) {
-	bg := &ColorConfig{R: 50, G: 50, B: 50, A: 255}
-	defaults := DefaultSegmentConfig(30, 30, 30, 200, 200, 200)
+	bg := &ColorConfig{R: 0x32, G: 0x32, B: 0x32, A: 0xff}
+	defaults := DefaultSegmentConfigHex("#1e1e1eff", "#c8c8c8ff")
 
 	seg := &SegmentConfig{Background: bg}
 	seg.ApplyDefaults(defaults)
@@ -108,9 +108,9 @@ func TestSegmentConfigApplyDefaultsPartial(t *testing.T) {
 
 func TestSegmentConfigApplyDefaultsZeroRadius(t *testing.T) {
 	defaults := SegmentConfig{
-		Background:          &ColorConfig{R: 30, G: 30, B: 30, A: 255},
-		Foreground:          &ColorConfig{R: 200, G: 200, B: 200, A: 255},
-		SeparatorBackground: &ColorConfig{R: 30, G: 30, B: 30, A: 255},
+		Background:          &ColorConfig{R: 0x1e, G: 0x1e, B: 0x1e, A: 0xff},
+		Foreground:          &ColorConfig{R: 0xc8, G: 0xc8, B: 0xc8, A: 0xff},
+		SeparatorBackground: &ColorConfig{R: 0x1e, G: 0x1e, B: 0x1e, A: 0xff},
 		BorderRadius:        4,
 	}
 
@@ -123,7 +123,7 @@ func TestSegmentConfigApplyDefaultsZeroRadius(t *testing.T) {
 }
 
 func TestModuleColorConversion(t *testing.T) {
-	cfg := &ColorConfig{R: 255, G: 0, B: 0, A: 255}
+	cfg := &ColorConfig{R: 0xff, G: 0x00, B: 0x00, A: 0xff}
 
 	modColor := ColorFromConfig(cfg)
 	if modColor == nil {
@@ -135,7 +135,7 @@ func TestModuleColorConversion(t *testing.T) {
 }
 
 func TestSegmentConfigImplementsModuleStyle(t *testing.T) {
-	seg := DefaultSegmentConfig(30, 30, 30, 200, 200, 200)
+	seg := DefaultSegmentConfigHex("#1e1e1eff", "#c8c8c8ff")
 
 	_ = module.Style{
 		Background:   seg.Background.ToColor(),

@@ -66,7 +66,7 @@ func DrawPowerlineSeparator(canvas *Canvas, x, barHeight, sepWidth int, leftColo
 
 func ColorFromModuleColor(c *components.RenderColor) color.RGBA {
 	if c == nil {
-		return color.RGBA{0, 0, 0, 0}
+		return mustRGBAFromHex("#00000000")
 	}
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }

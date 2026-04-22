@@ -188,7 +188,7 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 
 	errColor := colorConfigToModule(segment.Foreground)
 	if errColor == nil {
-		errColor = &module.Color{R: 220, G: 220, B: 220, A: 255}
+		errColor = shared.MustColorPtrFromHex("#dcdcdcff")
 	}
 
 	errorWidth := iconSize + 60

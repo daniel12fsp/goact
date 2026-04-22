@@ -104,7 +104,7 @@ func ErrorRow(padding [4]int, iconSrc string, icon string, text string) *module.
 					ImageAlt: icon,
 					Text:     icon,
 					Style: module.Style{
-						Color:   &module.Color{R: 255, G: 255, B: 255, A: 255},
+						Color:   MustColorPtrFromHex("#ffffffff"),
 						Padding: [4]int{0, 5, 0, 0},
 					},
 				},
@@ -112,7 +112,7 @@ func ErrorRow(padding [4]int, iconSrc string, icon string, text string) *module.
 					Type: module.NodeText,
 					Text: text,
 					Style: module.Style{
-						Color: &module.Color{R: 255, G: 100, B: 100, A: 255},
+						Color: MustColorPtrFromHex("#ff6464ff"),
 					},
 				},
 			},
