@@ -12,7 +12,25 @@ import (
 var (
 	logger          *slog.Logger
 	debugModuleName string
+	pid             int = os.Getpid()
 )
+
+type pidHandler struct {
+	slog.Handler
+}
+
+func (h *pidHandler) Handle(ctx context.Context, r slog.Record) error {
+	r.AddAttrs(slog.Int("pid", pid))
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h *pidHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &pidHandler{Handler: h.Handler.WithAttrs(attrs)}
+}
+
+func (h *pidHandler) WithGroup(name string) slog.Handler {
+	return &pidHandler{Handler: h.Handler.WithGroup(name)}
+}
 
 type moduleFilterHandler struct {
 	handler     slog.Handler
@@ -56,8 +74,10 @@ func Init(w io.Writer, level slog.Level) {
 	opts := &slog.HandlerOptions{Level: level}
 	baseHandler := slog.NewTextHandler(w, opts)
 
+	pidHandler := &pidHandler{Handler: baseHandler}
+
 	filteredHandler := &moduleFilterHandler{
-		handler:     baseHandler,
+		handler:     pidHandler,
 		debugModule: debugModuleName,
 		baseLevel:   level,
 	}

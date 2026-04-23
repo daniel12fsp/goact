@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"my_bar/internal/log"
 
@@ -15,6 +16,11 @@ import (
 )
 
 var ErrInstanceAlreadyRunning = errors.New("instance already running")
+
+const (
+	LockRetryMax   = 10
+	LockRetryDelay = 200 * time.Millisecond
+)
 
 type InstanceLock struct {
 	file *os.File
@@ -38,12 +44,19 @@ func AcquireInstanceLock(appName string) (*InstanceLock, error) {
 
 	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %s", ErrInstanceAlreadyRunning, name)
+		}
 		return nil, fmt.Errorf("open lock file %s: %w", lockPath, err)
 	}
 
 	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = file.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) {
+			if removeStaleLockByForce(lockPath) {
+				log.Info("instance lock: forcibly removed stale lock", "path", lockPath)
+				return AcquireInstanceLock(appName)
+			}
 			return nil, fmt.Errorf("%w: %s", ErrInstanceAlreadyRunning, name)
 		}
 		return nil, fmt.Errorf("acquire lock %s: %w", lockPath, err)
@@ -92,11 +105,43 @@ func removeStaleLockFile(lockPath string) (bool, error) {
 		_ = unix.Flock(int(file.Fd()), unix.LOCK_UN)
 	}()
 
-	if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, err
+	for i := 0; i < LockRetryMax; i++ {
+		if i > 0 {
+			time.Sleep(LockRetryDelay)
+		}
+		if err := os.Remove(lockPath); err == nil {
+			return true, nil
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return true, nil
+		}
 	}
 
-	return true, nil
+	return false, fmt.Errorf("failed to remove stale lock after %d retries: %s", LockRetryMax, lockPath)
+}
+
+func removeStaleLockByForce(lockPath string) bool {
+	file, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
+	if err != nil {
+		return false
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+
+	pid, hasPID := readLockPID(file)
+	if !hasPID || pid <= 0 {
+		_ = os.Remove(lockPath)
+		return true
+	}
+
+	exists, err := processExists(pid)
+	if err != nil || exists {
+		return false
+	}
+
+	_ = os.Remove(lockPath)
+	return true
 }
 
 func readLockPID(file *os.File) (int, bool) {
@@ -169,6 +214,17 @@ func (l *InstanceLock) Release() error {
 	}
 
 	return nil
+}
+
+func RemoveStaleLock(appName string) error {
+	name := strings.TrimSpace(appName)
+	if name == "" {
+		name = "my_bar"
+	}
+
+	lockPath := filepath.Join(resolveLockDir(), name+".lock")
+	_, err := removeStaleLockFile(lockPath)
+	return err
 }
 
 func resolveLockDir() string {

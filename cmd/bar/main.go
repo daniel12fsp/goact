@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	barpkg "my_bar/internal/bar"
+	"my_bar/internal/bar/components/traybar"
 	baricons "my_bar/internal/bar/icons"
 	"my_bar/internal/log"
 
@@ -43,6 +44,9 @@ func main() {
 		os.Exit(1)
 	}
 	log.Init(os.Stderr, level)
+
+	_ = barpkg.RemoveStaleLock("my_bar")
+	_ = traybar.RemoveStaleSocket(traybar.SocketPath)
 
 	instanceLock, err := barpkg.AcquireInstanceLock("my_bar")
 	if err != nil {

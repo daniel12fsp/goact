@@ -124,12 +124,9 @@ func (i *I3Adapter) reconnect() error {
 	i.conn = conn
 	i.reader = bufio.NewReader(conn)
 	i.writer = bufio.NewWriter(conn)
-	i.done = make(chan struct{})
 	i.events = make(chan WMEvent, 10)
 	i.eventsClosed = false
 	i.mu.Unlock()
-
-	go i.readerLoop()
 
 	_, err = i.sendCommand(i3MessageTypeSubscribe, `["workspace","window"]`)
 	if err != nil {
@@ -222,6 +219,9 @@ func (i *I3Adapter) Subscribe() <-chan WMEvent {
 func (i *I3Adapter) readerLoop() {
 	defer close(i.readerDone)
 
+	backoff := initialBackoff
+	retries := 0
+
 	for {
 		select {
 		case <-i.done:
@@ -240,7 +240,42 @@ func (i *I3Adapter) readerLoop() {
 			i.pending = make(map[uint32]*pendingReply)
 			i.pendingMu.Unlock()
 			i.closeEvents()
-			return
+
+			if retries >= maxRetries {
+				log.Error("i3: max retries exceeded, giving up")
+				return
+			}
+
+			log.Info("i3: attempting reconnect", "retry", retries+1, "backoff", backoff)
+			time.Sleep(backoff)
+
+			select {
+			case <-i.done:
+				log.Debug("i3: readerLoop done during backoff")
+				return
+			default:
+			}
+
+			if err := i.reconnect(); err != nil {
+				log.Warn("i3: reconnect failed", "error", err)
+				backoff = time.Duration(float64(backoff) * backoffMultiplier)
+				if backoff > maxBackoff {
+					backoff = maxBackoff
+				}
+				retries++
+				continue
+			}
+
+			select {
+			case <-i.done:
+				log.Debug("i3: readerLoop done after reconnect")
+				return
+			default:
+			}
+
+			backoff = initialBackoff
+			retries = 0
+			continue
 		}
 
 		if msg.Type>>31 == 1 {

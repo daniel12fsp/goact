@@ -33,6 +33,7 @@ type TraybarModule struct {
 	lastInitAttempt  time.Time
 	initRetryBackoff time.Duration
 	wasLockedOut     bool
+	forceTake        bool
 }
 
 type trayInitState struct {
@@ -42,6 +43,7 @@ type trayInitState struct {
 	stopChan   chan struct{}
 	hasTray    bool
 	canAttempt bool
+	forceTake  bool
 }
 
 const (
@@ -80,6 +82,7 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 	}
 	m.padding = traybarCfg.Padding
 	m.segment = traybarCfg.Segment
+	m.forceTake = traybarCfg.ForceTake
 	return nil
 }
 
@@ -270,7 +273,7 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 		return hasTray
 	}
 
-	th, ownConn, err := m.buildTrayHost(state.host, state.iconSize, state.spacing)
+	th, ownConn, err := m.buildTrayHost(state.host, state.iconSize, state.spacing, state.forceTake)
 	if err != nil {
 		return false
 	}
@@ -289,11 +292,12 @@ func (m *TraybarModule) getTrayInitState() trayInitState {
 	defer m.mu.RUnlock()
 
 	state := trayInitState{
-		host:     m.host,
-		iconSize: m.iconSize,
-		spacing:  m.spacing,
-		stopChan: m.stopChan,
-		hasTray:  m.trayHost != nil,
+		host:      m.host,
+		iconSize:  m.iconSize,
+		spacing:   m.spacing,
+		stopChan:  m.stopChan,
+		hasTray:   m.trayHost != nil,
+		forceTake: m.forceTake,
 	}
 
 	if state.hasTray || m.stopped {
@@ -320,7 +324,7 @@ func (m *TraybarModule) beginTrayInitAttempt() bool {
 	return true
 }
 
-func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int) (tray.Host, *xgb.Conn, error) {
+func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int, forceTake bool) (tray.Host, *xgb.Conn, error) {
 	if host == nil {
 		log.Debug("traybar: host is nil, skipping tray host init")
 		return nil, nil, errors.New("host is nil")
@@ -354,6 +358,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 		IconSize:  iconSize,
 		Spacing:   spacing,
 		BarHeight: host.GetBarHeight(),
+		ForceTake: forceTake,
 	}
 
 	th, err := tray.NewTrayHost(cfg)

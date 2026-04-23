@@ -21,6 +21,8 @@ const (
 	SocketTimeout     = 10 * time.Second
 	PositionRetryMax  = 5
 	PositionRetryWait = 500 * time.Millisecond
+	SocketRetryMax    = 3
+	SocketRetryDelay  = 100 * time.Millisecond
 )
 
 var (
@@ -71,6 +73,18 @@ func NewTrayProcess(config TrayConfig) *TrayProcess {
 	}
 }
 
+func RemoveStaleSocket(socketPath string) bool {
+	for i := 0; i < SocketRetryMax; i++ {
+		if i > 0 {
+			time.Sleep(SocketRetryDelay)
+		}
+		if err := os.Remove(socketPath); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (t *TrayProcess) Start() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -78,6 +92,8 @@ func (t *TrayProcess) Start() error {
 	if t.running {
 		return ErrAlreadyRunning
 	}
+
+	RemoveStaleSocket(t.socketPath)
 
 	conn, err := xgb.NewConnDisplay("")
 	if err != nil {
@@ -203,7 +219,7 @@ func (t *TrayProcess) Stop() error {
 		t.conn.Close()
 	}
 
-	_ = os.Remove(t.socketPath)
+	_ = os.RemoveAll(t.socketPath)
 
 	t.running = false
 

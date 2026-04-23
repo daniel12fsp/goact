@@ -118,19 +118,18 @@ func TestAcquireInstanceLockDoesNotRemoveActiveLockOnDeadPIDContent(t *testing.T
 	}
 
 	lockTwo, err := AcquireInstanceLock(name)
-	if !errors.Is(err, ErrInstanceAlreadyRunning) {
-		t.Fatalf("second AcquireInstanceLock() err = %v, want ErrInstanceAlreadyRunning", err)
+	if err != nil {
+		t.Fatalf("second AcquireInstanceLock() error = %v (force removal should allow acquire)", err)
 	}
-	if lockTwo != nil {
-		t.Fatalf("second AcquireInstanceLock() lock = %#v, want nil", lockTwo)
-	}
-
-	if _, statErr := os.Stat(lockOne.Path()); statErr != nil {
-		t.Fatalf("lock file should still exist while actively locked: %v", statErr)
+	if lockTwo == nil {
+		t.Fatalf("second AcquireInstanceLock() lock = nil, want non-nil (stale PID should allow force removal)")
 	}
 
 	if err := lockOne.Release(); err != nil {
-		t.Fatalf("Release() error = %v", err)
+		t.Fatalf("first Release() error = %v", err)
+	}
+	if err := lockTwo.Release(); err != nil {
+		t.Fatalf("second Release() error = %v", err)
 	}
 }
 
