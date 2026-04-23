@@ -390,6 +390,9 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	fgColor := mustParseHexRenderColor("#c8c8c8ff")
 	bg := &bgColor
 	fg := &fgColor
+	renderTheme := rt.canvasRenderer.Theme()
+	renderTheme.ModuleGap = effectiveModuleGap(rt.root)
+	rt.canvasRenderer.SetTheme(renderTheme)
 
 	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, rt.style.Height, rt.canvasRenderer.MeasureNode)
 	img, newRegions, err := rt.canvasRenderer.Image(trees, width, rt.style.Height, bg, fg, layoutUnits)
@@ -408,6 +411,26 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	rt.mu.Unlock()
 
 	return rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {})
+}
+
+func effectiveModuleGap(root dsl.Element) int {
+	if root.Type != "window" || len(root.Children) == 0 {
+		return 0
+	}
+
+	outer := root.Children[0]
+	if outer.Type != "flex" || len(outer.Children) == 0 {
+		return 0
+	}
+
+	for _, child := range outer.Children {
+		if child.Type != "flex" {
+			continue
+		}
+		return convertGap(propValue(child.Props, "gap"))
+	}
+
+	return 0
 }
 
 func moduleLeftBound(regions []renderpkg.ClickRegion, moduleName string) (int, bool) {

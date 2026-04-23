@@ -437,6 +437,14 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 			innerH = 0
 		}
 		iconSpacing := r.theme.IconSpacing
+		if node.ModuleName == "" && node.Style.Background == nil && len(node.Children) > 1 {
+			for _, child := range node.Children {
+				if child != nil && child.ModuleName != "" {
+					iconSpacing = r.theme.ModuleGap
+					break
+				}
+			}
+		}
 		if iconSpacing < 0 {
 			iconSpacing = 0
 		}

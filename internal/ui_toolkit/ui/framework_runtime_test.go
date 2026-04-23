@@ -105,3 +105,32 @@ func TestParseThemeRenderColorInvalidLogsAndFallsBack(t *testing.T) {
 		t.Fatalf("expected field in warning log, got %q", out)
 	}
 }
+
+func TestEffectiveModuleGap_UsesInnerFlexGap(t *testing.T) {
+	root := Window(map[string]any{"width": 1920, "height": 30},
+		Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+			Text("left"),
+			Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 7},
+				Text("a"),
+				Text("b"),
+			),
+		),
+	)
+
+	if got := effectiveModuleGap(root); got != 7 {
+		t.Fatalf("expected module gap 7, got %d", got)
+	}
+}
+
+func TestEffectiveModuleGap_NoInnerFlex(t *testing.T) {
+	root := Window(map[string]any{"width": 1920, "height": 30},
+		Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+			Text("left"),
+			Text("right"),
+		),
+	)
+
+	if got := effectiveModuleGap(root); got != 0 {
+		t.Fatalf("expected module gap 0, got %d", got)
+	}
+}

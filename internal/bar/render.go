@@ -53,7 +53,7 @@ func render() (dsl.Element, []string) {
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
 			dsl.Module("workspace", map[string]any{"interval": "1s"}, workspaceModule),
-			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 0},
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 5},
 				dsl.Module("cpu", map[string]any{"interval": "60s"}, cpuModule),
 				dsl.Module("ram", map[string]any{"interval": "2s"}, ramModule),
 				dsl.Module("disk", map[string]any{"interval": "30s"}, diskModule),

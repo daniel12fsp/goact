@@ -253,3 +253,69 @@ func TestTopLevelGroupContainerStretchesModuleBackgroundChildren(t *testing.T) {
 		t.Fatalf("expected ram region height=30, got %d", ramRegion.Height)
 	}
 }
+
+func TestTopLevelGroupContainerUsesThemeModuleGap(t *testing.T) {
+	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	theme := r.Theme()
+	theme.ModuleGap = 5
+	r.SetTheme(theme)
+
+	tree := &module.RenderTree{Root: &module.Node{
+		Type: module.NodeContainer,
+		Children: []*module.Node{
+			{
+				Type:         module.NodeContainer,
+				ModuleName:   "cpu",
+				EventPayload: "cpu-module",
+				Style: module.Style{
+					Background: &module.Color{R: 0, G: 255, B: 0, A: 255},
+				},
+				Children: []*module.Node{{
+					Type: module.NodeProgress,
+					Style: module.Style{
+						Width:    20,
+						FontSize: 12,
+					},
+				}},
+			},
+			{
+				Type:         module.NodeContainer,
+				ModuleName:   "ram",
+				EventPayload: "ram-module",
+				Style: module.Style{
+					Background: &module.Color{R: 0, G: 0, B: 255, A: 255},
+				},
+				Children: []*module.Node{{
+					Type: module.NodeProgress,
+					Style: module.Style{
+						Width:    20,
+						FontSize: 12,
+					},
+				}},
+			},
+		},
+	}}
+
+	_, regions, err := r.Image([]*module.RenderTree{tree}, 160, 30, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Image() failed: %v", err)
+	}
+
+	byPayload := map[string]ClickRegion{}
+	for _, region := range regions {
+		byPayload[region.EventPayload] = region
+	}
+
+	cpuRegion, ok := byPayload["cpu-module"]
+	if !ok {
+		t.Fatalf("expected cpu module click region, got %v", byPayload)
+	}
+	ramRegion, ok := byPayload["ram-module"]
+	if !ok {
+		t.Fatalf("expected ram module click region, got %v", byPayload)
+	}
+
+	if ramRegion.X-cpuRegion.X-cpuRegion.Width != 5 {
+		t.Fatalf("expected module gap=5, got %d", ramRegion.X-cpuRegion.X-cpuRegion.Width)
+	}
+}
