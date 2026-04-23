@@ -8,11 +8,6 @@ dist/
 dist-ssr/
 *.local
 
-# Tauri
-target/
-src-tauri/target/
-Cargo.lock
-
 # Logs
 logs/
 *.log

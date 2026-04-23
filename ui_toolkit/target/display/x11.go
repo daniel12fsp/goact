@@ -1,0 +1,702 @@
+package display
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/xproto"
+
+	"ui_toolkit/log"
+	"ui_toolkit/render"
+)
+
+type X11BarSurface struct {
+	conn    *xgb.Conn
+	window  xproto.Window
+	screen  *xproto.ScreenInfo
+	width   int
+	height  int
+	backend *X11Backend
+}
+
+const (
+	eventRetryDelay = 50 * time.Millisecond
+)
+
+func isTerminalX11EventError(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	lower := strings.ToLower(err.Error())
+	terminalPatterns := []string{
+		"use of closed network connection",
+		"connection reset",
+		"broken pipe",
+		"bad file descriptor",
+	}
+	for _, pattern := range terminalPatterns {
+		if strings.Contains(lower, pattern) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int, backend *X11Backend) *X11BarSurface {
+	return &X11BarSurface{
+		conn:    conn,
+		window:  window,
+		screen:  screen,
+		width:   width,
+		height:  height,
+		backend: backend,
+	}
+}
+
+func (s *X11BarSurface) SetSize(width, height int) error {
+	s.width = width
+	s.height = height
+	if s.conn != nil && s.window != 0 {
+		xproto.ConfigureWindow(s.conn, s.window,
+			xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
+			[]uint32{uint32(width), uint32(height)})
+	}
+	return nil
+}
+
+func (s *X11BarSurface) SetPosition(x, y int) error {
+	if s.conn != nil && s.window != 0 {
+		xproto.ConfigureWindow(s.conn, s.window,
+			xproto.ConfigWindowX|xproto.ConfigWindowY,
+			[]uint32{uint32(x), uint32(y)})
+	}
+	return nil
+}
+
+func (s *X11BarSurface) Show() error {
+	if s.conn != nil && s.window != 0 {
+		xproto.MapWindow(s.conn, s.window)
+	}
+	return nil
+}
+
+func (s *X11BarSurface) Hide() error {
+	if s.conn != nil && s.window != 0 {
+		xproto.UnmapWindow(s.conn, s.window)
+	}
+	return nil
+}
+
+func (s *X11BarSurface) Invalidate() error {
+	return nil
+}
+
+func (s *X11BarSurface) Close() error {
+	if s.conn != nil && s.window != 0 {
+		xproto.DestroyWindow(s.conn, s.window)
+	}
+	return nil
+}
+
+func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error {
+	if s.conn == nil || s.window == 0 {
+		return errors.New("not initialized")
+	}
+
+	if img == nil {
+		return nil
+	}
+
+	bounds := img.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+
+	rgba, ok := img.(*image.RGBA)
+	if !ok {
+		rgba = convertToRGBA(img)
+	}
+
+	log.Debug("x11: Update rendering", "width", width, "height", height)
+
+	gc, err := xproto.NewGcontextId(s.conn)
+	if err != nil {
+		log.Error("x11: failed to create gc", "error", err)
+		return err
+	}
+	defer xproto.FreeGC(s.conn, gc)
+
+	err = xproto.CreateGCChecked(s.conn, gc, xproto.Drawable(s.window), 0, nil).Check()
+	if err != nil {
+		log.Error("x11: failed to create gc", "error", err)
+		return err
+	}
+
+	depth := s.screen.RootDepth
+	bitsPerPixel, scanlinePad := x11PixmapFormatForDepth(s.conn, depth)
+	pixData := imageToZPixmapWithFormat(rgba, depth, bitsPerPixel, scanlinePad)
+
+	imgID, err := xproto.NewPixmapId(s.conn)
+	if err != nil {
+		log.Error("x11: failed to create pixmap id", "error", err)
+		return err
+	}
+	defer xproto.FreePixmap(s.conn, imgID)
+
+	err = xproto.CreatePixmapChecked(s.conn, depth, imgID, xproto.Drawable(s.window),
+		uint16(width), uint16(height)).Check()
+	if err != nil {
+		log.Error("x11: failed to create pixmap", "error", err)
+		return err
+	}
+
+	err = xproto.PutImageChecked(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(imgID), gc,
+		uint16(width), uint16(height), 0, 0, 0, byte(depth), pixData).Check()
+	if err != nil {
+		log.Error("x11: failed to put image", "error", err, "depth", depth, "bits_per_pixel", bitsPerPixel, "scanline_pad", scanlinePad)
+		return err
+	}
+
+	err = xproto.CopyAreaChecked(s.conn, xproto.Drawable(imgID), xproto.Drawable(s.window), gc,
+		0, 0, 0, 0, uint16(width), uint16(height)).Check()
+	if err != nil {
+		log.Error("x11: failed to copy pixmap to window", "error", err)
+		return err
+	}
+
+	s.conn.Sync()
+
+	if s.backend != nil {
+		s.backend.setRegions(regions)
+	}
+
+	log.Debug("x11: Update complete with image")
+	return nil
+}
+
+func (s *X11BarSurface) GetWidth() int {
+	return s.width
+}
+
+func (s *X11BarSurface) GetHeight() int {
+	return s.height
+}
+
+func (s *X11BarSurface) GetWindow() any {
+	return s.window
+}
+
+func (s *X11BarSurface) GetScreenSize() (int, int) {
+	if s.screen == nil {
+		return 0, 0
+	}
+	return int(s.screen.WidthInPixels), int(s.screen.HeightInPixels)
+}
+
+func convertToRGBA(src image.Image) *image.RGBA {
+	bounds := src.Bounds()
+	dst := image.NewRGBA(bounds)
+
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			dst.Set(x, y, src.At(x, y))
+		}
+	}
+
+	return dst
+}
+
+func x11PixmapFormatForDepth(conn *xgb.Conn, depth uint8) (uint8, uint8) {
+	if conn == nil {
+		return 32, 32
+	}
+
+	setup := xproto.Setup(conn)
+	for _, f := range setup.PixmapFormats {
+		if f.Depth == depth {
+			bitsPerPixel := f.BitsPerPixel
+			scanlinePad := f.ScanlinePad
+			if bitsPerPixel == 0 {
+				bitsPerPixel = 32
+			}
+			if scanlinePad == 0 {
+				scanlinePad = 32
+			}
+			return bitsPerPixel, scanlinePad
+		}
+	}
+
+	return 32, 32
+}
+
+func imageToZPixmapWithFormat(rgba *image.RGBA, depth, bitsPerPixel, scanlinePad uint8) []byte {
+	bounds := rgba.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+
+	bytesPerPixel := int((bitsPerPixel + 7) / 8)
+	if bytesPerPixel <= 0 {
+		bytesPerPixel = 4
+	}
+
+	padBytes := int((scanlinePad + 7) / 8)
+	if padBytes <= 0 {
+		padBytes = 4
+	}
+
+	rawRowBytes := width * bytesPerPixel
+	paddedRowBytes := rawRowBytes
+	remainder := paddedRowBytes % padBytes
+	if remainder != 0 {
+		paddedRowBytes += padBytes - remainder
+	}
+
+	data := make([]byte, paddedRowBytes*height)
+
+	for y := 0; y < height; y++ {
+		rowStart := y * paddedRowBytes
+		for x := 0; x < width; x++ {
+			pixelStart := rowStart + x*bytesPerPixel
+			c := rgba.RGBAAt(x, y)
+			data[pixelStart+0] = c.B
+			if bytesPerPixel > 1 {
+				data[pixelStart+1] = c.G
+			}
+			if bytesPerPixel > 2 {
+				data[pixelStart+2] = c.R
+			}
+			if bytesPerPixel > 3 {
+				if depth == 32 {
+					data[pixelStart+3] = c.A
+				} else {
+					data[pixelStart+3] = 0
+				}
+			}
+		}
+	}
+
+	return data
+}
+
+type X11Backend struct {
+	config        *DisplayConfig
+	conn          *xgb.Conn
+	screen        *xproto.ScreenInfo
+	barWindow     xproto.Window
+	barWidth      int
+	barHeight     int
+	closed        bool
+	surface       *X11BarSurface
+	regions       []render.ClickRegion
+	clickHandler  func(interface{}) error
+	defaultCursor xproto.Cursor
+	pointerCursor xproto.Cursor
+	pointerActive bool
+	mu            sync.RWMutex
+}
+
+const (
+	x11CursorGlyphHand2   = 60
+	x11CursorGlyphLeftPtr = 68
+)
+
+func NewX11Backend() *X11Backend {
+	return &X11Backend{}
+}
+
+func (b *X11Backend) Name() string {
+	return "x11"
+}
+
+func (b *X11Backend) Init(cfg *DisplayConfig) error {
+	b.config = cfg
+
+	conn, err := xgb.NewConnDisplay("")
+	if err != nil {
+		return err
+	}
+	b.conn = conn
+
+	setup := xproto.Setup(conn)
+	if len(setup.Roots) == 0 {
+		return errors.New("no X11 screens available")
+	}
+	b.screen = &setup.Roots[0]
+
+	b.barHeight = cfg.Height
+	if b.barHeight <= 0 {
+		b.barHeight = 30
+	}
+
+	return nil
+}
+
+func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
+	x, y, width, height := barGeometryForPosition(b.screen, opts)
+	b.barWidth = width
+	b.barHeight = height
+
+	bgColor := b.screen.BlackPixel
+	if opts.Background != 0 {
+		bgColor = opts.Background
+	}
+
+	windowID, err := xproto.NewWindowId(b.conn)
+	if err != nil {
+		return nil, err
+	}
+
+	err = xproto.CreateWindowChecked(b.conn, b.screen.RootDepth, windowID, b.screen.Root,
+		int16(x), int16(y), uint16(width), uint16(height), 0,
+		xproto.WindowClassInputOutput, b.screen.RootVisual,
+		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
+		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion}).Check()
+	if err != nil {
+		return nil, err
+	}
+
+	log.Debug("x11: created bar window", "window", windowID, "x", x, "y", y, "width", width, "height", height, "position", opts.Position)
+
+	if err := b.initCursors(windowID); err != nil {
+		log.Warn("x11: failed to initialize cursors", "error", err)
+	}
+
+	b.barWindow = windowID
+	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, height, b)
+	b.surface = surface
+	return surface, nil
+}
+
+func barGeometryForPosition(screen *xproto.ScreenInfo, opts BarOptions) (x, y, width, height int) {
+	thickness := opts.Height
+	if thickness <= 0 {
+		thickness = 30
+	}
+
+	screenW := 1920
+	screenH := 1080
+	if screen != nil {
+		if screen.WidthInPixels > 0 {
+			screenW = int(screen.WidthInPixels)
+		}
+		if screen.HeightInPixels > 0 {
+			screenH = int(screen.HeightInPixels)
+		}
+	}
+
+	if opts.Position == PositionLeft || opts.Position == PositionRight {
+		width = thickness
+		height = screenH
+		if opts.Position == PositionRight {
+			x = screenW - width
+		}
+		return x, y, width, height
+	}
+
+	width = defaultBarWidth(screen, opts.Width)
+	height = thickness
+	if opts.Position == PositionBottom {
+		y = screenH - height
+	}
+	return x, y, width, height
+}
+
+func (b *X11Backend) initCursors(window xproto.Window) error {
+	if b.conn == nil || window == 0 {
+		return nil
+	}
+
+	fontID, err := xproto.NewFontId(b.conn)
+	if err != nil {
+		return err
+	}
+
+	fontName := "cursor"
+	if err := xproto.OpenFontChecked(b.conn, fontID, uint16(len(fontName)), fontName).Check(); err != nil {
+		return err
+	}
+	defer xproto.CloseFont(b.conn, fontID)
+
+	defaultCursor, err := xproto.NewCursorId(b.conn)
+	if err != nil {
+		return err
+	}
+
+	pointerCursor, err := xproto.NewCursorId(b.conn)
+	if err != nil {
+		xproto.FreeCursor(b.conn, defaultCursor)
+		return err
+	}
+
+	if err := xproto.CreateGlyphCursorChecked(
+		b.conn,
+		defaultCursor,
+		fontID,
+		fontID,
+		x11CursorGlyphLeftPtr,
+		x11CursorGlyphLeftPtr+1,
+		0,
+		0,
+		0,
+		65535,
+		65535,
+		65535,
+	).Check(); err != nil {
+		xproto.FreeCursor(b.conn, defaultCursor)
+		xproto.FreeCursor(b.conn, pointerCursor)
+		return err
+	}
+
+	if err := xproto.CreateGlyphCursorChecked(
+		b.conn,
+		pointerCursor,
+		fontID,
+		fontID,
+		x11CursorGlyphHand2,
+		x11CursorGlyphHand2+1,
+		0,
+		0,
+		0,
+		65535,
+		65535,
+		65535,
+	).Check(); err != nil {
+		xproto.FreeCursor(b.conn, defaultCursor)
+		xproto.FreeCursor(b.conn, pointerCursor)
+		return err
+	}
+
+	b.mu.Lock()
+	b.defaultCursor = defaultCursor
+	b.pointerCursor = pointerCursor
+	b.pointerActive = false
+	b.mu.Unlock()
+
+	return b.setWindowCursor(defaultCursor)
+}
+
+func (b *X11Backend) setWindowCursor(cursor xproto.Cursor) error {
+	if b.conn == nil || b.barWindow == 0 || cursor == 0 {
+		return nil
+	}
+	return xproto.ChangeWindowAttributesChecked(
+		b.conn,
+		b.barWindow,
+		xproto.CwCursor,
+		[]uint32{uint32(cursor)},
+	).Check()
+}
+
+func defaultBarWidth(screen *xproto.ScreenInfo, requestedWidth int) int {
+	if requestedWidth > 0 {
+		return requestedWidth
+	}
+	if screen != nil && screen.WidthInPixels > 0 {
+		return int(screen.WidthInPixels)
+	}
+	return 1920
+}
+
+func (b *X11Backend) SetClickHandler(handler func(interface{}) error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.clickHandler = handler
+}
+
+func (b *X11Backend) getRegions() []render.ClickRegion {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	regions := make([]render.ClickRegion, len(b.regions))
+	copy(regions, b.regions)
+	return regions
+}
+
+func (b *X11Backend) setRegions(regions []render.ClickRegion) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.regions = make([]render.ClickRegion, len(regions))
+	copy(b.regions, regions)
+}
+
+func (b *X11Backend) CreateTrayWindow(opts BarOptions) (BarSurface, error) {
+	return nil, errors.New("tray window deprecated - use traybar module")
+}
+
+//nolint:gocyclo // event loop handles retries, shutdown, and multiple X11 event types
+func (b *X11Backend) ProcessEvents(ctx context.Context) error {
+	if b.conn == nil {
+		return errors.New("not initialized")
+	}
+
+	eventChan := make(chan interface{}, 64)
+	errChan := make(chan error, 1)
+	stopGoroutine := make(chan struct{})
+	doneGoroutine := make(chan struct{})
+	var closeOnce sync.Once
+	go func() {
+		defer close(doneGoroutine)
+		defer closeOnce.Do(func() { close(eventChan) })
+		consecutiveErrors := 0
+		for {
+			select {
+			case <-stopGoroutine:
+				return
+			default:
+				ev, err := b.conn.WaitForEvent()
+				if err != nil {
+					if isTerminalX11EventError(err) {
+						select {
+						case errChan <- err:
+						default:
+						}
+						return
+					}
+
+					consecutiveErrors++
+					if consecutiveErrors == 1 || consecutiveErrors%20 == 0 {
+						log.Warn("x11: transient event read error", "error", err, "consecutive_errors", consecutiveErrors)
+					}
+					time.Sleep(eventRetryDelay)
+					continue
+				}
+
+				consecutiveErrors = 0
+				select {
+				case eventChan <- ev:
+				case <-stopGoroutine:
+					return
+				}
+			}
+		}
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			close(stopGoroutine)
+			select {
+			case <-doneGoroutine:
+			case <-time.After(500 * time.Millisecond):
+			}
+			return ctx.Err()
+		case err := <-errChan:
+			if err != nil {
+				return fmt.Errorf("x11 event loop ended: %w", err)
+			}
+		case ev, ok := <-eventChan:
+			if !ok {
+				select {
+				case err := <-errChan:
+					if err != nil {
+						return fmt.Errorf("x11 event loop ended: %w", err)
+					}
+				default:
+				}
+				return nil
+			}
+			switch e := ev.(type) {
+			case xproto.ButtonPressEvent:
+				b.handleButtonPress(int(e.EventX), int(e.EventY), int(e.Detail))
+			case xproto.MotionNotifyEvent:
+				b.handleMotionNotify(int(e.EventX), int(e.EventY))
+			}
+		}
+	}
+}
+
+func (b *X11Backend) clickableRegionHit(x, y int, regions []render.ClickRegion) bool {
+	point := image.Pt(x, y)
+	for i := len(regions) - 1; i >= 0; i-- {
+		region := regions[i]
+		if point.In(region.Bounds) && region.Interactive {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *X11Backend) handleMotionNotify(x, y int) {
+	b.mu.RLock()
+	regions := make([]render.ClickRegion, len(b.regions))
+	copy(regions, b.regions)
+	currentPointer := b.pointerActive
+	b.mu.RUnlock()
+
+	hit := b.clickableRegionHit(x, y, regions)
+	if hit == currentPointer {
+		return
+	}
+
+	b.mu.Lock()
+	b.pointerActive = hit
+	cursor := b.defaultCursor
+	if hit {
+		cursor = b.pointerCursor
+	}
+	b.mu.Unlock()
+
+	if err := b.setWindowCursor(cursor); err != nil {
+		log.Warn("x11: failed to change cursor", "error", err)
+	}
+}
+
+func (b *X11Backend) handleButtonPress(x, y, button int) {
+	b.mu.RLock()
+	clickHandler := b.clickHandler
+	regions := make([]render.ClickRegion, len(b.regions))
+	copy(regions, b.regions)
+	b.mu.RUnlock()
+
+	if clickHandler == nil {
+		log.Debug("x11: handleButtonPress, clickHandler is nil")
+		return
+	}
+
+	if !b.clickableRegionHit(x, y, regions) {
+		log.Debug("x11: no clickable region matched", "x", x, "y", y)
+		return
+	}
+
+	if err := clickHandler(ClickPoint{X: x, Y: y, Button: button}); err != nil {
+		log.Error("x11: click handler error", "error", err)
+	}
+}
+
+func (b *X11Backend) ProcessTrayEvents() error {
+	return nil
+}
+
+func (b *X11Backend) Close() error {
+	if b.closed {
+		return nil
+	}
+	b.closed = true
+
+	if b.barWindow != 0 && b.conn != nil {
+		xproto.DestroyWindow(b.conn, b.barWindow)
+	}
+	if b.defaultCursor != 0 && b.conn != nil {
+		xproto.FreeCursor(b.conn, b.defaultCursor)
+	}
+	if b.pointerCursor != 0 && b.conn != nil {
+		xproto.FreeCursor(b.conn, b.pointerCursor)
+	}
+	if b.conn != nil {
+		b.conn.Close()
+	}
+	return nil
+}

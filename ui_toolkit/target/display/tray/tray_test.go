@@ -1,0 +1,176 @@
+package tray
+
+import (
+	"testing"
+
+	"github.com/jezek/xgb/xproto"
+)
+
+func TestProtocolConstants(t *testing.T) {
+	tests := []struct {
+		name     string
+		constant string
+		expected string
+	}{
+		{"SystemTrayFormat", SystemTraySelectionFormat, "_NET_SYSTEM_TRAY_S%d"},
+		{"OpcodeAtom", AtomNetSystemTrayOpcode, "_NET_SYSTEM_TRAY_OPCODE"},
+		{"MessageDataAtom", AtomNetSystemTrayMessageData, "_NET_SYSTEM_TRAY_MESSAGE_DATA"},
+		{"ManagerAtom", AtomManager, "MANAGER"},
+		{"XEmbedAtom", AtomXEmbed, "_XEMBED"},
+		{"XEmbedInfoAtom", AtomXEmbedInfo, "_XEMBED_INFO"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.constant != tt.expected {
+				t.Errorf("expected %s, got %s", tt.expected, tt.constant)
+			}
+		})
+	}
+}
+
+func TestOpcodeConstants(t *testing.T) {
+	if OpcodeRequestDock != 0 {
+		t.Errorf("expected OpcodeRequestDock = 0, got %d", OpcodeRequestDock)
+	}
+	if OpcodeBeginMessage != 1 {
+		t.Errorf("expected OpcodeBeginMessage = 1, got %d", OpcodeBeginMessage)
+	}
+	if OpcodeCancelMessage != 2 {
+		t.Errorf("expected OpcodeCancelMessage = 2, got %d", OpcodeCancelMessage)
+	}
+}
+
+func TestXEmbedConstants(t *testing.T) {
+	if XEmbedEmbeddedNotify != 0 {
+		t.Errorf("expected XEmbedEmbeddedNotify = 0, got %d", XEmbedEmbeddedNotify)
+	}
+	if XEmbedWindowActivate != 1 {
+		t.Errorf("expected XEmbedWindowActivate = 1, got %d", XEmbedWindowActivate)
+	}
+	if XEmbedWindowDeactivate != 2 {
+		t.Errorf("expected XEmbedWindowDeactivate = 2, got %d", XEmbedWindowDeactivate)
+	}
+}
+
+func TestDefaultValues(t *testing.T) {
+	if DefaultIconSize != 24 {
+		t.Errorf("expected DefaultIconSize = 24, got %d", DefaultIconSize)
+	}
+	if DefaultSpacing != 4 {
+		t.Errorf("expected DefaultSpacing = 4, got %d", DefaultSpacing)
+	}
+}
+
+func TestNewTrayIcon(t *testing.T) {
+	window := xproto.Window(12345)
+	icon := NewTrayIcon(window)
+
+	if icon.Window != window {
+		t.Errorf("expected Window %d, got %d", window, icon.Window)
+	}
+	if icon.State != IconStateDocking {
+		t.Errorf("expected State IconStateDocking, got %d", icon.State)
+	}
+	if icon.Width != DefaultIconSize {
+		t.Errorf("expected Width %d, got %d", DefaultIconSize, icon.Width)
+	}
+	if icon.Height != DefaultIconSize {
+		t.Errorf("expected Height %d, got %d", DefaultIconSize, icon.Height)
+	}
+}
+
+func TestTrayIcon_SetEmbedded(t *testing.T) {
+	icon := NewTrayIcon(1)
+	if icon.IsEmbedded() {
+		t.Error("new icon should not be embedded")
+	}
+
+	icon.SetEmbedded()
+	if !icon.IsEmbedded() {
+		t.Error("icon should be embedded after SetEmbedded()")
+	}
+}
+
+func TestTrayIcon_SetRemoved(t *testing.T) {
+	icon := NewTrayIcon(1)
+	icon.SetEmbedded()
+	if !icon.IsEmbedded() {
+		t.Error("icon should be embedded")
+	}
+
+	icon.SetRemoved()
+	if icon.IsEmbedded() {
+		t.Error("icon should not be embedded after SetRemoved()")
+	}
+}
+
+func TestTrayIcon_IsVisible(t *testing.T) {
+	tests := []struct {
+		name     string
+		state    IconState
+		expected bool
+	}{
+		{"Docking", IconStateDocking, true},
+		{"Embedded", IconStateEmbedded, true},
+		{"Removed", IconStateRemoved, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			icon := NewTrayIcon(1)
+			icon.State = tt.state
+			if icon.IsVisible() != tt.expected {
+				t.Errorf("expected IsVisible %t, got %t", tt.expected, icon.IsVisible())
+			}
+		})
+	}
+}
+
+func TestIconList_Sort(t *testing.T) {
+	icons := IconList{
+		{Window: 3, Priority: 30},
+		{Window: 1, Priority: 10},
+		{Window: 2, Priority: 20},
+	}
+
+	for i := 0; i < len(icons); i++ {
+		for j := i + 1; j < len(icons); j++ {
+			if icons.Less(j, i) {
+				icons.Swap(i, j)
+			}
+		}
+	}
+
+	if icons[0].Priority != 10 {
+		t.Errorf("expected first icon priority 10, got %d", icons[0].Priority)
+	}
+	if icons[1].Priority != 20 {
+		t.Errorf("expected second icon priority 20, got %d", icons[1].Priority)
+	}
+	if icons[2].Priority != 30 {
+		t.Errorf("expected third icon priority 30, got %d", icons[2].Priority)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	errors := []struct {
+		name string
+		err  error
+	}{
+		{"NoX11Connection", ErrNoX11Connection},
+		{"SelectionFailed", ErrSelectionFailed},
+		{"AlreadyOwned", ErrAlreadyOwned},
+	}
+
+	for _, tt := range errors {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.err == nil {
+				t.Errorf("%s error should not be nil", tt.name)
+			}
+			if tt.err.Error() == "" {
+				t.Errorf("%s error should have message", tt.name)
+			}
+		})
+	}
+}

@@ -24,7 +24,7 @@ go build -o mybar ./cmd/bar && ./mybar
  pgrep -af "my_bar|cmd/bar|go run .*cmd/bar|go-build.*bar" | awk '{print $1}' | xargs kill -9
 ```
 
-go build ./...
+`go build ./...
 
 1. `golangci-lint run`
 2. `go clean -testcache`
