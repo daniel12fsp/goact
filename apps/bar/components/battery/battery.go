@@ -149,22 +149,22 @@ func (m *BatteryModule) getImageSrc(capacity int, status string) string {
 
 func getBatteryColor(capacity int, status string) *module.Color {
 	if capacity >= 100 || status == BatteryStatusFull {
-		return shared.MustColorPtrFromHex("#ffffffff")
+		return shared.MustColorPtrFromHex("#1e1e1eff")
 	}
 
 	if status == BatteryStatusCharging {
-		return shared.MustColorPtrFromHex("#78d278ff")
+		return shared.MustColorPtrFromHex("#1e1e1eff")
 	}
 
 	if capacity < 15 {
-		return shared.MustColorPtrFromHex("#ff6464ff")
+		return shared.MustColorPtrFromHex("#7a1111ff")
 	}
 
 	if capacity < 30 {
-		return shared.MustColorPtrFromHex("#ffbe6eff")
+		return shared.MustColorPtrFromHex("#5f3a00ff")
 	}
 
-	return shared.MustColorPtrFromHex("#ffffffff")
+	return shared.MustColorPtrFromHex("#1e1e1eff")
 }
 
 func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) {

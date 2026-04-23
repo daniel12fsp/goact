@@ -2,6 +2,8 @@ package workspace
 
 import (
 	"context"
+	"math"
+	"strings"
 	"testing"
 
 	module "bar/components"
@@ -286,4 +288,56 @@ func TestColorHexToModuleNil(t *testing.T) {
 	if modColor != nil {
 		t.Error("expected nil for nil config")
 	}
+}
+
+func TestDefaultConfigFocusedContrastReadable(t *testing.T) {
+	cfg := defaultConfig()
+
+	contrast := contrastRatioHex(cfg.Style.SelectedBg, cfg.Style.SelectedFg)
+	if contrast < 4.5 {
+		t.Fatalf("focused workspace contrast %.2f is below 4.5", contrast)
+	}
+}
+
+func contrastRatioHex(a, b string) float64 {
+	l1 := relativeLuminanceHex(a)
+	l2 := relativeLuminanceHex(b)
+	if l1 < l2 {
+		l1, l2 = l2, l1
+	}
+	return (l1 + 0.05) / (l2 + 0.05)
+}
+
+func relativeLuminanceHex(hexColor string) float64 {
+	value := strings.TrimSpace(strings.TrimPrefix(hexColor, "#"))
+	if len(value) != 6 && len(value) != 8 {
+		return 0
+	}
+
+	r, ok := parseHexByte(value[0:2])
+	if !ok {
+		return 0
+	}
+	g, ok := parseHexByte(value[2:4])
+	if !ok {
+		return 0
+	}
+	b, ok := parseHexByte(value[4:6])
+	if !ok {
+		return 0
+	}
+
+	rl := linearizedChannel(r)
+	gl := linearizedChannel(g)
+	bl := linearizedChannel(b)
+
+	return 0.2126*rl + 0.7152*gl + 0.0722*bl
+}
+
+func linearizedChannel(v uint8) float64 {
+	c := float64(v) / 255.0
+	if c <= 0.04045 {
+		return c / 12.92
+	}
+	return math.Pow((c+0.055)/1.055, 2.4)
 }

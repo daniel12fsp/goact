@@ -69,11 +69,11 @@ func TestGetBatteryColor(t *testing.T) {
 		wantG    uint8
 		wantB    uint8
 	}{
-		{"full white", 100, "Full", 255, 255, 255},
-		{"charging green", 50, "Charging", 120, 210, 120},
-		{"low red", 10, "Discharging", 255, 100, 100},
-		{"warning amber", 20, "Discharging", 255, 190, 110},
-		{"normal white", 60, "Discharging", 255, 255, 255},
+		{"full dark", 100, "Full", 30, 30, 30},
+		{"charging dark", 50, "Charging", 30, 30, 30},
+		{"low dark red", 10, "Discharging", 122, 17, 17},
+		{"warning dark amber", 20, "Discharging", 95, 58, 0},
+		{"normal dark", 60, "Discharging", 30, 30, 30},
 	}
 
 	for _, tt := range tests {
