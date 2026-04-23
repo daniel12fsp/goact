@@ -176,3 +176,54 @@ func TestNestedElements(t *testing.T) {
 		t.Errorf("expected 2 flex children, got %d", len(flex1.Children))
 	}
 }
+
+func TestDSL_InputElement(t *testing.T) {
+	el := Input(map[string]any{"value": "abc"})
+	if el.Type != "input" {
+		t.Fatalf("type = %q, want input", el.Type)
+	}
+	if el.GetProp("value") != "abc" {
+		t.Fatalf("value = %v, want abc", el.GetProp("value"))
+	}
+}
+
+func TestDSL_DropdownElement(t *testing.T) {
+	items := []Element{Text("one"), Text("two")}
+	el := Dropdown(map[string]any{"maxVisible": 4}, items)
+	if el.Type != "dropdown" {
+		t.Fatalf("type = %q, want dropdown", el.Type)
+	}
+	if len(el.Children) != 2 {
+		t.Fatalf("children len = %d, want 2", len(el.Children))
+	}
+}
+
+func TestDSL_SearchTowerElement(t *testing.T) {
+	el := SearchTower(map[string]any{"defaultTab": "drun"})
+	if el.Type != "searchtower" {
+		t.Fatalf("type = %q, want searchtower", el.Type)
+	}
+	if el.GetProp("defaultTab") != "drun" {
+		t.Fatalf("defaultTab = %v, want drun", el.GetProp("defaultTab"))
+	}
+}
+
+func TestDSL_ScrollableElement(t *testing.T) {
+	el := Scrollable(map[string]any{"overflow": "auto"}, Text("a"), Text("b"))
+	if el.Type != "scrollable" {
+		t.Fatalf("type = %q, want scrollable", el.Type)
+	}
+	if len(el.Children) != 2 {
+		t.Fatalf("children len = %d, want 2", len(el.Children))
+	}
+}
+
+func TestDSL_TabElement(t *testing.T) {
+	el := Tab("drun", map[string]any{"label": "Apps"})
+	if el.Type != "tab" {
+		t.Fatalf("type = %q, want tab", el.Type)
+	}
+	if el.GetProp("name") != "drun" {
+		t.Fatalf("name = %v, want drun", el.GetProp("name"))
+	}
+}

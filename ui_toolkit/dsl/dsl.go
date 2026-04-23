@@ -106,6 +106,39 @@ func Space(props map[string]any, module components.RuntimeComponent) Element {
 	return Module("space", props, module)
 }
 
+func Input(props map[string]any) Element {
+	if props == nil {
+		props = make(map[string]any)
+	}
+	return Element{Type: "input", Props: props}
+}
+
+func Dropdown(props map[string]any, items []Element) Element {
+	if props == nil {
+		props = make(map[string]any)
+	}
+	return Element{Type: "dropdown", Props: props, Children: items}
+}
+
+func SearchTower(props map[string]any) Element {
+	if props == nil {
+		props = make(map[string]any)
+	}
+	return Element{Type: "searchtower", Props: props}
+}
+
+func Scrollable(props map[string]any, children ...Element) Element {
+	if props == nil {
+		props = make(map[string]any)
+	}
+	return Element{Type: "scrollable", Props: props, Children: children}
+}
+
+func Tab(name string, props map[string]any) Element {
+	props = Named(name, props)
+	return Element{Type: "tab", Props: props}
+}
+
 func El(typ string, props map[string]any, children ...Element) Element {
 
 	return Element{Type: typ, Props: props, Children: children}

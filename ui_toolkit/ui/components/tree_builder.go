@@ -33,6 +33,14 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 		return NewTextComponent(el.Text)
 	case "button":
 		return NewButtonComponent(el.Text, el.Props)
+	case "input":
+		return NewInputComponent(el.Props)
+	case "dropdown":
+		return NewDropdownComponent(el.Props)
+	case "searchtower":
+		return NewSearchTowerComponent(el.Props)
+	case "scrollable", "tab":
+		return NewContainerComponent()
 	case "module":
 		var runtimeModule RuntimeComponent
 		if moduleInstance, ok := el.Props["moduleInstance"]; ok {

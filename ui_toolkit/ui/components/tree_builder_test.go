@@ -30,3 +30,24 @@ func TestBuildComponentTree_AssignsComponents(t *testing.T) {
 		t.Fatal("expected child with component")
 	}
 }
+
+func TestElementToComponent_Input(t *testing.T) {
+	c := ElementToComponent(ElementSpec{Type: "input", Props: map[string]any{"value": "x"}}, nil, nil)
+	if c == nil {
+		t.Fatal("expected input component")
+	}
+}
+
+func TestElementToComponent_Dropdown(t *testing.T) {
+	c := ElementToComponent(ElementSpec{Type: "dropdown", Props: map[string]any{"items": []string{"a"}}}, nil, nil)
+	if c == nil {
+		t.Fatal("expected dropdown component")
+	}
+}
+
+func TestElementToComponent_SearchTower(t *testing.T) {
+	c := ElementToComponent(ElementSpec{Type: "searchtower"}, nil, nil)
+	if c == nil {
+		t.Fatal("expected searchtower component")
+	}
+}
