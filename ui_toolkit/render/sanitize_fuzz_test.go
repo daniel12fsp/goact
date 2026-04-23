@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func FuzzSanitizeText(f *testing.F) {

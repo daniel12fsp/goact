@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func TestBarSetRuntimeWindow_UpdatesModuleHosts(t *testing.T) {

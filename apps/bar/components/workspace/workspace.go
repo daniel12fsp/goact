@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	module "bar/apps/bar/components"
-	"bar/apps/bar/components/shared"
-	"bar/apps/bar/components/wm"
+	module "bar/components"
+	"bar/components/shared"
+	"bar/components/wm"
 	"ui_toolkit/log"
 )
 

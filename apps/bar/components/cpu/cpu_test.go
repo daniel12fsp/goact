@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	module_test "bar/apps/bar/components/testing"
+	module_test "bar/components/testing"
 )
 
 func TestCPUModuleOutput(t *testing.T) {

@@ -2,7 +2,7 @@ package bar
 
 import (
 	"io"
-	module "bar/apps/bar/components"
+	module "bar/components"
 	"os"
 	"sync"
 	"time"

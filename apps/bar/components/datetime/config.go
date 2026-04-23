@@ -3,7 +3,7 @@ package datetime
 import (
 	"time"
 
-	"bar/apps/bar/components/shared"
+	"bar/components/shared"
 )
 
 type componentConfig struct {

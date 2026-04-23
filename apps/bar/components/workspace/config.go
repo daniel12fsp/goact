@@ -1,7 +1,7 @@
 package workspace
 
 import (
-	"bar/apps/bar/components/shared"
+	"bar/components/shared"
 )
 
 type WorkspaceStyleConfig struct {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 	"ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb/xproto"

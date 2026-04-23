@@ -3,7 +3,7 @@ package battery
 import (
 	"time"
 
-	"bar/apps/bar/components/shared"
+	"bar/components/shared"
 )
 
 type BatteryIcons struct {

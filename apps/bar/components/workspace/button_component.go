@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 	flex "ui_toolkit/flex"
 	"ui_toolkit/ui/components"
 )

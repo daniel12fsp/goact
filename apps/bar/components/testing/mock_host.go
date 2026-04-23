@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 type MockModuleHost struct {

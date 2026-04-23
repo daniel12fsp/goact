@@ -3,7 +3,7 @@ package shared
 import (
 	"testing"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func TestColorConfigToColor(t *testing.T) {

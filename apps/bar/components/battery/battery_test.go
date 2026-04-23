@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"bar/apps/bar/components/shared"
+	"bar/components/shared"
 
-	module_test "bar/apps/bar/components/testing"
+	module_test "bar/components/testing"
 )
 
 func TestBatteryModuleOutput(t *testing.T) {

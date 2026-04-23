@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func TestMarginAdjustedRect(t *testing.T) {

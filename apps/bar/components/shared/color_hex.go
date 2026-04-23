@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func ColorFromHex(raw string) (module.Color, bool) {

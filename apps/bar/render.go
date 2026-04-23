@@ -1,15 +1,15 @@
 package bar
 
 import (
-	"bar/apps/bar/components/battery"
-	"bar/apps/bar/components/cpu"
-	"bar/apps/bar/components/datetime"
-	"bar/apps/bar/components/disk"
-	"bar/apps/bar/components/microphone"
-	"bar/apps/bar/components/ram"
-	"bar/apps/bar/components/traybar"
-	"bar/apps/bar/components/volume"
-	"bar/apps/bar/components/workspace"
+	"bar/components/battery"
+	"bar/components/cpu"
+	"bar/components/datetime"
+	"bar/components/disk"
+	"bar/components/microphone"
+	"bar/components/ram"
+	"bar/components/traybar"
+	"bar/components/volume"
+	"bar/components/workspace"
 	dsl "ui_toolkit/dsl"
 	uicomponent "ui_toolkit/ui/components"
 )

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"bar/apps/bar/components/ram"
+	"bar/components/ram"
 	dsl "ui_toolkit/dsl"
 	uicomponent "ui_toolkit/ui/components"
 )

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"syscall"
 
-	barpkg "bar/apps/bar"
-	"bar/apps/bar/components/traybar"
-	baricons "bar/apps/bar/icons"
+	barpkg "bar"
+	"bar/components/traybar"
+	baricons "bar/icons"
 	"ui_toolkit/log"
 
 	"ui_toolkit/ui"

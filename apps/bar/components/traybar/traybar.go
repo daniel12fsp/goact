@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	module "bar/apps/bar/components"
-	"bar/apps/bar/components/shared"
+	module "bar/components"
+	"bar/components/shared"
 	"ui_toolkit/log"
 	"ui_toolkit/target/display/tray"
 

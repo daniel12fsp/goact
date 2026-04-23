@@ -1,6 +1,6 @@
 package shared
 
-import module "bar/apps/bar/components"
+import module "bar/components"
 
 func DefaultForeground(segment SegmentConfig, fallback module.Color) *module.Color {
 	fg := ColorFromConfig(segment.Foreground)

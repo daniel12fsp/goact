@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 	"ui_toolkit/log"
 	dsl "ui_toolkit/dsl"
 	flex "ui_toolkit/flex"

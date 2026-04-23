@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	module "bar/apps/bar/components"
-	"bar/apps/bar/components/shared"
-	baricons "bar/apps/bar/icons"
+	module "bar/components"
+	"bar/components/shared"
+	baricons "bar/icons"
 	"ui_toolkit/render"
 	"ui_toolkit/target/display/tray"
 

@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func TestDrawPowerlineSeparator_RendersTriangle(t *testing.T) {

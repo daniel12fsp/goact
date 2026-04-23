@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 	"ui_toolkit/render"
 )
 

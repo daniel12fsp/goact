@@ -1,6 +1,6 @@
 package shared
 
-import module "bar/apps/bar/components"
+import module "bar/components"
 
 type ColorConfig struct {
 	R uint8

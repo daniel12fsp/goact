@@ -1,6 +1,6 @@
 module ui_toolkit
 
-go 1.25.0
+go 1.26.2
 
 require (
 	github.com/jezek/xgb v1.3.0

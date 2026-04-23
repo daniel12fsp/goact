@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 )
 
 func TestSanitizeText_BasicEscape(t *testing.T) {

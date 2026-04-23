@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"bar/apps/bar"
-	module "bar/apps/bar/components"
-	"bar/apps/bar/components/traybar"
+	module "bar/components"
+	"bar/components/traybar"
 )
 
 func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {

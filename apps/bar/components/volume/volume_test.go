@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	module_test "bar/apps/bar/components/testing"
+	module_test "bar/components/testing"
 )
 
 func TestVolumeModuleOutput(t *testing.T) {

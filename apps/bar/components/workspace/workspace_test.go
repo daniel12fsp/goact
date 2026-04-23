@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	module "bar/apps/bar/components"
-	wm "bar/apps/bar/components/wm"
+	module "bar/components"
+	wm "bar/components/wm"
 )
 
 func TestWorkspaceModuleNew(t *testing.T) {

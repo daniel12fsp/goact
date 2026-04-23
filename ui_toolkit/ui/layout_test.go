@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	module "bar/apps/bar/components"
+	module "bar/components"
 	flex "ui_toolkit/flex"
 )
 
