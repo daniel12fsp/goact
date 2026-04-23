@@ -90,7 +90,7 @@ Examples:
 ## Evaluation
 
 - Run hybrid routing eval:
-  - `go run ./cmd/context-pack --eval --repo my_bar --eval-format markdown`
+  - `go run ./tools/context-pack --eval --repo my_bar --eval-format markdown`
 - Write eval artifacts:
   - `bash scripts/context-eval.sh`
 - Install post-commit auto-eval hook:

@@ -3,7 +3,7 @@ module ui_toolkit
 go 1.26.2
 
 require (
-	github.com/jezek/xgb v1.3.0
+	github.com/jezek/xgb v1.3.1
 	golang.org/x/image v0.38.0
 )
 

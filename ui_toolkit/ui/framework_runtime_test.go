@@ -101,7 +101,7 @@ func TestParseThemeRenderColorInvalidLogsAndFallsBack(t *testing.T) {
 	if !strings.Contains(out, "invalid theme color") {
 		t.Fatalf("expected warning log, got %q", out)
 	}
-	if !strings.Contains(out, "field=Background") {
+	if !strings.Contains(out, `"field":"Background"`) {
 		t.Fatalf("expected field in warning log, got %q", out)
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"my_bar/internal/llmctx"
+	"contextpack/internal/llmctx"
 )
 
 func main() {

@@ -11,4 +11,4 @@ if [[ $# -eq 0 ]]; then
   exit 1
 fi
 
-go run ./cmd/context-pack "$@"
+(cd "$REPO_ROOT" && go run ./tools/context-pack "$@")
