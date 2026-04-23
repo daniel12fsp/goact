@@ -50,10 +50,10 @@ func New(cfg *BarConfig, _ bool, _ bool) *Bar {
 		cfg = &BarConfig{Theme: DefaultThemeConfig()}
 	}
 	theme := toComponentTheme(cfg.Theme)
-	root, modules, moduleOrder := render(theme)
+	root, moduleOrder := render(theme)
+	modules := collectRuntimeModules(root)
 	app := uicomponent.NewApp(toElementSpec(root))
 	b := &Bar{config: cfg, theme: theme, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]*hostImpl, len(moduleOrder))}
-	app.SetModuleResolver(b.getModule)
 	app.SetModuleHostFactory(b.createModuleHost)
 	app.ConfigureTheme(theme)
 	return b
@@ -230,6 +230,25 @@ func (b *Bar) getModule(name string) uicomponent.RuntimeComponent {
 		return nil
 	}
 	return b.modules[name]
+}
+
+func collectRuntimeModules(root dsl.Element) map[string]module.Module {
+	modules := make(map[string]module.Module)
+	var visit func(dsl.Element)
+	visit = func(el dsl.Element) {
+		if el.Type == "module" && el.Props != nil {
+			name, _ := el.Props["name"].(string)
+			mod, _ := el.Props[dsl.PropModuleInstance].(module.Module)
+			if name != "" && mod != nil {
+				modules[name] = mod
+			}
+		}
+		for _, child := range el.Children {
+			visit(child)
+		}
+	}
+	visit(root)
+	return modules
 }
 
 func toComponentTheme(theme ThemeConfig) *uicomponent.Theme {

@@ -1,7 +1,6 @@
 package bar
 
 import (
-	module "my_bar/internal/bar/components"
 	"my_bar/internal/bar/components/battery"
 	"my_bar/internal/bar/components/cpu"
 	"my_bar/internal/bar/components/datetime"
@@ -16,6 +15,12 @@ import (
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
+var traybarForceTake bool
+
+func SetTraybarForceTake(force bool) {
+	traybarForceTake = force
+}
+
 type ThemeConfig = renderpkg.ThemeConfig
 
 func DefaultThemeConfig() ThemeConfig {
@@ -23,11 +28,11 @@ func DefaultThemeConfig() ThemeConfig {
 }
 
 func RenderRoot(theme ThemeConfig) dsl.Element {
-	root, _, _ := render(toComponentTheme(theme))
+	root, _ := render(toComponentTheme(theme))
 	return root
 }
 
-func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []string) {
+func render(theme *uicomponent.Theme) (dsl.Element, []string) {
 	workspaceModule := workspace.New()
 	cpuModule := cpu.New()
 	ramModule := ram.New()
@@ -38,16 +43,8 @@ func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []
 	datetimeModule := datetime.New()
 	traybarModule := traybar.New()
 
-	modules := map[string]module.Module{
-		"workspace":  workspaceModule,
-		"cpu":        cpuModule,
-		"ram":        ramModule,
-		"disk":       diskModule,
-		"battery":    batteryModule,
-		"volume":     volumeModule,
-		"microphone": microphoneModule,
-		"datetime":   datetimeModule,
-		"traybar":    traybarModule,
+	if configurable, ok := traybarModule.(interface{ Configure(interface{}) }); ok {
+		configurable.Configure(struct{ forceTake bool }{traybarForceTake})
 	}
 	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime", "traybar"}
 
@@ -76,7 +73,7 @@ func render(theme *uicomponent.Theme) (dsl.Element, map[string]module.Module, []
 		),
 	)
 
-	return root, modules, order
+	return root, order
 }
 
 func toElementSpec(el dsl.Element) uicomponent.ElementSpec {
