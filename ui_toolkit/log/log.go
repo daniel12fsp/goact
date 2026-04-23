@@ -1,6 +1,7 @@
 package log
 
 import (
+	"io"
 	"log/slog"
 	"os"
 )
@@ -12,7 +13,13 @@ var (
 	Debug = slog.Debug
 )
 
+var defaultHandler = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})
+
+func Init(w io.Writer, level slog.Level) {
+	defaultHandler = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
+	slog.SetDefault(slog.New(defaultHandler))
+}
+
 func init() {
-	handler := slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})
-	slog.SetDefault(slog.New(handler))
+	slog.SetDefault(slog.New(defaultHandler))
 }
