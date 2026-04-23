@@ -1,6 +1,7 @@
 package render
 
 import (
+	"image/color"
 	"testing"
 
 	module "my_bar/internal/bar/components"
@@ -148,5 +149,107 @@ func TestWorkspaceLikeButtonTreeCentersNestedText(t *testing.T) {
 
 	if textRegion.Y != expectedTextY {
 		t.Fatalf("expected nested text Y=%d, got %d", expectedTextY, textRegion.Y)
+	}
+}
+
+func TestContainerBackgroundUsesFullNodeHeightWithPadding(t *testing.T) {
+	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+
+	tree := &module.RenderTree{Root: &module.Node{
+		Type: module.NodeContainer,
+		Style: module.Style{
+			Padding:    [4]int{5, 0, 5, 0},
+			Background: &module.Color{R: 255, G: 0, B: 0, A: 255},
+		},
+		Children: []*module.Node{{
+			Type: module.NodeProgress,
+			Style: module.Style{
+				Width:    24,
+				FontSize: 12,
+			},
+		}},
+	}}
+
+	img, _, err := r.Image([]*module.RenderTree{tree}, 100, 30, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Image() failed: %v", err)
+	}
+
+	topPx := color.RGBAModel.Convert(img.At(1, 0)).(color.RGBA)
+	bottomPx := color.RGBAModel.Convert(img.At(1, 29)).(color.RGBA)
+
+	if topPx.R != 255 || topPx.G != 0 || topPx.B != 0 {
+		t.Fatalf("expected top pixel red, got RGBA(%d,%d,%d,%d)", topPx.R, topPx.G, topPx.B, topPx.A)
+	}
+	if bottomPx.R != 255 || bottomPx.G != 0 || bottomPx.B != 0 {
+		t.Fatalf("expected bottom pixel red, got RGBA(%d,%d,%d,%d)", bottomPx.R, bottomPx.G, bottomPx.B, bottomPx.A)
+	}
+}
+
+func TestTopLevelGroupContainerStretchesModuleBackgroundChildren(t *testing.T) {
+	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+
+	tree := &module.RenderTree{Root: &module.Node{
+		Type: module.NodeContainer,
+		Children: []*module.Node{
+			{
+				Type:         module.NodeContainer,
+				ModuleName:   "cpu",
+				EventPayload: "cpu-module",
+				Style: module.Style{
+					Background: &module.Color{R: 0, G: 255, B: 0, A: 255},
+					Padding:    [4]int{5, 4, 5, 4},
+				},
+				Children: []*module.Node{{
+					Type: module.NodeProgress,
+					Style: module.Style{
+						Width:    20,
+						FontSize: 12,
+					},
+				}},
+			},
+			{
+				Type:         module.NodeContainer,
+				ModuleName:   "ram",
+				EventPayload: "ram-module",
+				Style: module.Style{
+					Background: &module.Color{R: 0, G: 0, B: 255, A: 255},
+					Padding:    [4]int{5, 4, 5, 4},
+				},
+				Children: []*module.Node{{
+					Type: module.NodeProgress,
+					Style: module.Style{
+						Width:    20,
+						FontSize: 12,
+					},
+				}},
+			},
+		},
+	}}
+
+	_, regions, err := r.Image([]*module.RenderTree{tree}, 160, 30, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("Image() failed: %v", err)
+	}
+
+	byPayload := map[string]ClickRegion{}
+	for _, region := range regions {
+		byPayload[region.EventPayload] = region
+	}
+
+	cpuRegion, ok := byPayload["cpu-module"]
+	if !ok {
+		t.Fatalf("expected cpu module click region, got %v", byPayload)
+	}
+	ramRegion, ok := byPayload["ram-module"]
+	if !ok {
+		t.Fatalf("expected ram module click region, got %v", byPayload)
+	}
+
+	if cpuRegion.Height != 30 {
+		t.Fatalf("expected cpu region height=30, got %d", cpuRegion.Height)
+	}
+	if ramRegion.Height != 30 {
+		t.Fatalf("expected ram region height=30, got %d", ramRegion.Height)
 	}
 }

@@ -447,6 +447,8 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 			}
 			if childHeight <= 0 {
 				childHeight = innerH
+			} else if node.ModuleName == "" && child.Type == components.RenderNodeContainer && child.Style.Background != nil {
+				childHeight = innerH
 			}
 			childY := innerY
 			if innerH > childHeight {
@@ -470,15 +472,10 @@ func (r *CanvasRenderer) renderBackground(node *components.RenderNode, c *Canvas
 		return
 	}
 
-	paddingLeft := node.Style.Padding[3]
-	paddingTop := node.Style.Padding[0]
-	paddingRight := node.Style.Padding[1]
-	paddingBottom := node.Style.Padding[2]
-
-	bgX := x + paddingLeft
-	bgY := y + paddingTop
-	bgW := width - paddingLeft - paddingRight
-	bgH := height - paddingTop - paddingBottom
+	bgX := x
+	bgY := y
+	bgW := width
+	bgH := height
 	if bgW < 0 {
 		bgW = 0
 	}
