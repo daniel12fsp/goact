@@ -12,7 +12,7 @@ func BarUI() dsl.Element {
 	return BarUIWithTheme(nil)
 }
 
-func BarUIWithTheme(theme *uicomponent.Theme) dsl.Element {
+func BarUIWithTheme(_ *uicomponent.Theme) dsl.Element {
 	modules := uiModules()
 
 	return dsl.Window(map[string]any{
@@ -26,7 +26,7 @@ func BarUIWithTheme(theme *uicomponent.Theme) dsl.Element {
 			"gap":       0,
 		},
 
-			dsl.Module("workspace", map[string]any{"interval": "1s", "theme": theme}, modules["workspace"]),
+			dsl.Module("workspace", map[string]any{"interval": "1s"}, modules["workspace"]),
 			dsl.Button("Click Me", map[string]any{
 				"onClick": func() {},
 			}),
@@ -36,14 +36,14 @@ func BarUIWithTheme(theme *uicomponent.Theme) dsl.Element {
 				"justify":   "flex-start",
 				"gap":       3,
 			},
-				dsl.Module("cpu", map[string]any{"interval": "60s", "theme": theme}, modules["cpu"]),
-				dsl.Module("ram", map[string]any{"interval": "2s", "theme": theme}, modules["ram"]),
-				dsl.Module("disk", map[string]any{"interval": "30s", "theme": theme}, modules["disk"]),
-				dsl.Module("battery", map[string]any{"interval": "30s", "theme": theme}, modules["battery"]),
-				dsl.Module("volume", map[string]any{"interval": "2s", "theme": theme}, modules["volume"]),
-				dsl.Module("microphone", map[string]any{"interval": "2s", "theme": theme}, modules["microphone"]),
-				dsl.Module("datetime", map[string]any{"interval": "1s", "theme": theme}, modules["datetime"]),
-				dsl.Module("traybar", map[string]any{"interval": "1s", "theme": theme}, modules["traybar"]),
+				dsl.Module("cpu", map[string]any{"interval": "60s"}, modules["cpu"]),
+				dsl.Module("ram", map[string]any{"interval": "2s"}, modules["ram"]),
+				dsl.Module("disk", map[string]any{"interval": "30s"}, modules["disk"]),
+				dsl.Module("battery", map[string]any{"interval": "30s"}, modules["battery"]),
+				dsl.Module("volume", map[string]any{"interval": "2s"}, modules["volume"]),
+				dsl.Module("microphone", map[string]any{"interval": "2s"}, modules["microphone"]),
+				dsl.Module("datetime", map[string]any{"interval": "1s"}, modules["datetime"]),
+				dsl.Module("traybar", map[string]any{"interval": "1s"}, modules["traybar"]),
 			),
 		),
 	)

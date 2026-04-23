@@ -11,7 +11,6 @@ import (
 	"my_bar/internal/bar/components/volume"
 	"my_bar/internal/bar/components/workspace"
 	dsl "my_bar/internal/ui_toolkit/dsl"
-	renderpkg "my_bar/internal/ui_toolkit/render"
 	uicomponent "my_bar/internal/ui_toolkit/ui/components"
 )
 
@@ -21,18 +20,12 @@ func SetTraybarForceTake(force bool) {
 	traybarForceTake = force
 }
 
-type ThemeConfig = renderpkg.ThemeConfig
-
-func DefaultThemeConfig() ThemeConfig {
-	return renderpkg.DefaultThemeConfig()
-}
-
-func RenderRoot(theme ThemeConfig) dsl.Element {
-	root, _ := render(toComponentTheme(theme))
+func RenderRoot() dsl.Element {
+	root, _ := render()
 	return root
 }
 
-func render(theme *uicomponent.Theme) (dsl.Element, []string) {
+func render() (dsl.Element, []string) {
 	workspaceModule := workspace.New()
 	cpuModule := cpu.New()
 	ramModule := ram.New()
@@ -59,16 +52,16 @@ func render(theme *uicomponent.Theme) (dsl.Element, []string) {
 		},
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
-			dsl.Module("workspace", map[string]any{"interval": "1s", "theme": theme}, workspaceModule),
+			dsl.Module("workspace", map[string]any{"interval": "1s"}, workspaceModule),
 			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 3},
-				dsl.Module("cpu", map[string]any{"interval": "60s", "theme": theme}, cpuModule),
-				dsl.Module("ram", map[string]any{"interval": "2s", "theme": theme}, ramModule),
-				dsl.Module("disk", map[string]any{"interval": "30s", "theme": theme}, diskModule),
-				dsl.Module("battery", map[string]any{"interval": "30s", "theme": theme}, batteryModule),
-				dsl.Module("volume", map[string]any{"interval": "2s", "theme": theme}, volumeModule),
-				dsl.Module("microphone", map[string]any{"interval": "2s", "theme": theme}, microphoneModule),
-				dsl.Module("datetime", map[string]any{"interval": "1s", "theme": theme}, datetimeModule),
-				dsl.Module("traybar", map[string]any{"interval": "1s", "theme": theme}, traybarModule),
+				dsl.Module("cpu", map[string]any{"interval": "60s"}, cpuModule),
+				dsl.Module("ram", map[string]any{"interval": "2s"}, ramModule),
+				dsl.Module("disk", map[string]any{"interval": "30s"}, diskModule),
+				dsl.Module("battery", map[string]any{"interval": "30s"}, batteryModule),
+				dsl.Module("volume", map[string]any{"interval": "2s"}, volumeModule),
+				dsl.Module("microphone", map[string]any{"interval": "2s"}, microphoneModule),
+				dsl.Module("datetime", map[string]any{"interval": "1s"}, datetimeModule),
+				dsl.Module("traybar", map[string]any{"interval": "1s"}, traybarModule),
 			),
 		),
 	)

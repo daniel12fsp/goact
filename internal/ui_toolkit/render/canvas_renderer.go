@@ -56,7 +56,7 @@ func DefaultThemeConfig() ThemeConfig {
 		GroupSpacing:   20,
 		IconFontSize:   14,
 		TextFontSize:   12,
-		IconSpacing:    5,
+		IconSpacing:    0,
 		SeparatorWidth: 0,
 		BorderRadius:   0,
 	}
@@ -297,8 +297,8 @@ func (r *CanvasRenderer) measureNode(node *components.RenderNode) int {
 	case components.RenderNodeContainer:
 		total := 0
 		iconSpacing := r.theme.IconSpacing
-		if iconSpacing <= 0 {
-			iconSpacing = 5
+		if iconSpacing < 0 {
+			iconSpacing = 0
 		}
 		for i, child := range node.Children {
 			total += r.measureNode(child)
@@ -346,18 +346,18 @@ func (r *CanvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 		}
 		height = fontSize
 		width += paddingW + marginW + borderW
-		height += paddingH + marginH
+		height += paddingH + marginH + borderW
 	case components.RenderNodeProgress:
 		width = 100
 		height = fontSize
-		width += paddingW + marginW
-		height += paddingH + marginH
+		width += paddingW + marginW + borderW
+		height += paddingH + marginH + borderW
 	case components.RenderNodeContainer:
 		totalW := 0
 		maxH := 0
 		iconSpacing := r.theme.IconSpacing
-		if iconSpacing <= 0 {
-			iconSpacing = 5
+		if iconSpacing < 0 {
+			iconSpacing = 0
 		}
 		for i, child := range node.Children {
 			cw, ch := r.measureNodeDimensions(child)
@@ -370,10 +370,10 @@ func (r *CanvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 			}
 		}
 		width = totalW + paddingW + marginW + borderW
-		height = maxH + paddingH + marginH
+		height = maxH + paddingH + marginH + borderW
 	default:
-		width = 50 + paddingW + marginW
-		height = 20 + paddingH + marginH
+		width = 50 + paddingW + marginW + borderW
+		height = 20 + paddingH + marginH + borderW
 	}
 
 	return
@@ -397,40 +397,62 @@ func (r *CanvasRenderer) renderNodeToImage(node *components.RenderNode, c *Canva
 	r.renderNodeToImageWithFg(node, c, x, y, width, height, nil)
 }
 
+//nolint:gocyclo // rendering path handles node types, nesting, spacing, and alignment in one switch
 func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
 	if node == nil {
 		return
 	}
 
-	r.renderBackground(node, c, x, y, width, height)
+	nodeX, nodeY, nodeW, nodeH := marginAdjustedRect(node.Style, x, y, width, height)
+	if nodeW <= 0 || nodeH <= 0 {
+		return
+	}
 
-	if width > 0 && height > 0 {
-		bounds := image.Rect(x, y, x+width, y+height)
+	r.renderBackground(node, c, nodeX, nodeY, nodeW, nodeH)
+
+	if nodeW > 0 && nodeH > 0 {
+		bounds := image.Rect(nodeX, nodeY, nodeX+nodeW, nodeY+nodeH)
 		payload := node.EventPayload
 		interactive := node.Interactive
 		c.SetClickRegion(bounds, node.ModuleName, payload, interactive)
 		if r.debugRender && interactive {
-			c.DrawBorderedRect(x, y, width, height, mustRGBAFromHex("#00000000"), mustRGBAFromHex("#ff0000ff"), 1)
+			c.DrawBorderedRect(nodeX, nodeY, nodeW, nodeH, mustRGBAFromHex("#00000000"), mustRGBAFromHex("#ff0000ff"), 1)
 		}
 	}
 
 	switch node.Type {
 	case components.RenderNodeText:
-		r.renderTextWithFg(node, c, x, y, width, height, defaultFg)
+		r.renderTextWithFg(node, c, nodeX, nodeY, nodeW, nodeH, defaultFg)
 	case components.RenderNodeImage:
-		r.renderImageWithFallback(node, c, x, y, width, height)
+		r.renderImageWithFallback(node, c, nodeX, nodeY, nodeW, nodeH)
 	case components.RenderNodeContainer:
 		paddingLeft := node.Style.Padding[3]
 		paddingTop := node.Style.Padding[0]
-		currentX := x + paddingLeft + node.Style.BorderWidth
-		currentY := y + paddingTop + node.Style.BorderWidth
+		paddingBottom := node.Style.Padding[2]
+		border := node.Style.BorderWidth
+		currentX := nodeX + paddingLeft + border
+		innerY := nodeY + paddingTop + border
+		innerH := nodeH - paddingTop - paddingBottom - border*2
+		if innerH < 0 {
+			innerH = 0
+		}
 		iconSpacing := r.theme.IconSpacing
-		if iconSpacing <= 0 {
-			iconSpacing = 5
+		if iconSpacing < 0 {
+			iconSpacing = 0
 		}
 		for i, child := range node.Children {
-			childWidth := r.measureNode(child)
-			r.renderNodeToImageWithFg(child, c, currentX, currentY, childWidth, height-paddingTop-node.Style.Padding[2]-node.Style.BorderWidth, defaultFg)
+			childWidth, childHeight := r.measureNodeDimensions(child)
+			if childWidth <= 0 {
+				childWidth = r.measureNode(child)
+			}
+			if childHeight <= 0 {
+				childHeight = innerH
+			}
+			childY := innerY
+			if innerH > childHeight {
+				childY += (innerH - childHeight) / 2
+			}
+			r.renderNodeToImageWithFg(child, c, currentX, childY, childWidth, childHeight, defaultFg)
 			if i < len(node.Children)-1 {
 				currentX += childWidth + iconSpacing
 			} else {
@@ -438,7 +460,7 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 			}
 		}
 	case components.RenderNodeProgress:
-		r.renderProgressToImage(node, c, x, y, width, height)
+		r.renderProgressToImage(node, c, nodeX, nodeY, nodeW, nodeH)
 	}
 }
 
@@ -539,18 +561,51 @@ func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	}
 
 	paddingLeft := node.Style.Padding[3]
+	paddingRight := node.Style.Padding[1]
+	paddingTop := node.Style.Padding[0]
+	paddingBottom := node.Style.Padding[2]
 	borderOffset := node.Style.BorderWidth
 
 	textX := x + paddingLeft + borderOffset
-	textY := y
+	textY := y + paddingTop + borderOffset
 
-	verticalOffset := (height - fontSize) / 2
+	_, textHeight := r.measureText(node.Text, fontSize)
+	contentHeight := height - paddingTop - paddingBottom - borderOffset*2
+	if contentHeight < 0 {
+		contentHeight = 0
+	}
+	verticalOffset := (contentHeight - textHeight) / 2
 	if verticalOffset < 0 {
 		verticalOffset = 0
 	}
 	textY += verticalOffset
 
+	availableWidth := width - paddingLeft - paddingRight - borderOffset*2
+	if availableWidth <= 0 {
+		return
+	}
+
 	_ = c.DrawText(textX, textY, node.Text, face, textColor)
+}
+
+func marginAdjustedRect(style components.RenderStyle, x, y, width, height int) (int, int, int, int) {
+	marginLeft := style.Margin[3]
+	marginTop := style.Margin[0]
+	marginRight := style.Margin[1]
+	marginBottom := style.Margin[2]
+
+	nodeX := x + marginLeft
+	nodeY := y + marginTop
+	nodeW := width - marginLeft - marginRight
+	nodeH := height - marginTop - marginBottom
+	if nodeW < 0 {
+		nodeW = 0
+	}
+	if nodeH < 0 {
+		nodeH = 0
+	}
+
+	return nodeX, nodeY, nodeW, nodeH
 }
 
 //nolint:gocyclo,nestif // image rendering supports compositing and fallback paths

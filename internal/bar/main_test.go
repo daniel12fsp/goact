@@ -28,7 +28,6 @@ func TestBarInstantiationWithConfig(t *testing.T) {
 		MaxUpdateHz: 30,
 		TrayEnabled: true,
 		TrayWidth:   100,
-		Theme:       DefaultThemeConfig(),
 	}
 
 	b := New(cfg, false, false)
@@ -137,22 +136,6 @@ func TestBarGetModuleEmptyName(t *testing.T) {
 	}
 }
 
-func TestBarThemeConfig(t *testing.T) {
-	cfg := &BarConfig{
-		Theme: ThemeConfig{
-			SeparatorWidth: 10,
-			BorderRadius:   5,
-		},
-	}
-
-	b := New(cfg, false, false)
-
-	theme := b.ThemeConfig()
-	if theme.SeparatorWidth != 10 {
-		t.Errorf("expected SeparatorWidth 10, got %d", theme.SeparatorWidth)
-	}
-}
-
 func TestBarSetDebugOptions(t *testing.T) {
 	b := New(nil, false, false)
 
@@ -220,31 +203,6 @@ func TestBarRunContextCancellation(t *testing.T) {
 	}
 }
 
-func TestToComponentTheme(t *testing.T) {
-	theme := ThemeConfig{
-		SeparatorWidth: 12,
-		BorderRadius:   6,
-	}
-
-	compTheme := toComponentTheme(theme)
-	if compTheme == nil {
-		t.Fatal("toComponentTheme() returned nil")
-	}
-
-	if compTheme.SeparatorWidth != 12 {
-		t.Errorf("expected SeparatorWidth 12, got %d", compTheme.SeparatorWidth)
-	}
-}
-
-func TestToComponentThemeEmpty(t *testing.T) {
-	theme := ThemeConfig{}
-
-	compTheme := toComponentTheme(theme)
-	if compTheme == nil {
-		t.Fatal("toComponentTheme() returned nil")
-	}
-}
-
 func TestBarNewWithNilConfig(t *testing.T) {
 	b := New(nil, false, false)
 
@@ -267,9 +225,4 @@ func TestBarModuleOrderPopulated(t *testing.T) {
 	if len(b.moduleOrder) == 0 {
 		t.Log("note: no module order defined in default config")
 	}
-}
-
-func TestDefaultThemeConfig(t *testing.T) {
-	theme := DefaultThemeConfig()
-	_ = theme
 }

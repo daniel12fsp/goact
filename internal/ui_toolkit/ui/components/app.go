@@ -10,7 +10,6 @@ type App struct {
 	root           ElementSpec
 	app            *Application
 	node           *Node
-	theme          *Theme
 	moduleOutputs  map[string]*RenderTree
 	getModule      func(string) RuntimeComponent
 	moduleHost     func(string) ModuleHost
@@ -25,12 +24,6 @@ func NewApp(root ElementSpec) *App {
 		root:          root,
 		moduleOutputs: make(map[string]*RenderTree),
 	}
-}
-
-func (a *App) ConfigureTheme(t *Theme) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.theme = t
 }
 
 func (a *App) SetModuleOutputs(outputs map[string]*RenderTree) {

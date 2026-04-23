@@ -9,34 +9,17 @@ import (
 const elementTypeWindow = "window"
 
 func TestRenderRoot(t *testing.T) {
-	theme := ThemeConfig{
-		SeparatorWidth: 10,
-		BorderRadius:   5,
-	}
-
-	root := RenderRoot(theme)
+	root := RenderRoot()
 	if root.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", root.Type)
 	}
 }
 
 func TestRenderRootDefaultTheme(t *testing.T) {
-	theme := DefaultThemeConfig()
-	root := RenderRoot(theme)
+	root := RenderRoot()
 
 	if root.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", root.Type)
-	}
-}
-
-func TestDefaultThemeConfigValues(t *testing.T) {
-	theme := DefaultThemeConfig()
-
-	if theme.Background == "" {
-		t.Error("expected non-empty Background")
-	}
-	if theme.Foreground == "" {
-		t.Error("expected non-empty Foreground")
 	}
 }
 

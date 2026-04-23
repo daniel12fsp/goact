@@ -56,28 +56,8 @@ func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	}
 	if tree.Root != nil {
 		tree.Root.ModuleName = m.name
-		m.applyTheme(tree.Root)
 	}
 	return tree, nil
-}
-
-func (m *moduleBase) applyTheme(root *RenderNode) {
-	if root == nil {
-		return
-	}
-	theme, ok := m.props["theme"].(*Theme)
-	if !ok || theme == nil {
-		return
-	}
-	if root.Style.Background == nil {
-		root.Style.Background = theme.Background
-	}
-	if root.Style.Color == nil {
-		root.Style.Color = theme.Foreground
-	}
-	if root.Style.BorderRadius == 0 {
-		root.Style.BorderRadius = theme.BorderRadius
-	}
 }
 
 func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {

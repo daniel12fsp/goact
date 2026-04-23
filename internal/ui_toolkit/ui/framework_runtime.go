@@ -16,14 +16,9 @@ import (
 	"my_bar/internal/ui_toolkit/ui/components"
 )
 
-type ThemeConfigProvider interface {
-	ThemeConfig() renderpkg.ThemeConfig
-}
-
 type RuntimeProvider interface {
 	Render(context.Context) (*components.RenderTree, error)
 	RuntimeRoot() dsl.Element
-	ThemeConfig() renderpkg.ThemeConfig
 }
 
 type runtimeWindowSetter interface {
@@ -240,7 +235,6 @@ func resolveBackendType(target string) (string, error) {
 type FrameworkRuntime struct {
 	provider       RuntimeProvider
 	root           dsl.Element
-	theme          renderpkg.ThemeConfig
 	style          RuntimeStyle
 	backendType    string
 	backend        display.DisplayBackend
@@ -258,7 +252,6 @@ func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvide
 	}
 
 	root := provider.RuntimeRoot()
-	theme := provider.ThemeConfig()
 	style := runtimeStyleFromRoot(root)
 
 	fonts, err := renderpkg.NewFontManager(style.Font)
@@ -271,8 +264,6 @@ func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvide
 		_ = fonts.Close()
 		return nil, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
-	canvasRenderer.SetTheme(theme)
-
 	backendType, err := resolveBackendType(style.BackendTarget)
 	if err != nil {
 		_ = fonts.Close()
@@ -302,7 +293,6 @@ func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvide
 	rt := &FrameworkRuntime{
 		provider:       provider,
 		root:           root,
-		theme:          theme,
 		style:          style,
 		backendType:    backendType,
 		backend:        backend,
@@ -396,10 +386,8 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		width = 1920
 	}
 
-	bgFallback := mustParseHexRenderColor("#1e1e1eff")
-	fgFallback := mustParseHexRenderColor("#c8c8c8ff")
-	bgColor := parseThemeRenderColor(rt.theme.Background, "Background", bgFallback)
-	fgColor := parseThemeRenderColor(rt.theme.Foreground, "Foreground", fgFallback)
+	bgColor := mustParseHexRenderColor("#1e1e1eff")
+	fgColor := mustParseHexRenderColor("#c8c8c8ff")
 	bg := &bgColor
 	fg := &fgColor
 

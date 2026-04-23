@@ -19,7 +19,6 @@ type Bar struct {
 	moduleHosts    map[string]*hostImpl
 	moduleOrder    []string
 	app            *uicomponent.App
-	theme          *uicomponent.Theme
 	debugImagePath string
 	debugWidth     int
 
@@ -38,7 +37,6 @@ type BarConfig struct {
 	TrayEnabled    bool
 	TrayWidth      int
 	TrayPosition   string
-	Theme          ThemeConfig
 }
 
 type trayOffsetModule interface {
@@ -47,15 +45,13 @@ type trayOffsetModule interface {
 
 func New(cfg *BarConfig, _ bool, _ bool) *Bar {
 	if cfg == nil {
-		cfg = &BarConfig{Theme: DefaultThemeConfig()}
+		cfg = &BarConfig{}
 	}
-	theme := toComponentTheme(cfg.Theme)
-	root, moduleOrder := render(theme)
+	root, moduleOrder := render()
 	modules := collectRuntimeModules(root)
 	app := uicomponent.NewApp(toElementSpec(root))
-	b := &Bar{config: cfg, theme: theme, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]*hostImpl, len(moduleOrder))}
+	b := &Bar{config: cfg, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]*hostImpl, len(moduleOrder))}
 	app.SetModuleHostFactory(b.createModuleHost)
-	app.ConfigureTheme(theme)
 	return b
 }
 
@@ -137,16 +133,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 }
 
 func (b *Bar) RuntimeRoot() dsl.Element {
-	b.mu.RLock()
-	theme := b.config.Theme
-	b.mu.RUnlock()
-	return RenderRoot(theme)
-}
-
-func (b *Bar) ThemeConfig() ThemeConfig {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-	return b.config.Theme
+	return RenderRoot()
 }
 
 func (b *Bar) Stop() error {
@@ -249,12 +236,4 @@ func collectRuntimeModules(root dsl.Element) map[string]module.Module {
 	}
 	visit(root)
 	return modules
-}
-
-func toComponentTheme(theme ThemeConfig) *uicomponent.Theme {
-	t := &uicomponent.Theme{
-		SeparatorWidth: theme.SeparatorWidth,
-		BorderRadius:   theme.BorderRadius,
-	}
-	return t
 }
