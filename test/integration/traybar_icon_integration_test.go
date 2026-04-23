@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"my_bar/internal/bar"
-	module "my_bar/internal/bar/components"
-	"my_bar/internal/bar/components/traybar"
+	"bar/apps/bar"
+	module "bar/apps/bar/components"
+	"bar/apps/bar/components/traybar"
 )
 
 func TestTraybar_WithDockRequest_ShowsIcons(t *testing.T) {

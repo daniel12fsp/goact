@@ -1,0 +1,507 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"image"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"ui_toolkit/log"
+	dsl "ui_toolkit/dsl"
+	renderpkg "ui_toolkit/render"
+	"ui_toolkit/target/display"
+	"ui_toolkit/ui/components"
+)
+
+type RuntimeProvider interface {
+	Render(context.Context) (*components.RenderTree, error)
+	RuntimeRoot() dsl.Element
+}
+
+type runtimeWindowSetter interface {
+	SetRuntimeWindow(window any, barHeight int)
+}
+
+type runtimeEventDispatcher interface {
+	DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool
+}
+
+type runtimeModuleOffsetSetter interface {
+	SetModuleOffset(moduleName string, x int)
+}
+
+type RuntimeStyle struct {
+	BackendTarget string
+	Position      string
+	Font          string
+	Height        int
+	MaxUpdateHz   int
+}
+
+const (
+	positionBottom    = "bottom"
+	positionLeft      = "left"
+	positionRight     = "right"
+	scrollPayloadUp   = "up"
+	scrollPayloadDown = "down"
+)
+
+func defaultRuntimeStyle() RuntimeStyle {
+	return RuntimeStyle{
+		BackendTarget: display.DisplayX11,
+		Position:      "top",
+		Height:        30,
+		MaxUpdateHz:   30,
+	}
+}
+
+func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
+	rs := defaultRuntimeStyle()
+	applyRootRuntimeStyle(&rs, root)
+
+	style, _ := root.GetProp("style").(map[string]any)
+	if style == nil {
+		return rs
+	}
+
+	applyStyleRuntimeStyle(&rs, style)
+	return rs
+}
+
+func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
+	if h, ok := toInt(root.GetProp("height")); ok && h > 0 {
+		rs.Height = h
+	}
+	if v, ok := root.GetProp("backendTarget").(string); ok && v != "" {
+		rs.BackendTarget = v
+	}
+	if v, ok := root.GetProp("position").(string); ok && v != "" {
+		rs.Position = v
+	}
+	if v, ok := root.GetProp("font").(string); ok && v != "" {
+		rs.Font = v
+	}
+	if hz, ok := toInt(root.GetProp("maxUpdateHz")); ok && hz > 0 {
+		rs.MaxUpdateHz = hz
+	}
+}
+
+func applyStyleRuntimeStyle(rs *RuntimeStyle, style map[string]any) {
+	applyBackendStyle(rs, style)
+	applyWindowStyle(rs, style)
+	applyFontStyle(rs, style)
+	applyRefreshStyle(rs, style)
+}
+
+func applyBackendStyle(rs *RuntimeStyle, style map[string]any) {
+	if v, ok := style["backendTarget"].(string); ok && v != "" {
+		rs.BackendTarget = v
+	}
+	if backend, ok := style["backend"].(map[string]any); ok {
+		if target, ok := backend["target"].(string); ok && target != "" {
+			rs.BackendTarget = target
+		}
+	}
+}
+
+func applyWindowStyle(rs *RuntimeStyle, style map[string]any) {
+	if v, ok := style["position"].(string); ok && v != "" {
+		rs.Position = v
+	}
+	if window, ok := style["window"].(map[string]any); ok {
+		if pos, ok := window["position"].(string); ok && pos != "" {
+			rs.Position = pos
+		}
+	}
+}
+
+func applyFontStyle(rs *RuntimeStyle, style map[string]any) {
+	if v, ok := style["font"].(string); ok && v != "" {
+		rs.Font = v
+	}
+	if font, ok := style["font"].(map[string]any); ok {
+		if family, ok := font["family"].(string); ok && family != "" {
+			rs.Font = family
+		}
+	}
+}
+
+func applyRefreshStyle(rs *RuntimeStyle, style map[string]any) {
+	if hz, ok := toInt(style["maxUpdateHz"]); ok && hz > 0 {
+		rs.MaxUpdateHz = hz
+	}
+	if refresh, ok := style["refresh"].(map[string]any); ok {
+		if hz, ok := toInt(refresh["maxUpdateHz"]); ok && hz > 0 {
+			rs.MaxUpdateHz = hz
+		}
+	}
+}
+
+func toInt(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int32:
+		return int(n), true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	default:
+		return 0, false
+	}
+}
+
+func parseThemeRenderColor(raw, field string, fallback components.RenderColor) components.RenderColor {
+	if parsed, ok := parseHexRenderColor(raw); ok {
+		return parsed
+	}
+	log.Warn("ui: invalid theme color; using fallback", "field", field, "value", raw)
+	return fallback
+}
+
+func mustParseHexRenderColor(raw string) components.RenderColor {
+	parsed, ok := parseHexRenderColor(raw)
+	if !ok {
+		panic("invalid hardcoded hex color: " + raw)
+	}
+	return parsed
+}
+
+func parseHexRenderColor(raw string) (components.RenderColor, bool) {
+	value := strings.TrimSpace(raw)
+	value = strings.TrimPrefix(value, "#")
+	if len(value) != 6 && len(value) != 8 {
+		return components.RenderColor{}, false
+	}
+
+	r, ok := parseHexByte(value[0:2])
+	if !ok {
+		return components.RenderColor{}, false
+	}
+	g, ok := parseHexByte(value[2:4])
+	if !ok {
+		return components.RenderColor{}, false
+	}
+	b, ok := parseHexByte(value[4:6])
+	if !ok {
+		return components.RenderColor{}, false
+	}
+	a := uint8(255)
+	if len(value) == 8 {
+		a, ok = parseHexByte(value[6:8])
+		if !ok {
+			return components.RenderColor{}, false
+		}
+	}
+
+	return components.RenderColor{R: r, G: g, B: b, A: a}, true
+}
+
+func parseHexByte(value string) (uint8, bool) {
+	parsed, err := strconv.ParseUint(value, 16, 8)
+	if err != nil {
+		return 0, false
+	}
+	return uint8(parsed), true
+}
+
+func toDisplayPosition(position string) display.Position {
+	switch position {
+	case positionBottom:
+		return display.PositionBottom
+	case positionLeft:
+		return display.PositionLeft
+	case positionRight:
+		return display.PositionRight
+	default:
+		return display.PositionTop
+	}
+}
+
+func resolveBackendType(target string) (string, error) {
+	if target == "" {
+		return display.DisplayX11, nil
+	}
+	if target == display.DisplayAuto {
+		return display.DetectDisplay()
+	}
+	return target, nil
+}
+
+type FrameworkRuntime struct {
+	provider       RuntimeProvider
+	root           dsl.Element
+	style          RuntimeStyle
+	backendType    string
+	backend        display.DisplayBackend
+	surface        display.BarSurface
+	canvasRenderer *renderpkg.CanvasRenderer
+	fontManager    *renderpkg.FontManager
+
+	mu      sync.RWMutex
+	regions []renderpkg.ClickRegion
+}
+
+func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvider) (*FrameworkRuntime, error) {
+	if provider == nil {
+		return nil, fmt.Errorf("runtime provider is nil")
+	}
+
+	root := provider.RuntimeRoot()
+	style := runtimeStyleFromRoot(root)
+
+	fonts, err := renderpkg.NewFontManager(style.Font)
+	if err != nil {
+		return nil, fmt.Errorf("initialize font manager: %w", err)
+	}
+
+	canvasRenderer, err := renderpkg.NewCanvasRendererWithImages(fonts, images)
+	if err != nil {
+		_ = fonts.Close()
+		return nil, fmt.Errorf("initialize canvas renderer: %w", err)
+	}
+	backendType, err := resolveBackendType(style.BackendTarget)
+	if err != nil {
+		_ = fonts.Close()
+		return nil, fmt.Errorf("resolve backend type: %w", err)
+	}
+
+	backend, err := display.NewDisplayBackend(backendType)
+	if err != nil {
+		_ = fonts.Close()
+		return nil, fmt.Errorf("create display backend: %w", err)
+	}
+
+	position := toDisplayPosition(style.Position)
+	if err := backend.Init(&display.DisplayConfig{Type: backendType, Position: position, Height: style.Height}); err != nil {
+		_ = backend.Close()
+		_ = fonts.Close()
+		return nil, fmt.Errorf("initialize display backend: %w", err)
+	}
+
+	surface, err := backend.CreateBar(display.BarOptions{Position: position, Height: style.Height})
+	if err != nil {
+		_ = backend.Close()
+		_ = fonts.Close()
+		return nil, fmt.Errorf("create bar surface: %w", err)
+	}
+
+	rt := &FrameworkRuntime{
+		provider:       provider,
+		root:           root,
+		style:          style,
+		backendType:    backendType,
+		backend:        backend,
+		surface:        surface,
+		canvasRenderer: canvasRenderer,
+		fontManager:    fonts,
+	}
+
+	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
+		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
+	}
+
+	backend.SetClickHandler(rt.handleClickAction)
+	return rt, nil
+}
+
+func (rt *FrameworkRuntime) click(x, y int) error {
+	return rt.clickWithButton(x, y, 0)
+}
+
+func clickPayloadForButton(moduleName, payload string, button int) string {
+	if payload == "" {
+		return ""
+	}
+
+	if moduleName == "volume" || moduleName == "microphone" {
+		switch button {
+		case 4:
+			return scrollPayloadUp
+		case 5:
+			return scrollPayloadDown
+		}
+	}
+
+	return payload
+}
+
+func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	point := image.Pt(x, y)
+	for i := len(rt.regions) - 1; i >= 0; i-- {
+		region := rt.regions[i]
+		if !point.In(region.Bounds) || region.EventPayload == "" {
+			continue
+		}
+
+		payload := clickPayloadForButton(region.ModuleName, region.EventPayload, button)
+		if payload == "" {
+			return nil
+		}
+
+		handled := false
+		if region.ModuleName != "" {
+			if dispatcher, ok := rt.provider.(runtimeEventDispatcher); ok {
+				handled = dispatcher.DispatchModuleEvent(context.Background(), region.ModuleName, payload)
+			}
+		}
+
+		if !handled {
+			InvokeClickHandler(payload)
+		}
+
+		return nil
+	}
+	return nil
+}
+
+func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
+	switch a := action.(type) {
+	case display.ClickPoint:
+		return rt.clickWithButton(a.X, a.Y, a.Button)
+	case *display.ClickPoint:
+		if a == nil {
+			return nil
+		}
+		return rt.clickWithButton(a.X, a.Y, a.Button)
+	default:
+		return nil
+	}
+}
+
+func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
+	tree, err := rt.provider.Render(ctx)
+	if err != nil {
+		return err
+	}
+	trees := FlattenRenderTree(tree)
+	width := rt.surface.GetWidth()
+	if width <= 0 {
+		width = 1920
+	}
+
+	bgColor := mustParseHexRenderColor("#1e1e1eff")
+	fgColor := mustParseHexRenderColor("#c8c8c8ff")
+	bg := &bgColor
+	fg := &fgColor
+	renderTheme := rt.canvasRenderer.Theme()
+	renderTheme.ModuleGap = effectiveModuleGap(rt.root)
+	rt.canvasRenderer.SetTheme(renderTheme)
+
+	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, rt.style.Height, rt.canvasRenderer.MeasureNode)
+	img, newRegions, err := rt.canvasRenderer.Image(trees, width, rt.style.Height, bg, fg, layoutUnits)
+	if err != nil {
+		return err
+	}
+
+	if offsetSetter, ok := rt.provider.(runtimeModuleOffsetSetter); ok {
+		if trayX, ok := moduleLeftBound(newRegions, "traybar"); ok {
+			offsetSetter.SetModuleOffset("traybar", trayX)
+		}
+	}
+
+	rt.mu.Lock()
+	rt.regions = newRegions
+	rt.mu.Unlock()
+
+	return rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {})
+}
+
+func effectiveModuleGap(root dsl.Element) int {
+	if root.Type != "window" || len(root.Children) == 0 {
+		return 0
+	}
+
+	outer := root.Children[0]
+	if outer.Type != "flex" || len(outer.Children) == 0 {
+		return 0
+	}
+
+	for _, child := range outer.Children {
+		if child.Type != "flex" {
+			continue
+		}
+		return convertGap(propValue(child.Props, "gap"))
+	}
+
+	return 0
+}
+
+func moduleLeftBound(regions []renderpkg.ClickRegion, moduleName string) (int, bool) {
+	found := false
+	minX := 0
+	for _, region := range regions {
+		if region.ModuleName != moduleName {
+			continue
+		}
+		if region.Bounds.Dx() <= 0 {
+			continue
+		}
+		if !found || region.Bounds.Min.X < minX {
+			minX = region.Bounds.Min.X
+			found = true
+		}
+	}
+
+	return minX, found
+}
+
+func (rt *FrameworkRuntime) Run(ctx context.Context) error {
+	if err := rt.RenderFrame(ctx); err != nil {
+		return err
+	}
+	if err := rt.surface.Show(); err != nil {
+		return err
+	}
+
+	tick := time.Second / time.Duration(rt.style.MaxUpdateHz)
+	ticker := time.NewTicker(tick)
+	defer ticker.Stop()
+
+	errCh := make(chan error, 1)
+	go func() {
+		err := rt.backend.ProcessEvents(ctx)
+		if err != nil && err != context.Canceled {
+			errCh <- err
+		}
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-errCh:
+			return err
+		case <-ticker.C:
+			if err := rt.RenderFrame(ctx); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (rt *FrameworkRuntime) Close() error {
+	var firstErr error
+	if rt.surface != nil {
+		if err := rt.surface.Close(); err != nil {
+			firstErr = err
+		}
+	}
+	if rt.backend != nil {
+		if err := rt.backend.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	if rt.fontManager != nil {
+		if err := rt.fontManager.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}

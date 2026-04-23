@@ -2,7 +2,7 @@
 
 package integration
 
-import "my_bar/internal/config"
+import "bar/apps/bar/config"
 
 func integrationRuntimeConfig() *config.Config {
 	return &config.Config{

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"syscall"
 
-	barpkg "my_bar/internal/bar"
-	"my_bar/internal/bar/components/traybar"
-	baricons "my_bar/internal/bar/icons"
-	"my_bar/internal/log"
+	barpkg "bar/apps/bar"
+	"bar/apps/bar/components/traybar"
+	baricons "bar/apps/bar/icons"
+	"ui_toolkit/log"
 
-	"my_bar/internal/ui_toolkit/ui"
+	"ui_toolkit/ui"
 )
 
 func parseLogLevel(level string) (slog.Level, error) {

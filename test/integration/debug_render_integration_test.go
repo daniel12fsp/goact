@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"my_bar/internal/bar"
+	"bar/apps/bar"
 )
 
 func TestDebugRender_ShowsModuleIntegrations(t *testing.T) {
