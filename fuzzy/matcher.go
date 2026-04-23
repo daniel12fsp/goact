@@ -46,6 +46,9 @@ func (m *Matcher) Search(query string, items []string) []Result {
 	results := make([]Result, 0, len(items))
 	for i, item := range items {
 		score, spans := m.Score(query, item)
+		if score <= 0 {
+			continue
+		}
 		if score < m.threshold {
 			continue
 		}
