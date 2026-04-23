@@ -288,6 +288,42 @@ func TestFlattenRenderTree_DoesNotMutateInputTree(t *testing.T) {
 	}
 }
 
+func TestFlattenRenderTree_PreservesStyledSingleChildContainer(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeContainer,
+					Style: module.Style{
+						Padding: [4]int{0, 5, 0, 5},
+						Margin:  [4]int{0, 4, 0, 4},
+					},
+					Children: []*module.Node{{Type: module.NodeText, Text: "datetime"}},
+				},
+			},
+		},
+	}
+
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 1 || flat[0] == nil || flat[0].Root == nil {
+		t.Fatalf("unexpected flattened output: %+v", flat)
+	}
+
+	if flat[0].Root.Type != module.NodeContainer {
+		t.Fatalf("expected styled container to be preserved, got node type %v", flat[0].Root.Type)
+	}
+	if flat[0].Root.Style.Padding != [4]int{0, 5, 0, 5} {
+		t.Fatalf("expected padding [0 5 0 5], got %v", flat[0].Root.Style.Padding)
+	}
+	if flat[0].Root.Style.Margin != [4]int{0, 4, 0, 4} {
+		t.Fatalf("expected margin [0 4 0 4], got %v", flat[0].Root.Style.Margin)
+	}
+	if len(flat[0].Root.Children) != 1 || flat[0].Root.Children[0].Text != "datetime" {
+		t.Fatalf("expected single datetime child, got %+v", flat[0].Root.Children)
+	}
+}
+
 func TestFlattenRenderTreeNil(t *testing.T) {
 	flat := FlattenRenderTree(nil)
 	if flat != nil {

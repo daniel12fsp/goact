@@ -54,7 +54,7 @@ func FlattenRenderTree(tree *components.RenderTree) []*components.RenderTree {
 	}
 
 	node := tree.Root
-	for node != nil && node.Type == components.RenderNodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == components.RenderNodeContainer {
+	for node != nil && node.Type == components.RenderNodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == components.RenderNodeContainer && !shouldPreserveContainer(node) && !shouldPreserveContainer(node.Children[0]) {
 		node = node.Children[0]
 	}
 	if node == nil {
@@ -84,10 +84,12 @@ func removeNestedContainers(node *components.RenderNode, parentModuleName string
 
 	if len(node.Children) == 1 {
 		child := node.Children[0]
-		if child.Type == components.RenderNodeContainer {
+		if child.Type == components.RenderNodeContainer && !shouldPreserveContainer(node) {
 			return removeNestedContainers(child, effectiveModuleName)
 		}
-		return withModuleName(child, effectiveModuleName)
+		if !shouldPreserveContainer(node) {
+			return withModuleName(child, effectiveModuleName)
+		}
 	}
 
 	newNode := *node
@@ -96,6 +98,27 @@ func removeNestedContainers(node *components.RenderNode, parentModuleName string
 		newNode.Children = append(newNode.Children, removeNestedContainers(child, effectiveModuleName))
 	}
 	return withModuleName(&newNode, effectiveModuleName)
+}
+
+func shouldPreserveContainer(node *components.RenderNode) bool {
+	if node == nil || node.Type != components.RenderNodeContainer {
+		return false
+	}
+
+	if node.Interactive || node.EventPayload != "" || node.Tooltip != "" {
+		return true
+	}
+
+	style := node.Style
+	if style.Background != nil || style.BorderColor != nil || style.SeparatorBg != nil {
+		return true
+	}
+
+	if style.Padding != [4]int{} || style.Margin != [4]int{} {
+		return true
+	}
+
+	return style.BorderWidth != 0 || style.BorderRadius != 0 || style.Width != 0
 }
 
 func isLeafRenderable(node *components.RenderNode) bool {
