@@ -56,6 +56,7 @@ func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	}
 	if tree.Root != nil {
 		tree.Root.ModuleName = m.name
+		applyModuleRootStyleOverrides(tree.Root, m.props)
 	}
 	return tree, nil
 }

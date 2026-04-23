@@ -72,8 +72,8 @@ func TestSegmentConfigDefaultSegmentConfig(t *testing.T) {
 	if seg.SeparatorBackground == nil {
 		t.Fatal("expected separator background to be set")
 	}
-	if seg.BorderRadius == 0 {
-		t.Error("expected non-zero border radius")
+	if seg.BorderRadius != 0 {
+		t.Errorf("expected border radius 0, got %d", seg.BorderRadius)
 	}
 }
 

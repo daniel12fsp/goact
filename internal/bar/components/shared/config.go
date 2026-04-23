@@ -46,7 +46,7 @@ func DefaultSegmentConfigHex(background, foreground string) SegmentConfig {
 		Background:          bg,
 		Foreground:          fg,
 		SeparatorBackground: MustColorConfigFromHex(background),
-		BorderRadius:        4,
+		BorderRadius:        0,
 	}
 }
 
