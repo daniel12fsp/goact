@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -20,17 +21,46 @@ type clipboardStrategy struct {
 
 type commandClipboardProvider struct {
 	strategies []clipboardStrategy
+	runner     clipboardCommandRunner
+}
+
+type clipboardCommandRunner interface {
+	LookPath(name string) error
+	CombinedOutput(ctx context.Context, name string, args []string, stdin io.Reader) ([]byte, error)
+}
+
+type execClipboardCommandRunner struct{}
+
+func (execClipboardCommandRunner) LookPath(name string) error {
+	_, err := exec.LookPath(name)
+	return err
+}
+
+func (execClipboardCommandRunner) CombinedOutput(ctx context.Context, name string, args []string, stdin io.Reader) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = stdin
+	return cmd.CombinedOutput()
 }
 
 func newCommandClipboardProvider() inputClipboardProvider {
-	strategies := availableClipboardStrategies()
+	return newCommandClipboardProviderWithRunner(execClipboardCommandRunner{})
+}
+
+func newCommandClipboardProviderWithRunner(runner clipboardCommandRunner) inputClipboardProvider {
+	if runner == nil {
+		runner = execClipboardCommandRunner{}
+	}
+	strategies := availableClipboardStrategies(runner)
 	if len(strategies) == 0 {
 		return nil
 	}
-	return &commandClipboardProvider{strategies: strategies}
+	return &commandClipboardProvider{strategies: strategies, runner: runner}
 }
 
-func availableClipboardStrategies() []clipboardStrategy {
+func availableClipboardStrategies(runner clipboardCommandRunner) []clipboardStrategy {
+	if runner == nil {
+		runner = execClipboardCommandRunner{}
+	}
 	all := []clipboardStrategy{
 		{copy: []string{"wl-copy"}, paste: []string{"wl-paste", "-n"}},
 		{copy: []string{"xclip", "-selection", "clipboard"}, paste: []string{"xclip", "-selection", "clipboard", "-o"}},
@@ -45,10 +75,10 @@ func availableClipboardStrategies() []clipboardStrategy {
 		if len(s.copy) == 0 || len(s.paste) == 0 {
 			continue
 		}
-		if _, err := exec.LookPath(s.copy[0]); err != nil {
+		if err := runner.LookPath(s.copy[0]); err != nil {
 			continue
 		}
-		if _, err := exec.LookPath(s.paste[0]); err != nil {
+		if err := runner.LookPath(s.paste[0]); err != nil {
 			continue
 		}
 		out = append(out, s)
@@ -59,7 +89,7 @@ func availableClipboardStrategies() []clipboardStrategy {
 func (p *commandClipboardProvider) Set(text string) error {
 	var lastErr error
 	for _, s := range p.strategies {
-		if err := runClipboardSetCommand(s.copy, text); err == nil {
+		if err := runClipboardSetCommand(p.runner, s.copy, text); err == nil {
 			return nil
 		} else {
 			lastErr = err
@@ -74,7 +104,7 @@ func (p *commandClipboardProvider) Set(text string) error {
 func (p *commandClipboardProvider) Get() (string, error) {
 	var lastErr error
 	for _, s := range p.strategies {
-		text, err := runClipboardGetCommand(s.paste)
+		text, err := runClipboardGetCommand(p.runner, s.paste)
 		if err == nil {
 			return text, nil
 		}
@@ -86,28 +116,32 @@ func (p *commandClipboardProvider) Get() (string, error) {
 	return "", lastErr
 }
 
-func runClipboardSetCommand(args []string, text string) error {
+func runClipboardSetCommand(runner clipboardCommandRunner, args []string, text string) error {
 	if len(args) == 0 {
 		return errors.New("missing clipboard set command")
 	}
+	if runner == nil {
+		runner = execClipboardCommandRunner{}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), clipboardCommandTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-	cmd.Stdin = bytes.NewBufferString(text)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	out, err := runner.CombinedOutput(ctx, args[0], args[1:], bytes.NewBufferString(text))
+	if err != nil {
 		return fmt.Errorf("clipboard set failed: %w (%s)", err, string(out))
 	}
 	return nil
 }
 
-func runClipboardGetCommand(args []string) (string, error) {
+func runClipboardGetCommand(runner clipboardCommandRunner, args []string) (string, error) {
 	if len(args) == 0 {
 		return "", errors.New("missing clipboard get command")
 	}
+	if runner == nil {
+		runner = execClipboardCommandRunner{}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), clipboardCommandTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
-	out, err := cmd.CombinedOutput()
+	out, err := runner.CombinedOutput(ctx, args[0], args[1:], nil)
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
