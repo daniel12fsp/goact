@@ -1,9 +1,9 @@
 package ui
 
 import (
+	module "bar/components"
 	"context"
 	"fmt"
-	module "bar/components"
 	"testing"
 	"time"
 )
@@ -321,6 +321,39 @@ func TestFlattenRenderTree_PreservesStyledSingleChildContainer(t *testing.T) {
 	}
 	if len(flat[0].Root.Children) != 1 || flat[0].Root.Children[0].Text != "datetime" {
 		t.Fatalf("expected single datetime child, got %+v", flat[0].Root.Children)
+	}
+}
+
+func TestFlattenRenderTree_UnwrapsLayoutOnlySingleChildContainer(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeContainer,
+					Style: module.Style{
+						Direction: "row",
+						Justify:   "space-between",
+						Gap:       0,
+					},
+					Children: []*module.Node{
+						{Type: module.NodeText, Text: "left"},
+						{Type: module.NodeText, Text: "right"},
+					},
+				},
+			},
+		},
+	}
+
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 2 {
+		t.Fatalf("expected 2 flattened trees, got %d", len(flat))
+	}
+	if flat[0].Root == nil || flat[0].Root.Text != "left" {
+		t.Fatalf("expected first node text left, got %+v", flat[0].Root)
+	}
+	if flat[1].Root == nil || flat[1].Root.Text != "right" {
+		t.Fatalf("expected second node text right, got %+v", flat[1].Root)
 	}
 }
 

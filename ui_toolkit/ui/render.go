@@ -54,7 +54,7 @@ func FlattenRenderTree(tree *components.RenderTree) []*components.RenderTree {
 	}
 
 	node := tree.Root
-	for node != nil && node.Type == components.RenderNodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == components.RenderNodeContainer && !shouldPreserveContainer(node) && !shouldPreserveContainer(node.Children[0]) {
+	for node != nil && node.Type == components.RenderNodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == components.RenderNodeContainer && !shouldPreserveContainer(node) && (!shouldPreserveContainer(node.Children[0]) || isLayoutOnlyContainer(node.Children[0])) {
 		node = node.Children[0]
 	}
 	if node == nil {
@@ -123,6 +123,29 @@ func shouldPreserveContainer(node *components.RenderNode) bool {
 	}
 
 	return style.BorderWidth != 0 || style.BorderRadius != 0 || style.Width != 0
+}
+
+func isLayoutOnlyContainer(node *components.RenderNode) bool {
+	if node == nil || node.Type != components.RenderNodeContainer {
+		return false
+	}
+
+	if node.Interactive || node.EventPayload != "" || node.Tooltip != "" {
+		return false
+	}
+
+	style := node.Style
+	if style.Background != nil || style.BorderColor != nil || style.SeparatorBg != nil {
+		return false
+	}
+	if style.Padding != [4]int{} || style.Margin != [4]int{} {
+		return false
+	}
+	if style.BorderWidth != 0 || style.BorderRadius != 0 || style.Width != 0 {
+		return false
+	}
+
+	return style.Direction != "" || style.Justify != "" || style.Align != "" || style.Gap != 0
 }
 
 func isLeafRenderable(node *components.RenderNode) bool {
