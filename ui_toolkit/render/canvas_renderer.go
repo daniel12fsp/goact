@@ -3,6 +3,7 @@ package render
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	flex "ui_toolkit/flex"
 	"ui_toolkit/log"
@@ -383,8 +384,14 @@ func (r *CanvasRenderer) measureNode(node *components.RenderNode) int {
 
 	switch node.Type {
 	case components.RenderNodeText:
-		textWidth, _ := r.measureText(node.Text, fontSize)
-		return textWidth + paddingW + marginW + borderW
+		w := 0
+		if node.Style.Width > 0 {
+			w = node.Style.Width
+		} else {
+			textWidth, _ := r.measureText(node.Text, fontSize)
+			w = textWidth
+		}
+		return w + paddingW + marginW + borderW
 	case components.RenderNodeImage:
 		w := fontSize
 		if node.Style.Width > 0 {
@@ -669,7 +676,49 @@ func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 		return
 	}
 
-	_ = c.DrawText(textX, textY, node.Text, face, textColor)
+	text := node.Text
+	tailClip := strings.HasPrefix(node.EventPayload, "input:")
+	text = r.clipTextToWidth(text, availableWidth, fontSize, tailClip)
+	if text == "" {
+		return
+	}
+	_ = c.DrawText(textX, textY, text, face, textColor)
+}
+
+func (r *CanvasRenderer) clipTextToWidth(text string, width, fontSize int, tail bool) string {
+	if text == "" || width <= 0 {
+		return ""
+	}
+	if w, _ := r.measureText(text, fontSize); w <= width {
+		return text
+	}
+
+	runes := []rune(text)
+	if len(runes) == 0 {
+		return ""
+	}
+
+	if tail {
+		for len(runes) > 0 {
+			candidate := string(runes)
+			w, _ := r.measureText(candidate, fontSize)
+			if w <= width {
+				return candidate
+			}
+			runes = runes[1:]
+		}
+		return ""
+	}
+
+	for len(runes) > 0 {
+		candidate := string(runes)
+		w, _ := r.measureText(candidate, fontSize)
+		if w <= width {
+			return candidate
+		}
+		runes = runes[:len(runes)-1]
+	}
+	return ""
 }
 
 func marginAdjustedRect(style components.RenderStyle, x, y, width, height int) (int, int, int, int) {

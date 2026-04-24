@@ -172,3 +172,19 @@ func TestX11Backend_GetRegions(t *testing.T) {
 		t.Errorf("expected 1 region, got %d", len(got))
 	}
 }
+
+func TestX11Backend_HandleKeyPress(t *testing.T) {
+	backend := &X11Backend{}
+
+	var got uint32
+	backend.SetKeyHandler(func(keySym uint32) error {
+		got = keySym
+		return nil
+	})
+
+	backend.handleKeyPress('a')
+
+	if got != 'a' {
+		t.Fatalf("expected keysym %d, got %d", uint32('a'), got)
+	}
+}

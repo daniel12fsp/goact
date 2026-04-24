@@ -25,6 +25,32 @@ func TestMarginAdjustedRect_ClampsNegative(t *testing.T) {
 	}
 }
 
+func TestMeasureNode_TextRespectsExplicitWidth(t *testing.T) {
+	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	node := &module.Node{
+		Type: module.NodeText,
+		Text: "this is a long text that should not grow width",
+		Style: module.Style{
+			Width: 100,
+		},
+	}
+
+	if got := r.measureNode(node); got != 100 {
+		t.Fatalf("measureNode width = %d, want 100", got)
+	}
+}
+
+func TestClipTextToWidth_HeadAndTail(t *testing.T) {
+	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+
+	if got := r.clipTextToWidth("abcdefgh", 24, 12, false); got != "abcd" {
+		t.Fatalf("head clip = %q, want abcd", got)
+	}
+	if got := r.clipTextToWidth("abcdefgh", 24, 12, true); got != "efgh" {
+		t.Fatalf("tail clip = %q, want efgh", got)
+	}
+}
+
 func TestNestedCenteringWithMargins(t *testing.T) {
 	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 

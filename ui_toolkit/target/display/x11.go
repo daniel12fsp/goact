@@ -329,6 +329,10 @@ type X11Backend struct {
 	config        *DisplayConfig
 	conn          *xgb.Conn
 	screen        *xproto.ScreenInfo
+	minKeycode    xproto.Keycode
+	maxKeycode    xproto.Keycode
+	keysymsPerKey uint8
+	keysyms       []xproto.Keysym
 	barWindow     xproto.Window
 	barWidth      int
 	barHeight     int
@@ -336,6 +340,7 @@ type X11Backend struct {
 	surface       *X11BarSurface
 	regions       []render.ClickRegion
 	clickHandler  func(interface{}) error
+	keyHandler    func(uint32) error
 	defaultCursor xproto.Cursor
 	pointerCursor xproto.Cursor
 	pointerActive bool
@@ -369,6 +374,9 @@ func (b *X11Backend) Init(cfg *DisplayConfig) error {
 		return errors.New("no X11 screens available")
 	}
 	b.screen = &setup.Roots[0]
+	b.minKeycode = setup.MinKeycode
+	b.maxKeycode = setup.MaxKeycode
+	b.refreshKeyboardMapping()
 
 	b.barHeight = cfg.Height
 	if b.barHeight <= 0 {
@@ -397,7 +405,7 @@ func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
 		int16(x), int16(y), uint16(width), uint16(height), 0,
 		xproto.WindowClassInputOutput, b.screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
-		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion}).Check()
+		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress}).Check()
 	if err != nil {
 		return nil, err
 	}
@@ -550,6 +558,12 @@ func (b *X11Backend) SetClickHandler(handler func(interface{}) error) {
 	b.clickHandler = handler
 }
 
+func (b *X11Backend) SetKeyHandler(handler func(uint32) error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.keyHandler = handler
+}
+
 func (b *X11Backend) getRegions() []render.ClickRegion {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -646,9 +660,60 @@ func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 				b.handleButtonPress(int(e.EventX), int(e.EventY), int(e.Detail))
 			case xproto.MotionNotifyEvent:
 				b.handleMotionNotify(int(e.EventX), int(e.EventY))
+			case xproto.KeyPressEvent:
+				keySym := b.keySymForKeycode(e.Detail, e.State)
+				if keySym != 0 {
+					b.handleKeyPress(keySym)
+				}
 			}
 		}
 	}
+}
+
+func (b *X11Backend) refreshKeyboardMapping() {
+	if b.conn == nil || b.maxKeycode < b.minKeycode {
+		return
+	}
+
+	count := byte(b.maxKeycode - b.minKeycode + 1)
+	reply, err := xproto.GetKeyboardMapping(b.conn, b.minKeycode, count).Reply()
+	if err != nil {
+		log.Warn("x11: failed to load keyboard mapping", "error", err)
+		return
+	}
+
+	b.keysymsPerKey = reply.KeysymsPerKeycode
+	b.keysyms = append([]xproto.Keysym(nil), reply.Keysyms...)
+}
+
+func (b *X11Backend) keySymForKeycode(code xproto.Keycode, state uint16) uint32 {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+
+	if code < b.minKeycode || code > b.maxKeycode || b.keysymsPerKey == 0 {
+		return 0
+	}
+
+	keyIdx := int(code - b.minKeycode)
+	base := keyIdx * int(b.keysymsPerKey)
+	if base < 0 || base >= len(b.keysyms) {
+		return 0
+	}
+
+	column := 0
+	if state&uint16(xproto.KeyButMaskShift) != 0 {
+		column = 1
+	}
+	index := base + column
+	if index >= len(b.keysyms) {
+		index = base
+	}
+
+	keySym := b.keysyms[index]
+	if keySym == 0 && base+1 < len(b.keysyms) {
+		keySym = b.keysyms[base+1]
+	}
+	return uint32(keySym)
 }
 
 func (b *X11Backend) clickableRegionHit(x, y int, regions []render.ClickRegion) bool {
@@ -688,6 +753,8 @@ func (b *X11Backend) handleMotionNotify(x, y int) {
 }
 
 func (b *X11Backend) handleButtonPress(x, y, button int) {
+	b.focusWindowForKeyboard()
+
 	b.mu.RLock()
 	clickHandler := b.clickHandler
 	regions := make([]render.ClickRegion, len(b.regions))
@@ -706,6 +773,35 @@ func (b *X11Backend) handleButtonPress(x, y, button int) {
 
 	if err := clickHandler(ClickPoint{X: x, Y: y, Button: button}); err != nil {
 		log.Error("x11: click handler error", "error", err)
+	}
+}
+
+func (b *X11Backend) focusWindowForKeyboard() {
+	b.mu.RLock()
+	conn := b.conn
+	window := b.barWindow
+	b.mu.RUnlock()
+
+	if conn == nil || window == 0 {
+		return
+	}
+
+	if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, window, xproto.TimeCurrentTime).Check(); err != nil {
+		log.Debug("x11: failed to set input focus", "error", err)
+	}
+}
+
+func (b *X11Backend) handleKeyPress(keySym uint32) {
+	b.mu.RLock()
+	keyHandler := b.keyHandler
+	b.mu.RUnlock()
+
+	if keyHandler == nil {
+		return
+	}
+
+	if err := keyHandler(keySym); err != nil {
+		log.Error("x11: key handler error", "error", err)
 	}
 }
 

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"ui_toolkit/log"
 	dsl "ui_toolkit/dsl"
+	"ui_toolkit/log"
 	renderpkg "ui_toolkit/render"
 	"ui_toolkit/target/display"
 	"ui_toolkit/ui/components"
@@ -314,6 +314,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvide
 	}
 
 	backend.SetClickHandler(rt.handleClickAction)
+	backend.SetKeyHandler(rt.handleKeyAction)
 	return rt, nil
 }
 
@@ -381,6 +382,11 @@ func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
 	default:
 		return nil
 	}
+}
+
+func (rt *FrameworkRuntime) handleKeyAction(keySym uint32) error {
+	components.DispatchFocusedInputKey(keySym)
+	return nil
 }
 
 func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {

@@ -57,6 +57,7 @@ type DisplayBackend interface {
 	Close() error
 	Name() string
 	SetClickHandler(handler func(interface{}) error)
+	SetKeyHandler(handler func(uint32) error)
 }
 
 type ClickPoint struct {
