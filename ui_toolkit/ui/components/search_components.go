@@ -62,7 +62,8 @@ func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
 	if c.props.Controller != nil {
 		tab = c.props.Controller.ActiveTabID()
 	}
-	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "tab:" + tab + " query:" + c.query})
+	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "input[" + tab + "]: " + c.query})
+	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "dropdown:"})
 
 	limit := len(c.items)
 	maxVisible := c.props.MaxVisible

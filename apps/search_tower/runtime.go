@@ -52,3 +52,29 @@ func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 	}
 	return r.app.Render(ctx)
 }
+
+func (r *Runtime) RuntimeWindowGeometry(tree *uicomponent.RenderTree) (int, int, bool) {
+	const width = 100
+	if tree == nil || tree.Root == nil {
+		return width, 300, true
+	}
+	if hasDropdownContent(tree.Root) {
+		return width, 600, true
+	}
+	return width, 300, true
+}
+
+func hasDropdownContent(node *uicomponent.RenderNode) bool {
+	if node == nil {
+		return false
+	}
+	if len(node.Children) > 2 {
+		return true
+	}
+	for _, child := range node.Children {
+		if hasDropdownContent(child) {
+			return true
+		}
+	}
+	return false
+}

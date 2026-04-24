@@ -33,6 +33,14 @@ type runtimeModuleOffsetSetter interface {
 	SetModuleOffset(moduleName string, x int)
 }
 
+type runtimeWindowGeometryProvider interface {
+	RuntimeWindowGeometry(tree *components.RenderTree) (width int, height int, center bool)
+}
+
+type screenSizeProvider interface {
+	GetScreenSize() (width int, height int)
+}
+
 type RuntimeStyle struct {
 	BackendTarget string
 	Position      string
@@ -385,6 +393,41 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	if width <= 0 {
 		width = 1920
 	}
+	height := rt.style.Height
+	if height <= 0 {
+		height = rt.surface.GetHeight()
+	}
+	if geom, ok := rt.provider.(runtimeWindowGeometryProvider); ok {
+		if w, h, center := geom.RuntimeWindowGeometry(tree); w > 0 || h > 0 {
+			if w > 0 {
+				width = w
+			}
+			if h > 0 {
+				height = h
+			}
+			if err := rt.surface.SetSize(width, height); err != nil {
+				return err
+			}
+			if center {
+				if ss, ok := rt.surface.(screenSizeProvider); ok {
+					sw, sh := ss.GetScreenSize()
+					if sw > 0 && sh > 0 {
+						x := (sw - width) / 2
+						y := (sh - height) / 2
+						if x < 0 {
+							x = 0
+						}
+						if y < 0 {
+							y = 0
+						}
+						if err := rt.surface.SetPosition(x, y); err != nil {
+							return err
+						}
+					}
+				}
+			}
+		}
+	}
 
 	bgColor := mustParseHexRenderColor("#1e1e1eff")
 	fgColor := mustParseHexRenderColor("#c8c8c8ff")
@@ -394,8 +437,8 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	renderTheme.ModuleGap = effectiveModuleGap(rt.root)
 	rt.canvasRenderer.SetTheme(renderTheme)
 
-	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, rt.style.Height, rt.canvasRenderer.MeasureNode)
-	img, newRegions, err := rt.canvasRenderer.Image(trees, width, rt.style.Height, bg, fg, layoutUnits)
+	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
+	img, newRegions, err := rt.canvasRenderer.Image(trees, width, height, bg, fg, layoutUnits)
 	if err != nil {
 		return err
 	}
