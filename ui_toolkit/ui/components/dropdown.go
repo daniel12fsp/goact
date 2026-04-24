@@ -166,13 +166,13 @@ func (c *DropdownComponent) recomputeFiltered() {
 	} else if c.props.FilterItems != nil {
 		c.filtered = c.props.FilterItems(c.filterText, c.props.Items)
 	} else {
-		query := strings.ToLower(strings.TrimSpace(c.filterText))
+		query := strings.TrimSpace(c.filterText)
 		if query == "" {
 			c.filtered = append([]string(nil), c.props.Items...)
 		} else {
 			out := make([]string, 0, len(c.props.Items))
 			for _, item := range c.props.Items {
-				if strings.Contains(strings.ToLower(item), query) {
+				if fuzzyMatch(query, item) {
 					out = append(out, item)
 				}
 			}
@@ -190,6 +190,25 @@ func (c *DropdownComponent) recomputeFiltered() {
 	if c.highlighted < 0 {
 		c.highlighted = 0
 	}
+}
+
+func fuzzyMatch(query, value string) bool {
+	q := []rune(strings.ToLower(strings.TrimSpace(query)))
+	v := []rune(strings.ToLower(value))
+	if len(q) == 0 {
+		return true
+	}
+	if len(v) == 0 {
+		return false
+	}
+
+	qi := 0
+	for i := 0; i < len(v) && qi < len(q); i++ {
+		if v[i] == q[qi] {
+			qi++
+		}
+	}
+	return qi == len(q)
 }
 
 func dropdownPropsFromMap(props map[string]any) DropdownProps {
