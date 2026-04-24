@@ -23,8 +23,8 @@ type WindowInfo struct {
 }
 
 type Renderer struct {
-	canvasRenderer *render.CanvasRenderer
-	fontManager    *render.FontManager
+	canvasRenderer render.CanvasRenderer
+	fontManager    render.FontManager
 	conn           *xgb.Conn
 	parent         xproto.Window
 	screen         *xproto.ScreenInfo
@@ -33,7 +33,7 @@ type Renderer struct {
 	fgColor        uint32
 }
 
-func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm *render.FontManager, bg, fg uint32, images render.ImageProvider) (*Renderer, error) {
+func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm render.FontManager, bg, fg uint32, images render.ImageProvider) (*Renderer, error) {
 	canvasRenderer, err := render.NewCanvasRendererWithImages(fm, images)
 	if err != nil {
 		return nil, fmt.Errorf("create canvas renderer: %w", err)

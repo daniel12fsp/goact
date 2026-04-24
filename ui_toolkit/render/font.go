@@ -20,7 +20,13 @@ var (
 	ErrFontNotFound = errors.New("font not found")
 )
 
-type FontManager struct {
+type FontManager interface {
+	GetFace(size int) (font.Face, error)
+	MeasureText(text string, size int) (width, height int, err error)
+	Close() error
+}
+
+type fontManagerImpl struct {
 	mu            sync.RWMutex
 	fonts         map[string]string
 	defaultFont   string
@@ -67,8 +73,8 @@ func buildFontSearchDirs(homeDir string) []string {
 	return dirs
 }
 
-func NewFontManager(preferredFont string) (*FontManager, error) {
-	fm := &FontManager{
+func NewFontManager(preferredFont string) (FontManager, error) {
+	fm := &fontManagerImpl{
 		fonts:         make(map[string]string),
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: preferredFont,
@@ -93,7 +99,7 @@ func NewFontManager(preferredFont string) (*FontManager, error) {
 	return fm, nil
 }
 
-func (fm *FontManager) scanFontDirs() error {
+func (fm *fontManagerImpl) scanFontDirs() error {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		homeDir = ""
@@ -111,7 +117,7 @@ func (fm *FontManager) scanFontDirs() error {
 	return nil
 }
 
-func (fm *FontManager) scanDir(dir string) error {
+func (fm *fontManagerImpl) scanDir(dir string) error {
 	return filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
@@ -136,7 +142,7 @@ func (fm *FontManager) scanDir(dir string) error {
 	})
 }
 
-func (fm *FontManager) selectDefaultFont() {
+func (fm *fontManagerImpl) selectDefaultFont() {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
@@ -167,7 +173,7 @@ func (fm *FontManager) selectDefaultFont() {
 	}
 }
 
-func (fm *FontManager) GetFace(size int) (font.Face, error) {
+func (fm *fontManagerImpl) GetFace(size int) (font.Face, error) {
 	fm.mu.RLock()
 	defaultFont := fm.defaultFont
 	fm.mu.RUnlock()
@@ -175,7 +181,7 @@ func (fm *FontManager) GetFace(size int) (font.Face, error) {
 	return fm.GetNamedFace(defaultFont, size)
 }
 
-func (fm *FontManager) GetNamedFace(name string, size int) (font.Face, error) {
+func (fm *fontManagerImpl) GetNamedFace(name string, size int) (font.Face, error) {
 	if size <= 0 {
 		size = 12
 	}
@@ -213,7 +219,7 @@ func (fm *FontManager) GetNamedFace(name string, size int) (font.Face, error) {
 	return fm.loadFont(fontPath, size)
 }
 
-func (fm *FontManager) loadFont(path string, size int) (font.Face, error) {
+func (fm *fontManagerImpl) loadFont(path string, size int) (font.Face, error) {
 	fontBytes, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read font file: %w", err)
@@ -241,7 +247,7 @@ func (fm *FontManager) loadFont(path string, size int) (font.Face, error) {
 	return face, nil
 }
 
-func (fm *FontManager) MeasureText(text string, size int) (width, height int, err error) {
+func (fm *fontManagerImpl) MeasureText(text string, size int) (width, height int, err error) {
 	face, err := fm.GetFace(size)
 	if err != nil {
 		return 0, 0, err
@@ -258,7 +264,7 @@ func (fm *FontManager) MeasureText(text string, size int) (width, height int, er
 	return width, height, nil
 }
 
-func (fm *FontManager) ListFonts() []string {
+func (fm *fontManagerImpl) ListFonts() []string {
 	fm.mu.RLock()
 	defer fm.mu.RUnlock()
 
@@ -270,7 +276,7 @@ func (fm *FontManager) ListFonts() []string {
 	return fonts
 }
 
-func (fm *FontManager) Close() error {
+func (fm *fontManagerImpl) Close() error {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 

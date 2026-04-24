@@ -30,6 +30,15 @@ var (
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 
+var (
+	removeSocketPathFn = os.Remove
+	sleepFn            = time.Sleep
+	nowFn              = time.Now
+	dialBarSocketFn    = func(socketPath string) (net.Conn, error) {
+		return net.DialUnix("unix", nil, &net.UnixAddr{Name: socketPath, Net: "unix"})
+	}
+)
+
 type TrayConfig struct {
 	Width      int
 	Height     int
@@ -76,9 +85,9 @@ func NewTrayProcess(config TrayConfig) *TrayProcess {
 func RemoveStaleSocket(socketPath string) bool {
 	for i := 0; i < SocketRetryMax; i++ {
 		if i > 0 {
-			time.Sleep(SocketRetryDelay)
+			sleepFn(SocketRetryDelay)
 		}
-		if err := os.Remove(socketPath); err == nil {
+		if err := removeSocketPathFn(socketPath); err == nil {
 			return true
 		}
 	}
@@ -284,16 +293,13 @@ func (t *TrayProcess) SocketPath() string {
 }
 
 func (t *TrayProcess) SendBarWindow(barWindow xproto.Window) error {
-	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{
-		Name: t.socketPath,
-		Net:  "unix",
-	})
+	conn, err := dialBarSocketFn(t.socketPath)
 	if err != nil {
 		return fmt.Errorf("failed to dial socket: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 
-	_ = conn.SetDeadline(time.Now().Add(SocketTimeout))
+	_ = conn.SetDeadline(nowFn().Add(SocketTimeout))
 
 	data := make([]byte, 4)
 	data[0] = byte(barWindow >> 24)

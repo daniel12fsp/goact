@@ -1,8 +1,10 @@
 package bar
 
 import (
+	"context"
 	"testing"
 
+	module "bar/components"
 	"ui_toolkit/dsl"
 )
 
@@ -21,6 +23,58 @@ func TestRenderRootDefaultTheme(t *testing.T) {
 	if root.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", root.Type)
 	}
+}
+
+type testModule struct{}
+
+func (testModule) Start(context.Context, module.ModuleHost) error { return nil }
+func (testModule) Stop() error                                    { return nil }
+func (testModule) Render(context.Context) (*module.RenderTree, error) {
+	return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}, nil
+}
+func (testModule) HandleEvent(context.Context, module.UIEvent) bool { return false }
+
+func TestRenderWithFactory_UsesInjectedModules(t *testing.T) {
+	root, order := renderWithFactory(ModuleFactoryFunc(func(name string) module.Module {
+		if name == "traybar" {
+			return nil
+		}
+		return testModule{}
+	}))
+
+	if root.Type != elementTypeWindow {
+		t.Fatalf("expected window type, got %s", root.Type)
+	}
+	if len(order) != 9 {
+		t.Fatalf("expected 9 modules in order, got %d", len(order))
+	}
+
+	trayModule := findModuleInstance(root, "traybar")
+	if trayModule == nil {
+		t.Fatal("expected traybar module instance to fallback to default factory")
+	}
+}
+
+func findModuleInstance(root dsl.Element, name string) module.Module {
+	var out module.Module
+	var visit func(dsl.Element)
+	visit = func(el dsl.Element) {
+		if out != nil {
+			return
+		}
+		if el.Type == "module" {
+			if moduleName, _ := el.Props["name"].(string); moduleName == name {
+				mod, _ := el.Props[dsl.PropModuleInstance].(module.Module)
+				out = mod
+				return
+			}
+		}
+		for _, child := range el.Children {
+			visit(child)
+		}
+	}
+	visit(root)
+	return out
 }
 
 func TestToElementSpecWindow(t *testing.T) {

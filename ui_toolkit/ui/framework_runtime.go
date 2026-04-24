@@ -247,42 +247,45 @@ type FrameworkRuntime struct {
 	backendType    string
 	backend        display.DisplayBackend
 	surface        display.BarSurface
-	canvasRenderer *renderpkg.CanvasRenderer
-	fontManager    *renderpkg.FontManager
+	canvasRenderer renderpkg.CanvasRenderer
+	fontManager    renderpkg.FontManager
 
 	mu      sync.RWMutex
 	regions []renderpkg.ClickRegion
 }
 
-func NewFrameworkRuntime(provider RuntimeProvider, images renderpkg.ImageProvider) (*FrameworkRuntime, error) {
+type FrameworkDeps struct {
+	Backend      display.DisplayBackend
+	FontManager  renderpkg.FontManager
+	CanvasRender renderpkg.CanvasRenderer
+}
+
+func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*FrameworkRuntime, error) {
 	if provider == nil {
 		return nil, fmt.Errorf("runtime provider is nil")
+	}
+	if deps.Backend == nil {
+		return nil, fmt.Errorf("display backend is nil")
+	}
+	if deps.FontManager == nil {
+		return nil, fmt.Errorf("font manager is nil")
+	}
+	if deps.CanvasRender == nil {
+		return nil, fmt.Errorf("canvas renderer is nil")
 	}
 
 	root := provider.RuntimeRoot()
 	style := runtimeStyleFromRoot(root)
 
-	fonts, err := renderpkg.NewFontManager(style.Font)
-	if err != nil {
-		return nil, fmt.Errorf("initialize font manager: %w", err)
-	}
-
-	canvasRenderer, err := renderpkg.NewCanvasRendererWithImages(fonts, images)
-	if err != nil {
-		_ = fonts.Close()
-		return nil, fmt.Errorf("initialize canvas renderer: %w", err)
-	}
+	fonts := deps.FontManager
+	canvasRenderer := deps.CanvasRender
 	backendType, err := resolveBackendType(style.BackendTarget)
 	if err != nil {
 		_ = fonts.Close()
 		return nil, fmt.Errorf("resolve backend type: %w", err)
 	}
 
-	backend, err := display.NewDisplayBackend(backendType)
-	if err != nil {
-		_ = fonts.Close()
-		return nil, fmt.Errorf("create display backend: %w", err)
-	}
+	backend := deps.Backend
 
 	position := toDisplayPosition(style.Position)
 	if err := backend.Init(&display.DisplayConfig{Type: backendType, Position: position, Height: style.Height}); err != nil {

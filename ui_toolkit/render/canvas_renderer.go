@@ -10,8 +10,15 @@ import (
 	"ui_toolkit/ui/components"
 )
 
-type CanvasRenderer struct {
-	fonts       *FontManager
+type CanvasRenderer interface {
+	Theme() ThemeConfig
+	SetTheme(theme ThemeConfig)
+	MeasureNode(node *components.RenderNode) int
+	Image(trees []*components.RenderTree, width, height int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []ClickRegion, error)
+}
+
+type canvasRenderer struct {
+	fonts       FontManager
 	images      ImageProvider
 	theme       ThemeConfig
 	debugRender bool
@@ -30,22 +37,22 @@ type ThemeConfig struct {
 	BorderRadius   int
 }
 
-func NewCanvasRenderer(fonts *FontManager) (*CanvasRenderer, error) {
-	return &CanvasRenderer{fonts: fonts, images: NoopImageProvider{}, theme: DefaultThemeConfig()}, nil
+func NewCanvasRenderer(fonts FontManager) (CanvasRenderer, error) {
+	return &canvasRenderer{fonts: fonts, images: NoopImageProvider{}, theme: DefaultThemeConfig()}, nil
 }
 
-func NewCanvasRendererWithImages(fonts *FontManager, images ImageProvider) (*CanvasRenderer, error) {
+func NewCanvasRendererWithImages(fonts FontManager, images ImageProvider) (CanvasRenderer, error) {
 	if images == nil {
 		images = NoopImageProvider{}
 	}
-	return &CanvasRenderer{fonts: fonts, images: images, theme: DefaultThemeConfig()}, nil
+	return &canvasRenderer{fonts: fonts, images: images, theme: DefaultThemeConfig()}, nil
 }
 
-func (r *CanvasRenderer) SetTheme(theme ThemeConfig) {
+func (r *canvasRenderer) SetTheme(theme ThemeConfig) {
 	r.theme = theme
 }
 
-func (r *CanvasRenderer) Theme() ThemeConfig {
+func (r *canvasRenderer) Theme() ThemeConfig {
 	return r.theme
 }
 
@@ -64,7 +71,7 @@ func DefaultThemeConfig() ThemeConfig {
 	}
 }
 
-func (r *CanvasRenderer) SetDebugRender(enabled bool) {
+func (r *canvasRenderer) SetDebugRender(enabled bool) {
 	r.debugRender = enabled
 }
 
@@ -76,7 +83,7 @@ type RenderOutput struct {
 }
 
 //nolint:gocyclo,nestif,funlen // renderer handles layout-unit and fallback rendering paths with many style branches
-func (r *CanvasRenderer) Image(trees []*components.RenderTree, width, height int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []ClickRegion, error) {
+func (r *canvasRenderer) Image(trees []*components.RenderTree, width, height int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []ClickRegion, error) {
 	log.Debug("canvas: Image called", "tree_count", len(trees), "width", width, "height", height)
 
 	canvas := NewCanvas(width, height, r.fonts)
@@ -197,7 +204,7 @@ func (r *CanvasRenderer) Image(trees []*components.RenderTree, width, height int
 }
 
 //nolint:gocyclo // justify modes with gap handling are implemented inline
-func (r *CanvasRenderer) computeContainerChildLayout(node *components.RenderNode, parentW, parentH int) []flex.Rect {
+func (r *canvasRenderer) computeContainerChildLayout(node *components.RenderNode, parentW, parentH int) []flex.Rect {
 	if node == nil || len(node.Children) == 0 {
 		return nil
 	}
@@ -365,7 +372,7 @@ func calculateModuleOffsetsWithGap(widths []int, groupWidth int, justify string,
 	return offsets
 }
 
-func (r *CanvasRenderer) measureNode(node *components.RenderNode) int {
+func (r *canvasRenderer) measureNode(node *components.RenderNode) int {
 	if node == nil {
 		return 0
 	}
@@ -417,11 +424,11 @@ func (r *CanvasRenderer) measureNode(node *components.RenderNode) int {
 	return 0
 }
 
-func (r *CanvasRenderer) MeasureNode(node *components.RenderNode) int {
+func (r *canvasRenderer) MeasureNode(node *components.RenderNode) int {
 	return r.measureNode(node)
 }
 
-func (r *CanvasRenderer) measureNodeDimensions(node *components.RenderNode) (width, height int) {
+func (r *canvasRenderer) measureNodeDimensions(node *components.RenderNode) (width, height int) {
 	if node == nil {
 		return 0, 0
 	}
@@ -485,11 +492,11 @@ func (r *CanvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 	return
 }
 
-func (r *CanvasRenderer) MeasureNodeDimensions(node *components.RenderNode) (int, int) {
+func (r *canvasRenderer) MeasureNodeDimensions(node *components.RenderNode) (int, int) {
 	return r.measureNodeDimensions(node)
 }
 
-func (r *CanvasRenderer) measureText(text string, fontSize int) (int, int) {
+func (r *canvasRenderer) measureText(text string, fontSize int) (int, int) {
 	if r.fonts != nil {
 		w, h, err := r.fonts.MeasureText(text, fontSize)
 		if err == nil {
@@ -499,12 +506,12 @@ func (r *CanvasRenderer) measureText(text string, fontSize int) (int, int) {
 	return len(text) * fontSize / 2, fontSize
 }
 
-func (r *CanvasRenderer) renderNodeToImage(node *components.RenderNode, c *Canvas, x, y, width, height int) {
+func (r *canvasRenderer) renderNodeToImage(node *components.RenderNode, c *Canvas, x, y, width, height int) {
 	r.renderNodeToImageWithFg(node, c, x, y, width, height, nil)
 }
 
 //nolint:gocyclo // rendering path handles node types, nesting, spacing, and alignment in one switch
-func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
+func (r *canvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
 	if node == nil {
 		return
 	}
@@ -561,7 +568,7 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 }
 
 //nolint:nestif // background drawing combines fill/border/radius permutations
-func (r *CanvasRenderer) renderBackground(node *components.RenderNode, c *Canvas, x, y, width, height int) {
+func (r *canvasRenderer) renderBackground(node *components.RenderNode, c *Canvas, x, y, width, height int) {
 	if node.Style.Background == nil && node.Style.BorderWidth == 0 {
 		return
 	}
@@ -623,7 +630,7 @@ func (r *CanvasRenderer) renderBackground(node *components.RenderNode, c *Canvas
 	}
 }
 
-func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
+func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas, x, y, width, height int, defaultFg *color.RGBA) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
 		fontSize = r.theme.TextFontSize
@@ -685,7 +692,7 @@ func (r *CanvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	_ = c.DrawText(textX, textY, text, face, textColor)
 }
 
-func (r *CanvasRenderer) clipTextToWidth(text string, width, fontSize int, tail bool) string {
+func (r *canvasRenderer) clipTextToWidth(text string, width, fontSize int, tail bool) string {
 	if text == "" || width <= 0 {
 		return ""
 	}
@@ -742,7 +749,7 @@ func marginAdjustedRect(style components.RenderStyle, x, y, width, height int) (
 }
 
 //nolint:gocyclo,nestif // image rendering supports compositing and fallback paths
-func (r *CanvasRenderer) renderImageWithFallback(node *components.RenderNode, c *Canvas, x, y, width, height int) {
+func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c *Canvas, x, y, width, height int) {
 	fontSize := node.Style.FontSize
 	if fontSize <= 0 {
 		fontSize = r.theme.IconFontSize
@@ -791,7 +798,7 @@ func (r *CanvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 	r.drawImagePlaceholder(c, x, y, width, height, alt)
 }
 
-func (r *CanvasRenderer) drawImagePlaceholder(c *Canvas, x, y, width, height int, text string) {
+func (r *canvasRenderer) drawImagePlaceholder(c *Canvas, x, y, width, height int, text string) {
 	if width <= 0 || height <= 0 {
 		return
 	}
@@ -847,7 +854,7 @@ func blendRGBAOver(dst, src color.RGBA) color.RGBA {
 	return color.RGBA{R: uint8(r + 0.5), G: uint8(g + 0.5), B: uint8(b + 0.5), A: uint8(outA*255.0 + 0.5)}
 }
 
-func (r *CanvasRenderer) renderProgressToImage(node *components.RenderNode, c *Canvas, x, y, w, h int) {
+func (r *canvasRenderer) renderProgressToImage(node *components.RenderNode, c *Canvas, x, y, w, h int) {
 	bgColor := mustRGBAFromHex("#3c3c3cff")
 	if node.Style.Background != nil {
 		bgColor = color.RGBA{

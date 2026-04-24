@@ -22,13 +22,13 @@ type ClickRegion struct {
 
 type Canvas struct {
 	img          *image.RGBA
-	fonts        *FontManager
+	fonts        FontManager
 	clickRegions []ClickRegion
 	width        int
 	height       int
 }
 
-func NewCanvas(width, height int, fonts *FontManager) *Canvas {
+func NewCanvas(width, height int, fonts FontManager) *Canvas {
 	return &Canvas{
 		img:          image.NewRGBA(image.Rect(0, 0, width, height)),
 		fonts:        fonts,

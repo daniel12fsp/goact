@@ -1,6 +1,7 @@
 package bar
 
 import (
+	module "bar/components"
 	"bar/components/battery"
 	"bar/components/cpu"
 	"bar/components/datetime"
@@ -16,25 +17,72 @@ import (
 
 var traybarForceTake bool
 
+type ModuleFactory interface {
+	Create(name string) module.Module
+}
+
+type ModuleFactoryFunc func(name string) module.Module
+
+func (f ModuleFactoryFunc) Create(name string) module.Module {
+	if f == nil {
+		return nil
+	}
+	return f(name)
+}
+
+var defaultModuleFactory ModuleFactory = ModuleFactoryFunc(func(name string) module.Module {
+	switch name {
+	case "workspace":
+		return workspace.New()
+	case "cpu":
+		return cpu.New()
+	case "ram":
+		return ram.New()
+	case "disk":
+		return disk.New()
+	case "battery":
+		return battery.New()
+	case "volume":
+		return volume.New()
+	case "microphone":
+		return microphone.New()
+	case "datetime":
+		return datetime.New()
+	case "traybar":
+		return traybar.New()
+	default:
+		return nil
+	}
+})
+
 func SetTraybarForceTake(force bool) {
 	traybarForceTake = force
 }
 
 func RenderRoot() dsl.Element {
-	root, _ := render()
+	root, _ := renderWithFactory(defaultModuleFactory)
 	return root
 }
 
 func render() (dsl.Element, []string) {
-	workspaceModule := workspace.New()
-	cpuModule := cpu.New()
-	ramModule := ram.New()
-	diskModule := disk.New()
-	batteryModule := battery.New()
-	volumeModule := volume.New()
-	microphoneModule := microphone.New()
-	datetimeModule := datetime.New()
-	traybarModule := traybar.New()
+	return renderWithFactory(defaultModuleFactory)
+}
+
+func renderWithFactory(factory ModuleFactory) (dsl.Element, []string) {
+	moduleFactory := factory
+	if moduleFactory == nil {
+		moduleFactory = defaultModuleFactory
+	}
+
+	workspaceModule := newModule(moduleFactory, "workspace")
+	cpuModule := newModule(moduleFactory, "cpu")
+	ramModule := newModule(moduleFactory, "ram")
+	diskModule := newModule(moduleFactory, "disk")
+	batteryModule := newModule(moduleFactory, "battery")
+	volumeModule := newModule(moduleFactory, "volume")
+	microphoneModule := newModule(moduleFactory, "microphone")
+	datetimeModule := newModule(moduleFactory, "datetime")
+	traybarModule := newModule(moduleFactory, "traybar")
 
 	if configurable, ok := traybarModule.(interface{ Configure(interface{}) }); ok {
 		configurable.Configure(struct{ forceTake bool }{traybarForceTake})
@@ -72,6 +120,17 @@ func render() (dsl.Element, []string) {
 	)
 
 	return root, order
+}
+
+func newModule(factory ModuleFactory, name string) module.Module {
+	if factory == nil {
+		return defaultModuleFactory.Create(name)
+	}
+	module := factory.Create(name)
+	if module != nil {
+		return module
+	}
+	return defaultModuleFactory.Create(name)
 }
 
 func toElementSpec(el dsl.Element) uicomponent.ElementSpec {

@@ -26,7 +26,7 @@ func TestMarginAdjustedRect_ClampsNegative(t *testing.T) {
 }
 
 func TestMeasureNode_TextRespectsExplicitWidth(t *testing.T) {
-	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 	node := &module.Node{
 		Type: module.NodeText,
 		Text: "this is a long text that should not grow width",
@@ -41,7 +41,7 @@ func TestMeasureNode_TextRespectsExplicitWidth(t *testing.T) {
 }
 
 func TestClipTextToWidth_HeadAndTail(t *testing.T) {
-	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 
 	if got := r.clipTextToWidth("abcdefgh", 24, 12, false); got != "abcd" {
 		t.Fatalf("head clip = %q, want abcd", got)
@@ -52,7 +52,7 @@ func TestClipTextToWidth_HeadAndTail(t *testing.T) {
 }
 
 func TestNestedCenteringWithMargins(t *testing.T) {
-	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 
 	tree := &module.RenderTree{Root: &module.Node{
 		Type:         module.NodeContainer,
@@ -179,7 +179,7 @@ func TestWorkspaceLikeButtonTreeCentersNestedText(t *testing.T) {
 }
 
 func TestContainerBackgroundUsesFullNodeHeightWithPadding(t *testing.T) {
-	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 
 	tree := &module.RenderTree{Root: &module.Node{
 		Type: module.NodeContainer,
@@ -213,7 +213,7 @@ func TestContainerBackgroundUsesFullNodeHeightWithPadding(t *testing.T) {
 }
 
 func TestTopLevelGroupContainerStretchesModuleBackgroundChildren(t *testing.T) {
-	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 
 	tree := &module.RenderTree{Root: &module.Node{
 		Type: module.NodeContainer,
@@ -281,7 +281,7 @@ func TestTopLevelGroupContainerStretchesModuleBackgroundChildren(t *testing.T) {
 }
 
 func TestTopLevelGroupContainerUsesThemeModuleGap(t *testing.T) {
-	r := &CanvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
 	theme := r.Theme()
 	theme.ModuleGap = 5
 	r.SetTheme(theme)
