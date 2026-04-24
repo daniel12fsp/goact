@@ -344,6 +344,8 @@ type X11Backend struct {
 	defaultCursor xproto.Cursor
 	pointerCursor xproto.Cursor
 	pointerActive bool
+	previousFocus xproto.Window
+	havePrevFocus bool
 	mu            sync.RWMutex
 }
 
@@ -717,14 +719,18 @@ func (b *X11Backend) keySymForKeycode(code xproto.Keycode, state uint16) uint32 
 }
 
 func (b *X11Backend) clickableRegionHit(x, y int, regions []render.ClickRegion) bool {
+	return b.clickableRegionAt(x, y, regions) != nil
+}
+
+func (b *X11Backend) clickableRegionAt(x, y int, regions []render.ClickRegion) *render.ClickRegion {
 	point := image.Pt(x, y)
 	for i := len(regions) - 1; i >= 0; i-- {
 		region := regions[i]
 		if point.In(region.Bounds) && region.Interactive {
-			return true
+			return &region
 		}
 	}
-	return false
+	return nil
 }
 
 func (b *X11Backend) handleMotionNotify(x, y int) {
@@ -753,8 +759,6 @@ func (b *X11Backend) handleMotionNotify(x, y int) {
 }
 
 func (b *X11Backend) handleButtonPress(x, y, button int) {
-	b.focusWindowForKeyboard()
-
 	b.mu.RLock()
 	clickHandler := b.clickHandler
 	regions := make([]render.ClickRegion, len(b.regions))
@@ -766,14 +770,26 @@ func (b *X11Backend) handleButtonPress(x, y, button int) {
 		return
 	}
 
-	if !b.clickableRegionHit(x, y, regions) {
+	region := b.clickableRegionAt(x, y, regions)
+	if region == nil {
 		log.Debug("x11: no clickable region matched", "x", x, "y", y)
 		return
+	}
+
+	if shouldFocusKeyboardForRegion(region) {
+		b.focusWindowForKeyboard()
 	}
 
 	if err := clickHandler(ClickPoint{X: x, Y: y, Button: button}); err != nil {
 		log.Error("x11: click handler error", "error", err)
 	}
+}
+
+func shouldFocusKeyboardForRegion(region *render.ClickRegion) bool {
+	if region == nil {
+		return false
+	}
+	return strings.HasPrefix(region.EventPayload, "input:")
 }
 
 func (b *X11Backend) focusWindowForKeyboard() {
@@ -786,9 +802,42 @@ func (b *X11Backend) focusWindowForKeyboard() {
 		return
 	}
 
+	b.capturePreviousFocus(conn, window)
+
 	if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, window, xproto.TimeCurrentTime).Check(); err != nil {
 		log.Debug("x11: failed to set input focus", "error", err)
 	}
+}
+
+func (b *X11Backend) capturePreviousFocus(conn *xgb.Conn, barWindow xproto.Window) {
+	if conn == nil || barWindow == 0 {
+		return
+	}
+
+	reply, err := xproto.GetInputFocus(conn).Reply()
+	if err != nil {
+		return
+	}
+
+	focus := reply.Focus
+	if !isRestorableFocusWindow(focus, barWindow) {
+		return
+	}
+
+	b.mu.Lock()
+	b.previousFocus = focus
+	b.havePrevFocus = true
+	b.mu.Unlock()
+}
+
+func isRestorableFocusWindow(focus, barWindow xproto.Window) bool {
+	if focus == 0 || focus == barWindow {
+		return false
+	}
+	if focus == xproto.Window(xproto.InputFocusPointerRoot) || focus == xproto.Window(xproto.InputFocusNone) {
+		return false
+	}
+	return true
 }
 
 func (b *X11Backend) handleKeyPress(keySym uint32) {
@@ -815,6 +864,8 @@ func (b *X11Backend) Close() error {
 	}
 	b.closed = true
 
+	b.releaseKeyboardFocus()
+
 	if b.barWindow != 0 && b.conn != nil {
 		xproto.DestroyWindow(b.conn, b.barWindow)
 	}
@@ -828,4 +879,27 @@ func (b *X11Backend) Close() error {
 		b.conn.Close()
 	}
 	return nil
+}
+
+func (b *X11Backend) releaseKeyboardFocus() {
+	b.mu.RLock()
+	conn := b.conn
+	screen := b.screen
+	prev := b.previousFocus
+	hasPrev := b.havePrevFocus
+	b.mu.RUnlock()
+
+	if conn == nil || screen == nil {
+		return
+	}
+
+	if hasPrev && prev != 0 {
+		if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, prev, xproto.TimeCurrentTime).Check(); err == nil {
+			return
+		}
+	}
+
+	if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, screen.Root, xproto.TimeCurrentTime).Check(); err != nil {
+		log.Debug("x11: failed to release input focus", "error", err)
+	}
 }

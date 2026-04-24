@@ -4,6 +4,8 @@ import (
 	"image"
 	"testing"
 
+	"github.com/jezek/xgb/xproto"
+
 	"ui_toolkit/render"
 )
 
@@ -186,5 +188,62 @@ func TestX11Backend_HandleKeyPress(t *testing.T) {
 
 	if got != 'a' {
 		t.Fatalf("expected keysym %d, got %d", uint32('a'), got)
+	}
+}
+
+func TestShouldFocusKeyboardForRegion(t *testing.T) {
+	if shouldFocusKeyboardForRegion(nil) {
+		t.Fatal("expected nil region not to request keyboard focus")
+	}
+
+	nonInput := &render.ClickRegion{EventPayload: "workspace:1", Interactive: true}
+	if shouldFocusKeyboardForRegion(nonInput) {
+		t.Fatal("expected non-input payload not to request keyboard focus")
+	}
+
+	input := &render.ClickRegion{EventPayload: "input:123", Interactive: true}
+	if !shouldFocusKeyboardForRegion(input) {
+		t.Fatal("expected input payload to request keyboard focus")
+	}
+}
+
+func TestX11Backend_ClickableRegionAt(t *testing.T) {
+	backend := &X11Backend{}
+	regions := []render.ClickRegion{
+		{Bounds: image.Rect(0, 0, 80, 20), EventPayload: "outer", Interactive: true},
+		{Bounds: image.Rect(10, 0, 50, 20), EventPayload: "input:inner", Interactive: true},
+	}
+
+	region := backend.clickableRegionAt(15, 10, regions)
+	if region == nil {
+		t.Fatal("expected clickable region")
+	}
+	if region.EventPayload != "input:inner" {
+		t.Fatalf("expected topmost matching region, got %q", region.EventPayload)
+	}
+
+	miss := backend.clickableRegionAt(200, 10, regions)
+	if miss != nil {
+		t.Fatalf("expected no region for miss, got %+v", miss)
+	}
+}
+
+func TestIsRestorableFocusWindow(t *testing.T) {
+	barWindow := xproto.Window(100)
+
+	if isRestorableFocusWindow(0, barWindow) {
+		t.Fatal("expected zero focus window to be non-restorable")
+	}
+	if isRestorableFocusWindow(barWindow, barWindow) {
+		t.Fatal("expected bar focus window to be non-restorable")
+	}
+	if isRestorableFocusWindow(xproto.Window(xproto.InputFocusPointerRoot), barWindow) {
+		t.Fatal("expected pointer-root focus marker to be non-restorable")
+	}
+	if isRestorableFocusWindow(xproto.Window(xproto.InputFocusNone), barWindow) {
+		t.Fatal("expected none focus marker to be non-restorable")
+	}
+	if !isRestorableFocusWindow(xproto.Window(77), barWindow) {
+		t.Fatal("expected normal app window to be restorable")
 	}
 }
