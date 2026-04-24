@@ -14,9 +14,10 @@ func RenderRoot(config SearchTowerConfig, controller *SearchTower) dsl.Element {
 	}
 
 	return dsl.Window(map[string]any{
-		"title":  "search_tower",
-		"width":  100,
-		"height": 300,
+		"title":          "search_tower",
+		"width":          100,
+		"height":         300,
+		"expandedHeight": 600,
 		"style": map[string]any{
 			"position":    "top",
 			"font":        "FiraCode Nerd Font",
