@@ -95,10 +95,6 @@ func (s *DrunTabSource) OnSelect(item TabItem) {
 func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 	if len(paths) == 0 {
 		paths = defaultDesktopPaths()
-		home, err := os.UserHomeDir()
-		if err == nil && home != "" {
-			paths = append(paths, filepath.Join(home, ".local", "share", "applications"))
-		}
 	}
 
 	var entries []DesktopEntry
@@ -204,10 +200,41 @@ func sanitizeExec(exec string) string {
 }
 
 func defaultDesktopPaths() []string {
-	return []string{
-		"/usr/share/applications",
-		"/usr/local/share/applications",
+	bases := make([]string, 0, 4)
+
+	dataHome := strings.TrimSpace(os.Getenv("XDG_DATA_HOME"))
+	if dataHome == "" {
+		home, err := os.UserHomeDir()
+		if err == nil && home != "" {
+			dataHome = filepath.Join(home, ".local", "share")
+		}
 	}
+	if dataHome != "" {
+		bases = append(bases, dataHome)
+	}
+
+	dataDirs := strings.TrimSpace(os.Getenv("XDG_DATA_DIRS"))
+	if dataDirs == "" {
+		dataDirs = "/usr/local/share:/usr/share"
+	}
+	for _, dir := range strings.Split(dataDirs, ":") {
+		dir = strings.TrimSpace(dir)
+		if dir != "" {
+			bases = append(bases, dir)
+		}
+	}
+
+	seen := make(map[string]struct{}, len(bases))
+	out := make([]string, 0, len(bases))
+	for _, base := range bases {
+		path := filepath.Join(base, "applications")
+		if _, ok := seen[path]; ok {
+			continue
+		}
+		seen[path] = struct{}{}
+		out = append(out, path)
+	}
+	return out
 }
 
 func parseDesktopKV(line string) (string, string, bool) {
