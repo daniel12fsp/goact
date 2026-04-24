@@ -34,6 +34,7 @@ var (
 	removeSocketPathFn = os.Remove
 	sleepFn            = time.Sleep
 	nowFn              = time.Now
+	newX11ConnFn       = func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) }
 	dialBarSocketFn    = func(socketPath string) (net.Conn, error) {
 		return net.DialUnix("unix", nil, &net.UnixAddr{Name: socketPath, Net: "unix"})
 	}
@@ -104,7 +105,7 @@ func (t *TrayProcess) Start() error {
 
 	RemoveStaleSocket(t.socketPath)
 
-	conn, err := xgb.NewConnDisplay("")
+	conn, err := newX11ConnFn("")
 	if err != nil {
 		return fmt.Errorf("failed to connect to X11: %w", err)
 	}

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -86,6 +88,27 @@ func TestSendBarWindow_UsesInjectedDialerAndClock(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("write[%d] = 0x%02x, want 0x%02x", i, got[i], want[i])
 		}
+	}
+}
+
+func TestStart_UsesInjectedX11Connector(t *testing.T) {
+	origConn := newX11ConnFn
+	defer func() { newX11ConnFn = origConn }()
+
+	newX11ConnFn = func(string) (*xgb.Conn, error) {
+		return nil, errors.New("x unavailable")
+	}
+
+	tp := NewTrayProcess(TrayConfig{})
+	err := tp.Start()
+	if err == nil {
+		t.Fatal("expected Start to fail when X11 connector fails")
+	}
+	if !strings.Contains(err.Error(), "failed to connect to X11") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if tp.IsRunning() {
+		t.Fatal("tray process should not be running after failed start")
 	}
 }
 

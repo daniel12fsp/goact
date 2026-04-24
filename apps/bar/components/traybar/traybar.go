@@ -53,6 +53,11 @@ const (
 	stateHasIcons = "has_icons"
 )
 
+var (
+	newTrayX11ConnFn = func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) }
+	newTrayHostFn    = tray.NewTrayHost
+)
+
 func New() module.Module {
 	defaults := defaultConfig()
 	return &TraybarModule{
@@ -344,7 +349,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 		return nil, nil, errors.New("unsupported bar window handle")
 	}
 
-	ownConn, err := xgb.NewConnDisplay("")
+	ownConn, err := newTrayX11ConnFn("")
 	if err != nil {
 		log.Error("traybar: failed to create X11 connection", "error", err)
 		return nil, nil, err
@@ -361,7 +366,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 		ForceTake: forceTake,
 	}
 
-	th, err := tray.NewTrayHost(cfg)
+	th, err := newTrayHostFn(cfg)
 	if err != nil {
 		log.Error("traybar: failed to create tray host", "error", err)
 		ownConn.Close()
