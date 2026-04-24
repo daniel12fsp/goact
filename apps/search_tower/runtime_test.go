@@ -61,4 +61,10 @@ func TestRuntime_WindowGeometryFromDropdownContent(t *testing.T) {
 	if w != 100 || h != 300 || !center {
 		t.Fatalf("empty geometry = (%d,%d,%v), want (100,300,true)", w, h, center)
 	}
+
+	delete(rt.root.Props, "expandedHeight")
+	w, h, center = rt.RuntimeWindowGeometry(tree)
+	if w != 100 || h != 300 || !center {
+		t.Fatalf("without expandedHeight geometry = (%d,%d,%v), want (100,300,true)", w, h, center)
+	}
 }

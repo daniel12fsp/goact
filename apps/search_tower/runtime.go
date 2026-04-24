@@ -54,14 +54,14 @@ func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 }
 
 func (r *Runtime) RuntimeWindowGeometry(tree *uicomponent.RenderTree) (int, int, bool) {
-	width := rootIntProp(r.root, "width", 100)
-	collapsedHeight := rootIntProp(r.root, "height", 300)
-	expandedHeight := rootIntProp(r.root, "expandedHeight", collapsedHeight*2)
+	width := rootIntProp(r.root, "width", 0)
+	collapsedHeight := rootIntProp(r.root, "height", 0)
+	expandedHeight := rootIntProp(r.root, "expandedHeight", 0)
 
 	if tree == nil || tree.Root == nil {
 		return width, collapsedHeight, true
 	}
-	if hasDropdownContent(tree.Root) {
+	if expandedHeight > 0 && hasDropdownContent(tree.Root) {
 		return width, expandedHeight, true
 	}
 	return width, collapsedHeight, true
