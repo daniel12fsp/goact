@@ -132,3 +132,24 @@ func TestSearchTowerComponent_RuntimeIntegrationFlow(t *testing.T) {
 		t.Fatalf("selected id = %q, want htop", controller.selected.ID)
 	}
 }
+
+func TestSearchTowerComponent_TypingWorksWithoutClickFocus(t *testing.T) {
+	controller := &fakeSearchController{
+		activeTab: "drun",
+		items: []SearchTowerItem{
+			{ID: "code", Label: "Code", Exec: "code"},
+			{ID: "firefox", Label: "Firefox", Exec: "firefox"},
+		},
+	}
+	c := NewSearchTowerComponent(map[string]any{"controller": controller})
+
+	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'f'}) {
+		t.Fatal("expected first keypress handled without prior click")
+	}
+	if c.query != "f" {
+		t.Fatalf("query = %q, want f", c.query)
+	}
+	if len(c.items) != 1 || c.items[0].ID != "firefox" {
+		t.Fatalf("filtered items = %+v, want firefox", c.items)
+	}
+}

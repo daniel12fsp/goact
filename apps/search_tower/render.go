@@ -8,16 +8,17 @@ import (
 func RenderRoot(config SearchTowerConfig, controller *SearchTower) dsl.Element {
 	props := map[string]any{
 		"defaultTab": config.DefaultTab,
+		"maxVisible": 40,
+		"overflow":   "auto",
 	}
 	if controller != nil {
 		props["controller"] = controller
 	}
 
 	return dsl.Window(map[string]any{
-		"title":          "search_tower",
-		"width":          100,
-		"height":         300,
-		"expandedHeight": 600,
+		"title":  "search_tower",
+		"width":  100,
+		"height": 800,
 		"style": map[string]any{
 			"position":    "top",
 			"font":        "FiraCode Nerd Font",

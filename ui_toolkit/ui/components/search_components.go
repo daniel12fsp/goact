@@ -37,14 +37,16 @@ type SearchTowerController interface {
 type SearchTowerProps struct {
 	Controller SearchTowerController
 	MaxVisible int
+	Overflow   string
 }
 
 type SearchTowerComponent struct {
-	props       SearchTowerProps
-	query       string
-	highlighted int
-	items       []SearchTowerItem
-	focused     bool
+	props        SearchTowerProps
+	query        string
+	highlighted  int
+	scrollOffset int
+	items        []SearchTowerItem
+	focused      bool
 }
 
 func NewSearchTowerComponent(props map[string]any) *SearchTowerComponent {
@@ -65,16 +67,26 @@ func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
 	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "input[" + tab + "]: " + c.query})
 	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "dropdown:"})
 
-	limit := len(c.items)
-	maxVisible := c.props.MaxVisible
-	if maxVisible <= 0 {
-		maxVisible = searchDefaultRows
-	}
-	if limit > maxVisible {
-		limit = maxVisible
+	start := 0
+	end := len(c.items)
+	if c.props.Overflow == "auto" {
+		maxVisible := c.props.MaxVisible
+		if maxVisible <= 0 {
+			maxVisible = searchDefaultRows
+		}
+		start = c.scrollOffset
+		if start < 0 {
+			start = 0
+		}
+		if start > len(c.items) {
+			start = len(c.items)
+		}
+		if start+maxVisible < end {
+			end = start + maxVisible
+		}
 	}
 
-	for i := 0; i < limit; i++ {
+	for i := start; i < end; i++ {
 		prefix := "  "
 		if i == c.highlighted {
 			prefix = "> "
@@ -99,7 +111,8 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 		return true
 	case EventKeyPress:
 		if !c.focused {
-			return false
+			c.focused = true
+			c.refreshItems()
 		}
 		switch ev.KeySym {
 		case KeySymTab:
@@ -124,6 +137,7 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 			if c.highlighted < len(c.items)-1 {
 				c.highlighted++
 			}
+			c.ensureHighlightVisible()
 			return true
 		case KeySymArrowUp:
 			if len(c.items) == 0 {
@@ -132,6 +146,7 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 			if c.highlighted > 0 {
 				c.highlighted--
 			}
+			c.ensureHighlightVisible()
 			return true
 		case KeySymEnter:
 			if len(c.items) == 0 {
@@ -165,6 +180,7 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 func (c *SearchTowerComponent) refreshItems() {
 	if c.props.Controller == nil {
 		c.items = nil
+		c.scrollOffset = 0
 		return
 	}
 	c.items = c.props.Controller.UIItems(c.query)
@@ -174,16 +190,47 @@ func (c *SearchTowerComponent) refreshItems() {
 	if c.highlighted < 0 {
 		c.highlighted = 0
 	}
+	c.ensureHighlightVisible()
+}
+
+func (c *SearchTowerComponent) ensureHighlightVisible() {
+	if c.props.Overflow != "auto" {
+		c.scrollOffset = 0
+		return
+	}
+	maxVisible := c.props.MaxVisible
+	if maxVisible <= 0 {
+		maxVisible = searchDefaultRows
+	}
+	if c.highlighted < c.scrollOffset {
+		c.scrollOffset = c.highlighted
+	}
+	if c.highlighted >= c.scrollOffset+maxVisible {
+		c.scrollOffset = c.highlighted - maxVisible + 1
+	}
+	maxScroll := len(c.items) - maxVisible
+	if maxScroll < 0 {
+		maxScroll = 0
+	}
+	if c.scrollOffset > maxScroll {
+		c.scrollOffset = maxScroll
+	}
+	if c.scrollOffset < 0 {
+		c.scrollOffset = 0
+	}
 }
 
 func searchTowerPropsFromMap(props map[string]any) SearchTowerProps {
 	if props == nil {
-		return SearchTowerProps{MaxVisible: searchDefaultRows}
+		return SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: "auto"}
 	}
 
-	sp := SearchTowerProps{MaxVisible: searchDefaultRows}
+	sp := SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: "auto"}
 	if v, ok := props["maxVisible"].(int); ok && v > 0 {
 		sp.MaxVisible = v
+	}
+	if overflow, ok := props["overflow"].(string); ok && overflow != "" {
+		sp.Overflow = overflow
 	}
 	if controller, ok := props["controller"].(SearchTowerController); ok {
 		sp.Controller = controller

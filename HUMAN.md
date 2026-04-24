@@ -22,6 +22,8 @@ go run ./cmd/bar
 Or build + run:
 go build -o mybar ./cmd/bar && ./mybar
  pgrep -af "my_bar|cmd/bar|go run .*cmd/bar|go-build.*bar" | awk '{print $1}' | xargs kill -9
+
+
 ```
 
 `go build ./...

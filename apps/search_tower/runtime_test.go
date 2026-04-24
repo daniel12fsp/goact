@@ -38,7 +38,7 @@ func TestRuntime_RenderAndRoot(t *testing.T) {
 	}
 }
 
-func TestRuntime_WindowGeometryFromDropdownContent(t *testing.T) {
+func TestRuntime_WindowGeometry(t *testing.T) {
 	rt := NewRuntime(DefaultConfig(), nil, map[string]tabs.TabSource{
 		"drun": &fakeSource{items: []tabs.TabItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}}},
 	})
@@ -52,19 +52,13 @@ func TestRuntime_WindowGeometryFromDropdownContent(t *testing.T) {
 		t.Fatalf("render error: %v", err)
 	}
 	w, h, center := rt.RuntimeWindowGeometry(tree)
-	if w != 100 || h != 600 || !center {
-		t.Fatalf("geometry = (%d,%d,%v), want (100,600,true)", w, h, center)
+	if w != 100 || h != 800 || !center {
+		t.Fatalf("geometry = (%d,%d,%v), want (100,800,true)", w, h, center)
 	}
 
 	emptyTree := &uicomponent.RenderTree{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeContainer, Children: []*uicomponent.RenderNode{{Type: uicomponent.RenderNodeText}, {Type: uicomponent.RenderNodeText}}}}
 	w, h, center = rt.RuntimeWindowGeometry(emptyTree)
-	if w != 100 || h != 300 || !center {
-		t.Fatalf("empty geometry = (%d,%d,%v), want (100,300,true)", w, h, center)
-	}
-
-	delete(rt.root.Props, "expandedHeight")
-	w, h, center = rt.RuntimeWindowGeometry(tree)
-	if w != 100 || h != 300 || !center {
-		t.Fatalf("without expandedHeight geometry = (%d,%d,%v), want (100,300,true)", w, h, center)
+	if w != 100 || h != 800 || !center {
+		t.Fatalf("empty geometry = (%d,%d,%v), want (100,800,true)", w, h, center)
 	}
 }

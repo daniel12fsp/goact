@@ -53,18 +53,10 @@ func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 	return r.app.Render(ctx)
 }
 
-func (r *Runtime) RuntimeWindowGeometry(tree *uicomponent.RenderTree) (int, int, bool) {
+func (r *Runtime) RuntimeWindowGeometry(_ *uicomponent.RenderTree) (int, int, bool) {
 	width := rootIntProp(r.root, "width", 0)
-	collapsedHeight := rootIntProp(r.root, "height", 0)
-	expandedHeight := rootIntProp(r.root, "expandedHeight", 0)
-
-	if tree == nil || tree.Root == nil {
-		return width, collapsedHeight, true
-	}
-	if expandedHeight > 0 && hasDropdownContent(tree.Root) {
-		return width, expandedHeight, true
-	}
-	return width, collapsedHeight, true
+	height := rootIntProp(r.root, "height", 0)
+	return width, height, true
 }
 
 func rootIntProp(root dsl.Element, key string, fallback int) int {
@@ -94,19 +86,4 @@ func rootIntProp(root dsl.Element, key string, fallback int) int {
 		}
 	}
 	return fallback
-}
-
-func hasDropdownContent(node *uicomponent.RenderNode) bool {
-	if node == nil {
-		return false
-	}
-	if len(node.Children) > 2 {
-		return true
-	}
-	for _, child := range node.Children {
-		if hasDropdownContent(child) {
-			return true
-		}
-	}
-	return false
 }
