@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 
+	flex "ui_toolkit/flex"
 	"ui_toolkit/log"
 	"ui_toolkit/ui/components"
 )
@@ -195,6 +196,104 @@ func (r *CanvasRenderer) Image(trees []*components.RenderTree, width, height int
 }
 
 //nolint:gocyclo // justify modes with gap handling are implemented inline
+func (r *CanvasRenderer) computeContainerChildLayout(node *components.RenderNode, parentW, parentH int) []flex.Rect {
+	if node == nil || len(node.Children) == 0 {
+		return nil
+	}
+
+	direction := convertRenderDirection(node.Style.Direction)
+	justify := convertRenderJustify(node.Style.Justify)
+	align := convertRenderAlign(node.Style.Align)
+	gap := node.Style.Gap
+	if gap <= 0 {
+		gap = r.theme.IconSpacing
+		if node.ModuleName == "" && node.Style.Background == nil && len(node.Children) > 1 {
+			for _, child := range node.Children {
+				if child != nil && child.ModuleName != "" {
+					gap = r.theme.ModuleGap
+					break
+				}
+			}
+		}
+	}
+	if gap < 0 {
+		gap = 0
+	}
+
+	items := make([]flex.Item, 0, len(node.Children))
+	for _, child := range node.Children {
+		if child == nil {
+			items = append(items, flex.Item{})
+			continue
+		}
+		childW, childH := r.measureNodeDimensions(child)
+		if childW <= 0 {
+			childW = r.measureNode(child)
+		}
+		if childH <= 0 {
+			childH = parentH
+		} else if node.ModuleName == "" && child.Type == components.RenderNodeContainer && child.Style.Background != nil {
+			childH = parentH
+		}
+		items = append(items, flex.Item{
+			IntrinsicW: childW,
+			IntrinsicH: childH,
+			FlexGrow:   float64(child.Style.Flex),
+			FlexShrink: float64(child.Style.FlexShrink),
+			FlexBasis:  child.Style.FlexBasis,
+		})
+	}
+
+	container := flex.Container{
+		Direction:      direction,
+		JustifyContent: justify,
+		AlignItems:     align,
+		Gap:            gap,
+	}
+	return flex.Compute(container, parentW, parentH, items)
+}
+
+func convertRenderDirection(raw string) flex.Direction {
+	switch raw {
+	case "column":
+		return flex.Column
+	default:
+		return flex.Row
+	}
+}
+
+func convertRenderJustify(raw string) flex.JustifyContent {
+	switch raw {
+	case "center":
+		return flex.JustifyCenter
+	case "flex-end", "end", "right":
+		return flex.JustifyFlexEnd
+	case "space-between":
+		return flex.JustifySpaceBetween
+	case "space-around":
+		return flex.JustifySpaceAround
+	case "space-evenly":
+		return flex.JustifySpaceEvenly
+	default:
+		return flex.JustifyFlexStart
+	}
+}
+
+func convertRenderAlign(raw string) flex.AlignItems {
+	switch raw {
+	case "flex-start", "start":
+		return flex.AlignFlexStart
+	case "center":
+		return flex.AlignCenter
+	case "flex-end", "end":
+		return flex.AlignFlexEnd
+	case "baseline":
+		return flex.AlignBaseline
+	default:
+		return flex.AlignCenter
+	}
+}
+
 func calculateModuleOffsetsWithGap(widths []int, groupWidth int, justify string, gap int) []int {
 	offsets := make([]int, len(widths))
 	if len(widths) == 0 {
@@ -427,47 +526,27 @@ func (r *CanvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 		r.renderImageWithFallback(node, c, nodeX, nodeY, nodeW, nodeH)
 	case components.RenderNodeContainer:
 		paddingLeft := node.Style.Padding[3]
+		paddingRight := node.Style.Padding[1]
 		paddingTop := node.Style.Padding[0]
 		paddingBottom := node.Style.Padding[2]
 		border := node.Style.BorderWidth
-		currentX := nodeX + paddingLeft + border
+		innerX := nodeX + paddingLeft + border
 		innerY := nodeY + paddingTop + border
+		innerW := nodeW - paddingLeft - paddingRight - border*2
 		innerH := nodeH - paddingTop - paddingBottom - border*2
+		if innerW < 0 {
+			innerW = 0
+		}
 		if innerH < 0 {
 			innerH = 0
 		}
-		iconSpacing := r.theme.IconSpacing
-		if node.ModuleName == "" && node.Style.Background == nil && len(node.Children) > 1 {
-			for _, child := range node.Children {
-				if child != nil && child.ModuleName != "" {
-					iconSpacing = r.theme.ModuleGap
-					break
-				}
-			}
-		}
-		if iconSpacing < 0 {
-			iconSpacing = 0
-		}
+		layout := r.computeContainerChildLayout(node, innerW, innerH)
 		for i, child := range node.Children {
-			childWidth, childHeight := r.measureNodeDimensions(child)
-			if childWidth <= 0 {
-				childWidth = r.measureNode(child)
+			if child == nil || i >= len(layout) {
+				continue
 			}
-			if childHeight <= 0 {
-				childHeight = innerH
-			} else if node.ModuleName == "" && child.Type == components.RenderNodeContainer && child.Style.Background != nil {
-				childHeight = innerH
-			}
-			childY := innerY
-			if innerH > childHeight {
-				childY += (innerH - childHeight) / 2
-			}
-			r.renderNodeToImageWithFg(child, c, currentX, childY, childWidth, childHeight, defaultFg)
-			if i < len(node.Children)-1 {
-				currentX += childWidth + iconSpacing
-			} else {
-				currentX += childWidth
-			}
+			rect := layout[i]
+			r.renderNodeToImageWithFg(child, c, innerX+rect.X, innerY+rect.Y, rect.W, rect.H, defaultFg)
 		}
 	case components.RenderNodeProgress:
 		r.renderProgressToImage(node, c, nodeX, nodeY, nodeW, nodeH)

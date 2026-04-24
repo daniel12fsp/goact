@@ -89,6 +89,10 @@ type RenderStyle struct {
 	FlexBasis    int
 	BorderRadius int
 	SeparatorBg  *RenderColor
+	Direction    string
+	Justify      string
+	Align        string
+	Gap          int
 }
 
 type RenderColor struct {

@@ -14,6 +14,8 @@ func renderNodeTree(ctx context.Context, app *Application, node *Node) *RenderNo
 	if node == nil {
 		return nil
 	}
+
+	root := &RenderNode{Type: RenderNodeContainer}
 	if node.Component != nil {
 		tree, err := node.Component.Render(ctx)
 		TriggerNodeOnce(app, node)
@@ -21,10 +23,10 @@ func renderNodeTree(ctx context.Context, app *Application, node *Node) *RenderNo
 			return &RenderNode{Type: RenderNodeText, Text: "component render error"}
 		}
 		if tree != nil && tree.Root != nil {
-			return tree.Root
+			root = tree.Root
 		}
 	}
-	root := &RenderNode{Type: RenderNodeContainer}
+
 	for _, child := range node.Children {
 		if childNode := renderNodeTree(ctx, app, child); childNode != nil {
 			root.Children = append(root.Children, childNode)

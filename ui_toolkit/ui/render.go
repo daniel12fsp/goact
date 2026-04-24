@@ -118,6 +118,10 @@ func shouldPreserveContainer(node *components.RenderNode) bool {
 		return true
 	}
 
+	if style.Direction != "" || style.Justify != "" || style.Align != "" || style.Gap != 0 {
+		return true
+	}
+
 	return style.BorderWidth != 0 || style.BorderRadius != 0 || style.Width != 0
 }
 
