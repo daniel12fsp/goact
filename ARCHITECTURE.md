@@ -129,6 +129,29 @@ These rules are hard constraints for any refactor or feature work:
 - Keep image access through `AssetProvider` path to preserve backend fallback behavior.
 - Keep tests colocated (`*_test.go`) even if context tooling excludes them by default.
 
+## Architectural Rule: Interface-First Implementation
+
+### Objective
+Enforce Separation of Concerns (SoC) and Dependency Inversion. No module should depend on a concrete implementation from another domain/module.
+
+### Constraints
+
+1. **Contract Definition:** Every service, repository, or external adapter MUST have a corresponding Interface (or Type/Trait depending on the language).
+
+2. **Dependency Inversion:** Modules must only import and reference the **Interface**, never the concrete **Class/Implementation**.
+
+3. **Instantiation:** Concrete implementations must not be instantiated via the `new` keyword within consuming logic. Use Dependency Injection (DI) or Factory patterns.
+
+4. **Naming Convention:** Interfaces should be prefixed with `I` (e.g., `IUserRepository`) or reside in a dedicated `types` or `contracts` directory.
+
+### Enforcement Protocol for Agent
+
+- Before writing any new logic, use `gitnexus.query_graph` to verify the dependency direction.
+
+- If you detect a direct import of a concrete implementation, flag it as an "Architectural Violation."
+
+- When refactoring, prioritize creating the Interface file before modifying the implementation.
+
 ---
 
 ## Mermaid Architecture Diagram
