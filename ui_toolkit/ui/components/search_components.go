@@ -8,15 +8,21 @@ import (
 )
 
 const (
-	KeySymEnter       uint32 = 65293
-	KeySymEscape      uint32 = 65307
-	KeySymBackSpace   uint32 = 65288
-	KeySymArrowUp     uint32 = 65362
-	KeySymArrowDown   uint32 = 65364
-	KeySymCtrlA       uint32 = 1
-	KeySymTab         uint32 = 65289
-	KeySymISOLeftTab  uint32 = 65056
-	searchDefaultRows        = 6
+	KeySymEnter           uint32 = 65293
+	KeySymEscape          uint32 = 65307
+	KeySymBackSpace       uint32 = 65288
+	KeySymArrowLeft       uint32 = 65361
+	KeySymArrowRight      uint32 = 65363
+	KeySymArrowUp         uint32 = 65362
+	KeySymArrowDown       uint32 = 65364
+	KeySymCtrlA           uint32 = 1
+	KeySymCtrlC           uint32 = 3
+	KeySymCtrlV           uint32 = 22
+	KeySymShiftArrowLeft  uint32 = 0x11000001
+	KeySymShiftArrowRight uint32 = 0x11000002
+	KeySymTab             uint32 = 65289
+	KeySymISOLeftTab      uint32 = 65056
+	searchDefaultRows            = 6
 )
 
 type SearchTowerItem struct {

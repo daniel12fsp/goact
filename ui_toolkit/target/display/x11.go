@@ -26,7 +26,11 @@ type X11BarSurface struct {
 }
 
 const (
-	eventRetryDelay = 50 * time.Millisecond
+	eventRetryDelay       = 50 * time.Millisecond
+	keySymLeft            = 65361
+	keySymRight           = 65363
+	keySymShiftArrowLeft  = 0x11000001
+	keySymShiftArrowRight = 0x11000002
 )
 
 func isTerminalX11EventError(err error) bool {
@@ -712,10 +716,63 @@ func (b *X11Backend) keySymForKeycode(code xproto.Keycode, state uint16) uint32 
 	}
 
 	keySym := b.keysyms[index]
-	if keySym == 0 && base+1 < len(b.keysyms) {
-		keySym = b.keysyms[base+1]
+	if keySym == 0 {
+		keySym = b.keysyms[base]
+		if keySym == 0 && base+1 < len(b.keysyms) {
+			keySym = b.keysyms[base+1]
+		}
 	}
-	return uint32(keySym)
+
+	resolved := uint32(keySym)
+	if resolved == 0 {
+		return 0
+	}
+
+	if state&uint16(xproto.KeyButMaskShift) != 0 {
+		switch resolved {
+		case keySymLeft:
+			return keySymShiftArrowLeft
+		case keySymRight:
+			return keySymShiftArrowRight
+		}
+	}
+
+	if state&uint16(xproto.KeyButMaskControl) != 0 {
+		if ctrlCode, ok := controlCodeForKeycode(b.keysyms, base, int(b.keysymsPerKey)); ok {
+			return ctrlCode
+		}
+	}
+
+	return resolved
+}
+
+func controlCodeForKeycode(keysyms []xproto.Keysym, base, count int) (uint32, bool) {
+	if count <= 0 || base < 0 || base >= len(keysyms) {
+		return 0, false
+	}
+
+	end := base + count
+	if end > len(keysyms) {
+		end = len(keysyms)
+	}
+
+	for i := base; i < end; i++ {
+		if ctrlCode, ok := controlCodeForKeysym(uint32(keysyms[i])); ok {
+			return ctrlCode, true
+		}
+	}
+
+	return 0, false
+}
+
+func controlCodeForKeysym(keySym uint32) (uint32, bool) {
+	if keySym >= 'A' && keySym <= 'Z' {
+		return keySym - 'A' + 1, true
+	}
+	if keySym >= 'a' && keySym <= 'z' {
+		return keySym - 'a' + 1, true
+	}
+	return 0, false
 }
 
 func (b *X11Backend) clickableRegionHit(x, y int, regions []render.ClickRegion) bool {

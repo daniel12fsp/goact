@@ -247,3 +247,88 @@ func TestIsRestorableFocusWindow(t *testing.T) {
 		t.Fatal("expected normal app window to be restorable")
 	}
 }
+
+func TestX11Backend_KeySymForKeycode_MapsCtrlLetterToControlCode(t *testing.T) {
+	backend := &X11Backend{
+		minKeycode:    8,
+		maxKeycode:    8,
+		keysymsPerKey: 2,
+		keysyms:       []xproto.Keysym{'a', 'A'},
+	}
+
+	got := backend.keySymForKeycode(8, uint16(xproto.KeyButMaskControl))
+	if got != 1 {
+		t.Fatalf("expected Ctrl+A control code 1, got %d", got)
+	}
+}
+
+func TestX11Backend_KeySymForKeycode_MapsCtrlLetterWhenPrimaryIsNonASCII(t *testing.T) {
+	backend := &X11Backend{
+		minKeycode:    8,
+		maxKeycode:    8,
+		keysymsPerKey: 4,
+		keysyms:       []xproto.Keysym{0x010000E4, 0x010000C4, 'a', 'A'},
+	}
+
+	got := backend.keySymForKeycode(8, uint16(xproto.KeyButMaskControl))
+	if got != 1 {
+		t.Fatalf("expected Ctrl+A control code 1 from alternate column, got %d", got)
+	}
+}
+
+func TestX11Backend_KeySymForKeycode_MapsShiftArrowLeft(t *testing.T) {
+	backend := &X11Backend{
+		minKeycode:    8,
+		maxKeycode:    8,
+		keysymsPerKey: 2,
+		keysyms:       []xproto.Keysym{65361, 65361},
+	}
+
+	got := backend.keySymForKeycode(8, uint16(xproto.KeyButMaskShift))
+	if got != keySymShiftArrowLeft {
+		t.Fatalf("expected shifted left keysym %d, got %d", uint32(keySymShiftArrowLeft), got)
+	}
+}
+
+func TestX11Backend_KeySymForKeycode_MapsShiftArrowLeftWhenSecondColumnMissing(t *testing.T) {
+	backend := &X11Backend{
+		minKeycode:    8,
+		maxKeycode:    8,
+		keysymsPerKey: 2,
+		keysyms:       []xproto.Keysym{65361, 0},
+	}
+
+	got := backend.keySymForKeycode(8, uint16(xproto.KeyButMaskShift))
+	if got != keySymShiftArrowLeft {
+		t.Fatalf("expected shifted left keysym %d, got %d", uint32(keySymShiftArrowLeft), got)
+	}
+}
+
+func TestControlCodeForKeycode(t *testing.T) {
+	tests := []struct {
+		name    string
+		keysyms []xproto.Keysym
+		base    int
+		count   int
+		want    uint32
+		ok      bool
+	}{
+		{name: "uppercase", keysyms: []xproto.Keysym{'A'}, base: 0, count: 1, want: 1, ok: true},
+		{name: "lowercase", keysyms: []xproto.Keysym{'v'}, base: 0, count: 1, want: 22, ok: true},
+		{name: "alternate column", keysyms: []xproto.Keysym{0x010000E4, 0x010000C4, 'c'}, base: 0, count: 3, want: 3, ok: true},
+		{name: "non letter", keysyms: []xproto.Keysym{'1', '2'}, base: 0, count: 2, want: 0, ok: false},
+		{name: "out of bounds", keysyms: []xproto.Keysym{'a'}, base: 3, count: 1, want: 0, ok: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := controlCodeForKeycode(tt.keysyms, tt.base, tt.count)
+			if ok != tt.ok {
+				t.Fatalf("ok = %v, want %v", ok, tt.ok)
+			}
+			if got != tt.want {
+				t.Fatalf("controlCodeForKeycode() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	flex "ui_toolkit/flex"
+	"ui_toolkit/log"
 )
 
 type InputProps struct {
@@ -35,41 +36,77 @@ type InputProps struct {
 }
 
 type InputComponent struct {
-	props        InputProps
-	value        string
-	focused      bool
-	hovered      bool
-	selectionAll bool
-	dirty        bool
+	props           InputProps
+	value           string
+	cursor          int
+	selectionAnchor int
+	selecting       bool
+	focused         bool
+	hovered         bool
+	dirty           bool
 }
+
+var (
+	inputSelectionBackground = RenderColor{R: 0x2f, G: 0x6f, B: 0xee, A: 0xff}
+	inputSelectionText       = RenderColor{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+)
 
 var (
 	focusedInputMu sync.RWMutex
 	focusedInput   *InputComponent
+	clipboardMu    sync.RWMutex
+	inputClipboard string
+	clipboardImpl  inputClipboardProvider = newCommandClipboardProvider()
 )
+
+type inputClipboardProvider interface {
+	Set(string) error
+	Get() (string, error)
+}
 
 func NewInputComponent(props map[string]any) *InputComponent {
 	ip := inputPropsFromMap(props)
-	return &InputComponent{props: ip, value: initialInputValue(ip)}
+	value := initialInputValue(ip)
+	cursor := utf8.RuneCountInString(value)
+	return &InputComponent{props: ip, value: value, cursor: cursor, selectionAnchor: cursor}
 }
 
 func (c *InputComponent) Trigger(_ context.Context, _ func()) {}
 
 func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
+	payload := fmt.Sprintf("input:%p", c)
+	RegisterClickHandler(payload, func() {
+		c.focus()
+	})
+
+	if c.focused && c.hasSelection() {
+		return &RenderTree{Root: c.renderWithSelection(payload)}, nil
+	}
+
 	text := c.value
 	if text == "" && !c.focused {
 		text = c.props.Placeholder
 	}
 	if c.focused {
-		text += "|"
+		text = insertCaret(text, c.cursor)
 	}
-	payload := fmt.Sprintf("input:%p", c)
-	RegisterClickHandler(payload, func() {
-		c.focus()
-	})
 	style := c.props.Style
 	text = fitInputTextToWidth(text, style)
 	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: text, Style: style, Interactive: true, EventPayload: payload}}, nil
+}
+
+func (c *InputComponent) renderWithSelection(payload string) *RenderNode {
+	style := c.props.Style
+	start, end := c.selectionRange()
+	highlightStyle := RenderStyle{Background: &inputSelectionBackground, Color: &inputSelectionText}
+	inline := BuildTextHighlightNode(c.value, start, end, style, highlightStyle)
+	return &RenderNode{
+		Type:         RenderNodeContainer,
+		Style:        style,
+		Interactive:  true,
+		EventPayload: payload,
+		Children:     []*RenderNode{inline},
+	}
 }
 
 func (c *InputComponent) GetLayout() flex.Item { return flex.Item{} }
@@ -104,6 +141,8 @@ func (c *InputComponent) focus() {
 	}
 	c.focused = true
 	c.dirty = false
+	c.cursor = utf8.RuneCountInString(c.value)
+	c.clearSelection()
 	setFocusedInput(c)
 	if c.props.OnFocus != nil {
 		c.props.OnFocus()
@@ -126,15 +165,92 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 	case KeySymEscape:
 		c.blur()
 		return true
+	case KeySymCtrlA:
+		runeCount := utf8.RuneCountInString(c.value)
+		c.selectionAnchor = 0
+		c.cursor = runeCount
+		c.selecting = true
+		return true
+	case KeySymCtrlC:
+		if c.hasSelection() {
+			clipboardSet(c.selectedText())
+		}
+		return true
+	case KeySymCtrlV:
+		if c.props.ReadOnly {
+			return true
+		}
+		paste := clipboardGet()
+		if c.props.Type == "number" {
+			paste = filterNumberText(paste)
+		}
+		if paste == "" {
+			return true
+		}
+		c.insertText(paste)
+		if c.props.OnPaste != nil {
+			c.props.OnPaste(paste)
+		}
+		return true
 	case KeySymBackSpace:
 		if c.props.ReadOnly || c.value == "" {
 			return true
 		}
-		_, size := utf8.DecodeLastRuneInString(c.value)
-		c.setValue(c.value[:len(c.value)-size])
+		if c.deleteSelection() {
+			return true
+		}
+		if c.cursor <= 0 {
+			return true
+		}
+		runes := []rune(c.value)
+		idx := clampCursor(c.cursor, len(runes))
+		next := append(runes[:idx-1], runes[idx:]...)
+		c.setValueWithCursor(string(next), idx-1)
+		c.clearSelection()
 		return true
-	case KeySymCtrlA:
-		c.selectionAll = true
+	case KeySymArrowLeft:
+		if c.hasSelection() {
+			start, _ := c.selectionRange()
+			c.cursor = start
+			c.clearSelection()
+			return true
+		}
+		if c.cursor > 0 {
+			c.cursor--
+		}
+		c.clearSelection()
+		return true
+	case KeySymArrowRight:
+		if c.hasSelection() {
+			_, end := c.selectionRange()
+			c.cursor = end
+			c.clearSelection()
+			return true
+		}
+		runeCount := utf8.RuneCountInString(c.value)
+		if c.cursor < runeCount {
+			c.cursor++
+		}
+		c.clearSelection()
+		return true
+	case KeySymShiftArrowLeft:
+		c.startSelection()
+		if c.cursor > 0 {
+			c.cursor--
+		}
+		if c.cursor == c.selectionAnchor {
+			c.clearSelection()
+		}
+		return true
+	case KeySymShiftArrowRight:
+		c.startSelection()
+		runeCount := utf8.RuneCountInString(c.value)
+		if c.cursor < runeCount {
+			c.cursor++
+		}
+		if c.cursor == c.selectionAnchor {
+			c.clearSelection()
+		}
 		return true
 	default:
 		if keySym < 32 || keySym > 126 {
@@ -148,28 +264,143 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 			return true
 		}
 
-		nextValue := c.value
-		if c.selectionAll {
-			nextValue = ch
-			c.selectionAll = false
-		} else {
-			nextValue += ch
-		}
-		c.setValue(nextValue)
+		c.insertText(ch)
 		return true
 	}
 }
 
 func (c *InputComponent) setValue(next string) {
+	c.setValueWithCursor(next, utf8.RuneCountInString(next))
+}
+
+func (c *InputComponent) setValueWithCursor(next string, cursor int) {
 	if c.value == next {
+		c.cursor = clampCursor(cursor, utf8.RuneCountInString(next))
 		return
 	}
 	c.value = next
 	c.props.Value = next
+	c.cursor = clampCursor(cursor, utf8.RuneCountInString(next))
 	c.dirty = true
 	if c.props.OnInput != nil {
 		c.props.OnInput(next)
 	}
+}
+
+func (c *InputComponent) clearSelection() {
+	c.selecting = false
+	c.selectionAnchor = c.cursor
+}
+
+func (c *InputComponent) startSelection() {
+	if c.selecting {
+		return
+	}
+	c.selectionAnchor = c.cursor
+	c.selecting = true
+}
+
+func (c *InputComponent) hasSelection() bool {
+	return c.selecting && c.selectionAnchor != c.cursor
+}
+
+func (c *InputComponent) selectionRange() (int, int) {
+	runeCount := utf8.RuneCountInString(c.value)
+	anchor := clampCursor(c.selectionAnchor, runeCount)
+	cursor := clampCursor(c.cursor, runeCount)
+	if anchor <= cursor {
+		return anchor, cursor
+	}
+	return cursor, anchor
+}
+
+func (c *InputComponent) selectedText() string {
+	if !c.hasSelection() {
+		return ""
+	}
+	start, end := c.selectionRange()
+	runes := []rune(c.value)
+	return string(runes[start:end])
+}
+
+func (c *InputComponent) deleteSelection() bool {
+	if !c.hasSelection() {
+		return false
+	}
+	start, end := c.selectionRange()
+	runes := []rune(c.value)
+	next := append(runes[:start], runes[end:]...)
+	c.setValueWithCursor(string(next), start)
+	c.clearSelection()
+	return true
+}
+
+func (c *InputComponent) insertText(text string) {
+	if text == "" {
+		return
+	}
+	runes := []rune(c.value)
+	insert := []rune(text)
+
+	if c.hasSelection() {
+		start, end := c.selectionRange()
+		next := append(runes[:start], append(insert, runes[end:]...)...)
+		c.setValueWithCursor(string(next), start+len(insert))
+		c.clearSelection()
+		return
+	}
+
+	idx := clampCursor(c.cursor, len(runes))
+	next := append(runes[:idx], append(insert, runes[idx:]...)...)
+	c.setValueWithCursor(string(next), idx+len(insert))
+	c.clearSelection()
+}
+
+func clipboardSet(text string) {
+	setFallbackClipboard(text)
+	if clipboardImpl != nil {
+		if err := clipboardImpl.Set(text); err != nil {
+			log.Debug("input: system clipboard set failed; using fallback", "error", err)
+		}
+	}
+}
+
+func clipboardGet() string {
+	if clipboardImpl != nil {
+		text, err := clipboardImpl.Get()
+		if err == nil {
+			setFallbackClipboard(text)
+			return text
+		}
+		log.Debug("input: system clipboard get failed; using fallback", "error", err)
+	}
+	return getFallbackClipboard()
+}
+
+func setFallbackClipboard(text string) {
+	clipboardMu.Lock()
+	defer clipboardMu.Unlock()
+	inputClipboard = text
+}
+
+func getFallbackClipboard() string {
+	clipboardMu.RLock()
+	defer clipboardMu.RUnlock()
+	return inputClipboard
+}
+
+func filterNumberText(text string) string {
+	if text == "" {
+		return ""
+	}
+	runes := []rune(text)
+	out := make([]rune, 0, len(runes))
+	for _, r := range runes {
+		if isAllowedNumberRune(string(r)) {
+			out = append(out, r)
+		}
+	}
+	return string(out)
 }
 
 func (c *InputComponent) blur() {
@@ -298,7 +529,8 @@ func inputPropsFromMap(props map[string]any) InputProps {
 
 func defaultInputStyle() RenderStyle {
 	return RenderStyle{
-		Background:  &RenderColor{R: 0xff, G: 0xff, B: 0xff, A: 0xff},
+		Background:  &RenderColor{R: 0x00, G: 0x00, B: 0x00, A: 0xff},
+		Color:       &RenderColor{R: 0xff, G: 0xff, B: 0xff, A: 0xff},
 		Width:       100,
 		BorderWidth: 1,
 		BorderColor: &RenderColor{R: 0x6b, G: 0x72, B: 0x80, A: 0xff},
@@ -331,6 +563,23 @@ func fitInputTextToWidth(text string, style RenderStyle) string {
 		text = text[size:]
 	}
 	return text
+}
+
+func insertCaret(text string, cursor int) string {
+	runes := []rune(text)
+	idx := clampCursor(cursor, len(runes))
+	withCaret := append(runes[:idx], append([]rune{'|'}, runes[idx:]...)...)
+	return string(withCaret)
+}
+
+func clampCursor(cursor, max int) int {
+	if cursor < 0 {
+		return 0
+	}
+	if cursor > max {
+		return max
+	}
+	return cursor
 }
 
 func boolFromKeys(props map[string]any, keys ...string) bool {

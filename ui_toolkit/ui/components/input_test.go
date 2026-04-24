@@ -2,8 +2,14 @@ package components
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+)
+
+const (
+	keySymArrowLeft  uint32 = 65361
+	keySymArrowRight uint32 = 65363
 )
 
 func TestInput_KeyPressTriggersOnInput(t *testing.T) {
@@ -182,8 +188,14 @@ func TestInput_RenderAppliesDefaultBorderStyle(t *testing.T) {
 	if rt.Root.Style.Background == nil {
 		t.Fatal("expected default background color")
 	}
-	if rt.Root.Style.Background.R != 0xff || rt.Root.Style.Background.G != 0xff || rt.Root.Style.Background.B != 0xff || rt.Root.Style.Background.A != 0xff {
+	if rt.Root.Style.Background.R != 0x00 || rt.Root.Style.Background.G != 0x00 || rt.Root.Style.Background.B != 0x00 || rt.Root.Style.Background.A != 0xff {
 		t.Fatalf("unexpected background color: %+v", *rt.Root.Style.Background)
+	}
+	if rt.Root.Style.Color == nil {
+		t.Fatal("expected default text color")
+	}
+	if rt.Root.Style.Color.R != 0xff || rt.Root.Style.Color.G != 0xff || rt.Root.Style.Color.B != 0xff || rt.Root.Style.Color.A != 0xff {
+		t.Fatalf("unexpected text color: %+v", *rt.Root.Style.Color)
 	}
 	if rt.Root.Style.Width != 100 {
 		t.Fatalf("width = %d, want 100", rt.Root.Style.Width)
@@ -340,4 +352,235 @@ func TestInputPropsFromMap_ParsesAliasesAndNumericValue(t *testing.T) {
 	if !ip.Disabled || !ip.ReadOnly || !ip.Required || !ip.Invalid || !ip.Loading {
 		t.Fatal("expected all parsed boolean flags to be true")
 	}
+}
+
+func TestInput_CaretMovesAndInsertsAtCursor(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "abcd"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'X'})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "abX|cd" {
+		t.Fatalf("rendered text = %q, want abX|cd", rt.Root.Text)
+	}
+}
+
+func TestInput_BackspaceDeletesBeforeCaret(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "abcd"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymBackSpace})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "a|cd" {
+		t.Fatalf("rendered text = %q, want a|cd", rt.Root.Text)
+	}
+}
+
+func TestInput_ArrowRightMovesCaretForward(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "ab"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowRight})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "a|b" {
+		t.Fatalf("rendered text = %q, want a|b", rt.Root.Text)
+	}
+}
+
+func TestInput_ShiftArrowSelectsAndTypingReplacesSelection(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "hello"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'X'})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "helX|" {
+		t.Fatalf("rendered text = %q, want helX|", rt.Root.Text)
+	}
+}
+
+func TestInput_RenderHighlightsSelectionLikeHTML(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "hello"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Type != RenderNodeContainer {
+		t.Fatalf("root type = %d, want container", rt.Root.Type)
+	}
+	if rt.Root.Style.Background == nil {
+		t.Fatal("expected input background on selection container")
+	}
+	if rt.Root.Style.BorderWidth != 1 {
+		t.Fatalf("expected input border on selection container, got %d", rt.Root.Style.BorderWidth)
+	}
+	if len(rt.Root.Children) != 1 {
+		t.Fatalf("children = %d, want 1 wrapper", len(rt.Root.Children))
+	}
+	inline := rt.Root.Children[0]
+	if inline.Style.Background != nil {
+		t.Fatal("expected inline wrapper without block background")
+	}
+	if len(inline.Children) != 2 {
+		t.Fatalf("inline children = %d, want 2", len(inline.Children))
+	}
+	if inline.Children[0].Text != "hel" {
+		t.Fatalf("prefix text = %q, want hel", inline.Children[0].Text)
+	}
+	selected := inline.Children[1]
+	if selected.Text != "lo" {
+		t.Fatalf("selected text = %q, want lo", selected.Text)
+	}
+	if selected.Style.Background == nil {
+		t.Fatal("expected selection background")
+	}
+}
+
+func TestInput_CtrlCAndCtrlVPastesClipboard(t *testing.T) {
+	old := clipboardImpl
+	defer func() { clipboardImpl = old }()
+	clipboardImpl = &fakeClipboardProvider{getErr: errors.New("unavailable")}
+
+	c := NewInputComponent(map[string]any{"value": "hello"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlC})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlV})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "lo|hello" {
+		t.Fatalf("rendered text = %q, want lo|hello", rt.Root.Text)
+	}
+}
+
+func TestInput_ClipboardUsesSystemProvider(t *testing.T) {
+	old := clipboardImpl
+	defer func() { clipboardImpl = old }()
+
+	fake := &fakeClipboardProvider{getText: "SYS"}
+	clipboardImpl = fake
+
+	c := NewInputComponent(map[string]any{"value": "hello"})
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlC})
+
+	if fake.setText != "lo" {
+		t.Fatalf("copied text = %q, want lo", fake.setText)
+	}
+
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlA})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlV})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil || rt.Root.Text != "SYS|" {
+		t.Fatalf("rendered text = %q, want SYS|", rt.Root.Text)
+	}
+}
+
+func TestInput_ClipboardFallsBackWhenSystemUnavailable(t *testing.T) {
+	old := clipboardImpl
+	defer func() { clipboardImpl = old }()
+
+	clipboardImpl = &fakeClipboardProvider{setErr: errors.New("no system clipboard"), getErr: errors.New("no system clipboard")}
+
+	c := NewInputComponent(map[string]any{"value": "hello"})
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlC})
+
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlV})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil || rt.Root.Text != "lo|hello" {
+		t.Fatalf("rendered text = %q, want lo|hello", rt.Root.Text)
+	}
+}
+
+type fakeClipboardProvider struct {
+	setText string
+	getText string
+	setErr  error
+	getErr  error
+}
+
+func (f *fakeClipboardProvider) Set(text string) error {
+	f.setText = text
+	return f.setErr
+}
+
+func (f *fakeClipboardProvider) Get() (string, error) {
+	if f.getErr != nil {
+		return "", f.getErr
+	}
+	return f.getText, nil
 }
