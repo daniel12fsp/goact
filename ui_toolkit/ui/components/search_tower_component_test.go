@@ -78,3 +78,57 @@ func TestSearchTowerComponent_EnterSelectsHighlighted(t *testing.T) {
 		t.Fatalf("selected id = %q, want firefox", controller.selected.ID)
 	}
 }
+
+type flowController struct {
+	activeTab string
+	selected  SearchTowerItem
+}
+
+func (f *flowController) ActiveTabID() string { return f.activeTab }
+func (f *flowController) SwitchNextTab() string {
+	f.activeTab = "run"
+	return f.activeTab
+}
+func (f *flowController) SwitchPreviousTab() string {
+	f.activeTab = "drun"
+	return f.activeTab
+}
+func (f *flowController) UIItems(query string) []SearchTowerItem {
+	if f.activeTab == "run" {
+		base := []SearchTowerItem{{ID: "htop", Label: "htop", Exec: "htop"}, {ID: "history", Label: "history", Exec: "history"}}
+		if query == "ht" {
+			return []SearchTowerItem{{ID: "htop", Label: "htop", Exec: "htop"}}
+		}
+		return base
+	}
+	return []SearchTowerItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}}
+}
+func (f *flowController) UISelect(item SearchTowerItem) { f.selected = item }
+
+func TestSearchTowerComponent_RuntimeIntegrationFlow(t *testing.T) {
+	controller := &flowController{activeTab: "drun"}
+	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 3})
+
+	if !c.Handle(context.Background(), Event{Type: EventButtonPress}) {
+		t.Fatal("expected click focus handled")
+	}
+	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymTab}) {
+		t.Fatal("expected tab switch handled")
+	}
+	if controller.activeTab != "run" {
+		t.Fatalf("active tab = %q, want run", controller.activeTab)
+	}
+
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'h'})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 't'})
+	if len(c.items) != 1 || c.items[0].ID != "htop" {
+		t.Fatalf("filtered items = %+v, want htop", c.items)
+	}
+
+	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymEnter}) {
+		t.Fatal("expected enter handled")
+	}
+	if controller.selected.ID != "htop" {
+		t.Fatalf("selected id = %q, want htop", controller.selected.ID)
+	}
+}
