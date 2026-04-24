@@ -81,3 +81,40 @@ func TestDropdown_EscapeClosesWithoutSelection(t *testing.T) {
 		t.Fatal("expected no selection callback")
 	}
 }
+
+func TestDropdown_FilterUsesContainsWhenAllowFilter(t *testing.T) {
+	c := NewDropdownComponent(map[string]any{
+		"items":       []string{"firefox", "code", "alacritty"},
+		"allowFilter": true,
+	})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'f'})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'i'})
+
+	if len(c.filtered) != 1 {
+		t.Fatalf("filtered len = %d, want 1", len(c.filtered))
+	}
+	if c.filtered[0] != "firefox" {
+		t.Fatalf("filtered[0] = %q, want firefox", c.filtered[0])
+	}
+}
+
+func TestDropdown_MaxVisibleLimitsRenderedOptions(t *testing.T) {
+	c := NewDropdownComponent(map[string]any{
+		"items":      []string{"a", "b", "c", "d"},
+		"maxVisible": 2,
+	})
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+
+	tree, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if tree == nil || tree.Root == nil {
+		t.Fatal("expected tree root")
+	}
+	if len(tree.Root.Children) != 3 {
+		t.Fatalf("children len = %d, want 3 (header + 2 options)", len(tree.Root.Children))
+	}
+}

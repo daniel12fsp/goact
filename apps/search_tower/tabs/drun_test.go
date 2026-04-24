@@ -6,6 +6,11 @@ import (
 	"testing"
 )
 
+const (
+	firefoxLabel = "Firefox"
+	firefoxExec  = "firefox"
+)
+
 func TestDrun_ParseDesktopFile_NameExecIcon(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "firefox.desktop")
@@ -18,13 +23,13 @@ func TestDrun_ParseDesktopFile_NameExecIcon(t *testing.T) {
 	if !ok {
 		t.Fatal("expected desktop entry parsed")
 	}
-	if entry.Name != "Firefox" {
+	if entry.Name != firefoxLabel {
 		t.Fatalf("name = %q, want Firefox", entry.Name)
 	}
-	if entry.Exec != "firefox" {
+	if entry.Exec != firefoxExec {
 		t.Fatalf("exec = %q, want firefox", entry.Exec)
 	}
-	if entry.Icon != "firefox" {
+	if entry.Icon != firefoxExec {
 		t.Fatalf("icon = %q, want firefox", entry.Icon)
 	}
 }
@@ -32,9 +37,9 @@ func TestDrun_ParseDesktopFile_NameExecIcon(t *testing.T) {
 func TestDrun_FilterAcrossNameGenericKeywordsCategories(t *testing.T) {
 	s := NewDrunTabSource([]DesktopEntry{
 		{
-			Name:        "Firefox",
+			Name:        firefoxLabel,
 			GenericName: "Web Browser",
-			Exec:        "firefox",
+			Exec:        firefoxExec,
 			Keywords:    []string{"browser", "web"},
 			Categories:  []string{"Network"},
 		},
@@ -48,7 +53,7 @@ func TestDrun_FilterAcrossNameGenericKeywordsCategories(t *testing.T) {
 	}, nil)
 
 	byName := s.Filter("fire")
-	if len(byName) != 1 || byName[0].Label != "Firefox" {
+	if len(byName) != 1 || byName[0].Label != firefoxLabel {
 		t.Fatalf("name filter mismatch: %+v", byName)
 	}
 
@@ -58,19 +63,19 @@ func TestDrun_FilterAcrossNameGenericKeywordsCategories(t *testing.T) {
 	}
 
 	byKeyword := s.Filter("browser")
-	if len(byKeyword) != 1 || byKeyword[0].Label != "Firefox" {
+	if len(byKeyword) != 1 || byKeyword[0].Label != firefoxLabel {
 		t.Fatalf("keyword filter mismatch: %+v", byKeyword)
 	}
 
 	byCategory := s.Filter("network")
-	if len(byCategory) != 1 || byCategory[0].Label != "Firefox" {
+	if len(byCategory) != 1 || byCategory[0].Label != firefoxLabel {
 		t.Fatalf("category filter mismatch: %+v", byCategory)
 	}
 }
 
 func TestDrun_OnSelectInvokesLauncher(t *testing.T) {
 	launched := ""
-	s := NewDrunTabSource([]DesktopEntry{{Name: "Firefox", Exec: "firefox"}}, func(exec string) error {
+	s := NewDrunTabSource([]DesktopEntry{{Name: firefoxLabel, Exec: firefoxExec}}, func(exec string) error {
 		launched = exec
 		return nil
 	})
@@ -80,7 +85,7 @@ func TestDrun_OnSelectInvokesLauncher(t *testing.T) {
 		t.Fatalf("items len = %d, want 1", len(items))
 	}
 	s.OnSelect(items[0])
-	if launched != "firefox" {
+	if launched != firefoxExec {
 		t.Fatalf("launched = %q, want firefox", launched)
 	}
 }

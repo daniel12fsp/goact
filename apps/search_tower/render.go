@@ -1,19 +1,16 @@
 package searchtower
 
 import (
-	"my_bar_root/apps/search_tower/tabs"
 	dsl "ui_toolkit/dsl"
 	uicomponent "ui_toolkit/ui/components"
 )
 
-func RenderRoot(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource) dsl.Element {
-	st, _ := New(config, history, sources)
-
+func RenderRoot(config SearchTowerConfig, controller *SearchTower) dsl.Element {
 	props := map[string]any{
 		"defaultTab": config.DefaultTab,
 	}
-	if st != nil {
-		props["controller"] = st
+	if controller != nil {
+		props["controller"] = controller
 	}
 
 	return dsl.Window(map[string]any{

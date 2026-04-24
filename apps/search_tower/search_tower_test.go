@@ -6,6 +6,8 @@ import (
 	"my_bar_root/apps/search_tower/tabs"
 )
 
+const searchTowerFirefoxExec = "firefox"
+
 type fakeSource struct {
 	items    []tabs.TabItem
 	selected tabs.TabItem
@@ -48,7 +50,7 @@ func TestSearchTower_TabSwitching(t *testing.T) {
 }
 
 func TestSearchTower_SelectUpdatesHistory(t *testing.T) {
-	source := &fakeSource{items: []tabs.TabItem{{ID: "firefox", Exec: "firefox", Label: "Firefox"}}}
+	source := &fakeSource{items: []tabs.TabItem{{ID: searchTowerFirefoxExec, Exec: searchTowerFirefoxExec, Label: "Firefox"}}}
 	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"drun": source})
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
@@ -57,11 +59,11 @@ func TestSearchTower_SelectUpdatesHistory(t *testing.T) {
 	item := source.items[0]
 	st.Select(item)
 
-	if source.selected.ID != "firefox" {
+	if source.selected.ID != searchTowerFirefoxExec {
 		t.Fatalf("selected id = %q, want firefox", source.selected.ID)
 	}
 	history := st.History()
-	if len(history) != 1 || history[0].Exec != "firefox" || history[0].Count != 1 {
+	if len(history) != 1 || history[0].Exec != searchTowerFirefoxExec || history[0].Count != 1 {
 		t.Fatalf("history = %+v, want firefox count 1", history)
 	}
 }
@@ -69,9 +71,9 @@ func TestSearchTower_SelectUpdatesHistory(t *testing.T) {
 func TestSearchTower_ItemsHistoryBoost(t *testing.T) {
 	source := &fakeSource{items: []tabs.TabItem{
 		{ID: "code", Exec: "code", Label: "Code"},
-		{ID: "firefox", Exec: "firefox", Label: "Firefox"},
+		{ID: searchTowerFirefoxExec, Exec: searchTowerFirefoxExec, Label: "Firefox"},
 	}}
-	st, err := New(DefaultConfig(), []HistoryEntry{{Exec: "firefox", Count: 5}}, map[string]tabs.TabSource{"drun": source})
+	st, err := New(DefaultConfig(), []HistoryEntry{{Exec: searchTowerFirefoxExec, Count: 5}}, map[string]tabs.TabSource{"drun": source})
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
 	}
@@ -80,7 +82,25 @@ func TestSearchTower_ItemsHistoryBoost(t *testing.T) {
 	if len(items) != 2 {
 		t.Fatalf("items len = %d, want 2", len(items))
 	}
-	if items[0].Exec != "firefox" {
+	if items[0].Exec != searchTowerFirefoxExec {
 		t.Fatalf("first item exec = %q, want firefox", items[0].Exec)
+	}
+}
+
+func TestSearchTower_UIAdapterMethods(t *testing.T) {
+	source := &fakeSource{items: []tabs.TabItem{{ID: "code", Exec: "code", Label: "Code"}}}
+	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"drun": source})
+	if err != nil {
+		t.Fatalf("New returned error: %v", err)
+	}
+
+	items := st.UIItems("")
+	if len(items) != 1 || items[0].ID != "code" {
+		t.Fatalf("ui items = %+v, want code", items)
+	}
+
+	st.UISelect(items[0])
+	if source.selected.ID != "code" {
+		t.Fatalf("selected id = %q, want code", source.selected.ID)
 	}
 }

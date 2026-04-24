@@ -9,16 +9,23 @@ import (
 )
 
 type Runtime struct {
-	root dsl.Element
-	app  *uicomponent.App
+	root       dsl.Element
+	app        *uicomponent.App
+	controller *SearchTower
 }
 
 func NewRuntime(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource) *Runtime {
-	root := RenderRoot(config, history, sources)
+	controller, _ := New(config, history, sources)
+	root := RenderRoot(config, controller)
 	return &Runtime{
-		root: root,
-		app:  uicomponent.NewApp(toElementSpec(root)),
+		root:       root,
+		app:        uicomponent.NewApp(toElementSpec(root)),
+		controller: controller,
 	}
+}
+
+func (r *Runtime) Controller() *SearchTower {
+	return r.controller
 }
 
 func (r *Runtime) RuntimeRoot() dsl.Element {

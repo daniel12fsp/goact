@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"my_bar_root/apps/search_tower/tabs"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type SearchTower struct {
@@ -99,6 +100,29 @@ func (s *SearchTower) Select(item tabs.TabItem) {
 	}
 	s.history = IncrementHistory(s.history, exec)
 	s.historyMap[exec] = s.historyMap[exec] + 1
+}
+
+func (s *SearchTower) UIItems(query string) []uicomponent.SearchTowerItem {
+	items := s.Items(query)
+	out := make([]uicomponent.SearchTowerItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, uicomponent.SearchTowerItem{
+			ID:    item.ID,
+			Label: item.Label,
+			Icon:  item.Icon,
+			Exec:  item.Exec,
+		})
+	}
+	return out
+}
+
+func (s *SearchTower) UISelect(item uicomponent.SearchTowerItem) {
+	s.Select(tabs.TabItem{
+		ID:    item.ID,
+		Label: item.Label,
+		Icon:  item.Icon,
+		Exec:  item.Exec,
+	})
 }
 
 func (s *SearchTower) History() []HistoryEntry {

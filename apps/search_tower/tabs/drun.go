@@ -10,11 +10,6 @@ import (
 	"my_bar_root/fuzzy"
 )
 
-var DesktopPaths = []string{
-	"/usr/share/applications",
-	"/usr/local/share/applications",
-}
-
 type DesktopEntry struct {
 	Name        string
 	GenericName string
@@ -99,7 +94,7 @@ func (s *DrunTabSource) OnSelect(item TabItem) {
 
 func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 	if len(paths) == 0 {
-		paths = append([]string(nil), DesktopPaths...)
+		paths = defaultDesktopPaths()
 		home, err := os.UserHomeDir()
 		if err == nil && home != "" {
 			paths = append(paths, filepath.Join(home, ".local", "share", "applications"))
@@ -138,7 +133,9 @@ func ParseDesktopFile(path string) (DesktopEntry, bool) {
 	if err != nil {
 		return DesktopEntry{}, false
 	}
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	var entry DesktopEntry
 	inDesktop := false
@@ -157,29 +154,11 @@ func ParseDesktopFile(path string) (DesktopEntry, bool) {
 			continue
 		}
 
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 {
+		key, value, ok := parseDesktopKV(line)
+		if !ok {
 			continue
 		}
-		key := strings.TrimSpace(parts[0])
-		value := strings.TrimSpace(parts[1])
-
-		switch key {
-		case "Name":
-			entry.Name = value
-		case "GenericName":
-			entry.GenericName = value
-		case "Exec":
-			entry.Exec = sanitizeExec(value)
-		case "Icon":
-			entry.Icon = value
-		case "Comment":
-			entry.Comment = value
-		case "Categories":
-			entry.Categories = splitDesktopList(value)
-		case "Keywords":
-			entry.Keywords = splitDesktopList(value)
-		}
+		applyDesktopField(&entry, key, value)
 	}
 
 	if scanner.Err() != nil {
@@ -222,4 +201,38 @@ func sanitizeExec(exec string) string {
 		clean = append(clean, f)
 	}
 	return strings.Join(clean, " ")
+}
+
+func defaultDesktopPaths() []string {
+	return []string{
+		"/usr/share/applications",
+		"/usr/local/share/applications",
+	}
+}
+
+func parseDesktopKV(line string) (string, string, bool) {
+	parts := strings.SplitN(line, "=", 2)
+	if len(parts) != 2 {
+		return "", "", false
+	}
+	return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), true
+}
+
+func applyDesktopField(entry *DesktopEntry, key, value string) {
+	switch key {
+	case "Name":
+		entry.Name = value
+	case "GenericName":
+		entry.GenericName = value
+	case "Exec":
+		entry.Exec = sanitizeExec(value)
+	case "Icon":
+		entry.Icon = value
+	case "Comment":
+		entry.Comment = value
+	case "Categories":
+		entry.Categories = splitDesktopList(value)
+	case "Keywords":
+		entry.Keywords = splitDesktopList(value)
+	}
 }

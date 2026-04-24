@@ -55,3 +55,38 @@ func TestInput_DisabledIgnoresKeyboardAndSubmit(t *testing.T) {
 		t.Fatal("expected submit callback not called")
 	}
 }
+
+func TestInput_CtrlASelectAll(t *testing.T) {
+	changed := ""
+	c := NewInputComponent(map[string]any{
+		"value":    "hello",
+		"onChange": func(v string) { changed = v },
+	})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymCtrlA})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'x'})
+
+	if changed != "x" {
+		t.Fatalf("changed = %q, want x", changed)
+	}
+}
+
+func TestInput_ClickSetsFocusAndEscapeBlurs(t *testing.T) {
+	focused := false
+	blurred := false
+	c := NewInputComponent(map[string]any{
+		"onFocus": func() { focused = true },
+		"onBlur":  func() { blurred = true },
+	})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	if !focused {
+		t.Fatal("expected focus callback")
+	}
+
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymEscape})
+	if !blurred {
+		t.Fatal("expected blur callback")
+	}
+}

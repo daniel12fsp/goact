@@ -10,6 +10,9 @@ func TestRuntime_RenderAndRoot(t *testing.T) {
 	if rt == nil {
 		t.Fatal("expected runtime")
 	}
+	if rt.Controller() == nil {
+		t.Fatal("expected runtime controller")
+	}
 
 	root := rt.RuntimeRoot()
 	if root.Type != "window" {
@@ -19,7 +22,9 @@ func TestRuntime_RenderAndRoot(t *testing.T) {
 	if err := rt.Start(context.Background()); err != nil {
 		t.Fatalf("start error: %v", err)
 	}
-	defer rt.Stop()
+	defer func() {
+		_ = rt.Stop()
+	}()
 
 	tree, err := rt.Render(context.Background())
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -54,8 +55,11 @@ func main() {
 	}()
 
 	config := searchtower.DefaultConfig()
-	sources := searchtower.BuildSources(config, nil)
-	runtime := searchtower.NewRuntime(config, nil, sources)
+	historyPath, history := loadHistory()
+	sources := searchtower.BuildSources(config, launchCommand)
+	runtime := searchtower.NewRuntime(config, history, sources)
+	defer saveHistory(historyPath, runtime)
+
 	if err := runtime.Start(ctx); err != nil {
 		log.Error("search_tower: failed to start", "error", err)
 		os.Exit(1)
@@ -80,5 +84,37 @@ func main() {
 	if err := framework.Run(ctx); err != nil && err != context.Canceled {
 		log.Error("search_tower: runtime failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+func launchCommand(commandLine string) error {
+	parts := strings.Fields(strings.TrimSpace(commandLine))
+	if len(parts) == 0 {
+		return nil
+	}
+	cmd := exec.Command(parts[0], parts[1:]...)
+	return cmd.Start()
+}
+
+func loadHistory() (string, []searchtower.HistoryEntry) {
+	path, err := searchtower.DefaultHistoryPath()
+	if err != nil {
+		log.Warn("search_tower: history path unavailable", "error", err)
+		return "", nil
+	}
+	history, err := searchtower.LoadHistory(path)
+	if err != nil {
+		log.Warn("search_tower: history load failed", "error", err, "path", path)
+		return path, nil
+	}
+	return path, history
+}
+
+func saveHistory(path string, runtime *searchtower.Runtime) {
+	if path == "" || runtime == nil || runtime.Controller() == nil {
+		return
+	}
+	if err := searchtower.SaveHistory(path, runtime.Controller().History()); err != nil {
+		log.Warn("search_tower: history save failed", "error", err, "path", path)
 	}
 }
