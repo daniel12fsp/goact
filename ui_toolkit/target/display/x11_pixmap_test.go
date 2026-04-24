@@ -50,3 +50,19 @@ func TestImageToZPixmapWithFormat_Depth32Bpp32(t *testing.T) {
 		t.Fatalf("unexpected depth32 pixel bytes: got=%v want=[51 34 17 153]", data)
 	}
 }
+
+func TestZPixmapRowStride_AlignsToScanlinePad(t *testing.T) {
+	if got := zPixmapRowStride(1, 24, 32); got != 4 {
+		t.Fatalf("stride(1,24,32) = %d, want 4", got)
+	}
+	if got := zPixmapRowStride(2, 24, 32); got != 8 {
+		t.Fatalf("stride(2,24,32) = %d, want 8", got)
+	}
+}
+
+func TestMaxPutImageRows_DefaultLimit(t *testing.T) {
+	rows := maxPutImageRows(nil, 7680)
+	if rows != 34 {
+		t.Fatalf("rows = %d, want 34", rows)
+	}
+}

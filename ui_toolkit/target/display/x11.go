@@ -147,32 +147,25 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 	bitsPerPixel, scanlinePad := x11PixmapFormatForDepth(s.conn, depth)
 	pixData := imageToZPixmapWithFormat(rgba, depth, bitsPerPixel, scanlinePad)
 
-	imgID, err := xproto.NewPixmapId(s.conn)
-	if err != nil {
-		log.Error("x11: failed to create pixmap id", "error", err)
-		return err
-	}
-	defer xproto.FreePixmap(s.conn, imgID)
+	rowStride := zPixmapRowStride(width, bitsPerPixel, scanlinePad)
+	maxRows := maxPutImageRows(s.conn, rowStride)
+	for y := 0; y < height; y += maxRows {
+		chunkRows := maxRows
+		remaining := height - y
+		if remaining < chunkRows {
+			chunkRows = remaining
+		}
 
-	err = xproto.CreatePixmapChecked(s.conn, depth, imgID, xproto.Drawable(s.window),
-		uint16(width), uint16(height)).Check()
-	if err != nil {
-		log.Error("x11: failed to create pixmap", "error", err)
-		return err
-	}
+		start := y * rowStride
+		end := start + chunkRows*rowStride
+		chunk := pixData[start:end]
 
-	err = xproto.PutImageChecked(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(imgID), gc,
-		uint16(width), uint16(height), 0, 0, 0, byte(depth), pixData).Check()
-	if err != nil {
-		log.Error("x11: failed to put image", "error", err, "depth", depth, "bits_per_pixel", bitsPerPixel, "scanline_pad", scanlinePad)
-		return err
-	}
-
-	err = xproto.CopyAreaChecked(s.conn, xproto.Drawable(imgID), xproto.Drawable(s.window), gc,
-		0, 0, 0, 0, uint16(width), uint16(height)).Check()
-	if err != nil {
-		log.Error("x11: failed to copy pixmap to window", "error", err)
-		return err
+		err = xproto.PutImageChecked(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(s.window), gc,
+			uint16(width), uint16(chunkRows), 0, int16(y), 0, byte(depth), chunk).Check()
+		if err != nil {
+			log.Error("x11: failed to put image", "error", err, "depth", depth, "bits_per_pixel", bitsPerPixel, "scanline_pad", scanlinePad, "row_stride", rowStride, "chunk_rows", chunkRows)
+			return err
+		}
 	}
 
 	s.conn.Sync()
@@ -248,21 +241,10 @@ func imageToZPixmapWithFormat(rgba *image.RGBA, depth, bitsPerPixel, scanlinePad
 		return nil
 	}
 
+	paddedRowBytes := zPixmapRowStride(width, bitsPerPixel, scanlinePad)
 	bytesPerPixel := int((bitsPerPixel + 7) / 8)
 	if bytesPerPixel <= 0 {
 		bytesPerPixel = 4
-	}
-
-	padBytes := int((scanlinePad + 7) / 8)
-	if padBytes <= 0 {
-		padBytes = 4
-	}
-
-	rawRowBytes := width * bytesPerPixel
-	paddedRowBytes := rawRowBytes
-	remainder := paddedRowBytes % padBytes
-	if remainder != 0 {
-		paddedRowBytes += padBytes - remainder
 	}
 
 	data := make([]byte, paddedRowBytes*height)
@@ -290,6 +272,57 @@ func imageToZPixmapWithFormat(rgba *image.RGBA, depth, bitsPerPixel, scanlinePad
 	}
 
 	return data
+}
+
+func zPixmapRowStride(width int, bitsPerPixel, scanlinePad uint8) int {
+	if width <= 0 {
+		return 0
+	}
+
+	bytesPerPixel := int((bitsPerPixel + 7) / 8)
+	if bytesPerPixel <= 0 {
+		bytesPerPixel = 4
+	}
+
+	padBytes := int((scanlinePad + 7) / 8)
+	if padBytes <= 0 {
+		padBytes = 4
+	}
+
+	rawRowBytes := width * bytesPerPixel
+	paddedRowBytes := rawRowBytes
+	remainder := paddedRowBytes % padBytes
+	if remainder != 0 {
+		paddedRowBytes += padBytes - remainder
+	}
+
+	return paddedRowBytes
+}
+
+func maxPutImageRows(conn *xgb.Conn, rowStride int) int {
+	if rowStride <= 0 {
+		return 1
+	}
+
+	const putImageHeaderBytes = 24
+	maxRequestBytes := 262140
+	if conn != nil {
+		setup := xproto.Setup(conn)
+		if setup != nil && setup.MaximumRequestLength > 0 {
+			maxRequestBytes = int(setup.MaximumRequestLength) * 4
+		}
+	}
+
+	payloadLimit := maxRequestBytes - putImageHeaderBytes
+	if payloadLimit < rowStride {
+		return 1
+	}
+
+	rows := payloadLimit / rowStride
+	if rows <= 0 {
+		return 1
+	}
+	return rows
 }
 
 type X11Backend struct {
