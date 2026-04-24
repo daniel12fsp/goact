@@ -23,11 +23,12 @@ type DropdownProps struct {
 }
 
 type DropdownComponent struct {
-	props       DropdownProps
-	open        bool
-	highlighted int
-	filterText  string
-	filtered    []string
+	props        DropdownProps
+	open         bool
+	highlighted  int
+	scrollOffset int
+	filterText   string
+	filtered     []string
 }
 
 func NewDropdownComponent(props map[string]any) *DropdownComponent {
@@ -52,11 +53,18 @@ func (c *DropdownComponent) Render(_ context.Context) (*RenderTree, error) {
 	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: text})
 
 	if c.open {
-		limit := len(c.filtered)
-		if c.props.MaxVisible > 0 && limit > c.props.MaxVisible {
-			limit = c.props.MaxVisible
+		start := c.scrollOffset
+		if start < 0 {
+			start = 0
 		}
-		for i := 0; i < limit; i++ {
+		if start > len(c.filtered) {
+			start = len(c.filtered)
+		}
+		end := len(c.filtered)
+		if c.props.MaxVisible > 0 && start+c.props.MaxVisible < end {
+			end = start + c.props.MaxVisible
+		}
+		for i := start; i < end; i++ {
 			prefix := "  "
 			if i == c.highlighted {
 				prefix = "> "
@@ -114,6 +122,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 			if c.highlighted < len(c.filtered)-1 {
 				c.highlighted++
 			}
+			c.ensureHighlightVisible()
 			return true
 		case KeySymArrowUp:
 			if len(c.filtered) == 0 {
@@ -122,6 +131,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 			if c.highlighted > 0 {
 				c.highlighted--
 			}
+			c.ensureHighlightVisible()
 			return true
 		case KeySymEnter:
 			if len(c.filtered) == 0 {
@@ -182,6 +192,7 @@ func (c *DropdownComponent) recomputeFiltered() {
 
 	if len(c.filtered) == 0 {
 		c.highlighted = 0
+		c.scrollOffset = 0
 		return
 	}
 	if c.highlighted >= len(c.filtered) {
@@ -189,6 +200,31 @@ func (c *DropdownComponent) recomputeFiltered() {
 	}
 	if c.highlighted < 0 {
 		c.highlighted = 0
+	}
+	c.ensureHighlightVisible()
+}
+
+func (c *DropdownComponent) ensureHighlightVisible() {
+	if c.props.MaxVisible <= 0 {
+		c.scrollOffset = 0
+		return
+	}
+	if c.highlighted < c.scrollOffset {
+		c.scrollOffset = c.highlighted
+	}
+	maxOffset := c.highlighted - c.props.MaxVisible + 1
+	if maxOffset < 0 {
+		maxOffset = 0
+	}
+	if c.highlighted >= c.scrollOffset+c.props.MaxVisible {
+		c.scrollOffset = maxOffset
+	}
+	maxScroll := len(c.filtered) - c.props.MaxVisible
+	if maxScroll < 0 {
+		maxScroll = 0
+	}
+	if c.scrollOffset > maxScroll {
+		c.scrollOffset = maxScroll
 	}
 }
 

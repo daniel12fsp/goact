@@ -90,3 +90,25 @@ func TestInput_ClickSetsFocusAndEscapeBlurs(t *testing.T) {
 		t.Fatal("expected blur callback")
 	}
 }
+
+func TestInput_HoverCallbackFires(t *testing.T) {
+	hoverCalls := 0
+	last := false
+	c := NewInputComponent(map[string]any{
+		"onHover": func(v bool) {
+			hoverCalls++
+			last = v
+		},
+	})
+
+	handled := c.Handle(context.Background(), Event{Type: EventMotion})
+	if !handled {
+		t.Fatal("expected motion handled")
+	}
+	if hoverCalls != 1 {
+		t.Fatalf("hoverCalls = %d, want 1", hoverCalls)
+	}
+	if !last {
+		t.Fatal("expected hover callback with true")
+	}
+}

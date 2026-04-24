@@ -82,7 +82,7 @@ func TestDropdown_EscapeClosesWithoutSelection(t *testing.T) {
 	}
 }
 
-func TestDropdown_FilterUsesContainsWhenAllowFilter(t *testing.T) {
+func TestDropdown_FilterUsesFuzzyWhenAllowFilter(t *testing.T) {
 	c := NewDropdownComponent(map[string]any{
 		"items":       []string{"firefox", "code", "alacritty"},
 		"allowFilter": true,
@@ -90,7 +90,7 @@ func TestDropdown_FilterUsesContainsWhenAllowFilter(t *testing.T) {
 
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'f'})
-	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'i'})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'f'})
 
 	if len(c.filtered) != 1 {
 		t.Fatalf("filtered len = %d, want 1", len(c.filtered))
@@ -100,12 +100,22 @@ func TestDropdown_FilterUsesContainsWhenAllowFilter(t *testing.T) {
 	}
 }
 
-func TestDropdown_MaxVisibleLimitsRenderedOptions(t *testing.T) {
+func TestDropdown_MaxVisibleAppliesScrollableBehavior(t *testing.T) {
 	c := NewDropdownComponent(map[string]any{
 		"items":      []string{"a", "b", "c", "d"},
 		"maxVisible": 2,
 	})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown})
+
+	if c.highlighted != 3 {
+		t.Fatalf("highlighted = %d, want 3", c.highlighted)
+	}
+	if c.scrollOffset == 0 {
+		t.Fatalf("scrollOffset = %d, want > 0", c.scrollOffset)
+	}
 
 	tree, err := c.Render(context.Background())
 	if err != nil {
@@ -116,5 +126,8 @@ func TestDropdown_MaxVisibleLimitsRenderedOptions(t *testing.T) {
 	}
 	if len(tree.Root.Children) != 3 {
 		t.Fatalf("children len = %d, want 3 (header + 2 options)", len(tree.Root.Children))
+	}
+	if tree.Root.Children[2].Text != "> d" {
+		t.Fatalf("last rendered option = %q, want highlighted d", tree.Root.Children[2].Text)
 	}
 }
