@@ -8,7 +8,7 @@ import (
 	"time"
 
 	module "bar/components"
-	"ui_toolkit/target/display/tray"
+	x11tray "ui_toolkit/displayer/x11/tray"
 
 	"github.com/jezek/xgb/xproto"
 )
@@ -35,9 +35,9 @@ func TestTraybarOutput_WithMockHost(t *testing.T) {
 	mod := New().(*TraybarModule)
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
 	})
 
 	mod.trayHost = mockHost
@@ -134,11 +134,11 @@ func TestTraybarCalculateWidth(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockHost := newMockTrayHost()
-			icons := make([]*tray.TrayIcon, tt.iconCount)
+			icons := make([]*x11tray.TrayIcon, tt.iconCount)
 			for i := 0; i < tt.iconCount; i++ {
-				icons[i] = &tray.TrayIcon{
+				icons[i] = &x11tray.TrayIcon{
 					Window: xproto.Window(i + 1),
-					State:  tray.IconStateEmbedded,
+					State:  x11tray.IconStateEmbedded,
 				}
 			}
 			mockHost.SetIcons(icons)
@@ -235,27 +235,27 @@ func extractNodeText(node *module.Node) string {
 
 type mockTrayHost struct {
 	mu     sync.RWMutex
-	icons  []*tray.TrayIcon
+	icons  []*x11tray.TrayIcon
 	owning bool
 }
 
 func newMockTrayHost() *mockTrayHost {
 	return &mockTrayHost{
-		icons:  make([]*tray.TrayIcon, 0),
+		icons:  make([]*x11tray.TrayIcon, 0),
 		owning: true,
 	}
 }
 
-func (m *mockTrayHost) SetIcons(icons []*tray.TrayIcon) {
+func (m *mockTrayHost) SetIcons(icons []*x11tray.TrayIcon) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.icons = icons
 }
 
-func (m *mockTrayHost) GetIcons() tray.IconList {
+func (m *mockTrayHost) GetIcons() x11tray.IconList {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	result := make(tray.IconList, 0, len(m.icons))
+	result := make(x11tray.IconList, 0, len(m.icons))
 	for _, icon := range m.icons {
 		if icon.IsVisible() {
 			result = append(result, icon)

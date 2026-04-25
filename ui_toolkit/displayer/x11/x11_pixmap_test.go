@@ -1,4 +1,4 @@
-package display
+package x11
 
 import (
 	"image"

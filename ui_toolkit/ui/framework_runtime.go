@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
+	x11 "ui_toolkit/displayer/x11"
 	dsl "ui_toolkit/dsl"
 	"ui_toolkit/log"
 	renderpkg "ui_toolkit/render"
-	"ui_toolkit/target/display"
 	"ui_toolkit/ui/components"
 )
 
@@ -59,7 +59,7 @@ const (
 
 func defaultRuntimeStyle() RuntimeStyle {
 	return RuntimeStyle{
-		BackendTarget: display.DisplayX11,
+		BackendTarget: x11.DisplayX11,
 		Position:      "top",
 		Height:        30,
 		MaxUpdateHz:   30,
@@ -217,25 +217,25 @@ func parseHexByte(value string) (uint8, bool) {
 	return uint8(parsed), true
 }
 
-func toDisplayPosition(position string) display.Position {
+func toDisplayPosition(position string) x11.Position {
 	switch position {
 	case positionBottom:
-		return display.PositionBottom
+		return x11.PositionBottom
 	case positionLeft:
-		return display.PositionLeft
+		return x11.PositionLeft
 	case positionRight:
-		return display.PositionRight
+		return x11.PositionRight
 	default:
-		return display.PositionTop
+		return x11.PositionTop
 	}
 }
 
 func resolveBackendType(target string) (string, error) {
 	if target == "" {
-		return display.DisplayX11, nil
+		return x11.DisplayX11, nil
 	}
-	if target == display.DisplayAuto {
-		return display.DetectDisplay()
+	if target == x11.DisplayAuto {
+		return x11.DetectDisplay()
 	}
 	return target, nil
 }
@@ -245,8 +245,8 @@ type FrameworkRuntime struct {
 	root           dsl.Element
 	style          RuntimeStyle
 	backendType    string
-	backend        display.DisplayBackend
-	surface        display.BarSurface
+	backend        x11.DisplayBackend
+	surface        x11.BarSurface
 	canvasRenderer renderpkg.CanvasRenderer
 	fontManager    renderpkg.FontManager
 
@@ -255,7 +255,7 @@ type FrameworkRuntime struct {
 }
 
 type FrameworkDeps struct {
-	Backend      display.DisplayBackend
+	Backend      x11.DisplayBackend
 	FontManager  renderpkg.FontManager
 	CanvasRender renderpkg.CanvasRenderer
 }
@@ -288,13 +288,13 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	backend := deps.Backend
 
 	position := toDisplayPosition(style.Position)
-	if err := backend.Init(&display.DisplayConfig{Type: backendType, Position: position, Height: style.Height}); err != nil {
+	if err := backend.Init(&x11.DisplayConfig{Type: backendType, Position: position, Height: style.Height}); err != nil {
 		_ = backend.Close()
 		_ = fonts.Close()
 		return nil, fmt.Errorf("initialize display backend: %w", err)
 	}
 
-	surface, err := backend.CreateBar(display.BarOptions{Position: position, Height: style.Height})
+	surface, err := backend.CreateBar(x11.BarOptions{Position: position, Height: style.Height})
 	if err != nil {
 		_ = backend.Close()
 		_ = fonts.Close()
@@ -375,9 +375,9 @@ func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
 
 func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
 	switch a := action.(type) {
-	case display.ClickPoint:
+	case x11.ClickPoint:
 		return rt.clickWithButton(a.X, a.Y, a.Button)
-	case *display.ClickPoint:
+	case *x11.ClickPoint:
 		if a == nil {
 			return nil
 		}

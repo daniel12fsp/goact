@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	"ui_toolkit/target/display/tray"
+	x11tray "ui_toolkit/displayer/x11/tray"
 )
 
 const noTrayText = "No Tray"
@@ -59,8 +59,8 @@ func TestConnectionLostDuringOperation(t *testing.T) {
 	mod := New().(*TraybarModule)
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -95,9 +95,9 @@ func TestInvalidIconWindow(t *testing.T) {
 	mod := New().(*TraybarModule)
 	mockHost := newMockTrayHost()
 
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(0), Name: "Invalid", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(1), Name: "Valid", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(0), Name: "Invalid", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(1), Name: "Valid", State: x11tray.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -120,8 +120,8 @@ func TestMalformedXEmbedMessage(t *testing.T) {
 	mod := New().(*TraybarModule)
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -138,7 +138,7 @@ func TestMalformedXEmbedMessage(t *testing.T) {
 func TestEmptyIconList(t *testing.T) {
 	mod := New().(*TraybarModule)
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{})
+	mockHost.SetIcons([]*x11tray.TrayIcon{})
 	mod.trayHost = mockHost
 
 	tree, err := mod.Render(context.Background())
@@ -171,10 +171,10 @@ func TestIconStateTransitions(t *testing.T) {
 	mod := New().(*TraybarModule)
 	mockHost := newMockTrayHost()
 
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateDocking},
-		{Window: xproto.Window(2), Name: "App2", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(3), Name: "App3", State: tray.IconStateRemoved},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateDocking},
+		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateRemoved},
 	})
 	mod.trayHost = mockHost
 
@@ -203,8 +203,8 @@ func TestIconStateTransitions(t *testing.T) {
 func TestProcessEventsBlocksIndefinitely(t *testing.T) {
 	mod := New().(*TraybarModule)
 	blocker := newBlockingMockHost()
-	blocker.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	blocker.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
 	})
 
 	mod.mu.Lock()
@@ -228,8 +228,8 @@ func TestProcessEventsBlocksIndefinitely(t *testing.T) {
 func TestProcessEventsExitsOnStopChan(t *testing.T) {
 	mod := New().(*TraybarModule)
 	blocker := newBlockingMockHost()
-	blocker.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	blocker.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
 	})
 
 	mod.mu.Lock()
@@ -261,8 +261,8 @@ func TestProcessEventsExitsOnStopChan(t *testing.T) {
 func TestStopCompletesOnContextCancel(t *testing.T) {
 	mod := New().(*TraybarModule)
 	blocker := newBlockingMockHost()
-	blocker.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	blocker.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
 	})
 
 	mod.mu.Lock()
@@ -328,22 +328,22 @@ func TestMultipleStartStopCycles(t *testing.T) {
 }
 
 type errorMockHost struct {
-	icons  []*tray.TrayIcon
+	icons  []*x11tray.TrayIcon
 	owning bool
 }
 
 func newErrorMockHost() *errorMockHost {
 	return &errorMockHost{
-		icons:  make([]*tray.TrayIcon, 0),
+		icons:  make([]*x11tray.TrayIcon, 0),
 		owning: true,
 	}
 }
 
-func (m *errorMockHost) SetIcons(icons []*tray.TrayIcon) {
+func (m *errorMockHost) SetIcons(icons []*x11tray.TrayIcon) {
 	m.icons = icons
 }
 
-func (m *errorMockHost) GetIcons() tray.IconList {
+func (m *errorMockHost) GetIcons() x11tray.IconList {
 	return m.icons
 }
 
@@ -373,29 +373,29 @@ func (m *blockingMockHost) ProcessEvents(ctx context.Context) error {
 
 type blockingMockHost struct {
 	mu      sync.RWMutex
-	icons   []*tray.TrayIcon
+	icons   []*x11tray.TrayIcon
 	owning  bool
 	stopped chan struct{}
 }
 
 func newBlockingMockHost() *blockingMockHost {
 	return &blockingMockHost{
-		icons:   make([]*tray.TrayIcon, 0),
+		icons:   make([]*x11tray.TrayIcon, 0),
 		owning:  true,
 		stopped: make(chan struct{}),
 	}
 }
 
-func (m *blockingMockHost) SetIcons(icons []*tray.TrayIcon) {
+func (m *blockingMockHost) SetIcons(icons []*x11tray.TrayIcon) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.icons = icons
 }
 
-func (m *blockingMockHost) GetIcons() tray.IconList {
+func (m *blockingMockHost) GetIcons() x11tray.IconList {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	result := make(tray.IconList, 0, len(m.icons))
+	result := make(x11tray.IconList, 0, len(m.icons))
 	for _, icon := range m.icons {
 		if icon.IsVisible() {
 			result = append(result, icon)

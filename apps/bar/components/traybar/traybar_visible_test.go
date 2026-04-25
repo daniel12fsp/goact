@@ -7,8 +7,8 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	baricons "bar/icons"
+	x11tray "ui_toolkit/displayer/x11/tray"
 	"ui_toolkit/render"
-	"ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb/xproto"
 )
@@ -17,7 +17,7 @@ func TestTraybarOutput_EmptyOutputIsHidden(t *testing.T) {
 	mod := New().(*TraybarModule)
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{})
+	mockHost.SetIcons([]*x11tray.TrayIcon{})
 	mod.trayHost = mockHost
 
 	tree, err := mod.Render(context.Background())
@@ -35,10 +35,10 @@ func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
 	mod.spacing = 4
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(3), Name: "App3", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -77,10 +77,10 @@ func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
 
 func TestMockTrayHost_GetIconsFiltersVisibility(t *testing.T) {
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: tray.IconStateRemoved},
-		{Window: xproto.Window(3), Name: "App3", State: tray.IconStateDocking},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateRemoved},
+		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateDocking},
 	})
 
 	icons := mockHost.GetIcons()
@@ -102,9 +102,9 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 	mod.spacing = 4
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "Volume", State: tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "Network", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "Volume", State: x11tray.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "Network", State: x11tray.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -150,7 +150,7 @@ func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 	mod.iconSize = 24
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{})
+	mockHost.SetIcons([]*x11tray.TrayIcon{})
 	mod.trayHost = mockHost
 
 	tree, err := mod.Render(context.Background())

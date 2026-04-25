@@ -9,8 +9,8 @@ import (
 
 	module "bar/components"
 	"bar/components/shared"
+	x11tray "ui_toolkit/displayer/x11/tray"
 	"ui_toolkit/log"
-	"ui_toolkit/target/display/tray"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -18,7 +18,7 @@ import (
 
 type TraybarModule struct {
 	host             module.ModuleHost
-	trayHost         tray.Host
+	trayHost         x11tray.Host
 	iconSize         int
 	spacing          int
 	padding          [4]int
@@ -55,7 +55,7 @@ const (
 
 var (
 	newTrayX11ConnFn = func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) }
-	newTrayHostFn    = tray.NewTrayHost
+	newTrayHostFn    = x11tray.NewTrayHost
 )
 
 func New() module.Module {
@@ -329,7 +329,7 @@ func (m *TraybarModule) beginTrayInitAttempt() bool {
 	return true
 }
 
-func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int, forceTake bool) (tray.Host, *xgb.Conn, error) {
+func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int, forceTake bool) (x11tray.Host, *xgb.Conn, error) {
 	if host == nil {
 		log.Debug("traybar: host is nil, skipping tray host init")
 		return nil, nil, errors.New("host is nil")
@@ -356,7 +356,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 	}
 	log.Debug("traybar: X11 connection established")
 
-	cfg := tray.TrayConfig{
+	cfg := x11tray.TrayConfig{
 		Conn:      ownConn,
 		Screen:    0,
 		BarWindow: barWindow,
@@ -385,7 +385,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 	return th, ownConn, nil
 }
 
-func (m *TraybarModule) installTrayHost(th tray.Host, ownConn *xgb.Conn, stopChan chan struct{}) bool {
+func (m *TraybarModule) installTrayHost(th x11tray.Host, ownConn *xgb.Conn, stopChan chan struct{}) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -398,7 +398,7 @@ func (m *TraybarModule) installTrayHost(th tray.Host, ownConn *xgb.Conn, stopCha
 	return true
 }
 
-func closeTrayResources(th tray.Host, ownConn *xgb.Conn) {
+func closeTrayResources(th x11tray.Host, ownConn *xgb.Conn) {
 	if th != nil {
 		_ = th.Close()
 	}
@@ -558,7 +558,7 @@ func (m *TraybarModule) CalculateWidth() int {
 	return calculateWidthNoLock(trayHost, iconSize, spacing)
 }
 
-func calculateWidthNoLock(trayHost tray.Host, iconSize, spacing int) int {
+func calculateWidthNoLock(trayHost x11tray.Host, iconSize, spacing int) int {
 	var count int
 	if trayHost != nil {
 		count = len(trayHost.GetIcons())

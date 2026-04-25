@@ -7,14 +7,14 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	"ui_toolkit/target/display/tray"
+	x11tray "ui_toolkit/displayer/x11/tray"
 )
 
 func TestGoroutineCleanupOnStop(t *testing.T) {
 	mod := New().(*TraybarModule)
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: tray.IconStateEmbedded},
+	mockHost.SetIcons([]*x11tray.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -52,12 +52,12 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 	runtime.ReadMemStats(&m1)
 
 	for i := 0; i < 1000; i++ {
-		icons := make([]*tray.TrayIcon, 10)
+		icons := make([]*x11tray.TrayIcon, 10)
 		for j := 0; j < 10; j++ {
-			icons[j] = &tray.TrayIcon{
+			icons[j] = &x11tray.TrayIcon{
 				Window: xproto.Window(i*10 + j),
 				Name:   "App",
-				State:  tray.IconStateEmbedded,
+				State:  x11tray.IconStateEmbedded,
 			}
 		}
 		mockHost.SetIcons(icons)
@@ -71,7 +71,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 		mod.trayHost = mockHost
 		mod.mu.Unlock()
 
-		mockHost.SetIcons([]*tray.TrayIcon{})
+		mockHost.SetIcons([]*x11tray.TrayIcon{})
 	}
 
 	runtime.GC()
@@ -140,8 +140,8 @@ func TestConcurrentResourceAccess(t *testing.T) {
 	go func() {
 		defer close(done)
 		for i := 0; i < 100; i++ {
-			icons := []*tray.TrayIcon{
-				{Window: xproto.Window(i), Name: "App", State: tray.IconStateEmbedded},
+			icons := []*x11tray.TrayIcon{
+				{Window: xproto.Window(i), Name: "App", State: x11tray.IconStateEmbedded},
 			}
 			mockHost.SetIcons(icons)
 			time.Sleep(1 * time.Millisecond)

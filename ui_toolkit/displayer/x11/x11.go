@@ -1,10 +1,11 @@
-package display
+package x11
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,85 @@ import (
 	"ui_toolkit/log"
 	"ui_toolkit/render"
 )
+
+var ErrNoDisplay = errors.New("no display server detected")
+
+const (
+	DisplayAuto = "auto"
+	DisplayX11  = "x11"
+)
+
+type Position int
+
+const (
+	PositionTop Position = iota
+	PositionBottom
+	PositionLeft
+	PositionRight
+)
+
+type BarOptions struct {
+	Position     Position
+	Height       int
+	Width        int
+	MonitorID    string
+	Background   uint32
+	TrayWidth    int
+	TrayPosition string
+}
+
+type DisplayConfig struct {
+	Type     string
+	Position Position
+	Height   int
+}
+
+type ClickPoint struct {
+	X      int
+	Y      int
+	Button int
+}
+
+type DisplayBackend interface {
+	Init(cfg *DisplayConfig) error
+	CreateBar(opts BarOptions) (BarSurface, error)
+	CreateTrayWindow(opts BarOptions) (BarSurface, error)
+	ProcessEvents(ctx context.Context) error
+	ProcessTrayEvents() error
+	Close() error
+	Name() string
+	SetClickHandler(handler func(interface{}) error)
+	SetKeyHandler(handler func(uint32) error)
+}
+
+type BarSurface interface {
+	SetSize(width, height int) error
+	SetPosition(x, y int) error
+	Show() error
+	Hide() error
+	Invalidate() error
+	Close() error
+	Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
+	GetWidth() int
+	GetHeight() int
+	GetWindow() any
+}
+
+func NewDisplayBackend(displayType string) (DisplayBackend, error) {
+	switch displayType {
+	case DisplayAuto, DisplayX11:
+		return NewX11Backend(), nil
+	default:
+		return NewX11Backend(), nil
+	}
+}
+
+func DetectDisplay() (string, error) {
+	if os.Getenv("DISPLAY") != "" {
+		return DisplayX11, nil
+	}
+	return "", ErrNoDisplay
+}
 
 type X11BarSurface struct {
 	conn    *xgb.Conn
@@ -589,7 +669,6 @@ func (b *X11Backend) CreateTrayWindow(opts BarOptions) (BarSurface, error) {
 	return nil, errors.New("tray window deprecated - use traybar module")
 }
 
-//nolint:gocyclo // event loop handles retries, shutdown, and multiple X11 event types
 func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 	if b.conn == nil {
 		return errors.New("not initialized")

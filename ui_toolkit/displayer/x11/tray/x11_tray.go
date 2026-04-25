@@ -1,4 +1,4 @@
-package tray
+package x11
 
 import (
 	"context"

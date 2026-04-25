@@ -1,4 +1,4 @@
-package tray
+package x11
 
 import (
 	"testing"
@@ -12,7 +12,7 @@ func TestProtocolConstants(t *testing.T) {
 		constant string
 		expected string
 	}{
-		{"SystemTrayFormat", SystemTraySelectionFormat, "_NET_SYSTEM_TRAY_S%d"},
+		{"SystemTrayFormat", SystemTraySelectionFormat, "_NET_SYSTEM_TRAY_S%s"},
 		{"OpcodeAtom", AtomNetSystemTrayOpcode, "_NET_SYSTEM_TRAY_OPCODE"},
 		{"MessageDataAtom", AtomNetSystemTrayMessageData, "_NET_SYSTEM_TRAY_MESSAGE_DATA"},
 		{"ManagerAtom", AtomManager, "MANAGER"},

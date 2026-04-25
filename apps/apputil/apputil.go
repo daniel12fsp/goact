@@ -9,9 +9,9 @@ import (
 	"strings"
 	"syscall"
 
+	x11 "ui_toolkit/displayer/x11"
 	"ui_toolkit/log"
 	"ui_toolkit/render"
-	"ui_toolkit/target/display"
 	"ui_toolkit/ui"
 )
 
@@ -72,7 +72,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 
 	root := provider.RuntimeRoot()
 	font := firstNonEmpty(cfg.Font, extractFont(root), "DejaVu Sans Mono")
-	backendTarget := firstNonEmpty(cfg.BackendTarget, extractBackendTarget(root), display.DisplayAuto)
+	backendTarget := firstNonEmpty(cfg.BackendTarget, extractBackendTarget(root), x11.DisplayAuto)
 
 	fonts, err := render.NewFontManager(font)
 	if err != nil {
@@ -85,7 +85,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 
-	backend, err := display.NewDisplayBackend(backendTarget)
+	backend, err := x11.NewDisplayBackend(backendTarget)
 	if err != nil {
 		_ = fonts.Close()
 		return ui.FrameworkDeps{}, fmt.Errorf("create display backend: %w", err)

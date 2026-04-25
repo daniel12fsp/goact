@@ -1,4 +1,4 @@
-package display
+package x11
 
 import (
 	"image"
@@ -6,6 +6,7 @@ import (
 
 	"github.com/jezek/xgb/xproto"
 
+	displayer "ui_toolkit/displayer"
 	"ui_toolkit/render"
 )
 
@@ -28,10 +29,10 @@ func TestX11Backend_HandleButtonPress(t *testing.T) {
 	backend.setRegions(regions)
 
 	handlerCalled := false
-	var receivedClick ClickPoint
+	var receivedClick displayer.ClickPoint
 	backend.SetClickHandler(func(action interface{}) error {
 		handlerCalled = true
-		clickPoint, ok := action.(ClickPoint)
+		clickPoint, ok := action.(displayer.ClickPoint)
 		if !ok {
 			t.Fatalf("expected ClickPoint, got %T", action)
 		}

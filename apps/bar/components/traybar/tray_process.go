@@ -12,8 +12,8 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
+	x11tray "ui_toolkit/displayer/x11/tray"
 	"ui_toolkit/log"
-	"ui_toolkit/target/display/tray"
 )
 
 const (
@@ -54,7 +54,7 @@ type TrayProcess struct {
 	conn       *xgb.Conn
 	window     xproto.Window
 	screen     *xproto.ScreenInfo
-	trayHost   *tray.TrayHost
+	trayHost   *x11tray.TrayHost
 	config     TrayConfig
 	stopChan   chan struct{}
 	socketPath string
@@ -152,7 +152,7 @@ func (t *TrayProcess) Start() error {
 
 	t.window = windowID
 
-	trayCfg := tray.TrayConfig{
+	trayCfg := x11tray.TrayConfig{
 		Conn:      conn,
 		Screen:    0,
 		BarWindow: windowID,
@@ -160,7 +160,7 @@ func (t *TrayProcess) Start() error {
 		BarHeight: t.config.Height,
 	}
 
-	th, err := tray.NewTrayHost(trayCfg)
+	th, err := x11tray.NewTrayHost(trayCfg)
 	if err != nil {
 		xproto.DestroyWindow(conn, windowID)
 		conn.Close()
