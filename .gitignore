@@ -1,72 +1,27 @@
-# Dependencies
-node_modules/
-.pnp
-.pnp.js
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
 
-# Build outputs
-dist/
-dist-ssr/
-*.local
+# Test binary, built with `go test -c`
+*.test
 
-# Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+*.coverprofile
+coverage.txt
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea/
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+# Go workspace file
+go.work
+go.work.sum
 
 # Environment files
 .env
-.env.local
-.env.*.local
-
-# Testing
-coverage/
-coverage.out
-*.lcov
-
-# Go
-*.so
-my_bar
-
-# Misc
-.cache/
-temp/
-tmp/
-*.tmp
-*.temp
-
-# OS
-Thumbs.db
-
-# Rust
-*.rs.bk
-*.pdb
-
-# IDEs
-*.iml
-.classpath
-.project
-.settings/
-
-# Local config (optional - may want to track this)
-# config.json
+.gitnexus/
 .opencode
-
-main
-.gitnexus
 codegrab-output.md
-mybar
