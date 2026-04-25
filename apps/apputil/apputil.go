@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	display "ui_toolkit/displayer"
 	x11 "ui_toolkit/displayer/x11"
 	"ui_toolkit/log"
 	"ui_toolkit/render"
@@ -72,7 +73,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 
 	root := provider.RuntimeRoot()
 	font := firstNonEmpty(cfg.Font, extractFont(root), "DejaVu Sans Mono")
-	backendTarget := firstNonEmpty(cfg.BackendTarget, extractBackendTarget(root), x11.DisplayAuto)
+	backendTarget := firstNonEmpty(cfg.BackendTarget, extractBackendTarget(root), display.DisplayAuto)
 
 	fonts, err := render.NewFontManager(font)
 	if err != nil {

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"image"
 
+	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/xproto"
+
 	"ui_toolkit/render"
 )
 
@@ -77,4 +80,89 @@ type BarSurface interface {
 	GetWidth() int
 	GetHeight() int
 	GetWindow() any
+}
+
+var (
+	ErrNoX11Connection = errors.New("no X11 display available")
+	ErrSelectionFailed = errors.New("failed to acquire system tray selection")
+	ErrAlreadyOwned    = errors.New("system tray selection already owned")
+)
+
+const DefaultIconSize = 24
+const DefaultSpacing = 4
+
+type IconState int
+
+const (
+	IconStateDocking IconState = iota
+	IconStateEmbedded
+	IconStateRemoved
+)
+
+type TrayIcon struct {
+	Window   xproto.Window
+	Name     string
+	Width    int
+	Height   int
+	State    IconState
+	Priority int
+}
+
+func NewTrayIcon(window xproto.Window) *TrayIcon {
+	return &TrayIcon{
+		Window:   window,
+		Name:     "",
+		Width:    DefaultIconSize,
+		Height:   DefaultIconSize,
+		State:    IconStateDocking,
+		Priority: int(window),
+	}
+}
+
+func (i *TrayIcon) SetEmbedded() {
+	i.State = IconStateEmbedded
+}
+
+func (i *TrayIcon) SetRemoved() {
+	i.State = IconStateRemoved
+}
+
+func (i *TrayIcon) IsEmbedded() bool {
+	return i.State == IconStateEmbedded
+}
+
+func (i *TrayIcon) IsVisible() bool {
+	return i.State == IconStateEmbedded || i.State == IconStateDocking
+}
+
+type IconList []*TrayIcon
+
+func (il IconList) Len() int {
+	return len(il)
+}
+
+func (il IconList) Less(i, j int) bool {
+	return il[i].Priority < il[j].Priority
+}
+
+func (il IconList) Swap(i, j int) {
+	il[i], il[j] = il[j], il[i]
+}
+
+type TrayConfig struct {
+	Conn      *xgb.Conn
+	Screen    int
+	BarWindow xproto.Window
+	IconSize  int
+	Spacing   int
+	BarHeight int
+	ForceTake bool
+}
+
+type TrayBackend interface {
+	Connect(cfg TrayConfig) error
+	Start(barWindow xproto.Window) error
+	SetIcons(icons []TrayIcon)
+	GetIcons() []TrayIcon
+	Close() error
 }

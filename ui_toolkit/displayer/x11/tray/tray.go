@@ -10,14 +10,12 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
+	displayer "ui_toolkit/displayer"
 	"ui_toolkit/log"
 )
 
-var (
-	ErrNoX11Connection = errors.New("no X11 display available")
-	ErrSelectionFailed = errors.New("failed to acquire system tray selection")
-	ErrAlreadyOwned    = errors.New("system tray selection already owned")
-)
+var ErrSelectionFailed = displayer.ErrSelectionFailed
+var ErrAlreadyOwned = displayer.ErrAlreadyOwned
 
 type TrayHost struct {
 	conn        *xgb.Conn
@@ -39,19 +37,25 @@ type TrayHost struct {
 	stopChan chan struct{}
 }
 
-type TrayConfig struct {
-	Conn      *xgb.Conn
-	Screen    int
-	BarWindow xproto.Window
-	IconSize  int
-	Spacing   int
-	BarHeight int
-	ForceTake bool
+var _ displayer.TrayBackend = (*TrayHost)(nil)
+
+func (h *TrayHost) Connect(cfg displayer.TrayConfig) error {
+	tray, err := NewTrayHost(cfg)
+	if err != nil {
+		return err
+	}
+	*h = *tray
+	return nil
 }
 
-func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
+func (h *TrayHost) Start(barWindow xproto.Window) error {
+	h.barWindow = barWindow
+	return nil
+}
+
+func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 	if cfg.Conn == nil {
-		return nil, ErrNoX11Connection
+		return nil, displayer.ErrNoX11Connection
 	}
 	if cfg.BarWindow == 0 {
 		return nil, errors.New("bar window required")
@@ -59,7 +63,7 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 
 	setup := xproto.Setup(cfg.Conn)
 	if len(setup.Roots) == 0 {
-		return nil, ErrNoX11Connection
+		return nil, displayer.ErrNoX11Connection
 	}
 
 	screenNum := cfg.Screen
@@ -73,8 +77,8 @@ func NewTrayHost(cfg TrayConfig) (*TrayHost, error) {
 		screenNum: screenNum,
 		barWindow: cfg.BarWindow,
 		icons:     make(IconList, 0),
-		iconSize:  DefaultIconSize,
-		spacing:   DefaultSpacing,
+		iconSize:  displayer.DefaultIconSize,
+		spacing:   displayer.DefaultSpacing,
 		barHeight: cfg.BarHeight,
 		atoms:     make(map[string]xproto.Atom),
 		stopChan:  make(chan struct{}),
@@ -485,17 +489,25 @@ func (h *TrayHost) sendXEmbedMessage(window xproto.Window, opcode, detail, data1
 	xproto.SendEvent(h.conn, false, window, xproto.EventMaskNoEvent, string(ev.Bytes()))
 }
 
-func (h *TrayHost) GetIcons() IconList {
+func (h *TrayHost) GetIcons() []displayer.TrayIcon {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
-	result := make(IconList, 0, len(h.icons))
+	result := make([]displayer.TrayIcon, 0, len(h.icons))
 	for _, icon := range h.icons {
 		if icon.IsVisible() {
-			result = append(result, icon)
+			result = append(result, *icon.ToDisplay())
 		}
 	}
 	return result
+}
+
+func (h *TrayHost) SetIcons(icons []displayer.TrayIcon) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.icons = FromDisplay(icons)
+	h.repositionIconsLocked()
 }
 
 func (h *TrayHost) GetIconCount() int {
@@ -588,7 +600,7 @@ func (h *TrayHost) windowExists(window xproto.Window) bool {
 }
 
 type Host interface {
-	GetIcons() IconList
+	GetIcons() []displayer.TrayIcon
 	GetIconCount() int
 	IsOwning() bool
 	ProcessEvents(ctx context.Context) error

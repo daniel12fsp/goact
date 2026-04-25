@@ -31,10 +31,3 @@ func RenderRoot(onClose func()) dsl.Element {
 		),
 	)
 }
-
-func section(name string, component dsl.Element) dsl.Element {
-	return dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 2},
-		dsl.Text("["+name+"]"),
-		component,
-	)
-}

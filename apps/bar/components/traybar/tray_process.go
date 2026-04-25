@@ -12,6 +12,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
+	displayer "ui_toolkit/displayer"
 	x11tray "ui_toolkit/displayer/x11/tray"
 	"ui_toolkit/log"
 )
@@ -152,7 +153,7 @@ func (t *TrayProcess) Start() error {
 
 	t.window = windowID
 
-	trayCfg := x11tray.TrayConfig{
+	trayCfg := displayer.TrayConfig{
 		Conn:      conn,
 		Screen:    0,
 		BarWindow: windowID,

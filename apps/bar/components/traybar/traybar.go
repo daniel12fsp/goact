@@ -9,6 +9,7 @@ import (
 
 	module "bar/components"
 	"bar/components/shared"
+	displayer "ui_toolkit/displayer"
 	x11tray "ui_toolkit/displayer/x11/tray"
 	"ui_toolkit/log"
 
@@ -356,7 +357,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 	}
 	log.Debug("traybar: X11 connection established")
 
-	cfg := x11tray.TrayConfig{
+	cfg := displayer.TrayConfig{
 		Conn:      ownConn,
 		Screen:    0,
 		BarWindow: barWindow,
