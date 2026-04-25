@@ -24,8 +24,8 @@ func RenderRoot(onClose func()) dsl.Element {
 					}
 				}}),
 				dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 1},
-					section("input", components.InputDemo()),
-					section("dropdown", components.DropdownDemo()),
+					components.InputDemo(),
+					components.DropdownDemo(),
 				),
 			),
 		),
