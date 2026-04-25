@@ -1,8 +1,8 @@
 package bar
 
 import (
-	"io"
 	module "bar/components"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -10,9 +10,25 @@ import (
 
 type HostOption func(*hostImpl)
 
+type HostSchedulerFunc func(d time.Duration, fn func())
+
+type HostOpenConfigFunc func(path string) (io.ReadCloser, error)
+
 func WithConfigDir(dir string) HostOption {
 	return func(h *hostImpl) {
 		h.configDir = dir
+	}
+}
+
+func WithOpenConfigFn(fn HostOpenConfigFunc) HostOption {
+	return func(h *hostImpl) {
+		h.openConfigFn = fn
+	}
+}
+
+func WithScheduleFn(fn HostSchedulerFunc) HostOption {
+	return func(h *hostImpl) {
+		h.scheduleFn = fn
 	}
 }
 
@@ -20,6 +36,8 @@ type hostImpl struct {
 	mu            sync.RWMutex
 	eventChannels []chan module.Event
 	configDir     string
+	openConfigFn  HostOpenConfigFunc
+	scheduleFn    HostSchedulerFunc
 	window        module.WindowHandle
 	barHeight     int
 }
@@ -27,6 +45,15 @@ type hostImpl struct {
 func NewHost(opts ...HostOption) module.ModuleHost {
 	h := &hostImpl{
 		configDir: os.Getenv("HOME") + "/.config/my_bar",
+		openConfigFn: func(path string) (io.ReadCloser, error) {
+			return os.Open(path)
+		},
+		scheduleFn: func(d time.Duration, fn func()) {
+			go func() {
+				time.Sleep(d)
+				fn()
+			}()
+		},
 	}
 
 	for _, opt := range opts {
@@ -65,8 +92,12 @@ func (h *hostImpl) OpenConfig(path string) (io.ReadCloser, error) {
 	defer h.mu.RUnlock()
 
 	fullPath := h.configDir + "/" + path
+	openFn := h.openConfigFn
+	if openFn == nil {
+		openFn = func(path string) (io.ReadCloser, error) { return os.Open(path) }
+	}
 
-	file, err := os.Open(fullPath)
+	file, err := openFn(fullPath)
 	if err != nil {
 		return nil, err
 	}
@@ -85,8 +116,17 @@ func (h *hostImpl) Subscribe(events ...module.EventType) <-chan module.Event {
 }
 
 func (h *hostImpl) Schedule(d time.Duration, fn func()) {
-	go func() {
-		time.Sleep(d)
-		fn()
-	}()
+	h.mu.RLock()
+	scheduleFn := h.scheduleFn
+	h.mu.RUnlock()
+
+	if scheduleFn == nil {
+		scheduleFn = func(d time.Duration, fn func()) {
+			go func() {
+				time.Sleep(d)
+				fn()
+			}()
+		}
+	}
+	scheduleFn(d, fn)
 }
