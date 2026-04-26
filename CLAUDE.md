@@ -11,10 +11,10 @@
 
 **Pre-Completion Checklist:**
 
-1. `snip golangci-lint run`
-2. `snip go clean -testcache`
-3. `snip go test -race -timeout 3m ./...`
-4. `snip go build`
+1. `golangci-lint run`
+2. `go clean -testcache`
+3. `go test -race -timeout 3m ./...`
+4. `go build`
 
 **Verification Rules:**
 
