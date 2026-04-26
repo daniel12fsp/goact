@@ -25,3 +25,4 @@ go.work.sum
 .gitnexus/
 .opencode
 codegrab-output.md
+test/integration/testdata/visual

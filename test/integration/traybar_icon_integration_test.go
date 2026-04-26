@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"bar/apps/bar"
+	"bar"
 	module "bar/components"
 	"bar/components/traybar"
 )

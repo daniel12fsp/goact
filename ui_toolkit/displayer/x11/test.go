@@ -177,7 +177,7 @@ func TestX11BarSurface_UpdateDepth32(t *testing.T) {
 	}
 }
 
-func TestX11BarSurface_UpdateDepth32(t *testing.T) {
+func TestX11BarSurface_UpdateDepth32Visual(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}

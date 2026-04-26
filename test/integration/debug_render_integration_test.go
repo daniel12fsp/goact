@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"bar/apps/bar"
+	"bar"
 )
 
 func TestDebugRender_ShowsModuleIntegrations(t *testing.T) {
@@ -79,7 +79,7 @@ func TestDebugRender_LayoutCustomizable(t *testing.T) {
 	height1 := matches1[0][5]
 
 	cfg2 := integrationRuntimeConfig()
-	cfg2.Bar.Height = 40
+	cfg2.Height = 40
 
 	b2 := bar.New(cfg2, false, true)
 	if err := b2.Start(ctx); err != nil {

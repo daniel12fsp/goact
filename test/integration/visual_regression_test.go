@@ -1,0 +1,256 @@
+//go:build integration
+
+package integration
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"bar"
+	baricons "bar/icons"
+	"my_bar_root/apps/demo"
+	searchtower "my_bar_root/apps/search_tower"
+	"my_bar_root/displayfactory"
+	dsl "ui_toolkit/dsl"
+	renderpkg "ui_toolkit/render"
+	"ui_toolkit/ui"
+	"ui_toolkit/ui/components"
+)
+
+func visualTestDataPath(appName string) string {
+	dir := "testdata/visual"
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		dir = filepath.Join("..", "testdata", "visual")
+	}
+	return filepath.Join(dir, appName+".png")
+}
+
+func TestVisualRegression_Bar(t *testing.T) {
+	runVisualRegressionTest(t, "bar", 0.10)
+}
+
+func TestVisualRegression_Demo(t *testing.T) {
+	runVisualRegressionTest(t, "demo", 0.01)
+}
+
+func TestVisualRegression_SearchTower(t *testing.T) {
+	runVisualRegressionTest(t, "search_tower", 0.01)
+}
+
+func runVisualRegressionTest(t *testing.T, appName string, tolerance float64) {
+	ctx := context.Background()
+
+	tmpDir, err := os.MkdirTemp("", "visual_regression_*")
+	if err != nil {
+		t.Fatalf("create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	outputPath := filepath.Join(tmpDir, "output.png")
+	os.Setenv("UI_TOOLKIT_PNG_OUTPUT", outputPath)
+	defer os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
+
+	runtime, rt, cleanup, err := createPngAppRuntime(appName)
+	if err != nil {
+		t.Fatalf("create runtime for %s: %v", appName, err)
+	}
+	defer cleanup()
+
+	if err := runtime.Start(ctx); err != nil {
+		t.Fatalf("start %s: %v", appName, err)
+	}
+	defer runtime.Stop()
+
+	tree, err := runtime.Render(ctx)
+	if err != nil {
+		t.Fatalf("render %s: %v", appName, err)
+	}
+	if tree == nil {
+		t.Fatalf("nil render tree for %s", appName)
+	}
+
+	_ = tree
+
+	if err := rt.RenderFrame(ctx); err != nil {
+		t.Fatalf("render frame %s: %v", appName, err)
+	}
+
+	goldenPath := visualTestDataPath(appName)
+	goldenDir := filepath.Dir(goldenPath)
+
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.MkdirAll(goldenDir, 0755); err != nil {
+			t.Fatalf("create golden dir: %v", err)
+		}
+		if err := copyFile(outputPath, goldenPath); err != nil {
+			t.Fatalf("update golden: %v", err)
+		}
+		t.Logf("Updated golden baseline: %s", goldenPath)
+		return
+	}
+
+	goldenData, err := os.ReadFile(goldenPath)
+	if err != nil {
+		t.Fatalf("read golden baseline: %v", err)
+	}
+
+	currentData, err := os.ReadFile(outputPath)
+	if err != nil {
+		t.Fatalf("read current output: %v", err)
+	}
+
+	goldenImg, err := png.Decode(bytes.NewReader(goldenData))
+	if err != nil {
+		t.Fatalf("decode golden png: %v", err)
+	}
+
+	currentImg, err := png.Decode(bytes.NewReader(currentData))
+	if err != nil {
+		t.Fatalf("decode current png: %v", err)
+	}
+
+	diffPath := filepath.Join(tmpDir, "diff.png")
+	diffPixels, err := compareImages(goldenImg, currentImg, diffPath)
+	if err != nil {
+		t.Fatalf("compare images: %v", err)
+	}
+
+	totalPixels := goldenImg.Bounds().Dx() * goldenImg.Bounds().Dy()
+	diffRatio := float64(diffPixels) / float64(totalPixels)
+
+	if diffRatio > tolerance {
+		t.Errorf("visual regression failed for %s: %.2f%% pixels differ (tolerance: %.2f%%), diff saved to %s",
+			appName, diffRatio*100, tolerance*100, diffPath)
+	}
+}
+
+func createPngAppRuntime(appName string) (interface {
+	Start(context.Context) error
+	Stop() error
+	Render(context.Context) (*components.RenderTree, error)
+	RuntimeRoot() dsl.Element
+}, *ui.FrameworkRuntime, func() error, error) {
+
+	fonts, err := renderpkg.NewFontManager("FiraCode Nerd Font")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	canvasRenderer, err := renderpkg.NewCanvasRendererWithImages(fonts, baricons.NewImageProvider())
+	if err != nil {
+		fonts.Close()
+		return nil, nil, nil, err
+	}
+
+	backend, err := displayfactory.NewDisplayBackend("png")
+	if err != nil {
+		fonts.Close()
+		return nil, nil, nil, err
+	}
+
+	deps := ui.FrameworkDeps{
+		Backend:      backend,
+		FontManager:  fonts,
+		CanvasRender: canvasRenderer,
+	}
+
+	var runtime interface {
+		Start(context.Context) error
+		Stop() error
+		Render(context.Context) (*components.RenderTree, error)
+		RuntimeRoot() dsl.Element
+	}
+
+	switch appName {
+	case "bar":
+		cfg := &bar.BarConfig{
+			Display:  "png",
+			Position: "bottom",
+			Height:   30,
+			Font:     "FiraCode Nerd Font",
+		}
+		runtime = bar.New(cfg, false, false)
+
+	case "demo":
+		runtime = demo.NewRuntime(func() {})
+
+	case "search_tower":
+		config := searchtower.DefaultConfig()
+		runtime = searchtower.NewRuntime(config, nil, nil)
+
+	default:
+		fonts.Close()
+		backend.Close()
+		return nil, nil, nil, nil
+	}
+
+	framework, err := ui.NewFrameworkRuntime(runtime, deps)
+	if err != nil {
+		fonts.Close()
+		backend.Close()
+		return nil, nil, nil, err
+	}
+
+	cleanup := func() error {
+		return framework.Close()
+	}
+
+	return runtime, framework, cleanup, nil
+}
+
+func compareImages(img1, img2 image.Image, diffPath string) (int, error) {
+	b1 := img1.Bounds()
+	b2 := img2.Bounds()
+
+	if b1 != b2 {
+		return -1, nil
+	}
+
+	diffImg := image.NewRGBA(b1)
+	draw.Draw(diffImg, b1, image.Transparent, image.Point{}, draw.Src)
+
+	diffPixels := 0
+
+	for y := b1.Min.Y; y < b1.Max.Y; y++ {
+		for x := b1.Min.X; x < b1.Max.X; x++ {
+			c1 := img1.At(x, y)
+			c2 := img2.At(x, y)
+
+			r1, g1, b1a, a1 := c1.RGBA()
+			r2, g2, b2a, a2 := c2.RGBA()
+
+			if r1 != r2 || g1 != g2 || b1a != b2a || a1 != a2 {
+				diffPixels++
+				diffImg.Set(x, y, color.RGBA{255, 0, 0, 255})
+			}
+		}
+	}
+
+	if diffPixels > 0 {
+		outFile, err := os.Create(diffPath)
+		if err != nil {
+			return diffPixels, err
+		}
+		defer outFile.Close()
+		if err := png.Encode(outFile, diffImg); err != nil {
+			return diffPixels, err
+		}
+	}
+
+	return diffPixels, nil
+}
+
+func copyFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0644)
+}

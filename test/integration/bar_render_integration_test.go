@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bar/apps/bar"
+	"bar"
 )
 
 func TestBar_RenderWithRealConfig_ProducesOutput(t *testing.T) {
