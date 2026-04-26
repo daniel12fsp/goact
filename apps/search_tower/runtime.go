@@ -8,18 +8,37 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
+type runtimeApp interface {
+	Start(context.Context) error
+	Stop() error
+	Render(context.Context) (*uicomponent.RenderTree, error)
+}
+
+type appFactory func(root dsl.Element) runtimeApp
+
+func defaultAppFactory(root dsl.Element) runtimeApp {
+	return uicomponent.NewApp(toElementSpec(root))
+}
+
 type Runtime struct {
 	root       dsl.Element
-	app        *uicomponent.App
+	app        runtimeApp
 	controller *SearchTower
 }
 
 func NewRuntime(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource) *Runtime {
+	return NewRuntimeWithDeps(config, history, sources, nil)
+}
+
+func NewRuntimeWithDeps(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource, factory appFactory) *Runtime {
 	controller, _ := New(config, history, sources)
 	root := RenderRoot(config, controller)
+	if factory == nil {
+		factory = defaultAppFactory
+	}
 	return &Runtime{
 		root:       root,
-		app:        uicomponent.NewApp(toElementSpec(root)),
+		app:        factory(root),
 		controller: controller,
 	}
 }

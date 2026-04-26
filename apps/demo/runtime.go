@@ -7,16 +7,35 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
+type runtimeApp interface {
+	Start(context.Context) error
+	Stop() error
+	Render(context.Context) (*uicomponent.RenderTree, error)
+}
+
+type appFactory func(root dsl.Element) runtimeApp
+
+func defaultAppFactory(root dsl.Element) runtimeApp {
+	return uicomponent.NewApp(toElementSpec(root))
+}
+
 type Runtime struct {
 	root dsl.Element
-	app  *uicomponent.App
+	app  runtimeApp
 }
 
 func NewRuntime(onClose func()) *Runtime {
+	return NewRuntimeWithDeps(onClose, nil)
+}
+
+func NewRuntimeWithDeps(onClose func(), factory appFactory) *Runtime {
 	root := RenderRoot(onClose)
+	if factory == nil {
+		factory = defaultAppFactory
+	}
 	return &Runtime{
 		root: root,
-		app:  uicomponent.NewApp(toElementSpec(root)),
+		app:  factory(root),
 	}
 }
 

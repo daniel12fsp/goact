@@ -6,19 +6,38 @@ import (
 	"sync"
 
 	module "bar/components"
-	"ui_toolkit/log"
 	dsl "ui_toolkit/dsl"
 	flex "ui_toolkit/flex"
+	"ui_toolkit/log"
 	"ui_toolkit/ui"
 	uicomponent "ui_toolkit/ui/components"
 )
 
+type runtimeApp interface {
+	Start(context.Context) error
+	Stop() error
+	Render(context.Context) (*uicomponent.RenderTree, error)
+	SetModuleHostFactory(func(string) uicomponent.ModuleHost)
+}
+
+type runtimeModuleHost interface {
+	uicomponent.ModuleHost
+	SetWindow(module.WindowHandle)
+	SetBarHeight(int)
+}
+
+type appFactory func(root dsl.Element) runtimeApp
+
+func defaultAppFactory(root dsl.Element) runtimeApp {
+	return uicomponent.NewApp(toElementSpec(root))
+}
+
 type Bar struct {
 	config         *BarConfig
 	modules        map[string]module.Module
-	moduleHosts    map[string]*hostImpl
+	moduleHosts    map[string]runtimeModuleHost
 	moduleOrder    []string
-	app            *uicomponent.App
+	app            runtimeApp
 	debugImagePath string
 	debugWidth     int
 
@@ -43,14 +62,21 @@ type trayOffsetModule interface {
 	SetXOffset(offset int)
 }
 
-func New(cfg *BarConfig, _ bool, _ bool) *Bar {
+func New(cfg *BarConfig, a bool, b bool) *Bar {
+	return NewWithDeps(cfg, a, b, defaultAppFactory)
+}
+
+func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
 	if cfg == nil {
 		cfg = &BarConfig{}
 	}
 	root, moduleOrder := render()
 	modules := collectRuntimeModules(root)
-	app := uicomponent.NewApp(toElementSpec(root))
-	b := &Bar{config: cfg, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]*hostImpl, len(moduleOrder))}
+	if factory == nil {
+		factory = defaultAppFactory
+	}
+	app := factory(root)
+	b := &Bar{config: cfg, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
 }
@@ -73,7 +99,7 @@ func (b *Bar) Start(ctx context.Context) error {
 		b.mu.Unlock()
 		return nil
 	}
-	b.moduleHosts = make(map[string]*hostImpl, len(b.moduleOrder))
+	b.moduleHosts = make(map[string]runtimeModuleHost, len(b.moduleOrder))
 	app := b.app
 	b.mu.Unlock()
 
@@ -156,16 +182,16 @@ func (b *Bar) Stop() error {
 
 func (b *Bar) createModuleHost(moduleName string) uicomponent.ModuleHost {
 	host := NewHost()
-	concreteHost, ok := host.(*hostImpl)
+	extHost, ok := host.(runtimeModuleHost)
 	if !ok {
 		return host
 	}
 
 	b.mu.Lock()
 	if b.moduleHosts == nil {
-		b.moduleHosts = make(map[string]*hostImpl)
+		b.moduleHosts = make(map[string]runtimeModuleHost)
 	}
-	b.moduleHosts[moduleName] = concreteHost
+	b.moduleHosts[moduleName] = extHost
 	b.mu.Unlock()
 
 	return host
@@ -173,7 +199,7 @@ func (b *Bar) createModuleHost(moduleName string) uicomponent.ModuleHost {
 
 func (b *Bar) SetRuntimeWindow(window any, barHeight int) {
 	b.mu.RLock()
-	hosts := make([]*hostImpl, 0, len(b.moduleHosts))
+	hosts := make([]runtimeModuleHost, 0, len(b.moduleHosts))
 	for _, host := range b.moduleHosts {
 		hosts = append(hosts, host)
 	}

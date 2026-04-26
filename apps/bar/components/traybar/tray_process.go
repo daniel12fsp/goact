@@ -31,15 +31,32 @@ var (
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 
-var (
-	removeSocketPathFn = os.Remove
-	sleepFn            = time.Sleep
-	nowFn              = time.Now
-	newX11ConnFn       = func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) }
-	dialBarSocketFn    = func(socketPath string) (net.Conn, error) {
-		return net.DialUnix("unix", nil, &net.UnixAddr{Name: socketPath, Net: "unix"})
+type trayHostAccessor interface {
+	x11tray.Host
+	AcquireSelection() error
+}
+
+type trayProcessDeps struct {
+	newX11Conn   func(displayName string) (*xgb.Conn, error)
+	newTrayHost  func(cfg displayer.TrayConfig) (trayHostAccessor, error)
+	removeSocket func(path string) error
+	sleep        func(time.Duration)
+	now          func() time.Time
+	dialSocket   func(path string) (net.Conn, error)
+}
+
+func defaultTrayProcessDeps() trayProcessDeps {
+	return trayProcessDeps{
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return x11tray.NewTrayHost(cfg) },
+		removeSocket: os.Remove,
+		sleep:        time.Sleep,
+		now:          time.Now,
+		dialSocket: func(socketPath string) (net.Conn, error) {
+			return net.DialUnix("unix", nil, &net.UnixAddr{Name: socketPath, Net: "unix"})
+		},
 	}
-)
+}
 
 type TrayConfig struct {
 	Width      int
@@ -55,15 +72,20 @@ type TrayProcess struct {
 	conn       *xgb.Conn
 	window     xproto.Window
 	screen     *xproto.ScreenInfo
-	trayHost   *x11tray.TrayHost
+	trayHost   trayHostAccessor
 	config     TrayConfig
 	stopChan   chan struct{}
 	socketPath string
 	ctx        context.Context
 	cancel     context.CancelFunc
+	deps       trayProcessDeps
 }
 
 func NewTrayProcess(config TrayConfig) *TrayProcess {
+	return NewTrayProcessWithDeps(config, defaultTrayProcessDeps())
+}
+
+func NewTrayProcessWithDeps(config TrayConfig, deps trayProcessDeps) *TrayProcess {
 	if config.Width <= 0 {
 		config.Width = 100
 	}
@@ -81,15 +103,17 @@ func NewTrayProcess(config TrayConfig) *TrayProcess {
 		config:     config,
 		stopChan:   make(chan struct{}),
 		socketPath: SocketPath,
+		deps:       deps,
 	}
 }
 
 func RemoveStaleSocket(socketPath string) bool {
+	deps := defaultTrayProcessDeps()
 	for i := 0; i < SocketRetryMax; i++ {
 		if i > 0 {
-			sleepFn(SocketRetryDelay)
+			deps.sleep(SocketRetryDelay)
 		}
-		if err := removeSocketPathFn(socketPath); err == nil {
+		if err := deps.removeSocket(socketPath); err == nil {
 			return true
 		}
 	}
@@ -106,7 +130,7 @@ func (t *TrayProcess) Start() error {
 
 	RemoveStaleSocket(t.socketPath)
 
-	conn, err := newX11ConnFn("")
+	conn, err := t.deps.newX11Conn("")
 	if err != nil {
 		return fmt.Errorf("failed to connect to X11: %w", err)
 	}
@@ -161,7 +185,7 @@ func (t *TrayProcess) Start() error {
 		BarHeight: t.config.Height,
 	}
 
-	th, err := x11tray.NewTrayHost(trayCfg)
+	th, err := t.deps.newTrayHost(trayCfg)
 	if err != nil {
 		xproto.DestroyWindow(conn, windowID)
 		conn.Close()
@@ -295,13 +319,13 @@ func (t *TrayProcess) SocketPath() string {
 }
 
 func (t *TrayProcess) SendBarWindow(barWindow xproto.Window) error {
-	conn, err := dialBarSocketFn(t.socketPath)
+	conn, err := t.deps.dialSocket(t.socketPath)
 	if err != nil {
 		return fmt.Errorf("failed to dial socket: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 
-	_ = conn.SetDeadline(nowFn().Add(SocketTimeout))
+	_ = conn.SetDeadline(t.deps.now().Add(SocketTimeout))
 
 	data := make([]byte, 4)
 	data[0] = byte(barWindow >> 24)

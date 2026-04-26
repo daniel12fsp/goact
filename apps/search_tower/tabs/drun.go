@@ -10,6 +10,10 @@ import (
 	"my_bar_root/fuzzy"
 )
 
+type matcher interface {
+	Search(query string, items []string) []fuzzy.Result
+}
+
 type DesktopEntry struct {
 	Name        string
 	GenericName string
@@ -23,11 +27,15 @@ type DesktopEntry struct {
 type DrunTabSource struct {
 	entries  []DesktopEntry
 	items    []TabItem
-	matcher  *fuzzy.Matcher
+	matcher  matcher
 	launcher func(string) error
 }
 
 func NewDrunTabSource(entries []DesktopEntry, launcher func(string) error) *DrunTabSource {
+	return NewDrunTabSourceWithMatcher(entries, launcher, nil)
+}
+
+func NewDrunTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) error, m matcher) *DrunTabSource {
 	items := make([]TabItem, 0, len(entries))
 	for _, entry := range entries {
 		label := strings.TrimSpace(entry.Name)
@@ -51,10 +59,14 @@ func NewDrunTabSource(entries []DesktopEntry, launcher func(string) error) *Drun
 		})
 	}
 
+	if m == nil {
+		m = fuzzy.New(0)
+	}
+
 	return &DrunTabSource{
 		entries:  append([]DesktopEntry(nil), entries...),
 		items:    items,
-		matcher:  fuzzy.New(0),
+		matcher:  m,
 		launcher: launcher,
 	}
 }
