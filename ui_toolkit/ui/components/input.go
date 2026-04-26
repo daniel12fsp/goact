@@ -36,6 +36,7 @@ type InputProps struct {
 }
 
 type InputComponent struct {
+	id              string
 	props           InputProps
 	value           string
 	cursor          int
@@ -68,10 +69,41 @@ func NewInputComponent(props map[string]any) *InputComponent {
 	ip := inputPropsFromMap(props)
 	value := initialInputValue(ip)
 	cursor := utf8.RuneCountInString(value)
-	return &InputComponent{props: ip, value: value, cursor: cursor, selectionAnchor: cursor}
+	id := ""
+	if ip.Name != "" {
+		id = ip.Name
+	}
+	return &InputComponent{id: id, props: ip, value: value, cursor: cursor, selectionAnchor: cursor}
 }
 
 func (c *InputComponent) Trigger(_ context.Context, _ func()) {}
+
+func (c *InputComponent) ID() string {
+	return c.id
+}
+
+func (c *InputComponent) GetState() ComponentState {
+	return ComponentState{
+		ID:       c.id,
+		Type:     "input",
+		Value:    c.value,
+		Focused:  c.focused,
+		Disabled: c.props.Disabled,
+		Visible:  true,
+	}
+}
+
+func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	if patch.Value != nil {
+		if v, ok := patch.Value.(string); ok {
+			c.setValue(v)
+		}
+	}
+	if patch.Disabled != nil {
+		c.props.Disabled = *patch.Disabled
+	}
+	return nil
+}
 
 func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
 	payload := fmt.Sprintf("input:%p", c)

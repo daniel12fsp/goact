@@ -47,6 +47,48 @@ type ConfigurableRuntimeComponent interface {
 	Configure(config interface{}) error
 }
 
+type StateComponent interface {
+	RuntimeComponent
+	ID() string
+	GetState() ComponentState
+	SetState(ctx context.Context, patch ComponentStatePatch) error
+}
+
+type ComponentState struct {
+	ID       string         `json:"id"`
+	Type     string         `json:"type"`
+	Value    any            `json:"value,omitempty"`
+	Focused  bool           `json:"focused"`
+	Disabled bool           `json:"disabled,omitempty"`
+	Visible  bool           `json:"visible"`
+	Extra    map[string]any `json:"extra,omitempty"`
+}
+
+type ComponentStatePatch struct {
+	Value    any   `json:"value,omitempty"`
+	Focused  *bool `json:"focused,omitempty"`
+	Disabled *bool `json:"disabled,omitempty"`
+}
+
+type BaseRuntimeComponent struct {
+	id string
+}
+
+func (b *BaseRuntimeComponent) ID() string {
+	return b.id
+}
+
+func (b *BaseRuntimeComponent) GetState() ComponentState {
+	return ComponentState{
+		ID:      b.id,
+		Visible: true,
+	}
+}
+
+func (b *BaseRuntimeComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	return nil
+}
+
 type RenderTree struct {
 	Root *RenderNode
 }

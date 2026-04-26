@@ -429,16 +429,25 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 		return nil, err
 	}
 
+	overrideRedirect := uint32(0)
+	if opts.WindowRole == "" || opts.WindowRole == display.WindowRoleBar {
+		overrideRedirect = 1
+	}
+
 	err = xproto.CreateWindowChecked(b.conn, b.screen.RootDepth, windowID, b.screen.Root,
 		int16(x), int16(y), uint16(width), uint16(height), 0,
 		xproto.WindowClassInputOutput, b.screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
-		[]uint32{bgColor, 1, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress}).Check()
+		[]uint32{bgColor, overrideRedirect, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress}).Check()
 	if err != nil {
 		return nil, err
 	}
 
-	log.Debug("x11: created bar window", "window", windowID, "x", x, "y", y, "width", width, "height", height, "position", opts.Position)
+	if err := b.applyWindowProperties(windowID, opts); err != nil {
+		log.Warn("x11: failed to apply window properties", "error", err)
+	}
+
+	log.Debug("x11: created bar window", "window", windowID, "x", x, "y", y, "width", width, "height", height, "position", opts.Position, "role", opts.WindowRole)
 
 	if err := b.initCursors(windowID); err != nil {
 		log.Warn("x11: failed to initialize cursors", "error", err)
@@ -448,6 +457,85 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 	surface := NewX11BarSurface(b.conn, windowID, b.screen, width, height, b)
 	b.surface = surface
 	return surface, nil
+}
+
+func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.BarOptions) error {
+	if opts.WindowName != "" {
+		name := opts.WindowName
+		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+			xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name))
+	}
+
+	if opts.InstanceName != "" || opts.WindowClass != "" {
+		instance := opts.InstanceName
+		class := opts.WindowClass
+		if instance == "" {
+			instance = "my_bar"
+		}
+		if class == "" {
+			class = "Bar"
+		}
+		classProp := append([]byte(instance), 0)
+		classProp = append(classProp, []byte(class)...)
+		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+			xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(classProp)), classProp)
+	}
+
+	if opts.WindowRole != "" && opts.WindowRole != display.WindowRoleBar {
+		atom, err := b.internAtom("_NET_WM_WINDOW_TYPE")
+		if err == nil && atom != 0 {
+			windowTypeAtom, err := b.windowTypeAtom(opts.WindowRole)
+			if err == nil && windowTypeAtom != 0 {
+				data := uint32ToLE(uint32(windowTypeAtom))
+				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+					atom, xproto.AtomAtom, 32, 1, data)
+			}
+		}
+	} else if opts.WindowRole == display.WindowRoleBar {
+		atom, err := b.internAtom("_NET_WM_WINDOW_TYPE")
+		if err == nil && atom != 0 {
+			dockAtom, err := b.internAtom("_NET_WM_WINDOW_TYPE_DOCK")
+			if err == nil && dockAtom != 0 {
+				data := uint32ToLE(uint32(dockAtom))
+				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+					atom, xproto.AtomAtom, 32, 1, data)
+			}
+		}
+	}
+
+	return nil
+}
+
+func uint32ToLE(v uint32) []byte {
+	b := make([]byte, 4)
+	b[0] = byte(v)
+	b[1] = byte(v >> 8)
+	b[2] = byte(v >> 16)
+	b[3] = byte(v >> 24)
+	return b
+}
+
+func (b *X11Backend) internAtom(name string) (xproto.Atom, error) {
+	reply, err := xproto.InternAtom(b.conn, true, uint16(len(name)), name).Reply()
+	if err != nil {
+		return 0, err
+	}
+	return reply.Atom, nil
+}
+
+func (b *X11Backend) windowTypeAtom(role display.WindowRole) (xproto.Atom, error) {
+	var atomName string
+	switch role {
+	case display.WindowRoleNormal:
+		atomName = "_NET_WM_WINDOW_TYPE_NORMAL"
+	case display.WindowRoleDialog:
+		atomName = "_NET_WM_WINDOW_TYPE_DIALOG"
+	case display.WindowRoleUtility:
+		atomName = "_NET_WM_WINDOW_TYPE_UTILITY"
+	default:
+		atomName = "_NET_WM_WINDOW_TYPE_NORMAL"
+	}
+	return b.internAtom(atomName)
 }
 
 func barGeometryForPosition(screen *xproto.ScreenInfo, opts BarOptions) (x, y, width, height int) {

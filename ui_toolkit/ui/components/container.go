@@ -7,6 +7,7 @@ import (
 )
 
 type ContainerComponent struct {
+	id    string
 	kind  string
 	props map[string]any
 }
@@ -19,6 +20,22 @@ func NewContainerComponent(kind string, props map[string]any) *ContainerComponen
 }
 
 func (c *ContainerComponent) Trigger(_ context.Context, _ func()) {}
+
+func (c *ContainerComponent) ID() string {
+	return c.id
+}
+
+func (c *ContainerComponent) GetState() ComponentState {
+	return ComponentState{
+		ID:      c.id,
+		Type:    "container",
+		Visible: true,
+	}
+}
+
+func (c *ContainerComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	return nil
+}
 
 func (c *ContainerComponent) Render(_ context.Context) (*RenderTree, error) {
 	root := &RenderNode{Type: RenderNodeContainer}

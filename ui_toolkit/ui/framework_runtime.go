@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"ui_toolkit/automation"
 	display "ui_toolkit/displayer"
 	dsl "ui_toolkit/dsl"
 	"ui_toolkit/log"
@@ -47,6 +48,10 @@ type RuntimeStyle struct {
 	Font          string
 	Height        int
 	MaxUpdateHz   int
+	WindowRole    display.WindowRole
+	WindowName    string
+	WindowClass   string
+	InstanceName  string
 }
 
 const (
@@ -95,6 +100,18 @@ func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
 	if hz, ok := toInt(root.GetProp("maxUpdateHz")); ok && hz > 0 {
 		rs.MaxUpdateHz = hz
 	}
+	if v, ok := root.GetProp("windowRole").(string); ok && v != "" {
+		rs.WindowRole = display.WindowRole(v)
+	}
+	if v, ok := root.GetProp("windowName").(string); ok && v != "" {
+		rs.WindowName = v
+	}
+	if v, ok := root.GetProp("windowClass").(string); ok && v != "" {
+		rs.WindowClass = v
+	}
+	if v, ok := root.GetProp("instanceName").(string); ok && v != "" {
+		rs.InstanceName = v
+	}
 }
 
 func applyStyleRuntimeStyle(rs *RuntimeStyle, style map[string]any) {
@@ -102,6 +119,7 @@ func applyStyleRuntimeStyle(rs *RuntimeStyle, style map[string]any) {
 	applyWindowStyle(rs, style)
 	applyFontStyle(rs, style)
 	applyRefreshStyle(rs, style)
+	applyWindowRoleStyle(rs, style)
 }
 
 func applyBackendStyle(rs *RuntimeStyle, style map[string]any) {
@@ -144,6 +162,26 @@ func applyRefreshStyle(rs *RuntimeStyle, style map[string]any) {
 	if refresh, ok := style["refresh"].(map[string]any); ok {
 		if hz, ok := toInt(refresh["maxUpdateHz"]); ok && hz > 0 {
 			rs.MaxUpdateHz = hz
+		}
+	}
+}
+
+func applyWindowRoleStyle(rs *RuntimeStyle, style map[string]any) {
+	if v, ok := style["windowRole"].(string); ok && v != "" {
+		rs.WindowRole = display.WindowRole(v)
+	}
+	if role, ok := style["window"].(map[string]any); ok {
+		if v, ok := role["role"].(string); ok && v != "" && rs.WindowRole == "" {
+			rs.WindowRole = display.WindowRole(v)
+		}
+		if v, ok := role["name"].(string); ok && v != "" && rs.WindowName == "" {
+			rs.WindowName = v
+		}
+		if v, ok := role["class"].(string); ok && v != "" && rs.WindowClass == "" {
+			rs.WindowClass = v
+		}
+		if v, ok := role["instance"].(string); ok && v != "" && rs.InstanceName == "" {
+			rs.InstanceName = v
 		}
 	}
 }
@@ -250,8 +288,10 @@ type FrameworkRuntime struct {
 	canvasRenderer renderpkg.CanvasRenderer
 	fontManager    renderpkg.FontManager
 
-	mu      sync.RWMutex
-	regions []renderpkg.ClickRegion
+	mu         sync.RWMutex
+	regions    []renderpkg.ClickRegion
+	stateHub   *automation.StateHub
+	dispatcher *automation.Dispatcher
 }
 
 type FrameworkDeps struct {
@@ -294,7 +334,14 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		return nil, fmt.Errorf("initialize display backend: %w", err)
 	}
 
-	surface, err := backend.CreateBar(display.BarOptions{Position: position, Height: style.Height})
+	surface, err := backend.CreateBar(display.BarOptions{
+		Position:     position,
+		Height:       style.Height,
+		WindowRole:   style.WindowRole,
+		WindowName:   style.WindowName,
+		WindowClass:  style.WindowClass,
+		InstanceName: style.InstanceName,
+	})
 	if err != nil {
 		_ = backend.Close()
 		_ = fonts.Close()
@@ -310,7 +357,13 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		surface:        surface,
 		canvasRenderer: canvasRenderer,
 		fontManager:    fonts,
+		stateHub:       automation.NewStateHub(),
 	}
+
+	rt.dispatcher = automation.NewDispatcher(&automation.FrameworkRuntimeRef{
+		StateHub: rt.stateHub,
+		Mu:       &rt.mu,
+	})
 
 	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
 		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
@@ -556,4 +609,71 @@ func (rt *FrameworkRuntime) Close() error {
 		}
 	}
 	return firstErr
+}
+
+func (rt *FrameworkRuntime) Click(id string) error {
+	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
+		Type:        automation.ActionClick,
+		ComponentID: id,
+	})
+}
+
+func (rt *FrameworkRuntime) Type(id string, text string) error {
+	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
+		Type:        automation.ActionTypeText,
+		ComponentID: id,
+		Payload:     text,
+	})
+}
+
+func (rt *FrameworkRuntime) Focus(id string) error {
+	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
+		Type:        automation.ActionFocus,
+		ComponentID: id,
+	})
+}
+
+func (rt *FrameworkRuntime) Blur() error {
+	focused := rt.stateHub.GetFocused()
+	if focused == "" {
+		return nil
+	}
+	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
+		Type:        automation.ActionBlur,
+		ComponentID: focused,
+	})
+}
+
+func (rt *FrameworkRuntime) SetState(id string, patch automation.ComponentStatePatch) error {
+	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
+		Type:        automation.ActionSetState,
+		ComponentID: id,
+		Payload:     patch,
+	})
+}
+
+func (rt *FrameworkRuntime) GetState(id string) (automation.ComponentState, bool) {
+	comp, ok := rt.stateHub.Get(id)
+	if !ok {
+		return automation.ComponentState{}, false
+	}
+	return comp.GetState(), true
+}
+
+func (rt *FrameworkRuntime) GetAllState() map[string]automation.ComponentState {
+	return rt.stateHub.GetAllState()
+}
+
+func (rt *FrameworkRuntime) GetFocused() string {
+	return rt.stateHub.GetFocused()
+}
+
+func (rt *FrameworkRuntime) Reset() error {
+	rt.stateHub.ClearFocused()
+	for _, comp := range rt.stateHub.GetAll() {
+		if err := comp.SetState(context.Background(), components.ComponentStatePatch{}); err != nil {
+			return err
+		}
+	}
+	return rt.RenderFrame(context.Background())
 }

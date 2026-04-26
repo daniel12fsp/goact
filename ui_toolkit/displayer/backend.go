@@ -17,6 +17,15 @@ const (
 	DisplayPNG  = "png"
 )
 
+type WindowRole string
+
+const (
+	WindowRoleBar     WindowRole = "bar"
+	WindowRoleNormal  WindowRole = "normal"
+	WindowRoleDialog  WindowRole = "dialog"
+	WindowRoleUtility WindowRole = "utility"
+)
+
 var (
 	ErrNoDisplay       = errors.New("no display server detected")
 	ErrBackendNotInit  = errors.New("backend not initialized")
@@ -45,6 +54,11 @@ type BarOptions struct {
 	Background   uint32
 	TrayWidth    int
 	TrayPosition string
+
+	WindowRole   WindowRole
+	WindowName   string
+	WindowClass  string
+	InstanceName string
 }
 
 type DisplayConfig struct {
