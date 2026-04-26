@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -13,87 +12,30 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
+	display "ui_toolkit/displayer"
 	"ui_toolkit/log"
 	"ui_toolkit/render"
 )
 
-var ErrNoDisplay = errors.New("no display server detected")
+type Position = display.Position
+type BarOptions = display.BarOptions
+type DisplayConfig = display.DisplayConfig
+type BarSurface = display.BarSurface
+type ClickPoint = display.ClickPoint
+type TrayConfig = display.TrayConfig
 
 const (
-	DisplayAuto = "auto"
-	DisplayX11  = "x11"
+	PositionTop    = display.PositionTop
+	PositionBottom = display.PositionBottom
+	PositionLeft   = display.PositionLeft
+	PositionRight  = display.PositionRight
+
+	DisplayAuto = display.DisplayAuto
+	DisplayX11  = display.DisplayX11
 )
 
-type Position int
-
-const (
-	PositionTop Position = iota
-	PositionBottom
-	PositionLeft
-	PositionRight
-)
-
-type BarOptions struct {
-	Position     Position
-	Height       int
-	Width        int
-	MonitorID    string
-	Background   uint32
-	TrayWidth    int
-	TrayPosition string
-}
-
-type DisplayConfig struct {
-	Type     string
-	Position Position
-	Height   int
-}
-
-type ClickPoint struct {
-	X      int
-	Y      int
-	Button int
-}
-
-type DisplayBackend interface {
-	Init(cfg *DisplayConfig) error
-	CreateBar(opts BarOptions) (BarSurface, error)
-	CreateTrayWindow(opts BarOptions) (BarSurface, error)
-	ProcessEvents(ctx context.Context) error
-	ProcessTrayEvents() error
-	Close() error
-	Name() string
-	SetClickHandler(handler func(interface{}) error)
-	SetKeyHandler(handler func(uint32) error)
-}
-
-type BarSurface interface {
-	SetSize(width, height int) error
-	SetPosition(x, y int) error
-	Show() error
-	Hide() error
-	Invalidate() error
-	Close() error
-	Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
-	GetWidth() int
-	GetHeight() int
-	GetWindow() any
-}
-
-func NewDisplayBackend(displayType string) (DisplayBackend, error) {
-	switch displayType {
-	case DisplayAuto, DisplayX11:
-		return NewX11Backend(), nil
-	default:
-		return NewX11Backend(), nil
-	}
-}
-
-func DetectDisplay() (string, error) {
-	if os.Getenv("DISPLAY") != "" {
-		return DisplayX11, nil
-	}
-	return "", ErrNoDisplay
+func x11BackendConstructor() display.DisplayBackend {
+	return NewX11Backend()
 }
 
 type X11BarSurface struct {
@@ -446,7 +388,7 @@ func (b *X11Backend) Name() string {
 	return "x11"
 }
 
-func (b *X11Backend) Init(cfg *DisplayConfig) error {
+func (b *X11Backend) Init(cfg *display.DisplayConfig) error {
 	b.config = cfg
 
 	conn, err := xgb.NewConnDisplay("")
@@ -472,7 +414,7 @@ func (b *X11Backend) Init(cfg *DisplayConfig) error {
 	return nil
 }
 
-func (b *X11Backend) CreateBar(opts BarOptions) (BarSurface, error) {
+func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, error) {
 	x, y, width, height := barGeometryForPosition(b.screen, opts)
 	b.barWidth = width
 	b.barHeight = height

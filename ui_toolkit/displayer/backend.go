@@ -14,6 +14,7 @@ import (
 const (
 	DisplayAuto = "auto"
 	DisplayX11  = "x11"
+	DisplayPNG  = "png"
 )
 
 var (
@@ -24,6 +25,7 @@ var (
 	ErrInvalidPosition = errors.New("invalid bar position")
 	ErrInvalidHeight   = errors.New("invalid bar height")
 	ErrUnimplemented   = errors.New("method not implemented")
+	ErrUnknownBackend  = errors.New("unknown display backend")
 )
 
 type Position int
