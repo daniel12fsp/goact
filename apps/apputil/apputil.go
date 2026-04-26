@@ -9,8 +9,8 @@ import (
 	"strings"
 	"syscall"
 
+	"my_bar_root/displayfactory"
 	display "ui_toolkit/displayer"
-	"ui_toolkit/displayer/backendfactory"
 	"ui_toolkit/log"
 	"ui_toolkit/render"
 	"ui_toolkit/ui"
@@ -86,7 +86,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 
-	backend, err := backendfactory.NewDisplayBackend(backendTarget)
+	backend, err := displayfactory.NewDisplayBackend(backendTarget)
 	if err != nil {
 		_ = fonts.Close()
 		return ui.FrameworkDeps{}, fmt.Errorf("create display backend: %w", err)

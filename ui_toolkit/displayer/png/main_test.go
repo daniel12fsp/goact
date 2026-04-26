@@ -60,8 +60,8 @@ func TestPNGBackend_Update(t *testing.T) {
 	defer os.Remove(tmpfile.Name())
 	tmpfile.Close()
 
-	os.Setenv("MY_BAR_PNG_OUTPUT", tmpfile.Name())
-	defer os.Unsetenv("MY_BAR_PNG_OUTPUT")
+	os.Setenv("UI_TOOLKIT_PNG_OUTPUT", tmpfile.Name())
+	defer os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
 
 	backend := NewPNGBackend()
 	surface, err := backend.CreateBar(display.BarOptions{
@@ -92,6 +92,104 @@ func TestPNGBackend_Update(t *testing.T) {
 	_, err = png.Decode(file)
 	if err != nil {
 		t.Errorf("Failed to decode PNG: %v", err)
+	}
+}
+
+func TestPNGBackend_LegacyEnvFallback(t *testing.T) {
+	os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
+	defer os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
+
+	tmpfile, err := os.CreateTemp("", "legacy_*.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpfile.Name())
+	tmpfile.Close()
+
+	os.Setenv("MY_BAR_PNG_OUTPUT", tmpfile.Name())
+	defer os.Unsetenv("MY_BAR_PNG_OUTPUT")
+
+	backend := NewPNGBackend()
+	surface, err := backend.CreateBar(display.BarOptions{Width: 100, Height: 100})
+	if err != nil {
+		t.Fatalf("CreateBar() error = %v", err)
+	}
+
+	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	img.Set(50, 50, color.RGBA{R: 0, G: 255, B: 0, A: 255})
+
+	err = surface.Update(img, nil, nil, nil)
+	if err != nil {
+		t.Errorf("Update() error = %v", err)
+	}
+
+	surface.Close()
+	backend.Close()
+
+	file, err := os.Open(tmpfile.Name())
+	if err != nil {
+		t.Errorf("Failed to open output file: %v", err)
+	}
+	defer file.Close()
+
+	_, err = png.Decode(file)
+	if err != nil {
+		t.Errorf("Failed to decode PNG: %v", err)
+	}
+}
+
+func TestPNGBackend_GenericEnvPrecedence(t *testing.T) {
+	tmpfileGeneric, err := os.CreateTemp("", "generic_*.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpfileGeneric.Name())
+	tmpfileGeneric.Close()
+
+	tmpfileLegacy, err := os.CreateTemp("", "legacy_*.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmpfileLegacy.Name())
+	tmpfileLegacy.Close()
+
+	os.Setenv("UI_TOOLKIT_PNG_OUTPUT", tmpfileGeneric.Name())
+	os.Setenv("MY_BAR_PNG_OUTPUT", tmpfileLegacy.Name())
+	defer os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
+	defer os.Unsetenv("MY_BAR_PNG_OUTPUT")
+
+	backend := NewPNGBackend()
+	surface, err := backend.CreateBar(display.BarOptions{Width: 100, Height: 100})
+	if err != nil {
+		t.Fatalf("CreateBar() error = %v", err)
+	}
+
+	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	img.Set(50, 50, color.RGBA{R: 0, G: 0, B: 255, A: 255})
+
+	err = surface.Update(img, nil, nil, nil)
+	if err != nil {
+		t.Errorf("Update() error = %v", err)
+	}
+
+	surface.Close()
+	backend.Close()
+
+	genericWritten := false
+	if info, err := os.Stat(tmpfileGeneric.Name()); err == nil && info.Size() > 0 {
+		genericWritten = true
+	}
+
+	legacyWritten := false
+	if info, err := os.Stat(tmpfileLegacy.Name()); err == nil && info.Size() > 0 {
+		legacyWritten = true
+	}
+
+	if !genericWritten {
+		t.Error("Expected generic UI_TOOLKIT_PNG_OUTPUT file to be written")
+	}
+	if legacyWritten {
+		t.Error("Expected legacy MY_BAR_PNG_OUTPUT file to NOT be written when generic is set")
 	}
 }
 

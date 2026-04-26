@@ -124,7 +124,13 @@ func (s *pngBarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 		return nil
 	}
 
-	filePath := os.Getenv("MY_BAR_PNG_OUTPUT")
+	const envKey = "UI_TOOLKIT_PNG_OUTPUT"
+	const envKeyLegacy = "MY_BAR_PNG_OUTPUT"
+
+	filePath := os.Getenv(envKey)
+	if filePath == "" {
+		filePath = os.Getenv(envKeyLegacy)
+	}
 	if filePath == "" {
 		filePath = "output.png"
 	}
