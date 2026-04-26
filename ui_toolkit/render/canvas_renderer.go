@@ -480,19 +480,19 @@ func (r *canvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 		if iconSpacing < 0 {
 			iconSpacing = 0
 		}
+		for i, child := range node.Children {
+			cw, ch := r.measureNodeDimensions(child)
+			totalW += cw
+			if ch > maxH {
+				maxH = ch
+			}
+			if i < len(node.Children)-1 {
+				totalW += iconSpacing
+			}
+		}
 		if node.Style.Width > 0 {
 			width = node.Style.Width + paddingW + marginW + borderW
 		} else {
-			for i, child := range node.Children {
-				cw, ch := r.measureNodeDimensions(child)
-				totalW += cw
-				if ch > maxH {
-					maxH = ch
-				}
-				if i < len(node.Children)-1 {
-					totalW += iconSpacing
-				}
-			}
 			width = totalW + paddingW + marginW + borderW
 		}
 		height = maxH + paddingH + marginH + borderW
