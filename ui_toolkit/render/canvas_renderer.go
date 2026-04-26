@@ -413,6 +413,9 @@ func (r *canvasRenderer) measureNode(node *components.RenderNode) int {
 		if iconSpacing < 0 {
 			iconSpacing = 0
 		}
+		if node.Style.Width > 0 {
+			return node.Style.Width + paddingW + marginW + borderW
+		}
 		for i, child := range node.Children {
 			total += r.measureNode(child)
 			if i < len(node.Children)-1 {
@@ -450,7 +453,12 @@ func (r *canvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 	switch node.Type {
 	case components.RenderNodeText:
 		textWidth, textHeight := r.measureText(node.Text, fontSize)
-		width = textWidth + paddingW + marginW + borderW
+		if node.Style.Width > 0 {
+			width = node.Style.Width
+		} else {
+			width = textWidth
+		}
+		width += paddingW + marginW + borderW
 		height = textHeight + paddingH + marginH + borderW
 	case components.RenderNodeImage:
 		width = fontSize
@@ -472,17 +480,21 @@ func (r *canvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 		if iconSpacing < 0 {
 			iconSpacing = 0
 		}
-		for i, child := range node.Children {
-			cw, ch := r.measureNodeDimensions(child)
-			totalW += cw
-			if ch > maxH {
-				maxH = ch
+		if node.Style.Width > 0 {
+			width = node.Style.Width + paddingW + marginW + borderW
+		} else {
+			for i, child := range node.Children {
+				cw, ch := r.measureNodeDimensions(child)
+				totalW += cw
+				if ch > maxH {
+					maxH = ch
+				}
+				if i < len(node.Children)-1 {
+					totalW += iconSpacing
+				}
 			}
-			if i < len(node.Children)-1 {
-				totalW += iconSpacing
-			}
+			width = totalW + paddingW + marginW + borderW
 		}
-		width = totalW + paddingW + marginW + borderW
 		height = maxH + paddingH + marginH + borderW
 	default:
 		width = 50 + paddingW + marginW + borderW
