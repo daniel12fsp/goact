@@ -15,6 +15,7 @@
 2. `go clean -testcache`
 3. `go test -race -timeout 3m ./...`
 4. `go build`
+5. `go test -tags integration -run VisualRegression ./test/integration/`
 
 **Verification Rules:**
 
