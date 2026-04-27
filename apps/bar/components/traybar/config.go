@@ -13,6 +13,9 @@ type componentConfig struct {
 	Segment          shared.SegmentConfig
 	InitRetryBackoff time.Duration
 	ForceTake        bool
+	MonitorID        string
+	ShowOnMonitor    string
+	IsPrimary        bool
 }
 
 func defaultConfig() componentConfig {
@@ -23,5 +26,6 @@ func defaultConfig() componentConfig {
 		Segment:          shared.DefaultSegmentConfigHex("#3c3c3cff", "#dcdcdcff"),
 		InitRetryBackoff: 2 * time.Second,
 		ForceTake:        false,
+		ShowOnMonitor:    "primary",
 	}
 }

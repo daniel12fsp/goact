@@ -17,6 +17,23 @@ import (
 
 var traybarForceTake bool
 
+type MonitorInfo struct {
+	ID      string
+	Name    string
+	X       int
+	Y       int
+	Width   int
+	Height  int
+	Primary bool
+	Scale   float64
+}
+
+var monitorInfos []MonitorInfo
+
+func SetMonitorInfos(monitors []MonitorInfo) {
+	monitorInfos = monitors
+}
+
 type ModuleFactory interface {
 	Create(name string) module.Module
 }
@@ -60,15 +77,20 @@ func SetTraybarForceTake(force bool) {
 }
 
 func RenderRoot() dsl.Element {
-	root, _ := renderWithFactory(defaultModuleFactory)
+	root, _ := renderWithFactory(defaultModuleFactory, nil)
+	return root
+}
+
+func RenderRootForMonitor(monitorID string) dsl.Element {
+	root, _ := renderWithFactory(defaultModuleFactory, &MonitorInfo{ID: monitorID})
 	return root
 }
 
 func render() (dsl.Element, []string) {
-	return renderWithFactory(defaultModuleFactory)
+	return renderWithFactory(defaultModuleFactory, nil)
 }
 
-func renderWithFactory(factory ModuleFactory) (dsl.Element, []string) {
+func renderWithFactory(factory ModuleFactory, monitor *MonitorInfo) (dsl.Element, []string) {
 	moduleFactory := factory
 	if moduleFactory == nil {
 		moduleFactory = defaultModuleFactory
@@ -84,8 +106,33 @@ func renderWithFactory(factory ModuleFactory) (dsl.Element, []string) {
 	datetimeModule := newModule(moduleFactory, "datetime")
 	traybarModule := newModule(moduleFactory, "traybar")
 
+	traybarConfig := struct {
+		forceTake bool
+		monitorID string
+		isPrimary bool
+	}{
+		forceTake: traybarForceTake,
+	}
+
+	if monitor != nil {
+		traybarConfig.monitorID = monitor.ID
+		traybarConfig.isPrimary = monitor.Primary
+	} else if len(monitorInfos) > 0 {
+		for _, m := range monitorInfos {
+			if m.Primary {
+				traybarConfig.monitorID = m.ID
+				traybarConfig.isPrimary = true
+				break
+			}
+		}
+		if traybarConfig.monitorID == "" {
+			traybarConfig.monitorID = monitorInfos[0].ID
+			traybarConfig.isPrimary = monitorInfos[0].Primary
+		}
+	}
+
 	if configurable, ok := traybarModule.(interface{ Configure(interface{}) }); ok {
-		configurable.Configure(struct{ forceTake bool }{traybarForceTake})
+		configurable.Configure(traybarConfig)
 	}
 	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime", "traybar"}
 

@@ -12,6 +12,7 @@ import (
 	baricons "bar/icons"
 	"my_bar_root/apps/apputil"
 	"ui_toolkit/log"
+	"ui_toolkit/monitor"
 )
 
 func main() {
@@ -25,6 +26,24 @@ func main() {
 		os.Exit(1)
 	}
 	log.Init(os.Stderr, level)
+
+	monitors, err := monitor.GetMonitors()
+	if err == nil && len(monitors) > 0 {
+		barMonitors := make([]barpkg.MonitorInfo, len(monitors))
+		for i, m := range monitors {
+			barMonitors[i] = barpkg.MonitorInfo{
+				ID:      m.ID,
+				Name:    m.Name,
+				X:       m.X,
+				Y:       m.Y,
+				Width:   m.Width,
+				Height:  m.Height,
+				Primary: m.Primary,
+				Scale:   m.Scale,
+			}
+		}
+		barpkg.SetMonitorInfos(barMonitors)
+	}
 
 	_ = barpkg.RemoveStaleLock("my_bar")
 	_ = traybar.RemoveStaleSocket(traybar.SocketPath)

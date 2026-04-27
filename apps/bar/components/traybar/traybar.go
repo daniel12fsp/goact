@@ -35,6 +35,7 @@ type TraybarModule struct {
 	initRetryBackoff time.Duration
 	wasLockedOut     bool
 	forceTake        bool
+	config           componentConfig
 }
 
 type trayInitState struct {
@@ -72,27 +73,49 @@ func New() module.Module {
 }
 
 func (m *TraybarModule) Configure(cfg interface{}) error {
-	traybarCfg, ok := cfg.(componentConfig)
-	if !ok {
+	switch c := cfg.(type) {
+	case componentConfig:
+		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		if c.IconSize > 0 {
+			m.iconSize = c.IconSize
+		}
+		if c.Spacing > 0 {
+			m.spacing = c.Spacing
+		}
+		m.padding = c.Padding
+		m.segment = c.Segment
+		m.forceTake = c.ForceTake
+		m.config = c
+		return nil
+
+	case struct {
+		forceTake bool
+		monitorID string
+		isPrimary bool
+	}:
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.forceTake = c.forceTake
+		m.config.MonitorID = c.monitorID
+		m.config.IsPrimary = c.isPrimary
+		return nil
+
+	default:
 		return nil
 	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if traybarCfg.IconSize > 0 {
-		m.iconSize = traybarCfg.IconSize
-	}
-	if traybarCfg.Spacing > 0 {
-		m.spacing = traybarCfg.Spacing
-	}
-	m.padding = traybarCfg.Padding
-	m.segment = traybarCfg.Segment
-	m.forceTake = traybarCfg.ForceTake
-	return nil
 }
 
 func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) {
+	m.mu.RLock()
+	config := m.config
+	m.mu.RUnlock()
+
+	if !m.shouldRender(config) {
+		return nil, nil
+	}
+
 	if m.wasLockedOut {
 		return nil, nil
 	}
@@ -180,6 +203,24 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 			},
 		},
 	}, nil
+}
+
+func (m *TraybarModule) shouldRender(config componentConfig) bool {
+	showOn := config.ShowOnMonitor
+	if showOn == "" {
+		showOn = "primary"
+	}
+
+	switch showOn {
+	case "all":
+		return true
+	case "primary":
+		return config.IsPrimary
+	case "none":
+		return false
+	default:
+		return config.MonitorID == showOn
+	}
 }
 
 func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {

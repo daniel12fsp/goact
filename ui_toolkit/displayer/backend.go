@@ -67,6 +67,17 @@ type DisplayConfig struct {
 	Height   int
 }
 
+type MonitorInfo struct {
+	ID      string
+	Name    string
+	X       int
+	Y       int
+	Width   int
+	Height  int
+	Primary bool
+	Scale   float64
+}
+
 type DisplayBackend interface {
 	Init(cfg *DisplayConfig) error
 	CreateBar(opts BarOptions) (BarSurface, error)
