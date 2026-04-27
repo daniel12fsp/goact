@@ -19,13 +19,14 @@ type WorkspaceStyleConfig struct {
 	NormalBorder   string
 }
 
-type componentConfig struct {
-	Style   WorkspaceStyleConfig
-	Segment shared.SegmentConfig
+type ComponentConfig struct {
+	Style     WorkspaceStyleConfig
+	Segment   shared.SegmentConfig
+	MonitorID string
 }
 
-func defaultConfig() componentConfig {
-	return componentConfig{
+func defaultConfig() ComponentConfig {
+	return ComponentConfig{
 		Style: WorkspaceStyleConfig{
 			Padding:        [4]int{4, 7, 4, 7},
 			Margin:         [4]int{0, 2, 0, 2},
@@ -42,4 +43,8 @@ func defaultConfig() componentConfig {
 		},
 		Segment: shared.DefaultSegmentConfigHex("#102040ff", "#ffffffff"),
 	}
+}
+
+func DefaultConfig() ComponentConfig {
+	return defaultConfig()
 }

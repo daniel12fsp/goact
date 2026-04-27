@@ -14,14 +14,15 @@ import (
 )
 
 type WorkspaceModule struct {
-	wmType   wm.WMType
-	wm       wm.WindowManager
-	host     module.ModuleHost
-	mu       sync.RWMutex
-	stopChan chan struct{}
-	style    WorkspaceStyleConfig
-	segment  shared.SegmentConfig
-	buttons  map[string]*WorkspaceButtonComponent
+	wmType    wm.WMType
+	wm        wm.WindowManager
+	host      module.ModuleHost
+	mu        sync.RWMutex
+	stopChan  chan struct{}
+	style     WorkspaceStyleConfig
+	segment   shared.SegmentConfig
+	buttons   map[string]*WorkspaceButtonComponent
+	monitorID string
 }
 
 func New() module.Module {
@@ -36,7 +37,7 @@ func New() module.Module {
 }
 
 func (m *WorkspaceModule) Configure(cfg interface{}) error {
-	wsCfg, ok := cfg.(componentConfig)
+	wsCfg, ok := cfg.(ComponentConfig)
 	if !ok {
 		return nil
 	}
@@ -45,6 +46,7 @@ func (m *WorkspaceModule) Configure(cfg interface{}) error {
 	defer m.mu.Unlock()
 	m.style = wsCfg.Style
 	m.segment = wsCfg.Segment
+	m.monitorID = wsCfg.MonitorID
 	return nil
 }
 
@@ -135,6 +137,17 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 		m.buttons = make(map[string]*WorkspaceButtonComponent)
 	}
 	style := m.style
+	monitorID := m.monitorID
+
+	if monitorID != "" {
+		filtered := make([]wm.Workspace, 0, len(workspaces))
+		for _, ws := range workspaces {
+			if ws.Output == "" || ws.Output == monitorID {
+				filtered = append(filtered, ws)
+			}
+		}
+		workspaces = filtered
+	}
 
 	next := make(map[string]struct{}, len(workspaces))
 	buttons := make([]*WorkspaceButtonComponent, 0, len(workspaces))

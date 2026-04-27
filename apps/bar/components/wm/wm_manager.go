@@ -19,6 +19,7 @@ type Workspace struct {
 	Name    string
 	Visible bool
 	Urgent  bool
+	Output  string
 }
 
 type WindowManager interface {

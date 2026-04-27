@@ -152,6 +152,7 @@ func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 		Visible bool   `json:"visible"`
 		Focused bool   `json:"focused"`
 		Urgent  bool   `json:"urgent"`
+		Output  string `json:"output"`
 	}
 
 	if err := json.Unmarshal(reply.Payload, &workspaces); err != nil {
@@ -165,6 +166,7 @@ func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 			Name:    ws.Name,
 			Visible: ws.Visible,
 			Urgent:  ws.Urgent,
+			Output:  ws.Output,
 		}
 	}
 

@@ -137,6 +137,15 @@ func renderWithFactory(factory ModuleFactory, monitor *MonitorInfo) (dsl.Element
 	}
 
 	workspaceModule := newModule(moduleFactory, "workspace")
+
+	type Configurer interface {
+		Configure(cfg interface{}) error
+	}
+	if configurable, ok := workspaceModule.(Configurer); ok && monitorID != "" {
+		defaultCfg := workspace.DefaultConfig()
+		defaultCfg.MonitorID = monitorID
+		configurable.Configure(defaultCfg)
+	}
 	cpuModule := newModule(moduleFactory, "cpu")
 	ramModule := newModule(moduleFactory, "ram")
 	diskModule := newModule(moduleFactory, "disk")

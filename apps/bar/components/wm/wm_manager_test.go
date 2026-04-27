@@ -94,3 +94,29 @@ type testError struct {
 func (e *testError) Error() string {
 	return e.msg
 }
+
+func TestWorkspaceOutputField(t *testing.T) {
+	ws := Workspace{
+		ID:      "1",
+		Name:    "main",
+		Visible: true,
+		Urgent:  false,
+		Output:  "DP-4",
+	}
+
+	if ws.Output != "DP-4" {
+		t.Errorf("expected Output 'DP-4', got '%s'", ws.Output)
+	}
+}
+
+func TestWorkspaceOutputFieldEmpty(t *testing.T) {
+	ws := Workspace{
+		ID:      "1",
+		Name:    "main",
+		Visible: true,
+	}
+
+	if ws.Output != "" {
+		t.Errorf("expected empty Output, got '%s'", ws.Output)
+	}
+}
