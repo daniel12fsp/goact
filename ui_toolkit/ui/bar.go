@@ -72,7 +72,7 @@ func RenderBarWithModules(ctx context.Context, moduleOutputs map[string]*uicompo
 }
 
 func RenderBarWithModulesAndTheme(ctx context.Context, moduleOutputs map[string]*uicomponent.RenderTree, theme *uicomponent.Theme) (*uicomponent.RenderTree, error) {
-	tree := uicomponent.RenderElementTree(ctx, toComponentElement(BarUIWithTheme(theme)), moduleOutputs, nil)
+	tree := uicomponent.RenderElementTree(ctx, toComponentElement(BarUIWithTheme(theme)), moduleOutputs, nil, nil)
 	return tree, nil
 }
 

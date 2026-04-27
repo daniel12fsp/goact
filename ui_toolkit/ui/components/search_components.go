@@ -47,6 +47,7 @@ type SearchTowerProps struct {
 }
 
 type SearchTowerComponent struct {
+	id           string
 	props        SearchTowerProps
 	query        string
 	highlighted  int
@@ -57,12 +58,45 @@ type SearchTowerComponent struct {
 
 func NewSearchTowerComponent(props map[string]any) *SearchTowerComponent {
 	sp := searchTowerPropsFromMap(props)
-	c := &SearchTowerComponent{props: sp}
+	id := ""
+	if n, ok := props["name"].(string); ok {
+		id = n
+	}
+	c := &SearchTowerComponent{id: id, props: sp}
 	c.refreshItems()
 	return c
 }
 
 func (c *SearchTowerComponent) Trigger(_ context.Context, _ func()) {}
+
+func (c *SearchTowerComponent) ID() string {
+	return c.id
+}
+
+func (c *SearchTowerComponent) GetState() ComponentState {
+	return ComponentState{
+		ID:      c.ID(),
+		Type:    "searchtower",
+		Value:   c.query,
+		Focused: c.focused,
+		Visible: true,
+		Extra: map[string]any{
+			"highlighted": c.highlighted,
+			"itemCount":   len(c.items),
+		},
+	}
+}
+
+func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	if patch.Value != nil {
+		if v, ok := patch.Value.(string); ok {
+			c.query = v
+			c.highlighted = 0
+			c.refreshItems()
+		}
+	}
+	return nil
+}
 
 func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
 	root := &RenderNode{Type: RenderNodeContainer}

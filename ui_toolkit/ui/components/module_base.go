@@ -93,6 +93,31 @@ func (m *moduleBase) runtimeModuleInfo() (string, RuntimeComponent) {
 	return m.name, m.resolveRuntimeModule()
 }
 
+func (m *moduleBase) ID() string {
+	if stateComp, ok := m.resolveRuntimeModule().(StateComponent); ok {
+		return stateComp.ID()
+	}
+	return m.name
+}
+
+func (m *moduleBase) GetState() ComponentState {
+	if stateComp, ok := m.resolveRuntimeModule().(StateComponent); ok {
+		return stateComp.GetState()
+	}
+	return ComponentState{
+		ID:      m.name,
+		Type:    "module",
+		Visible: true,
+	}
+}
+
+func (m *moduleBase) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	if stateComp, ok := m.resolveRuntimeModule().(StateComponent); ok {
+		return stateComp.SetState(ctx, patch)
+	}
+	return nil
+}
+
 func composeClickHandler(node *RenderNode, payload string, onClick interface{}) {
 	if node == nil {
 		return

@@ -56,3 +56,23 @@ func (c *ButtonComponent) Render(_ context.Context) (*RenderTree, error) {
 func (c *ButtonComponent) GetLayout() flex.Item { return flex.Item{} }
 
 func (c *ButtonComponent) Handle(_ context.Context, _ Event) bool { return false }
+
+func (c *ButtonComponent) ID() string {
+	if name, ok := c.props["name"].(string); ok {
+		return name
+	}
+	return ""
+}
+
+func (c *ButtonComponent) GetState() ComponentState {
+	return ComponentState{
+		ID:      c.ID(),
+		Type:    "button",
+		Value:   c.text,
+		Visible: true,
+	}
+}
+
+func (c *ButtonComponent) SetState(_ context.Context, _ ComponentStatePatch) error {
+	return nil
+}

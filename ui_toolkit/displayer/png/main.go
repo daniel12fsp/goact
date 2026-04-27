@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 
+	"ui_toolkit/automation"
 	display "ui_toolkit/displayer"
 	"ui_toolkit/render"
 )
@@ -18,6 +19,18 @@ type pngBackend struct {
 	closed       bool
 	clickHandler func(interface{}) error
 	keyHandler   func(uint32) error
+	runtime      interface {
+		Click(id string) error
+		Type(id string, text string) error
+		Focus(id string) error
+		Blur() error
+		SetState(id string, patch automation.ComponentStatePatch) error
+		GetState(id string) (automation.ComponentState, bool)
+		GetAllState() map[string]automation.ComponentState
+		GetFocused() string
+		Reset() error
+		RenderFrame(context.Context) error
+	}
 }
 
 type pngBarSurface struct {
@@ -89,6 +102,80 @@ func (b *pngBackend) SetClickHandler(handler func(interface{}) error) {
 
 func (b *pngBackend) SetKeyHandler(handler func(uint32) error) {
 	b.keyHandler = handler
+}
+
+func (b *pngBackend) SetRuntime(rt interface {
+	Click(id string) error
+	Type(id string, text string) error
+	Focus(id string) error
+	Blur() error
+	SetState(id string, patch automation.ComponentStatePatch) error
+	GetState(id string) (automation.ComponentState, bool)
+	GetAllState() map[string]automation.ComponentState
+	GetFocused() string
+	Reset() error
+	RenderFrame(context.Context) error
+}) {
+	b.runtime = rt
+}
+
+func (b *pngBackend) InjectAction(action automation.Action) error {
+	if b.runtime == nil {
+		return errors.New("no runtime configured")
+	}
+	switch action.Type {
+	case automation.ActionClick:
+		return b.runtime.Click(action.ComponentID)
+	case automation.ActionTypeText:
+		if text, ok := action.Payload.(string); ok {
+			return b.runtime.Type(action.ComponentID, text)
+		}
+		return b.runtime.Type(action.ComponentID, "")
+	case automation.ActionFocus:
+		return b.runtime.Focus(action.ComponentID)
+	case automation.ActionBlur:
+		return b.runtime.Blur()
+	case automation.ActionSetState:
+		if patch, ok := action.Payload.(automation.ComponentStatePatch); ok {
+			return b.runtime.SetState(action.ComponentID, patch)
+		}
+	}
+	return nil
+}
+
+func (b *pngBackend) GetState(id string) (automation.ComponentState, bool) {
+	if b.runtime == nil {
+		return automation.ComponentState{}, false
+	}
+	return b.runtime.GetState(id)
+}
+
+func (b *pngBackend) GetAllState() map[string]automation.ComponentState {
+	if b.runtime == nil {
+		return nil
+	}
+	return b.runtime.GetAllState()
+}
+
+func (b *pngBackend) GetFocused() string {
+	if b.runtime == nil {
+		return ""
+	}
+	return b.runtime.GetFocused()
+}
+
+func (b *pngBackend) Reset() error {
+	if b.runtime == nil {
+		return nil
+	}
+	return b.runtime.Reset()
+}
+
+func (b *pngBackend) Render() error {
+	if b.runtime == nil {
+		return nil
+	}
+	return b.runtime.RenderFrame(context.Background())
 }
 
 func (s *pngBarSurface) SetSize(width, height int) error {

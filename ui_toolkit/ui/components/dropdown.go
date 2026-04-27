@@ -23,6 +23,7 @@ type DropdownProps struct {
 }
 
 type DropdownComponent struct {
+	id           string
 	props        DropdownProps
 	open         bool
 	highlighted  int
@@ -33,7 +34,11 @@ type DropdownComponent struct {
 
 func NewDropdownComponent(props map[string]any) *DropdownComponent {
 	dp := dropdownPropsFromMap(props)
-	c := &DropdownComponent{props: dp}
+	id := ""
+	if n, ok := props["name"].(string); ok {
+		id = n
+	}
+	c := &DropdownComponent{id: id, props: dp}
 	c.recomputeFiltered()
 	return c
 }
@@ -202,6 +207,38 @@ func (c *DropdownComponent) recomputeFiltered() {
 		c.highlighted = 0
 	}
 	c.ensureHighlightVisible()
+}
+
+func (c *DropdownComponent) ID() string {
+	return c.id
+}
+
+func (c *DropdownComponent) GetState() ComponentState {
+	return ComponentState{
+		ID:       c.ID(),
+		Type:     "dropdown",
+		Value:    c.props.Value,
+		Focused:  c.open,
+		Disabled: c.props.Disabled,
+		Visible:  true,
+		Extra: map[string]any{
+			"filterText":  c.filterText,
+			"highlighted": c.highlighted,
+			"filteredLen": len(c.filtered),
+		},
+	}
+}
+
+func (c *DropdownComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	if patch.Value != nil {
+		if v, ok := patch.Value.(string); ok {
+			c.props.Value = v
+		}
+	}
+	if patch.Disabled != nil {
+		c.props.Disabled = *patch.Disabled
+	}
+	return nil
 }
 
 func (c *DropdownComponent) ensureHighlightVisible() {

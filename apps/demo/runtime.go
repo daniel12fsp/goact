@@ -11,6 +11,7 @@ type runtimeApp interface {
 	Start(context.Context) error
 	Stop() error
 	Render(context.Context) (*uicomponent.RenderTree, error)
+	RegisterComponents()
 }
 
 type appFactory func(root dsl.Element) runtimeApp
@@ -47,7 +48,11 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if r.app == nil {
 		return nil
 	}
-	return r.app.Start(ctx)
+	if err := r.app.Start(ctx); err != nil {
+		return err
+	}
+	r.app.RegisterComponents()
+	return nil
 }
 
 func (r *Runtime) Stop() error {

@@ -15,6 +15,7 @@ type Dispatcher struct {
 type FrameworkRuntimeRef struct {
 	StateHub *StateHub
 	Mu       *sync.RWMutex
+	RenderFn func(context.Context) error
 }
 
 func NewDispatcher(rt *FrameworkRuntimeRef) *Dispatcher {
@@ -33,17 +34,28 @@ func (d *Dispatcher) Dispatch(ctx context.Context, action Action) error {
 	switch action.Type {
 	case ActionSetState:
 		if patch, ok := action.Payload.(components.ComponentStatePatch); ok {
-			return comp.SetState(ctx, patch)
+			if err := comp.SetState(ctx, patch); err != nil {
+				return err
+			}
 		}
 	case ActionFocus:
 		f := true
-		comp.SetState(ctx, components.ComponentStatePatch{Focused: &f})
+		if err := comp.SetState(ctx, components.ComponentStatePatch{Focused: &f}); err != nil {
+			return err
+		}
 		d.runtime.StateHub.SetFocused(action.ComponentID)
 	case ActionBlur:
 		f := false
-		comp.SetState(ctx, components.ComponentStatePatch{Focused: &f})
+		if err := comp.SetState(ctx, components.ComponentStatePatch{Focused: &f}); err != nil {
+			return err
+		}
 		d.runtime.StateHub.ClearFocused()
+	case ActionClick, ActionTypeText:
+		return nil
 	}
 
+	if d.runtime.RenderFn != nil {
+		return d.runtime.RenderFn(ctx)
+	}
 	return nil
 }

@@ -22,6 +22,10 @@ type RuntimeProvider interface {
 	RuntimeRoot() dsl.Element
 }
 
+type StateHubProvider interface {
+	RegisterComponents(registrar components.ComponentRegistrar)
+}
+
 type runtimeWindowSetter interface {
 	SetRuntimeWindow(window any, barHeight int)
 }
@@ -290,6 +294,7 @@ type FrameworkRuntime struct {
 
 	mu         sync.RWMutex
 	regions    []renderpkg.ClickRegion
+	lastImage  *image.RGBA
 	stateHub   *automation.StateHub
 	dispatcher *automation.Dispatcher
 }
@@ -363,7 +368,12 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	rt.dispatcher = automation.NewDispatcher(&automation.FrameworkRuntimeRef{
 		StateHub: rt.stateHub,
 		Mu:       &rt.mu,
+		RenderFn: rt.RenderFrame,
 	})
+
+	if shProvider, ok := provider.(StateHubProvider); ok {
+		shProvider.RegisterComponents(rt.stateHub)
+	}
 
 	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
 		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
@@ -445,12 +455,66 @@ func (rt *FrameworkRuntime) handleKeyAction(keySym uint32) error {
 	return nil
 }
 
+func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, width, height int) (*image.RGBA, []renderpkg.ClickRegion, error) {
+	bgColor := mustParseHexRenderColor("#1e1e1eff")
+	fgColor := mustParseHexRenderColor("#c8c8c8ff")
+	bg := &bgColor
+	fg := &fgColor
+	renderTheme := rt.canvasRenderer.Theme()
+	renderTheme.ModuleGap = effectiveModuleGap(rt.root)
+	rt.canvasRenderer.SetTheme(renderTheme)
+
+	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
+	img, newRegions, err := rt.canvasRenderer.Image(trees, width, height, bg, fg, layoutUnits)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if offsetSetter, ok := rt.provider.(runtimeModuleOffsetSetter); ok {
+		if trayX, ok := moduleLeftBound(newRegions, "traybar"); ok {
+			offsetSetter.SetModuleOffset("traybar", trayX)
+		}
+	}
+
+	rt.mu.Lock()
+	rt.regions = newRegions
+	rt.lastImage = img
+	rt.mu.Unlock()
+
+	return img, newRegions, nil
+}
+
+func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, []renderpkg.ClickRegion, error) {
+	tree, err := rt.provider.Render(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	trees := FlattenRenderTree(tree)
+
+	width := 1920
+	height := rt.style.Height
+	if height <= 0 {
+		height = 30
+	}
+	if geom, ok := rt.provider.(runtimeWindowGeometryProvider); ok {
+		if w, h, _ := geom.RuntimeWindowGeometry(tree); w > 0 {
+			width = w
+			if h > 0 {
+				height = h
+			}
+		}
+	}
+
+	return rt.renderTreeToImage(trees, width, height)
+}
+
 func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	tree, err := rt.provider.Render(ctx)
 	if err != nil {
 		return err
 	}
 	trees := FlattenRenderTree(tree)
+
 	width := rt.surface.GetWidth()
 	if width <= 0 {
 		width = 1920
@@ -491,31 +555,26 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		}
 	}
 
-	bgColor := mustParseHexRenderColor("#1e1e1eff")
-	fgColor := mustParseHexRenderColor("#c8c8c8ff")
-	bg := &bgColor
-	fg := &fgColor
-	renderTheme := rt.canvasRenderer.Theme()
-	renderTheme.ModuleGap = effectiveModuleGap(rt.root)
-	rt.canvasRenderer.SetTheme(renderTheme)
-
-	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
-	img, newRegions, err := rt.canvasRenderer.Image(trees, width, height, bg, fg, layoutUnits)
+	img, newRegions, err := rt.renderTreeToImage(trees, width, height)
 	if err != nil {
 		return err
 	}
 
-	if offsetSetter, ok := rt.provider.(runtimeModuleOffsetSetter); ok {
-		if trayX, ok := moduleLeftBound(newRegions, "traybar"); ok {
-			offsetSetter.SetModuleOffset("traybar", trayX)
-		}
-	}
-
-	rt.mu.Lock()
-	rt.regions = newRegions
-	rt.mu.Unlock()
-
 	return rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {})
+}
+
+func (rt *FrameworkRuntime) CaptureScreenshot(ctx context.Context) (image.Image, error) {
+	img, _, err := rt.renderToImage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return img, nil
+}
+
+func (rt *FrameworkRuntime) LastImage() image.Image {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	return rt.lastImage
 }
 
 func effectiveModuleGap(root dsl.Element) int {

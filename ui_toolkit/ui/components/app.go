@@ -14,6 +14,7 @@ type App struct {
 	getModule      func(string) RuntimeComponent
 	moduleHost     func(string) ModuleHost
 	startedModules []RuntimeComponent
+	registrar      ComponentRegistrar
 
 	mu      sync.RWMutex
 	started bool
@@ -48,6 +49,23 @@ func (a *App) SetModuleHostFactory(factory func(string) ModuleHost) {
 	a.moduleHost = factory
 }
 
+func (a *App) SetComponentRegistrar(reg ComponentRegistrar) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.registrar = reg
+}
+
+func (a *App) RegisterComponents() {
+	a.mu.RLock()
+	reg := a.registrar
+	node := a.node
+	a.mu.RUnlock()
+
+	if reg != nil && node != nil {
+		RegisterComponentsFromTree(node, reg)
+	}
+}
+
 func (a *App) Start(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -58,7 +76,11 @@ func (a *App) Start(ctx context.Context) error {
 
 	a.app = NewApplication()
 	a.app.OnUpdate = func() {}
-	a.node = BuildComponentTree(a.root, a.moduleOutputs, a.getModule)
+	if a.registrar != nil {
+		a.node = BuildComponentTreeWithRegistrar(a.root, a.moduleOutputs, a.getModule, a.registrar)
+	} else {
+		a.node = BuildComponentTree(a.root, a.moduleOutputs, a.getModule)
+	}
 	modules := collectRuntimeModules(a.node)
 	started := make([]RuntimeComponent, 0, len(modules))
 	for _, entry := range modules {

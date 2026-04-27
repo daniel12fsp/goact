@@ -18,6 +18,7 @@ type runtimeApp interface {
 	Stop() error
 	Render(context.Context) (*uicomponent.RenderTree, error)
 	SetModuleHostFactory(func(string) uicomponent.ModuleHost)
+	RegisterComponents()
 }
 
 type runtimeModuleHost interface {
@@ -110,6 +111,8 @@ func (b *Bar) Start(ctx context.Context) error {
 		b.mu.Unlock()
 		return err
 	}
+
+	app.RegisterComponents()
 
 	b.mu.Lock()
 	b.started = true
