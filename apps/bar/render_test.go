@@ -40,7 +40,7 @@ func TestRenderWithFactory_UsesInjectedModules(t *testing.T) {
 			return nil
 		}
 		return testModule{}
-	}))
+	}), nil)
 
 	if root.Type != elementTypeWindow {
 		t.Fatalf("expected window type, got %s", root.Type)
@@ -149,4 +149,66 @@ func TestToElementSpecNested(t *testing.T) {
 	if len(spec.Children[0].Children) != 2 {
 		t.Errorf("expected 2 nested text children")
 	}
+}
+
+func TestRenderForMonitor_PrimaryIncludesTraybar(t *testing.T) {
+	SetMonitorInfos([]MonitorInfo{
+		{ID: "eDP-1", Primary: true, Width: 1920, Height: 1080},
+	})
+	_, order := renderWithFactory(defaultModuleFactory, &MonitorInfo{ID: "eDP-1", Primary: true, Width: 1920})
+
+	if len(order) != 9 {
+		t.Errorf("primary monitor: expected 9 modules, got %d", len(order))
+	}
+	if !contains(order, "traybar") {
+		t.Error("primary monitor: expected traybar to be present")
+	}
+	if !contains(order, "workspace") {
+		t.Error("primary monitor: expected workspace to be present")
+	}
+}
+
+func TestRenderForMonitor_SecondaryExcludesTraybar(t *testing.T) {
+	SetMonitorInfos([]MonitorInfo{
+		{ID: "eDP-1", Primary: true, Width: 1920, Height: 1080},
+		{ID: "HDMI-1", Primary: false, Width: 1920, Height: 1080, X: 1920},
+	})
+	_, order := renderWithFactory(defaultModuleFactory, &MonitorInfo{ID: "HDMI-1", Primary: false, Width: 1920, X: 1920})
+
+	if len(order) != 8 {
+		t.Errorf("secondary monitor: expected 8 modules, got %d", len(order))
+	}
+	if contains(order, "traybar") {
+		t.Error("secondary monitor: expected traybar to NOT be present")
+	}
+	if !contains(order, "workspace") {
+		t.Error("secondary monitor: expected workspace to be present")
+	}
+}
+
+func TestRenderForMonitor_AllMonitorsHaveCenterModules(t *testing.T) {
+	primary := &MonitorInfo{ID: "eDP-1", Primary: true, Width: 1920}
+	secondary := &MonitorInfo{ID: "HDMI-1", Primary: false, Width: 1920, X: 1920}
+
+	_, orderPrimary := renderWithFactory(defaultModuleFactory, primary)
+	_, orderSecondary := renderWithFactory(defaultModuleFactory, secondary)
+
+	centerModules := []string{"cpu", "ram", "disk", "battery", "volume", "microphone", "datetime"}
+	for _, mod := range centerModules {
+		if !contains(orderPrimary, mod) {
+			t.Errorf("primary: expected %s to be present", mod)
+		}
+		if !contains(orderSecondary, mod) {
+			t.Errorf("secondary: expected %s to be present", mod)
+		}
+	}
+}
+
+func contains(slice []string, item string) bool {
+	for _, s := range slice {
+		if s == item {
+			return true
+		}
+	}
+	return false
 }

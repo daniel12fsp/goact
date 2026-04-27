@@ -82,7 +82,14 @@ func RenderRoot() dsl.Element {
 }
 
 func RenderRootForMonitor(monitorID string) dsl.Element {
-	root, _ := renderWithFactory(defaultModuleFactory, &MonitorInfo{ID: monitorID})
+	monitor := &MonitorInfo{ID: monitorID}
+	for _, m := range monitorInfos {
+		if m.ID == monitorID {
+			monitor = &m
+			break
+		}
+	}
+	root, _ := renderWithFactory(defaultModuleFactory, monitor)
 	return root
 }
 
@@ -96,6 +103,39 @@ func renderWithFactory(factory ModuleFactory, monitor *MonitorInfo) (dsl.Element
 		moduleFactory = defaultModuleFactory
 	}
 
+	isPrimary := false
+	monitorID := ""
+	monitorX := 0
+	monitorY := 0
+	monitorWidth := 1920
+	_ = monitorY // used in style
+
+	if monitor != nil {
+		isPrimary = monitor.Primary
+		monitorID = monitor.ID
+		monitorX = monitor.X
+		monitorY = monitor.Y
+		monitorWidth = monitor.Width
+	} else if len(monitorInfos) > 0 {
+		for _, m := range monitorInfos {
+			if m.Primary {
+				monitorID = m.ID
+				isPrimary = true
+				monitorX = m.X
+				monitorY = m.Y
+				monitorWidth = m.Width
+				break
+			}
+		}
+		if monitorID == "" {
+			monitorID = monitorInfos[0].ID
+			isPrimary = monitorInfos[0].Primary
+			monitorX = monitorInfos[0].X
+			monitorY = monitorInfos[0].Y
+			monitorWidth = monitorInfos[0].Width
+		}
+	}
+
 	workspaceModule := newModule(moduleFactory, "workspace")
 	cpuModule := newModule(moduleFactory, "cpu")
 	ramModule := newModule(moduleFactory, "ram")
@@ -104,42 +144,56 @@ func renderWithFactory(factory ModuleFactory, monitor *MonitorInfo) (dsl.Element
 	volumeModule := newModule(moduleFactory, "volume")
 	microphoneModule := newModule(moduleFactory, "microphone")
 	datetimeModule := newModule(moduleFactory, "datetime")
-	traybarModule := newModule(moduleFactory, "traybar")
 
-	traybarConfig := struct {
-		forceTake bool
-		monitorID string
-		isPrimary bool
-	}{
-		forceTake: traybarForceTake,
-	}
-
-	if monitor != nil {
-		traybarConfig.monitorID = monitor.ID
-		traybarConfig.isPrimary = monitor.Primary
-	} else if len(monitorInfos) > 0 {
-		for _, m := range monitorInfos {
-			if m.Primary {
-				traybarConfig.monitorID = m.ID
-				traybarConfig.isPrimary = true
-				break
-			}
+	var traybarModule module.Module
+	if isPrimary {
+		traybarModule = newModule(moduleFactory, "traybar")
+		traybarConfig := struct {
+			forceTake bool
+			monitorID string
+			isPrimary bool
+		}{
+			forceTake: traybarForceTake,
+			monitorID: monitorID,
+			isPrimary: true,
 		}
-		if traybarConfig.monitorID == "" {
-			traybarConfig.monitorID = monitorInfos[0].ID
-			traybarConfig.isPrimary = monitorInfos[0].Primary
+		if configurable, ok := traybarModule.(interface{ Configure(interface{}) }); ok {
+			configurable.Configure(traybarConfig)
 		}
 	}
 
-	if configurable, ok := traybarModule.(interface{ Configure(interface{}) }); ok {
-		configurable.Configure(traybarConfig)
+	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime"}
+	if isPrimary {
+		order = append(order, "traybar")
 	}
-	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime", "traybar"}
+
+	centerModules := []dsl.Element{
+		dsl.Module("cpu", map[string]any{"interval": "60s"}, cpuModule),
+		dsl.Module("ram", map[string]any{"interval": "2s"}, ramModule),
+		dsl.Module("disk", map[string]any{"interval": "30s"}, diskModule),
+		dsl.Module("battery", map[string]any{"interval": "30s"}, batteryModule),
+		dsl.Module("volume", map[string]any{"interval": "2s"}, volumeModule),
+		dsl.Module("microphone", map[string]any{"interval": "2s"}, microphoneModule),
+		dsl.Module("datetime", map[string]any{
+			"interval": "1s",
+			"style": map[string]any{
+				"padding": [4]int{0, 5, 0, 5},
+			},
+		}, datetimeModule),
+	}
+
+	if isPrimary {
+		centerModules = append(centerModules, dsl.Module("traybar", map[string]any{"interval": "1s"}, traybarModule))
+	}
 
 	root := dsl.Window(map[string]any{
-		"title":  "my_bar",
-		"width":  1920,
-		"height": 30,
+		"title":        "my_bar",
+		"width":        monitorWidth,
+		"height":       30,
+		"monitorID":    monitorID,
+		"monitorX":     monitorX,
+		"monitorY":     monitorY,
+		"monitorWidth": monitorWidth,
 		"style": map[string]any{
 			"position":    "bottom",
 			"font":        "FiraCode Nerd Font",
@@ -148,21 +202,7 @@ func renderWithFactory(factory ModuleFactory, monitor *MonitorInfo) (dsl.Element
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
 			dsl.Module("workspace", map[string]any{"interval": "1s"}, workspaceModule),
-			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 0},
-				dsl.Module("cpu", map[string]any{"interval": "60s"}, cpuModule),
-				dsl.Module("ram", map[string]any{"interval": "2s"}, ramModule),
-				dsl.Module("disk", map[string]any{"interval": "30s"}, diskModule),
-				dsl.Module("battery", map[string]any{"interval": "30s"}, batteryModule),
-				dsl.Module("volume", map[string]any{"interval": "2s"}, volumeModule),
-				dsl.Module("microphone", map[string]any{"interval": "2s"}, microphoneModule),
-				dsl.Module("datetime", map[string]any{
-					"interval": "1s",
-					"style": map[string]any{
-						"padding": [4]int{0, 5, 0, 5},
-					},
-				}, datetimeModule),
-				dsl.Module("traybar", map[string]any{"interval": "1s"}, traybarModule),
-			),
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 0}, centerModules...),
 		),
 	)
 
