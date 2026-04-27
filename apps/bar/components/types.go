@@ -13,9 +13,9 @@ const (
 
 type Event = components.HostEvent
 
-type Module = components.RuntimeComponent
+type Component = components.RuntimeComponent
 
-type ConfigurableModule = components.ConfigurableRuntimeComponent
+type ConfigurableComponent = components.ConfigurableRuntimeComponent
 
 type WindowHandle = components.WindowHandle
 

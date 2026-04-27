@@ -7,6 +7,7 @@ import (
 
 	module "bar/components"
 	"bar/components/shared"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type DateTimeModule struct {
@@ -26,7 +27,7 @@ func WithConfig(cfg componentConfig) Option {
 	}
 }
 
-func New(opts ...Option) module.Module {
+func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
 	m := &DateTimeModule{format: defaults.Format, padding: defaults.Padding, segment: defaults.Segment, updateInterval: defaults.UpdateInterval}
 	for _, opt := range opts {
@@ -116,3 +117,10 @@ func (m *DateTimeModule) HandleEvent(ctx context.Context, ev module.UIEvent) boo
 	_ = ev
 	return false
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "datetime" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var Datetime Def

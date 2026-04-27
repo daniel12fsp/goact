@@ -12,6 +12,7 @@ import (
 	displayer "ui_toolkit/displayer"
 	x11tray "ui_toolkit/displayer/x11/tray"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -60,7 +61,7 @@ var (
 	newTrayHostFn    = x11tray.NewTrayHost
 )
 
-func New() module.Module {
+func New() module.Component {
 	defaults := defaultConfig()
 	return &TraybarModule{
 		iconSize:         defaults.IconSize,
@@ -662,3 +663,10 @@ func barWindowFromHandle(win any) (xproto.Window, bool) {
 		return 0, false
 	}
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "traybar" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var Traybar Def

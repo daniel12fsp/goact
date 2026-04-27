@@ -36,7 +36,7 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 type Bar struct {
 	config         *BarConfig
 	monitorID      string
-	modules        map[string]module.Module
+	components     map[string]module.Component
 	moduleHosts    map[string]runtimeModuleHost
 	moduleOrder    []string
 	app            runtimeApp
@@ -72,13 +72,14 @@ func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
 	if cfg == nil {
 		cfg = &BarConfig{}
 	}
-	root, moduleOrder := render()
-	modules := collectRuntimeModules(root)
+	root, moduleOrder := render(nil)
+	components := collectComponents(root)
+	configureComponentsForMonitor(components, nil)
 	if factory == nil {
 		factory = defaultAppFactory
 	}
 	app := factory(root)
-	b := &Bar{config: cfg, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	b := &Bar{config: cfg, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
 }
@@ -91,19 +92,17 @@ func NewForMonitorWithDeps(monitorID string, cfg *BarConfig, _ bool, _ bool, fac
 	if cfg == nil {
 		cfg = &BarConfig{}
 	}
-	root, moduleOrder := renderForMonitor(monitorID)
-	modules := collectRuntimeModules(root)
+	monitor := getMonitorInfo(monitorID)
+	root, moduleOrder := render(monitor)
+	components := collectComponents(root)
+	configureComponentsForMonitor(components, monitor)
 	if factory == nil {
 		factory = defaultAppFactory
 	}
 	app := factory(root)
-	b := &Bar{config: cfg, monitorID: monitorID, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	b := &Bar{config: cfg, monitorID: monitorID, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
-}
-
-func renderForMonitor(monitorID string) (dsl.Element, []string) {
-	return renderWithFactory(defaultModuleFactory, getMonitorInfo(monitorID))
 }
 
 func getMonitorInfo(monitorID string) *MonitorInfo {
@@ -252,7 +251,7 @@ func (b *Bar) SetRuntimeWindow(window any, barHeight int) {
 
 func (b *Bar) DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool {
 	b.mu.RLock()
-	mod := b.modules[moduleName]
+	mod := b.components[moduleName]
 	b.mu.RUnlock()
 
 	if mod == nil || payload == "" {
@@ -264,7 +263,7 @@ func (b *Bar) DispatchModuleEvent(ctx context.Context, moduleName, payload strin
 
 func (b *Bar) SetModuleOffset(moduleName string, x int) {
 	b.mu.RLock()
-	mod := b.modules[moduleName]
+	mod := b.components[moduleName]
 	b.mu.RUnlock()
 	if mod == nil {
 		return
@@ -278,21 +277,24 @@ func (b *Bar) SetModuleOffset(moduleName string, x int) {
 func (b *Bar) getModule(name string) uicomponent.RuntimeComponent {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	if b.modules == nil {
+	if b.components == nil {
 		return nil
 	}
-	return b.modules[name]
+	return b.components[name]
 }
 
-func collectRuntimeModules(root dsl.Element) map[string]module.Module {
-	modules := make(map[string]module.Module)
+func collectComponents(root dsl.Element) map[string]module.Component {
+	components := make(map[string]module.Component)
 	var visit func(dsl.Element)
 	visit = func(el dsl.Element) {
 		if el.Type == "module" && el.Props != nil {
 			name, _ := el.Props["name"].(string)
-			mod, _ := el.Props[dsl.PropModuleInstance].(module.Module)
-			if name != "" && mod != nil {
-				modules[name] = mod
+			if name != "" {
+				if _, exists := components[name]; !exists {
+					if inst, ok := el.Props["_instance"].(module.Component); ok && inst != nil {
+						components[name] = inst
+					}
+				}
 			}
 		}
 		for _, child := range el.Children {
@@ -300,5 +302,35 @@ func collectRuntimeModules(root dsl.Element) map[string]module.Module {
 		}
 	}
 	visit(root)
-	return modules
+	return components
+}
+
+func configureComponentsForMonitor(components map[string]module.Component, monitor *MonitorInfo) {
+	if monitor == nil {
+		return
+	}
+
+	if ws, ok := components["workspace"]; ok {
+		if configurable, ok := ws.(module.ConfigurableComponent); ok {
+			type wsCfg struct {
+				MonitorID string
+			}
+			_ = configurable.Configure(wsCfg{MonitorID: monitor.ID})
+		}
+	}
+
+	if tb, ok := components["traybar"]; ok {
+		if configurable, ok := tb.(interface{ Configure(interface{}) error }); ok {
+			tbCfg := struct {
+				forceTake bool
+				monitorID string
+				isPrimary bool
+			}{
+				forceTake: traybarForceTake,
+				monitorID: monitor.ID,
+				isPrimary: monitor.Primary,
+			}
+			_ = configurable.Configure(tbCfg)
+		}
+	}
 }

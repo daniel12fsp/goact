@@ -11,6 +11,7 @@ import (
 	"bar/components/shared"
 	"bar/components/wm"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type WorkspaceModule struct {
@@ -25,7 +26,7 @@ type WorkspaceModule struct {
 	monitorID string
 }
 
-func New() module.Module {
+func New() module.Component {
 	defaults := defaultConfig()
 	return &WorkspaceModule{
 		wmType:   wm.WMTypeAuto,
@@ -414,3 +415,10 @@ func (m *WorkspaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bo
 	}
 	return true
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "workspace" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var Workspace Def

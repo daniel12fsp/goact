@@ -9,6 +9,7 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 const (
@@ -41,7 +42,7 @@ func WithConfig(cfg componentConfig) Option {
 
 const batteryBlinkInterval = 600 * time.Millisecond
 
-func New(opts ...Option) module.Module {
+func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
 	m := &BatteryModule{
 		updateInterval: defaults.UpdateInterval,
@@ -313,3 +314,10 @@ func (m *BatteryModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool
 func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "battery" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var Battery Def

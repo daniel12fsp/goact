@@ -18,7 +18,7 @@ func TestWorkspaceModuleNew(t *testing.T) {
 }
 
 func TestWorkspaceModuleImplementsModule(t *testing.T) {
-	var _ module.Module = New()
+	var _ module.Component = New()
 }
 
 func TestWorkspaceModuleConfigureNil(t *testing.T) {

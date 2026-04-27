@@ -1,6 +1,8 @@
 package dsl
 
 import (
+	"sync"
+
 	"ui_toolkit/ui/components"
 )
 
@@ -12,19 +14,18 @@ type Element struct {
 }
 
 const (
-	PropComponentKind   = "componentKind"
-	PropModuleInstance  = "moduleInstance"
-	ComponentWorkspace  = "workspace"
-	ComponentCPU        = "cpu"
-	ComponentRAM        = "ram"
-	ComponentDisk       = "disk"
-	ComponentBattery    = "battery"
-	ComponentVolume     = "volume"
-	ComponentMicrophone = "microphone"
-	ComponentDatetime   = "datetime"
-	ComponentTraybar    = "traybar"
-	componentSpace      = "space"
+	PropComponentKind = "componentKind"
 )
+
+var componentInstances sync.Map
+
+func Component(def components.ComponentDef, props map[string]any) Element {
+	name := def.ComponentName()
+	props = Named(name, props)
+	inst, _ := componentInstances.LoadOrStore(name, def.NewComponent())
+	props["_instance"] = inst
+	return Element{Type: "module", Props: props}
+}
 
 // TODO here can be more simple, Do i need to pass type, maybe it's something that can be dynamic link to specific implementation
 func Window(props map[string]any, children ...Element) Element {
@@ -62,48 +63,7 @@ func Named(name string, props map[string]any) map[string]any {
 
 func Module(name string, props map[string]any, module components.RuntimeComponent) Element {
 	props = Named(name, props)
-	props[PropModuleInstance] = module
 	return Element{Type: "module", Props: props}
-}
-
-func Workspace(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("workspace", props, module)
-}
-
-func CPU(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("cpu", props, module)
-}
-
-func RAM(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("ram", props, module)
-}
-
-func Disk(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("disk", props, module)
-}
-
-func Battery(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("battery", props, module)
-}
-
-func Volume(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("volume", props, module)
-}
-
-func Microphone(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("microphone", props, module)
-}
-
-func Datetime(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("datetime", props, module)
-}
-
-func Traybar(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("traybar", props, module)
-}
-
-func Space(props map[string]any, module components.RuntimeComponent) Element {
-	return Module("space", props, module)
 }
 
 func Input(props map[string]any) Element {

@@ -9,6 +9,7 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type DiskModule struct {
@@ -33,7 +34,7 @@ func WithConfig(cfg componentConfig) Option {
 	}
 }
 
-func New(opts ...Option) module.Module {
+func New(opts ...Option) module.Component {
 	defaultCfg := defaultConfig()
 	m := &DiskModule{
 		mountPoint:     defaultCfg.MountPoint,
@@ -151,3 +152,10 @@ func (m *DiskModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ev
 	return false
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "disk" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var Disk Def

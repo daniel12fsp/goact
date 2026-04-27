@@ -23,22 +23,12 @@ const (
 
 //nolint:gochecknoglobals // DSL aliases are intentional package-level API sugar
 var (
-	Window     = dsl.Window
-	Flex       = dsl.Flex
-	Button     = dsl.Button
-	Text       = dsl.Text
-	Named      = dsl.Named
-	Workspace  = dsl.Workspace
-	CPU        = dsl.CPU
-	RAM        = dsl.RAM
-	Disk       = dsl.Disk
-	Battery    = dsl.Battery
-	Volume     = dsl.Volume
-	Microphone = dsl.Microphone
-	Datetime   = dsl.Datetime
-	Traybar    = dsl.Traybar
-	Space      = dsl.Space
-	El         = dsl.El
+	Window = dsl.Window
+	Flex   = dsl.Flex
+	Button = dsl.Button
+	Text   = dsl.Text
+	Named  = dsl.Named
+	El     = dsl.El
 )
 
 func convertDirection(val any) flex.Direction {

@@ -9,6 +9,7 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type VolumeModule struct {
@@ -32,7 +33,7 @@ func WithConfig(cfg componentConfig) Option {
 	}
 }
 
-func New(opts ...Option) module.Module {
+func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
 	m := &VolumeModule{
 		updateInterval: defaults.UpdateInterval,
@@ -206,3 +207,10 @@ func (m *VolumeModule) setVolume(delta int) error {
 func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "volume" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var Volume Def

@@ -9,6 +9,7 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type CPUModule struct {
@@ -31,7 +32,7 @@ func WithConfig(cfg componentConfig) Option {
 	}
 }
 
-func New(opts ...Option) module.Module {
+func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
 	m := &CPUModule{
 		updateInterval: defaults.UpdateInterval,
@@ -126,3 +127,10 @@ func (m *CPUModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ev
 	return false
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "cpu" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var CPU Def

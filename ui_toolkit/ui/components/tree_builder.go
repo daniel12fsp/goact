@@ -77,8 +77,8 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 		return NewContainerComponent(el.Type, el.Props)
 	case "module":
 		var runtimeModule RuntimeComponent
-		if moduleInstance, ok := el.Props["moduleInstance"]; ok {
-			runtimeModule, _ = moduleInstance.(RuntimeComponent)
+		if inst, ok := el.Props["_instance"].(RuntimeComponent); ok {
+			runtimeModule = inst
 		}
 		return NewModuleComponent(el.Props, moduleOutputs, getModule, runtimeModule, el.Text)
 	default:

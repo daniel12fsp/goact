@@ -9,6 +9,7 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	"ui_toolkit/log"
+	uicomponent "ui_toolkit/ui/components"
 )
 
 type RamModule struct {
@@ -36,7 +37,7 @@ func WithConfig(cfg componentConfig) Option {
 
 const blinkInterval = 500 * time.Millisecond
 
-func New(opts ...Option) module.Module {
+func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
 	m := &RamModule{
 		updateInterval: defaults.UpdateInterval,
@@ -180,3 +181,10 @@ func (m *RamModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ev
 	return false
 }
+
+type Def struct{}
+
+func (Def) ComponentName() string                      { return "ram" }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+
+var RAM Def
