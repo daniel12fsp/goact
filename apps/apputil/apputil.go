@@ -19,6 +19,7 @@ import (
 type RuntimeConfig struct {
 	BackendTarget string
 	Font          string
+	MonitorID     string
 }
 
 func ParseLogLevel(level string) (slog.Level, error) {

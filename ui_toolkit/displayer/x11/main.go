@@ -555,19 +555,30 @@ func barGeometryForPosition(screen *xproto.ScreenInfo, opts BarOptions) (x, y, w
 		}
 	}
 
+	monX := opts.MonitorX
+	monY := opts.MonitorY
+	monW := opts.Width
+	if monW <= 0 {
+		monW = screenW
+	}
+
 	if opts.Position == PositionLeft || opts.Position == PositionRight {
 		width = thickness
 		height = screenH
+		x = monX
 		if opts.Position == PositionRight {
-			x = screenW - width
+			x = monX + monW - width
 		}
+		y = monY
 		return x, y, width, height
 	}
 
-	width = defaultBarWidth(screen, opts.Width)
+	width = monW
 	height = thickness
+	x = monX
+	y = monY
 	if opts.Position == PositionBottom {
-		y = screenH - height
+		y = monY + screenH - height
 	}
 	return x, y, width, height
 }

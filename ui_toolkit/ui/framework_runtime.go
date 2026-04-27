@@ -56,6 +56,10 @@ type RuntimeStyle struct {
 	WindowName    string
 	WindowClass   string
 	InstanceName  string
+	MonitorID     string
+	MonitorX      int
+	MonitorY      int
+	MonitorWidth  int
 }
 
 const (
@@ -115,6 +119,18 @@ func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
 	}
 	if v, ok := root.GetProp("instanceName").(string); ok && v != "" {
 		rs.InstanceName = v
+	}
+	if v, ok := root.GetProp("monitorID").(string); ok && v != "" {
+		rs.MonitorID = v
+	}
+	if x, ok := toInt(root.GetProp("monitorX")); ok {
+		rs.MonitorX = x
+	}
+	if y, ok := toInt(root.GetProp("monitorY")); ok {
+		rs.MonitorY = y
+	}
+	if w, ok := toInt(root.GetProp("monitorWidth")); ok && w > 0 {
+		rs.MonitorWidth = w
 	}
 }
 
@@ -342,10 +358,14 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	surface, err := backend.CreateBar(display.BarOptions{
 		Position:     position,
 		Height:       style.Height,
+		Width:        style.MonitorWidth,
 		WindowRole:   style.WindowRole,
 		WindowName:   style.WindowName,
 		WindowClass:  style.WindowClass,
 		InstanceName: style.InstanceName,
+		MonitorID:    style.MonitorID,
+		MonitorX:     style.MonitorX,
+		MonitorY:     style.MonitorY,
 	})
 	if err != nil {
 		_ = backend.Close()

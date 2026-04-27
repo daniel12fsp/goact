@@ -35,6 +35,7 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 
 type Bar struct {
 	config         *BarConfig
+	monitorID      string
 	modules        map[string]module.Module
 	moduleHosts    map[string]runtimeModuleHost
 	moduleOrder    []string
@@ -80,6 +81,38 @@ func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
 	b := &Bar{config: cfg, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
+}
+
+func NewForMonitor(monitorID string, cfg *BarConfig, a bool, b bool) *Bar {
+	return NewForMonitorWithDeps(monitorID, cfg, a, b, defaultAppFactory)
+}
+
+func NewForMonitorWithDeps(monitorID string, cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
+	if cfg == nil {
+		cfg = &BarConfig{}
+	}
+	root, moduleOrder := renderForMonitor(monitorID)
+	modules := collectRuntimeModules(root)
+	if factory == nil {
+		factory = defaultAppFactory
+	}
+	app := factory(root)
+	b := &Bar{config: cfg, monitorID: monitorID, app: app, modules: modules, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	app.SetModuleHostFactory(b.createModuleHost)
+	return b
+}
+
+func renderForMonitor(monitorID string) (dsl.Element, []string) {
+	return renderWithFactory(defaultModuleFactory, getMonitorInfo(monitorID))
+}
+
+func getMonitorInfo(monitorID string) *MonitorInfo {
+	for _, m := range monitorInfos {
+		if m.ID == monitorID {
+			return &m
+		}
+	}
+	return nil
 }
 
 func (b *Bar) SetDebugImagePath(path string) {
@@ -162,6 +195,9 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 }
 
 func (b *Bar) RuntimeRoot() dsl.Element {
+	if b.monitorID != "" {
+		return RenderRootForMonitor(b.monitorID)
+	}
 	return RenderRoot()
 }
 

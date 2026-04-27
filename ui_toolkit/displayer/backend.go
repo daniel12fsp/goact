@@ -51,6 +51,8 @@ type BarOptions struct {
 	Height       int
 	Width        int
 	MonitorID    string
+	MonitorX     int
+	MonitorY     int
 	Background   uint32
 	TrayWidth    int
 	TrayPosition string
