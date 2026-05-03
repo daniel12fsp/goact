@@ -110,6 +110,7 @@ func (s *X11BarSurface) SetPosition(x, y int) error {
 func (s *X11BarSurface) Show() error {
 	if s.conn != nil && s.window != 0 {
 		xproto.MapWindow(s.conn, s.window)
+		xproto.ConfigureWindow(s.conn, s.window, xproto.ConfigWindowStackMode, []uint32{uint32(xproto.StackModeAbove)})
 	}
 	return nil
 }
@@ -447,7 +448,14 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 		log.Warn("x11: failed to apply window properties", "error", err)
 	}
 
-	log.Debug("x11: created bar window", "window", windowID, "x", x, "y", y, "width", width, "height", height, "position", opts.Position, "role", opts.WindowRole)
+	log.Info("x11: created bar window",
+		"window", windowID,
+		"monitor_id", opts.MonitorID,
+		"geometry", fmt.Sprintf("%dx%d+%d+%d", width, height, x, y),
+		"position", opts.Position,
+		"role", opts.WindowRole,
+		"screen_size", fmt.Sprintf("%dx%d", int(b.screen.WidthInPixels), int(b.screen.HeightInPixels)),
+	)
 
 	if err := b.initCursors(windowID); err != nil {
 		log.Warn("x11: failed to initialize cursors", "error", err)
@@ -501,6 +509,26 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 					atom, xproto.AtomAtom, 32, 1, data)
 			}
 		}
+
+		desktopAtom, err := b.internAtom("_NET_WM_DESKTOP")
+		if err == nil && desktopAtom != 0 {
+			allDesktops := uint32(0xFFFFFFFF)
+			_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+				desktopAtom, xproto.AtomCardinal, 32, 1, uint32ToLE(allDesktops))
+		}
+
+		stateAtom, err := b.internAtom("_NET_WM_STATE")
+		if err == nil && stateAtom != 0 {
+			stickyAtom, stickyErr := b.internAtom("_NET_WM_STATE_STICKY")
+			skipTaskbarAtom, taskErr := b.internAtom("_NET_WM_STATE_SKIP_TASKBAR")
+			skipPagerAtom, pagerErr := b.internAtom("_NET_WM_STATE_SKIP_PAGER")
+			aboveAtom, aboveErr := b.internAtom("_NET_WM_STATE_ABOVE")
+			if stickyErr == nil && taskErr == nil && pagerErr == nil && aboveErr == nil {
+				stateData := uint32SliceToLE([]uint32{uint32(stickyAtom), uint32(skipTaskbarAtom), uint32(skipPagerAtom), uint32(aboveAtom)})
+				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+					stateAtom, xproto.AtomAtom, 32, 4, stateData)
+			}
+		}
 	}
 
 	return nil
@@ -512,6 +540,18 @@ func uint32ToLE(v uint32) []byte {
 	b[1] = byte(v >> 8)
 	b[2] = byte(v >> 16)
 	b[3] = byte(v >> 24)
+	return b
+}
+
+func uint32SliceToLE(values []uint32) []byte {
+	b := make([]byte, 4*len(values))
+	for i, v := range values {
+		o := i * 4
+		b[o] = byte(v)
+		b[o+1] = byte(v >> 8)
+		b[o+2] = byte(v >> 16)
+		b[o+3] = byte(v >> 24)
+	}
 	return b
 }
 

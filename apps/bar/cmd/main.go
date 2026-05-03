@@ -63,7 +63,8 @@ func main() {
 	instanceLock, err := barpkg.AcquireInstanceLock("my_bar")
 	if err != nil {
 		log.Error("startup: another my_bar instance is running", "error", err)
-		log.Warn("traybar feature disabled - another instance owns the lock")
+		log.Error("startup: refusing to run second instance; stop existing my_bar first")
+		os.Exit(1)
 	}
 	defer func() {
 		if releaseErr := instanceLock.Release(); releaseErr != nil {

@@ -76,6 +76,10 @@ func defaultRuntimeStyle() RuntimeStyle {
 		Position:      "top",
 		Height:        30,
 		MaxUpdateHz:   30,
+		WindowRole:    display.WindowRoleBar,
+		WindowName:    "my_bar",
+		WindowClass:   "MyBar",
+		InstanceName:  "my_bar",
 	}
 }
 
@@ -354,6 +358,13 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		_ = fonts.Close()
 		return nil, fmt.Errorf("initialize display backend: %w", err)
 	}
+
+	log.Info("ui: creating bar surface",
+		"backend", backendType,
+		"monitor_id", style.MonitorID,
+		"monitor_geometry", fmt.Sprintf("%dx%d+%d+%d", style.MonitorWidth, style.Height, style.MonitorX, style.MonitorY),
+		"position", style.Position,
+	)
 
 	surface, err := backend.CreateBar(display.BarOptions{
 		Position:     position,
