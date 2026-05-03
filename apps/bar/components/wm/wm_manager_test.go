@@ -21,6 +21,7 @@ func TestWorkspaceStruct(t *testing.T) {
 		ID:      "1",
 		Name:    "main",
 		Visible: true,
+		Focused: true,
 		Urgent:  false,
 	}
 
@@ -35,6 +36,9 @@ func TestWorkspaceStruct(t *testing.T) {
 	}
 	if ws.Urgent {
 		t.Error("expected not urgent")
+	}
+	if !ws.Focused {
+		t.Error("expected focused")
 	}
 }
 

@@ -313,9 +313,10 @@ func configureComponentsForMonitor(components map[string]module.Component, monit
 	if ws, ok := components["workspace"]; ok {
 		if configurable, ok := ws.(module.ConfigurableComponent); ok {
 			type wsCfg struct {
-				MonitorID string
+				MonitorID   string
+				MonitorName string
 			}
-			_ = configurable.Configure(wsCfg{MonitorID: monitor.ID})
+			_ = configurable.Configure(wsCfg{MonitorID: monitor.ID, MonitorName: monitor.Name})
 		}
 	}
 

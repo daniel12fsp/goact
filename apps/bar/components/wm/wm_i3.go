@@ -165,6 +165,7 @@ func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 			ID:      fmt.Sprintf("%d", ws.Num),
 			Name:    ws.Name,
 			Visible: ws.Visible,
+			Focused: ws.Focused,
 			Urgent:  ws.Urgent,
 			Output:  ws.Output,
 		}

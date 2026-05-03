@@ -8,21 +8,25 @@ type WorkspaceStyleConfig struct {
 	Padding        [4]int
 	Margin         [4]int
 	BorderWidth    int
-	SelectedBg     string
-	SelectedFg     string
-	SelectedBorder string
+	FocusedBg      string
+	FocusedFg      string
+	FocusedBorder  string
+	ActiveBg       string
+	ActiveFg       string
+	ActiveBorder   string
+	InactiveBg     string
+	InactiveFg     string
+	InactiveBorder string
 	UrgentBg       string
 	UrgentFg       string
 	UrgentBorder   string
-	NormalBg       string
-	NormalFg       string
-	NormalBorder   string
 }
 
 type ComponentConfig struct {
-	Style     WorkspaceStyleConfig
-	Segment   shared.SegmentConfig
-	MonitorID string
+	Style       WorkspaceStyleConfig
+	Segment     shared.SegmentConfig
+	MonitorID   string
+	MonitorName string
 }
 
 func defaultConfig() ComponentConfig {
@@ -31,17 +35,20 @@ func defaultConfig() ComponentConfig {
 			Padding:        [4]int{4, 7, 4, 7},
 			Margin:         [4]int{0, 2, 0, 2},
 			BorderWidth:    1,
-			SelectedBg:     "#1f5fbfff",
-			SelectedFg:     "#ffffffff",
-			SelectedBorder: "#6ea8ffff",
-			UrgentBg:       "#c83232ff",
-			UrgentFg:       "#ffffffff",
-			UrgentBorder:   "#ff5050ff",
-			NormalBg:       "#102040ff",
-			NormalFg:       "#f3f8ffff",
-			NormalBorder:   "#37658dff",
+			FocusedBg:      "#007BFFFF",
+			FocusedFg:      "#FFFFFFFF",
+			FocusedBorder:  "#3395FFFF",
+			ActiveBg:       "#343A40FF",
+			ActiveFg:       "#ADB5BDFF",
+			ActiveBorder:   "#495057FF",
+			InactiveBg:     "#212529FF",
+			InactiveFg:     "#495057FF",
+			InactiveBorder: "#343A40FF",
+			UrgentBg:       "#FF4757FF",
+			UrgentFg:       "#FFFFFFFF",
+			UrgentBorder:   "#FF6B78FF",
 		},
-		Segment: shared.DefaultSegmentConfigHex("#102040ff", "#ffffffff"),
+		Segment: shared.DefaultSegmentConfigHex("#212529FF", "#FFFFFFFF"),
 	}
 }
 

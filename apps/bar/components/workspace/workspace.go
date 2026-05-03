@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	module "bar/components"
 	"bar/components/shared"
@@ -15,15 +16,16 @@ import (
 )
 
 type WorkspaceModule struct {
-	wmType    wm.WMType
-	wm        wm.WindowManager
-	host      module.ModuleHost
-	mu        sync.RWMutex
-	stopChan  chan struct{}
-	style     WorkspaceStyleConfig
-	segment   shared.SegmentConfig
-	buttons   map[string]*WorkspaceButtonComponent
-	monitorID string
+	wmType      wm.WMType
+	wm          wm.WindowManager
+	host        module.ModuleHost
+	mu          sync.RWMutex
+	stopChan    chan struct{}
+	style       WorkspaceStyleConfig
+	segment     shared.SegmentConfig
+	buttons     map[string]*WorkspaceButtonComponent
+	monitorID   string
+	monitorName string
 }
 
 func New() module.Component {
@@ -38,16 +40,34 @@ func New() module.Component {
 }
 
 func (m *WorkspaceModule) Configure(cfg interface{}) error {
-	wsCfg, ok := cfg.(ComponentConfig)
-	if !ok {
-		return nil
-	}
-
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.style = wsCfg.Style
-	m.segment = wsCfg.Segment
-	m.monitorID = wsCfg.MonitorID
+
+	switch wsCfg := cfg.(type) {
+	case ComponentConfig:
+		m.style = wsCfg.Style
+		m.segment = wsCfg.Segment
+		if wsCfg.MonitorID != "" {
+			m.monitorID = wsCfg.MonitorID
+		}
+		if wsCfg.MonitorName != "" {
+			m.monitorName = wsCfg.MonitorName
+		}
+	case struct {
+		MonitorID   string
+		MonitorName string
+	}:
+		if wsCfg.MonitorID != "" {
+			m.monitorID = wsCfg.MonitorID
+		}
+		if wsCfg.MonitorName != "" {
+			m.monitorName = wsCfg.MonitorName
+		}
+	case struct{ MonitorID string }:
+		if wsCfg.MonitorID != "" {
+			m.monitorID = wsCfg.MonitorID
+		}
+	}
 	return nil
 }
 
@@ -139,15 +159,32 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 	}
 	style := m.style
 	monitorID := m.monitorID
+	monitorName := m.monitorName
+	activeOutput := activeOutputID(workspaces)
+	log.Info(
+		"workspace: monitor filter context",
+		"monitor_id", monitorID,
+		"monitor_name", monitorName,
+		"active_output", activeOutput,
+		"workspace_count", len(workspaces),
+	)
 
-	if monitorID != "" {
+	if monitorID != "" || monitorName != "" {
 		filtered := make([]wm.Workspace, 0, len(workspaces))
 		for _, ws := range workspaces {
-			if ws.Output == "" || ws.Output == monitorID {
+			matched := outputMatchesMonitor(ws.Output, monitorID, monitorName)
+			log.Info(
+				"workspace: output match",
+				"workspace", workspaceActionPayload(ws),
+				"output", ws.Output,
+				"matched", matched,
+			)
+			if matched {
 				filtered = append(filtered, ws)
 			}
 		}
 		workspaces = filtered
+		log.Debug("workspace: filtered workspaces", "count", len(workspaces))
 	}
 
 	next := make(map[string]struct{}, len(workspaces))
@@ -158,7 +195,7 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 			continue
 		}
 		label := workspaceText(ws)
-		buttonStyle := workspaceButtonStyle(style, ws)
+		buttonStyle := workspaceButtonStyle(style, ws, monitorID, activeOutput)
 		button, exists := m.buttons[payload]
 		if !exists {
 			button = NewWorkspaceButtonComponent(payload, label, payload, buttonStyle)
@@ -190,23 +227,27 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 	return items
 }
 
-func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace) module.Style {
+func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace, monitorID string, activeOutput string) module.Style {
 	var color *module.Color
 	var bgColor *module.Color
 	var borderColor *module.Color
 
-	if ws.Visible {
-		color = colorHexToModule(style.SelectedFg)
-		bgColor = colorHexToModule(style.SelectedBg)
-		borderColor = colorHexToModule(style.SelectedBorder)
-	} else if ws.Urgent {
+	if ws.Urgent {
 		color = colorHexToModule(style.UrgentFg)
 		bgColor = colorHexToModule(style.UrgentBg)
 		borderColor = colorHexToModule(style.UrgentBorder)
+	} else if ws.Focused {
+		color = colorHexToModule(style.FocusedFg)
+		bgColor = colorHexToModule(style.FocusedBg)
+		borderColor = colorHexToModule(style.FocusedBorder)
+	} else if workspaceOnActiveMonitor(ws, monitorID, activeOutput) {
+		color = colorHexToModule(style.ActiveFg)
+		bgColor = colorHexToModule(style.ActiveBg)
+		borderColor = colorHexToModule(style.ActiveBorder)
 	} else {
-		color = colorHexToModule(style.NormalFg)
-		bgColor = colorHexToModule(style.NormalBg)
-		borderColor = colorHexToModule(style.NormalBorder)
+		color = colorHexToModule(style.InactiveFg)
+		bgColor = colorHexToModule(style.InactiveBg)
+		borderColor = colorHexToModule(style.InactiveBorder)
 	}
 
 	return module.Style{
@@ -218,6 +259,62 @@ func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace) module.St
 		BorderWidth: style.BorderWidth,
 		BorderColor: borderColor,
 	}
+}
+
+func activeOutputID(workspaces []wm.Workspace) string {
+	for _, ws := range workspaces {
+		if ws.Focused {
+			return strings.TrimSpace(ws.Output)
+		}
+	}
+	return ""
+}
+
+func workspaceOnActiveMonitor(ws wm.Workspace, monitorID string, activeOutput string) bool {
+	wsOutput := strings.TrimSpace(ws.Output)
+	if activeOutput != "" {
+		return wsOutput == activeOutput
+	}
+	if monitorID == "" {
+		return false
+	}
+	if wsOutput == "" {
+		return true
+	}
+	return wsOutput == strings.TrimSpace(monitorID)
+}
+
+func outputMatchesMonitor(output string, monitorID string, monitorName string) bool {
+	if output == "" {
+		return false
+	}
+	if output == monitorID || output == monitorName {
+		return true
+	}
+	normalizedOutput := normalizeOutputName(output)
+	if normalizedOutput == "" {
+		return false
+	}
+	return normalizedOutput == normalizeOutputName(monitorID) || normalizedOutput == normalizeOutputName(monitorName)
+}
+
+func normalizeOutputName(value string) string {
+	if value == "" {
+		return ""
+	}
+	v := strings.ToLower(strings.TrimSpace(value))
+	v = strings.ReplaceAll(v, "displayport", "dp")
+	v = strings.ReplaceAll(v, "display port", "dp")
+	v = strings.ReplaceAll(v, "hdmi-a", "hdmi")
+	v = strings.ReplaceAll(v, "hdmi", "hdmi")
+	b := strings.Builder{}
+	b.Grow(len(v))
+	for _, r := range v {
+		if unicode.IsDigit(r) || (r >= 'a' && r <= 'z') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func workspaceText(ws wm.Workspace) string {

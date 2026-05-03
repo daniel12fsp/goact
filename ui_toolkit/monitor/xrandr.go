@@ -3,10 +3,12 @@ package monitor
 import (
 	"fmt"
 	"os/exec"
+	"sort"
 	"strconv"
 	"strings"
 
 	display "ui_toolkit/displayer"
+	"ui_toolkit/log"
 )
 
 func GetMonitors() ([]display.MonitorInfo, error) {
@@ -20,7 +22,20 @@ func getMonitorsFromXRandr() ([]display.MonitorInfo, error) {
 		return nil, fmt.Errorf("failed to run xrandr: %w", err)
 	}
 
-	return parseXRandrOutput(string(output))
+	monitors, err := parseXRandrOutput(string(output))
+	if err != nil {
+		return nil, err
+	}
+
+	for _, m := range monitors {
+		log.Info("monitor: detected output",
+			"id", m.ID,
+			"primary", m.Primary,
+			"geometry", fmt.Sprintf("%dx%d+%d+%d", m.Width, m.Height, m.X, m.Y),
+		)
+	}
+
+	return monitors, nil
 }
 
 func parseXRandrOutput(output string) ([]display.MonitorInfo, error) {
@@ -57,26 +72,9 @@ func parseXRandrOutput(output string) ([]display.MonitorInfo, error) {
 			}
 		}
 
-		x, y, width, height := 0, 0, 1920, 1080
-		if geometry != "" {
-			geomParts := strings.Split(geometry, "+")
-			if len(geomParts) == 3 {
-				wh := strings.Split(geomParts[0], "x")
-				if len(wh) == 2 {
-					if w, err := strconv.Atoi(wh[0]); err == nil {
-						width = w
-					}
-					if h, err := strconv.Atoi(wh[1]); err == nil {
-						height = h
-					}
-					if xVal, err := strconv.Atoi(geomParts[1]); err == nil {
-						x = xVal
-					}
-					if yVal, err := strconv.Atoi(geomParts[2]); err == nil {
-						y = yVal
-					}
-				}
-			}
+		x, y, width, height, ok := parseGeometry(geometry)
+		if !ok {
+			continue
 		}
 
 		monitors = append(monitors, display.MonitorInfo{
@@ -113,5 +111,107 @@ func parseXRandrOutput(output string) ([]display.MonitorInfo, error) {
 		monitors[0].Primary = true
 	}
 
+	monitors = dedupeByGeometry(monitors)
+
 	return monitors, nil
+}
+
+func parseGeometry(geometry string) (x int, y int, width int, height int, ok bool) {
+	if geometry == "" {
+		return 0, 0, 0, 0, false
+	}
+
+	geomParts := strings.Split(geometry, "+")
+	if len(geomParts) != 3 {
+		return 0, 0, 0, 0, false
+	}
+
+	wh := strings.Split(geomParts[0], "x")
+	if len(wh) != 2 {
+		return 0, 0, 0, 0, false
+	}
+
+	width, err := strconv.Atoi(wh[0])
+	if err != nil || width <= 0 {
+		return 0, 0, 0, 0, false
+	}
+
+	height, err = strconv.Atoi(wh[1])
+	if err != nil || height <= 0 {
+		return 0, 0, 0, 0, false
+	}
+
+	x, err = strconv.Atoi(geomParts[1])
+	if err != nil {
+		return 0, 0, 0, 0, false
+	}
+
+	y, err = strconv.Atoi(geomParts[2])
+	if err != nil {
+		return 0, 0, 0, 0, false
+	}
+
+	return x, y, width, height, true
+}
+
+func dedupeByGeometry(monitors []display.MonitorInfo) []display.MonitorInfo {
+	if len(monitors) <= 1 {
+		return monitors
+	}
+
+	type key struct {
+		x int
+		y int
+		w int
+		h int
+	}
+
+	best := make(map[key]display.MonitorInfo)
+	for _, m := range monitors {
+		k := key{x: m.X, y: m.Y, w: m.Width, h: m.Height}
+		current, exists := best[k]
+		if !exists || monitorRank(m) > monitorRank(current) {
+			best[k] = m
+		}
+	}
+
+	result := make([]display.MonitorInfo, 0, len(best))
+	for _, m := range best {
+		result = append(result, m)
+	}
+
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Primary != result[j].Primary {
+			return result[i].Primary
+		}
+		if result[i].X != result[j].X {
+			return result[i].X < result[j].X
+		}
+		if result[i].Y != result[j].Y {
+			return result[i].Y < result[j].Y
+		}
+		return result[i].ID < result[j].ID
+	})
+
+	primaryFound := false
+	for _, m := range result {
+		if m.Primary {
+			primaryFound = true
+			break
+		}
+	}
+	if !primaryFound && len(result) > 0 {
+		result[0].Primary = true
+	}
+
+	return result
+}
+
+func monitorRank(m display.MonitorInfo) int {
+	rank := 0
+	if m.Primary {
+		rank += 1000
+	}
+	rank += m.Width * m.Height
+	return rank
 }

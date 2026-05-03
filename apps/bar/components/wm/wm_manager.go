@@ -18,6 +18,7 @@ type Workspace struct {
 	ID      string
 	Name    string
 	Visible bool
+	Focused bool
 	Urgent  bool
 	Output  string
 }

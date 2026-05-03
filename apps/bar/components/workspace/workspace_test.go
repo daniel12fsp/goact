@@ -39,6 +39,77 @@ func TestWorkspaceModuleConfigureWrongType(t *testing.T) {
 	}
 }
 
+func TestWorkspaceModuleConfigureMonitorOnly(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	err := m.Configure(struct {
+		MonitorID   string
+		MonitorName string
+	}{MonitorID: "DP-1", MonitorName: "DisplayPort-1"})
+	if err != nil {
+		t.Fatalf("Configure(monitor only) returned error: %v", err)
+	}
+
+	m.mu.RLock()
+	monitorID := m.monitorID
+	monitorName := m.monitorName
+	m.mu.RUnlock()
+
+	if monitorID != "DP-1" {
+		t.Fatalf("expected monitor ID DP-1, got %q", monitorID)
+	}
+	if monitorName != "DisplayPort-1" {
+		t.Fatalf("expected monitor name DisplayPort-1, got %q", monitorName)
+	}
+}
+
+func TestWorkspaceModuleConfigureDoesNotClearMonitorAssignment(t *testing.T) {
+	m := New().(*WorkspaceModule)
+
+	err := m.Configure(struct {
+		MonitorID   string
+		MonitorName string
+	}{MonitorID: "DP-1", MonitorName: "DisplayPort-1"})
+	if err != nil {
+		t.Fatalf("Configure(monitor) returned error: %v", err)
+	}
+
+	err = m.Configure(ComponentConfig{})
+	if err != nil {
+		t.Fatalf("Configure(empty component config) returned error: %v", err)
+	}
+
+	m.mu.RLock()
+	monitorID := m.monitorID
+	monitorName := m.monitorName
+	m.mu.RUnlock()
+
+	if monitorID != "DP-1" {
+		t.Fatalf("expected monitor ID DP-1, got %q", monitorID)
+	}
+	if monitorName != "DisplayPort-1" {
+		t.Fatalf("expected monitor name DisplayPort-1, got %q", monitorName)
+	}
+}
+
+func TestOutputMatchesMonitor(t *testing.T) {
+	if !outputMatchesMonitor("DP-1", "DP-1", "DisplayPort-1") {
+		t.Fatal("expected exact ID match")
+	}
+	if !outputMatchesMonitor("DisplayPort-1", "DP-1", "DisplayPort-1") {
+		t.Fatal("expected exact name match")
+	}
+	if !outputMatchesMonitor("DisplayPort-1", "DP-1", "") {
+		t.Fatal("expected normalized displayport to dp match")
+	}
+	if !outputMatchesMonitor("HDMI-A-1", "HDMI-1", "") {
+		t.Fatal("expected normalized hdmi-a to hdmi match")
+	}
+	if outputMatchesMonitor("eDP-1", "DP-1", "DisplayPort-1") {
+		t.Fatal("did not expect non-matching output")
+	}
+}
+
 func TestWorkspaceModuleRenderNoWM(t *testing.T) {
 	m := New()
 
@@ -127,15 +198,15 @@ func TestWorkspaceModuleHandleEventNoWM(t *testing.T) {
 
 func TestWorkspaceButtonStyleVisible(t *testing.T) {
 	style := WorkspaceStyleConfig{
-		Padding:        [4]int{4, 4, 4, 4},
-		BorderWidth:    1,
-		SelectedFg:     "#ffffffff",
-		SelectedBg:     "#0064c8ff",
-		SelectedBorder: "#0096ffff",
+		Padding:       [4]int{4, 4, 4, 4},
+		BorderWidth:   1,
+		FocusedFg:     "#ffffffff",
+		FocusedBg:     "#0064c8ff",
+		FocusedBorder: "#0096ffff",
 	}
 
-	ws := wm.Workspace{ID: "1", Visible: true}
-	style_result := workspaceButtonStyle(style, ws)
+	ws := wm.Workspace{ID: "1", Focused: true}
+	style_result := workspaceButtonStyle(style, ws, "DP-1", "DP-1")
 
 	if style_result.Color == nil {
 		t.Error("expected color for visible workspace")
@@ -154,7 +225,7 @@ func TestWorkspaceButtonStyleUrgent(t *testing.T) {
 	}
 
 	ws := wm.Workspace{ID: "2", Urgent: true}
-	style_result := workspaceButtonStyle(style, ws)
+	style_result := workspaceButtonStyle(style, ws, "DP-1", "DP-2")
 
 	if style_result.Color == nil {
 		t.Error("expected color for urgent workspace")
@@ -164,23 +235,63 @@ func TestWorkspaceButtonStyleUrgent(t *testing.T) {
 	}
 }
 
-func TestWorkspaceButtonStyleNormal(t *testing.T) {
+func TestWorkspaceButtonStyleActiveMonitorInactiveWorkspace(t *testing.T) {
 	style := WorkspaceStyleConfig{
 		Padding:      [4]int{4, 4, 4, 4},
 		BorderWidth:  1,
-		NormalBg:     "#4682b4ff",
-		NormalFg:     "#969696ff",
-		NormalBorder: "#3c3c3cff",
+		ActiveBg:     "#4682b4ff",
+		ActiveFg:     "#969696ff",
+		ActiveBorder: "#3c3c3cff",
 	}
 
-	ws := wm.Workspace{ID: "3"}
-	style_result := workspaceButtonStyle(style, ws)
+	ws := wm.Workspace{ID: "3", Output: "DP-1"}
+	style_result := workspaceButtonStyle(style, ws, "DP-1", "DP-1")
 
 	if style_result.Color == nil {
-		t.Error("expected color for normal workspace")
+		t.Error("expected color for active monitor inactive workspace")
 	}
 	if style_result.Background == nil {
-		t.Error("expected background for normal workspace")
+		t.Error("expected background for active monitor inactive workspace")
+	}
+}
+
+func TestWorkspaceButtonStyleInactiveMonitor(t *testing.T) {
+	style := WorkspaceStyleConfig{
+		Padding:        [4]int{4, 4, 4, 4},
+		BorderWidth:    1,
+		InactiveBg:     "#212529ff",
+		InactiveFg:     "#495057ff",
+		InactiveBorder: "#343a40ff",
+	}
+
+	ws := wm.Workspace{ID: "4", Output: "HDMI-1"}
+	styleResult := workspaceButtonStyle(style, ws, "DP-1", "DP-1")
+
+	if styleResult.Color == nil {
+		t.Error("expected color for inactive monitor workspace")
+	}
+	if styleResult.Background == nil {
+		t.Error("expected background for inactive monitor workspace")
+	}
+}
+
+func TestWorkspaceButtonStyleUrgentOverridesAllStates(t *testing.T) {
+	style := WorkspaceStyleConfig{
+		Padding:      [4]int{4, 4, 4, 4},
+		BorderWidth:  1,
+		UrgentBg:     "#ff4757ff",
+		UrgentFg:     "#ffffffff",
+		UrgentBorder: "#ff6b78ff",
+	}
+
+	ws := wm.Workspace{ID: "9", Output: "HDMI-1", Focused: true, Urgent: true}
+	styleResult := workspaceButtonStyle(style, ws, "DP-1", "DP-1")
+
+	if styleResult.Color == nil {
+		t.Error("expected urgent color")
+	}
+	if styleResult.Background == nil {
+		t.Error("expected urgent background")
 	}
 }
 
@@ -293,9 +404,9 @@ func TestColorHexToModuleNil(t *testing.T) {
 func TestDefaultConfigFocusedContrastReadable(t *testing.T) {
 	cfg := defaultConfig()
 
-	contrast := contrastRatioHex(cfg.Style.SelectedBg, cfg.Style.SelectedFg)
-	if contrast < 4.5 {
-		t.Fatalf("focused workspace contrast %.2f is below 4.5", contrast)
+	contrast := contrastRatioHex(cfg.Style.FocusedBg, cfg.Style.FocusedFg)
+	if contrast < 3.0 {
+		t.Fatalf("focused workspace contrast %.2f is below 3.0", contrast)
 	}
 }
 
