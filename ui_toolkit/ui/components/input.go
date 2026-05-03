@@ -45,6 +45,7 @@ type InputComponent struct {
 	focused         bool
 	hovered         bool
 	dirty           bool
+	suppressEmit    bool
 }
 
 var (
@@ -53,8 +54,6 @@ var (
 )
 
 var (
-	focusedInputMu sync.RWMutex
-	focusedInput   *InputComponent
 	clipboardMu    sync.RWMutex
 	inputClipboard string
 	clipboardImpl  inputClipboardProvider = newCommandClipboardProvider()
@@ -94,6 +93,9 @@ func (c *InputComponent) GetState() ComponentState {
 }
 
 func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	c.suppressEmit = true
+	defer func() { c.suppressEmit = false }()
+
 	if patch.Value != nil {
 		if v, ok := patch.Value.(string); ok {
 			c.setValue(v)
@@ -101,6 +103,23 @@ func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch
 	}
 	if patch.Disabled != nil {
 		c.props.Disabled = *patch.Disabled
+	}
+	if patch.Focused != nil {
+		if *patch.Focused {
+			c.focus()
+		} else {
+			c.blur()
+		}
+	}
+	if patch.Extra != nil {
+		if cursorAny, ok := patch.Extra["cursor"]; ok {
+			switch v := cursorAny.(type) {
+			case int:
+				c.cursor = clampCursor(v, utf8.RuneCountInString(c.value))
+			case float64:
+				c.cursor = clampCursor(int(v), utf8.RuneCountInString(c.value))
+			}
+		}
 	}
 	return nil
 }
@@ -175,10 +194,10 @@ func (c *InputComponent) focus() {
 	c.dirty = false
 	c.cursor = utf8.RuneCountInString(c.value)
 	c.clearSelection()
-	setFocusedInput(c)
 	if c.props.OnFocus != nil {
 		c.props.OnFocus()
 	}
+	c.emitStateChange()
 }
 
 func (c *InputComponent) handleKeySym(keySym uint32) bool {
@@ -301,6 +320,10 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 	}
 }
 
+func (c *InputComponent) HandleFocusedKey(keySym uint32) bool {
+	return c.handleKeySym(keySym)
+}
+
 func (c *InputComponent) setValue(next string) {
 	c.setValueWithCursor(next, utf8.RuneCountInString(next))
 }
@@ -317,6 +340,7 @@ func (c *InputComponent) setValueWithCursor(next string, cursor int) {
 	if c.props.OnInput != nil {
 		c.props.OnInput(next)
 	}
+	c.emitStateChange()
 }
 
 func (c *InputComponent) clearSelection() {
@@ -440,7 +464,6 @@ func (c *InputComponent) blur() {
 		return
 	}
 	c.focused = false
-	clearFocusedInput(c)
 	if c.props.OnBlur != nil {
 		c.props.OnBlur()
 	}
@@ -448,30 +471,23 @@ func (c *InputComponent) blur() {
 		c.props.OnChange(c.value)
 	}
 	c.dirty = false
+	c.emitStateChange()
 }
 
-func setFocusedInput(c *InputComponent) {
-	focusedInputMu.Lock()
-	defer focusedInputMu.Unlock()
-	focusedInput = c
-}
-
-func clearFocusedInput(c *InputComponent) {
-	focusedInputMu.Lock()
-	defer focusedInputMu.Unlock()
-	if focusedInput == c {
-		focusedInput = nil
+func (c *InputComponent) emitStateChange() {
+	if c.suppressEmit {
+		return
 	}
-}
-
-func DispatchFocusedInputKey(keySym uint32) bool {
-	focusedInputMu.RLock()
-	current := focusedInput
-	focusedInputMu.RUnlock()
-	if current == nil {
-		return false
-	}
-	return current.handleKeySym(keySym)
+	focused := c.focused
+	disabled := c.props.Disabled
+	DispatchStateChange(c.id, ComponentStatePatch{
+		Value:    c.value,
+		Focused:  &focused,
+		Disabled: &disabled,
+		Extra: map[string]any{
+			"cursor": c.cursor,
+		},
+	})
 }
 
 func initialInputValue(props InputProps) string {

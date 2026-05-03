@@ -8,6 +8,7 @@ import (
 	module "bar/components"
 	dsl "ui_toolkit/dsl"
 	flex "ui_toolkit/flex"
+	"ui_toolkit/flux"
 	"ui_toolkit/log"
 	"ui_toolkit/ui"
 	uicomponent "ui_toolkit/ui/components"
@@ -42,6 +43,7 @@ type Bar struct {
 	app            runtimeApp
 	debugImagePath string
 	debugWidth     int
+	store          *flux.Store
 
 	mu      sync.RWMutex
 	started bool
@@ -79,7 +81,7 @@ func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
 		factory = defaultAppFactory
 	}
 	app := factory(root)
-	b := &Bar{config: cfg, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	b := &Bar{config: cfg, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
 }
@@ -100,7 +102,7 @@ func NewForMonitorWithDeps(monitorID string, cfg *BarConfig, _ bool, _ bool, fac
 		factory = defaultAppFactory
 	}
 	app := factory(root)
-	b := &Bar{config: cfg, monitorID: monitorID, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	b := &Bar{config: cfg, monitorID: monitorID, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
 }
@@ -198,6 +200,12 @@ func (b *Bar) RuntimeRoot() dsl.Element {
 		return RenderRootForMonitor(b.monitorID)
 	}
 	return RenderRoot()
+}
+
+func (b *Bar) FluxStore() *flux.Store {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.store
 }
 
 func (b *Bar) Stop() error {

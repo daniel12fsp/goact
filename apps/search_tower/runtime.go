@@ -5,6 +5,7 @@ import (
 
 	"my_bar_root/apps/search_tower/tabs"
 	dsl "ui_toolkit/dsl"
+	"ui_toolkit/flux"
 	uicomponent "ui_toolkit/ui/components"
 )
 
@@ -25,6 +26,7 @@ type Runtime struct {
 	root       dsl.Element
 	app        runtimeApp
 	controller *SearchTower
+	store      *flux.Store
 }
 
 func NewRuntime(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource) *Runtime {
@@ -41,7 +43,12 @@ func NewRuntimeWithDeps(config SearchTowerConfig, history []HistoryEntry, source
 		root:       root,
 		app:        factory(root),
 		controller: controller,
+		store:      flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer))),
 	}
+}
+
+func (r *Runtime) FluxStore() *flux.Store {
+	return r.store
 }
 
 func (r *Runtime) Controller() *SearchTower {

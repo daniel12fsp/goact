@@ -12,6 +12,7 @@ import (
 	"ui_toolkit/automation"
 	display "ui_toolkit/displayer"
 	dsl "ui_toolkit/dsl"
+	"ui_toolkit/flux"
 	"ui_toolkit/log"
 	renderpkg "ui_toolkit/render"
 	"ui_toolkit/ui/components"
@@ -20,6 +21,10 @@ import (
 type RuntimeProvider interface {
 	Render(context.Context) (*components.RenderTree, error)
 	RuntimeRoot() dsl.Element
+}
+
+type FluxStoreProvider interface {
+	FluxStore() *flux.Store
 }
 
 type StateHubProvider interface {
@@ -317,6 +322,8 @@ type FrameworkRuntime struct {
 	lastImage  *image.RGBA
 	stateHub   *automation.StateHub
 	dispatcher *automation.Dispatcher
+	store      *flux.Store
+	unsubStore func()
 }
 
 type FrameworkDeps struct {
@@ -402,6 +409,21 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		RenderFn: rt.RenderFrame,
 	})
 
+	if storeProvider, ok := provider.(FluxStoreProvider); ok {
+		rt.store = storeProvider.FluxStore()
+		if rt.store != nil {
+			rt.dispatcher.SetDispatchFn(func(action automation.Action) {
+				rt.store.Dispatch(flux.Action{Type: string(action.Type), Payload: action})
+			})
+			rt.unsubStore = rt.store.Subscribe(func(flux.State) {
+				rt.applyFluxAction()
+				if err := rt.RenderFrame(context.Background()); err != nil {
+					log.Warn("ui: flux-triggered render failed", "error", err)
+				}
+			})
+		}
+	}
+
 	if shProvider, ok := provider.(StateHubProvider); ok {
 		shProvider.RegisterComponents(rt.stateHub)
 	}
@@ -412,7 +434,80 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 
 	backend.SetClickHandler(rt.handleClickAction)
 	backend.SetKeyHandler(rt.handleKeyAction)
+	components.SetStateChangeDispatcher(func(id string, patch components.ComponentStatePatch) bool {
+		if rt.store != nil {
+			action := flux.InputSetStateAction(id, patch)
+			if rt.stateHub != nil {
+				if comp, ok := rt.stateHub.Get(id); ok {
+					switch comp.GetState().Type {
+					case "dropdown":
+						action = flux.DropdownSetStateAction(id, patch)
+					case "searchtower":
+						action = flux.SearchTowerSetStateAction(id, patch)
+					}
+				}
+			}
+			rt.store.Dispatch(action)
+			return true
+		}
+		if err := rt.SetState(id, patch); err != nil {
+			log.Warn("ui: state dispatch failed", "component_id", id, "error", err)
+			return false
+		}
+		return true
+	})
 	return rt, nil
+}
+
+func (rt *FrameworkRuntime) applyFluxAction() {
+	if rt.store == nil || rt.stateHub == nil {
+		return
+	}
+
+	state := rt.store.GetState()
+	if rt.applyFluxComponentState(state) {
+		return
+	}
+	action, ok := state.LastAction.Payload.(automation.Action)
+	if !ok {
+		return
+	}
+
+	comp, exists := rt.stateHub.Get(action.ComponentID)
+	if !exists {
+		return
+	}
+
+	switch action.Type {
+	case automation.ActionSetState:
+		if patch, ok := action.Payload.(components.ComponentStatePatch); ok {
+			_ = comp.SetState(context.Background(), patch)
+		}
+	case automation.ActionFocus:
+		f := true
+		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
+		rt.stateHub.SetFocused(action.ComponentID)
+	case automation.ActionBlur:
+		f := false
+		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
+		rt.stateHub.ClearFocused()
+	}
+}
+
+func (rt *FrameworkRuntime) applyFluxComponentState(state flux.State) bool {
+	payload, ok := state.LastAction.Payload.(flux.ComponentStateActionPayload)
+	if !ok || payload.ComponentID == "" {
+		return false
+	}
+	if rt.stateHub == nil {
+		return false
+	}
+	comp, exists := rt.stateHub.Get(payload.ComponentID)
+	if !exists {
+		return false
+	}
+	_ = comp.SetState(context.Background(), payload.Patch)
+	return true
 }
 
 func (rt *FrameworkRuntime) click(x, y int) error {
@@ -482,7 +577,16 @@ func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
 }
 
 func (rt *FrameworkRuntime) handleKeyAction(keySym uint32) error {
-	components.DispatchFocusedInputKey(keySym)
+	if rt.stateHub != nil {
+		focused := rt.stateHub.GetFocused()
+		if focused != "" {
+			if comp, ok := rt.stateHub.Get(focused); ok {
+				if keyed, ok := comp.(components.FocusedKeyComponent); ok {
+					_ = keyed.HandleFocusedKey(keySym)
+				}
+			}
+		}
+	}
 	return nil
 }
 
@@ -682,6 +786,11 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 }
 
 func (rt *FrameworkRuntime) Close() error {
+	if rt.unsubStore != nil {
+		rt.unsubStore()
+		rt.unsubStore = nil
+	}
+	components.SetStateChangeDispatcher(nil)
 	var firstErr error
 	if rt.surface != nil {
 		if err := rt.surface.Close(); err != nil {

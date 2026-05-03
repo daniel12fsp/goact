@@ -4,6 +4,7 @@ import (
 	"context"
 
 	dsl "ui_toolkit/dsl"
+	"ui_toolkit/flux"
 	uicomponent "ui_toolkit/ui/components"
 )
 
@@ -21,8 +22,9 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 }
 
 type Runtime struct {
-	root dsl.Element
-	app  runtimeApp
+	root  dsl.Element
+	app   runtimeApp
+	store *flux.Store
 }
 
 func NewRuntime(onClose func()) *Runtime {
@@ -35,9 +37,14 @@ func NewRuntimeWithDeps(onClose func(), factory appFactory) *Runtime {
 		factory = defaultAppFactory
 	}
 	return &Runtime{
-		root: root,
-		app:  factory(root),
+		root:  root,
+		app:   factory(root),
+		store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer))),
 	}
+}
+
+func (r *Runtime) FluxStore() *flux.Store {
+	return r.store
 }
 
 func (r *Runtime) RuntimeRoot() dsl.Element {

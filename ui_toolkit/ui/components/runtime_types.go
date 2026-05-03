@@ -65,6 +65,11 @@ type StateComponent interface {
 	SetState(ctx context.Context, patch ComponentStatePatch) error
 }
 
+type FocusedKeyComponent interface {
+	StateComponent
+	HandleFocusedKey(keySym uint32) bool
+}
+
 type ComponentState struct {
 	ID       string         `json:"id"`
 	Type     string         `json:"type"`
@@ -76,9 +81,10 @@ type ComponentState struct {
 }
 
 type ComponentStatePatch struct {
-	Value    any   `json:"value,omitempty"`
-	Focused  *bool `json:"focused,omitempty"`
-	Disabled *bool `json:"disabled,omitempty"`
+	Value    any            `json:"value,omitempty"`
+	Focused  *bool          `json:"focused,omitempty"`
+	Disabled *bool          `json:"disabled,omitempty"`
+	Extra    map[string]any `json:"extra,omitempty"`
 }
 
 type BaseRuntimeComponent struct {

@@ -30,6 +30,7 @@ type DropdownComponent struct {
 	scrollOffset int
 	filterText   string
 	filtered     []string
+	suppressEmit bool
 }
 
 func NewDropdownComponent(props map[string]any) *DropdownComponent {
@@ -98,6 +99,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 		} else if c.props.OnBlur != nil {
 			c.props.OnBlur()
 		}
+		c.emitStateChange()
 		return true
 	case EventKeyPress:
 		if !c.open {
@@ -106,6 +108,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 				if c.props.OnFocus != nil {
 					c.props.OnFocus()
 				}
+				c.emitStateChange()
 				return true
 			}
 			return false
@@ -119,6 +122,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 			if c.props.OnBlur != nil {
 				c.props.OnBlur()
 			}
+			c.emitStateChange()
 			return true
 		case KeySymArrowDown:
 			if len(c.filtered) == 0 {
@@ -128,6 +132,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 				c.highlighted++
 			}
 			c.ensureHighlightVisible()
+			c.emitStateChange()
 			return true
 		case KeySymArrowUp:
 			if len(c.filtered) == 0 {
@@ -137,6 +142,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 				c.highlighted--
 			}
 			c.ensureHighlightVisible()
+			c.emitStateChange()
 			return true
 		case KeySymEnter:
 			if len(c.filtered) == 0 {
@@ -153,6 +159,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 			if c.props.OnBlur != nil {
 				c.props.OnBlur()
 			}
+			c.emitStateChange()
 			return true
 		case KeySymBackSpace:
 			if !c.props.AllowFilter || c.filterText == "" {
@@ -161,6 +168,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 			_, size := utf8.DecodeLastRuneInString(c.filterText)
 			c.filterText = c.filterText[:len(c.filterText)-size]
 			c.recomputeFiltered()
+			c.emitStateChange()
 			return true
 		default:
 			if !c.props.AllowFilter || ev.KeySym < 32 || ev.KeySym > 126 {
@@ -168,6 +176,7 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 			}
 			c.filterText += string(rune(ev.KeySym))
 			c.recomputeFiltered()
+			c.emitStateChange()
 			return true
 		}
 	}
@@ -230,15 +239,47 @@ func (c *DropdownComponent) GetState() ComponentState {
 }
 
 func (c *DropdownComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	c.suppressEmit = true
+	defer func() { c.suppressEmit = false }()
+
 	if patch.Value != nil {
 		if v, ok := patch.Value.(string); ok {
 			c.props.Value = v
 		}
 	}
+	if patch.Focused != nil {
+		c.open = *patch.Focused
+	}
 	if patch.Disabled != nil {
 		c.props.Disabled = *patch.Disabled
 	}
+	if patch.Extra != nil {
+		if filterText, ok := patch.Extra["filterText"].(string); ok {
+			c.filterText = filterText
+		}
+		if highlighted, ok := patch.Extra["highlighted"].(int); ok {
+			c.highlighted = highlighted
+		}
+	}
+	c.recomputeFiltered()
 	return nil
+}
+
+func (c *DropdownComponent) emitStateChange() {
+	if c.suppressEmit {
+		return
+	}
+	focused := c.open
+	disabled := c.props.Disabled
+	DispatchStateChange(c.id, ComponentStatePatch{
+		Value:    c.props.Value,
+		Focused:  &focused,
+		Disabled: &disabled,
+		Extra: map[string]any{
+			"filterText":  c.filterText,
+			"highlighted": c.highlighted,
+		},
+	})
 }
 
 func (c *DropdownComponent) ensureHighlightVisible() {

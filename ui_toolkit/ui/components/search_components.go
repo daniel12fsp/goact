@@ -54,6 +54,7 @@ type SearchTowerComponent struct {
 	scrollOffset int
 	items        []SearchTowerItem
 	focused      bool
+	suppressEmit bool
 }
 
 func NewSearchTowerComponent(props map[string]any) *SearchTowerComponent {
@@ -88,11 +89,22 @@ func (c *SearchTowerComponent) GetState() ComponentState {
 }
 
 func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	c.suppressEmit = true
+	defer func() { c.suppressEmit = false }()
+
 	if patch.Value != nil {
 		if v, ok := patch.Value.(string); ok {
 			c.query = v
 			c.highlighted = 0
 			c.refreshItems()
+		}
+	}
+	if patch.Focused != nil {
+		c.focused = *patch.Focused
+	}
+	if patch.Extra != nil {
+		if highlighted, ok := patch.Extra["highlighted"].(int); ok {
+			c.highlighted = highlighted
 		}
 	}
 	return nil
@@ -148,27 +160,32 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 	case EventButtonPress:
 		c.focused = true
 		c.refreshItems()
+		c.emitStateChange()
 		return true
 	case EventKeyPress:
 		if !c.focused {
 			c.focused = true
 			c.refreshItems()
+			c.emitStateChange()
 		}
 		switch ev.KeySym {
 		case KeySymTab:
 			c.props.Controller.SwitchNextTab()
 			c.highlighted = 0
 			c.refreshItems()
+			c.emitStateChange()
 			return true
 		case KeySymISOLeftTab:
 			c.props.Controller.SwitchPreviousTab()
 			c.highlighted = 0
 			c.refreshItems()
+			c.emitStateChange()
 			return true
 		case KeySymEscape:
 			c.query = ""
 			c.highlighted = 0
 			c.refreshItems()
+			c.emitStateChange()
 			return true
 		case KeySymArrowDown:
 			if len(c.items) == 0 {
@@ -178,6 +195,7 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 				c.highlighted++
 			}
 			c.ensureHighlightVisible()
+			c.emitStateChange()
 			return true
 		case KeySymArrowUp:
 			if len(c.items) == 0 {
@@ -187,12 +205,14 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 				c.highlighted--
 			}
 			c.ensureHighlightVisible()
+			c.emitStateChange()
 			return true
 		case KeySymEnter:
 			if len(c.items) == 0 {
 				return true
 			}
 			c.props.Controller.UISelect(c.items[c.highlighted])
+			c.emitStateChange()
 			return true
 		case KeySymBackSpace:
 			if c.query == "" {
@@ -202,6 +222,7 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 			c.query = c.query[:len(c.query)-size]
 			c.highlighted = 0
 			c.refreshItems()
+			c.emitStateChange()
 			return true
 		default:
 			if ev.KeySym < 32 || ev.KeySym > 126 {
@@ -210,11 +231,26 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 			c.query += string(rune(ev.KeySym))
 			c.highlighted = 0
 			c.refreshItems()
+			c.emitStateChange()
 			return true
 		}
 	}
 
 	return false
+}
+
+func (c *SearchTowerComponent) emitStateChange() {
+	if c.suppressEmit {
+		return
+	}
+	focused := c.focused
+	DispatchStateChange(c.id, ComponentStatePatch{
+		Value:   c.query,
+		Focused: &focused,
+		Extra: map[string]any{
+			"highlighted": c.highlighted,
+		},
+	})
 }
 
 func (c *SearchTowerComponent) refreshItems() {
