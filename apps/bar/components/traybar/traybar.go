@@ -114,10 +114,12 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	m.mu.RUnlock()
 
 	if !m.shouldRender(config) {
+		log.Debug("traybar: skipped render - not visible on this monitor", "monitor_id", config.MonitorID, "is_primary", config.IsPrimary, "show_on", config.ShowOnMonitor)
 		return nil, nil
 	}
 
 	if m.wasLockedOut {
+		log.Info("traybar: skipped render - locked out by another instance")
 		return nil, nil
 	}
 
@@ -141,9 +143,8 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	}
 
 	if trayHost == nil {
-		log.Debug("traybar: trayHost is nil - Start() may have failed or not called yet")
 		if lastLogState != stateNoTray {
-			log.Debug("traybar: no tray host available")
+			log.Info("traybar: no tray host available - showing error indicator")
 			m.updateLogState(stateNoTray, 0)
 		}
 		return m.errorOutput("No Tray")
@@ -151,9 +152,8 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 
 	owning := trayHost.IsOwning()
 	if !owning {
-		log.Debug("traybar: not owning selection", "owning", owning)
 		if lastLogState != stateTrayBusy {
-			log.Debug("traybar: tray not owning selection")
+			log.Info("traybar: system tray selection owned by another process", "owning", owning)
 			m.updateLogState(stateTrayBusy, 0)
 		}
 		return m.errorOutput("Tray Busy")
@@ -162,14 +162,14 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	icons := trayHost.GetIcons()
 	if len(icons) == 0 {
 		if lastLogState != stateNoIcons {
-			log.Debug("traybar: no icons to display")
+			log.Info("traybar: tray host active but no icons docked yet")
 			m.updateLogState(stateNoIcons, 0)
 		}
 		return nil, nil
 	}
 
 	if lastLogState != stateHasIcons || lastIconCount != len(icons) {
-		log.Debug("traybar: rendering output", "icon_count", len(icons))
+		log.Info("traybar: rendering icons", "icon_count", len(icons))
 		m.updateLogState(stateHasIcons, len(icons))
 	}
 
@@ -323,6 +323,12 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 
 	th, ownConn, err := m.buildTrayHost(state.host, state.iconSize, state.spacing, state.forceTake)
 	if err != nil {
+		// Don't back off for transient failures (window not yet available).
+		// The window is set after Start() by SetRuntimeWindow, which happens
+		// a few milliseconds later. Only apply backoff for real errors.
+		if errors.Is(err, errNoWindow) {
+			m.clearInitBackoff()
+		}
 		return false
 	}
 
@@ -333,6 +339,12 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 
 	go m.runEventLoop(ctx)
 	return true
+}
+
+func (m *TraybarModule) clearInitBackoff() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lastInitAttempt = time.Time{}
 }
 
 func (m *TraybarModule) getTrayInitState() trayInitState {
@@ -372,16 +384,18 @@ func (m *TraybarModule) beginTrayInitAttempt() bool {
 	return true
 }
 
+var errNoWindow = errors.New("window is nil")
+
 func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int, forceTake bool) (x11tray.Host, *xgb.Conn, error) {
 	if host == nil {
-		log.Debug("traybar: host is nil, skipping tray host init")
+		log.Info("traybar: host is nil, skipping tray host init")
 		return nil, nil, errors.New("host is nil")
 	}
 
 	win := host.GetWindow()
 	if win == nil {
-		log.Debug("traybar: no window available yet, deferring tray host init")
-		return nil, nil, errors.New("window is nil")
+		log.Info("traybar: no bar window available yet, deferring tray host init")
+		return nil, nil, errNoWindow
 	}
 
 	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))

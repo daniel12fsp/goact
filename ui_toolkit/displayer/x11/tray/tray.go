@@ -217,6 +217,8 @@ func (h *TrayHost) AcquireSelection() error {
 
 	h.sendManagerMessage(managerAtom, trayAtom)
 	h.owning = true
+	// Flush all selection ownership requests to the X server so tray
+	// clients immediately detect the new system tray owner and re-dock.
 	h.conn.Sync()
 	log.Info("traybar: acquired system tray selection", "owner_window", h.ownerWindow, "bar_window", h.barWindow)
 	return nil
@@ -535,11 +537,20 @@ func (h *TrayHost) Close() error {
 
 	h.undockAllIconsLocked()
 
+	// Ensure all reparent/map requests are flushed to the X server
+	// before the connection is closed. Without this, tray icon windows
+	// may remain children of the bar window and get destroyed when the
+	// bar window is destroyed, preventing clients from re-docking.
+	h.conn.Sync()
+
 	trayAtom, err := h.getSystemTrayAtom(h.screenNum)
 	if err == nil {
 		currentOwner, ownerErr := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
 		if ownerErr == nil && currentOwner.Owner == h.ownerWindow {
 			_ = xproto.SetSelectionOwnerChecked(h.conn, 0, trayAtom, xproto.TimeCurrentTime).Check()
+			// Ensure selection release is flushed so the next instance
+			// can immediately acquire it without seeing a stale owner.
+			h.conn.Sync()
 		}
 	}
 
@@ -565,7 +576,12 @@ func (h *TrayHost) undockAllIconsLocked() {
 
 		_ = xproto.ReparentWindowChecked(h.conn, icon.Window, h.screen.Root, 0, 0).Check()
 		_ = xproto.MapWindowChecked(h.conn, icon.Window).Check()
+		log.Debug("traybar: undocked icon on close", "icon_window", icon.Window)
 	}
+
+	// Immediately flush all reparent/map requests so clients
+	// detect they are no longer embedded before the connection closes.
+	h.conn.Sync()
 }
 
 func (h *TrayHost) Run(ctx context.Context) error {

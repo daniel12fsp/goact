@@ -62,8 +62,7 @@ func main() {
 
 	instanceLock, err := barpkg.AcquireInstanceLock("my_bar")
 	if err != nil {
-		log.Error("startup: another my_bar instance is running", "error", err)
-		log.Error("startup: refusing to run second instance; stop existing my_bar first")
+		log.Error("only one instance of my_bar can run")
 		os.Exit(1)
 	}
 	defer func() {
