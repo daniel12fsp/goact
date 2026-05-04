@@ -5,6 +5,7 @@ import (
 
 	dsl "ui_toolkit/dsl"
 	"ui_toolkit/flux"
+	"ui_toolkit/log"
 	uicomponent "ui_toolkit/ui/components"
 )
 
@@ -44,11 +45,26 @@ func (r *Runtime) FluxStore() *flux.Store {
 
 // RegisterComponents registers all StateComponents with the given registrar.
 func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
-	if r.app == nil || registrar == nil {
+	if registrar == nil {
 		return
 	}
+
+	log.Info("demo: register components start")
+	if tree := uicomponent.BuildComponentTree(toElementSpec(r.root), nil, nil); tree != nil {
+		log.Info("demo: register components tree built", "root_type", tree.Type)
+		uicomponent.RegisterComponentsFromTree(tree, registrar)
+	} else {
+		log.Warn("demo: register components tree is nil")
+	}
+
+	if r.app == nil {
+		log.Info("demo: register components complete", "app_present", false)
+		return
+	}
+
 	r.app.SetComponentRegistrar(registrar)
 	r.app.RegisterComponents()
+	log.Info("demo: register components complete", "app_present", true)
 }
 
 // RuntimeRoot returns the root DSL element.
@@ -61,10 +77,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if r.app == nil {
 		return nil
 	}
-	if err := r.app.Start(ctx); err != nil {
-		return err
-	}
-	return nil
+	return r.app.Start(ctx)
 }
 
 // Stop stops the runtime application.

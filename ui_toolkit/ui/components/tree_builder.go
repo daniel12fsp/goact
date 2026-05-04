@@ -1,6 +1,7 @@
 package components
 
 import (
+	"context"
 	"fmt"
 )
 
@@ -24,7 +25,7 @@ func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*Ren
 	node := NewNode(id, el.Type, comp)
 
 	if registrar != nil && comp != nil {
-		if stateComp, ok := comp.(StateComponent); ok {
+		if stateComp, ok := toStateComponent(comp); ok {
 			if stateID := stateComp.ID(); stateID != "" {
 				registrar.Register(stateID, stateComp)
 			}
@@ -43,7 +44,7 @@ func RegisterComponentsFromTree(node *Node, registrar ComponentRegistrar) {
 		return
 	}
 	if node.Component != nil {
-		if stateComp, ok := node.Component.(StateComponent); ok {
+		if stateComp, ok := toStateComponent(node.Component); ok {
 			if id := stateComp.ID(); id != "" {
 				registrar.Register(id, stateComp)
 			}
@@ -52,6 +53,34 @@ func RegisterComponentsFromTree(node *Node, registrar ComponentRegistrar) {
 	for _, child := range node.Children {
 		RegisterComponentsFromTree(child, registrar)
 	}
+}
+
+type componentStateAccessor interface {
+	ID() string
+	GetState() ComponentState
+	SetState(context.Context, ComponentStatePatch) error
+}
+
+type componentStateAdapter struct {
+	componentStateAccessor
+}
+
+func (a *componentStateAdapter) Render(context.Context) (*RenderTree, error) { return nil, nil }
+func (a *componentStateAdapter) Start(context.Context, ModuleHost) error     { return nil }
+func (a *componentStateAdapter) Stop() error                                 { return nil }
+func (a *componentStateAdapter) HandleEvent(context.Context, UIEvent) bool   { return false }
+
+func toStateComponent(comp Component) (StateComponent, bool) {
+	if comp == nil {
+		return nil, false
+	}
+	if stateComp, ok := comp.(StateComponent); ok {
+		return stateComp, true
+	}
+	if accessor, ok := comp.(componentStateAccessor); ok {
+		return &componentStateAdapter{componentStateAccessor: accessor}, true
+	}
+	return nil, false
 }
 
 // TODO do i need this
