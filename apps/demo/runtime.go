@@ -34,7 +34,7 @@ func NewRuntimeWithDeps(onClose func(), factory appFactory) *Runtime {
 	return &Runtime{
 		root:  root,
 		app:   factory(root),
-		store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer))),
+		store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer))),
 	}
 }
 

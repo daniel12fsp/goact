@@ -411,6 +411,13 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	backend.SetKeyHandler(rt.handleKeyAction)
 	components.SetStateChangeDispatcher(func(id string, patch components.ComponentStatePatch) bool {
 		rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
+		if patch.Focused != nil {
+			if *patch.Focused {
+				rt.store.Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: id})
+			} else {
+				rt.store.Dispatch(flux.Action{Type: flux.ActionFocusClear})
+			}
+		}
 		return true
 	})
 	return rt, nil
