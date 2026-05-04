@@ -267,6 +267,32 @@ func TestRun_RegistersComponentsAfterFirstRender(t *testing.T) {
 	}
 }
 
+func TestClick_ButtonInvokesRegisteredHandler(t *testing.T) {
+	components.ResetClickHandlers()
+	t.Cleanup(components.ResetClickHandlers)
+
+	clicked := make(chan struct{}, 1)
+	components.RegisterClickHandler("Close", func() {
+		clicked <- struct{}{}
+	})
+
+	rt := &FrameworkRuntime{
+		componentRegistry: map[string]components.StateComponent{
+			"demo-close": &testStateComponent{state: components.ComponentState{ID: "demo-close", Type: "button", Value: "Close"}},
+		},
+	}
+
+	if err := rt.Click("demo-close"); err != nil {
+		t.Fatalf("click failed: %v", err)
+	}
+
+	select {
+	case <-clicked:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("expected button click handler to be invoked")
+	}
+}
+
 func TestGetStateAndHasComponent_Fallbacks(t *testing.T) {
 	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
 	store.Dispatch(flux.ComponentSetStateAction("from-flux", components.ComponentStatePatch{Value: "flux"}))

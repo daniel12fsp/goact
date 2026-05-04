@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"os"
@@ -879,11 +880,24 @@ func (rt *FrameworkRuntime) Close() error {
 
 func (rt *FrameworkRuntime) Click(id string) error {
 	rt.mu.RLock()
-	_, ok := rt.componentRegistry[id]
+	comp, ok := rt.componentRegistry[id]
 	rt.mu.RUnlock()
 	if !ok {
 		return fmt.Errorf("component %s not found", id)
 	}
+
+	state := comp.GetState()
+	if state.Type == "button" {
+		if state.ID != "" && components.HasClickHandler(state.ID) {
+			components.InvokeClickHandler(state.ID)
+			return nil
+		}
+		if payload := fmt.Sprintf("%v", state.Value); payload != "" && components.HasClickHandler(payload) {
+			components.InvokeClickHandler(payload)
+			return nil
+		}
+	}
+
 	return rt.RenderFrame(context.Background())
 }
 
@@ -1024,6 +1038,9 @@ func (rt *FrameworkRuntime) WaitUntilSettled(ctx context.Context, timeout time.D
 
 	select {
 	case <-waitCtx.Done():
+		if errors.Is(waitCtx.Err(), context.Canceled) {
+			return nil
+		}
 		return fmt.Errorf("wait until settled timeout after %s", timeout)
 	case err := <-done:
 		if err != nil {

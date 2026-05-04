@@ -19,7 +19,7 @@ func RenderRoot(onClose func()) dsl.Element {
 	},
 		dsl.Scrollable(map[string]any{},
 			dsl.Flex(map[string]any{"direction": "column", "justify": "flex-start", "gap": 1},
-				dsl.Button("Close", map[string]any{"onClick": func() {
+				dsl.Button("Close", map[string]any{"name": "demo-close", "onClick": func() {
 					if onClose != nil {
 						onClose()
 					}

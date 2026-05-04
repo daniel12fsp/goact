@@ -2,5 +2,6 @@
   {"action":"focus","componentId":"demo-input"},
   {"action":"type","componentId":"demo-input","text":"hi"},
   {"assert":"componentValueEquals","componentId":"demo-input","value":"hi"},
-  {"assert":"textContains","value":"hi"}
+  {"assert":"textContains","value":"hi"},
+  {"action":"click","componentId":"demo-close"}
 ]
