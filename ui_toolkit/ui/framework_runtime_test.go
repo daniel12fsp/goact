@@ -2,12 +2,18 @@ package ui
 
 import (
 	"bytes"
+	"context"
+	"image"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
+	display "ui_toolkit/displayer"
 	dsl "ui_toolkit/dsl"
+	"ui_toolkit/flux"
 	"ui_toolkit/log"
+	renderpkg "ui_toolkit/render"
 	"ui_toolkit/ui/components"
 )
 
@@ -153,4 +159,138 @@ func TestAutomationStepsPathFromEnv(t *testing.T) {
 		t.Fatalf("expected lower env to win, got %q", got)
 	}
 
+}
+
+type testRuntimeProvider struct {
+	renderCalls         int
+	registerRenderCalls int
+}
+
+func (p *testRuntimeProvider) Render(_ context.Context) (*components.RenderTree, error) {
+	p.renderCalls++
+	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
+}
+
+func (p *testRuntimeProvider) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
+
+func (p *testRuntimeProvider) RegisterComponents(registrar components.ComponentRegistrar) {
+	p.registerRenderCalls = p.renderCalls
+	registrar.Register("demo-input", &testStateComponent{state: components.ComponentState{ID: "demo-input"}})
+}
+
+type testStateComponent struct {
+	state components.ComponentState
+}
+
+func (c *testStateComponent) ID() string { return c.state.ID }
+func (c *testStateComponent) Render(context.Context) (*components.RenderTree, error) {
+	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
+}
+func (c *testStateComponent) Start(context.Context, components.ModuleHost) error { return nil }
+func (c *testStateComponent) Stop() error                                        { return nil }
+func (c *testStateComponent) HandleEvent(context.Context, components.UIEvent) bool {
+	return false
+}
+func (c *testStateComponent) SetState(_ context.Context, patch components.ComponentStatePatch) error {
+	if patch.Value != nil {
+		c.state.Value = patch.Value
+	}
+	return nil
+}
+func (c *testStateComponent) GetState() components.ComponentState { return c.state }
+
+type testSurface struct{}
+
+func (testSurface) SetSize(int, int) error     { return nil }
+func (testSurface) SetPosition(int, int) error { return nil }
+func (testSurface) Show() error                { return nil }
+func (testSurface) Hide() error                { return nil }
+func (testSurface) Invalidate() error          { return nil }
+func (testSurface) Close() error               { return nil }
+func (testSurface) Update(image.Image, []renderpkg.ClickRegion, func(int, int) error, func(int, int, string)) error {
+	return nil
+}
+func (testSurface) GetWidth() int  { return 100 }
+func (testSurface) GetHeight() int { return 30 }
+func (testSurface) GetWindow() any { return nil }
+
+type testBackend struct{}
+
+func (testBackend) Init(*display.DisplayConfig) error { return nil }
+func (testBackend) CreateBar(display.BarOptions) (display.BarSurface, error) {
+	return testSurface{}, nil
+}
+func (testBackend) CreateTrayWindow(display.BarOptions) (display.BarSurface, error) {
+	return testSurface{}, nil
+}
+func (testBackend) ProcessEvents(ctx context.Context) error { <-ctx.Done(); return context.Canceled }
+func (testBackend) ProcessTrayEvents() error                { return nil }
+func (testBackend) Close() error                            { return nil }
+func (testBackend) Name() string                            { return "test" }
+func (testBackend) SetClickHandler(func(interface{}) error) {}
+func (testBackend) SetKeyHandler(func(uint32) error)        {}
+
+type testCanvasRenderer struct{}
+
+func (testCanvasRenderer) Theme() renderpkg.ThemeConfig           { return renderpkg.ThemeConfig{} }
+func (testCanvasRenderer) SetTheme(renderpkg.ThemeConfig)         {}
+func (testCanvasRenderer) MeasureNode(*components.RenderNode) int { return 0 }
+func (testCanvasRenderer) Image([]*components.RenderTree, int, int, *components.RenderColor, *components.RenderColor, []components.LayoutUnit) (*image.RGBA, []renderpkg.ClickRegion, error) {
+	return image.NewRGBA(image.Rect(0, 0, 100, 30)), nil, nil
+}
+
+func TestRun_RegistersComponentsAfterFirstRender(t *testing.T) {
+	provider := &testRuntimeProvider{}
+	rt := &FrameworkRuntime{
+		provider:          provider,
+		style:             RuntimeStyle{Height: 30, MaxUpdateHz: 30},
+		surface:           testSurface{},
+		backend:           testBackend{},
+		canvasRenderer:    testCanvasRenderer{},
+		componentRegistry: make(map[string]components.StateComponent),
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- rt.Run(ctx) }()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("run failed: %v", err)
+	}
+
+	if provider.registerRenderCalls == 0 {
+		t.Fatalf("expected RegisterComponents to run after at least one render")
+	}
+	if !rt.HasComponent("demo-input") {
+		t.Fatalf("expected demo-input to be registered")
+	}
+}
+
+func TestGetStateAndHasComponent_Fallbacks(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
+	store.Dispatch(flux.ComponentSetStateAction("from-flux", components.ComponentStatePatch{Value: "flux"}))
+
+	rt := &FrameworkRuntime{
+		store:             store,
+		componentRegistry: make(map[string]components.StateComponent),
+	}
+	rt.Register("from-registry", &testStateComponent{state: components.ComponentState{ID: "from-registry", Value: "registry"}})
+
+	fluxState, ok := rt.GetState("from-flux")
+	if !ok || fluxState.Value != "flux" {
+		t.Fatalf("expected flux fallback state, got ok=%v value=%v", ok, fluxState.Value)
+	}
+
+	registryState, ok := rt.GetState("from-registry")
+	if !ok || registryState.Value != "registry" {
+		t.Fatalf("expected registry fallback state, got ok=%v value=%v", ok, registryState.Value)
+	}
+
+	if !rt.HasComponent("from-registry") {
+		t.Fatalf("expected registry component to be found")
+	}
+	if !rt.HasComponent("from-flux") {
+		t.Fatalf("expected flux component fallback to be found")
+	}
 }

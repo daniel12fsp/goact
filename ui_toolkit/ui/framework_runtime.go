@@ -402,10 +402,6 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		}
 	}
 
-	if shProvider, ok := provider.(ComponentRegistrarProvider); ok {
-		shProvider.RegisterComponents(rt)
-	}
-
 	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
 		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
 	}
@@ -756,9 +752,7 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 	if err := rt.RenderFrame(ctx); err != nil {
 		return err
 	}
-	if registrarProvider, ok := rt.provider.(ComponentRegistrarProvider); ok {
-		registrarProvider.RegisterComponents(rt)
-	}
+	rt.registerRuntimeComponents()
 	if err := rt.surface.Show(); err != nil {
 		return err
 	}
@@ -789,6 +783,32 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+func (rt *FrameworkRuntime) registerRuntimeComponents() {
+	registrarProvider, ok := rt.provider.(ComponentRegistrarProvider)
+	if !ok {
+		return
+	}
+
+	before := rt.registeredComponentIDs()
+	log.Info("ui: component registration start", "registered_before", len(before))
+	registrarProvider.RegisterComponents(rt)
+	after := rt.registeredComponentIDs()
+	log.Info("ui: component registration complete", "registered_after", len(after), "registered_added", len(after)-len(before))
+	for _, id := range after {
+		log.Debug("ui: registered component id", "component_id", id)
+	}
+}
+
+func (rt *FrameworkRuntime) registeredComponentIDs() []string {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	ids := make([]string, 0, len(rt.componentRegistry))
+	for id := range rt.componentRegistry {
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 func (rt *FrameworkRuntime) startAutomationFromEnv(ctx context.Context) {
@@ -1041,9 +1061,20 @@ func (rt *FrameworkRuntime) HasText(ctx context.Context, needle string) (bool, e
 
 func (rt *FrameworkRuntime) HasComponent(id string) bool {
 	rt.mu.RLock()
-	defer rt.mu.RUnlock()
 	_, ok := rt.componentRegistry[id]
-	return ok
+	rt.mu.RUnlock()
+	if ok {
+		return true
+	}
+	if rt.store != nil {
+		state := rt.store.GetState()
+		componentsRaw, ok := state.Data["components"].(map[string]components.ComponentState)
+		if ok {
+			_, found := componentsRaw[id]
+			return found
+		}
+	}
+	return false
 }
 
 func collectVisibleTexts(node *components.RenderNode, texts *[]string) {
