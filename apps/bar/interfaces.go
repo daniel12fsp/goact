@@ -14,6 +14,7 @@ type runtimeApp interface {
 	Stop() error
 	Render(context.Context) (*uicomponent.RenderTree, error)
 	SetModuleHostFactory(func(string) uicomponent.ModuleHost)
+	SetComponentRegistrar(uicomponent.ComponentRegistrar)
 	RegisterComponents()
 }
 

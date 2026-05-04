@@ -19,8 +19,8 @@ type FluxStoreProvider interface {
 	FluxStore() *flux.Store
 }
 
-// StateHubProvider optionally registers components with the state hub.
-type StateHubProvider interface {
+// ComponentRegistrarProvider optionally registers components with the framework.
+type ComponentRegistrarProvider interface {
 	RegisterComponents(registrar components.ComponentRegistrar)
 }
 

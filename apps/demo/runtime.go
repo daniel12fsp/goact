@@ -42,6 +42,15 @@ func (r *Runtime) FluxStore() *flux.Store {
 	return r.store
 }
 
+// RegisterComponents registers all StateComponents with the given registrar.
+func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
+	if r.app == nil || registrar == nil {
+		return
+	}
+	r.app.SetComponentRegistrar(registrar)
+	r.app.RegisterComponents()
+}
+
 // RuntimeRoot returns the root DSL element.
 func (r *Runtime) RuntimeRoot() dsl.Element {
 	return r.root
@@ -55,7 +64,6 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if err := r.app.Start(ctx); err != nil {
 		return err
 	}
-	r.app.RegisterComponents()
 	return nil
 }
 

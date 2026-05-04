@@ -12,6 +12,7 @@ type runtimeApp interface {
 	Start(context.Context) error
 	Stop() error
 	Render(context.Context) (*uicomponent.RenderTree, error)
+	SetComponentRegistrar(uicomponent.ComponentRegistrar)
 	RegisterComponents()
 }
 

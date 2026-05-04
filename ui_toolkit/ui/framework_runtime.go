@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -36,11 +37,13 @@ type RuntimeStyle struct {
 }
 
 const (
-	positionBottom    = "bottom"
-	positionLeft      = "left"
-	positionRight     = "right"
-	scrollPayloadUp   = "up"
-	scrollPayloadDown = "down"
+	positionBottom          = "bottom"
+	positionLeft            = "left"
+	positionRight           = "right"
+	scrollPayloadUp         = "up"
+	scrollPayloadDown       = "down"
+	automationStepsEnv      = "ui_toolkit_test_steps_file"
+	automationStepsEnvUpper = "UI_TOOLKIT_TEST_STEPS_FILE"
 )
 
 func defaultRuntimeStyle() RuntimeStyle {
@@ -285,13 +288,13 @@ type FrameworkRuntime struct {
 	canvasRenderer renderpkg.CanvasRenderer
 	fontManager    renderpkg.FontManager
 
-	mu          sync.RWMutex
-	regions     []renderpkg.ClickRegion
-	lastImage   *image.RGBA
-	stateHub    *automation.StateHub
-	dispatcher  *automation.Dispatcher
-	store       *flux.Store
-	unsubStores []func()
+	mu                sync.RWMutex
+	regions           []renderpkg.ClickRegion
+	lastImage         *image.RGBA
+	componentRegistry map[string]components.StateComponent
+	dispatcher        *automation.Dispatcher
+	store             *flux.Store
+	unsubStores       []func()
 }
 
 type FrameworkDeps struct {
@@ -360,22 +363,18 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	}
 
 	rt := &FrameworkRuntime{
-		provider:       provider,
-		root:           root,
-		style:          style,
-		backendType:    backendType,
-		backend:        backend,
-		surface:        surface,
-		canvasRenderer: canvasRenderer,
-		fontManager:    fonts,
-		stateHub:       automation.NewStateHub(),
+		provider:          provider,
+		root:              root,
+		style:             style,
+		backendType:       backendType,
+		backend:           backend,
+		surface:           surface,
+		canvasRenderer:    canvasRenderer,
+		fontManager:       fonts,
+		componentRegistry: make(map[string]components.StateComponent),
 	}
 
-	rt.dispatcher = automation.NewDispatcher(&automation.FrameworkRuntimeRef{
-		StateHub: rt.stateHub,
-		Mu:       &rt.mu,
-		RenderFn: rt.RenderFrame,
-	})
+	rt.dispatcher = automation.NewDispatcher()
 
 	if storeProvider, ok := provider.(FluxStoreProvider); ok {
 		rt.store = storeProvider.FluxStore()
@@ -403,8 +402,8 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		}
 	}
 
-	if shProvider, ok := provider.(StateHubProvider); ok {
-		shProvider.RegisterComponents(rt.stateHub)
+	if shProvider, ok := provider.(ComponentRegistrarProvider); ok {
+		shProvider.RegisterComponents(rt)
 	}
 
 	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
@@ -414,22 +413,26 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	backend.SetClickHandler(rt.handleClickAction)
 	backend.SetKeyHandler(rt.handleKeyAction)
 	components.SetStateChangeDispatcher(func(id string, patch components.ComponentStatePatch) bool {
-		if rt.store != nil {
-			rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
-			return true
-		}
-		if err := rt.SetState(id, patch); err != nil {
-			log.Warn("ui: state dispatch failed", "component_id", id, "error", err)
-			return false
-		}
+		rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
 		return true
 	})
 	return rt, nil
 }
 
+func (rt *FrameworkRuntime) Register(id string, comp components.StateComponent) {
+	if id == "" || comp == nil {
+		return
+	}
+	rt.mu.Lock()
+	rt.componentRegistry[id] = comp
+	rt.mu.Unlock()
+	log.Info("ui: registered state component", "component_id", id)
+}
+
 func isFluxRenderRelevant(action flux.Action) bool {
 	switch action.Type {
 	case flux.ActionComponentSetState, flux.ActionInputSetState, flux.ActionDropdownSetState, flux.ActionSearchTowerSetState,
+		flux.ActionFocusSet, flux.ActionFocusClear,
 		string(automation.ActionSetState), string(automation.ActionFocus), string(automation.ActionBlur):
 		return true
 	default:
@@ -438,7 +441,7 @@ func isFluxRenderRelevant(action flux.Action) bool {
 }
 
 func (rt *FrameworkRuntime) applyFluxAction() {
-	if rt.store == nil || rt.stateHub == nil {
+	if rt.store == nil {
 		return
 	}
 
@@ -451,8 +454,10 @@ func (rt *FrameworkRuntime) applyFluxAction() {
 		return
 	}
 
-	comp, exists := rt.stateHub.Get(action.ComponentID)
-	if !exists {
+	rt.mu.RLock()
+	comp, exists := rt.componentRegistry[action.ComponentID]
+	rt.mu.RUnlock()
+	if !exists && action.Type != automation.ActionBlur {
 		return
 	}
 
@@ -461,15 +466,31 @@ func (rt *FrameworkRuntime) applyFluxAction() {
 		if patch, ok := action.Payload.(components.ComponentStatePatch); ok {
 			_ = comp.SetState(context.Background(), patch)
 		}
+	case automation.ActionTypeText:
+		if text, ok := action.Payload.(string); ok {
+			_ = comp.SetState(context.Background(), components.ComponentStatePatch{Value: text})
+		}
 	case automation.ActionFocus:
 		f := true
 		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
-		rt.stateHub.SetFocused(action.ComponentID)
 	case automation.ActionBlur:
-		f := false
-		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
-		rt.stateHub.ClearFocused()
+		focusedID, _ := rt.focusedFromFlux()
+		if focusedID != "" {
+			rt.mu.RLock()
+			focusedComp, found := rt.componentRegistry[focusedID]
+			rt.mu.RUnlock()
+			if found {
+				f := false
+				_ = focusedComp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
+			}
+		}
 	}
+}
+
+func (rt *FrameworkRuntime) focusedFromFlux() (string, bool) {
+	state := rt.store.GetState()
+	focused, ok := state.Data["focused"].(string)
+	return focused, ok
 }
 
 func (rt *FrameworkRuntime) applyFluxComponentState(state flux.State) bool {
@@ -477,10 +498,9 @@ func (rt *FrameworkRuntime) applyFluxComponentState(state flux.State) bool {
 	if !ok || payload.ComponentID == "" {
 		return false
 	}
-	if rt.stateHub == nil {
-		return false
-	}
-	comp, exists := rt.stateHub.Get(payload.ComponentID)
+	rt.mu.RLock()
+	comp, exists := rt.componentRegistry[payload.ComponentID]
+	rt.mu.RUnlock()
 	if !exists {
 		return false
 	}
@@ -555,15 +575,18 @@ func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
 }
 
 func (rt *FrameworkRuntime) handleKeyAction(keySym uint32) error {
-	if rt.stateHub != nil {
-		focused := rt.stateHub.GetFocused()
-		if focused != "" {
-			if comp, ok := rt.stateHub.Get(focused); ok {
-				if keyed, ok := comp.(components.FocusedKeyComponent); ok {
-					_ = keyed.HandleFocusedKey(keySym)
-				}
-			}
-		}
+	focusedID, ok := rt.focusedFromFlux()
+	if !ok || focusedID == "" {
+		return nil
+	}
+	rt.mu.RLock()
+	comp, exists := rt.componentRegistry[focusedID]
+	rt.mu.RUnlock()
+	if !exists {
+		return nil
+	}
+	if keyed, ok := comp.(components.FocusedKeyComponent); ok {
+		_ = keyed.HandleFocusedKey(keySym)
 	}
 	return nil
 }
@@ -733,9 +756,14 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 	if err := rt.RenderFrame(ctx); err != nil {
 		return err
 	}
+	if registrarProvider, ok := rt.provider.(ComponentRegistrarProvider); ok {
+		registrarProvider.RegisterComponents(rt)
+	}
 	if err := rt.surface.Show(); err != nil {
 		return err
 	}
+
+	rt.startAutomationFromEnv(ctx)
 
 	tick := time.Second / time.Duration(rt.style.MaxUpdateHz)
 	ticker := time.NewTicker(tick)
@@ -761,6 +789,45 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+func (rt *FrameworkRuntime) startAutomationFromEnv(ctx context.Context) {
+	path := automationStepsPathFromEnv()
+	if path == "" {
+		return
+	}
+	steps, err := automation.LoadStepsFile(path)
+	if err != nil {
+		log.Warn("ui: failed to load automation steps", "file", path, "error", err)
+		return
+	}
+	executor := automation.NewExecutor(rt, rt, rt)
+	go func() {
+		runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if execErr := executor.Execute(runCtx, steps); execErr != nil {
+			if stepErr, ok := execErr.(*automation.ExecutionError); ok {
+				log.Warn("ui: automation step failed",
+					"file", path,
+					"step", stepErr.Step,
+					"kind", stepErr.Kind,
+					"cause", stepErr.Cause,
+				)
+				return
+			}
+			log.Warn("ui: automation execution failed", "file", path, "error", execErr)
+			return
+		}
+		log.Info("ui: automation steps completed", "file", path, "count", len(steps))
+	}()
+}
+
+func automationStepsPathFromEnv() string {
+	path := os.Getenv(automationStepsEnv)
+	if path != "" {
+		return path
+	}
+	return os.Getenv(automationStepsEnvUpper)
 }
 
 func (rt *FrameworkRuntime) Close() error {
@@ -791,48 +858,95 @@ func (rt *FrameworkRuntime) Close() error {
 }
 
 func (rt *FrameworkRuntime) Click(id string) error {
-	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
-		Type:        automation.ActionClick,
-		ComponentID: id,
-	})
+	rt.mu.RLock()
+	_, ok := rt.componentRegistry[id]
+	rt.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("component %s not found", id)
+	}
+	return rt.RenderFrame(context.Background())
 }
 
 func (rt *FrameworkRuntime) Type(id string, text string) error {
-	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
-		Type:        automation.ActionTypeText,
-		ComponentID: id,
-		Payload:     text,
-	})
+	rt.mu.RLock()
+	comp, ok := rt.componentRegistry[id]
+	rt.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("component %s not found", id)
+	}
+	if err := comp.SetState(context.Background(), components.ComponentStatePatch{Value: text}); err != nil {
+		return err
+	}
+	if rt.store != nil {
+		rt.store.Dispatch(flux.ComponentSetStateAction(id, components.ComponentStatePatch{Value: text}))
+	}
+	return nil
 }
 
 func (rt *FrameworkRuntime) Focus(id string) error {
-	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
-		Type:        automation.ActionFocus,
-		ComponentID: id,
-	})
+	rt.mu.RLock()
+	comp, ok := rt.componentRegistry[id]
+	rt.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("component %s not found", id)
+	}
+	f := true
+	if err := comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f}); err != nil {
+		return err
+	}
+	if rt.store != nil {
+		rt.store.Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: id})
+	}
+	return nil
 }
 
 func (rt *FrameworkRuntime) Blur() error {
-	focused := rt.stateHub.GetFocused()
-	if focused == "" {
+	focused, ok := rt.focusedFromFlux()
+	if !ok || focused == "" {
 		return nil
 	}
-	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
-		Type:        automation.ActionBlur,
-		ComponentID: focused,
-	})
+	rt.mu.RLock()
+	comp, exists := rt.componentRegistry[focused]
+	rt.mu.RUnlock()
+	if exists {
+		f := false
+		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
+	}
+	if rt.store != nil {
+		rt.store.Dispatch(flux.Action{Type: flux.ActionFocusClear})
+	}
+	return nil
 }
 
 func (rt *FrameworkRuntime) SetState(id string, patch automation.ComponentStatePatch) error {
-	return rt.dispatcher.Dispatch(context.Background(), automation.Action{
-		Type:        automation.ActionSetState,
-		ComponentID: id,
-		Payload:     patch,
-	})
+	rt.mu.RLock()
+	comp, ok := rt.componentRegistry[id]
+	rt.mu.RUnlock()
+	if ok {
+		if err := comp.SetState(context.Background(), patch); err != nil {
+			return err
+		}
+	}
+	if rt.store != nil {
+		rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
+	}
+	return nil
 }
 
 func (rt *FrameworkRuntime) GetState(id string) (automation.ComponentState, bool) {
-	comp, ok := rt.stateHub.Get(id)
+	if rt.store != nil {
+		state := rt.store.GetState()
+		componentsRaw, ok := state.Data["components"].(map[string]components.ComponentState)
+		if ok {
+			if comp, found := componentsRaw[id]; found {
+				return comp, true
+			}
+		}
+	}
+
+	rt.mu.RLock()
+	comp, ok := rt.componentRegistry[id]
+	rt.mu.RUnlock()
 	if !ok {
 		return automation.ComponentState{}, false
 	}
@@ -840,19 +954,106 @@ func (rt *FrameworkRuntime) GetState(id string) (automation.ComponentState, bool
 }
 
 func (rt *FrameworkRuntime) GetAllState() map[string]automation.ComponentState {
-	return rt.stateHub.GetAllState()
+	if rt.store == nil {
+		return nil
+	}
+	state := rt.store.GetState()
+	componentsRaw, ok := state.Data["components"].(map[string]components.ComponentState)
+	if !ok {
+		return nil
+	}
+	result := make(map[string]automation.ComponentState, len(componentsRaw))
+	for k, v := range componentsRaw {
+		result[k] = v
+	}
+	return result
 }
 
 func (rt *FrameworkRuntime) GetFocused() string {
-	return rt.stateHub.GetFocused()
+	focused, _ := rt.focusedFromFlux()
+	return focused
 }
 
 func (rt *FrameworkRuntime) Reset() error {
-	rt.stateHub.ClearFocused()
-	for _, comp := range rt.stateHub.GetAll() {
+	// Clear focused in flux
+	if rt.store != nil {
+		rt.store.Dispatch(flux.Action{Type: flux.ActionFocusClear})
+	}
+	// Reset all components via registry
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	for _, comp := range rt.componentRegistry {
 		if err := comp.SetState(context.Background(), components.ComponentStatePatch{}); err != nil {
 			return err
 		}
 	}
 	return rt.RenderFrame(context.Background())
+}
+
+func (rt *FrameworkRuntime) WaitUntilSettled(ctx context.Context, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = time.Second
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- rt.RenderFrame(waitCtx)
+	}()
+
+	select {
+	case <-waitCtx.Done():
+		return fmt.Errorf("wait until settled timeout after %s", timeout)
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("wait until settled render: %w", err)
+		}
+		return nil
+	}
+}
+
+func (rt *FrameworkRuntime) VisibleTexts(ctx context.Context) ([]string, error) {
+	tree, err := rt.provider.Render(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if tree == nil || tree.Root == nil {
+		return nil, nil
+	}
+	texts := make([]string, 0)
+	collectVisibleTexts(tree.Root, &texts)
+	return texts, nil
+}
+
+func (rt *FrameworkRuntime) HasText(ctx context.Context, needle string) (bool, error) {
+	texts, err := rt.VisibleTexts(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, text := range texts {
+		if strings.Contains(text, needle) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (rt *FrameworkRuntime) HasComponent(id string) bool {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	_, ok := rt.componentRegistry[id]
+	return ok
+}
+
+func collectVisibleTexts(node *components.RenderNode, texts *[]string) {
+	if node == nil {
+		return
+	}
+	if node.Type == components.RenderNodeText && node.Text != "" {
+		*texts = append(*texts, node.Text)
+	}
+	for _, child := range node.Children {
+		collectVisibleTexts(child, texts)
+	}
 }

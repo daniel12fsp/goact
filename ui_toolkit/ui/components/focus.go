@@ -6,19 +6,12 @@ import (
 )
 
 type FocusManager struct {
-	mu           sync.RWMutex
-	focused      WindowID
-	stateHubFunc func() string
+	mu      sync.RWMutex
+	focused WindowID
 }
 
 func NewFocusManager() *FocusManager {
 	return &FocusManager{}
-}
-
-func (f *FocusManager) SetStateHubCallback(cb func() string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.stateHubFunc = cb
 }
 
 func (f *FocusManager) SetFocused(id WindowID) {

@@ -7,6 +7,8 @@ const (
 	ActionInputSetState       = "input.set_state"
 	ActionDropdownSetState    = "dropdown.set_state"
 	ActionSearchTowerSetState = "searchtower.set_state"
+	ActionFocusSet            = "focus.set"
+	ActionFocusClear          = "focus.clear"
 )
 
 type ComponentStateActionPayload struct {

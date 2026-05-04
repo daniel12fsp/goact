@@ -1,24 +1,14 @@
 package automation
 
-import (
-	"context"
-	"fmt"
-	"sync"
-)
+import "context"
 
+// Dispatcher routes automation actions to the flux store.
 type Dispatcher struct {
-	runtime    *FrameworkRuntimeRef
 	dispatchFn func(Action)
 }
 
-type FrameworkRuntimeRef struct {
-	StateHub *StateHub
-	Mu       *sync.RWMutex
-	RenderFn func(context.Context) error
-}
-
-func NewDispatcher(rt *FrameworkRuntimeRef) *Dispatcher {
-	return &Dispatcher{runtime: rt}
+func NewDispatcher() *Dispatcher {
+	return &Dispatcher{}
 }
 
 func (d *Dispatcher) SetDispatchFn(fn func(Action)) {
@@ -27,7 +17,7 @@ func (d *Dispatcher) SetDispatchFn(fn func(Action)) {
 
 func (d *Dispatcher) Dispatch(_ context.Context, action Action) error {
 	if d.dispatchFn == nil {
-		return fmt.Errorf("flux dispatch function is not configured")
+		return nil
 	}
 	d.dispatchFn(action)
 	return nil

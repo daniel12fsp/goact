@@ -63,3 +63,20 @@ func applyPatch(state components.ComponentState, patch components.ComponentState
 	}
 	return state
 }
+
+// FocusReducer tracks the focused component ID in state.Data["focused"].
+func FocusReducer(prev State, action Action) State {
+	next := prev
+	if next.Data == nil {
+		next.Data = make(map[string]any)
+	}
+	switch action.Type {
+	case ActionFocusSet:
+		if id, ok := action.Payload.(string); ok {
+			next.Data["focused"] = id
+		}
+	case ActionFocusClear:
+		next.Data["focused"] = ""
+	}
+	return next
+}

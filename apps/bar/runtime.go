@@ -62,7 +62,7 @@ func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
 		factory = defaultAppFactory
 	}
 	app := factory(root)
-	b := &Bar{config: cfg, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))}
+	b := &Bar{config: cfg, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
 }
@@ -83,7 +83,7 @@ func NewForMonitorWithDeps(monitorID string, cfg *BarConfig, _ bool, _ bool, fac
 		factory = defaultAppFactory
 	}
 	app := factory(root)
-	b := &Bar{config: cfg, monitorID: monitorID, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))}
+	b := &Bar{config: cfg, monitorID: monitorID, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))}
 	app.SetModuleHostFactory(b.createModuleHost)
 	return b
 }
@@ -186,6 +186,17 @@ func (b *Bar) FluxStore() *flux.Store {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.store
+}
+
+func (b *Bar) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
+	b.mu.RLock()
+	app := b.app
+	b.mu.RUnlock()
+	if app == nil || registrar == nil {
+		return
+	}
+	app.SetComponentRegistrar(registrar)
+	app.RegisterComponents()
 }
 
 func (b *Bar) Stop() error {

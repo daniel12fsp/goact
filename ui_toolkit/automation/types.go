@@ -10,6 +10,8 @@ const (
 	ActionFocus    ActionType = "focus"
 	ActionBlur     ActionType = "blur"
 	ActionSetState ActionType = "setState"
+	ActionDispatch ActionType = "dispatch"
+	ActionWait     ActionType = "wait"
 )
 
 type Action struct {
@@ -20,5 +22,3 @@ type Action struct {
 
 type ComponentState = components.ComponentState
 type ComponentStatePatch = components.ComponentStatePatch
-
-

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	dsl "ui_toolkit/dsl"
 	"ui_toolkit/log"
 	"ui_toolkit/ui/components"
 )
@@ -107,12 +108,12 @@ func TestParseThemeRenderColorInvalidLogsAndFallsBack(t *testing.T) {
 }
 
 func TestEffectiveModuleGap_UsesInnerFlexGap(t *testing.T) {
-	root := Window(map[string]any{"width": 1920, "height": 30},
-		Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
-			Text("left"),
-			Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 7},
-				Text("a"),
-				Text("b"),
+	root := dsl.Window(map[string]any{"width": 1920, "height": 30},
+		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+			dsl.Text("left"),
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 7},
+				dsl.Text("a"),
+				dsl.Text("b"),
 			),
 		),
 	)
@@ -123,14 +124,33 @@ func TestEffectiveModuleGap_UsesInnerFlexGap(t *testing.T) {
 }
 
 func TestEffectiveModuleGap_NoInnerFlex(t *testing.T) {
-	root := Window(map[string]any{"width": 1920, "height": 30},
-		Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
-			Text("left"),
-			Text("right"),
+	root := dsl.Window(map[string]any{"width": 1920, "height": 30},
+		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+			dsl.Text("left"),
+			dsl.Text("right"),
 		),
 	)
 
 	if got := effectiveModuleGap(root); got != 0 {
 		t.Fatalf("expected module gap 0, got %d", got)
 	}
+}
+
+func TestAutomationStepsPathFromEnv(t *testing.T) {
+	t.Setenv("ui_toolkit_test_steps_file", "")
+	t.Setenv("UI_TOOLKIT_TEST_STEPS_FILE", "")
+	if got := automationStepsPathFromEnv(); got != "" {
+		t.Fatalf("expected empty path, got %q", got)
+	}
+
+	t.Setenv("UI_TOOLKIT_TEST_STEPS_FILE", "upper.json")
+	if got := automationStepsPathFromEnv(); got != "upper.json" {
+		t.Fatalf("expected upper env path, got %q", got)
+	}
+
+	t.Setenv("ui_toolkit_test_steps_file", "lower.json")
+	if got := automationStepsPathFromEnv(); got != "lower.json" {
+		t.Fatalf("expected lower env to win, got %q", got)
+	}
+
 }

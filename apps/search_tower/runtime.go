@@ -38,13 +38,22 @@ func NewRuntimeWithDeps(config Config, history []HistoryEntry, sources map[strin
 		root:       root,
 		app:        factory(root),
 		controller: controller,
-		store:      flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer))),
+		store:      flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer))),
 	}
 }
 
 // FluxStore returns the flux store.
 func (r *Runtime) FluxStore() *flux.Store {
 	return r.store
+}
+
+// RegisterComponents registers all StateComponents with the given registrar.
+func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
+	if r.app == nil || registrar == nil {
+		return
+	}
+	r.app.SetComponentRegistrar(registrar)
+	r.app.RegisterComponents()
 }
 
 // Controller returns the SearchTower controller.
