@@ -2,11 +2,11 @@
 
 `my_bar` is a Go system bar. 4-module workspace (`go.work`):
 
-| Module        | Path         | Purpose                                            |
-| ------------- | ------------ | -------------------------------------------------- |
-| `my_bar_root` | `./`         | displayfactory, apputil                            |
-| `bar`         | `apps/bar`   | bar runtime: wiring, host, render                  |
-| `ui_toolkit`  | `ui_toolkit` | UI framework (app-agnostic, must not import `bar`) |
+| Module        | Path         | Purpose                                                                         |
+| ------------- | ------------ | ------------------------------------------------------------------------------- |
+| `my_bar_root` | `./`         | displayfactory, apputil                                                         |
+| `bar`         | `apps/bar`   | bar runtime: wiring, host, render                                               |
+| `ui_toolkit`  | `ui_toolkit` | UI framework (app-agnostic, must not import `bar` or `demo` or `search_tower` ) |
 
 **Layer stack:** `main.go` → `Bar` (apps/bar) → feature modules (apps/bar/components/\*) → `ui_toolkit` (dsl, ui/components, ui, flex, flux, render, displayer, automation) → shared utils (apputil, displayfactory, fuzzy)
 
@@ -14,110 +14,30 @@
 
 ---
 
-## ✦ Interfaces (source of truth)
+## ✦ Interfaces
 
-All interfaces in `ui_toolkit/ui/components/runtime_types.go` unless noted.
-
-### RuntimeComponent — every feature module implements this
-
-```go
-type RuntimeComponent interface {
-    Render(ctx context.Context) (*RenderTree, error)
-    Start(ctx context.Context, host ModuleHost) error
-    Stop() error
-    HandleEvent(ctx context.Context, ev UIEvent) bool
-}
-```
-
-Extensions: `ConfigurableRuntimeComponent` (+`Configure`), `TriggerableRuntimeComponent` (+`Trigger`), `StateComponent` (state mgmt), `FocusedKeyComponent` (keyboard).
-
-### ComponentDef — module registration (exported as package-level var)
-
-```go
-type ComponentDef interface {
-    ComponentName() string
-    NewComponent() RuntimeComponent
-}
-```
-
-Usage: `dsl.Component(cpu.CPU, props)`. DSL caches singletons via `sync.Map`.
-
-### ModuleHost — injected into each module at Start
-
-```go
-type ModuleHost interface {
-    OpenConfig(path string) (io.ReadCloser, error)
-    Subscribe(events ...HostEventType) <-chan HostEvent
-    Schedule(d time.Duration, fn func())
-    GetWindow() WindowHandle
-    GetBarHeight() int
-}
-```
-
-Bar extends via unexported `runtimeModuleHost` (+`SetWindow`, +`SetBarHeight`).
-
-### RuntimeProvider — bar implements this for FrameworkRuntime (ui_toolkit/ui/framework_runtime.go)
-
-```go
-type RuntimeProvider interface {
-    Render(context.Context) (*RenderTree, error)
-    RuntimeRoot() dsl.Element
-}
-```
-
-Optional provider interfaces (checked via type assertion): `FluxStoreProvider`, `StateHubProvider`, `runtimeWindowSetter`, `runtimeEventDispatcher`.
-
-### DisplayBackend — ui_toolkit/displayer/backend.go
-
-```go
-type DisplayBackend interface {
-    Init(config *DisplayConfig) error
-    CreateBar(options BarOptions) (BarSurface, error)
-    SetClickHandler(handler func(action interface{}) error)
-    SetKeyHandler(handler func(keySym uint32) error)
-    ProcessEvents(ctx context.Context) error
-    Close() error
-}
-```
-
-### CanvasRenderer — ui_toolkit/render/canvas_renderer.go
-
-```go
-type CanvasRenderer interface {
-    Theme() ThemeConfig
-    SetTheme(theme ThemeConfig)
-    MeasureNode(node *RenderNode) int
-    Image(trees []*RenderTree, width, height int, bg, fg *RenderColor, units []LayoutUnit) (*image.RGBA, []ClickRegion, error)
-}
-```
-
-### ComponentRegistrar — ui_toolkit/ui/components/tree_builder.go
-
-```go
-type ComponentRegistrar interface {
-    Register(id string, comp StateComponent)
-}
-```
-
-### ImageProvider — ui_toolkit/render/image_provider.go
-
-```go
-type ImageProvider interface {
-    Image(path string) (image.Image, error)
-}
-```
+| Interface          | Purpose                                    | Location                          |
+| ------------------ | ------------------------------------------ | --------------------------------- |
+| RuntimeComponent   | Every feature module implements this       | `runtime.interfaces.go`           |
+| ComponentDef       | Module registration (exported package var) | `component_def.interfaces.go`     |
+| ModuleHost         | Injected into each module at Start         | `module_host.interfaces.go`       |
+| RuntimeProvider    | Bar implements for FrameworkRuntime        | `framework.interfaces.go`         |
+| DisplayBackend     | Display abstraction                        | `displayer/backend.interfaces.go` |
+| CanvasRenderer     | Rendering pipeline                         | `render/canvas.interfaces.go`     |
+| ComponentRegistrar | Component tree registration                | `tree_builder.interfaces.go`      |
+| ImageProvider      | Image loading                              | `render/image.interfaces.go`      |
 
 ---
 
-## Execution Flows (file → function)
+## Execution Flows
 
 ### Startup
 
-`apps/bar/cmd/main.go` → `bar.NewForMonitor` → `render()` (`apps/bar/render.go`) → `dsl.Window/Flex/Component` (`ui_toolkit/dsl/dsl.go`) → `apputil.NewFrameworkRuntime` → `ui.NewFrameworkRuntime` → `rt.Run`
+`main.go` → `bar.NewForMonitor` → `render()` → `dsl.*` → `apputil.NewFrameworkRuntime` → `ui.NewFrameworkRuntime` → `rt.Run`
 
 ### Render Pipeline (tick-driven)
 
-`FrameworkRuntime.RenderFrame` → `provider.Render` (`Bar.Render` → `App.Render`) → `RenderNodeTree` → `FlattenRenderTree` → `ComputeTopLevelLayoutUnits` → `canvasRenderer.Image` → `surface.Update`
+`FrameworkRuntime.RenderFrame` → `provider.Render` → `RenderNodeTree` → `FlattenRenderTree` → `ComputeTopLevelLayoutUnits` → `canvasRenderer.Image` → `surface.Update`
 
 ### Component Materialization
 
@@ -125,11 +45,11 @@ type ImageProvider interface {
 
 ### Layout
 
-`ComputeTopLevelLayoutUnits` (`ui_toolkit/ui/layout.go`) → `flex.Compute` → `computeRowLines` → `computeLines` → `computeMaxIntrinsicW` (`ui_toolkit/flex/types.go`)
+`ComputeTopLevelLayoutUnits` → `flex.Compute` → `computeRowLines` → `computeLines` → `computeMaxIntrinsicW`
 
 ### Flux Store
 
-`Store.Dispatch` → reducer chain → `Store.Subscribe` listeners → `FrameworkRuntime.applyFluxAction` → `StateHub` setState. Actions in `flux/component_actions.go`.
+`Store.Dispatch` → reducer chain → `Store.Subscribe` → `FrameworkRuntime.applyFluxAction` → `StateHub` setState
 
 ### Module Lifecycle
 
@@ -139,40 +59,39 @@ type ImageProvider interface {
 
 ## Key Files by Task
 
-| Task             | Files                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Startup          | `apps/bar/cmd/main.go`, `apps/bar/runtime.go`, `apps/bar/render.go`, `apps/apputil/apputil.go`, `ui_toolkit/ui/framework_runtime.go`                    |
-| Render output    | `ui_toolkit/ui/framework_runtime.go`, `ui_toolkit/ui/render.go`, `ui_toolkit/ui/components/render_tree.go`, `ui_toolkit/render/canvas_renderer.go`      |
-| Layout           | `ui_toolkit/ui/layout.go`, `ui_toolkit/flex/types.go`, `ui_toolkit/ui/components/layout_bridge.go`                                                      |
-| Component tree   | `ui_toolkit/ui/components/tree_builder.go`, `ui_toolkit/ui/components/container.go`, `ui_toolkit/ui/components/module_base.go`, `ui_toolkit/dsl/dsl.go` |
-| Module lifecycle | `ui_toolkit/ui/components/runtime_types.go`, `apps/bar/components/types.go`, `apps/bar/runtime.go`, `apps/bar/components/shared/poller.go`              |
-| Events/input     | `ui_toolkit/ui/components/events.go`, `ui_toolkit/ui/components/handlers.go`, `ui_toolkit/ui/components/focus.go`                                       |
-| Flux state       | `ui_toolkit/flux/store.go`, `ui_toolkit/flux/reducer.go`, `ui_toolkit/flux/component_actions.go`                                                        |
-| Display backends | `ui_toolkit/displayer/backend.go`, `ui_toolkit/displayer/x11/main.go`, `ui_toolkit/displayer/png/main.go`, `displayfactory/factory.go`                  |
-| Automation       | `ui_toolkit/automation/state_hub.go`, `ui_toolkit/automation/dispatcher.go`, `ui_toolkit/automation/types.go`                                           |
-| Traybar          | `apps/bar/components/traybar/traybar.go`, `apps/bar/components/traybar/tray_process.go`, `docs/troubleshooting/traybar.md`                              |
-| Workspace/WM     | `apps/bar/components/workspace/workspace.go`, `apps/bar/components/wm/wm_manager.go`, `apps/bar/components/wm/wm_detect.go`                             |
-| Shared helpers   | `apps/bar/components/shared/poller.go`, `shared/render.go`, `shared/config.go`, `shared/audio.go`                                                       |
-| Fonts/images     | `ui_toolkit/render/font.go`, `ui_toolkit/render/canvas_renderer.go`, `ui_toolkit/render/image_provider.go`                                              |
+| Task             | Pattern                                                                        |
+| ---------------- | ------------------------------------------------------------------------------ |
+| Startup          | `apps/bar/cmd/main.go`, `bar/*.go`                                             |
+| Render output    | `ui_toolkit/ui/*.go`, `ui_toolkit/render/*.go`                                 |
+| Layout           | `ui_toolkit/ui/layout.go`, `ui_toolkit/flex/*.go`                              |
+| Component tree   | `ui_toolkit/ui/components/tree*.go`, `ui_toolkit/dsl/*.go`                     |
+| Module lifecycle | `ui_toolkit/ui/components/*.component.go`, `apps/bar/runtime.go`               |
+| Events/input     | `ui_toolkit/ui/components/*event*.go`, `ui_toolkit/ui/components/*handler*.go` |
+| Flux state       | `ui_toolkit/flux/*.go`                                                         |
+| Display backends | `ui_toolkit/displayer/*/main.go`, `displayfactory/*.go`                        |
+| Automation       | `ui_toolkit/automation/*.go`                                                   |
+| Traybar          | `apps/bar/components/traybar/*.go`                                             |
+| Workspace/WM     | `apps/bar/components/workspace/*.go`, `apps/bar/components/wm/*.go`            |
+| Shared helpers   | `apps/bar/components/shared/*.go`                                              |
 
 ---
 
 ## Feature Modules (`apps/bar/components/`)
 
-| Module     | Files                                                        | Polls            |
-| ---------- | ------------------------------------------------------------ | ---------------- |
-| battery    | `battery.go`, `config.go`, `metrics.go`                      | UPower           |
-| cpu        | `cpu.go`, `config.go`, `metrics.go`                          | `/proc/stat`     |
-| ram        | `ram.go`, `config.go`, `metrics.go`                          | `/proc/meminfo`  |
-| disk       | `disk.go`, `config.go`, `metrics.go`                         | `syscall.Statfs` |
-| volume     | `volume.go`, `config.go`                                     | `pactl`          |
-| microphone | `microphone.go`, `config.go`                                 | `pactl`          |
-| datetime   | `datetime.go`, `config.go`                                   | `time.Now()`     |
-| workspace  | `workspace.go`, `button_component.go`, `config.go`           | WM IPC           |
-| traybar    | `traybar.go`, `tray_process.go`, `config.go`                 | X11 tray         |
-| wm         | `wm_manager.go`, `wm_detect.go`, `wm_i3.go`, `wm_generic.go` | WM detection     |
+All modules follow: `{module}.component.go`, `config.go`, `metrics.go`
 
-Shared: `poller.go`, `render.go`, `config.go`, `audio.go`, `color_hex.go`, `testing/mock_host.go`.
+| Module     | Polls            |
+| ---------- | ---------------- |
+| battery    | UPower           |
+| cpu        | `/proc/stat`     |
+| ram        | `/proc/meminfo`  |
+| disk       | `syscall.Statfs` |
+| volume     | `pactl`          |
+| microphone | `pactl`          |
+| datetime   | `time.Now()`     |
+| workspace  | WM IPC           |
+| traybar    | X11 tray         |
+| wm         | WM detection     |
 
 ---
 
@@ -188,6 +107,8 @@ Shared: `poller.go`, `render.go`, `config.go`, `audio.go`, `color_hex.go`, `test
 - Tests colocated (`*_test.go`).
 - Imports use module paths: `bar/...`, `ui_toolkit/...`, `my_bar_root/...`.
 - Interface-first: consume interfaces, not concrete types. Flag cross-boundary concrete imports as violations.
+- **All component implementations use `*.component.go` suffix**
+- **All interface definitions use `*.interfaces.go` suffix**
 
 ---
 
