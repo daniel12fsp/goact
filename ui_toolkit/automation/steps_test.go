@@ -5,7 +5,8 @@ import "testing"
 func TestValidateSteps_OK(t *testing.T) {
 	steps := []Step{
 		{Action: ActionFocus, ComponentID: "demo-input"},
-		{Action: ActionTypeText, ComponentID: "demo-input", Text: "hi"},
+		{Action: ActionTyping, ComponentID: "demo-input", Text: "h"},
+		{Action: ActionTyping, ComponentID: "demo-input", Text: "i"},
 		{Assert: AssertTextContains, Value: "hi"},
 	}
 	if err := ValidateSteps(steps); err != nil {
@@ -14,7 +15,7 @@ func TestValidateSteps_OK(t *testing.T) {
 }
 
 func TestValidateSteps_ErrorContainsIndexAndField(t *testing.T) {
-	err := ValidateSteps([]Step{{Action: ActionTypeText, ComponentID: "demo-input"}})
+	err := ValidateSteps([]Step{{Action: ActionTyping, ComponentID: "demo-input"}})
 	if err == nil {
 		t.Fatal("expected validation error")
 	}

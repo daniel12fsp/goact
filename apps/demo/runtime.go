@@ -50,21 +50,20 @@ func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
 	}
 
 	log.Info("demo: register components start")
-	if tree := uicomponent.BuildComponentTree(toElementSpec(r.root), nil, nil); tree != nil {
-		log.Info("demo: register components tree built", "root_type", tree.Type)
-		uicomponent.RegisterComponentsFromTree(tree, registrar)
-	} else {
-		log.Warn("demo: register components tree is nil")
-	}
-
-	if r.app == nil {
-		log.Info("demo: register components complete", "app_present", false)
+	if r.app != nil {
+		r.app.SetComponentRegistrar(registrar)
+		r.app.RegisterComponents()
+		log.Info("demo: register components complete", "path", "app_tree", "app_present", true)
 		return
 	}
 
-	r.app.SetComponentRegistrar(registrar)
-	r.app.RegisterComponents()
-	log.Info("demo: register components complete", "app_present", true)
+	if tree := uicomponent.BuildComponentTree(toElementSpec(r.root), nil, nil); tree != nil {
+		log.Info("demo: register components tree built", "path", "fallback_tree", "root_type", tree.Type)
+		uicomponent.RegisterComponentsFromTree(tree, registrar)
+	} else {
+		log.Warn("demo: register components tree is nil", "path", "fallback_tree")
+	}
+	log.Info("demo: register components complete", "path", "fallback_tree", "app_present", false)
 }
 
 // RuntimeRoot returns the root DSL element.

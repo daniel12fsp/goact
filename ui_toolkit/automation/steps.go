@@ -67,7 +67,7 @@ func validateActionStep(i int, step Step) error {
 		if step.ComponentID == "" {
 			return stepFieldErr(i, "componentId", "is required")
 		}
-	case ActionTypeText:
+	case ActionTypeText, ActionTyping:
 		if step.ComponentID == "" {
 			return stepFieldErr(i, "componentId", "is required")
 		}

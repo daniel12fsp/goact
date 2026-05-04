@@ -35,7 +35,7 @@ func (r *testRegistrar) Register(id string, comp uicomponent.StateComponent) {
 	r.comps[id] = comp
 }
 
-func TestRuntimeRegisterComponentsRegistersDemoInputBeforeStart(t *testing.T) {
+func TestRuntimeRegisterComponentsUsesAppRegistrationWhenAppPresent(t *testing.T) {
 	t.Parallel()
 
 	app := &testRuntimeApp{}
@@ -46,9 +46,6 @@ func TestRuntimeRegisterComponentsRegistersDemoInputBeforeStart(t *testing.T) {
 
 	r.RegisterComponents(registrar)
 
-	if _, ok := registrar.comps["demo-input"]; !ok {
-		t.Fatalf("expected demo-input to be registered")
-	}
 	if app.setRegistrarCalls != 1 {
 		t.Fatalf("expected SetComponentRegistrar to be called once, got %d", app.setRegistrarCalls)
 	}
@@ -60,21 +57,20 @@ func TestRuntimeRegisterComponentsRegistersDemoInputBeforeStart(t *testing.T) {
 func TestRuntimeRegisterComponentsIsSafeOnRepeatedCalls(t *testing.T) {
 	t.Parallel()
 
-	r := NewRuntime(nil)
+	app := &testRuntimeApp{}
+	r := NewRuntimeWithDeps(nil, func(root dsl.Element) runtimeApp {
+		return app
+	})
 	registrar := newTestRegistrar()
 
 	r.RegisterComponents(registrar)
-	firstCount := len(registrar.comps)
 	r.RegisterComponents(registrar)
 
-	if firstCount == 0 {
-		t.Fatalf("expected components to be registered")
+	if app.setRegistrarCalls != 2 {
+		t.Fatalf("expected SetComponentRegistrar to be called twice, got %d", app.setRegistrarCalls)
 	}
-	if len(registrar.comps) != firstCount {
-		t.Fatalf("expected repeated registration to be idempotent, first=%d second=%d", firstCount, len(registrar.comps))
-	}
-	if _, ok := registrar.comps["demo-input"]; !ok {
-		t.Fatalf("expected demo-input to remain registered")
+	if app.registerCalls != 2 {
+		t.Fatalf("expected RegisterComponents to be called twice, got %d", app.registerCalls)
 	}
 }
 

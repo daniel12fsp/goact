@@ -79,6 +79,13 @@ func (e *Executor) execAction(ctx context.Context, i int, step Step) error {
 		err = e.driver.Click(step.ComponentID)
 	case ActionTypeText:
 		err = e.driver.Type(step.ComponentID, step.Text)
+	case ActionTyping:
+		current, ok := e.driver.GetState(step.ComponentID)
+		if !ok {
+			err = fmt.Errorf("component %s not found", step.ComponentID)
+			break
+		}
+		err = e.driver.Type(step.ComponentID, appendStateText(current.Value, step.Text))
 	case ActionFocus:
 		err = e.driver.Focus(step.ComponentID)
 	case ActionBlur:
@@ -150,6 +157,12 @@ func dispatchAction(driver StepDriver, action Action) error {
 		return driver.Click(action.ComponentID)
 	case ActionTypeText:
 		return driver.Type(action.ComponentID, fmt.Sprintf("%v", action.Payload))
+	case ActionTyping:
+		state, ok := driver.GetState(action.ComponentID)
+		if !ok {
+			return fmt.Errorf("component %s not found", action.ComponentID)
+		}
+		return driver.Type(action.ComponentID, appendStateText(state.Value, fmt.Sprintf("%v", action.Payload)))
 	case ActionFocus:
 		return driver.Focus(action.ComponentID)
 	case ActionBlur:
@@ -160,4 +173,11 @@ func dispatchAction(driver StepDriver, action Action) error {
 	default:
 		return fmt.Errorf("unsupported dispatch action type %q", action.Type)
 	}
+}
+
+func appendStateText(value any, suffix string) string {
+	if value == nil {
+		return suffix
+	}
+	return fmt.Sprintf("%v", value) + suffix
 }

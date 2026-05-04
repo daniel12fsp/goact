@@ -7,6 +7,7 @@ type ActionType string
 const (
 	ActionClick    ActionType = "click"
 	ActionTypeText ActionType = "type"
+	ActionTyping   ActionType = "typing"
 	ActionFocus    ActionType = "focus"
 	ActionBlur     ActionType = "blur"
 	ActionSetState ActionType = "setState"

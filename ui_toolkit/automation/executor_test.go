@@ -53,14 +53,15 @@ func TestExecutor_ExecutesAndSettles(t *testing.T) {
 	e := NewExecutor(d, testInspector{}, w)
 	steps := []Step{
 		{Action: ActionFocus, ComponentID: "demo-input"},
-		{Action: ActionTypeText, ComponentID: "demo-input", Text: "hi"},
+		{Action: ActionTyping, ComponentID: "demo-input", Text: "h"},
+		{Action: ActionTyping, ComponentID: "demo-input", Text: "i"},
 		{Assert: AssertComponentValueEquals, ComponentID: "demo-input", Value: "hi"},
 	}
 	if err := e.Execute(context.Background(), steps); err != nil {
 		t.Fatalf("Execute error: %v", err)
 	}
-	if w.calls != 2 {
-		t.Fatalf("expected settle calls=2, got %d", w.calls)
+	if w.calls != 3 {
+		t.Fatalf("expected settle calls=3, got %d", w.calls)
 	}
 }
 

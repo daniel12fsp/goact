@@ -51,3 +51,14 @@ func TestElementToComponent_SearchTower(t *testing.T) {
 		t.Fatal("expected searchtower component")
 	}
 }
+
+func TestToStateComponent_PreservesFocusedKeyBehavior(t *testing.T) {
+	c := ElementToComponent(ElementSpec{Type: "input", Props: map[string]any{"name": "demo-input"}}, nil, nil)
+	stateComp, ok := toStateComponent(c)
+	if !ok {
+		t.Fatal("expected state component")
+	}
+	if _, ok := stateComp.(FocusedKeyComponent); !ok {
+		t.Fatal("expected focused key behavior to be preserved")
+	}
+}

@@ -61,8 +61,17 @@ type componentStateAccessor interface {
 	SetState(context.Context, ComponentStatePatch) error
 }
 
+type componentFocusedKeyAccessor interface {
+	componentStateAccessor
+	HandleFocusedKey(keySym uint32) bool
+}
+
 type componentStateAdapter struct {
 	componentStateAccessor
+}
+
+type focusedKeyStateAdapter struct {
+	componentFocusedKeyAccessor
 }
 
 func (a *componentStateAdapter) Render(context.Context) (*RenderTree, error) { return nil, nil }
@@ -70,12 +79,20 @@ func (a *componentStateAdapter) Start(context.Context, ModuleHost) error     { r
 func (a *componentStateAdapter) Stop() error                                 { return nil }
 func (a *componentStateAdapter) HandleEvent(context.Context, UIEvent) bool   { return false }
 
+func (a *focusedKeyStateAdapter) Render(context.Context) (*RenderTree, error) { return nil, nil }
+func (a *focusedKeyStateAdapter) Start(context.Context, ModuleHost) error     { return nil }
+func (a *focusedKeyStateAdapter) Stop() error                                 { return nil }
+func (a *focusedKeyStateAdapter) HandleEvent(context.Context, UIEvent) bool   { return false }
+
 func toStateComponent(comp Component) (StateComponent, bool) {
 	if comp == nil {
 		return nil, false
 	}
 	if stateComp, ok := comp.(StateComponent); ok {
 		return stateComp, true
+	}
+	if focused, ok := comp.(componentFocusedKeyAccessor); ok {
+		return &focusedKeyStateAdapter{componentFocusedKeyAccessor: focused}, true
 	}
 	if accessor, ok := comp.(componentStateAccessor); ok {
 		return &componentStateAdapter{componentStateAccessor: accessor}, true
@@ -103,6 +120,8 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 	case "module":
 		var runtimeModule RuntimeComponent
 		if inst, ok := el.Props["_instance"].(RuntimeComponent); ok {
+			runtimeModule = inst
+		} else if inst, ok := el.Props["moduleInstance"].(RuntimeComponent); ok {
 			runtimeModule = inst
 		}
 		return NewModuleComponent(el.Props, moduleOutputs, getModule, runtimeModule, el.Text)
