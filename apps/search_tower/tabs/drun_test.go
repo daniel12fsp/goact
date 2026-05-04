@@ -15,7 +15,7 @@ func TestDrun_ParseDesktopFile_NameExecIcon(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "firefox.desktop")
 	content := "[Desktop Entry]\nName=Firefox\nGenericName=Web Browser\nExec=firefox %u\nIcon=firefox\nKeywords=browser;web;\n"
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write desktop file: %v", err)
 	}
 
@@ -121,16 +121,16 @@ func TestDrun_LoadDesktopEntries_UsesXDGResolvedPaths(t *testing.T) {
 
 	homeApps := filepath.Join(home, "applications")
 	dirApps := filepath.Join(dir, "applications")
-	if err := os.MkdirAll(homeApps, 0o755); err != nil {
+	if err := os.MkdirAll(homeApps, 0o750); err != nil {
 		t.Fatalf("mkdir home apps: %v", err)
 	}
-	if err := os.MkdirAll(dirApps, 0o755); err != nil {
+	if err := os.MkdirAll(dirApps, 0o750); err != nil {
 		t.Fatalf("mkdir dir apps: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(homeApps, "one.desktop"), []byte("[Desktop Entry]\nName=One\nExec=one\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(homeApps, "one.desktop"), []byte("[Desktop Entry]\nName=One\nExec=one\n"), 0o600); err != nil {
 		t.Fatalf("write one.desktop: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dirApps, "two.desktop"), []byte("[Desktop Entry]\nName=Two\nExec=two\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dirApps, "two.desktop"), []byte("[Desktop Entry]\nName=Two\nExec=two\n"), 0o600); err != nil {
 		t.Fatalf("write two.desktop: %v", err)
 	}
 

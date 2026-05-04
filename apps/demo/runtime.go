@@ -12,16 +12,19 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 	return uicomponent.NewApp(toElementSpec(root))
 }
 
+// Runtime manages the demo application lifecycle.
 type Runtime struct {
 	root  dsl.Element
 	app   runtimeApp
 	store *flux.Store
 }
 
+// NewRuntime creates a demo runtime with the default factory.
 func NewRuntime(onClose func()) *Runtime {
 	return NewRuntimeWithDeps(onClose, nil)
 }
 
+// NewRuntimeWithDeps creates a demo runtime with a custom factory.
 func NewRuntimeWithDeps(onClose func(), factory appFactory) *Runtime {
 	root := RenderRoot(onClose)
 	if factory == nil {
@@ -34,14 +37,17 @@ func NewRuntimeWithDeps(onClose func(), factory appFactory) *Runtime {
 	}
 }
 
+// FluxStore returns the flux store.
 func (r *Runtime) FluxStore() *flux.Store {
 	return r.store
 }
 
+// RuntimeRoot returns the root DSL element.
 func (r *Runtime) RuntimeRoot() dsl.Element {
 	return r.root
 }
 
+// Start starts the runtime application.
 func (r *Runtime) Start(ctx context.Context) error {
 	if r.app == nil {
 		return nil
@@ -53,6 +59,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	return nil
 }
 
+// Stop stops the runtime application.
 func (r *Runtime) Stop() error {
 	if r.app == nil {
 		return nil
@@ -60,6 +67,7 @@ func (r *Runtime) Stop() error {
 	return r.app.Stop()
 }
 
+// Render renders the current application tree.
 func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 	if r.app == nil {
 		return &uicomponent.RenderTree{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeContainer}}, nil
@@ -67,6 +75,7 @@ func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 	return r.app.Render(ctx)
 }
 
+// RuntimeWindowGeometry returns window geometry.
 func (r *Runtime) RuntimeWindowGeometry(_ *uicomponent.RenderTree) (int, int, bool) {
 	return 1920, 1080, false
 }

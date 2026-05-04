@@ -1,3 +1,4 @@
+// Package main provides a tray icon test utility.
 package main
 
 import (
@@ -6,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"os"
 	"os/signal"
@@ -67,7 +69,7 @@ type atomCache struct {
 
 func (a *atomCache) ensure(conn *xgb.Conn) {
 	a.once.Do(func() {
-		reply, err := xproto.InternAtom(conn, false, uint16(len(atomManager)), atomManager).Reply()
+		reply, err := xproto.InternAtom(conn, false, safeLen16(atomManager), atomManager).Reply()
 		if err != nil {
 			log.Printf("handleClientMessage: failed to intern MANAGER: %v", err)
 			return
@@ -75,7 +77,7 @@ func (a *atomCache) ensure(conn *xgb.Conn) {
 		a.managerAtom = reply.Atom
 
 		trayName := fmt.Sprintf(systemTraySelectionFmt, 0)
-		reply2, err2 := xproto.InternAtom(conn, false, uint16(len(trayName)), trayName).Reply()
+		reply2, err2 := xproto.InternAtom(conn, false, safeLen16(trayName), trayName).Reply()
 		if err2 != nil {
 			log.Printf("handleClientMessage: failed to intern tray selection: %v", err2)
 			return
@@ -98,6 +100,15 @@ const (
 )
 
 const opcodeRequestDock = 0
+
+// safeLen16 converts a string length to uint16, clamping at max value.
+func safeLen16(s string) uint16 {
+	n := uint(len(s))
+	if n > math.MaxUint16 {
+		return math.MaxUint16
+	}
+	return uint16(n)
+}
 
 func main() {
 	flagDisplay := flag.String("display", "", "X11 display (default: $DISPLAY)")
@@ -199,7 +210,7 @@ func createIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) (x
 
 func setupSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) {
 	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
-	trayAtom, err := xproto.InternAtom(conn, false, uint16(len(trayAtomName)), trayAtomName).Reply()
+	trayAtom, err := xproto.InternAtom(conn, false, safeLen16(trayAtomName), trayAtomName).Reply()
 	if err != nil {
 		log.Printf("failed to intern tray atom: %v", err)
 		return
@@ -219,11 +230,13 @@ func setupSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xprot
 		log.Printf("system tray already owned by window %d", currentOwner.Owner)
 	}
 
-	_ = xproto.ChangeWindowAttributesChecked(
+	if err := xproto.ChangeWindowAttributesChecked(
 		conn, screen.Root,
 		xproto.CwEventMask,
 		[]uint32{xproto.EventMaskStructureNotify},
-	).Check()
+	).Check(); err != nil {
+		log.Printf("change window attributes: %v", err)
+	}
 
 	sendDockRequestSocket(iconWindow)
 
@@ -381,7 +394,9 @@ func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *x
 	newOwner := xproto.Window(data[2])
 	log.Printf("MANAGER message for system tray detected, new owner=%d, releasing our selection", newOwner)
 
-	_ = xproto.SetSelectionOwnerChecked(conn, 0, atoms.trayAtom, xproto.TimeCurrentTime).Check()
+	if err := xproto.SetSelectionOwnerChecked(conn, 0, atoms.trayAtom, xproto.TimeCurrentTime).Check(); err != nil {
+		log.Printf("set selection owner (clear): %v", err)
+	}
 	conn.Sync()
 
 	tc.setDocked(false)
@@ -412,7 +427,9 @@ func sendDockRequestSocket(iconWindow xproto.Window) {
 		return
 	}
 	defer func() {
-		_ = conn.Close()
+		if err := conn.Close(); err != nil {
+			log.Printf("socket close: %v", err)
+		}
 	}()
 
 	var buf [4]byte
@@ -427,9 +444,9 @@ func sendDockRequestSocket(iconWindow xproto.Window) {
 	log.Printf("dock request sent via socket: window=%d", iconWindow)
 }
 
-func sendDockRequestX11(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) {
+func sendDockRequestX11(conn *xgb.Conn, _ *xproto.ScreenInfo, iconWindow xproto.Window) {
 	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
-	trayAtom, err := xproto.InternAtom(conn, false, uint16(len(trayAtomName)), trayAtomName).Reply()
+	trayAtom, err := xproto.InternAtom(conn, false, safeLen16(trayAtomName), trayAtomName).Reply()
 	if err != nil {
 		log.Printf("intern tray atom: %v", err)
 		return
@@ -448,7 +465,7 @@ func sendDockRequestX11(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xp
 
 	log.Printf("sending dock request via X11 to: %d", currentOwner.Owner)
 
-	opcodeAtom, err := xproto.InternAtom(conn, false, uint16(len(atomNetSystemTrayOpcode)), atomNetSystemTrayOpcode).Reply()
+	opcodeAtom, err := xproto.InternAtom(conn, false, safeLen16(atomNetSystemTrayOpcode), atomNetSystemTrayOpcode).Reply()
 	if err != nil {
 		log.Printf("intern opcode atom: %v", err)
 		return
@@ -505,12 +522,12 @@ func recreateIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo) (xproto.Windo
 
 func acquireSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, window xproto.Window) error {
 	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
-	trayAtom, err := xproto.InternAtom(conn, false, uint16(len(trayAtomName)), trayAtomName).Reply()
+	trayAtom, err := xproto.InternAtom(conn, false, safeLen16(trayAtomName), trayAtomName).Reply()
 	if err != nil {
 		return fmt.Errorf("failed to intern tray atom: %w", err)
 	}
 
-	managerAtom, err := xproto.InternAtom(conn, false, uint16(len(atomManager)), atomManager).Reply()
+	managerAtom, err := xproto.InternAtom(conn, false, safeLen16(atomManager), atomManager).Reply()
 	if err != nil {
 		return fmt.Errorf("failed to intern manager atom: %w", err)
 	}

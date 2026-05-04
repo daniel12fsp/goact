@@ -1,3 +1,4 @@
+// Package main provides the search tower application entry point.
 package main
 
 import (
@@ -63,11 +64,17 @@ func main() {
 }
 
 func launchCommand(commandLine string) error {
-	parts := strings.Fields(strings.TrimSpace(commandLine))
+	cleaned := strings.TrimSpace(commandLine)
+	parts := strings.Fields(cleaned)
 	if len(parts) == 0 {
 		return nil
 	}
-	cmd := exec.Command(parts[0], parts[1:]...)
+	resolved, err := exec.LookPath(parts[0])
+	if err != nil {
+		return err
+	}
+	//nolint:gosec // command resolved via LookPath; launcher by design
+	cmd := exec.Command(resolved, parts[1:]...)
 	return cmd.Start()
 }
 

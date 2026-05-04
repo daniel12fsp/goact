@@ -7,8 +7,8 @@ import (
 )
 
 func TestBuildSources_CreatesConfiguredTabs(t *testing.T) {
-	config := SearchTowerConfig{
-		Tabs: []SearchTowerTab{
+	config := Config{
+		Tabs: []Tab{
 			{ID: "drun", Type: TabTypeDrun},
 			{ID: "window", Type: TabTypeWindow},
 			{ID: "run", Type: TabTypeRun},
@@ -38,12 +38,12 @@ func (stubTabSource) Filter(string) []tabs.TabItem { return nil }
 func (stubTabSource) OnSelect(tabs.TabItem)        {}
 
 func TestBuildSourcesWithFactory_UsesCustomFactory(t *testing.T) {
-	config := SearchTowerConfig{
-		Tabs: []SearchTowerTab{{ID: "x", Type: TabTypeRun}},
+	config := Config{
+		Tabs: []Tab{{ID: "x", Type: TabTypeRun}},
 	}
 
 	called := false
-	sources := BuildSourcesWithFactory(config, nil, TabSourceFactoryFunc(func(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
+	sources := BuildSourcesWithFactory(config, nil, TabSourceFactoryFunc(func(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
 		called = true
 		if tab.ID != "x" {
 			t.Fatalf("unexpected tab id: %s", tab.ID)

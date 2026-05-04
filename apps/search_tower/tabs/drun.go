@@ -1,3 +1,4 @@
+// Package tabs provides tab sources for the search tower (drun, run, window).
 package tabs
 
 import (
@@ -10,6 +11,7 @@ import (
 	"my_bar_root/fuzzy"
 )
 
+// DesktopEntry represents a parsed .desktop file entry.
 type DesktopEntry struct {
 	Name        string
 	GenericName string
@@ -20,6 +22,7 @@ type DesktopEntry struct {
 	Keywords    []string
 }
 
+// DrunTabSource is a tab source for launching desktop applications.
 type DrunTabSource struct {
 	entries  []DesktopEntry
 	items    []TabItem
@@ -27,10 +30,12 @@ type DrunTabSource struct {
 	launcher func(string) error
 }
 
+// NewDrunTabSource creates a new drun tab source with the default matcher.
 func NewDrunTabSource(entries []DesktopEntry, launcher func(string) error) *DrunTabSource {
 	return NewDrunTabSourceWithMatcher(entries, launcher, nil)
 }
 
+// NewDrunTabSourceWithMatcher creates a new drun tab source with a custom matcher.
 func NewDrunTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) error, m matcher) *DrunTabSource {
 	items := make([]TabItem, 0, len(entries))
 	for _, entry := range entries {
@@ -67,10 +72,12 @@ func NewDrunTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) e
 	}
 }
 
+// GetItems returns all drun tab items.
 func (s *DrunTabSource) GetItems() []TabItem {
 	return append([]TabItem(nil), s.items...)
 }
 
+// Filter filters drun tab items by query.
 func (s *DrunTabSource) Filter(query string) []TabItem {
 	if strings.TrimSpace(query) == "" {
 		return s.GetItems()
@@ -89,17 +96,21 @@ func (s *DrunTabSource) Filter(query string) []TabItem {
 	return filtered
 }
 
+// OnSelect handles selection of a drun tab item.
 func (s *DrunTabSource) OnSelect(item TabItem) {
 	if s.launcher == nil {
 		return
 	}
+	var launchErr error
 	if item.Exec == "" {
-		_ = s.launcher(item.ID)
-		return
+		launchErr = s.launcher(item.ID)
+	} else {
+		launchErr = s.launcher(item.Exec)
 	}
-	_ = s.launcher(item.Exec)
+	_ = launchErr
 }
 
+// LoadDesktopEntries loads .desktop entries from the given paths.
 func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 	if len(paths) == 0 {
 		paths = defaultDesktopPaths()
@@ -132,22 +143,13 @@ func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 	return entries, nil
 }
 
-func ParseDesktopFile(path string) (DesktopEntry, bool) {
-	file, err := os.Open(path)
-	if err != nil {
-		return DesktopEntry{}, false
-	}
-	defer func() {
-		_ = file.Close()
-	}()
-
+func scanDesktopEntry(file *os.File) DesktopEntry {
 	var entry DesktopEntry
 	inDesktop := false
-
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
+		if isIgnoredLine(line) {
 			continue
 		}
 		if strings.HasPrefix(line, "[") {
@@ -157,17 +159,34 @@ func ParseDesktopFile(path string) (DesktopEntry, bool) {
 		if !inDesktop {
 			continue
 		}
-
-		key, value, ok := parseDesktopKV(line)
-		if !ok {
-			continue
+		if key, value, ok := parseDesktopKV(line); ok {
+			applyDesktopField(&entry, key, value)
 		}
-		applyDesktopField(&entry, key, value)
 	}
-
 	if scanner.Err() != nil {
+		return DesktopEntry{}
+	}
+	return entry
+}
+
+func isIgnoredLine(line string) bool {
+	return line == "" || strings.HasPrefix(line, "#")
+}
+
+// ParseDesktopFile parses a .desktop file at the given path.
+func ParseDesktopFile(path string) (DesktopEntry, bool) {
+	cleaned := filepath.Clean(path)
+	file, err := os.Open(cleaned)
+	if err != nil {
 		return DesktopEntry{}, false
 	}
+	defer func() {
+		if cerr := file.Close(); cerr != nil {
+			_ = cerr
+		}
+	}()
+
+	entry := scanDesktopEntry(file)
 	if entry.Name == "" && entry.GenericName == "" {
 		return DesktopEntry{}, false
 	}

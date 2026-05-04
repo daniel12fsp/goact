@@ -1,3 +1,4 @@
+// Package main provides the demo application entry point.
 package main
 
 import (

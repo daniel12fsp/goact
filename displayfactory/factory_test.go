@@ -47,7 +47,9 @@ func TestNewDisplayBackend_Invalid(t *testing.T) {
 }
 
 func TestNewDisplayBackend_Auto(t *testing.T) {
-	_ = os.Unsetenv("DISPLAY")
+	if err := os.Unsetenv("DISPLAY"); err != nil {
+		t.Fatalf("unsetenv: %v", err)
+	}
 	_, err := NewDisplayBackend(display.DisplayAuto)
 	if err == nil {
 		t.Fatal("NewDisplayBackend(auto) without DISPLAY should fail")

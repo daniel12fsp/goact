@@ -1,27 +1,35 @@
+// Package searchtower provides the search tower application logic.
 package searchtower
 
+// TabType represents the type of a search tab.
 type TabType string
 
 const (
-	TabTypeDrun   TabType = "drun"
+	// TabTypeDrun is a tab for launching desktop applications.
+	TabTypeDrun TabType = "drun"
+	// TabTypeWindow is a tab for switching windows.
 	TabTypeWindow TabType = "window"
-	TabTypeRun    TabType = "run"
+	// TabTypeRun is a tab for running commands.
+	TabTypeRun TabType = "run"
 )
 
-type SearchTowerTab struct {
+// Tab defines a single tab in the search tower.
+type Tab struct {
 	ID   string
 	Name string
 	Type TabType
 }
 
-type SearchTowerConfig struct {
-	Tabs       []SearchTowerTab
+// Config holds the configuration for the search tower.
+type Config struct {
+	Tabs       []Tab
 	DefaultTab string
 }
 
-func DefaultConfig() SearchTowerConfig {
-	return SearchTowerConfig{
-		Tabs: []SearchTowerTab{{
+// DefaultConfig returns a default search tower configuration.
+func DefaultConfig() Config {
+	return Config{
+		Tabs: []Tab{{
 			ID:   "drun",
 			Name: "Applications",
 			Type: TabTypeDrun,

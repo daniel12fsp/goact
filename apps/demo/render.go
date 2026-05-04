@@ -5,6 +5,7 @@ import (
 	dsl "ui_toolkit/dsl"
 )
 
+// RenderRoot builds the DSL element tree for the demo window.
 func RenderRoot(onClose func()) dsl.Element {
 	return dsl.Window(map[string]any{
 		"title":  "demo",

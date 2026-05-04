@@ -1,5 +1,6 @@
 package tabs
 
+// TabItem represents a single item in a tab source.
 type TabItem struct {
 	ID       string
 	Label    string

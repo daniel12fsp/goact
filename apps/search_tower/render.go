@@ -5,7 +5,8 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
-func RenderRoot(config SearchTowerConfig, controller *SearchTower) dsl.Element {
+// RenderRoot builds the DSL element tree for the search tower window.
+func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 	props := map[string]any{
 		"defaultTab": config.DefaultTab,
 		"maxVisible": 40,

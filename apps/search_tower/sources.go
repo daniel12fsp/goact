@@ -2,9 +2,11 @@ package searchtower
 
 import "my_bar_root/apps/search_tower/tabs"
 
-type TabSourceFactoryFunc func(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
+// TabSourceFactoryFunc is a function type that implements TabSourceFactory.
+type TabSourceFactoryFunc func(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
 
-func (f TabSourceFactoryFunc) Create(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
+// Create calls the factory function to create a TabSource.
+func (f TabSourceFactoryFunc) Create(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
 	if f == nil {
 		return nil
 	}
@@ -12,7 +14,7 @@ func (f TabSourceFactoryFunc) Create(tab SearchTowerTab, entries []tabs.DesktopE
 }
 
 func defaultTabSourceFactory() TabSourceFactory {
-	return TabSourceFactoryFunc(func(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
+	return TabSourceFactoryFunc(func(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
 		switch tab.Type {
 		case TabTypeDrun:
 			return tabs.NewDrunTabSource(entries, launcher)
@@ -26,14 +28,17 @@ func defaultTabSourceFactory() TabSourceFactory {
 	})
 }
 
-func BuildSources(config SearchTowerConfig, launcher func(string) error) map[string]tabs.TabSource {
+// BuildSources builds tab sources from the configuration using the default factory.
+func BuildSources(config Config, launcher func(string) error) map[string]tabs.TabSource {
 	return BuildSourcesWithFactory(config, launcher, defaultTabSourceFactory())
 }
 
-func BuildSourcesWithFactory(config SearchTowerConfig, launcher func(string) error, factory TabSourceFactory) map[string]tabs.TabSource {
+// BuildSourcesWithFactory builds tab sources using a custom factory.
+func BuildSourcesWithFactory(config Config, launcher func(string) error, factory TabSourceFactory) map[string]tabs.TabSource {
 	sources := make(map[string]tabs.TabSource, len(config.Tabs))
 
-	entries, _ := tabs.LoadDesktopEntries(nil)
+	entries, loadErr := tabs.LoadDesktopEntries(nil)
+	_ = loadErr
 	actualFactory := factory
 	if actualFactory == nil {
 		actualFactory = defaultTabSourceFactory()

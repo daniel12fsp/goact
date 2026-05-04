@@ -1,3 +1,4 @@
+// Package fuzzy provides a fuzzy string matching engine.
 package fuzzy
 
 import (
@@ -5,21 +6,25 @@ import (
 	"strings"
 )
 
+// Matcher performs fuzzy string matching with a score threshold.
 type Matcher struct {
 	threshold float32
 }
 
+// MatchSpan represents a contiguous matched region in a string.
 type MatchSpan struct {
 	Start int
 	End   int
 }
 
+// Result holds the outcome of a fuzzy search for a single item.
 type Result struct {
 	Index   int
 	Score   float32
 	Matches []MatchSpan
 }
 
+// New creates a new Matcher with the given threshold (clamped 0-1).
 func New(threshold float32) *Matcher {
 	if threshold < 0 {
 		threshold = 0
@@ -30,6 +35,7 @@ func New(threshold float32) *Matcher {
 	return &Matcher{threshold: threshold}
 }
 
+// Search performs fuzzy matching against a list of items.
 func (m *Matcher) Search(query string, items []string) []Result {
 	if len(items) == 0 {
 		return nil
@@ -65,6 +71,7 @@ func (m *Matcher) Search(query string, items []string) []Result {
 	return results
 }
 
+// Score computes a fuzzy match score and match spans for a single target.
 func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
 	queryRunes := []rune(strings.ToLower(strings.TrimSpace(query)))
 	targetRunes := []rune(strings.ToLower(target))

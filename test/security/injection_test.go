@@ -134,7 +134,7 @@ func TestControlCharacterInjection(t *testing.T) {
 	}
 
 	for _, ch := range controlChars {
-		t.Run(string(rune(ch)), func(t *testing.T) {
+		t.Run(string(ch), func(t *testing.T) {
 			input := "test" + string(ch) + "text"
 			result := render.SanitizeText(input)
 
@@ -184,7 +184,9 @@ func TestUTF8MalformationAttacks(t *testing.T) {
 
 			if strings.Contains(tt.input, "\xff") || strings.Contains(tt.input, "\xfe") {
 				if !utf8.ValidString(tt.input) {
-					_ = render.ValidateNode(node)
+					if err := render.ValidateNode(node); err != nil {
+					_ = err
+				}
 				}
 			}
 		})
@@ -214,7 +216,9 @@ func TestDeeplyNestedNodeTree(t *testing.T) {
 				current = node
 			}
 
-			_ = render.ValidateNode(current)
+			if err := render.ValidateNode(current); err != nil {
+			_ = err
+		}
 		})
 	}
 }

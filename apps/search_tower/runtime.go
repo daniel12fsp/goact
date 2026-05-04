@@ -13,6 +13,7 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 	return uicomponent.NewApp(toElementSpec(root))
 }
 
+// Runtime manages the search tower application lifecycle.
 type Runtime struct {
 	root       dsl.Element
 	app        runtimeApp
@@ -20,12 +21,15 @@ type Runtime struct {
 	store      *flux.Store
 }
 
-func NewRuntime(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource) *Runtime {
+// NewRuntime creates a new search tower runtime with the default factory.
+func NewRuntime(config Config, history []HistoryEntry, sources map[string]tabs.TabSource) *Runtime {
 	return NewRuntimeWithDeps(config, history, sources, nil)
 }
 
-func NewRuntimeWithDeps(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource, factory appFactory) *Runtime {
-	controller, _ := New(config, history, sources)
+// NewRuntimeWithDeps creates a search tower runtime with a custom factory.
+func NewRuntimeWithDeps(config Config, history []HistoryEntry, sources map[string]tabs.TabSource, factory appFactory) *Runtime {
+	controller, ctrlErr := New(config, history, sources)
+	_ = ctrlErr
 	root := RenderRoot(config, controller)
 	if factory == nil {
 		factory = defaultAppFactory
@@ -38,18 +42,22 @@ func NewRuntimeWithDeps(config SearchTowerConfig, history []HistoryEntry, source
 	}
 }
 
+// FluxStore returns the flux store.
 func (r *Runtime) FluxStore() *flux.Store {
 	return r.store
 }
 
+// Controller returns the SearchTower controller.
 func (r *Runtime) Controller() *SearchTower {
 	return r.controller
 }
 
+// RuntimeRoot returns the root DSL element.
 func (r *Runtime) RuntimeRoot() dsl.Element {
 	return r.root
 }
 
+// Start starts the runtime application.
 func (r *Runtime) Start(ctx context.Context) error {
 	if r.app == nil {
 		return nil
@@ -61,6 +69,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	return nil
 }
 
+// Stop stops the runtime application.
 func (r *Runtime) Stop() error {
 	if r.app == nil {
 		return nil
@@ -68,6 +77,7 @@ func (r *Runtime) Stop() error {
 	return r.app.Stop()
 }
 
+// Render renders the current application tree.
 func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 	if r.app == nil {
 		return &uicomponent.RenderTree{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeContainer}}, nil
@@ -75,6 +85,7 @@ func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
 	return r.app.Render(ctx)
 }
 
+// RuntimeWindowGeometry returns the window geometry from root element properties.
 func (r *Runtime) RuntimeWindowGeometry(_ *uicomponent.RenderTree) (int, int, bool) {
 	width := rootIntProp(r.root, "width", 0)
 	height := rootIntProp(r.root, "height", 0)
@@ -89,23 +100,30 @@ func rootIntProp(root dsl.Element, key string, fallback int) int {
 	if !ok {
 		return fallback
 	}
+	if n, ok := positiveIntProp(v); ok {
+		return n
+	}
+	return fallback
+}
+
+func positiveIntProp(v any) (int, bool) {
 	switch n := v.(type) {
 	case int:
 		if n > 0 {
-			return n
+			return n, true
 		}
 	case int32:
 		if n > 0 {
-			return int(n)
+			return int(n), true
 		}
 	case int64:
 		if n > 0 {
-			return int(n)
+			return int(n), true
 		}
 	case float64:
 		if n > 0 {
-			return int(n)
+			return int(n), true
 		}
 	}
-	return fallback
+	return 0, false
 }

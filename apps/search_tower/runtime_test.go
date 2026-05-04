@@ -26,7 +26,9 @@ func TestRuntime_RenderAndRoot(t *testing.T) {
 		t.Fatalf("start error: %v", err)
 	}
 	defer func() {
-		_ = rt.Stop()
+		if err := rt.Stop(); err != nil {
+			t.Logf("stop error: %v", err)
+		}
 	}()
 
 	tree, err := rt.Render(context.Background())
@@ -45,7 +47,11 @@ func TestRuntime_WindowGeometry(t *testing.T) {
 	if err := rt.Start(context.Background()); err != nil {
 		t.Fatalf("start error: %v", err)
 	}
-	defer func() { _ = rt.Stop() }()
+	defer func() {
+		if err := rt.Stop(); err != nil {
+			t.Logf("stop error: %v", err)
+		}
+	}()
 
 	tree, err := rt.Render(context.Background())
 	if err != nil {

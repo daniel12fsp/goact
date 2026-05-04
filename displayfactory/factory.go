@@ -1,3 +1,4 @@
+// Package displayfactory provides display backend creation with auto-detection.
 package displayfactory
 
 import (
@@ -8,6 +9,7 @@ import (
 	"ui_toolkit/displayer/x11"
 )
 
+// NewDisplayBackend creates a display backend for the given target (e.g., "x11", "png", "auto").
 func NewDisplayBackend(target string) (display.DisplayBackend, error) {
 	switch target {
 	case display.DisplayAuto:

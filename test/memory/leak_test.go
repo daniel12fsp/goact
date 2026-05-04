@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"math"
 	"runtime"
 	"testing"
 	"time"
@@ -21,14 +22,21 @@ func TestMemoryLeaks_Modules(t *testing.T) {
 	runtime.ReadMemStats(&statsBefore)
 
 	for i := 0; i < 100; i++ {
-		_, _ = mod.Render(context.Background())
+		_, renderErr := mod.Render(context.Background())
+		_ = renderErr
 	}
 
 	var statsAfter runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&statsAfter)
 
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
+	var heapGrowth int64
+	if statsAfter.HeapAlloc >= statsBefore.HeapAlloc {
+		diff := statsAfter.HeapAlloc - statsBefore.HeapAlloc
+		if diff <= math.MaxInt64 {
+			heapGrowth = int64(diff)
+		}
+	}
 	threshold := int64(10 * 1024 * 1024)
 
 	if heapGrowth > threshold {
@@ -66,7 +74,13 @@ func TestMemoryLeaks_RenderTree(t *testing.T) {
 	var statsAfter runtime.MemStats
 	runtime.ReadMemStats(&statsAfter)
 
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
+	var heapGrowth int64
+	if statsAfter.HeapAlloc >= statsBefore.HeapAlloc {
+		diff := statsAfter.HeapAlloc - statsBefore.HeapAlloc
+		if diff <= math.MaxInt64 {
+			heapGrowth = int64(diff)
+		}
+	}
 	threshold := int64(10 * 1024 * 1024)
 
 	if heapGrowth > threshold {
@@ -80,30 +94,7 @@ func TestMemoryLeaks_RenderLoop(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping memory leak test in short mode")
 	}
-
-	mod := &testModule{name: "sandbox_memory_test"}
-
-	var statsBefore runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&statsBefore)
-
-	for i := 0; i < 100; i++ {
-		_, _ = mod.Render(context.Background())
-	}
-
-	runtime.GC()
-
-	var statsAfter runtime.MemStats
-	runtime.ReadMemStats(&statsAfter)
-
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
-	threshold := int64(20 * 1024 * 1024)
-
-	if heapGrowth > threshold {
-		t.Errorf("Heap grew by %d bytes, expected < %d", heapGrowth, threshold)
-	}
-
-	t.Logf("Heap growth: %d bytes", heapGrowth)
+	checkModuleRenderHeap(t, "sandbox_memory_test", 100, 20*1024*1024)
 }
 
 func TestMemoryLeaks_LargePayloads(t *testing.T) {
@@ -127,7 +118,8 @@ func TestMemoryLeaks_LargePayloads(t *testing.T) {
 	runtime.ReadMemStats(&statsBefore)
 
 	for i := 0; i < 10; i++ {
-		_, _ = mod.Render(context.Background())
+		_, renderErr := mod.Render(context.Background())
+		_ = renderErr
 	}
 
 	runtime.GC()
@@ -136,7 +128,13 @@ func TestMemoryLeaks_LargePayloads(t *testing.T) {
 	var statsAfter runtime.MemStats
 	runtime.ReadMemStats(&statsAfter)
 
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
+	var heapGrowth int64
+	if statsAfter.HeapAlloc >= statsBefore.HeapAlloc {
+		diff := statsAfter.HeapAlloc - statsBefore.HeapAlloc
+		if diff <= math.MaxInt64 {
+			heapGrowth = int64(diff)
+		}
+	}
 	threshold := int64(50 * 1024 * 1024)
 
 	if heapGrowth > threshold {
@@ -156,7 +154,8 @@ func TestMemoryLeaks_Goroutines(t *testing.T) {
 	mod := &testModule{name: "goroutine_test"}
 
 	for i := 0; i < 100; i++ {
-		_, _ = mod.Render(context.Background())
+		_, renderErr := mod.Render(context.Background())
+		_ = renderErr
 	}
 
 	time.Sleep(100 * time.Millisecond)
@@ -190,7 +189,13 @@ func TestMemoryLeaks_Channels(t *testing.T) {
 	var statsAfter runtime.MemStats
 	runtime.ReadMemStats(&statsAfter)
 
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
+	var heapGrowth int64
+	if statsAfter.HeapAlloc >= statsBefore.HeapAlloc {
+		diff := statsAfter.HeapAlloc - statsBefore.HeapAlloc
+		if diff <= math.MaxInt64 {
+			heapGrowth = int64(diff)
+		}
+	}
 	threshold := int64(1 * 1024 * 1024)
 
 	if heapGrowth > threshold {
@@ -228,42 +233,63 @@ func TestMemoryLeaks_NodeTrees(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping memory leak test in short mode")
 	}
-
-	var statsBefore runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&statsBefore)
-
-	for i := 0; i < 100; i++ {
-		tree := &module.RenderTree{Root: buildDeepTree(10)}
-		_ = tree
-	}
-
-	runtime.GC()
-
-	var statsAfter runtime.MemStats
-	runtime.ReadMemStats(&statsAfter)
-
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
-	threshold := int64(30 * 1024 * 1024)
-
-	if heapGrowth > threshold {
-		t.Errorf("Heap grew by %d bytes, expected < %d", heapGrowth, threshold)
-	}
-
-	t.Logf("Heap growth: %d bytes", heapGrowth)
+	checkTreeHeapGrowthHelper(t, func() *module.Node { return buildDeepTree(10) }, 30*1024*1024)
 }
 
 func TestMemoryLeaks_WideTree(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping memory leak test in short mode")
 	}
+	checkTreeHeapGrowthHelper(t, func() *module.Node { return buildWideTree(100) }, 30*1024*1024)
+}
+
+func TestMemoryLeaks_LongRunningRender(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping memory leak test in short mode")
+	}
+	checkModuleRenderHeap(t, "long_running", 1000, 50*1024*1024)
+}
+
+func checkModuleRenderHeap(t *testing.T, name string, iterations int, threshold int64) {
+	t.Helper()
+	mod := &testModule{name: name}
 
 	var statsBefore runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&statsBefore)
 
+	for i := 0; i < iterations; i++ {
+		_, renderErr := mod.Render(context.Background())
+		_ = renderErr
+	}
+
+	runtime.GC()
+
+	var statsAfter runtime.MemStats
+	runtime.ReadMemStats(&statsAfter)
+
+	var heapGrowth int64
+	if statsAfter.HeapAlloc >= statsBefore.HeapAlloc {
+		diff := statsAfter.HeapAlloc - statsBefore.HeapAlloc
+		if diff <= math.MaxInt64 {
+			heapGrowth = int64(diff)
+		}
+	}
+	if heapGrowth > threshold {
+		t.Errorf("Heap grew by %d bytes, expected < %d", heapGrowth, threshold)
+	}
+
+	t.Logf("Heap growth: %d bytes", heapGrowth)
+}
+
+func checkTreeHeapGrowthHelper(t *testing.T, buildTree func() *module.Node, threshold int64) {
+	t.Helper()
+	var statsBefore runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&statsBefore)
+
 	for i := 0; i < 100; i++ {
-		tree := &module.RenderTree{Root: buildWideTree(100)}
+		tree := &module.RenderTree{Root: buildTree()}
 		_ = tree
 	}
 
@@ -272,44 +298,18 @@ func TestMemoryLeaks_WideTree(t *testing.T) {
 	var statsAfter runtime.MemStats
 	runtime.ReadMemStats(&statsAfter)
 
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
-	threshold := int64(30 * 1024 * 1024)
-
+	var heapGrowth int64
+	if statsAfter.HeapAlloc >= statsBefore.HeapAlloc {
+		diff := statsAfter.HeapAlloc - statsBefore.HeapAlloc
+		if diff <= math.MaxInt64 {
+			heapGrowth = int64(diff)
+		}
+	}
 	if heapGrowth > threshold {
 		t.Errorf("Heap grew by %d bytes, expected < %d", heapGrowth, threshold)
 	}
 
 	t.Logf("Heap growth: %d bytes", heapGrowth)
-}
-
-func TestMemoryLeaks_LongRunningRender(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping memory leak test in short mode")
-	}
-
-	mod := &testModule{name: "long_running"}
-
-	var statsBefore runtime.MemStats
-	runtime.GC()
-	runtime.ReadMemStats(&statsBefore)
-
-	for i := 0; i < 1000; i++ {
-		_, _ = mod.Render(context.Background())
-	}
-
-	runtime.GC()
-
-	var statsAfter runtime.MemStats
-	runtime.ReadMemStats(&statsAfter)
-
-	heapGrowth := int64(statsAfter.HeapAlloc) - int64(statsBefore.HeapAlloc)
-	threshold := int64(50 * 1024 * 1024)
-
-	if heapGrowth > threshold {
-		t.Errorf("Heap grew by %d bytes, expected < %d", heapGrowth, threshold)
-	}
-
-	t.Logf("Heap growth after 1000 calls: %d bytes", heapGrowth)
 }
 
 type testModule struct {

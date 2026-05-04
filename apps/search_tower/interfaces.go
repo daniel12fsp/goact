@@ -21,5 +21,5 @@ type appFactory func(root dsl.Element) runtimeApp
 
 // TabSourceFactory creates tab sources.
 type TabSourceFactory interface {
-	Create(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
+	Create(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
 }

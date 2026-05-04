@@ -1,3 +1,4 @@
+// Package apputil provides shared application utilities for framework runtime setup.
 package apputil
 
 import (
@@ -16,12 +17,14 @@ import (
 	"ui_toolkit/ui"
 )
 
+// RuntimeConfig holds configuration for the framework runtime.
 type RuntimeConfig struct {
 	BackendTarget string
 	Font          string
 	MonitorID     string
 }
 
+// ParseLogLevel converts a string log level to slog.Level.
 func ParseLogLevel(level string) (slog.Level, error) {
 	switch strings.ToLower(strings.TrimSpace(level)) {
 	case "debug":
@@ -37,6 +40,7 @@ func ParseLogLevel(level string) (slog.Level, error) {
 	}
 }
 
+// ContextWithSignals returns a context that is cancelled on SIGINT/SIGTERM/SIGHUP/SIGQUIT.
 func ContextWithSignals() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sigChan := make(chan os.Signal, 1)
@@ -51,6 +55,7 @@ func ContextWithSignals() (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
+// NewFrameworkRuntime builds dependencies and creates a FrameworkRuntime.
 func NewFrameworkRuntime(provider ui.RuntimeProvider, images render.ImageProvider, cfg RuntimeConfig) (*ui.FrameworkRuntime, error) {
 	deps, err := BuildFrameworkDeps(provider, images, cfg)
 	if err != nil {
@@ -59,14 +64,19 @@ func NewFrameworkRuntime(provider ui.RuntimeProvider, images render.ImageProvide
 
 	rt, err := ui.NewFrameworkRuntime(provider, deps)
 	if err != nil {
-		_ = deps.Backend.Close()
-		_ = deps.FontManager.Close()
+		if cerr := deps.Backend.Close(); cerr != nil {
+			err = fmt.Errorf("%w; backend close: %w", err, cerr)
+		}
+		if ferr := deps.FontManager.Close(); ferr != nil {
+			err = fmt.Errorf("%w; font close: %w", err, ferr)
+		}
 		return nil, err
 	}
 
 	return rt, nil
 }
 
+// BuildFrameworkDeps constructs the dependency bundle (backend, font manager, canvas renderer) for a FrameworkRuntime.
 func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider, cfg RuntimeConfig) (ui.FrameworkDeps, error) {
 	if provider == nil {
 		return ui.FrameworkDeps{}, fmt.Errorf("runtime provider is nil")
@@ -83,13 +93,17 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 
 	canvasRenderer, err := render.NewCanvasRendererWithImages(fonts, images)
 	if err != nil {
-		_ = fonts.Close()
+		if ferr := fonts.Close(); ferr != nil {
+			err = fmt.Errorf("%w; font close: %w", err, ferr)
+		}
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 
 	backend, err := displayfactory.NewDisplayBackend(backendTarget)
 	if err != nil {
-		_ = fonts.Close()
+		if ferr := fonts.Close(); ferr != nil {
+			err = fmt.Errorf("%w; font close: %w", err, ferr)
+		}
 		return ui.FrameworkDeps{}, fmt.Errorf("create display backend: %w", err)
 	}
 
@@ -97,17 +111,14 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 }
 
 func extractFont(root interface{ GetProp(string) any }) string {
-	if root == nil {
-		return ""
-	}
-	if v, ok := root.GetProp("font").(string); ok && v != "" {
+	if v := firstProp(root, "font"); v != "" {
 		return v
 	}
-	style, _ := root.GetProp("style").(map[string]any)
-	if style == nil {
+	style, ok := root.GetProp("style").(map[string]any)
+	if !ok || style == nil {
 		return ""
 	}
-	if v, ok := style["font"].(string); ok && v != "" {
+	if v := styleStrVal(style, "font"); v != "" {
 		return v
 	}
 	if fontCfg, ok := style["font"].(map[string]any); ok {
@@ -119,23 +130,39 @@ func extractFont(root interface{ GetProp(string) any }) string {
 }
 
 func extractBackendTarget(root interface{ GetProp(string) any }) string {
-	if root == nil {
-		return ""
-	}
-	if v, ok := root.GetProp("backendTarget").(string); ok && v != "" {
+	if v := firstProp(root, "backendTarget"); v != "" {
 		return v
 	}
-	style, _ := root.GetProp("style").(map[string]any)
-	if style == nil {
+	style, ok := root.GetProp("style").(map[string]any)
+	if !ok || style == nil {
 		return ""
 	}
-	if v, ok := style["backendTarget"].(string); ok && v != "" {
+	if v := styleStrVal(style, "backendTarget"); v != "" {
 		return v
 	}
 	if backend, ok := style["backend"].(map[string]any); ok {
 		if target, ok := backend["target"].(string); ok && target != "" {
 			return target
 		}
+	}
+	return ""
+}
+
+func firstProp(root interface{ GetProp(string) any }, key string) string {
+	if root == nil {
+		return ""
+	}
+	v, ok := root.GetProp(key).(string)
+	if ok && v != "" {
+		return v
+	}
+	return ""
+}
+
+func styleStrVal(style map[string]any, key string) string {
+	v, ok := style[key].(string)
+	if ok && v != "" {
+		return v
 	}
 	return ""
 }

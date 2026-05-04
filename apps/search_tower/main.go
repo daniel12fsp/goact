@@ -7,8 +7,9 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
+// SearchTower manages tabs, history, and item selection for the search tower.
 type SearchTower struct {
-	config     SearchTowerConfig
+	config     Config
 	sources    map[string]tabs.TabSource
 	activeTab  string
 	tabIndex   int
@@ -16,7 +17,8 @@ type SearchTower struct {
 	historyMap map[string]int
 }
 
-func New(config SearchTowerConfig, history []HistoryEntry, sources map[string]tabs.TabSource) (*SearchTower, error) {
+// New creates a new SearchTower with the given configuration, history, and tab sources.
+func New(config Config, history []HistoryEntry, sources map[string]tabs.TabSource) (*SearchTower, error) {
 	if len(config.Tabs) == 0 {
 		return nil, errors.New("search tower config requires at least one tab")
 	}
@@ -55,10 +57,12 @@ func New(config SearchTowerConfig, history []HistoryEntry, sources map[string]ta
 	}, nil
 }
 
+// ActiveTabID returns the ID of the currently active tab.
 func (s *SearchTower) ActiveTabID() string {
 	return s.activeTab
 }
 
+// SwitchNextTab switches to the next tab and returns its ID.
 func (s *SearchTower) SwitchNextTab() string {
 	if len(s.config.Tabs) == 0 {
 		return ""
@@ -68,6 +72,7 @@ func (s *SearchTower) SwitchNextTab() string {
 	return s.activeTab
 }
 
+// SwitchPreviousTab switches to the previous tab and returns its ID.
 func (s *SearchTower) SwitchPreviousTab() string {
 	if len(s.config.Tabs) == 0 {
 		return ""
@@ -77,6 +82,7 @@ func (s *SearchTower) SwitchPreviousTab() string {
 	return s.activeTab
 }
 
+// Items returns items matching the query in the active tab.
 func (s *SearchTower) Items(query string) []tabs.TabItem {
 	source := s.sources[s.activeTab]
 	if source == nil {
@@ -87,6 +93,7 @@ func (s *SearchTower) Items(query string) []tabs.TabItem {
 	return s.applyHistoryBoost(items)
 }
 
+// Select handles selection of an item and updates history.
 func (s *SearchTower) Select(item tabs.TabItem) {
 	source := s.sources[s.activeTab]
 	if source == nil {
@@ -102,6 +109,7 @@ func (s *SearchTower) Select(item tabs.TabItem) {
 	s.historyMap[exec] = s.historyMap[exec] + 1
 }
 
+// UIItems returns items as UI component model objects.
 func (s *SearchTower) UIItems(query string) []uicomponent.SearchTowerItem {
 	items := s.Items(query)
 	out := make([]uicomponent.SearchTowerItem, 0, len(items))
@@ -116,6 +124,7 @@ func (s *SearchTower) UIItems(query string) []uicomponent.SearchTowerItem {
 	return out
 }
 
+// UISelect handles selection of a UI component item.
 func (s *SearchTower) UISelect(item uicomponent.SearchTowerItem) {
 	s.Select(tabs.TabItem{
 		ID:    item.ID,
@@ -125,6 +134,7 @@ func (s *SearchTower) UISelect(item uicomponent.SearchTowerItem) {
 	})
 }
 
+// History returns a copy of the current history entries.
 func (s *SearchTower) History() []HistoryEntry {
 	return append([]HistoryEntry(nil), s.history...)
 }

@@ -27,8 +27,8 @@ func (s *fakeSource) OnSelect(item tabs.TabItem) {
 }
 
 func TestSearchTower_TabSwitching(t *testing.T) {
-	st, err := New(SearchTowerConfig{
-		Tabs: []SearchTowerTab{
+	st, err := New(Config{
+		Tabs: []Tab{
 			{ID: "drun", Name: "Apps", Type: TabTypeDrun},
 			{ID: "run", Name: "Run", Type: TabTypeRun},
 		},

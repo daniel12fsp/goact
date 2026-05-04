@@ -1,20 +1,83 @@
-linters:
-  enable:
-    - staticcheck # Bugs, style, unused code
-    - gocyclo # Cyclomatic complexity
-    - gochecknoglobals # Global vars (coupling risk)
-    - funlen # Long functions
-    - nestif # Nested ifs
-    - dupl # Duplication
-    - goconst # Magic numbers
-linters-settings:
-  gocyclo:
-    min-complexity: 15
-  funlen:
-    lines: 100
-    statements: 50
 run:
   timeout: 5m
   tests: true
+  modules-download-mode: readonly
+
+linters:
+  disable-all: true
+  enable:
+    - errcheck
+    - gosimple
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - revive
+    - cyclop
+    - goconst
+    - bodyclose
+    - gosec
+    - unparam
+    - copyloopvar
+    - misspell
+    - whitespace
+    - nolintlint
+    - prealloc
+    - unconvert
+    - dupl
+
+linters-settings:
+  errcheck:
+    check-type-assertions: true
+    check-blank: true
+    disable-default-exclusions: false
+
+  cyclop:
+    max-complexity: 10
+    package-average: 0.0
+
+  goconst:
+    min-len: 3
+    min-occurrences: 3
+    numbers: true
+    ignore-tests: true
+
+  gosec:
+    excludes:
+      - G104
+
+  revive:
+    severity: warning
+    rules:
+      - name: blank-imports
+      - name: context-keys-type
+      - name: dot-imports
+      - name: error-return
+      - name: error-strings
+      - name: exported
+      - name: if-return
+      - name: indent-error-flow
+      - name: package-comments
+      - name: range
+      - name: receiver-naming
+      - name: time-naming
+      - name: unexported-return
+      - name: var-naming
+
+  bodyclose:
+    check-consumption: true
+
+  nolintlint:
+    require-explanation: true
+    require-specific: true
+    allow-unused: false
+
+  prealloc:
+    simple: true
+    range-loops: true
+    for-loops: true
+
 issues:
   exclude-use-default: false
+  max-same-issues: 0
+  new: false
