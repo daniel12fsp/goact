@@ -7,16 +7,17 @@ import (
 	"testing"
 
 	"github.com/jezek/xgb/xproto"
-	x11tray "ui_toolkit/displayer/x11/tray"
+	displayer "ui_toolkit/displayer"
 )
 
 func TestConcurrentOutputCalls(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(3), Name: "App3", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -67,9 +68,10 @@ func TestConcurrentSetSpacingWithOutput(t *testing.T) {
 
 func runConcurrentModifierTest(t *testing.T, modifier func(*TraybarModule, int)) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -97,9 +99,10 @@ func runConcurrentModifierTest(t *testing.T, modifier func(*TraybarModule, int))
 
 func TestStressOutputCalls(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -128,6 +131,7 @@ func TestStressOutputCalls(t *testing.T) {
 
 func TestIconListConcurrentAccess(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
 
@@ -140,8 +144,8 @@ func TestIconListConcurrentAccess(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < 50; j++ {
 				window := xproto.Window(idx*100 + j)
-				mockHost.SetIcons([]*x11tray.TrayIcon{
-					{Window: window, Name: "App", State: x11tray.IconStateEmbedded},
+				mockHost.SetIcons([]displayer.TrayIcon{
+					{Window: window, Name: "App", State: displayer.IconStateEmbedded},
 				})
 			}
 		}(i)
@@ -163,6 +167,7 @@ func TestIconListConcurrentAccess(t *testing.T) {
 func TestConcurrentStartStop(t *testing.T) {
 	t.Skip("test directly manipulates internal state causing deadlock - needs refactor")
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 
 	var wg sync.WaitGroup
@@ -201,22 +206,23 @@ func TestConcurrentStartStop(t *testing.T) {
 
 func TestConcurrentIconModificationWhileOutput(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
 
 	var wg sync.WaitGroup
 
-	icons1 := []*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	icons1 := []displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	}
-	icons2 := []*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
+	icons2 := []displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: displayer.IconStateEmbedded},
 	}
-	icons3 := []*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateEmbedded},
+	icons3 := []displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(3), Name: "App3", State: displayer.IconStateEmbedded},
 	}
 
 	for i := 0; i < 30; i++ {

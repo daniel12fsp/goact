@@ -7,14 +7,15 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	x11tray "ui_toolkit/displayer/x11/tray"
+	displayer "ui_toolkit/displayer"
 )
 
 func TestGoroutineCleanupOnStop(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -46,18 +47,19 @@ func TestGoroutineCleanupOnStop(t *testing.T) {
 
 func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 
 	var m1 runtime.MemStats
 	runtime.ReadMemStats(&m1)
 
 	for i := 0; i < 1000; i++ {
-		icons := make([]*x11tray.TrayIcon, 10)
+		icons := make([]displayer.TrayIcon, 10)
 		for j := 0; j < 10; j++ {
-			icons[j] = &x11tray.TrayIcon{
+			icons[j] = displayer.TrayIcon{
 				Window: xproto.Window(i*10 + j),
 				Name:   "App",
-				State:  x11tray.IconStateEmbedded,
+				State:  displayer.IconStateEmbedded,
 			}
 		}
 		mockHost.SetIcons(icons)
@@ -71,7 +73,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 		mod.trayHost = mockHost
 		mod.mu.Unlock()
 
-		mockHost.SetIcons([]*x11tray.TrayIcon{})
+		mockHost.SetIcons([]displayer.TrayIcon{})
 	}
 
 	runtime.GC()
@@ -89,7 +91,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 func TestResourceCleanupOnError(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		mod := New().(*TraybarModule)
-
+		mod.config.ShowOnMonitor = "all"
 		mod.trayHost = nil
 
 		_, err := mod.Render(context.Background())
@@ -106,6 +108,7 @@ func TestResourceCleanupOnError(t *testing.T) {
 
 func TestConnectionCleanupOnX11Disconnect(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
@@ -132,6 +135,7 @@ func TestConnectionCleanupOnX11Disconnect(t *testing.T) {
 
 func TestConcurrentResourceAccess(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
 
@@ -140,8 +144,8 @@ func TestConcurrentResourceAccess(t *testing.T) {
 	go func() {
 		defer close(done)
 		for i := 0; i < 100; i++ {
-			icons := []*x11tray.TrayIcon{
-				{Window: xproto.Window(i), Name: "App", State: x11tray.IconStateEmbedded},
+			icons := []displayer.TrayIcon{
+				{Window: xproto.Window(i), Name: "App", State: displayer.IconStateEmbedded},
 			}
 			mockHost.SetIcons(icons)
 			time.Sleep(1 * time.Millisecond)
@@ -162,6 +166,7 @@ func TestConcurrentResourceAccess(t *testing.T) {
 func TestRapidStartStopCycles(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		mod := New().(*TraybarModule)
+		mod.config.ShowOnMonitor = "all"
 		mockHost := newMockTrayHost()
 
 		mod.mu.Lock()

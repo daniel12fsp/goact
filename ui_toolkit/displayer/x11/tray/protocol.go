@@ -1,7 +1,7 @@
 package x11
 
 const (
-	SystemTraySelectionFormat    = "_NET_SYSTEM_TRAY_S%s"
+	SystemTraySelectionFormat    = "_NET_SYSTEM_TRAY_S%d"
 	AtomNetSystemTrayOpcode      = "_NET_SYSTEM_TRAY_OPCODE"
 	AtomNetSystemTrayMessageData = "_NET_SYSTEM_TRAY_MESSAGE_DATA"
 	AtomNetSystemTrayOrientation = "_NET_SYSTEM_TRAY_ORIENTATION"

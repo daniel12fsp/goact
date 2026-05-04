@@ -16,6 +16,11 @@ import (
 
 var ErrSelectionFailed = displayer.ErrSelectionFailed
 var ErrAlreadyOwned = displayer.ErrAlreadyOwned
+var ErrNoX11Connection = displayer.ErrNoX11Connection
+
+// TrayConfig is an alias for the displayer TrayConfig so tests in this
+// package can construct config values without importing displayer.
+type TrayConfig = displayer.TrayConfig
 
 type TrayHost struct {
 	conn        *xgb.Conn
@@ -183,27 +188,33 @@ func (h *TrayHost) AcquireSelection() error {
 		return ErrSelectionFailed
 	}
 
+	// Announce our intent to become the system tray BEFORE attempting
+	// to acquire the selection. Well-behaved tray apps listen for
+	// MANAGER on the root window and release the selection on receipt.
+	h.sendManagerMessage(managerAtom, trayAtom)
+	h.conn.Sync()
+
 	currentOwner, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
 	if err != nil {
 		return fmt.Errorf("failed to get selection owner: %w", err)
 	}
 
-	needsForce := false
-	if currentOwner.Owner != 0 && currentOwner.Owner != h.barWindow {
-		if h.forceTake {
-			log.Debug("traybar: force taking selection from other owner", "other_window", currentOwner.Owner)
-			needsForce = true
-		} else if !h.windowExists(currentOwner.Owner) {
-			log.Debug("traybar: stale selection owner window, forcing acquisition", "stale_window", currentOwner.Owner)
-			needsForce = true
+	if currentOwner.Owner != 0 && currentOwner.Owner != h.ownerWindow {
+		// Another client owns the selection. X11 SetSelectionOwner
+		// from a non-owning client is silently rejected by the X
+		// server; we cannot force-take it. The MANAGER message we
+		// sent above should prompt well-behaved apps to release.
+		// Poll briefly in case the owner is about to release.
+		if h.forceTake || !h.windowExists(currentOwner.Owner) {
+			acquired := h.pollForSelectionRelease(trayAtom)
+			if !acquired {
+				log.Info("traybar: selection still owned by another client after poll", "owner", currentOwner.Owner)
+				return ErrAlreadyOwned
+			}
 		} else {
+			log.Info("traybar: selection owned by another client", "owner", currentOwner.Owner)
 			return ErrAlreadyOwned
 		}
-	}
-
-	if needsForce {
-		_ = xproto.SetSelectionOwnerChecked(h.conn, 0, trayAtom, xproto.TimeCurrentTime).Check()
-		h.conn.Sync()
 	}
 
 	if err := xproto.SetSelectionOwnerChecked(
@@ -214,14 +225,40 @@ func (h *TrayHost) AcquireSelection() error {
 	).Check(); err != nil {
 		return ErrSelectionFailed
 	}
-
-	h.sendManagerMessage(managerAtom, trayAtom)
-	h.owning = true
-	// Flush all selection ownership requests to the X server so tray
-	// clients immediately detect the new system tray owner and re-dock.
 	h.conn.Sync()
+
+	// Verify we actually own the selection. SetSelectionOwner.Check()
+	// only validates protocol-level correctness (valid window/atom);
+	// the X server may silently reject ownership changes from a
+	// non-owning client. GetSelectionOwner is a round-trip that
+	// returns the authoritative server state.
+	verify, _ := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
+	if verify.Owner != h.ownerWindow {
+		log.Info("traybar: SetSelectionOwner appeared to succeed but selection is still owned by another client", "actual_owner", verify.Owner, "our_window", h.ownerWindow)
+		return ErrAlreadyOwned
+	}
+
+	h.owning = true
 	log.Info("traybar: acquired system tray selection", "owner_window", h.ownerWindow, "bar_window", h.barWindow)
 	return nil
+}
+
+// pollForSelectionRelease polls GetSelectionOwner until the selection is
+// free (owner 0 or our window). Returns true if acquired, false on timeout.
+func (h *TrayHost) pollForSelectionRelease(trayAtom xproto.Atom) bool {
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		owner, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
+		if err != nil {
+			return false
+		}
+		if owner.Owner == 0 || owner.Owner == h.ownerWindow {
+			log.Debug("traybar: selection released by previous owner")
+			return true
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return false
 }
 
 func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
@@ -249,12 +286,17 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 }
 
 func (h *TrayHost) ProcessEvents(ctx context.Context) error {
+	heartbeat := time.NewTicker(30 * time.Second)
+	defer heartbeat.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-h.stopChan:
 			return nil
+		case <-heartbeat.C:
+			log.Debug("traybar: ProcessEvents alive, waiting for events")
 		default:
 			ev, err := h.conn.WaitForEvent()
 			if err != nil {
@@ -288,24 +330,31 @@ func (h *TrayHost) handleClientMessage(ev xproto.ClientMessageEvent) {
 	ownerWindow := h.ownerWindow
 	h.mu.RUnlock()
 
+	log.Info("traybar: received ClientMessage", "ev_type", ev.Type, "ev_window", ev.Window, "expected_type", opcodeAtom, "expected_window", ownerWindow)
+
 	if ev.Type != opcodeAtom {
+		log.Info("traybar: ClientMessage ignored - wrong type", "ev_type", ev.Type, "expected", opcodeAtom)
 		return
 	}
 	if ev.Window != ownerWindow {
+		log.Info("traybar: ClientMessage ignored - wrong window", "ev_window", ev.Window, "expected", ownerWindow)
 		return
 	}
 
 	data := ev.Data.Data32
 	if len(data) < 5 {
+		log.Info("traybar: ClientMessage ignored - data too short", "data_len", len(data))
 		return
 	}
 
 	if data[1] != OpcodeRequestDock {
+		log.Info("traybar: ClientMessage ignored - not a dock request", "opcode", data[1])
 		return
 	}
 
 	window := xproto.Window(data[2])
 	if window == 0 {
+		log.Info("traybar: ClientMessage ignored - zero window")
 		return
 	}
 	log.Info("traybar: dock request received", "icon_window", window)
@@ -362,10 +411,29 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	icon := NewTrayIcon(window)
 	x, y := h.calculateIconPosition(len(h.icons))
 
+	// Verify the icon window exists before attempting to reparent.
+	// If the client destroyed and recreated the window between dock
+	// requests, the old window ID may be invalid.
+	if h.conn == nil || h.screen == nil {
+		return
+	}
+
+	// Fast-path check: if the window doesn't exist, skip reparenting
+	// entirely.  This avoids noisy BadWindow warnings when the previous
+	// bar instance crashed and destroyed the icon along with the bar
+	// window.  The icon client is expected to detect the destruction
+	// (via DestroyNotify), recreate its window, and re-dock.
+	if !h.windowExists(window) {
+		log.Debug("traybar: dock request for non-existent window (was the bar restarted?)", "window", window)
+		return
+	}
+
+	log.Debug("traybar: docking icon", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "icon_size", h.iconSize, "bar_height", h.barHeight, "existing_icons", len(h.icons))
+
 	_ = xproto.UnmapWindowChecked(h.conn, window).Check()
 
 	if err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, x, y).Check(); err != nil {
-		log.Debug("traybar: ReparentWindow failed", "window", window, "error", err)
+		log.Warn("traybar: ReparentWindow failed", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "error", err)
 		return
 	}
 
@@ -385,7 +453,7 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	if err := xproto.ConfigureWindowChecked(h.conn, window,
 		xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
 		[]uint32{uint32(h.iconSize), uint32(h.iconSize)}).Check(); err != nil {
-		log.Debug("traybar: ConfigureWindow failed", "window", window, "error", err)
+		log.Warn("traybar: ConfigureWindow failed", "window", window, "error", err)
 		return
 	}
 

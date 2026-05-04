@@ -18,6 +18,13 @@ type componentConfig struct {
 	IsPrimary        bool
 }
 
+// MonitorConfig carries per-monitor runtime info injected during bar startup.
+type MonitorConfig struct {
+	ForceTake bool
+	MonitorID string
+	IsPrimary bool
+}
+
 func defaultConfig() componentConfig {
 	return componentConfig{
 		IconSize:         24,

@@ -14,7 +14,7 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
-var traybarForceTake bool
+var traybarForceTake bool = true
 
 type MonitorInfo struct {
 	ID      string

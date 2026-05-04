@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	module "bar/components"
+	"bar/components/traybar"
 	dsl "ui_toolkit/dsl"
 	flex "ui_toolkit/flex"
 	"ui_toolkit/flux"
@@ -134,7 +135,6 @@ func (b *Bar) Start(ctx context.Context) error {
 		b.mu.Unlock()
 		return nil
 	}
-	b.moduleHosts = make(map[string]runtimeModuleHost, len(b.moduleOrder))
 	app := b.app
 	b.mu.Unlock()
 
@@ -330,14 +330,10 @@ func configureComponentsForMonitor(components map[string]module.Component, monit
 
 	if tb, ok := components["traybar"]; ok {
 		if configurable, ok := tb.(interface{ Configure(interface{}) error }); ok {
-			tbCfg := struct {
-				forceTake bool
-				monitorID string
-				isPrimary bool
-			}{
-				forceTake: traybarForceTake,
-				monitorID: monitor.ID,
-				isPrimary: monitor.Primary,
+			tbCfg := traybar.MonitorConfig{
+				ForceTake: traybarForceTake,
+				MonitorID: monitor.ID,
+				IsPrimary: monitor.Primary,
 			}
 			_ = configurable.Configure(tbCfg)
 		}

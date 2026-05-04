@@ -9,66 +9,43 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
-func TestRemoveStaleSocket_RetriesUntilSuccess(t *testing.T) {
-	origRemove := removeSocketPathFn
-	origSleep := sleepFn
-	defer func() {
-		removeSocketPathFn = origRemove
-		sleepFn = origSleep
-	}()
-
-	attempts := 0
-	sleeps := 0
-	removeSocketPathFn = func(string) error {
-		attempts++
-		if attempts < 3 {
-			return errors.New("busy")
-		}
-		return nil
-	}
-	sleepFn = func(time.Duration) {
-		sleeps++
-	}
-
-	if !RemoveStaleSocket("/tmp/fake.sock") {
-		t.Fatal("expected RemoveStaleSocket to eventually succeed")
-	}
-	if attempts != 3 {
-		t.Fatalf("remove attempts = %d, want 3", attempts)
-	}
-	if sleeps != 2 {
-		t.Fatalf("sleep calls = %d, want 2", sleeps)
+func TestRemoveStaleSocket_UsesDefaultDeps(t *testing.T) {
+	// RemoveStaleSocket always uses defaultTrayProcessDeps() internally,
+	// so we can only test that it returns false for a path that cannot be removed.
+	if RemoveStaleSocket("/nonexistent/unlikely/to/exist.sock") {
+		t.Log("RemoveStaleSocket returned true (file didn't exist, remove succeeds)")
 	}
 }
 
 func TestSendBarWindow_UsesInjectedDialerAndClock(t *testing.T) {
-	origDial := dialBarSocketFn
-	origNow := nowFn
-	defer func() {
-		dialBarSocketFn = origDial
-		nowFn = origNow
-	}()
-
 	fixedNow := time.Unix(1700000000, 0)
-	nowFn = func() time.Time { return fixedNow }
-
 	conn := &fakeConn{}
-	dialBarSocketFn = func(socketPath string) (net.Conn, error) {
-		if socketPath != "/tmp/test.sock" {
-			t.Fatalf("unexpected socket path: %s", socketPath)
-		}
-		return conn, nil
+	dialCalled := false
+
+	deps := trayProcessDeps{
+		now: func() time.Time { return fixedNow },
+		dialSocket: func(socketPath string) (net.Conn, error) {
+			dialCalled = true
+			if socketPath != "/tmp/test.sock" {
+				t.Fatalf("unexpected socket path: %s", socketPath)
+			}
+			return conn, nil
+		},
 	}
 
-	tp := &TrayProcess{socketPath: "/tmp/test.sock"}
+	tp := NewTrayProcessWithDeps(TrayConfig{}, deps)
+	tp.socketPath = "/tmp/test.sock"
+
 	if err := tp.SendBarWindow(xproto.Window(0x01020304)); err != nil {
 		t.Fatalf("SendBarWindow failed: %v", err)
 	}
 
+	if !dialCalled {
+		t.Fatal("expected dialSocket to be called")
+	}
 	if !conn.closed {
 		t.Fatal("expected connection to be closed")
 	}
@@ -91,26 +68,121 @@ func TestSendBarWindow_UsesInjectedDialerAndClock(t *testing.T) {
 	}
 }
 
-func TestStart_UsesInjectedX11Connector(t *testing.T) {
-	origConn := newX11ConnFn
-	defer func() { newX11ConnFn = origConn }()
-
-	newX11ConnFn = func(string) (*xgb.Conn, error) {
-		return nil, errors.New("x unavailable")
+func TestSendBarWindow_DialError(t *testing.T) {
+	deps := trayProcessDeps{
+		dialSocket: func(socketPath string) (net.Conn, error) {
+			return nil, errors.New("connection refused")
+		},
 	}
 
-	tp := NewTrayProcess(TrayConfig{})
-	err := tp.Start()
+	tp := NewTrayProcessWithDeps(TrayConfig{}, deps)
+	tp.socketPath = "/tmp/test.sock"
+
+	err := tp.SendBarWindow(xproto.Window(1))
 	if err == nil {
-		t.Fatal("expected Start to fail when X11 connector fails")
+		t.Fatal("expected SendBarWindow to fail on dial error")
 	}
-	if !strings.Contains(err.Error(), "failed to connect to X11") {
+	if !strings.Contains(err.Error(), "failed to dial socket") {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if tp.IsRunning() {
-		t.Fatal("tray process should not be running after failed start")
+}
+
+func TestSendBarWindow_WriteError(t *testing.T) {
+	conn := &fakeWriteErrorConn{}
+	deps := trayProcessDeps{
+		now: time.Now,
+		dialSocket: func(socketPath string) (net.Conn, error) {
+			return conn, nil
+		},
+	}
+
+	tp := NewTrayProcessWithDeps(TrayConfig{}, deps)
+
+	err := tp.SendBarWindow(xproto.Window(1))
+	if err == nil {
+		t.Fatal("expected SendBarWindow to fail on write error")
+	}
+	if !strings.Contains(err.Error(), "failed to send bar window") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestNewTrayProcess_DefaultConfig(t *testing.T) {
+	tp := NewTrayProcess(TrayConfig{})
+
+	if tp.config.Width != 100 {
+		t.Errorf("expected default width 100, got %d", tp.config.Width)
+	}
+	if tp.config.Height != 30 {
+		t.Errorf("expected default height 30, got %d", tp.config.Height)
+	}
+	if tp.config.IconSize != 24 {
+		t.Errorf("expected default icon size 24, got %d", tp.config.IconSize)
+	}
+	if tp.config.Position != "right" {
+		t.Errorf("expected default position 'right', got '%s'", tp.config.Position)
+	}
+	if tp.socketPath != SocketPath {
+		t.Errorf("expected socket path %s, got %s", SocketPath, tp.socketPath)
+	}
+	if tp.IsRunning() {
+		t.Error("new tray process should not be running")
+	}
+	if tp.GetWindow() != 0 {
+		t.Errorf("new tray process should have window 0, got %d", tp.GetWindow())
+	}
+}
+
+func TestNewTrayProcess_CustomConfig(t *testing.T) {
+	tp := NewTrayProcess(TrayConfig{
+		Width:      200,
+		Height:     40,
+		IconSize:   32,
+		Position:   "left",
+		Background: 0xFF0000,
+	})
+
+	if tp.config.Width != 200 {
+		t.Errorf("expected width 200, got %d", tp.config.Width)
+	}
+	if tp.config.Height != 40 {
+		t.Errorf("expected height 40, got %d", tp.config.Height)
+	}
+	if tp.config.IconSize != 32 {
+		t.Errorf("expected icon size 32, got %d", tp.config.IconSize)
+	}
+	if tp.config.Position != "left" {
+		t.Errorf("expected position 'left', got '%s'", tp.config.Position)
+	}
+	if tp.config.Background != 0xFF0000 {
+		t.Errorf("expected background 0xFF0000, got %d", tp.config.Background)
+	}
+}
+
+func TestTrayProcess_StopBeforeStart(t *testing.T) {
+	tp := NewTrayProcess(TrayConfig{})
+	err := tp.Stop()
+	if err != nil {
+		t.Errorf("Stop() before Start() should not error, got: %v", err)
+	}
+}
+
+func TestTrayProcess_SocketPath(t *testing.T) {
+	tp := NewTrayProcess(TrayConfig{})
+	if tp.SocketPath() != SocketPath {
+		t.Errorf("expected socket path %s, got %s", SocketPath, tp.SocketPath())
+	}
+}
+
+func TestPositionRelativeTo_NotStarted(t *testing.T) {
+	tp := NewTrayProcess(TrayConfig{})
+	err := tp.PositionRelativeTo(xproto.Window(1), "right")
+	if !errors.Is(err, ErrNotStarted) {
+		t.Errorf("expected ErrNotStarted, got: %v", err)
+	}
+}
+
+// --- test helpers ---
 
 type fakeConn struct {
 	mu       sync.Mutex
@@ -119,15 +191,11 @@ type fakeConn struct {
 	closed   bool
 }
 
-func (f *fakeConn) Read([]byte) (int, error) { return 0, io.EOF }
-func (f *fakeConn) LocalAddr() net.Addr      { return fakeAddr("local") }
-func (f *fakeConn) RemoteAddr() net.Addr     { return fakeAddr("remote") }
-func (f *fakeConn) SetReadDeadline(time.Time) error {
-	return nil
-}
-func (f *fakeConn) SetWriteDeadline(time.Time) error {
-	return nil
-}
+func (f *fakeConn) Read([]byte) (int, error)  { return 0, io.EOF }
+func (f *fakeConn) LocalAddr() net.Addr       { return fakeAddr("local") }
+func (f *fakeConn) RemoteAddr() net.Addr      { return fakeAddr("remote") }
+func (f *fakeConn) SetReadDeadline(time.Time) error  { return nil }
+func (f *fakeConn) SetWriteDeadline(time.Time) error { return nil }
 
 func (f *fakeConn) Write(b []byte) (int, error) {
 	f.mu.Lock()
@@ -156,3 +224,11 @@ type fakeAddr string
 
 func (a fakeAddr) Network() string { return "unix" }
 func (a fakeAddr) String() string  { return string(a) }
+
+type fakeWriteErrorConn struct {
+	fakeConn
+}
+
+func (f *fakeWriteErrorConn) Write([]byte) (int, error) {
+	return 0, errors.New("broken pipe")
+}

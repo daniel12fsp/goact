@@ -7,7 +7,7 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	baricons "bar/icons"
-	x11tray "ui_toolkit/displayer/x11/tray"
+	displayer "ui_toolkit/displayer"
 	"ui_toolkit/render"
 
 	"github.com/jezek/xgb/xproto"
@@ -15,30 +15,35 @@ import (
 
 func TestTraybarOutput_EmptyOutputIsHidden(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{})
+	mockHost.SetIcons([]displayer.TrayIcon{})
 	mod.trayHost = mockHost
 
 	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if tree != nil {
-		t.Fatalf("expected nil tree when no tray icons, got %#v", tree)
+	if tree == nil {
+		t.Fatal("expected non-nil tree with zero-width container")
+	}
+	if tree.Root.Style.Width != 0 {
+		t.Fatalf("expected zero-width node for empty icons, got width %d", tree.Root.Style.Width)
 	}
 }
 
 func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 	mod.spacing = 4
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(3), Name: "App3", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -77,10 +82,10 @@ func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
 
 func TestMockTrayHost_GetIconsFiltersVisibility(t *testing.T) {
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "App2", State: x11tray.IconStateRemoved},
-		{Window: xproto.Window(3), Name: "App3", State: x11tray.IconStateDocking},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "App2", State: displayer.IconStateRemoved},
+		{Window: xproto.Window(3), Name: "App3", State: displayer.IconStateDocking},
 	})
 
 	icons := mockHost.GetIcons()
@@ -98,13 +103,14 @@ func TestMockTrayHost_GetIconsFiltersVisibility(t *testing.T) {
 
 func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 	mod.spacing = 4
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "Volume", State: x11tray.IconStateEmbedded},
-		{Window: xproto.Window(2), Name: "Network", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "Volume", State: displayer.IconStateEmbedded},
+		{Window: xproto.Window(2), Name: "Network", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -147,18 +153,22 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 
 func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{})
+	mockHost.SetIcons([]displayer.TrayIcon{})
 	mod.trayHost = mockHost
 
 	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if tree != nil {
-		t.Fatal("expected nil tree when tray has no visible icons")
+	if tree == nil {
+		t.Fatal("expected non-nil tree for empty icons (zero-width container)")
+	}
+	if tree.Root.Style.Width != 0 {
+		t.Fatalf("expected zero-width node for empty icons, got width %d", tree.Root.Style.Width)
 	}
 }
 

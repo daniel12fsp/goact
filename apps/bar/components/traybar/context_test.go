@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	x11tray "ui_toolkit/displayer/x11/tray"
+	displayer "ui_toolkit/displayer"
 )
 
 func TestStartWithCancelledContext(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -28,9 +29,10 @@ func TestStartWithCancelledContext(t *testing.T) {
 
 func TestOutputWithCancelledContext(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -49,9 +51,10 @@ func TestOutputWithCancelledContext(t *testing.T) {
 
 func TestStopDuringPendingOutput(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -83,6 +86,7 @@ func TestStopDuringPendingOutput(t *testing.T) {
 
 func TestEventLoopCancellation(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
 
@@ -104,9 +108,10 @@ func TestEventLoopCancellation(t *testing.T) {
 
 func TestContextTimeout(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -125,9 +130,10 @@ func TestContextTimeout(t *testing.T) {
 
 func TestContextDeadlineExceeded(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -146,9 +152,10 @@ func TestContextDeadlineExceeded(t *testing.T) {
 
 func TestMultipleContexts(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 
@@ -173,9 +180,10 @@ func TestMultipleContexts(t *testing.T) {
 
 func TestConcurrentContextCancellation(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
-	mockHost.SetIcons([]*x11tray.TrayIcon{
-		{Window: xproto.Window(1), Name: "App1", State: x11tray.IconStateEmbedded},
+	mockHost.SetIcons([]displayer.TrayIcon{
+		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 	mod.trayHost = mockHost
 

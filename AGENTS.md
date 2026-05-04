@@ -2,13 +2,13 @@
 
 `my_bar` is a Go system bar. 4-module workspace (`go.work`):
 
-| Module | Path | Purpose |
-|--------|------|---------|
-| `my_bar_root` | `./` | displayfactory, apputil |
-| `bar` | `apps/bar` | bar runtime: wiring, host, render |
-| `ui_toolkit` | `ui_toolkit` | UI framework (app-agnostic, must not import `bar`) |
+| Module        | Path         | Purpose                                            |
+| ------------- | ------------ | -------------------------------------------------- |
+| `my_bar_root` | `./`         | displayfactory, apputil                            |
+| `bar`         | `apps/bar`   | bar runtime: wiring, host, render                  |
+| `ui_toolkit`  | `ui_toolkit` | UI framework (app-agnostic, must not import `bar`) |
 
-**Layer stack:** `main.go` → `Bar` (apps/bar) → feature modules (apps/bar/components/*) → `ui_toolkit` (dsl, ui/components, ui, flex, flux, render, displayer, automation) → shared utils (apputil, displayfactory, fuzzy)
+**Layer stack:** `main.go` → `Bar` (apps/bar) → feature modules (apps/bar/components/\*) → `ui_toolkit` (dsl, ui/components, ui, flex, flux, render, displayer, automation) → shared utils (apputil, displayfactory, fuzzy)
 
 **Other apps:** `apps/demo`, `apps/search_tower`
 
@@ -139,38 +139,38 @@ type ImageProvider interface {
 
 ## Key Files by Task
 
-| Task | Files |
-|------|-------|
-| Startup | `apps/bar/cmd/main.go`, `apps/bar/runtime.go`, `apps/bar/render.go`, `apps/apputil/apputil.go`, `ui_toolkit/ui/framework_runtime.go` |
-| Render output | `ui_toolkit/ui/framework_runtime.go`, `ui_toolkit/ui/render.go`, `ui_toolkit/ui/components/render_tree.go`, `ui_toolkit/render/canvas_renderer.go` |
-| Layout | `ui_toolkit/ui/layout.go`, `ui_toolkit/flex/types.go`, `ui_toolkit/ui/components/layout_bridge.go` |
-| Component tree | `ui_toolkit/ui/components/tree_builder.go`, `ui_toolkit/ui/components/container.go`, `ui_toolkit/ui/components/module_base.go`, `ui_toolkit/dsl/dsl.go` |
-| Module lifecycle | `ui_toolkit/ui/components/runtime_types.go`, `apps/bar/components/types.go`, `apps/bar/runtime.go`, `apps/bar/components/shared/poller.go` |
-| Events/input | `ui_toolkit/ui/components/events.go`, `ui_toolkit/ui/components/handlers.go`, `ui_toolkit/ui/components/focus.go` |
-| Flux state | `ui_toolkit/flux/store.go`, `ui_toolkit/flux/reducer.go`, `ui_toolkit/flux/component_actions.go` |
-| Display backends | `ui_toolkit/displayer/backend.go`, `ui_toolkit/displayer/x11/main.go`, `ui_toolkit/displayer/png/main.go`, `displayfactory/factory.go` |
-| Automation | `ui_toolkit/automation/state_hub.go`, `ui_toolkit/automation/dispatcher.go`, `ui_toolkit/automation/types.go` |
-| Traybar | `apps/bar/components/traybar/traybar.go`, `apps/bar/components/traybar/tray_process.go`, `docs/troubleshooting/traybar.md` |
-| Workspace/WM | `apps/bar/components/workspace/workspace.go`, `apps/bar/components/wm/wm_manager.go`, `apps/bar/components/wm/wm_detect.go` |
-| Shared helpers | `apps/bar/components/shared/poller.go`, `shared/render.go`, `shared/config.go`, `shared/audio.go` |
-| Fonts/images | `ui_toolkit/render/font.go`, `ui_toolkit/render/canvas_renderer.go`, `ui_toolkit/render/image_provider.go` |
+| Task             | Files                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Startup          | `apps/bar/cmd/main.go`, `apps/bar/runtime.go`, `apps/bar/render.go`, `apps/apputil/apputil.go`, `ui_toolkit/ui/framework_runtime.go`                    |
+| Render output    | `ui_toolkit/ui/framework_runtime.go`, `ui_toolkit/ui/render.go`, `ui_toolkit/ui/components/render_tree.go`, `ui_toolkit/render/canvas_renderer.go`      |
+| Layout           | `ui_toolkit/ui/layout.go`, `ui_toolkit/flex/types.go`, `ui_toolkit/ui/components/layout_bridge.go`                                                      |
+| Component tree   | `ui_toolkit/ui/components/tree_builder.go`, `ui_toolkit/ui/components/container.go`, `ui_toolkit/ui/components/module_base.go`, `ui_toolkit/dsl/dsl.go` |
+| Module lifecycle | `ui_toolkit/ui/components/runtime_types.go`, `apps/bar/components/types.go`, `apps/bar/runtime.go`, `apps/bar/components/shared/poller.go`              |
+| Events/input     | `ui_toolkit/ui/components/events.go`, `ui_toolkit/ui/components/handlers.go`, `ui_toolkit/ui/components/focus.go`                                       |
+| Flux state       | `ui_toolkit/flux/store.go`, `ui_toolkit/flux/reducer.go`, `ui_toolkit/flux/component_actions.go`                                                        |
+| Display backends | `ui_toolkit/displayer/backend.go`, `ui_toolkit/displayer/x11/main.go`, `ui_toolkit/displayer/png/main.go`, `displayfactory/factory.go`                  |
+| Automation       | `ui_toolkit/automation/state_hub.go`, `ui_toolkit/automation/dispatcher.go`, `ui_toolkit/automation/types.go`                                           |
+| Traybar          | `apps/bar/components/traybar/traybar.go`, `apps/bar/components/traybar/tray_process.go`, `docs/troubleshooting/traybar.md`                              |
+| Workspace/WM     | `apps/bar/components/workspace/workspace.go`, `apps/bar/components/wm/wm_manager.go`, `apps/bar/components/wm/wm_detect.go`                             |
+| Shared helpers   | `apps/bar/components/shared/poller.go`, `shared/render.go`, `shared/config.go`, `shared/audio.go`                                                       |
+| Fonts/images     | `ui_toolkit/render/font.go`, `ui_toolkit/render/canvas_renderer.go`, `ui_toolkit/render/image_provider.go`                                              |
 
 ---
 
 ## Feature Modules (`apps/bar/components/`)
 
-| Module | Files | Polls |
-|--------|-------|-------|
-| battery | `battery.go`, `config.go`, `metrics.go` | UPower |
-| cpu | `cpu.go`, `config.go`, `metrics.go` | `/proc/stat` |
-| ram | `ram.go`, `config.go`, `metrics.go` | `/proc/meminfo` |
-| disk | `disk.go`, `config.go`, `metrics.go` | `syscall.Statfs` |
-| volume | `volume.go`, `config.go` | `pactl` |
-| microphone | `microphone.go`, `config.go` | `pactl` |
-| datetime | `datetime.go`, `config.go` | `time.Now()` |
-| workspace | `workspace.go`, `button_component.go`, `config.go` | WM IPC |
-| traybar | `traybar.go`, `tray_process.go`, `config.go` | X11 tray |
-| wm | `wm_manager.go`, `wm_detect.go`, `wm_i3.go`, `wm_generic.go` | WM detection |
+| Module     | Files                                                        | Polls            |
+| ---------- | ------------------------------------------------------------ | ---------------- |
+| battery    | `battery.go`, `config.go`, `metrics.go`                      | UPower           |
+| cpu        | `cpu.go`, `config.go`, `metrics.go`                          | `/proc/stat`     |
+| ram        | `ram.go`, `config.go`, `metrics.go`                          | `/proc/meminfo`  |
+| disk       | `disk.go`, `config.go`, `metrics.go`                         | `syscall.Statfs` |
+| volume     | `volume.go`, `config.go`                                     | `pactl`          |
+| microphone | `microphone.go`, `config.go`                                 | `pactl`          |
+| datetime   | `datetime.go`, `config.go`                                   | `time.Now()`     |
+| workspace  | `workspace.go`, `button_component.go`, `config.go`           | WM IPC           |
+| traybar    | `traybar.go`, `tray_process.go`, `config.go`                 | X11 tray         |
+| wm         | `wm_manager.go`, `wm_detect.go`, `wm_i3.go`, `wm_generic.go` | WM detection     |
 
 Shared: `poller.go`, `render.go`, `config.go`, `audio.go`, `color_hex.go`, `testing/mock_host.go`.
 
@@ -191,11 +191,10 @@ Shared: `poller.go`, `render.go`, `config.go`, `audio.go`, `color_hex.go`, `test
 
 ---
 
-## Commands
+## Validations
 
 ```bash
-go build ./apps/bar/cmd/bar
-go run ./apps/bar/cmd/bar [--log-level debug|info|warn|error]
 golangci-lint run
+go build ./..
 go test -race -timeout 3m ./...
 ```

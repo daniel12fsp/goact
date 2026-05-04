@@ -27,14 +27,13 @@ type TraybarModule struct {
 	stopped          bool
 	lastLogState     string
 	lastIconCount    int
-	onIconChange     func(int)
-	mu               sync.RWMutex
-	stopChan         chan struct{}
-	ownConn          *xgb.Conn
-	segment          shared.SegmentConfig
+	onIconChange      func(int)
+	mu                sync.RWMutex
+	stopChan          chan struct{}
+	ownConn           *xgb.Conn
+	segment           shared.SegmentConfig
 	lastInitAttempt  time.Time
 	initRetryBackoff time.Duration
-	wasLockedOut     bool
 	forceTake        bool
 	config           componentConfig
 }
@@ -70,6 +69,9 @@ func New() module.Component {
 		segment:          defaults.Segment,
 		stopChan:         make(chan struct{}),
 		initRetryBackoff: defaults.InitRetryBackoff,
+		config: componentConfig{
+			ShowOnMonitor: defaults.ShowOnMonitor,
+		},
 	}
 }
 
@@ -88,19 +90,21 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 		m.padding = c.Padding
 		m.segment = c.Segment
 		m.forceTake = c.ForceTake
-		m.config = c
+		m.initRetryBackoff = c.InitRetryBackoff
+		// Preserve monitor config fields that may have been set earlier.
+		m.config.ShowOnMonitor = c.ShowOnMonitor
+		if c.ShowOnMonitor == "" {
+			m.config.ShowOnMonitor = "primary"
+		}
 		return nil
 
-	case struct {
-		forceTake bool
-		monitorID string
-		isPrimary bool
-	}:
+	case MonitorConfig:
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.forceTake = c.forceTake
-		m.config.MonitorID = c.monitorID
-		m.config.IsPrimary = c.isPrimary
+		m.forceTake = c.ForceTake
+		m.config.MonitorID = c.MonitorID
+		m.config.IsPrimary = c.IsPrimary
+		log.Info("traybar: received monitor config", "monitor_id", c.MonitorID, "is_primary", c.IsPrimary, "force_take", c.ForceTake)
 		return nil
 
 	default:
@@ -114,12 +118,7 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	m.mu.RUnlock()
 
 	if !m.shouldRender(config) {
-		log.Debug("traybar: skipped render - not visible on this monitor", "monitor_id", config.MonitorID, "is_primary", config.IsPrimary, "show_on", config.ShowOnMonitor)
-		return nil, nil
-	}
-
-	if m.wasLockedOut {
-		log.Info("traybar: skipped render - locked out by another instance")
+		log.Info("traybar: skipped render - not visible on this monitor", "monitor_id", config.MonitorID, "is_primary", config.IsPrimary, "show_on", config.ShowOnMonitor)
 		return nil, nil
 	}
 
@@ -165,7 +164,12 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 			log.Info("traybar: tray host active but no icons docked yet")
 			m.updateLogState(stateNoIcons, 0)
 		}
-		return nil, nil
+		return &module.RenderTree{
+			Root: &module.Node{
+				Type:  module.NodeContainer,
+				Style: module.Style{Width: 0},
+			},
+		}, nil
 	}
 
 	if lastLogState != stateHasIcons || lastIconCount != len(icons) {
@@ -285,11 +289,6 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 		}
 	}()
 
-	if m.wasLockedOut {
-		log.Info("traybar: disabled - another my_bar instance owns the lock")
-		return nil
-	}
-
 	log.Info("traybar: starting module")
 
 	m.mu.Lock()
@@ -305,10 +304,6 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 }
 
 func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
-	if m.wasLockedOut {
-		return false
-	}
-
 	state := m.getTrayInitState()
 	if !state.canAttempt {
 		return state.hasTray
@@ -337,6 +332,7 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 		return false
 	}
 
+	log.Info("traybar: tray host initialized successfully")
 	go m.runEventLoop(ctx)
 	return true
 }
@@ -400,18 +396,22 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 
 	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
 
-	barWindow, ok := barWindowFromHandle(win)
-	if !ok {
+	barWindow, _, ok := barWindowFromHandle(win)
+	if !ok || barWindow == 0 {
 		log.Error("traybar: unsupported bar window handle type", "type", fmt.Sprintf("%T", win))
 		return nil, nil, errors.New("unsupported bar window handle")
 	}
 
+	// Use a dedicated X11 connection for the traybar. Sharing the bar's
+	// connection causes a data race on WaitForEvent — the bar's main event
+	// loop competes with the traybar's ProcessEvents, and ClientMessage
+	// dock requests get consumed by the bar and discarded.
 	ownConn, err := newTrayX11ConnFn("")
 	if err != nil {
 		log.Error("traybar: failed to create X11 connection", "error", err)
 		return nil, nil, err
 	}
-	log.Debug("traybar: X11 connection established")
+	log.Debug("traybar: dedicated X11 connection established")
 
 	cfg := displayer.TrayConfig{
 		Conn:      ownConn,
@@ -471,7 +471,7 @@ func (m *TraybarModule) runEventLoop(ctx context.Context) {
 		}
 	}()
 
-	log.Debug("traybar: event loop started")
+	log.Info("traybar: event loop starting")
 
 	m.mu.RLock()
 	trayHost := m.trayHost
@@ -479,7 +479,7 @@ func (m *TraybarModule) runEventLoop(ctx context.Context) {
 	m.mu.RUnlock()
 
 	if trayHost == nil {
-		log.Debug("traybar: event loop has no tray host")
+		log.Info("traybar: event loop has no tray host, aborting")
 		return
 	}
 
@@ -490,26 +490,27 @@ func (m *TraybarModule) runEventLoop(ctx context.Context) {
 				log.Error("traybar: panic in ProcessEvents goroutine", "panic", r)
 			}
 		}()
-		log.Debug("traybar: starting ProcessEvents")
+		log.Info("traybar: ProcessEvents started")
 		eventChan <- trayHost.ProcessEvents(ctx)
 	}()
 
 	for {
 		select {
 		case <-stopChan:
-			log.Debug("traybar: event loop stopped via stopChan")
+			log.Info("traybar: event loop stopped via stopChan")
 			return
 		case <-ctx.Done():
-			log.Debug("traybar: event loop stopped via context")
+			log.Info("traybar: event loop stopped via context")
 			return
 		case err := <-eventChan:
 			if err != nil {
 				if err == context.Canceled || err == context.DeadlineExceeded {
-					log.Debug("traybar: ProcessEvents exited", "error", err)
+					log.Info("traybar: ProcessEvents exited", "error", err)
 					return
 				}
 				log.Error("traybar: ProcessEvents error", "error", err)
 			}
+			log.Info("traybar: ProcessEvents returned, event loop exiting")
 			return
 		}
 	}
@@ -660,21 +661,30 @@ func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
 
-func barWindowFromHandle(win any) (xproto.Window, bool) {
+// x11WindowConn is satisfied by x11WindowHandle from the X11 display backend.
+type x11WindowConn interface {
+	X11Window() xproto.Window
+	X11Conn() *xgb.Conn
+}
+
+func barWindowFromHandle(win any) (xproto.Window, *xgb.Conn, bool) {
+	if xw, ok := win.(x11WindowConn); ok {
+		return xw.X11Window(), xw.X11Conn(), true
+	}
 	switch w := win.(type) {
 	case xproto.Window:
-		return w, true
+		return w, nil, true
 	case uintptr:
-		return xproto.Window(w), true
+		return xproto.Window(w), nil, true
 	case uint32:
-		return xproto.Window(w), true
+		return xproto.Window(w), nil, true
 	case int:
 		if w <= 0 {
-			return 0, false
+			return 0, nil, false
 		}
-		return xproto.Window(w), true
+		return xproto.Window(w), nil, true
 	default:
-		return 0, false
+		return 0, nil, false
 	}
 }
 

@@ -213,8 +213,18 @@ func (s *X11BarSurface) GetHeight() int {
 	return s.height
 }
 
+// x11WindowHandle bundles the X11 window with its connection so the
+// traybar can issue requests on the same connection as the bar.
+type x11WindowHandle struct {
+	window xproto.Window
+	conn   *xgb.Conn
+}
+
+func (h x11WindowHandle) X11Window() xproto.Window { return h.window }
+func (h x11WindowHandle) X11Conn() *xgb.Conn       { return h.conn }
+
 func (s *X11BarSurface) GetWindow() any {
-	return s.window
+	return x11WindowHandle{window: s.window, conn: s.conn}
 }
 
 func (s *X11BarSurface) GetScreenSize() (int, int) {

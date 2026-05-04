@@ -55,7 +55,7 @@ my_bar on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  m
 ```bash
   # Unique log lines by hash
   go run . 2>&1 | jq -s 'unique_by(.hash)'
-
+cat /tmp/my_bar.log | jq -cs 'unique_by(.hash)'
   # Find duplicates
   go run . 2>&1 | jq -r '.hash' | sort | uniq -c | sort -rn
 ```

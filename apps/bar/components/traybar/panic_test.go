@@ -7,6 +7,7 @@ import (
 
 func TestPanicInAcquireSelection(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -19,6 +20,7 @@ func TestPanicInAcquireSelection(t *testing.T) {
 
 func TestPanicInProcessEvents(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
 	mockHost.owning = true
@@ -43,6 +45,7 @@ func TestPanicInProcessEvents(t *testing.T) {
 
 func TestPanicInDockIcon(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -61,6 +64,7 @@ func TestPanicInDockIcon(t *testing.T) {
 
 func TestPanicInGetIcons(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
@@ -73,8 +77,8 @@ func TestPanicInGetIcons(t *testing.T) {
 
 	tree, err := mod.Render(context.Background())
 
-	if tree != nil {
-		t.Error("Expected nil tree when no tray icons are available")
+	if tree == nil {
+		t.Error("Expected non-nil tree even when no icons (returns zero-width container)")
 	}
 
 	_ = err
@@ -82,6 +86,7 @@ func TestPanicInGetIcons(t *testing.T) {
 
 func TestPanicInClose(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
@@ -100,6 +105,7 @@ func TestPanicInClose(t *testing.T) {
 
 func TestMultiplePanicsRecovery(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 
 	for i := 0; i < 5; i++ {
 		mockHost := newMockTrayHost()
@@ -120,6 +126,7 @@ func TestMultiplePanicsRecovery(t *testing.T) {
 
 func TestPanicRecoveryWithNilHost(t *testing.T) {
 	mod := New().(*TraybarModule)
+	mod.config.ShowOnMonitor = "all"
 	mod.trayHost = nil
 
 	defer func() {

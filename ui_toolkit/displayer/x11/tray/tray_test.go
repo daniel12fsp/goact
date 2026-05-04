@@ -3,6 +3,7 @@ package x11
 import (
 	"testing"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -12,7 +13,7 @@ func TestProtocolConstants(t *testing.T) {
 		constant string
 		expected string
 	}{
-		{"SystemTrayFormat", SystemTraySelectionFormat, "_NET_SYSTEM_TRAY_S%s"},
+		{"SystemTrayFormat", SystemTraySelectionFormat, "_NET_SYSTEM_TRAY_S%d"},
 		{"OpcodeAtom", AtomNetSystemTrayOpcode, "_NET_SYSTEM_TRAY_OPCODE"},
 		{"MessageDataAtom", AtomNetSystemTrayMessageData, "_NET_SYSTEM_TRAY_MESSAGE_DATA"},
 		{"ManagerAtom", AtomManager, "MANAGER"},
@@ -150,6 +151,56 @@ func TestIconList_Sort(t *testing.T) {
 	}
 	if icons[2].Priority != 30 {
 		t.Errorf("expected third icon priority 30, got %d", icons[2].Priority)
+	}
+}
+
+func TestTrayHost_WindowExists_ZeroWindow(t *testing.T) {
+	host := &TrayHost{}
+
+	// window 0 should always return false (even with nil conn)
+	if host.windowExists(0) {
+		t.Error("windowExists(0) should return false")
+	}
+}
+
+func TestTrayHost_WindowExists_RealWindow(t *testing.T) {
+	conn, err := xgb.NewConnDisplay("")
+	if err != nil {
+		t.Skip("X11 display not available")
+	}
+	defer conn.Close()
+
+	setup := xproto.Setup(conn)
+	if len(setup.Roots) == 0 {
+		t.Fatal("no screens found")
+	}
+	screen := setup.Roots[0]
+
+	// Create a real window and verify windowExists reports it correctly.
+	window, err := xproto.NewWindowId(conn)
+	if err != nil {
+		t.Fatalf("failed to create window id: %v", err)
+	}
+
+	err = xproto.CreateWindowChecked(conn, screen.RootDepth, window, screen.Root,
+		0, 0, 100, 100, 0, xproto.WindowClassInputOutput, screen.RootVisual, 0, nil).Check()
+	if err != nil {
+		t.Fatalf("failed to create window: %v", err)
+	}
+	defer xproto.DestroyWindow(conn, window)
+
+	host := &TrayHost{conn: conn, screen: &screen}
+
+	if !host.windowExists(window) {
+		t.Error("windowExists() should return true for valid window")
+	}
+
+	// After destruction, window should not exist
+	xproto.DestroyWindow(conn, window)
+	conn.Sync()
+
+	if host.windowExists(window) {
+		t.Error("windowExists() should return false after window is destroyed")
 	}
 }
 
