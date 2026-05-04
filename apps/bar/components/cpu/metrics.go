@@ -22,10 +22,7 @@ type CPUTracker struct {
 	prevCPU cpuStats
 }
 
-//nolint:gochecknoglobals // per-process CPU delta tracking
-var tracker CPUTracker
-
-func readCPUUsage() (float64, error) {
+func (t *CPUTracker) readCPUUsage() (float64, error) {
 	file, err := os.Open("/proc/stat")
 	if err != nil {
 		return 0, fmt.Errorf("failed to open /proc/stat: %w", err)
@@ -55,17 +52,17 @@ func readCPUUsage() (float64, error) {
 		}
 	}
 
-	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
 
-	if tracker.prevCPU.total == 0 {
-		tracker.prevCPU = cpuStats{idle: idle, total: total}
+	if t.prevCPU.total == 0 {
+		t.prevCPU = cpuStats{idle: idle, total: total}
 		return 0, nil
 	}
 
-	deltaIdle := idle - tracker.prevCPU.idle
-	deltaTotal := total - tracker.prevCPU.total
-	tracker.prevCPU = cpuStats{idle: idle, total: total}
+	deltaIdle := idle - t.prevCPU.idle
+	deltaTotal := total - t.prevCPU.total
+	t.prevCPU = cpuStats{idle: idle, total: total}
 
 	if deltaTotal == 0 {
 		return 0, nil

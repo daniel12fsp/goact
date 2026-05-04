@@ -22,6 +22,7 @@ type CPUModule struct {
 	padding        [4]int
 	segment        shared.SegmentConfig
 	poller         shared.Poller
+	tracker        CPUTracker
 }
 
 type Option func(*CPUModule)
@@ -86,7 +87,7 @@ func (m *CPUModule) Stop() error {
 }
 
 func (m *CPUModule) refreshUsage() {
-	usage, err := readCPUUsage()
+	usage, err := m.tracker.readCPUUsage()
 	if err != nil {
 		log.Debug("cpu: failed to get usage", "error", err)
 		m.mu.Lock()

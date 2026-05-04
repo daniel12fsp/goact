@@ -21,15 +21,7 @@ const (
 	justifyFlexEnd    = "flex-end"
 )
 
-//nolint:gochecknoglobals // DSL aliases are intentional package-level API sugar
-var (
-	Window = dsl.Window
-	Flex   = dsl.Flex
-	Button = dsl.Button
-	Text   = dsl.Text
-	Named  = dsl.Named
-	El     = dsl.El
-)
+
 
 func convertDirection(val any) flex.Direction {
 	if s, ok := val.(string); ok {

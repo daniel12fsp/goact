@@ -51,21 +51,30 @@ func (h *ClickHandler) Reset() {
 	h.handlers = make(map[string]func())
 }
 
-//nolint:gochecknoglobals // global click handler is shared app runtime state
-var defaultClickHandler = NewClickHandler()
+var (
+	defaultHandlerOnce sync.Once
+	defaultHandler     *ClickHandler
+)
+
+func getDefaultHandler() *ClickHandler {
+	defaultHandlerOnce.Do(func() {
+		defaultHandler = NewClickHandler()
+	})
+	return defaultHandler
+}
 
 func RegisterClickHandler(payload string, fn func()) {
-	defaultClickHandler.Register(payload, fn)
+	getDefaultHandler().Register(payload, fn)
 }
 
 func InvokeClickHandler(payload string) {
-	defaultClickHandler.Invoke(payload)
+	getDefaultHandler().Invoke(payload)
 }
 
 func HasClickHandler(payload string) bool {
-	return defaultClickHandler.Has(payload)
+	return getDefaultHandler().Has(payload)
 }
 
 func ResetClickHandlers() {
-	defaultClickHandler.Reset()
+	getDefaultHandler().Reset()
 }

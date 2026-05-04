@@ -77,19 +77,12 @@ type Rect struct {
 	X, Y, W, H int
 }
 
-//nolint:gocyclo // flex layout computes wrapping, sizing, alignment, and justification in one pass
 func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 	if len(items) == 0 {
 		return nil
 	}
 
-	gap := container.Gap
-	if container.RowGap > 0 && container.Direction == Row {
-		gap = container.RowGap
-	}
-	if container.ColumnGap > 0 && container.Direction == Column {
-		gap = container.ColumnGap
-	}
+	gap := effectiveGap(container)
 
 	var lines [][]int
 	var lineHeights []int
@@ -100,6 +93,26 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 		lines, lineHeights = computeColumnLines(container, parentW, parentH, items, gap)
 	}
 
+	result := placeItemsOnLines(container, parentW, parentH, items, lines, lineHeights, gap)
+
+	applyJustifyContent(container, parentW, parentH, result, lines, items, gap)
+	applyWrapDirection(container, parentW, parentH, result, lines, items, gap)
+
+	return result
+}
+
+func effectiveGap(container Container) int {
+	gap := container.Gap
+	if container.RowGap > 0 && container.Direction == Row {
+		gap = container.RowGap
+	}
+	if container.ColumnGap > 0 && container.Direction == Column {
+		gap = container.ColumnGap
+	}
+	return gap
+}
+
+func placeItemsOnLines(container Container, parentW, parentH int, items []Item, lines [][]int, lineHeights []int, gap int) []Rect {
 	result := make([]Rect, len(items))
 	globalY := 0
 	globalX := 0
@@ -110,46 +123,13 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 
 		for _, itemIdx := range lineItems {
 			item := items[itemIdx]
-			w, h := computeItemSize(item, container, parentW, parentH, mainPos, lineItems, items, gap, lines, lineIdx)
+			w, h := computeItemSize(item, container, parentW, parentH, items, lineItems, gap)
 
-			if item.MinW > 0 && w < item.MinW {
-				w = item.MinW
-			}
-			if item.MaxW > 0 && w > item.MaxW {
-				w = item.MaxW
-			}
-			if item.MinH > 0 && h < item.MinH {
-				h = item.MinH
-			}
-			if item.MaxH > 0 && h > item.MaxH {
-				h = item.MaxH
-			}
+			w = clampInt(w, item.MinW, item.MaxW, 1)
+			h = clampInt(h, item.MinH, item.MaxH, 1)
 
-			if w < 1 {
-				w = 1
-			}
-			if h < 1 {
-				h = 1
-			}
-
-			var x, y int
-			if container.Direction == Row {
-				marginTop := item.Margin[0]
-				alignY := computeAlignY(item, container, h, parentH)
-				x = mainPos
-				y = globalY + marginTop + alignY
-			} else {
-				alignX := computeAlignX(item, container, w, parentW)
-				x = globalX + alignX
-				y = mainPos
-			}
-
-			result[itemIdx] = Rect{
-				X: x,
-				Y: y,
-				W: w,
-				H: h,
-			}
+			x, y := itemPosition(container, item, w, h, parentW, parentH, mainPos, globalY, globalX)
+			result[itemIdx] = Rect{X: x, Y: y, W: w, H: h}
 
 			if container.Direction == Row {
 				mainPos += w + gap
@@ -164,11 +144,30 @@ func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 			globalX += lineSize + gap
 		}
 	}
-
-	applyJustifyContent(container, parentW, parentH, result, lines, items, gap)
-	applyWrapDirection(container, parentW, parentH, result, lines, items, gap)
-
 	return result
+}
+
+func clampInt(val, min, max, fallback int) int {
+	if min > 0 && val < min {
+		val = min
+	}
+	if max > 0 && val > max {
+		val = max
+	}
+	if val < fallback {
+		val = fallback
+	}
+	return val
+}
+
+func itemPosition(container Container, item Item, w, h, parentW, parentH, mainPos, globalY, globalX int) (int, int) {
+	if container.Direction == Row {
+		marginTop := item.Margin[0]
+		alignY := computeAlignY(item, container, h, parentH)
+		return mainPos, globalY + marginTop + alignY
+	}
+	alignX := computeAlignX(item, container, w, parentW)
+	return globalX + alignX, mainPos
 }
 
 func computeRowLines(container Container, parentW, parentH int, items []Item, gap int) ([][]int, []int) {
@@ -179,7 +178,6 @@ func computeColumnLines(container Container, parentW, parentH int, items []Item,
 	return computeLines(container, parentW, parentH, items, gap, false)
 }
 
-//nolint:gocyclo // line breaking handles row/column modes and wrapping constraints
 func computeLines(container Container, parentW, parentH int, items []Item, gap int, isRow bool) ([][]int, []int) {
 	if !container.Wrap {
 		indices := make([]int, len(items))
@@ -192,43 +190,28 @@ func computeLines(container Container, parentW, parentH int, items []Item, gap i
 		return [][]int{indices}, []int{computeMaxIntrinsicW(items)}
 	}
 
+	return wrapLines(items, gap, parentSize(container, parentW, parentH, isRow), isRow)
+}
+
+func parentSize(container Container, parentW, parentH int, isRow bool) int {
+	if isRow {
+		return parentW
+	}
+	return parentH
+}
+
+func wrapLines(items []Item, gap, parentSize int, isRow bool) ([][]int, []int) {
+	getIntrinsic := intrinsicGetter(isRow)
+	getCrossSize := crossSizeGetter(isRow)
+
 	var lines [][]int
 	var currentLine []int
 	var currentSize int
 
-	getIntrinsic := func(item Item) int {
-		if isRow {
-			sz := item.FlexBasis
-			if sz == 0 {
-				sz = item.IntrinsicW
-			}
-			return sz
-		}
-		sz := item.FlexBasis
-		if sz == 0 {
-			sz = item.IntrinsicH
-		}
-		return sz
-	}
-
-	getCrossSize := func(item Item) int {
-		if isRow {
-			return item.IntrinsicH
-		}
-		return item.IntrinsicW
-	}
-
-	parentSize := parentW
-	if !isRow {
-		parentSize = parentH
-	}
-
 	for i, item := range items {
 		itemSize := getIntrinsic(item)
 
-		needsWrap := currentSize+itemSize > parentSize && len(currentLine) > 0
-
-		if needsWrap {
+		if currentSize+itemSize > parentSize && len(currentLine) > 0 {
 			lines = append(lines, currentLine)
 			currentLine = []int{}
 			currentSize = 0
@@ -242,18 +225,46 @@ func computeLines(container Container, parentW, parentH int, items []Item, gap i
 		lines = append(lines, currentLine)
 	}
 
+	lineSizes := lineCrossSizes(lines, items, getCrossSize)
+	return lines, lineSizes
+}
+
+func intrinsicGetter(isRow bool) func(Item) int {
+	if isRow {
+		return func(item Item) int {
+			if item.FlexBasis != 0 {
+				return item.FlexBasis
+			}
+			return item.IntrinsicW
+		}
+	}
+	return func(item Item) int {
+		if item.FlexBasis != 0 {
+			return item.FlexBasis
+		}
+		return item.IntrinsicH
+	}
+}
+
+func crossSizeGetter(isRow bool) func(Item) int {
+	if isRow {
+		return func(item Item) int { return item.IntrinsicH }
+	}
+	return func(item Item) int { return item.IntrinsicW }
+}
+
+func lineCrossSizes(lines [][]int, items []Item, getCrossSize func(Item) int) []int {
 	lineSizes := make([]int, len(lines))
 	for i, line := range lines {
 		maxCross := 0
 		for _, itemIdx := range line {
-			if getCrossSize(items[itemIdx]) > maxCross {
-				maxCross = getCrossSize(items[itemIdx])
+			if sz := getCrossSize(items[itemIdx]); sz > maxCross {
+				maxCross = sz
 			}
 		}
 		lineSizes[i] = maxCross
 	}
-
-	return lines, lineSizes
+	return lineSizes
 }
 
 func computeMaxIntrinsicH(items []Item) int {
@@ -282,92 +293,97 @@ func computeMaxIntrinsicW(items []Item) int {
 	return maxW
 }
 
-//nolint:gocyclo,nestif // sizing blends grow/shrink logic with axis-specific stretching rules
-func computeItemSize(item Item, container Container, parentMainSize, parentCrossSize, itemPos int, lineItems []int, items []Item, gap int, lines [][]int, lineIdx int) (int, int) {
-
-	flexGrow := item.FlexGrow
-	flexShrink := item.FlexShrink
-
+func computeItemSize(item Item, container Container, parentMainSize, parentCrossSize int, items []Item, lineItems []int, gap int) (int, int) {
 	if container.Direction == Row {
-		flexBasis := item.FlexBasis
-		if flexBasis == 0 {
-			flexBasis = item.IntrinsicW
-		}
+		return computeRowItemSize(item, items, lineItems, parentMainSize, parentCrossSize, container.AlignItems, gap)
+	}
+	return computeColumnItemSize(item, items, lineItems, parentMainSize, parentCrossSize, container.AlignItems, gap)
+}
 
-		totalBasis := 0
-		for _, idx := range lineItems {
-			b := items[idx].FlexBasis
-			if b == 0 {
-				b = items[idx].IntrinsicW
-			}
-			totalBasis += b
-		}
-
-		mainSize := parentMainSize - gap*(len(lineItems)-1)
-
-		if totalBasis < mainSize && flexGrow > 0 {
-			totalGrow := 0.0
-			for _, idx := range lineItems {
-				totalGrow += items[idx].FlexGrow
-			}
-			if totalGrow > 0 {
-				extra := mainSize - totalBasis
-				flexBasis = flexBasis + int(float64(extra)*(flexGrow/totalGrow))
-			}
-		} else if totalBasis > mainSize && flexShrink > 0 {
-			shrinkRatio := float64(flexShrink) * float64(flexBasis)
-			totalShrink := 0.0
-			for _, idx := range lineItems {
-				b := items[idx].FlexBasis
-				if b == 0 {
-					b = items[idx].IntrinsicW
-				}
-				s := items[idx].FlexShrink * float64(b)
-				totalShrink += s
-			}
-			if totalShrink > 0 {
-				overflow := totalBasis - mainSize
-				flexBasis = flexBasis - int(float64(overflow)*(shrinkRatio/totalShrink))
-			}
-		}
-
-		w := flexBasis
-		h := item.IntrinsicH
-
-		alignItems := item.AlignSelf
-		if alignItems == 0 {
-			alignItems = container.AlignItems
-		}
-
-		if alignItems == AlignStretch {
-			h = parentCrossSize
-		} else if h == 0 {
-			h = parentCrossSize
-		}
-
-		return w, h
+func computeRowItemSize(item Item, items []Item, lineItems []int, mainSize, crossSize int, containerAlign AlignItems, gap int) (int, int) {
+	flexBasis := item.FlexBasis
+	if flexBasis == 0 {
+		flexBasis = item.IntrinsicW
 	}
 
+	totalBasis := totalLineBasis(items, lineItems, true)
+	flexBasis = applyFlexGrowShrink(flexBasis, item.FlexGrow, item.FlexShrink, totalBasis, mainSize, lineItems, items, gap)
+
+	w := flexBasis
+	h := crossDimension(crossSize, item.AlignSelf, containerAlign, item.IntrinsicH)
+	return w, h
+}
+
+func computeColumnItemSize(item Item, items []Item, lineItems []int, mainSize, crossSize int, containerAlign AlignItems, gap int) (int, int) {
 	flexBasis := item.FlexBasis
 	if flexBasis == 0 {
 		flexBasis = item.IntrinsicH
 	}
 
 	h := flexBasis
-	w := item.IntrinsicW
-
-	alignItems := item.AlignSelf
-	if alignItems == 0 {
-		alignItems = container.AlignItems
-	}
-
-	if alignItems == AlignStretch {
-		w = parentCrossSize
-	} else if w == 0 {
-		w = 50
-	}
-
+	w := crossDimension(crossSize, item.AlignSelf, containerAlign, item.IntrinsicW)
 	return w, h
+}
+
+func totalLineBasis(items []Item, lineItems []int, isRow bool) int {
+	total := 0
+	for _, idx := range lineItems {
+		b := items[idx].FlexBasis
+		if b == 0 {
+			if isRow {
+				b = items[idx].IntrinsicW
+			} else {
+				b = items[idx].IntrinsicH
+			}
+		}
+		total += b
+	}
+	return total
+}
+
+func applyFlexGrowShrink(basis int, grow, shrink float64, totalBasis, mainSize int, lineItems []int, items []Item, gap int) int {
+	available := mainSize - gap*(len(lineItems)-1)
+
+	if totalBasis < available && grow > 0 {
+		totalGrow := 0.0
+		for _, idx := range lineItems {
+			totalGrow += items[idx].FlexGrow
+		}
+		if totalGrow > 0 {
+			extra := available - totalBasis
+			basis = basis + int(float64(extra)*(grow/totalGrow))
+		}
+	} else if totalBasis > available && shrink > 0 {
+		shrinkRatio := float64(shrink) * float64(basis)
+		totalShrink := 0.0
+		for _, idx := range lineItems {
+			b := items[idx].FlexBasis
+			if b == 0 {
+				b = items[idx].IntrinsicW
+			}
+			totalShrink += items[idx].FlexShrink * float64(b)
+		}
+		if totalShrink > 0 {
+			overflow := totalBasis - available
+			basis = basis - int(float64(overflow)*(shrinkRatio/totalShrink))
+		}
+	}
+	return basis
+}
+
+func crossDimension(crossSize int, selfAlign, containerAlign AlignItems, intrinsic int) int {
+	align := selfAlign
+	if align == 0 {
+		align = containerAlign
+	}
+
+	if align == AlignStretch {
+		return crossSize
+	}
+	if intrinsic == 0 {
+		return crossSize
+	}
+	return intrinsic
 }
 
 func computeAlignY(item Item, container Container, itemH, parentH int) int {
@@ -375,21 +391,7 @@ func computeAlignY(item Item, container Container, itemH, parentH int) int {
 	if alignItems == 0 {
 		alignItems = container.AlignItems
 	}
-
-	switch alignItems {
-	case AlignStretch:
-		return 0
-	case AlignFlexStart:
-		return 0
-	case AlignFlexEnd:
-		return parentH - itemH
-	case AlignCenter:
-		return (parentH - itemH) / 2
-	case AlignBaseline:
-		return 0
-	default:
-		return 0
-	}
+	return alignOffset(alignItems, itemH, parentH)
 }
 
 func computeAlignX(item Item, container Container, itemW, parentW int) int {
@@ -397,121 +399,116 @@ func computeAlignX(item Item, container Container, itemW, parentW int) int {
 	if alignItems == 0 {
 		alignItems = container.AlignItems
 	}
+	return alignOffset(alignItems, itemW, parentW)
+}
 
-	switch alignItems {
-	case AlignStretch:
-		return 0
-	case AlignFlexStart:
+func alignOffset(align AlignItems, itemSize, parentSize int) int {
+	switch align {
+	case AlignStretch, AlignFlexStart, AlignBaseline:
 		return 0
 	case AlignFlexEnd:
-		return parentW - itemW
+		return parentSize - itemSize
 	case AlignCenter:
-		return (parentW - itemW) / 2
-	case AlignBaseline:
-		return 0
+		return (parentSize - itemSize) / 2
 	default:
 		return 0
 	}
 }
 
-//nolint:gocyclo,nestif // all justify-content modes are handled in one switch for both axes
 func applyJustifyContent(container Container, parentW, parentH int, result []Rect, lines [][]int, items []Item, gap int) {
+	justify := container.JustifyContent
+	if justify == 0 {
+		justify = JustifyFlexStart
+	}
+
 	for _, lineItems := range lines {
 		if len(lineItems) == 0 {
 			continue
 		}
 
-		var lineSize, parentSize int
-		if container.Direction == Row {
-			lineSize = 0
-			for _, itemIdx := range lineItems {
-				lineSize += result[itemIdx].W
-			}
-			lineSize += gap * (len(lineItems) - 1)
-			parentSize = parentW
-		} else {
-			lineSize = 0
-			for _, itemIdx := range lineItems {
-				lineSize += result[itemIdx].H
-			}
-			lineSize += gap * (len(lineItems) - 1)
-			parentSize = parentH
-		}
-
+		lineSize, parentSize := measureLine(container, result, lineItems, gap, parentW, parentH)
 		remaining := parentSize - lineSize
 		if remaining <= 0 {
 			continue
 		}
 
-		justify := container.JustifyContent
-		if justify == 0 {
-			justify = JustifyFlexStart
-		}
+		applyJustifyMode(justify, container.Direction, result, lineItems, remaining, gap)
+	}
+}
 
-		switch justify {
-		case JustifyFlexStart:
-		case JustifyCenter:
-			offset := remaining / 2
-			for _, itemIdx := range lineItems {
-				if container.Direction == Row {
-					result[itemIdx].X += offset
-				} else {
-					result[itemIdx].Y += offset
-				}
-			}
-		case JustifyFlexEnd:
-			for _, itemIdx := range lineItems {
-				if container.Direction == Row {
-					result[itemIdx].X += remaining
-				} else {
-					result[itemIdx].Y += remaining
-				}
-			}
-		case JustifySpaceBetween:
-			if len(lineItems) > 1 {
-				space := remaining / (len(lineItems) - 1)
-				for i, itemIdx := range lineItems {
-					if container.Direction == Row {
-						result[itemIdx].X += i * space
-					} else {
-						result[itemIdx].Y += i * space
-					}
-				}
-			}
-		case JustifySpaceAround:
-			if len(lineItems) > 0 {
-				spacePerItem := remaining / len(lineItems)
-				for i, itemIdx := range lineItems {
-					offset := spacePerItem / 2
-					if i == 0 {
-						if container.Direction == Row {
-							result[itemIdx].X += offset
-						} else {
-							result[itemIdx].Y += offset
-						}
-					} else {
-						prevItemIdx := lineItems[i-1]
-						prevItem := result[prevItemIdx]
-						if container.Direction == Row {
-							result[itemIdx].X = prevItem.X + prevItem.W + gap + spacePerItem
-						} else {
-							result[itemIdx].Y = prevItem.Y + prevItem.H + gap + spacePerItem
-						}
-					}
-				}
-			}
-		case JustifySpaceEvenly:
-			gapCount := len(lineItems) - 1
-			spacePerGap := float64(remaining) / float64(gapCount+1)
+func measureLine(container Container, result []Rect, lineItems []int, gap, parentW, parentH int) (int, int) {
+	if container.Direction == Row {
+		lineSize := 0
+		for _, itemIdx := range lineItems {
+			lineSize += result[itemIdx].W
+		}
+		return lineSize + gap*(len(lineItems)-1), parentW
+	}
+	lineSize := 0
+	for _, itemIdx := range lineItems {
+		lineSize += result[itemIdx].H
+	}
+	return lineSize + gap*(len(lineItems)-1), parentH
+}
+
+func applyJustifyMode(justify JustifyContent, dir Direction, result []Rect, lineItems []int, remaining int, gap int) {
+	switch justify {
+	case JustifyCenter:
+		offset := remaining / 2
+		for _, itemIdx := range lineItems {
+			shiftItem(result, itemIdx, dir, offset)
+		}
+	case JustifyFlexEnd:
+		for _, itemIdx := range lineItems {
+			shiftItem(result, itemIdx, dir, remaining)
+		}
+	case JustifySpaceBetween:
+		if len(lineItems) > 1 {
+			space := remaining / (len(lineItems) - 1)
 			for i, itemIdx := range lineItems {
-				offset := int(float64(i)*spacePerGap) + int(spacePerGap/2)
-				if container.Direction == Row {
-					result[itemIdx].X += offset
-				} else {
-					result[itemIdx].Y += offset
-				}
+				shiftItem(result, itemIdx, dir, i*space)
 			}
 		}
+	case JustifySpaceAround:
+		justifySpaceAround(dir, result, lineItems, remaining, gap)
+	case JustifySpaceEvenly:
+		justifySpaceEvenly(dir, result, lineItems, remaining)
+	}
+}
+
+func shiftItem(result []Rect, idx int, dir Direction, offset int) {
+	if dir == Row {
+		result[idx].X += offset
+	} else {
+		result[idx].Y += offset
+	}
+}
+
+func justifySpaceAround(dir Direction, result []Rect, lineItems []int, remaining int, gap int) {
+	if len(lineItems) == 0 {
+		return
+	}
+	spacePerItem := remaining / len(lineItems)
+	for i, itemIdx := range lineItems {
+		if i == 0 {
+			shiftItem(result, itemIdx, dir, spacePerItem/2)
+		} else {
+			prevItem := result[lineItems[i-1]]
+			if dir == Row {
+				result[itemIdx].X = prevItem.X + prevItem.W + gap + spacePerItem
+			} else {
+				result[itemIdx].Y = prevItem.Y + prevItem.H + gap + spacePerItem
+			}
+		}
+	}
+}
+
+func justifySpaceEvenly(dir Direction, result []Rect, lineItems []int, remaining int) {
+	gapCount := len(lineItems) - 1
+	spacePerGap := float64(remaining) / float64(gapCount+1)
+	for i, itemIdx := range lineItems {
+		offset := int(float64(i)*spacePerGap) + int(spacePerGap/2)
+		shiftItem(result, itemIdx, dir, offset)
 	}
 }
 

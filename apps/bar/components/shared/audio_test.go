@@ -25,8 +25,9 @@ func TestDetectAudioBackend_CachesProbeResult(t *testing.T) {
 	})
 	t.Cleanup(func() { SetAudioConfig(AudioConfig{}) })
 
-	first := DetectAudioBackend()
-	second := DetectAudioBackend()
+	ab := defaultAudioBackend()
+	first := ab.DetectAudioBackend()
+	second := ab.DetectAudioBackend()
 
 	if first != AudioBackendPulseAudio {
 		t.Fatalf("expected first detection to be pulseaudio, got %q", first)
@@ -44,7 +45,7 @@ func TestDetectAudioBackend_CachesProbeResult(t *testing.T) {
 
 	hasBefore := atomic.LoadInt32(&hasCommandCalls)
 	runsBefore := atomic.LoadInt32(&commandRunsCalls)
-	_ = DetectAudioBackend()
+	_ = ab.DetectAudioBackend()
 	if got := atomic.LoadInt32(&hasCommandCalls); got != hasBefore {
 		t.Fatalf("expected no additional hasCommand probes after cache, got %d -> %d", hasBefore, got)
 	}

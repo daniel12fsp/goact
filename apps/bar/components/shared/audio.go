@@ -33,21 +33,37 @@ type AudioConfig struct {
 	CommandOutFn  func(cmd string, args ...string) ([]byte, error)
 }
 
-//nolint:gochecknoglobals // process-wide config with sealed init and test seam
-var audioCfg AudioConfig
+// AudioBackend manages audio subsystem state: configuration and cached backend probe.
+type AudioBackend struct {
+	cfg            AudioConfig
+	backendOnce    sync.Once
+	backendCached  string
+	resetCacheOnce sync.Once
+}
 
-func init() {
-	audioCfg = withDefaultAudioConfig(AudioConfig{
-		HasCommandFn:  hasCommand,
-		CommandRunsFn: commandRuns,
-		CommandRunFn:  runCommand,
-		CommandOutFn:  commandOutput,
+var (
+	audioDefaultOnce sync.Once
+	audioDefault     *AudioBackend
+)
+
+func defaultAudioBackend() *AudioBackend {
+	audioDefaultOnce.Do(func() {
+		audioDefault = NewAudioBackend(AudioConfig{})
 	})
+	return audioDefault
+}
+
+// NewAudioBackend creates a new AudioBackend with the given config.
+// A nil config uses real shell commands.
+func NewAudioBackend(cfg AudioConfig) *AudioBackend {
+	return &AudioBackend{cfg: withDefaultAudioConfig(cfg)}
 }
 
 // SetAudioConfig allows overriding command checks for testing.
 func SetAudioConfig(cfg AudioConfig) {
-	audioCfg = withDefaultAudioConfig(cfg)
+	audioDefault = NewAudioBackend(cfg)
+	audioDefaultOnce = sync.Once{}
+	audioDefaultOnce.Do(func() {}) // mark as done
 }
 
 func withDefaultAudioConfig(cfg AudioConfig) AudioConfig {
@@ -66,78 +82,76 @@ func withDefaultAudioConfig(cfg AudioConfig) AudioConfig {
 	return cfg
 }
 
-//nolint:gochecknoglobals // process-wide cache for backend probing
-var (
-	audioBackendOnce   sync.Once
-	audioBackendCached string
-)
-
 func ToggleMute(target AudioTarget) error {
-	backend := DetectAudioBackend()
+	ab := defaultAudioBackend()
+	backend := ab.DetectAudioBackend()
 	cmd, args, err := muteCommand(backend, target)
 	if err != nil {
 		return err
 	}
-	return audioCfg.CommandRunFn(cmd, args...)
+	return ab.cfg.CommandRunFn(cmd, args...)
 }
 
 func SetVolume(target AudioTarget, delta int) error {
-	backend := DetectAudioBackend()
+	ab := defaultAudioBackend()
+	backend := ab.DetectAudioBackend()
 	cmd, args, err := volumeCommand(backend, target, delta)
 	if err != nil {
 		return err
 	}
-	return audioCfg.CommandRunFn(cmd, args...)
+	return ab.cfg.CommandRunFn(cmd, args...)
 }
 
 func GetAudioVolume() (volume int, muted bool, err error) {
-	backend := DetectAudioBackend()
+	ab := defaultAudioBackend()
+	backend := ab.DetectAudioBackend()
 	if backend == "" {
 		return 0, false, ErrNoAudioBackend
 	}
 
 	switch backend {
 	case AudioBackendPipeWire, AudioBackendPulseAudio:
-		return getPulseAudioVolume()
+		return getPulseAudioVolume(ab.cfg)
 	case AudioBackendALSA:
-		return getALSAPulseVolume()
+		return getALSAPulseVolume(ab.cfg)
 	default:
 		return 0, false, ErrNoAudioBackend
 	}
 }
 
 func GetMicLevel() (volume int, muted bool, err error) {
-	backend := DetectAudioBackend()
+	ab := defaultAudioBackend()
+	backend := ab.DetectAudioBackend()
 	if backend == "" {
 		return 0, false, ErrNoAudioBackend
 	}
 
 	switch backend {
 	case AudioBackendPipeWire, AudioBackendPulseAudio:
-		return getPulseAudioMicLevel()
+		return getPulseAudioMicLevel(ab.cfg)
 	case AudioBackendALSA:
-		return getALSAMicLevel()
+		return getALSAMicLevel(ab.cfg)
 	default:
 		return 0, false, ErrNoAudioBackend
 	}
 }
 
-func DetectAudioBackend() string {
-	audioBackendOnce.Do(func() {
-		audioBackendCached = detectAudioBackend()
+func (ab *AudioBackend) DetectAudioBackend() string {
+	ab.backendOnce.Do(func() {
+		ab.backendCached = detectAudioBackend(ab.cfg)
 	})
-	return audioBackendCached
+	return ab.backendCached
 }
 
-func detectAudioBackend() string {
-	if audioCfg.HasCommandFn("pactl") && audioCfg.CommandRunsFn("pactl", "info") {
-		if audioCfg.HasCommandFn("pw-cli") && audioCfg.CommandRunsFn("pw-cli", "info", "0") {
+func detectAudioBackend(cfg AudioConfig) string {
+	if cfg.HasCommandFn("pactl") && cfg.CommandRunsFn("pactl", "info") {
+		if cfg.HasCommandFn("pw-cli") && cfg.CommandRunsFn("pw-cli", "info", "0") {
 			return AudioBackendPipeWire
 		}
 		return AudioBackendPulseAudio
 	}
 
-	if audioCfg.HasCommandFn("amixer") && audioCfg.CommandRunsFn("amixer", "scontrols") {
+	if cfg.HasCommandFn("amixer") && cfg.CommandRunsFn("amixer", "scontrols") {
 		return AudioBackendALSA
 	}
 
@@ -145,8 +159,9 @@ func detectAudioBackend() string {
 }
 
 func resetAudioBackendCache() {
-	audioBackendCached = ""
-	audioBackendOnce = sync.Once{}
+	ab := defaultAudioBackend()
+	ab.backendCached = ""
+	ab.backendOnce = sync.Once{}
 }
 
 func muteCommand(backend string, target AudioTarget) (string, []string, error) {
@@ -210,8 +225,8 @@ func commandOutput(cmd string, args ...string) ([]byte, error) {
 	return exec.Command(cmd, args...).CombinedOutput()
 }
 
-func getPulseAudioVolume() (volume int, muted bool, err error) {
-	output, err := audioCfg.CommandOutFn("pactl", "get-sink-volume", "@DEFAULT_SINK@")
+func getPulseAudioVolume(cfg AudioConfig) (volume int, muted bool, err error) {
+	output, err := cfg.CommandOutFn("pactl", "get-sink-volume", "@DEFAULT_SINK@")
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to get volume: %w", err)
 	}
@@ -230,7 +245,7 @@ func getPulseAudioVolume() (volume int, muted bool, err error) {
 		}
 	}
 
-	output, err = audioCfg.CommandOutFn("pactl", "get-sink-mute", "@DEFAULT_SINK@")
+	output, err = cfg.CommandOutFn("pactl", "get-sink-mute", "@DEFAULT_SINK@")
 	if err == nil {
 		muted = strings.Contains(string(output), "yes")
 	}
@@ -238,8 +253,8 @@ func getPulseAudioVolume() (volume int, muted bool, err error) {
 	return 0, muted, nil
 }
 
-func getPulseAudioMicLevel() (volume int, muted bool, err error) {
-	output, err := audioCfg.CommandOutFn("pactl", "get-source-volume", "@DEFAULT_SOURCE@")
+func getPulseAudioMicLevel(cfg AudioConfig) (volume int, muted bool, err error) {
+	output, err := cfg.CommandOutFn("pactl", "get-source-volume", "@DEFAULT_SOURCE@")
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to get mic level: %w", err)
 	}
@@ -258,7 +273,7 @@ func getPulseAudioMicLevel() (volume int, muted bool, err error) {
 		}
 	}
 
-	output, err = audioCfg.CommandOutFn("pactl", "get-source-mute", "@DEFAULT_SOURCE@")
+	output, err = cfg.CommandOutFn("pactl", "get-source-mute", "@DEFAULT_SOURCE@")
 	if err == nil {
 		muted = strings.Contains(string(output), "yes")
 	}
@@ -266,8 +281,8 @@ func getPulseAudioMicLevel() (volume int, muted bool, err error) {
 	return 0, muted, nil
 }
 
-func getALSAPulseVolume() (volume int, muted bool, err error) {
-	output, err := audioCfg.CommandOutFn("amixer", "get", "Master")
+func getALSAPulseVolume(cfg AudioConfig) (volume int, muted bool, err error) {
+	output, err := cfg.CommandOutFn("amixer", "get", "Master")
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to get volume: %w", err)
 	}
@@ -294,8 +309,8 @@ func getALSAPulseVolume() (volume int, muted bool, err error) {
 	return 0, false, nil
 }
 
-func getALSAMicLevel() (volume int, muted bool, err error) {
-	output, err := audioCfg.CommandOutFn("amixer", "get", "Capture")
+func getALSAMicLevel(cfg AudioConfig) (volume int, muted bool, err error) {
+	output, err := cfg.CommandOutFn("amixer", "get", "Capture")
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to get mic level: %w", err)
 	}

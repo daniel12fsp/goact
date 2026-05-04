@@ -158,56 +158,87 @@ func (c *Canvas) DrawVLine(x, y, h int, col color.Color) {
 	}
 }
 
-//nolint:gocyclo // triangle rasterization handles clipping and edge intersections per scanline
 func (c *Canvas) DrawTriangle(x1, y1, x2, y2, x3, y3 int, col color.Color) {
-	minY := y1
-	maxY := y1
-	if y2 < minY {
-		minY = y2
+	minY, maxY := triangleYBounds(y1, y2, y3, c.height)
+	edges := [][4]int{{x1, y1, x2, y2}, {x2, y2, x3, y3}, {x3, y3, x1, y1}}
+
+	for y := minY; y <= maxY; y++ {
+		c.rasterizeScanline(y, edges, col)
 	}
-	if y3 < minY {
-		minY = y3
-	}
-	if y2 > maxY {
-		maxY = y2
-	}
-	if y3 > maxY {
-		maxY = y3
-	}
+}
+
+func triangleYBounds(y1, y2, y3, height int) (minY, maxY int) {
+	minY = min3(y1, y2, y3)
+	maxY = max3(y1, y2, y3)
 	if minY < 0 {
 		minY = 0
 	}
-	if maxY >= c.height {
-		maxY = c.height - 1
+	if maxY >= height {
+		maxY = height - 1
 	}
+	return
+}
 
-	for y := minY; y <= maxY; y++ {
-		minX := c.width
-		maxX := 0
-		edges := [][4]int{{x1, y1, x2, y2}, {x2, y2, x3, y3}, {x3, y3, x1, y1}}
-		for _, edge := range edges {
-			ex1, ey1, ex2, ey2 := edge[0], edge[1], edge[2], edge[3]
-			if (ey1 <= y && ey2 > y) || (ey2 <= y && ey1 > y) {
-				xIntersect := ex1 + (y-ey1)*(ex2-ex1)/(ey2-ey1)
-				if xIntersect < minX {
-					minX = xIntersect
-				}
-				if xIntersect > maxX {
-					maxX = xIntersect
-				}
-			}
+func min3(a, b, c int) int {
+	if b < a {
+		a = b
+	}
+	if c < a {
+		a = c
+	}
+	return a
+}
+
+func max3(a, b, c int) int {
+	if b > a {
+		a = b
+	}
+	if c > a {
+		a = c
+	}
+	return a
+}
+
+func (c *Canvas) rasterizeScanline(y int, edges [][4]int, col color.Color) {
+	minX, maxX := edgeIntersectionSpan(y, edges, c.width)
+	if minX >= maxX {
+		return
+	}
+	c.drawSpan(minX, maxX, y, col)
+}
+
+func edgeIntersectionSpan(y int, edges [][4]int, canvasWidth int) (minX, maxX int) {
+	minX = canvasWidth
+	maxX = 0
+	for _, edge := range edges {
+		ex1, ey1, ex2, ey2 := edge[0], edge[1], edge[2], edge[3]
+		if !edgeCrossesY(ey1, ey2, y) {
+			continue
 		}
-		if minX < maxX {
-			if minX < 0 {
-				minX = 0
-			}
-			if maxX >= c.width {
-				maxX = c.width - 1
-			}
-			for x := minX; x <= maxX; x++ {
-				c.img.Set(x, y, col)
-			}
+		xIntersect := ex1 + (y-ey1)*(ex2-ex1)/(ey2-ey1)
+		if xIntersect < minX {
+			minX = xIntersect
 		}
+		if xIntersect > maxX {
+			maxX = xIntersect
+		}
+	}
+	if minX < 0 {
+		minX = 0
+	}
+	if maxX >= canvasWidth {
+		maxX = canvasWidth - 1
+	}
+	return
+}
+
+func edgeCrossesY(ey1, ey2, y int) bool {
+	return (ey1 <= y && ey2 > y) || (ey2 <= y && ey1 > y)
+}
+
+func (c *Canvas) drawSpan(minX, maxX, y int, col color.Color) {
+	for x := minX; x <= maxX; x++ {
+		c.img.Set(x, y, col)
 	}
 }
 
