@@ -13,10 +13,14 @@ var (
 	Debug = slog.Debug
 )
 
-var defaultHandler = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})
+var defaultHandler = NewHashHandler(
+	slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}),
+)
 
 func Init(w io.Writer, level slog.Level) {
-	defaultHandler = slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})
+	defaultHandler = NewHashHandler(
+		slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}),
+	)
 	slog.SetDefault(slog.New(defaultHandler))
 }
 

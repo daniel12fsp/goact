@@ -49,3 +49,13 @@ my_bar on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  m
 2. `go clean -testcache`
 3. `go test -race -timeout 3m ./...`
 4. `go build cmd/bar/main.go `
+
+### Dedup usage
+
+```bash
+  # Unique log lines by hash
+  go run . 2>&1 | jq -s 'unique_by(.hash)'
+
+  # Find duplicates
+  go run . 2>&1 | jq -r '.hash' | sort | uniq -c | sort -rn
+```
