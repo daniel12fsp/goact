@@ -11,21 +11,23 @@ func (f TabSourceFactoryFunc) Create(tab SearchTowerTab, entries []tabs.DesktopE
 	return f(tab, entries, launcher)
 }
 
-var defaultTabSourceFactory TabSourceFactory = TabSourceFactoryFunc(func(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
-	switch tab.Type {
-	case TabTypeDrun:
-		return tabs.NewDrunTabSource(entries, launcher)
-	case TabTypeWindow:
-		return tabs.NewWindowTabSource()
-	case TabTypeRun:
-		return tabs.NewRunTabSource()
-	default:
-		return nil
-	}
-})
+func defaultTabSourceFactory() TabSourceFactory {
+	return TabSourceFactoryFunc(func(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
+		switch tab.Type {
+		case TabTypeDrun:
+			return tabs.NewDrunTabSource(entries, launcher)
+		case TabTypeWindow:
+			return tabs.NewWindowTabSource()
+		case TabTypeRun:
+			return tabs.NewRunTabSource()
+		default:
+			return nil
+		}
+	})
+}
 
 func BuildSources(config SearchTowerConfig, launcher func(string) error) map[string]tabs.TabSource {
-	return BuildSourcesWithFactory(config, launcher, defaultTabSourceFactory)
+	return BuildSourcesWithFactory(config, launcher, defaultTabSourceFactory())
 }
 
 func BuildSourcesWithFactory(config SearchTowerConfig, launcher func(string) error, factory TabSourceFactory) map[string]tabs.TabSource {
@@ -34,7 +36,7 @@ func BuildSourcesWithFactory(config SearchTowerConfig, launcher func(string) err
 	entries, _ := tabs.LoadDesktopEntries(nil)
 	actualFactory := factory
 	if actualFactory == nil {
-		actualFactory = defaultTabSourceFactory
+		actualFactory = defaultTabSourceFactory()
 	}
 
 	for _, tab := range config.Tabs {

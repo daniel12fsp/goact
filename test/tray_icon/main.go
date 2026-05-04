@@ -17,21 +17,77 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
-//nolint:gochecknoglobals // CLI flags are process-level configuration
-var (
-	flagDisplay = flag.String("display", "", "X11 display (default: $DISPLAY)")
-	flagDebug   = flag.Bool("debug", false, "Enable debug logs")
-)
-
-// iconState holds the mutable icon window state, protected by iconMu.
-var (
-	iconMu    sync.Mutex
-	iconState = iconStateData{}
-)
+type trayCtx struct {
+	mu    sync.Mutex
+	state iconStateData
+}
 
 type iconStateData struct {
 	window xproto.Window
 	docked bool
+}
+
+func (c *trayCtx) getWindow() xproto.Window {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state.window
+}
+
+func (c *trayCtx) getState() iconStateData {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state
+}
+
+func (c *trayCtx) setWindow(w xproto.Window) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.window = w
+	c.state.docked = false
+}
+
+func (c *trayCtx) clearWindow() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.window = 0
+	c.state.docked = false
+}
+
+func (c *trayCtx) setDocked(d bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.docked = d
+}
+
+type atomCache struct {
+	once        sync.Once
+	managerAtom xproto.Atom
+	trayAtom    xproto.Atom
+}
+
+func (a *atomCache) ensure(conn *xgb.Conn) {
+	a.once.Do(func() {
+		reply, err := xproto.InternAtom(conn, false, uint16(len(atomManager)), atomManager).Reply()
+		if err != nil {
+			log.Printf("handleClientMessage: failed to intern MANAGER: %v", err)
+			return
+		}
+		a.managerAtom = reply.Atom
+
+		trayName := fmt.Sprintf(systemTraySelectionFmt, 0)
+		reply2, err2 := xproto.InternAtom(conn, false, uint16(len(trayName)), trayName).Reply()
+		if err2 != nil {
+			log.Printf("handleClientMessage: failed to intern tray selection: %v", err2)
+			return
+		}
+		a.trayAtom = reply2.Atom
+		log.Printf("handleClientMessage: cached atoms - MANAGER=%d, tray=%d", a.managerAtom, a.trayAtom)
+	})
+}
+
+type runConfig struct {
+	display string
+	debug   bool
 }
 
 const (
@@ -41,18 +97,11 @@ const (
 	dockSocketPath          = "/tmp/my_bar_tray_dock.sock"
 )
 
-const (
-	opcodeRequestDock = 0
-)
-
-// Cached atoms populated on first MANAGER message receipt.
-var (
-	managerAtomOnce    sync.Once
-	cachedManagerAtom  xproto.Atom
-	cachedTrayAtom     xproto.Atom
-)
+const opcodeRequestDock = 0
 
 func main() {
+	flagDisplay := flag.String("display", "", "X11 display (default: $DISPLAY)")
+	flagDebug := flag.Bool("debug", false, "Enable debug logs")
 	flag.Parse()
 
 	display := *flagDisplay
@@ -63,18 +112,19 @@ func main() {
 		}
 	}
 
-	log.Printf("connecting to display: %s", display)
+	cfg := runConfig{display: display, debug: *flagDebug}
 
-	if err := runTrayIcon(display); err != nil {
+	log.Printf("connecting to display: %s", cfg.display)
+
+	if err := runTrayIcon(cfg); err != nil {
 		log.Fatalf("tray icon error: %v", err)
 	}
 }
 
-//nolint:gocyclo // startup + event loop intentionally handles multiple independent paths
-func runTrayIcon(display string) error {
-	conn, err := xgb.NewConnDisplay(display)
+func runTrayIcon(cfg runConfig) error {
+	conn, err := xgb.NewConnDisplay(cfg.display)
 	if err != nil {
-		return fmt.Errorf("failed to connect to X11 display %s: %w", display, err)
+		return fmt.Errorf("failed to connect to X11 display %s: %w", cfg.display, err)
 	}
 	defer conn.Close()
 
@@ -84,9 +134,38 @@ func runTrayIcon(display string) error {
 	}
 	screen := &setup.Roots[0]
 
+	tc := &trayCtx{}
+
+	iconWindow, err := createIconWindow(conn, screen, tc)
+	if err != nil {
+		return err
+	}
+
+	time.Sleep(500 * time.Millisecond)
+
+	setupSystemTray(conn, screen, iconWindow)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+
+	go func() {
+		<-sigChan
+		log.Printf("shutting down")
+		cancel()
+	}()
+
+	go startReDockTicker(ctx, conn, screen, tc)
+
+	return waitForTrayEvents(ctx, cfg, conn, screen, tc)
+}
+
+func createIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) (xproto.Window, error) {
 	iconWindow, err := xproto.NewWindowId(conn)
 	if err != nil {
-		return fmt.Errorf("failed to create window: %w", err)
+		return 0, fmt.Errorf("failed to create window: %w", err)
 	}
 
 	size := uint16(24)
@@ -104,49 +183,42 @@ func runTrayIcon(display string) error {
 		[]uint32{0x224466, xproto.EventMaskExposure | xproto.EventMaskButtonPress | xproto.EventMaskStructureNotify},
 	).Check()
 	if err != nil {
-		return fmt.Errorf("failed to create window: %w", err)
+		return 0, fmt.Errorf("failed to create window: %w", err)
 	}
 
-	iconMu.Lock()
-	iconState.window = iconWindow
-	iconState.docked = false
-	iconMu.Unlock()
+	tc.setWindow(iconWindow)
 
 	err = xproto.MapWindowChecked(conn, iconWindow).Check()
 	if err != nil {
-		return fmt.Errorf("failed to map window: %w", err)
+		return 0, fmt.Errorf("failed to map window: %w", err)
 	}
 
 	log.Printf("icon window created: %d", iconWindow)
+	return iconWindow, nil
+}
 
-	time.Sleep(500 * time.Millisecond)
-
+func setupSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) {
 	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
 	trayAtom, err := xproto.InternAtom(conn, false, uint16(len(trayAtomName)), trayAtomName).Reply()
 	if err != nil {
 		log.Printf("failed to intern tray atom: %v", err)
-		return nil
+		return
 	}
 
 	currentOwner, err := xproto.GetSelectionOwner(conn, trayAtom.Atom).Reply()
 	if err != nil {
 		log.Printf("failed to get selection owner: %v", err)
-		return nil
+		return
 	}
 
-	// If another tray already owns the selection, do NOT acquire it —
-	// just send dock requests to the existing owner.
 	if currentOwner.Owner == 0 {
-		err = acquireSystemTray(conn, screen, iconWindow)
-		if err != nil {
+		if err := acquireSystemTray(conn, screen, iconWindow); err != nil {
 			log.Printf("failed to acquire system tray: %v", err)
 		}
 	} else {
 		log.Printf("system tray already owned by window %d", currentOwner.Owner)
 	}
 
-	// Select StructureNotify on the root window so we receive MANAGER
-	// ClientMessage announcements when another tray wants to take over.
 	_ = xproto.ChangeWindowAttributesChecked(
 		conn, screen.Root,
 		xproto.CwEventMask,
@@ -157,51 +229,30 @@ func runTrayIcon(display string) error {
 
 	time.Sleep(100 * time.Millisecond)
 	sendDockRequestX11(conn, screen, iconWindow)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
-	go func() {
-		<-sigChan
-		log.Printf("shutting down")
-		cancel()
-	}()
-
-	// Periodically re-check the selection owner and re-dock if it changed.
-	// If our window was destroyed (e.g. bar crashed while we were docked),
-	// recreate it before sending the dock request.
-	go func() {
-		ticker := time.NewTicker(2 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				iconMu.Lock()
-				w := iconState.window
-				docked := iconState.docked
-				iconMu.Unlock()
-				// If our window was destroyed while docked, don't keep
-				// sending stale requests — wait for the MANAGER handler
-				// or DestroyNotify to recreate it.
-				if w == 0 && !docked {
-					continue
-				}
-				if w != 0 {
-					sendDockRequestX11(conn, screen, w)
-				}
-			}
-		}
-	}()
-
-	return waitForTrayEvents(ctx, conn, screen, iconWindow)
 }
 
-func waitForTrayEvents(ctx context.Context, conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) error {
+func startReDockTicker(ctx context.Context, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			st := tc.getState()
+			if st.window == 0 && !st.docked {
+				continue
+			}
+			if st.window != 0 {
+				sendDockRequestX11(conn, screen, st.window)
+			}
+		}
+	}
+}
+
+func waitForTrayEvents(ctx context.Context, cfg runConfig, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) error {
+	atoms := &atomCache{}
+
 	eventChan := make(chan error, 1)
 	go func() {
 		for {
@@ -213,15 +264,13 @@ func waitForTrayEvents(ctx context.Context, conn *xgb.Conn, screen *xproto.Scree
 			if ev == nil {
 				continue
 			}
-			handleTrayEvent(ev, conn, screen)
+			handleTrayEvent(ev, cfg, conn, screen, tc, atoms)
 		}
 	}()
 
 	select {
 	case <-ctx.Done():
-		iconMu.Lock()
-		w := iconState.window
-		iconMu.Unlock()
+		w := tc.getWindow()
 		if w != 0 {
 			xproto.DestroyWindow(conn, w)
 		}
@@ -231,139 +280,112 @@ func waitForTrayEvents(ctx context.Context, conn *xgb.Conn, screen *xproto.Scree
 	}
 }
 
-func handleTrayEvent(ev xgb.Event, conn *xgb.Conn, screen *xproto.ScreenInfo) {
-	if *flagDebug {
+func handleTrayEvent(ev xgb.Event, cfg runConfig, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx, atoms *atomCache) {
+	if cfg.debug {
 		log.Printf("event: %T %+v", ev, ev)
 	}
 
 	switch e := ev.(type) {
 	case xproto.ExposeEvent:
-		iconMu.Lock()
-		w := iconState.window
-		iconMu.Unlock()
-		if w != 0 && e.Window == w && e.Count == 0 {
-			log.Printf("window exposed")
-			sendDockRequestSocket(w)
-			sendDockRequestX11(conn, screen, w)
-		}
+		handleExpose(e, conn, screen, tc)
 	case xproto.DestroyNotifyEvent:
-		iconMu.Lock()
-		oldW := iconState.window
-		wasDocked := iconState.docked
-		if e.Window == oldW {
-			iconState.window = 0
-			iconState.docked = false
-		}
-		iconMu.Unlock()
-		if e.Window == oldW {
-			if wasDocked {
-				log.Printf("icon window %d destroyed (was docked in bar that went away)", oldW)
-			} else {
-				log.Printf("icon window %d destroyed unexpectedly", oldW)
-			}
-			// Recreate the window and re-dock.
-			newW, err := recreateIconWindow(conn, screen)
-			if err != nil {
-				log.Printf("failed to recreate icon window: %v", err)
-				return
-			}
-			iconMu.Lock()
-			iconState.window = newW
-			iconState.docked = false
-			iconMu.Unlock()
-			log.Printf("icon window recreated: %d", newW)
-			time.Sleep(100 * time.Millisecond)
-			sendDockRequestSocket(newW)
-			sendDockRequestX11(conn, screen, newW)
-		}
+		handleDestroyNotify(e, conn, screen, tc)
 	case xproto.ReparentNotifyEvent:
-		iconMu.Lock()
-		w := iconState.window
-		iconMu.Unlock()
-		if w != 0 && e.Window == w {
-			if e.Parent == screen.Root {
-				log.Printf("icon window %d reparented back to root (undocked)", w)
-				iconMu.Lock()
-				iconState.docked = false
-				iconMu.Unlock()
-			} else {
-				log.Printf("icon window %d reparented (docked into window %d)", w, e.Parent)
-				iconMu.Lock()
-				iconState.docked = true
-				iconMu.Unlock()
-			}
-		}
+		handleReparentNotify(e, screen, tc)
 	case xproto.SelectionClearEvent:
-		log.Printf("selection clear: selection=%d, owner=%d", e.Selection, e.Owner)
-		// Another tray took the selection. Release our ownership
-		// and just send a dock request to the new owner.
-		iconMu.Lock()
-		w := iconState.window
-		iconMu.Unlock()
-		if w != 0 {
-			sendDockRequestX11(conn, screen, w)
-		}
+		handleSelectionClear(e, conn, screen, tc)
 	case xproto.ClientMessageEvent:
-		// MANAGER messages announcing a new system tray are sent to
-		// the root window via SendEvent. We selected StructureNotify
-		// on root, so we receive them as ClientMessage events with
-		// Window == screen.Root.
-		handleClientMessage(e, conn, screen)
+		handleClientMessage(e, conn, screen, tc, atoms)
 	}
 }
 
-func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *xproto.ScreenInfo) {
+func handleExpose(e xproto.ExposeEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+	w := tc.getWindow()
+	if w == 0 || e.Window != w || e.Count != 0 {
+		return
+	}
+	log.Printf("window exposed")
+	sendDockRequestSocket(w)
+	sendDockRequestX11(conn, screen, w)
+}
+
+func handleDestroyNotify(e xproto.DestroyNotifyEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+	st := tc.getState()
+	if e.Window != st.window {
+		return
+	}
+	tc.clearWindow()
+
+	if st.docked {
+		log.Printf("icon window %d destroyed (was docked in bar that went away)", st.window)
+	} else {
+		log.Printf("icon window %d destroyed unexpectedly", st.window)
+	}
+
+	newW, err := recreateIconWindow(conn, screen)
+	if err != nil {
+		log.Printf("failed to recreate icon window: %v", err)
+		return
+	}
+	tc.setWindow(newW)
+	log.Printf("icon window recreated: %d", newW)
+	time.Sleep(100 * time.Millisecond)
+	sendDockRequestSocket(newW)
+	sendDockRequestX11(conn, screen, newW)
+}
+
+func handleReparentNotify(e xproto.ReparentNotifyEvent, screen *xproto.ScreenInfo, tc *trayCtx) {
+	w := tc.getWindow()
+	if w == 0 || e.Window != w {
+		return
+	}
+	if e.Parent == screen.Root {
+		log.Printf("icon window %d reparented back to root (undocked)", w)
+		tc.setDocked(false)
+	} else {
+		log.Printf("icon window %d reparented (docked into window %d)", w, e.Parent)
+		tc.setDocked(true)
+	}
+}
+
+func handleSelectionClear(e xproto.SelectionClearEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+	log.Printf("selection clear: selection=%d, owner=%d", e.Selection, e.Owner)
+	w := tc.getWindow()
+	if w != 0 {
+		sendDockRequestX11(conn, screen, w)
+	}
+}
+
+func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx, atoms *atomCache) {
+	atoms.ensure(conn)
+
 	data := ev.Data.Data32
 
-	// Intern these once and cache for the process lifetime.
-	managerAtomOnce.Do(func() {
-		reply, err := xproto.InternAtom(conn, false, uint16(len(atomManager)), atomManager).Reply()
-		if err != nil {
-			log.Printf("handleClientMessage: failed to intern MANAGER: %v", err)
-			return
-		}
-		cachedManagerAtom = reply.Atom
-
-		trayName := fmt.Sprintf(systemTraySelectionFmt, 0)
-		reply2, err2 := xproto.InternAtom(conn, false, uint16(len(trayName)), trayName).Reply()
-		if err2 != nil {
-			log.Printf("handleClientMessage: failed to intern tray selection: %v", err2)
-			return
-		}
-		cachedTrayAtom = reply2.Atom
-		log.Printf("handleClientMessage: cached atoms - MANAGER=%d, tray=%d", cachedManagerAtom, cachedTrayAtom)
-	})
-
 	log.Printf("handleClientMessage: window=%d type=%d expected_mgr=%d expected_tray=%d data[0]=%d data[1]=%d data[2]=%d",
-		ev.Window, ev.Type, cachedManagerAtom, cachedTrayAtom, data[0], data[1], data[2])
+		ev.Window, ev.Type, atoms.managerAtom, atoms.trayAtom, data[0], data[1], data[2])
 
-	if cachedManagerAtom == 0 || cachedTrayAtom == 0 {
+	if atoms.managerAtom == 0 || atoms.trayAtom == 0 {
 		return
 	}
 
-	if ev.Type != cachedManagerAtom {
+	if ev.Type != atoms.managerAtom {
 		return
 	}
 
 	// data[0] = timestamp, data[1] = selection atom, data[2] = owner window
-	if data[1] != uint32(cachedTrayAtom) {
-		log.Printf("handleClientMessage: ignoring MANAGER for different selection (got %d, want %d)", data[1], cachedTrayAtom)
+	if data[1] != uint32(atoms.trayAtom) {
+		log.Printf("handleClientMessage: ignoring MANAGER for different selection (got %d, want %d)", data[1], atoms.trayAtom)
 		return
 	}
 
 	newOwner := xproto.Window(data[2])
 	log.Printf("MANAGER message for system tray detected, new owner=%d, releasing our selection", newOwner)
 
-	// Release our selection ownership so the new tray can acquire it.
-	_ = xproto.SetSelectionOwnerChecked(conn, 0, cachedTrayAtom, xproto.TimeCurrentTime).Check()
+	_ = xproto.SetSelectionOwnerChecked(conn, 0, atoms.trayAtom, xproto.TimeCurrentTime).Check()
 	conn.Sync()
 
-	// If our current window was destroyed (e.g. bar crashed while we were
-	// docked), recreate before sending the dock request.
-	iconMu.Lock()
-	w := iconState.window
-	iconState.docked = false
-	iconMu.Unlock()
+	tc.setDocked(false)
+	w := tc.getWindow()
 
 	if w == 0 {
 		var err error
@@ -372,14 +394,11 @@ func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *x
 			log.Printf("failed to recreate icon window on MANAGER: %v", err)
 			return
 		}
-		iconMu.Lock()
-		iconState.window = w
-		iconMu.Unlock()
+		tc.setWindow(w)
 		log.Printf("icon window recreated on MANAGER: %d", w)
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	// Send a dock request to the new owner.
 	sendDockRequestX11(conn, screen, w)
 }
 
@@ -452,8 +471,6 @@ func sendDockRequestX11(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xp
 	log.Printf("X11 dock request sent")
 }
 
-// recreateIconWindow creates a new icon window and maps it.
-// Screen.Root is the initial parent; the tray host will reparent it.
 func recreateIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo) (xproto.Window, error) {
 	newWindow, err := xproto.NewWindowId(conn)
 	if err != nil {
@@ -471,7 +488,7 @@ func recreateIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo) (xproto.Windo
 		1,
 		xproto.WindowClassInputOutput,
 		screen.RootVisual,
-		xproto.CwBackPixel | xproto.CwEventMask,
+		xproto.CwBackPixel|xproto.CwEventMask,
 		[]uint32{0x224466, xproto.EventMaskExposure | xproto.EventMaskButtonPress | xproto.EventMaskStructureNotify},
 	).Check()
 	if err != nil {

@@ -109,6 +109,7 @@ All modules follow: `{module}.component.go`, `config.go`, `metrics.go`
 - Interface-first: consume interfaces, not concrete types. Flag cross-boundary concrete imports as violations.
 - **All component implementations use `*.component.go` suffix**
 - **All interface definitions use `*.interfaces.go` suffix**
+- never use //nolint:_ for lint, always implement not ignore with //nolint:_
 
 ---
 

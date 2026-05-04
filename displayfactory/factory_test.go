@@ -18,7 +18,9 @@ func TestNewDisplayBackend_X11(t *testing.T) {
 	if backend.Name() != "x11" {
 		t.Errorf("Name() = %q, want %q", backend.Name(), "x11")
 	}
-	backend.Close()
+	if err := backend.Close(); err != nil {
+		t.Errorf("Close() error = %v", err)
+	}
 }
 
 func TestNewDisplayBackend_PNG(t *testing.T) {
@@ -32,7 +34,9 @@ func TestNewDisplayBackend_PNG(t *testing.T) {
 	if backend.Name() != "png" {
 		t.Errorf("Name() = %q, want %q", backend.Name(), "png")
 	}
-	backend.Close()
+	if err := backend.Close(); err != nil {
+		t.Errorf("Close() error = %v", err)
+	}
 }
 
 func TestNewDisplayBackend_Invalid(t *testing.T) {
@@ -43,7 +47,7 @@ func TestNewDisplayBackend_Invalid(t *testing.T) {
 }
 
 func TestNewDisplayBackend_Auto(t *testing.T) {
-	os.Unsetenv("DISPLAY")
+	_ = os.Unsetenv("DISPLAY")
 	_, err := NewDisplayBackend(display.DisplayAuto)
 	if err == nil {
 		t.Fatal("NewDisplayBackend(auto) without DISPLAY should fail")
