@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -317,13 +318,13 @@ type FrameworkRuntime struct {
 	canvasRenderer renderpkg.CanvasRenderer
 	fontManager    renderpkg.FontManager
 
-	mu         sync.RWMutex
-	regions    []renderpkg.ClickRegion
-	lastImage  *image.RGBA
-	stateHub   *automation.StateHub
-	dispatcher *automation.Dispatcher
-	store      *flux.Store
-	unsubStore func()
+	mu          sync.RWMutex
+	regions     []renderpkg.ClickRegion
+	lastImage   *image.RGBA
+	stateHub    *automation.StateHub
+	dispatcher  *automation.Dispatcher
+	store       *flux.Store
+	unsubStores []func()
 }
 
 type FrameworkDeps struct {
@@ -415,12 +416,23 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 			rt.dispatcher.SetDispatchFn(func(action automation.Action) {
 				rt.store.Dispatch(flux.Action{Type: string(action.Type), Payload: action})
 			})
-			rt.unsubStore = rt.store.Subscribe(func(flux.State) {
-				rt.applyFluxAction()
-				if err := rt.RenderFrame(context.Background()); err != nil {
-					log.Warn("ui: flux-triggered render failed", "error", err)
-				}
-			})
+			unsub := rt.store.SubscribeSelector(
+				func(state flux.StateSnapshot) any { return state.LastAction },
+				func(prev, next any) bool {
+					nextAction, _ := next.(flux.Action)
+					if !isFluxRenderRelevant(nextAction) {
+						return true
+					}
+					return reflect.DeepEqual(prev, next)
+				},
+				func(_ any, _ flux.StateSnapshot) {
+					rt.applyFluxAction()
+					if err := rt.RenderFrame(context.Background()); err != nil {
+						log.Warn("ui: flux-triggered render failed", "error", err)
+					}
+				},
+			)
+			rt.unsubStores = append(rt.unsubStores, unsub)
 		}
 	}
 
@@ -436,18 +448,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	backend.SetKeyHandler(rt.handleKeyAction)
 	components.SetStateChangeDispatcher(func(id string, patch components.ComponentStatePatch) bool {
 		if rt.store != nil {
-			action := flux.InputSetStateAction(id, patch)
-			if rt.stateHub != nil {
-				if comp, ok := rt.stateHub.Get(id); ok {
-					switch comp.GetState().Type {
-					case "dropdown":
-						action = flux.DropdownSetStateAction(id, patch)
-					case "searchtower":
-						action = flux.SearchTowerSetStateAction(id, patch)
-					}
-				}
-			}
-			rt.store.Dispatch(action)
+			rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
 			return true
 		}
 		if err := rt.SetState(id, patch); err != nil {
@@ -457,6 +458,16 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		return true
 	})
 	return rt, nil
+}
+
+func isFluxRenderRelevant(action flux.Action) bool {
+	switch action.Type {
+	case flux.ActionComponentSetState, flux.ActionInputSetState, flux.ActionDropdownSetState, flux.ActionSearchTowerSetState,
+		string(automation.ActionSetState), string(automation.ActionFocus), string(automation.ActionBlur):
+		return true
+	default:
+		return false
+	}
 }
 
 func (rt *FrameworkRuntime) applyFluxAction() {
@@ -786,10 +797,12 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 }
 
 func (rt *FrameworkRuntime) Close() error {
-	if rt.unsubStore != nil {
-		rt.unsubStore()
-		rt.unsubStore = nil
+	for _, unsub := range rt.unsubStores {
+		if unsub != nil {
+			unsub()
+		}
 	}
+	rt.unsubStores = nil
 	components.SetStateChangeDispatcher(nil)
 	var firstErr error
 	if rt.surface != nil {

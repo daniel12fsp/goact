@@ -36,7 +36,11 @@ func getComponentStateMap(s State) map[string]components.ComponentState {
 	if !ok || typed == nil {
 		return make(map[string]components.ComponentState)
 	}
-	return typed
+	cloned := make(map[string]components.ComponentState, len(typed))
+	for k, v := range typed {
+		cloned[k] = v
+	}
+	return cloned
 }
 
 func applyPatch(state components.ComponentState, patch components.ComponentStatePatch) components.ComponentState {
