@@ -10,13 +10,6 @@ import (
 	"ui_toolkit/ui/components"
 )
 
-type CanvasRenderer interface {
-	Theme() ThemeConfig
-	SetTheme(theme ThemeConfig)
-	MeasureNode(node *components.RenderNode) int
-	Image(trees []*components.RenderTree, width, height int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []ClickRegion, error)
-}
-
 type canvasRenderer struct {
 	fonts       FontManager
 	images      ImageProvider

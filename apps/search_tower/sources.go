@@ -2,10 +2,6 @@ package searchtower
 
 import "my_bar_root/apps/search_tower/tabs"
 
-type TabSourceFactory interface {
-	Create(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
-}
-
 type TabSourceFactoryFunc func(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
 
 func (f TabSourceFactoryFunc) Create(tab SearchTowerTab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {

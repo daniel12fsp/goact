@@ -193,8 +193,11 @@ Shared: `poller.go`, `render.go`, `config.go`, `audio.go`, `color_hex.go`, `test
 
 ## Validations
 
+before finnish need to pass with exit 0 for each command, in case of failing need to fix
+
 ```bash
 golangci-lint run
 go build ./..
+go clean -testcache
 go test -race -timeout 3m ./...
 ```

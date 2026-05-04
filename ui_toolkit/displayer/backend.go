@@ -1,14 +1,10 @@
 package display
 
 import (
-	"context"
 	"errors"
-	"image"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
-
-	"ui_toolkit/render"
 )
 
 const (
@@ -80,35 +76,10 @@ type MonitorInfo struct {
 	Scale   float64
 }
 
-type DisplayBackend interface {
-	Init(cfg *DisplayConfig) error
-	CreateBar(opts BarOptions) (BarSurface, error)
-	CreateTrayWindow(opts BarOptions) (BarSurface, error)
-	ProcessEvents(ctx context.Context) error
-	ProcessTrayEvents() error
-	Close() error
-	Name() string
-	SetClickHandler(handler func(interface{}) error)
-	SetKeyHandler(handler func(uint32) error)
-}
-
 type ClickPoint struct {
 	X      int
 	Y      int
 	Button int
-}
-
-type BarSurface interface {
-	SetSize(width, height int) error
-	SetPosition(x, y int) error
-	Show() error
-	Hide() error
-	Invalidate() error
-	Close() error
-	Update(img image.Image, regions []render.ClickRegion, clickHandler func(x, y int) error, hoverHandler func(x, y int, tooltip string)) error
-	GetWidth() int
-	GetHeight() int
-	GetWindow() any
 }
 
 var (
@@ -188,10 +159,4 @@ type TrayConfig struct {
 	ForceTake bool
 }
 
-type TrayBackend interface {
-	Connect(cfg TrayConfig) error
-	Start(barWindow xproto.Window) error
-	SetIcons(icons []TrayIcon)
-	GetIcons() []TrayIcon
-	Close() error
-}
+

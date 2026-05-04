@@ -24,11 +24,6 @@ type commandClipboardProvider struct {
 	runner     clipboardCommandRunner
 }
 
-type clipboardCommandRunner interface {
-	LookPath(name string) error
-	CombinedOutput(ctx context.Context, name string, args []string, stdin io.Reader) ([]byte, error)
-}
-
 type execClipboardCommandRunner struct{}
 
 func (execClipboardCommandRunner) LookPath(name string) error {

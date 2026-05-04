@@ -2,8 +2,6 @@ package components
 
 import (
 	"context"
-	"io"
-	"time"
 )
 
 type HostEventType string
@@ -18,56 +16,6 @@ const (
 type HostEvent struct {
 	Type    HostEventType
 	Payload interface{}
-}
-
-type WindowHandle interface{}
-
-type ModuleHost interface {
-	OpenConfig(path string) (io.ReadCloser, error)
-	Subscribe(events ...HostEventType) <-chan HostEvent
-	Schedule(d time.Duration, fn func())
-	GetWindow() WindowHandle
-	GetBarHeight() int
-}
-
-type RuntimeComponent interface {
-	Render(ctx context.Context) (*RenderTree, error)
-	Start(ctx context.Context, host ModuleHost) error
-	Stop() error
-	HandleEvent(ctx context.Context, ev UIEvent) bool
-}
-
-type TriggerableRuntimeComponent interface {
-	RuntimeComponent
-	Trigger(ctx context.Context, requestUpdate func())
-}
-
-type ConfigurableRuntimeComponent interface {
-	RuntimeComponent
-	Configure(config interface{}) error
-}
-
-// ComponentDef describes how to create a component instance.
-// Component packages export a value implementing this interface
-// (e.g. var CPU Def where Def implements ComponentDef).
-// Use with dsl.Component(def, props) — the DSL handles singleton caching.
-type ComponentDef interface {
-	// ComponentName returns the unique name of this component type (e.g. "cpu").
-	ComponentName() string
-	// NewComponent creates a new instance of this component.
-	NewComponent() RuntimeComponent
-}
-
-type StateComponent interface {
-	RuntimeComponent
-	ID() string
-	GetState() ComponentState
-	SetState(ctx context.Context, patch ComponentStatePatch) error
-}
-
-type FocusedKeyComponent interface {
-	StateComponent
-	HandleFocusedKey(keySym uint32) bool
 }
 
 type ComponentState struct {

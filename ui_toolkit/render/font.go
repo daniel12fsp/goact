@@ -20,12 +20,6 @@ var (
 	ErrFontNotFound = errors.New("font not found")
 )
 
-type FontManager interface {
-	GetFace(size int) (font.Face, error)
-	MeasureText(text string, size int) (width, height int, err error)
-	Close() error
-}
-
 type fontManagerImpl struct {
 	mu            sync.RWMutex
 	fonts         map[string]string

@@ -4,10 +4,6 @@ import (
 	"fmt"
 )
 
-type ComponentRegistrar interface {
-	Register(id string, comp StateComponent)
-}
-
 type ElementSpec struct {
 	Type     string
 	Props    map[string]any

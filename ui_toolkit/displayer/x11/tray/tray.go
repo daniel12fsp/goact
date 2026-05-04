@@ -683,12 +683,4 @@ func (h *TrayHost) windowExists(window xproto.Window) bool {
 	return err == nil
 }
 
-type Host interface {
-	GetIcons() []displayer.TrayIcon
-	GetIconCount() int
-	IsOwning() bool
-	ProcessEvents(ctx context.Context) error
-	Close() error
-	SetXOffset(offset int)
-	SetSpacing(spacing int)
-}
+

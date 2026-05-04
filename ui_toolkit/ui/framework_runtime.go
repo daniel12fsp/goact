@@ -19,39 +19,6 @@ import (
 	"ui_toolkit/ui/components"
 )
 
-type RuntimeProvider interface {
-	Render(context.Context) (*components.RenderTree, error)
-	RuntimeRoot() dsl.Element
-}
-
-type FluxStoreProvider interface {
-	FluxStore() *flux.Store
-}
-
-type StateHubProvider interface {
-	RegisterComponents(registrar components.ComponentRegistrar)
-}
-
-type runtimeWindowSetter interface {
-	SetRuntimeWindow(window any, barHeight int)
-}
-
-type runtimeEventDispatcher interface {
-	DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool
-}
-
-type runtimeModuleOffsetSetter interface {
-	SetModuleOffset(moduleName string, x int)
-}
-
-type runtimeWindowGeometryProvider interface {
-	RuntimeWindowGeometry(tree *components.RenderTree) (width int, height int, center bool)
-}
-
-type screenSizeProvider interface {
-	GetScreenSize() (width int, height int)
-}
-
 type RuntimeStyle struct {
 	BackendTarget string
 	Position      string

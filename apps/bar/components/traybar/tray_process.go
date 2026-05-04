@@ -31,11 +31,6 @@ var (
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 
-type trayHostAccessor interface {
-	x11tray.Host
-	AcquireSelection() error
-}
-
 type trayProcessDeps struct {
 	newX11Conn   func(displayName string) (*xgb.Conn, error)
 	newTrayHost  func(cfg displayer.TrayConfig) (trayHostAccessor, error)

@@ -32,14 +32,6 @@ type SearchTowerItem struct {
 	Exec  string
 }
 
-type SearchTowerController interface {
-	ActiveTabID() string
-	SwitchNextTab() string
-	SwitchPreviousTab() string
-	UIItems(query string) []SearchTowerItem
-	UISelect(item SearchTowerItem)
-}
-
 type SearchTowerProps struct {
 	Controller SearchTowerController
 	MaxVisible int

@@ -15,22 +15,6 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
-type runtimeApp interface {
-	Start(context.Context) error
-	Stop() error
-	Render(context.Context) (*uicomponent.RenderTree, error)
-	SetModuleHostFactory(func(string) uicomponent.ModuleHost)
-	RegisterComponents()
-}
-
-type runtimeModuleHost interface {
-	uicomponent.ModuleHost
-	SetWindow(module.WindowHandle)
-	SetBarHeight(int)
-}
-
-type appFactory func(root dsl.Element) runtimeApp
-
 func defaultAppFactory(root dsl.Element) runtimeApp {
 	return uicomponent.NewApp(toElementSpec(root))
 }
@@ -61,10 +45,6 @@ type BarConfig struct {
 	TrayEnabled    bool
 	TrayWidth      int
 	TrayPosition   string
-}
-
-type trayOffsetModule interface {
-	SetXOffset(offset int)
 }
 
 func New(cfg *BarConfig, a bool, b bool) *Bar {

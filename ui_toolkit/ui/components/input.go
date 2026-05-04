@@ -59,11 +59,6 @@ var (
 	clipboardImpl  inputClipboardProvider = newCommandClipboardProvider()
 )
 
-type inputClipboardProvider interface {
-	Set(string) error
-	Get() (string, error)
-}
-
 func NewInputComponent(props map[string]any) *InputComponent {
 	ip := inputPropsFromMap(props)
 	value := initialInputValue(ip)

@@ -8,15 +8,6 @@ import (
 	uicomponent "ui_toolkit/ui/components"
 )
 
-type runtimeApp interface {
-	Start(context.Context) error
-	Stop() error
-	Render(context.Context) (*uicomponent.RenderTree, error)
-	RegisterComponents()
-}
-
-type appFactory func(root dsl.Element) runtimeApp
-
 func defaultAppFactory(root dsl.Element) runtimeApp {
 	return uicomponent.NewApp(toElementSpec(root))
 }

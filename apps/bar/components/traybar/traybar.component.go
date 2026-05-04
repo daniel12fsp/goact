@@ -661,12 +661,6 @@ func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
 
-// x11WindowConn is satisfied by x11WindowHandle from the X11 display backend.
-type x11WindowConn interface {
-	X11Window() xproto.Window
-	X11Conn() *xgb.Conn
-}
-
 func barWindowFromHandle(win any) (xproto.Window, *xgb.Conn, bool) {
 	if xw, ok := win.(x11WindowConn); ok {
 		return xw.X11Window(), xw.X11Conn(), true

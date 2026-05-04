@@ -23,10 +23,3 @@ type Workspace struct {
 	Output  string
 }
 
-type WindowManager interface {
-	Name() string
-	GetWorkspaces() ([]Workspace, error)
-	SwitchWorkspace(id string) error
-	Subscribe() <-chan WMEvent
-	Close() error
-}

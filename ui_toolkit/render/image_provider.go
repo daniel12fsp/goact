@@ -5,14 +5,6 @@ import (
 	"image"
 )
 
-type DrawableImage interface {
-	Image() image.Image
-}
-
-type ImageProvider interface {
-	GetImage(src string, size int) (DrawableImage, error)
-}
-
 type StaticImage struct {
 	img image.Image
 }

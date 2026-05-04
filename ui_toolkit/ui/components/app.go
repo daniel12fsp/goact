@@ -157,10 +157,6 @@ type runtimeModuleEntry struct {
 	module RuntimeComponent
 }
 
-type runtimeModuleProvider interface {
-	runtimeModuleInfo() (string, RuntimeComponent)
-}
-
 func collectRuntimeModules(root *Node) []runtimeModuleEntry {
 	if root == nil {
 		return nil

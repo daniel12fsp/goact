@@ -10,10 +10,6 @@ import (
 	"my_bar_root/fuzzy"
 )
 
-type matcher interface {
-	Search(query string, items []string) []fuzzy.Result
-}
-
 type DesktopEntry struct {
 	Name        string
 	GenericName string
