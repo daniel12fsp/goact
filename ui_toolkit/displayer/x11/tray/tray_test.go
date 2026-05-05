@@ -276,3 +276,25 @@ func TestNextDeadDockState_WindowRecovered(t *testing.T) {
 		t.Fatal("expected recovered=true when window exists after failures")
 	}
 }
+
+func TestHandleEvent_DestroyNotifyUndocksTrackedIcon(t *testing.T) {
+	h := &TrayHost{}
+	h.icons = []*TrayIcon{NewTrayIcon(100)}
+
+	h.HandleEvent(xproto.DestroyNotifyEvent{Window: 100})
+
+	if len(h.icons) != 0 {
+		t.Fatalf("expected icon to be removed, got %d icons", len(h.icons))
+	}
+}
+
+func TestHandleEvent_UnmapNotifyDoesNotUndockTrackedIcon(t *testing.T) {
+	h := &TrayHost{}
+	h.icons = []*TrayIcon{NewTrayIcon(200)}
+
+	h.HandleEvent(xproto.UnmapNotifyEvent{Window: 200})
+
+	if len(h.icons) != 1 {
+		t.Fatalf("expected tracked icon to remain after UnmapNotify, got %d icons", len(h.icons))
+	}
+}

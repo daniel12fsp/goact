@@ -380,3 +380,43 @@ type mockX11WindowConn struct {
 
 func (m *mockX11WindowConn) X11Window() xproto.Window { return m.window }
 func (m *mockX11WindowConn) X11Conn() *xgb.Conn       { return m.conn }
+
+type mockX11WindowWithRegistrar struct {
+	mockX11WindowConn
+	handler func(xgb.Event) bool
+}
+
+func (m *mockX11WindowWithRegistrar) RegisterTrayEventHandler(handler func(xgb.Event) bool) {
+	m.handler = handler
+}
+
+type trayHostWithEventHandler struct {
+	*mockTrayHost
+	handledEvents int
+}
+
+func (m *trayHostWithEventHandler) HandleEvent(xgb.Event) {
+	m.handledEvents++
+}
+
+func TestHandleTrayEvent_ForwardsSupportedEvents(t *testing.T) {
+	mod := New().(*TraybarModule)
+	h := &trayHostWithEventHandler{mockTrayHost: newMockTrayHost()}
+	mod.trayHost = h
+
+	handled := mod.HandleTrayEvent(xproto.ClientMessageEvent{})
+	if !handled {
+		t.Fatal("expected supported tray event to be handled")
+	}
+	if h.handledEvents != 1 {
+		t.Fatalf("expected HandleEvent called once, got %d", h.handledEvents)
+	}
+
+	handled = mod.HandleTrayEvent(xproto.KeyPressEvent{})
+	if handled {
+		t.Fatal("expected non-tray event to be ignored")
+	}
+	if h.handledEvents != 1 {
+		t.Fatalf("expected HandleEvent calls unchanged, got %d", h.handledEvents)
+	}
+}
