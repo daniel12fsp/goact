@@ -117,6 +117,7 @@ func TestTraybar_EventLoopWithIconsDocked(t *testing.T) {
 	}()
 
 	time.Sleep(2 * time.Second)
+	cancel()
 	barInstance.Stop()
 	wg.Wait()
 }
