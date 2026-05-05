@@ -225,3 +225,54 @@ func TestErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestNextDeadDockState_WindowMissing(t *testing.T) {
+	nextAttempts, shouldAttemptDock, shouldLogDeadDock, recovered := nextDeadDockState(0, false)
+
+	if nextAttempts != 1 {
+		t.Fatalf("expected nextAttempts=1, got %d", nextAttempts)
+	}
+	if shouldAttemptDock {
+		t.Fatal("expected shouldAttemptDock=false when window is missing")
+	}
+	if !shouldLogDeadDock {
+		t.Fatal("expected shouldLogDeadDock=true on early missing-window attempts")
+	}
+	if recovered {
+		t.Fatal("expected recovered=false when window is missing")
+	}
+}
+
+func TestNextDeadDockState_WindowMissingAfterSuppressThreshold(t *testing.T) {
+	nextAttempts, shouldAttemptDock, shouldLogDeadDock, recovered := nextDeadDockState(deadDockSuppressAfter, false)
+
+	if nextAttempts != deadDockSuppressAfter+1 {
+		t.Fatalf("expected nextAttempts=%d, got %d", deadDockSuppressAfter+1, nextAttempts)
+	}
+	if shouldAttemptDock {
+		t.Fatal("expected shouldAttemptDock=false when window is still missing")
+	}
+	if shouldLogDeadDock {
+		t.Fatal("expected shouldLogDeadDock=false after suppression threshold")
+	}
+	if recovered {
+		t.Fatal("expected recovered=false when window is missing")
+	}
+}
+
+func TestNextDeadDockState_WindowRecovered(t *testing.T) {
+	nextAttempts, shouldAttemptDock, shouldLogDeadDock, recovered := nextDeadDockState(5, true)
+
+	if nextAttempts != 0 {
+		t.Fatalf("expected nextAttempts reset to 0, got %d", nextAttempts)
+	}
+	if !shouldAttemptDock {
+		t.Fatal("expected shouldAttemptDock=true when window exists")
+	}
+	if shouldLogDeadDock {
+		t.Fatal("expected shouldLogDeadDock=false when window exists")
+	}
+	if !recovered {
+		t.Fatal("expected recovered=true when window exists after failures")
+	}
+}

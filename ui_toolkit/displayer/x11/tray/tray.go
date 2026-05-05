@@ -40,7 +40,10 @@ type TrayHost struct {
 
 	mu       sync.RWMutex
 	stopChan chan struct{}
+	deadDock map[xproto.Window]int
 }
+
+const deadDockSuppressAfter = 3
 
 var _ displayer.TrayBackend = (*TrayHost)(nil)
 
@@ -88,6 +91,7 @@ func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 		atoms:     make(map[string]xproto.Atom),
 		stopChan:  make(chan struct{}),
 		forceTake: cfg.ForceTake,
+		deadDock:  make(map[xproto.Window]int),
 	}
 
 	if cfg.IconSize > 0 {
@@ -238,6 +242,12 @@ func (h *TrayHost) AcquireSelection() error {
 		return ErrAlreadyOwned
 	}
 
+	// Broadcast MANAGER again after ownership is confirmed. Some clients only
+	// react to MANAGER as a post-acquisition announcement and re-dock only
+	// after they observe the new confirmed owner.
+	h.sendManagerMessage(managerAtom, trayAtom)
+	h.conn.Sync()
+
 	h.owning = true
 	log.Info("traybar: acquired system tray selection", "owner_window", h.ownerWindow, "bar_window", h.barWindow)
 	return nil
@@ -305,22 +315,37 @@ func (h *TrayHost) ProcessEvents(ctx context.Context) error {
 			if ev == nil {
 				continue
 			}
-
-			switch e := ev.(type) {
-			case xproto.ClientMessageEvent:
-				h.handleClientMessage(e)
-			case xproto.ConfigureRequestEvent:
-				h.handleConfigureRequest(e)
-			case xproto.ReparentNotifyEvent:
-				h.handleReparentNotify(e)
-			case xproto.DestroyNotifyEvent:
-				h.undockIcon(e.Window)
-			case xproto.UnmapNotifyEvent:
-				h.undockIcon(e.Window)
-			case xproto.SelectionClearEvent:
-				h.handleSelectionClear(e)
-			}
+			h.HandleEvent(ev)
 		}
+	}
+}
+
+func (h *TrayHost) HandleEvent(ev xgb.Event) {
+	switch e := ev.(type) {
+	case xproto.ClientMessageEvent:
+		h.handleClientMessage(e)
+	case xproto.ConfigureRequestEvent:
+		h.handleConfigureRequest(e)
+	case xproto.ReparentNotifyEvent:
+		h.handleReparentNotify(e)
+	case xproto.DestroyNotifyEvent:
+		h.undockIcon(e.Window)
+	case xproto.UnmapNotifyEvent:
+		h.handleUnmapNotify(e)
+	case xproto.SelectionClearEvent:
+		h.handleSelectionClear(e)
+	}
+}
+
+func (h *TrayHost) handleUnmapNotify(ev xproto.UnmapNotifyEvent) {
+	// Ignore transient UnmapNotify events produced during docking.
+	// We explicitly unmap before reparent/map, and treating that as
+	// an undock causes icons to disappear immediately.
+	h.mu.RLock()
+	idx := h.iconIndexLocked(ev.Window)
+	h.mu.RUnlock()
+	if idx >= 0 {
+		return
 	}
 }
 
@@ -405,6 +430,7 @@ func (h *TrayHost) dockIcon(window xproto.Window) {
 
 func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	if h.iconIndexLocked(window) >= 0 {
+		log.Debug("traybar: icon already tracked, ignoring duplicate dock request", "icon_window", window)
 		return
 	}
 
@@ -418,24 +444,38 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 		return
 	}
 
-	// Fast-path check: if the window doesn't exist, skip reparenting
-	// entirely.  This avoids noisy BadWindow warnings when the previous
-	// bar instance crashed and destroyed the icon along with the bar
-	// window.  The icon client is expected to detect the destruction
-	// (via DestroyNotify), recreate its window, and re-dock.
-	if !h.windowExists(window) {
-		log.Debug("traybar: dock request for non-existent window (was the bar restarted?)", "window", window)
+	attempts := h.deadDock[window]
+	nextAttempts, shouldAttemptDock, shouldLogDeadDock, recovered := nextDeadDockState(attempts, h.windowExists(window))
+	if shouldAttemptDock {
+		if recovered {
+			log.Info("traybar: window became queryable again; retrying dock", "window", window, "previous_failures", attempts)
+		}
+		delete(h.deadDock, window)
+	} else {
+		h.deadDock[window] = nextAttempts
+		if shouldLogDeadDock {
+			log.Warn("traybar: dock request window not queryable, skipping dock", "window", window, "attempt", nextAttempts)
+		}
 		return
 	}
 
 	log.Debug("traybar: docking icon", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "icon_size", h.iconSize, "bar_height", h.barHeight, "existing_icons", len(h.icons))
 
+	// Put the client icon in our save-set so if the bar process dies
+	// (e.g. SIGKILL/restart), X re-parents the icon back to root instead
+	// of destroying it with the bar window.
+	_ = xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeInsert, window).Check()
+
 	_ = xproto.UnmapWindowChecked(h.conn, window).Check()
 
 	if err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, x, y).Check(); err != nil {
-		log.Warn("traybar: ReparentWindow failed", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "error", err)
+		h.deadDock[window]++
+		if h.deadDock[window] <= deadDockSuppressAfter {
+			log.Warn("traybar: ReparentWindow failed", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "error", err, "attempt", h.deadDock[window])
+		}
 		return
 	}
+	delete(h.deadDock, window)
 
 	_ = xproto.ChangeWindowAttributesChecked(
 		h.conn,
@@ -464,6 +504,18 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	h.icons = append(h.icons, icon)
 	h.repositionIconsLocked()
 	log.Info("traybar: icon docked", "icon_window", window, "icon_count", len(h.icons))
+}
+
+func nextDeadDockState(attempts int, exists bool) (nextAttempts int, shouldAttemptDock bool, shouldLogDeadDock bool, recovered bool) {
+	if exists {
+		return 0, true, false, attempts > 0
+	}
+
+	nextAttempts = attempts + 1
+	shouldAttemptDock = false
+	shouldLogDeadDock = nextAttempts <= deadDockSuppressAfter
+	recovered = false
+	return nextAttempts, shouldAttemptDock, shouldLogDeadDock, recovered
 }
 
 func (h *TrayHost) SetXOffset(offset int) {
@@ -642,6 +694,7 @@ func (h *TrayHost) undockAllIconsLocked() {
 			continue
 		}
 
+		_ = xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeDelete, icon.Window).Check()
 		_ = xproto.ReparentWindowChecked(h.conn, icon.Window, h.screen.Root, 0, 0).Check()
 		_ = xproto.MapWindowChecked(h.conn, icon.Window).Check()
 		log.Debug("traybar: undocked icon on close", "icon_window", icon.Window)
@@ -682,5 +735,3 @@ func (h *TrayHost) windowExists(window xproto.Window) bool {
 	_, err := xproto.GetWindowAttributes(h.conn, window).Reply()
 	return err == nil
 }
-
-
