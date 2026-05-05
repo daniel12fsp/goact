@@ -44,7 +44,7 @@ type hostImpl struct {
 
 func NewHost(opts ...HostOption) module.ModuleHost {
 	h := &hostImpl{
-		configDir: os.Getenv("HOME") + "/.config/my_bar",
+		configDir: os.Getenv("HOME") + "/.config/ui_toolkit",
 		openConfigFn: func(path string) (io.ReadCloser, error) {
 			return os.Open(path)
 		},

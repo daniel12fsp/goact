@@ -27,7 +27,7 @@ func main() {
 
 	flag.StringVar(&task, "task", "", "task prompt to route")
 	flag.StringVar(&outPath, "out", "", "output file path")
-	flag.StringVar(&repo, "repo", "my_bar", "repo name")
+	flag.StringVar(&repo, "repo", "ui_toolkit", "repo name")
 	flag.IntVar(&maxTokens, "max-tokens", 5000, "maximum token budget")
 	flag.IntVar(&maxFiles, "max-files", 12, "maximum file budget")
 	flag.BoolVar(&includeTests, "include-tests", false, "include *_test.go files")

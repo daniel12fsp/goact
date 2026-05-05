@@ -1,4 +1,4 @@
-module my_bar_root
+module ui_toolkit_root
 
 go 1.26.2
 

@@ -15,7 +15,7 @@ func TestAcquireInstanceLockUsesRuntimeDir(t *testing.T) {
 	runtimeDir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 
-	lock, err := AcquireInstanceLock("my_bar_test_runtime")
+	lock, err := AcquireInstanceLock("ui_toolkit_test_runtime")
 	if err != nil {
 		t.Fatalf("AcquireInstanceLock() error = %v", err)
 	}
@@ -41,12 +41,12 @@ func TestAcquireInstanceLockBlocksSecondAcquire(t *testing.T) {
 	runtimeDir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 
-	lockOne, err := AcquireInstanceLock("my_bar_test_single")
+	lockOne, err := AcquireInstanceLock("ui_toolkit_test_single")
 	if err != nil {
 		t.Fatalf("first AcquireInstanceLock() error = %v", err)
 	}
 
-	lockTwo, err := AcquireInstanceLock("my_bar_test_single")
+	lockTwo, err := AcquireInstanceLock("ui_toolkit_test_single")
 	if !errors.Is(err, ErrInstanceAlreadyRunning) {
 		t.Fatalf("second AcquireInstanceLock() err = %v, want ErrInstanceAlreadyRunning", err)
 	}
@@ -58,7 +58,7 @@ func TestAcquireInstanceLockBlocksSecondAcquire(t *testing.T) {
 		t.Fatalf("first Release() error = %v", err)
 	}
 
-	lockThree, err := AcquireInstanceLock("my_bar_test_single")
+	lockThree, err := AcquireInstanceLock("ui_toolkit_test_single")
 	if err != nil {
 		t.Fatalf("third AcquireInstanceLock() error after release = %v", err)
 	}
@@ -71,7 +71,7 @@ func TestAcquireInstanceLockRemovesStaleLockFromDeadPID(t *testing.T) {
 	runtimeDir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 
-	name := "my_bar_test_stale"
+	name := "ui_toolkit_test_stale"
 	lockPath := filepath.Join(runtimeDir, name+".lock")
 	deadPID := nonExistentPID(t)
 
@@ -106,7 +106,7 @@ func TestAcquireInstanceLockDoesNotRemoveActiveLockOnDeadPIDContent(t *testing.T
 	runtimeDir := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 
-	name := "my_bar_test_active"
+	name := "ui_toolkit_test_active"
 	lockOne, err := AcquireInstanceLock(name)
 	if err != nil {
 		t.Fatalf("first AcquireInstanceLock() error = %v", err)

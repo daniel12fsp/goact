@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"my_bar_root/displayfactory"
+	"ui_toolkit_root/displayfactory"
 	display "toolkit/displayer"
 	"toolkit/log"
 	"toolkit/render"

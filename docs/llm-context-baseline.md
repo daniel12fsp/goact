@@ -54,7 +54,7 @@ Token measurement note:
 ## Hybrid Routing Evaluation (2026-04-22)
 
 Command used for each task:
-- `go run ./tools/context-pack --repo my_bar --max-files 12 --max-tokens 5000 --task "..."`
+- `go run ./tools/context-pack --repo ui_toolkit --max-files 12 --max-tokens 5000 --task "..."`
 
 | Task | Route | Mode | Confidence | Prompt Tokens | Files Loaded | Summarized Files |
 | --- | --- | --- | ---: | ---: | ---: | ---: |

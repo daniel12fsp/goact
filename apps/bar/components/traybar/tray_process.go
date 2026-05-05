@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	SocketPath        = "/tmp/my_bar_tray.sock"
+	SocketPath        = "/tmp/ui_toolkit_tray.sock"
 	SocketTimeout     = 10 * time.Second
 	PositionRetryMax  = 5
 	PositionRetryWait = 500 * time.Millisecond
@@ -159,11 +159,11 @@ func (t *TrayProcess) Start() error {
 		return fmt.Errorf("failed to create window: %w", err)
 	}
 
-	windowname := fmt.Sprintf("my_bar_tray_%d", windowID)
+	windowname := fmt.Sprintf("ui_toolkit_tray_%d", windowID)
 	_ = xproto.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
 		xproto.AtomWmName, xproto.AtomString, 8, uint32(len(windowname)), []byte(windowname))
 
-	class := append([]byte("my_bar"), 0)
+	class := append([]byte("ui_toolkit"), 0)
 	class = append(class, []byte("tray")...)
 	_ = xproto.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
 		xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(class)), class)

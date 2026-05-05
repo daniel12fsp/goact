@@ -30,7 +30,7 @@ type InstanceLock struct {
 func AcquireInstanceLock(appName string) (*InstanceLock, error) {
 	name := strings.TrimSpace(appName)
 	if name == "" {
-		name = "my_bar"
+		name = "ui_toolkit"
 	}
 
 	lockPath := filepath.Join(resolveLockDir(), name+".lock")
@@ -219,7 +219,7 @@ func (l *InstanceLock) Release() error {
 func RemoveStaleLock(appName string) error {
 	name := strings.TrimSpace(appName)
 	if name == "" {
-		name = "my_bar"
+		name = "ui_toolkit"
 	}
 
 	lockPath := filepath.Join(resolveLockDir(), name+".lock")

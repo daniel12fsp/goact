@@ -1,7 +1,7 @@
 package demo
 
 import (
-	"my_bar_root/apps/demo/components"
+	"ui_toolkit_root/apps/demo/components"
 	dsl "toolkit/dsl"
 )
 

@@ -509,7 +509,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 		instance := opts.InstanceName
 		class := opts.WindowClass
 		if instance == "" {
-			instance = "my_bar"
+			instance = "ui_toolkit"
 		}
 		if class == "" {
 			class = "Bar"

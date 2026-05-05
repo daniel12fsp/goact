@@ -54,9 +54,9 @@ func defaultRuntimeStyle() RuntimeStyle {
 		Height:        30,
 		MaxUpdateHz:   30,
 		WindowRole:    display.WindowRoleBar,
-		WindowName:    "my_bar",
-		WindowClass:   "MyBar",
-		InstanceName:  "my_bar",
+		WindowName:    "ui_toolkit",
+		WindowClass:   "UIToolkit",
+		InstanceName:  "ui_toolkit",
 	}
 }
 

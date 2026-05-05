@@ -21,25 +21,25 @@ grab -g='!*_test*'
 go run ./cmd/bar
 Or build + run:
 go build -o mybar ./cmd/bar && ./mybar
- pgrep -af "my_bar|cmd/bar|go run .*cmd/bar|go-build.*bar" | awk '{print $1}' | xargs kill -9
+ pgrep -af "ui_toolkit|cmd/bar|go run .*cmd/bar|go-build.*bar" | awk '{print $1}' | xargs kill -9
 
  pkill -f "/go-build/.*"
 
- ❯ xwininfo -root -tree | grep -E "my_bar|0x[0-9a-f]+ .*30\\+"
-     0x3000001 "my_bar": ("my_bar" "MyBar")  1920x30+2560+1050  +2560+1050
-     0x2e00001 "my_bar": ("my_bar" "MyBar")  2560x30+0+1050  +0+1050
-        0x4e00003 "bash - my_bar - Visual Studio Code": ("code" "Code")  2560x1048+0+0  +0+0
+ ❯ xwininfo -root -tree | grep -E "ui_toolkit|0x[0-9a-f]+ .*30\\+"
+     0x3000001 "ui_toolkit": ("ui_toolkit" "UIToolkit")  1920x30+2560+1050  +2560+1050
+     0x2e00001 "ui_toolkit": ("ui_toolkit" "UIToolkit")  2560x30+0+1050  +0+1050
+        0x4e00003 "bash - ui_toolkit - Visual Studio Code": ("code" "Code")  2560x1048+0+0  +0+0
 
-my_bar on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  my
+ui_toolkit on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  my
 ❯ xprop -id 0x2e00001 WM_CLASS _NET_WM_WINDOW_TYPE _NET_WM_STATE
-WM_CLASS(STRING) = "my_bar", "MyBar"
+WM_CLASS(STRING) = "ui_toolkit", "UIToolkit"
 _NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_DOCK
 _NET_WM_STATE(ATOM) = _NET_WM_STATE_STICKY, _NET_WM_STATE_SKIP_TASKBAR, _NET_WM_STATE_SKIP_PAGER, _NET_WM_STATE_ABOVE
 
-my_bar on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  my
+ui_toolkit on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  my
 ❯ xprop -id 0x2e00001 WM_CLASS _NET_WM_WINDOW_TYPE _NET_WM_STATE^C
 
-my_bar on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  my
+ui_toolkit on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  my
 ❯ xprop -id 0x3000001 WM_CLASS _NET_WM_WINDOW_TYPE _NET_WM_STATE
 ```
 
@@ -55,7 +55,7 @@ my_bar on  master [$!?] via 🐹 v1.26.2 via 🐍 v3.13.7 (home) on ☁️  m
 ```bash
   # Unique log lines by hash
   go run . 2>&1 | jq -s 'unique_by(.hash)'
-cat /tmp/my_bar.log | jq -cs 'unique_by(.hash)'
+cat /tmp/ui_toolkit.log | jq -cs 'unique_by(.hash)'
   # Find duplicates
   go run . 2>&1 | jq -r '.hash' | sort | uniq -c | sort -rn
 ```

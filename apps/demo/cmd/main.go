@@ -8,8 +8,8 @@ import (
 	"os"
 
 	baricons "bar/icons"
-	"my_bar_root/apps/apputil"
-	"my_bar_root/apps/demo"
+	"ui_toolkit_root/apps/apputil"
+	"ui_toolkit_root/apps/demo"
 	"toolkit/log"
 )
 

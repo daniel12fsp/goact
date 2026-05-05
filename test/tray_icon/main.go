@@ -96,7 +96,7 @@ const (
 	atomManager             = "MANAGER"
 	atomNetSystemTrayOpcode = "_NET_SYSTEM_TRAY_OPCODE"
 	systemTraySelectionFmt  = "_NET_SYSTEM_TRAY_S%d"
-	dockSocketPath          = "/tmp/my_bar_tray_dock.sock"
+	dockSocketPath          = "/tmp/ui_toolkit_tray_dock.sock"
 )
 
 const opcodeRequestDock = 0

@@ -16,7 +16,7 @@ func BarUIWithTheme(_ *uicomponent.Theme) dsl.Element {
 	modules := uiModules()
 
 	return dsl.Window(map[string]any{
-		"title":  "my_bar",
+		"title":  "ui_toolkit",
 		"width":  1920,
 		"height": 30,
 	},

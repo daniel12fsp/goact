@@ -115,7 +115,7 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 	}
 
 	root := dsl.Window(map[string]any{
-		"title":        "my_bar",
+		"title":        "ui_toolkit",
 		"width":        monitorWidth,
 		"height":       30,
 		"monitorID":    monitorID,

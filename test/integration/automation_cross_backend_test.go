@@ -10,9 +10,9 @@ import (
 
 	"bar"
 	baricons "bar/icons"
-	"my_bar_root/apps/demo"
-	searchtower "my_bar_root/apps/search_tower"
-	"my_bar_root/displayfactory"
+	"ui_toolkit_root/apps/demo"
+	searchtower "ui_toolkit_root/apps/search_tower"
+	"ui_toolkit_root/displayfactory"
 	dsl "toolkit/dsl"
 	renderpkg "toolkit/render"
 	"toolkit/ui"

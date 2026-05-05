@@ -3,7 +3,7 @@ package searchtower
 import (
 	"context"
 
-	"my_bar_root/apps/search_tower/tabs"
+	"ui_toolkit_root/apps/search_tower/tabs"
 	dsl "toolkit/dsl"
 	uicomponent "toolkit/ui/components"
 )

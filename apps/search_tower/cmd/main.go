@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	baricons "bar/icons"
-	"my_bar_root/apps/apputil"
-	searchtower "my_bar_root/apps/search_tower"
+	"ui_toolkit_root/apps/apputil"
+	searchtower "ui_toolkit_root/apps/search_tower"
 	"toolkit/log"
 )
 

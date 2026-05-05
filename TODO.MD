@@ -12,7 +12,7 @@ Rearchetera
 4 -
 
 LOGS
-logs must be saved in file /tmp/my_bar
+logs must be saved in file /tmp/ui_toolkit
 add on the agents.md, every exception need to be print and saved on the logs
 
 remove dead code

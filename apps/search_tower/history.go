@@ -24,7 +24,7 @@ func DefaultHistoryPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".config", "my_bar", "searchtower_history.json"), nil
+	return filepath.Join(home, ".config", "ui_toolkit", "searchtower_history.json"), nil
 }
 
 // LoadHistory loads history entries from the given path.

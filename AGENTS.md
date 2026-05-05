@@ -1,6 +1,6 @@
-# my_bar — Go workspace
+# ui_toolkit — Go workspace
 
-4-module Go workspace (`go.work`). Module paths: `my_bar_root`, `bar`, `toolkit`. For architecture details, search with `find`/`rg`.
+4-module Go workspace (`go.work`). Module paths: `ui_toolkit_root`, `bar`, `toolkit`. For architecture details, search with `find`/`rg`.
 
 ## Guardrails
 
@@ -23,5 +23,7 @@
 ```bash
 golangci-lint run
 go build ./...
-go clean -testcache && go test -race -timeout 3m ./...
+go clean -testcache
+go test -race -timeout 3m ./...
+go test -tags integration -timeout 3m ./test/integration/...
 ```

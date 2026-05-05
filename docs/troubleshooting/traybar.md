@@ -13,8 +13,8 @@ pkill -f "/go-build/.*/bar|go run -C .*./cmd/bar|/go-build/.*/tray_icon|go run -
 ## Verify Clean Slate
 
 ```bash
-pgrep -af "my_bar|cmd/bar|go run .*cmd/bar|go-build.*bar"   # only mcp-gopls expected
-ls -l /run/user/1000/my_bar.lock                            # should not exist
+pgrep -af "ui_toolkit|cmd/bar|go run .*cmd/bar|go-build.*bar"   # only mcp-gopls expected
+ls -l /run/user/1000/ui_toolkit.lock                            # should not exist
 ```
 
 ## Test Workflow

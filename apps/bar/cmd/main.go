@@ -13,7 +13,7 @@ import (
 	barpkg "bar"
 	"bar/components/traybar"
 	baricons "bar/icons"
-	"my_bar_root/apps/apputil"
+	"ui_toolkit_root/apps/apputil"
 	"toolkit/log"
 	"toolkit/monitor"
 	uicomponents "toolkit/ui/components"
@@ -57,12 +57,12 @@ func main() {
 		barpkg.SetMonitorInfos(barMonitors)
 	}
 
-	_ = barpkg.RemoveStaleLock("my_bar")
+	_ = barpkg.RemoveStaleLock("ui_toolkit")
 	_ = traybar.RemoveStaleSocket(traybar.SocketPath)
 
-	instanceLock, err := barpkg.AcquireInstanceLock("my_bar")
+	instanceLock, err := barpkg.AcquireInstanceLock("ui_toolkit")
 	if err != nil {
-		log.Error("only one instance of my_bar can run")
+		log.Error("only one instance of ui_toolkit can run")
 		os.Exit(1)
 	}
 	defer func() {

@@ -3,7 +3,7 @@ package searchtower
 import (
 	"testing"
 
-	"my_bar_root/apps/search_tower/tabs"
+	"ui_toolkit_root/apps/search_tower/tabs"
 )
 
 const searchTowerFirefoxExec = "firefox"
