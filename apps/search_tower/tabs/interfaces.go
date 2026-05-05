@@ -1,6 +1,6 @@
 package tabs
 
-import "ui_toolkit_root/fuzzy"
+import "ui_toolkit_root/apps/search_tower/fuzzy"
 
 // TabSource provides tab items for filtering and selection.
 type TabSource interface {

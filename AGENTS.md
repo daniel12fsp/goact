@@ -1,6 +1,8 @@
 # ui_toolkit — Go workspace
 
-4-module Go workspace (`go.work`). Module paths: `ui_toolkit_root`, `bar`, `toolkit`. For architecture details, search with `find`/`rg`.
+frameworks folder - ./toolkit/ has flex, automation, displayer X11, png
+
+apps that uses the framework is ./apps/
 
 ## Guardrails
 
@@ -18,12 +20,11 @@
 ## Tests
 
 - Tests are writable. When changing an existing assertion, ask first: explain why the assertion is wrong and what you propose to change it to.
-- Before finishing, all three must pass (exit 0):
+- Before finishing, all command bellow must pass (exit 0):
 
 ```bash
 golangci-lint run
-go build ./...
-go clean -testcache
-go test -race -timeout 3m ./...
-go test -tags integration -timeout 3m ./test/integration/...
+go build ./... && go clean -testcache
+go test -count=1 -race -timeout 3m ./...
+go test -count=1 -tags integration -timeout 3m ./test/integration/...
 ```

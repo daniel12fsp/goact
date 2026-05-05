@@ -59,3 +59,7 @@ cat /tmp/ui_toolkit.log | jq -cs 'unique_by(.hash)'
   # Find duplicates
   go run . 2>&1 | jq -r '.hash' | sort | uniq -c | sort -rn
 ```
+
+```bash
+a1823913767cd198221889ba0b030df4e46c2229 traybar solid version
+```

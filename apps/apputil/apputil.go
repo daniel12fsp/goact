@@ -10,7 +10,6 @@ import (
 	"strings"
 	"syscall"
 
-	"ui_toolkit_root/displayfactory"
 	display "toolkit/displayer"
 	"toolkit/log"
 	"toolkit/render"
@@ -99,7 +98,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 
-	backend, err := displayfactory.NewDisplayBackend(backendTarget)
+	backend, err := display.NewDisplayBackend(backendTarget)
 	if err != nil {
 		if ferr := fonts.Close(); ferr != nil {
 			err = fmt.Errorf("%w; font close: %w", err, ferr)
