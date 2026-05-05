@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"toolkit/automation"
@@ -289,6 +290,16 @@ type FrameworkRuntime struct {
 	canvasRenderer renderpkg.CanvasRenderer
 	fontManager    renderpkg.FontManager
 
+	// renderMu serializes all rendering work. opentype.Face (and sfnt.Buffer inside)
+	// is not concurrency-safe, so overlapping RenderFrame/CaptureScreenshot calls can panic.
+	renderMu sync.Mutex
+
+	// renderReqCh coalesces render requests coming from store callbacks / input handlers.
+	// Buffer=1 so bursts (e.g. typing) collapse into at most one pending render.
+	renderReqCh chan struct{}
+
+	running atomic.Bool
+
 	mu                sync.RWMutex
 	regions           []renderpkg.ClickRegion
 	lastImage         *image.RGBA
@@ -372,6 +383,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		surface:           surface,
 		canvasRenderer:    canvasRenderer,
 		fontManager:       fonts,
+		renderReqCh:       make(chan struct{}, 1),
 		componentRegistry: make(map[string]components.StateComponent),
 	}
 
@@ -394,9 +406,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 				},
 				func(_ any, _ flux.StateSnapshot) {
 					rt.applyFluxAction()
-					if err := rt.RenderFrame(context.Background()); err != nil {
-						log.Warn("ui: flux-triggered render failed", "error", err)
-					}
+					rt.requestRender()
 				},
 			)
 			rt.unsubStores = append(rt.unsubStores, unsub)
@@ -625,6 +635,9 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 }
 
 func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, []renderpkg.ClickRegion, error) {
+	rt.renderMu.Lock()
+	defer rt.renderMu.Unlock()
+
 	tree, err := rt.provider.Render(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -649,6 +662,9 @@ func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, []r
 }
 
 func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
+	rt.renderMu.Lock()
+	defer rt.renderMu.Unlock()
+
 	tree, err := rt.provider.Render(ctx)
 	if err != nil {
 		return err
@@ -757,6 +773,12 @@ func moduleLeftBound(regions []renderpkg.ClickRegion, moduleName string) (int, b
 }
 
 func (rt *FrameworkRuntime) Run(ctx context.Context) error {
+	rt.running.Store(true)
+	defer rt.running.Store(false)
+	if rt.renderReqCh == nil {
+		rt.renderReqCh = make(chan struct{}, 1)
+	}
+
 	if err := rt.RenderFrame(ctx); err != nil {
 		return err
 	}
@@ -785,11 +807,34 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 			return nil
 		case err := <-errCh:
 			return err
+		case <-rt.renderReqCh:
+			if err := rt.RenderFrame(ctx); err != nil {
+				return err
+			}
 		case <-ticker.C:
 			if err := rt.RenderFrame(ctx); err != nil {
 				return err
 			}
 		}
+	}
+}
+
+func (rt *FrameworkRuntime) requestRender() {
+	// During normal operation we don't want to render synchronously from the Flux
+	// subscription callback, because it runs on the dispatch path and makes typing/input
+	// feel sluggish. Instead we coalesce requests and let the Run() loop render.
+	if rt.running.Load() {
+		select {
+		case rt.renderReqCh <- struct{}{}:
+		default:
+		}
+		return
+	}
+
+	// If Run() isn't active (tests/one-shot rendering), fall back to a direct render so
+	// state changes still reflect immediately.
+	if err := rt.RenderFrame(context.Background()); err != nil {
+		log.Warn("ui: render request failed", "error", err)
 	}
 }
 

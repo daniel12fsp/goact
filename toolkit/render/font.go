@@ -140,30 +140,59 @@ func (fm *fontManagerImpl) selectDefaultFont() {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
+	chooseBest := func(paths []string) (string, bool) {
+		if len(paths) == 0 {
+			return "", false
+		}
+		sort.Strings(paths)
+
+		// Prefer a "Regular" face if present, otherwise fall back to a stable choice.
+		// This makes font selection deterministic across runs (map iteration order).
+		for _, p := range paths {
+			base := strings.ToLower(filepath.Base(p))
+			if strings.Contains(base, "regular") && !strings.Contains(base, "bold") {
+				return p, true
+			}
+		}
+		return paths[0], true
+	}
+
 	if fm.preferredFont != "" {
 		lowerPreferred := strings.ToLower(strings.ReplaceAll(fm.preferredFont, " ", ""))
+		matches := make([]string, 0)
 		for name, path := range fm.fonts {
 			if strings.Contains(strings.ToLower(name), lowerPreferred) {
-				fm.defaultFont = path
-				log.Info("font: using configured font", "font", fm.preferredFont)
-				return
+				matches = append(matches, path)
 			}
+		}
+		if best, ok := chooseBest(matches); ok {
+			fm.defaultFont = best
+			log.Info("font: using configured font", "font", fm.preferredFont)
+			return
 		}
 		log.Warn("font: configured font not found", "font", fm.preferredFont)
 	}
 
 	for _, preferred := range PreferredFonts() {
+		lowerPreferred := strings.ToLower(strings.ReplaceAll(preferred, " ", ""))
+		matches := make([]string, 0)
 		for name, path := range fm.fonts {
-			if strings.Contains(strings.ToLower(name), strings.ToLower(strings.ReplaceAll(preferred, " ", ""))) {
-				fm.defaultFont = path
-				return
+			if strings.Contains(strings.ToLower(name), lowerPreferred) {
+				matches = append(matches, path)
 			}
+		}
+		if best, ok := chooseBest(matches); ok {
+			fm.defaultFont = best
+			return
 		}
 	}
 
+	all := make([]string, 0, len(fm.fonts))
 	for _, path := range fm.fonts {
-		fm.defaultFont = path
-		return
+		all = append(all, path)
+	}
+	if best, ok := chooseBest(all); ok {
+		fm.defaultFont = best
 	}
 }
 
