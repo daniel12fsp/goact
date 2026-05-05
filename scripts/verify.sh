@@ -21,8 +21,13 @@ go build ./...
 echo "> go clean -testcache"
 go clean -testcache
 
-echo "> go test -count=1 -race -timeout 3m ./..."
-go test -count=1 -race -timeout 3m ./...
+echo "> go test -count=1 -race -timeout 3m (workspace modules)"
+# Note: directories containing their own go.mod are module boundaries and are not
+# included by "go test ./..." from the root module.
+go test -count=1 -race -timeout 3m ./... \
+  ./apps/bar/... \
+  ./apps/demo/... \
+  ./apps/search_tower/...
 
 echo "> go test -count=1 -tags integration -timeout 3m (Xvfb) ./test/integration/..."
 xvfb-run -a -s "-screen 0 1920x1080x24" go test -count=1 -tags integration -timeout 3m ./test/integration/...
