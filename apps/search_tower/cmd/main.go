@@ -12,7 +12,7 @@ import (
 	baricons "bar/icons"
 	"my_bar_root/apps/apputil"
 	searchtower "my_bar_root/apps/search_tower"
-	"ui_toolkit/log"
+	"toolkit/log"
 )
 
 func main() {

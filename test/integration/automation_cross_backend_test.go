@@ -13,10 +13,10 @@ import (
 	"my_bar_root/apps/demo"
 	searchtower "my_bar_root/apps/search_tower"
 	"my_bar_root/displayfactory"
-	dsl "ui_toolkit/dsl"
-	renderpkg "ui_toolkit/render"
-	"ui_toolkit/ui"
-	"ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	renderpkg "toolkit/render"
+	"toolkit/ui"
+	"toolkit/ui/components"
 )
 
 func TestAutomationCrossBackend_SearchTower(t *testing.T) {

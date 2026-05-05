@@ -4,7 +4,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	x11tray "ui_toolkit/displayer/x11/tray"
+	x11tray "toolkit/displayer/x11/tray"
 )
 
 // trayHostAccessor extends the tray Host with selection acquisition.

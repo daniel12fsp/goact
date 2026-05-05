@@ -11,8 +11,8 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	"bar/components/wm"
-	"ui_toolkit/log"
-	uicomponent "ui_toolkit/ui/components"
+	"toolkit/log"
+	uicomponent "toolkit/ui/components"
 )
 
 type WorkspaceModule struct {

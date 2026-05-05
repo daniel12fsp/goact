@@ -7,7 +7,7 @@ import (
 
 	module "bar/components"
 	"bar/components/shared"
-	uicomponent "ui_toolkit/ui/components"
+	uicomponent "toolkit/ui/components"
 )
 
 type DateTimeModule struct {

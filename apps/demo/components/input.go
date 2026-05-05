@@ -1,6 +1,6 @@
 package components
 
-import dsl "ui_toolkit/dsl"
+import dsl "toolkit/dsl"
 
 // InputDemo returns an input demo element.
 func InputDemo() dsl.Element {

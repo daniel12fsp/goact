@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"ui_toolkit/ui/components"
+	"toolkit/ui/components"
 )
 
 func TestBarInstantiation(t *testing.T) {

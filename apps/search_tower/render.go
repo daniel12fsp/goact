@@ -1,8 +1,8 @@
 package searchtower
 
 import (
-	dsl "ui_toolkit/dsl"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 // RenderRoot builds the DSL element tree for the search tower window.

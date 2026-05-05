@@ -18,9 +18,9 @@ declare -a FILES
 
 base_files=(
   "ARCHITECTURE.md"
-  "internal/ui_toolkit/ui/components/runtime_types.go"
+  "internal/toolkit/ui/components/runtime_types.go"
   "internal/bar/components/types.go"
-  "internal/ui_toolkit/dsl/dsl.go"
+  "internal/toolkit/dsl/dsl.go"
 )
 
 case "$TASK" in
@@ -29,29 +29,29 @@ case "$TASK" in
       "internal/bar/main.go"
       "internal/bar/runtime.go"
       "internal/bar/render.go"
-      "internal/ui_toolkit/dsl/dsl.go"
+      "internal/toolkit/dsl/dsl.go"
     )
     ;;
   render)
     FILES=(
-      "internal/ui_toolkit/ui/bar.go"
-      "internal/ui_toolkit/ui/components/lifecycle_render.go"
-      "internal/ui_toolkit/ui/components/render_tree.go"
-      "internal/ui_toolkit/render/canvas_renderer.go"
-      "internal/ui_toolkit/render/canvas.go"
-      "internal/ui_toolkit/render/image_provider.go"
+      "internal/toolkit/ui/bar.go"
+      "internal/toolkit/ui/components/lifecycle_render.go"
+      "internal/toolkit/ui/components/render_tree.go"
+      "internal/toolkit/render/canvas_renderer.go"
+      "internal/toolkit/render/canvas.go"
+      "internal/toolkit/render/image_provider.go"
     )
     ;;
   layout)
     FILES=(
-      "internal/ui_toolkit/ui/layout.go"
-      "internal/ui_toolkit/flex/types.go"
-      "internal/ui_toolkit/ui/components/layout_bridge.go"
+      "internal/toolkit/ui/layout.go"
+      "internal/toolkit/flex/types.go"
+      "internal/toolkit/ui/components/layout_bridge.go"
     )
     ;;
   module-lifecycle)
     FILES=(
-      "internal/ui_toolkit/ui/components/runtime_types.go"
+      "internal/toolkit/ui/components/runtime_types.go"
       "internal/bar/components/types.go"
       "internal/bar/runtime.go"
       "internal/bar/components/shared/poller.go"
@@ -61,31 +61,31 @@ case "$TASK" in
     FILES=(
       "internal/bar/runtime.go"
       "internal/bar/render.go"
-      "internal/ui_toolkit/dsl/dsl.go"
-      "internal/ui_toolkit/ui/components/lifecycle_render.go"
+      "internal/toolkit/dsl/dsl.go"
+      "internal/toolkit/ui/components/lifecycle_render.go"
     )
     ;;
   component-materialization)
     FILES=(
-      "internal/ui_toolkit/ui/components/tree_builder.go"
-      "internal/ui_toolkit/ui/components/container.go"
-      "internal/ui_toolkit/ui/components/module_base.go"
-      "internal/ui_toolkit/dsl/dsl.go"
+      "internal/toolkit/ui/components/tree_builder.go"
+      "internal/toolkit/ui/components/container.go"
+      "internal/toolkit/ui/components/module_base.go"
+      "internal/toolkit/dsl/dsl.go"
     )
     ;;
   event-pipeline)
     FILES=(
-      "internal/ui_toolkit/ui/components/events.go"
-      "internal/ui_toolkit/ui/components/handlers.go"
-      "internal/ui_toolkit/ui/components/focus.go"
-      "internal/ui_toolkit/ui/components/runtime_types.go"
+      "internal/toolkit/ui/components/events.go"
+      "internal/toolkit/ui/components/handlers.go"
+      "internal/toolkit/ui/components/focus.go"
+      "internal/toolkit/ui/components/runtime_types.go"
     )
     ;;
   traybar-integration)
     FILES=(
       "internal/bar/components/traybar/traybar.go"
       "internal/bar/components/traybar/tray_process.go"
-      "internal/ui_toolkit/ui/components/runtime_types.go"
+      "internal/toolkit/ui/components/runtime_types.go"
       "docs/modules/traybar.md"
     )
     ;;
@@ -94,7 +94,7 @@ case "$TASK" in
       "internal/bar/components/workspace/workspace.go"
       "internal/bar/components/wm/wm_manager.go"
       "internal/bar/components/wm/wm_detect.go"
-      "internal/ui_toolkit/ui/components/runtime_types.go"
+      "internal/toolkit/ui/components/runtime_types.go"
     )
     ;;
   component-*)

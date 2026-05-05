@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	displayer "ui_toolkit/displayer"
+	displayer "toolkit/displayer"
 )
 
 const noTrayText = "No Tray"

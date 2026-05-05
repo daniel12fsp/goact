@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"my_bar_root/apps/search_tower/tabs"
-	dsl "ui_toolkit/dsl"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 // runtimeApp abstracts the UI app lifecycle.

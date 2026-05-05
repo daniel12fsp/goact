@@ -7,12 +7,12 @@ import (
 
 	module "bar/components"
 	"bar/components/traybar"
-	dsl "ui_toolkit/dsl"
-	flex "ui_toolkit/flex"
-	"ui_toolkit/flux"
-	"ui_toolkit/log"
-	"ui_toolkit/ui"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	flex "toolkit/flex"
+	"toolkit/flux"
+	"toolkit/log"
+	"toolkit/ui"
+	uicomponent "toolkit/ui/components"
 )
 
 func defaultAppFactory(root dsl.Element) runtimeApp {

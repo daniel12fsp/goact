@@ -10,7 +10,7 @@ import (
 	baricons "bar/icons"
 	"my_bar_root/apps/apputil"
 	"my_bar_root/apps/demo"
-	"ui_toolkit/log"
+	"toolkit/log"
 )
 
 func main() {

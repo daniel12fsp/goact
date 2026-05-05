@@ -2,8 +2,8 @@
 package demo
 
 import (
-	dsl "ui_toolkit/dsl"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 func toElementSpec(el dsl.Element) uicomponent.ElementSpec {

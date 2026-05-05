@@ -7,8 +7,8 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	baricons "bar/icons"
-	displayer "ui_toolkit/displayer"
-	"ui_toolkit/render"
+	displayer "toolkit/displayer"
+	"toolkit/render"
 
 	"github.com/jezek/xgb/xproto"
 )

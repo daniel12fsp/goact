@@ -4,8 +4,8 @@ import (
 	"context"
 
 	module "bar/components"
-	dsl "ui_toolkit/dsl"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 // runtimeApp abstracts the UI app lifecycle.

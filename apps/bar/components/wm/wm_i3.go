@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"ui_toolkit/log"
+	"toolkit/log"
 )
 
 const (

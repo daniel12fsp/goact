@@ -8,7 +8,7 @@ import (
 	"time"
 
 	module "bar/components"
-	displayer "ui_toolkit/displayer"
+	displayer "toolkit/displayer"
 
 	"github.com/jezek/xgb/xproto"
 )

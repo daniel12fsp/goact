@@ -1,6 +1,6 @@
 package module
 
-import components "ui_toolkit/ui/components"
+import components "toolkit/ui/components"
 
 type EventType = components.HostEventType
 

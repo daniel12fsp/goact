@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"ui_toolkit/log"
+	"toolkit/log"
 )
 
 func readMemInfo() (total, free, available uint64, err error) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"ui_toolkit/log"
+	"toolkit/log"
 )
 
 type cpuStats struct {

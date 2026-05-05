@@ -3,10 +3,10 @@ package demo
 import (
 	"context"
 
-	dsl "ui_toolkit/dsl"
-	"ui_toolkit/flux"
-	"ui_toolkit/log"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	"toolkit/flux"
+	"toolkit/log"
+	uicomponent "toolkit/ui/components"
 )
 
 func defaultAppFactory(root dsl.Element) runtimeApp {

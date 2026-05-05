@@ -4,9 +4,9 @@ package displayfactory
 import (
 	"errors"
 
-	display "ui_toolkit/displayer"
-	"ui_toolkit/displayer/png"
-	"ui_toolkit/displayer/x11"
+	display "toolkit/displayer"
+	"toolkit/displayer/png"
+	"toolkit/displayer/x11"
 )
 
 // NewDisplayBackend creates a display backend for the given target (e.g., "x11", "png", "auto").

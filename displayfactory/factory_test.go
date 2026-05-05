@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	display "ui_toolkit/displayer"
+	display "toolkit/displayer"
 )
 
 func TestNewDisplayBackend_X11(t *testing.T) {

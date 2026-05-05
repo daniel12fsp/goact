@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"my_bar_root/apps/search_tower/tabs"
-	dsl "ui_toolkit/dsl"
-	"ui_toolkit/flux"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	"toolkit/flux"
+	uicomponent "toolkit/ui/components"
 )
 
 func defaultAppFactory(root dsl.Element) runtimeApp {

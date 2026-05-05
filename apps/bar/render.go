@@ -10,8 +10,8 @@ import (
 	"bar/components/traybar"
 	"bar/components/volume"
 	"bar/components/workspace"
-	dsl "ui_toolkit/dsl"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 var traybarForceTake bool = true

@@ -4,5 +4,5 @@ use (
 	./
 	./apps/bar
 	./tools/context-pack
-	./ui_toolkit
+	./toolkit
 )

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/jezek/xgb/xproto"
-	displayer "ui_toolkit/displayer"
+	displayer "toolkit/displayer"
 )
 
 func TestConcurrentOutputCalls(t *testing.T) {

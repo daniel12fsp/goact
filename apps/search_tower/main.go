@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"my_bar_root/apps/search_tower/tabs"
-	uicomponent "ui_toolkit/ui/components"
+	uicomponent "toolkit/ui/components"
 )
 
 // SearchTower manages tabs, history, and item selection for the search tower.

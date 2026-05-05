@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	module "bar/components"
-	"ui_toolkit/dsl"
+	"toolkit/dsl"
 )
 
 const elementTypeWindow = "window"

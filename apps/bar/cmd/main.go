@@ -14,9 +14,9 @@ import (
 	"bar/components/traybar"
 	baricons "bar/icons"
 	"my_bar_root/apps/apputil"
-	"ui_toolkit/log"
-	"ui_toolkit/monitor"
-	uicomponents "ui_toolkit/ui/components"
+	"toolkit/log"
+	"toolkit/monitor"
+	uicomponents "toolkit/ui/components"
 )
 
 type barInstance struct {

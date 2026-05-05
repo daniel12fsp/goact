@@ -5,7 +5,7 @@ go 1.26.2
 require (
 	bar v0.0.0
 	github.com/jezek/xgb v1.3.1
-	ui_toolkit v0.0.0
+	toolkit v0.0.0
 )
 
 require (
@@ -18,4 +18,4 @@ require (
 
 replace bar => ./apps/bar
 
-replace ui_toolkit => ./ui_toolkit
+replace toolkit => ./toolkit

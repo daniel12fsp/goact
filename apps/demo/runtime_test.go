@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	dsl "ui_toolkit/dsl"
-	uicomponent "ui_toolkit/ui/components"
+	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 type testRuntimeApp struct {

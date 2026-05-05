@@ -5,8 +5,8 @@ import (
 	"sync"
 
 	module "bar/components"
-	flex "ui_toolkit/flex"
-	"ui_toolkit/ui/components"
+	flex "toolkit/flex"
+	"toolkit/ui/components"
 )
 
 type WorkspaceButtonComponent struct {

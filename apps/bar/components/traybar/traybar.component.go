@@ -9,10 +9,10 @@ import (
 
 	module "bar/components"
 	"bar/components/shared"
-	displayer "ui_toolkit/displayer"
-	x11tray "ui_toolkit/displayer/x11/tray"
-	"ui_toolkit/log"
-	uicomponent "ui_toolkit/ui/components"
+	displayer "toolkit/displayer"
+	x11tray "toolkit/displayer/x11/tray"
+	"toolkit/log"
+	uicomponent "toolkit/ui/components"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"

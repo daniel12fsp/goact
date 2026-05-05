@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	displayer "ui_toolkit/displayer"
+	displayer "toolkit/displayer"
 )
 
 func TestGoroutineCleanupOnStop(t *testing.T) {

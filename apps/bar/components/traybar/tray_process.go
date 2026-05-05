@@ -12,9 +12,9 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	displayer "ui_toolkit/displayer"
-	x11tray "ui_toolkit/displayer/x11/tray"
-	"ui_toolkit/log"
+	displayer "toolkit/displayer"
+	x11tray "toolkit/displayer/x11/tray"
+	"toolkit/log"
 )
 
 const (

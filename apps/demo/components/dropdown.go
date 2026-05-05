@@ -1,7 +1,7 @@
 // Package components provides demo UI components.
 package components
 
-import dsl "ui_toolkit/dsl"
+import dsl "toolkit/dsl"
 
 // DropdownDemo returns a dropdown demo element.
 func DropdownDemo() dsl.Element {

@@ -11,10 +11,10 @@ import (
 	"syscall"
 
 	"my_bar_root/displayfactory"
-	display "ui_toolkit/displayer"
-	"ui_toolkit/log"
-	"ui_toolkit/render"
-	"ui_toolkit/ui"
+	display "toolkit/displayer"
+	"toolkit/log"
+	"toolkit/render"
+	"toolkit/ui"
 )
 
 // RuntimeConfig holds configuration for the framework runtime.

@@ -2,7 +2,7 @@ package demo
 
 import (
 	"my_bar_root/apps/demo/components"
-	dsl "ui_toolkit/dsl"
+	dsl "toolkit/dsl"
 )
 
 // RenderRoot builds the DSL element tree for the demo window.

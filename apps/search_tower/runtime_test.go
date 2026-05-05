@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"my_bar_root/apps/search_tower/tabs"
-	uicomponent "ui_toolkit/ui/components"
+	uicomponent "toolkit/ui/components"
 )
 
 func TestRuntime_RenderAndRoot(t *testing.T) {

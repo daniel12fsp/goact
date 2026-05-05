@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 
 	module "bar/components"
-	"ui_toolkit/render"
+	"toolkit/render"
 )
 
 func TestHTMLInjection(t *testing.T) {

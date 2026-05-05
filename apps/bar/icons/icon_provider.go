@@ -15,7 +15,7 @@ import (
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 
-	"ui_toolkit/render"
+	"toolkit/render"
 )
 
 var (
