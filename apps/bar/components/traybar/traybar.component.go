@@ -27,11 +27,11 @@ type TraybarModule struct {
 	stopped          bool
 	lastLogState     string
 	lastIconCount    int
-	onIconChange      func(int)
-	mu                sync.RWMutex
-	stopChan          chan struct{}
-	ownConn           *xgb.Conn
-	segment           shared.SegmentConfig
+	onIconChange     func(int)
+	mu               sync.RWMutex
+	stopChan         chan struct{}
+	ownConn          *xgb.Conn
+	segment          shared.SegmentConfig
 	lastInitAttempt  time.Time
 	initRetryBackoff time.Duration
 	forceTake        bool
@@ -333,7 +333,6 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 	}
 
 	log.Info("traybar: tray host initialized successfully")
-	go m.runEventLoop(ctx)
 	return true
 }
 
@@ -396,25 +395,25 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 
 	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
 
-	barWindow, _, ok := barWindowFromHandle(win)
+	barWindow, conn, ok := barWindowFromHandle(win)
 	if !ok || barWindow == 0 {
 		log.Error("traybar: unsupported bar window handle type", "type", fmt.Sprintf("%T", win))
 		return nil, nil, errors.New("unsupported bar window handle")
 	}
-
-	// Use a dedicated X11 connection for the traybar. Sharing the bar's
-	// connection causes a data race on WaitForEvent — the bar's main event
-	// loop competes with the traybar's ProcessEvents, and ClientMessage
-	// dock requests get consumed by the bar and discarded.
-	ownConn, err := newTrayX11ConnFn("")
-	if err != nil {
-		log.Error("traybar: failed to create X11 connection", "error", err)
-		return nil, nil, err
+	ownConn := (*xgb.Conn)(nil)
+	if conn == nil {
+		log.Warn("traybar: bar window handle missing X11 connection, falling back to dedicated connection")
+		var err error
+		conn, err = newTrayX11ConnFn("")
+		if err != nil {
+			log.Error("traybar: failed to create fallback X11 connection", "error", err)
+			return nil, nil, err
+		}
+		ownConn = conn
 	}
-	log.Debug("traybar: dedicated X11 connection established")
 
 	cfg := displayer.TrayConfig{
-		Conn:      ownConn,
+		Conn:      conn,
 		Screen:    0,
 		BarWindow: barWindow,
 		IconSize:  iconSize,
@@ -426,7 +425,9 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 	th, err := newTrayHostFn(cfg)
 	if err != nil {
 		log.Error("traybar: failed to create tray host", "error", err)
-		ownConn.Close()
+		if ownConn != nil {
+			ownConn.Close()
+		}
 		return nil, nil, err
 	}
 	log.Debug("traybar: tray host created", "barWindow", barWindow, "iconSize", iconSize, "spacing", spacing)
@@ -434,8 +435,16 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 	if err := th.AcquireSelection(); err != nil {
 		log.Error("traybar: failed to acquire selection", "error", err)
 		_ = th.Close()
-		ownConn.Close()
+		if ownConn != nil {
+			ownConn.Close()
+		}
 		return nil, nil, err
+	}
+
+	if registrar, ok := win.(X11EventRegistrar); ok {
+		registrar.RegisterTrayEventHandler(m.HandleTrayEvent)
+	} else {
+		log.Warn("traybar: window handle does not support tray event registration", "type", fmt.Sprintf("%T", win))
 	}
 
 	log.Debug("traybar: selection acquired successfully")
@@ -464,56 +473,33 @@ func closeTrayResources(th x11tray.Host, ownConn *xgb.Conn) {
 	}
 }
 
-func (m *TraybarModule) runEventLoop(ctx context.Context) {
-	defer func() {
-		if r := recover(); r != nil {
-			log.Error("traybar: panic in event loop", "panic", r)
-		}
-	}()
+func (m *TraybarModule) runEventLoop(ctx context.Context) { _ = ctx }
 
-	log.Info("traybar: event loop starting")
-
+func (m *TraybarModule) HandleTrayEvent(ev xgb.Event) bool {
 	m.mu.RLock()
 	trayHost := m.trayHost
-	stopChan := m.stopChan
 	m.mu.RUnlock()
-
 	if trayHost == nil {
-		log.Info("traybar: event loop has no tray host, aborting")
-		return
+		return false
 	}
 
-	eventChan := make(chan error, 1)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				log.Error("traybar: panic in ProcessEvents goroutine", "panic", r)
-			}
-		}()
-		log.Info("traybar: ProcessEvents started")
-		eventChan <- trayHost.ProcessEvents(ctx)
-	}()
-
-	for {
-		select {
-		case <-stopChan:
-			log.Info("traybar: event loop stopped via stopChan")
-			return
-		case <-ctx.Done():
-			log.Info("traybar: event loop stopped via context")
-			return
-		case err := <-eventChan:
-			if err != nil {
-				if err == context.Canceled || err == context.DeadlineExceeded {
-					log.Info("traybar: ProcessEvents exited", "error", err)
-					return
-				}
-				log.Error("traybar: ProcessEvents error", "error", err)
-			}
-			log.Info("traybar: ProcessEvents returned, event loop exiting")
-			return
-		}
+	switch ev.(type) {
+	case xproto.ClientMessageEvent,
+		xproto.ConfigureRequestEvent,
+		xproto.ReparentNotifyEvent,
+		xproto.DestroyNotifyEvent,
+		xproto.UnmapNotifyEvent,
+		xproto.SelectionClearEvent:
+	default:
+		return false
 	}
+
+	handler, ok := trayHost.(interface{ HandleEvent(xgb.Event) })
+	if !ok {
+		return false
+	}
+	handler.HandleEvent(ev)
+	return true
 }
 
 func (m *TraybarModule) Stop() error {

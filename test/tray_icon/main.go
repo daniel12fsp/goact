@@ -223,9 +223,7 @@ func setupSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xprot
 	}
 
 	if currentOwner.Owner == 0 {
-		if err := acquireSystemTray(conn, screen, iconWindow); err != nil {
-			log.Printf("failed to acquire system tray: %v", err)
-		}
+		log.Printf("no system tray owner yet; waiting for tray manager and sending dock requests")
 	} else {
 		log.Printf("system tray already owned by window %d", currentOwner.Owner)
 	}
@@ -256,11 +254,31 @@ func startReDockTicker(ctx context.Context, conn *xgb.Conn, screen *xproto.Scree
 			if st.window == 0 && !st.docked {
 				continue
 			}
+			if st.window != 0 && !windowExists(conn, st.window) {
+				log.Printf("tracked tray window %d is gone; recreating", st.window)
+				newW, err := recreateIconWindow(conn, screen)
+				if err != nil {
+					log.Printf("failed to recreate icon window in ticker: %v", err)
+					continue
+				}
+				tc.setWindow(newW)
+				st.window = newW
+				st.docked = false
+				log.Printf("icon window recreated in ticker: %d", newW)
+			}
 			if st.window != 0 {
 				sendDockRequestX11(conn, screen, st.window)
 			}
 		}
 	}
+}
+
+func windowExists(conn *xgb.Conn, w xproto.Window) bool {
+	if w == 0 {
+		return false
+	}
+	_, err := xproto.GetGeometry(conn, xproto.Drawable(w)).Reply()
+	return err == nil
 }
 
 func waitForTrayEvents(ctx context.Context, cfg runConfig, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) error {
@@ -518,51 +536,4 @@ func recreateIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo) (xproto.Windo
 	}
 
 	return newWindow, nil
-}
-
-func acquireSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, window xproto.Window) error {
-	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
-	trayAtom, err := xproto.InternAtom(conn, false, safeLen16(trayAtomName), trayAtomName).Reply()
-	if err != nil {
-		return fmt.Errorf("failed to intern tray atom: %w", err)
-	}
-
-	managerAtom, err := xproto.InternAtom(conn, false, safeLen16(atomManager), atomManager).Reply()
-	if err != nil {
-		return fmt.Errorf("failed to intern manager atom: %w", err)
-	}
-
-	currentOwner, err := xproto.GetSelectionOwner(conn, trayAtom.Atom).Reply()
-	if err != nil {
-		return fmt.Errorf("failed to get selection owner: %w", err)
-	}
-
-	if currentOwner.Owner != 0 && currentOwner.Owner != window {
-		return fmt.Errorf("selection already owned by window %d", currentOwner.Owner)
-	}
-
-	err = xproto.SetSelectionOwnerChecked(conn, window, trayAtom.Atom, xproto.TimeCurrentTime).Check()
-	if err != nil {
-		return fmt.Errorf("failed to set selection owner: %w", err)
-	}
-
-	data := []uint32{
-		uint32(xproto.TimeCurrentTime),
-		uint32(trayAtom.Atom),
-		uint32(window),
-		0, 0,
-	}
-
-	ev := xproto.ClientMessageEvent{
-		Format: 32,
-		Window: screen.Root,
-		Type:   managerAtom.Atom,
-	}
-	ev.Data = xproto.ClientMessageDataUnionData32New(data)
-
-	xproto.SendEvent(conn, false, screen.Root, xproto.EventMaskStructureNotify, string(ev.Bytes()))
-	conn.Sync()
-
-	log.Printf("acquired system tray selection: %d", window)
-	return nil
 }

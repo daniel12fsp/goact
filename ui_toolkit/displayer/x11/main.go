@@ -2,9 +2,11 @@ package x11
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -216,15 +218,26 @@ func (s *X11BarSurface) GetHeight() int {
 // x11WindowHandle bundles the X11 window with its connection so the
 // traybar can issue requests on the same connection as the bar.
 type x11WindowHandle struct {
-	window xproto.Window
-	conn   *xgb.Conn
+	window      xproto.Window
+	conn        *xgb.Conn
+	eventHookFn func(func(xgb.Event) bool)
 }
 
 func (h x11WindowHandle) X11Window() xproto.Window { return h.window }
 func (h x11WindowHandle) X11Conn() *xgb.Conn       { return h.conn }
+func (h x11WindowHandle) RegisterTrayEventHandler(handler func(xgb.Event) bool) {
+	if h.eventHookFn == nil {
+		return
+	}
+	h.eventHookFn(handler)
+}
 
 func (s *X11BarSurface) GetWindow() any {
-	return x11WindowHandle{window: s.window, conn: s.conn}
+	return x11WindowHandle{
+		window:      s.window,
+		conn:        s.conn,
+		eventHookFn: s.backend.SetEventHook,
+	}
 }
 
 func (s *X11BarSurface) GetScreenSize() (int, int) {
@@ -384,6 +397,7 @@ type X11Backend struct {
 	previousFocus xproto.Window
 	havePrevFocus bool
 	mu            sync.RWMutex
+	eventHook     func(xgb.Event) bool
 }
 
 const (
@@ -454,7 +468,7 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 		return nil, err
 	}
 
-	if err := b.applyWindowProperties(windowID, opts); err != nil {
+	if err := b.applyWindowProperties(windowID, opts, x, y, width, height); err != nil {
 		log.Warn("x11: failed to apply window properties", "error", err)
 	}
 
@@ -477,11 +491,18 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 	return surface, nil
 }
 
-func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.BarOptions) error {
+func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.BarOptions, x, y, width, height int) error {
 	if opts.WindowName != "" {
 		name := opts.WindowName
 		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
 			xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name))
+	}
+
+	pidAtom, err := b.internAtom("_NET_WM_PID")
+	if err == nil && pidAtom != 0 {
+		pid := uint32(os.Getpid())
+		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+			pidAtom, xproto.AtomCardinal, 32, 1, uint32ToLE(pid))
 	}
 
 	if opts.InstanceName != "" || opts.WindowClass != "" {
@@ -533,15 +554,94 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 			skipTaskbarAtom, taskErr := b.internAtom("_NET_WM_STATE_SKIP_TASKBAR")
 			skipPagerAtom, pagerErr := b.internAtom("_NET_WM_STATE_SKIP_PAGER")
 			aboveAtom, aboveErr := b.internAtom("_NET_WM_STATE_ABOVE")
-			if stickyErr == nil && taskErr == nil && pagerErr == nil && aboveErr == nil {
-				stateData := uint32SliceToLE([]uint32{uint32(stickyAtom), uint32(skipTaskbarAtom), uint32(skipPagerAtom), uint32(aboveAtom)})
-				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
-					stateAtom, xproto.AtomAtom, 32, 4, stateData)
+			maximizedState := "_NET_WM_STATE_MAXIMIZED_VERT"
+			if opts.Position == PositionLeft || opts.Position == PositionRight {
+				maximizedState = "_NET_WM_STATE_MAXIMIZED_HORZ"
 			}
+			maximizedAtom, maxErr := b.internAtom(maximizedState)
+			if stickyErr == nil && taskErr == nil && pagerErr == nil && aboveErr == nil && maxErr == nil {
+				stateData := uint32SliceToLE([]uint32{uint32(stickyAtom), uint32(skipTaskbarAtom), uint32(skipPagerAtom), uint32(aboveAtom), uint32(maximizedAtom)})
+				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+					stateAtom, xproto.AtomAtom, 32, 5, stateData)
+			}
+		}
+
+		strutAtom, err := b.internAtom("_NET_WM_STRUT")
+		if err == nil && strutAtom != 0 {
+			strut := computeStrut(opts.Position, width, height, x, y)
+			_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+				strutAtom, xproto.AtomCardinal, 32, 4, uint32SliceToLE(strut))
+		}
+
+		strutPartialAtom, err := b.internAtom("_NET_WM_STRUT_PARTIAL")
+		if err == nil && strutPartialAtom != 0 {
+			strutPartial := computeStrutPartial(opts.Position, width, height, x, y)
+			_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+				strutPartialAtom, xproto.AtomCardinal, 32, 12, uint32SliceToLE(strutPartial))
 		}
 	}
 
+	hints := make([]byte, 72)
+	binary.LittleEndian.PutUint32(hints[0:4], uint32(0x4|0x8|0x10|0x20|0x100))
+	binary.LittleEndian.PutUint32(hints[4:8], uint32(x))
+	binary.LittleEndian.PutUint32(hints[8:12], uint32(y))
+	binary.LittleEndian.PutUint32(hints[12:16], uint32(width))
+	binary.LittleEndian.PutUint32(hints[16:20], uint32(height))
+	binary.LittleEndian.PutUint32(hints[20:24], uint32(width))
+	binary.LittleEndian.PutUint32(hints[24:28], uint32(height))
+	binary.LittleEndian.PutUint32(hints[28:32], uint32(width))
+	binary.LittleEndian.PutUint32(hints[32:36], uint32(height))
+	binary.LittleEndian.PutUint32(hints[60:64], uint32(width))
+	binary.LittleEndian.PutUint32(hints[64:68], uint32(height))
+	_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+		xproto.AtomWmNormalHints, xproto.AtomWmSizeHints, 32, 18, hints)
+
 	return nil
+}
+
+func computeStrut(pos display.Position, barW, barH, x, y int) []uint32 {
+	s := computeStrutPartial(pos, barW, barH, x, y)
+	return s[:4]
+}
+
+func computeStrutPartial(pos display.Position, barW, barH, x, y int) []uint32 {
+	left := uint32(0)
+	right := uint32(0)
+	top := uint32(0)
+	bottom := uint32(0)
+	leftStartY := uint32(0)
+	leftEndY := uint32(0)
+	rightStartY := uint32(0)
+	rightEndY := uint32(0)
+	topStartX := uint32(0)
+	topEndX := uint32(0)
+	bottomStartX := uint32(0)
+	bottomEndX := uint32(0)
+
+	switch pos {
+	case PositionTop:
+		top = uint32(barH)
+		topStartX = uint32(x)
+		topEndX = uint32(x + barW - 1)
+	case PositionBottom:
+		bottom = uint32(barH)
+		bottomStartX = uint32(x)
+		bottomEndX = uint32(x + barW - 1)
+	case PositionLeft:
+		left = uint32(barW)
+		leftStartY = uint32(y)
+		leftEndY = uint32(y + barH - 1)
+	case PositionRight:
+		right = uint32(barW)
+		rightStartY = uint32(y)
+		rightEndY = uint32(y + barH - 1)
+	}
+
+	return []uint32{
+		left, right, top, bottom,
+		leftStartY, leftEndY, rightStartY, rightEndY,
+		topStartX, topEndX, bottomStartX, bottomEndX,
+	}
 }
 
 func uint32ToLE(v uint32) []byte {
@@ -741,6 +841,12 @@ func (b *X11Backend) SetKeyHandler(handler func(uint32) error) {
 	b.keyHandler = handler
 }
 
+func (b *X11Backend) SetEventHook(handler func(xgb.Event) bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.eventHook = handler
+}
+
 func (b *X11Backend) getRegions() []render.ClickRegion {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
@@ -831,6 +937,18 @@ func (b *X11Backend) ProcessEvents(ctx context.Context) error {
 				}
 				return nil
 			}
+			xev, ok := ev.(xgb.Event)
+			if !ok || xev == nil {
+				continue
+			}
+
+			b.mu.RLock()
+			hook := b.eventHook
+			b.mu.RUnlock()
+			if hook != nil && hook(xev) {
+				continue
+			}
+
 			switch e := ev.(type) {
 			case xproto.ButtonPressEvent:
 				b.handleButtonPress(int(e.EventX), int(e.EventY), int(e.Detail))
