@@ -104,6 +104,9 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 		m.forceTake = c.ForceTake
 		m.config.MonitorID = c.MonitorID
 		m.config.IsPrimary = c.IsPrimary
+		if c.ShowOnMonitor != "" {
+			m.config.ShowOnMonitor = c.ShowOnMonitor
+		}
 		log.Info("traybar: received monitor config", "monitor_id", c.MonitorID, "is_primary", c.IsPrimary, "force_take", c.ForceTake)
 		return nil
 

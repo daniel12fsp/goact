@@ -12,7 +12,9 @@ import (
 	baricons "bar/icons"
 	"ui_toolkit_root/apps/demo"
 	searchtower "ui_toolkit_root/apps/search_tower"
-	"ui_toolkit_root/displayfactory"
+	displayer "toolkit/displayer"
+	_ "toolkit/displayer/png"
+	_ "toolkit/displayer/x11"
 	dsl "toolkit/dsl"
 	renderpkg "toolkit/render"
 	"toolkit/ui"
@@ -135,7 +137,7 @@ func createX11AppRuntime(appName string) (interface {
 		return nil, nil, nil, err
 	}
 
-	backend, err := displayfactory.NewDisplayBackend("x11")
+	backend, err := displayer.NewDisplayBackend("x11")
 	if err != nil {
 		fonts.Close()
 		return nil, nil, nil, err

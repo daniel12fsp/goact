@@ -20,9 +20,10 @@ type componentConfig struct {
 
 // MonitorConfig carries per-monitor runtime info injected during bar startup.
 type MonitorConfig struct {
-	ForceTake bool
-	MonitorID string
-	IsPrimary bool
+	ForceTake     bool
+	MonitorID     string
+	IsPrimary     bool
+	ShowOnMonitor string
 }
 
 func defaultConfig() componentConfig {
