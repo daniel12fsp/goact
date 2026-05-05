@@ -1,9 +1,12 @@
 package png
 
-import display "toolkit/displayer"
+import (
+	display "toolkit/displayer"
+	"toolkit/displayer/registry"
+)
 
 func init() {
-	display.RegisterBackend(display.DisplayPNG, func() (display.DisplayBackend, error) {
+	registry.RegisterBackend(display.DisplayPNG, func() (display.DisplayBackend, error) {
 		return NewPNGBackend(), nil
 	})
 }

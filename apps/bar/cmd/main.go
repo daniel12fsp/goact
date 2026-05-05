@@ -13,10 +13,10 @@ import (
 	barpkg "bar"
 	"bar/components/traybar"
 	baricons "bar/icons"
-	"ui_toolkit_root/apps/apputil"
 	"toolkit/log"
 	"toolkit/monitor"
 	uicomponents "toolkit/ui/components"
+	"ui_toolkit_root/apps/apputil"
 )
 
 type barInstance struct {

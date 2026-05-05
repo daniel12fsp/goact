@@ -10,16 +10,19 @@ import (
 
 	"bar"
 	baricons "bar/icons"
-	"ui_toolkit_root/apps/demo"
-	searchtower "ui_toolkit_root/apps/search_tower"
 	displayer "toolkit/displayer"
-	_ "toolkit/displayer/png"
-	_ "toolkit/displayer/x11"
 	dsl "toolkit/dsl"
 	renderpkg "toolkit/render"
 	"toolkit/ui"
 	"toolkit/ui/components"
+	"ui_toolkit_root/apps/apputil"
+	"ui_toolkit_root/apps/demo"
+	searchtower "ui_toolkit_root/apps/search_tower"
 )
+
+func init() {
+	apputil.EnsureDisplayBackendsRegistered()
+}
 
 func TestAutomationCrossBackend_SearchTower(t *testing.T) {
 	t.Run("PNGBackend", func(t *testing.T) {

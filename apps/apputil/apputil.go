@@ -11,10 +11,16 @@ import (
 	"syscall"
 
 	display "toolkit/displayer"
+	_ "toolkit/displayer/png" // register PNG display backend
+	_ "toolkit/displayer/x11" // register X11 display backend
 	"toolkit/log"
 	"toolkit/render"
 	"toolkit/ui"
 )
+
+// EnsureDisplayBackendsRegistered forces linking the apputil package so its
+// backend registration side-effects (blank imports) run.
+func EnsureDisplayBackendsRegistered() {}
 
 // RuntimeConfig holds configuration for the framework runtime.
 type RuntimeConfig struct {
