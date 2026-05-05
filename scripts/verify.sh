@@ -7,6 +7,14 @@ cd "$ROOT_DIR"
 echo "> golangci-lint run"
 golangci-lint run
 
+echo "> go list boundary check"
+VIOLATIONS=$(go list -f '{{ .ImportPath }}: {{ .Imports }}' ./toolkit/... ./toolkit/apputil/... 2>/dev/null | grep -E '([[:space:]\[])(bar|demo|search_tower)([[:space:]\]])' || true)
+if [ -n "$VIOLATIONS" ]; then
+    echo "ERROR: toolkit boundary violation detected:"
+    echo "$VIOLATIONS"
+    exit 1
+fi
+
 echo "> go build ./..."
 go build ./...
 

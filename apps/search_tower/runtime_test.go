@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"ui_toolkit_root/apps/search_tower/tabs"
+	"search_tower/tabs"
 	uicomponent "toolkit/ui/components"
 )
 

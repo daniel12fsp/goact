@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	baricons "bar/icons"
-	"ui_toolkit_root/apps/apputil"
-	searchtower "ui_toolkit_root/apps/search_tower"
+	searchtower "search_tower"
 	"toolkit/log"
+	"ui_toolkit_root/apps/apputil"
 )
 
 func main() {

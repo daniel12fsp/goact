@@ -1,6 +1,6 @@
 package searchtower
 
-import "ui_toolkit_root/apps/search_tower/tabs"
+import "search_tower/tabs"
 
 // TabSourceFactoryFunc is a function type that implements TabSourceFactory.
 type TabSourceFactoryFunc func(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource

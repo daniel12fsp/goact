@@ -3,7 +3,7 @@ package searchtower
 import (
 	"testing"
 
-	"ui_toolkit_root/apps/search_tower/tabs"
+	"search_tower/tabs"
 )
 
 func TestBuildSources_CreatesConfiguredTabs(t *testing.T) {

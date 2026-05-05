@@ -25,8 +25,32 @@ linters:
     - prealloc
     - unconvert
     - dupl
+    - depguard
 
 linters-settings:
+  depguard:
+    rules:
+      prevent-toolkit-imports-apps:
+        files:
+          - "^toolkit/"
+        deny:
+          - pkg: "bar"
+            desc: "toolkit must be agnostic. Do not import from apps/bar."
+          - pkg: "demo"
+            desc: "toolkit must be agnostic. Do not import from apps/demo."
+          - pkg: "search_tower"
+            desc: "toolkit must be agnostic. Do not import from apps/search_tower."
+
+      prevent-apputil-imports-apps:
+        files:
+          - "^toolkit/apputil/"
+        deny:
+          - pkg: "bar"
+            desc: "apputil must be agnostic. Do not import from apps/bar."
+          - pkg: "demo"
+            desc: "apputil must be agnostic. Do not import from apps/demo."
+          - pkg: "search_tower"
+            desc: "apputil must be agnostic. Do not import from apps/search_tower."
   errcheck:
     check-type-assertions: true
     check-blank: true

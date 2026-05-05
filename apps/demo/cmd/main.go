@@ -9,7 +9,8 @@ import (
 
 	baricons "bar/icons"
 	"ui_toolkit_root/apps/apputil"
-	"ui_toolkit_root/apps/demo"
+
+	"demo"
 	"toolkit/log"
 )
 

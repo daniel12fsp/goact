@@ -1,40 +1,53 @@
-# ui_toolkit — Go workspace
+# UI Toolkit: Agent Context & Guardrails
 
-Framework code is in `./toolkit/` (flex, automation, displayer X11, png).
-Apps using the framework are in `./apps/`.
+## Architecture Overview
 
-## Guardrails
+- **Core:** `./toolkit/` (Displayers, Flux, Layout, Automation). High stability, no external app imports.
+- **Apps:** `./apps/` (Bar, SearchTower). Consumer layer.
+- **Side-Effects:** Backend registration occurs via blank imports in `apputil`.
 
-- `toolkit` must not import `bar`, `demo`, or `search_tower`.
-- Interface-first: consume interfaces, not concrete types. Flag cross-boundary concrete imports as violations.
-- Component implementations: `*.component.go`. Interface definitions: `*.interfaces.go`.
-- State changes via `flux.Store`. No direct mutation.
-- Images via `render.ImageProvider` (inject, do not call concrete image loaders directly).
-- Modules receive `ModuleHost` via factory. Use it for config, scheduling, and events.
-- Display backend access must go through `DisplayBackend`/`BarSurface` interfaces only.
-- Log through `toolkit/log`. Every error path must be logged.
-- Tests colocated (`*_test.go`).
-- Never use `//nolint:`. Fix the issue instead of suppressing it.
+## Coding Laws (Guardrails)
 
-## Agent feedback loop
+- **Dependency Isolation:** `toolkit` MUST NOT import anything from `apps`.
+- **Interface-First:** Always consume interfaces. Flag concrete cross-boundary imports as violations.
+- **State Integrity:** Mutations ONLY via `flux.Store`. No direct member variable mutation for UI state.
+- **Zero Global Runtime State:** Components MUST receive dependencies via constructors (DI). If a package-level variable influences runtime behavior, refactor to struct-held state injected at `New...(...)`.
+- **Errors (Contextual Wrapping):** When returning an error, wrap it with package/component context: `fmt.Errorf("toolkit/<pkg>: %w", err)`. Avoid `errors.New` for non-sentinel failures.
+- **Resource Management:**
+  - Components using `shared.Poller` must call `.Stop()` in their `Stop()` method.
+  - Pollers must use the provided `context.Context` to avoid orphaned goroutines.
+- **Naming Conventions:**
+  - Implementation: `*.component.go`
+  - Interfaces: `*.interfaces.go`
+  - Logic/Metrics: `metrics.go` or `tracker.go`
+- **Performance (Mechanical Sympathy):** Prefer value types for small structs unless sharing/mutation requires pointers (reduce GC pressure).
+- **Logging:** Use `toolkit/log`. All error paths must be logged with context; no silent failures.
+- **Linting:** Fix all issues. `//nolint:` is forbidden.
 
-- If you discover a repeated rule, recurring fix, or common pitfall used across tasks, add a short note to `AGENTS.md` under a relevant section.
-- Keep each new note concrete and testable (what to do, what to avoid, where it applies).
-- Do not add one-off task noise; only add guidance that is likely to be reused.
+## Boundary Guardrails
 
-## Token efficiency
+- **Validation Tool:** `depguard` via `golangci-lint`.
+- **Failure Condition:** Any import from `bar`, `demo`, or `search_tower` within the `toolkit/` or `toolkit/apputil/` directories.
+- **Refactoring Instruction:** Extract required logic into a shared interface in `toolkit/` and use Dependency Injection instead of a direct import.
 
-- Be concise by default: short answers, minimal filler, and only necessary context.
-- Prefer bullets/checklists over long prose.
-- When editing code, report only: files changed, what changed, and required follow-ups.
+## Recovery Protocol (SoC Violations)
+If a Boundary Violation (e.g., Toolkit imports App) is detected:
+1. **Identify the Data/Logic:** What specific struct/function is actually needed?
+2. **Extract Interface:** Move the interface definition to `toolkit/` (or a dedicated `toolkit/interfaces/` package).
+3. **Invert Dependency:** The `apps/*` package implements the interface; `toolkit/*` consumes it via DI.
+4. **Delete Import + Re-Verify:** Remove the illegal import and re-run `./scripts/verify.sh`.
 
-## Test policy
+## Agent Operations
 
-- Tests are writable. When changing an existing assertion, ask first: explain why the assertion is wrong and what you propose to change it to.
-- Hard stop: do not finish a task until `./scripts/verify.sh` has been run and exits with code `0`.
-- `golangci-lint run` is mandatory (enforced by `./scripts/verify.sh`) and must exit `0`.
-- If verification fails, fix issues and rerun until it exits `0`.
-- Final response must include the verify command and exit code.
+- **Feedback Loop:** If a pitfall recurs, append a 1-sentence bullet to "Coding Laws".
+- **Concise Reporting:** When editing, report only: 1) Files changed, 2) Logic changed, 3) Verify result.
+- **Verification (Hard Stop):** No task is complete until verification passes.
+
+## Test & Verify Policy
+
+- **Validation:** Run `./scripts/verify.sh` (includes `golangci-lint` and `go test`).
+- **Assertion Changes:** Explain _why_ a test assertion is wrong before modifying it.
+- **Requirement:** Final response must state: `Verification: PASS (Exit 0)`.
 
 ```bash
 ./scripts/verify.sh

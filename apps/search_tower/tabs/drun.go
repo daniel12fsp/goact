@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"ui_toolkit_root/apps/search_tower/fuzzy"
+	"search_tower/fuzzy"
 )
 
 // DesktopEntry represents a parsed .desktop file entry.

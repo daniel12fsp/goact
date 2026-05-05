@@ -21,8 +21,9 @@ import (
 	"toolkit/ui"
 	"toolkit/ui/components"
 	"ui_toolkit_root/apps/apputil"
-	"ui_toolkit_root/apps/demo"
-	searchtower "ui_toolkit_root/apps/search_tower"
+
+	"demo"
+	searchtower "search_tower"
 )
 
 func init() {

@@ -4,7 +4,9 @@ go 1.26.2
 
 require (
 	bar v0.0.0
+	demo v0.0.0
 	github.com/jezek/xgb v1.3.1
+	search_tower v0.0.0
 	toolkit v0.0.0
 )
 
@@ -18,5 +20,9 @@ require (
 )
 
 replace bar => ./apps/bar
+
+replace demo => ./apps/demo
+
+replace search_tower => ./apps/search_tower
 
 replace toolkit => ./toolkit
