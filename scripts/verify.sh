@@ -16,7 +16,7 @@ go clean -testcache
 echo "> go test -count=1 -race -timeout 3m ./..."
 go test -count=1 -race -timeout 3m ./...
 
-echo "> go test -count=1 -tags integration -timeout 3m ./test/integration/..."
-go test -count=1 -tags integration -timeout 3m ./test/integration/...
+echo "> go test -count=1 -tags integration -timeout 3m (Xvfb) ./test/integration/..."
+xvfb-run -a -s "-screen 0 1920x1080x24" go test -count=1 -tags integration -timeout 3m ./test/integration/...
 
 echo "verify.sh: all checks passed"

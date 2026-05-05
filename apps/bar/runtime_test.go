@@ -11,7 +11,7 @@ func TestBarSetRuntimeWindow_UpdatesModuleHosts(t *testing.T) {
 	hostA := NewHost().(*hostImpl)
 	hostB := NewHost().(*hostImpl)
 
-	b := &Bar{moduleHosts: map[string]*hostImpl{
+	b := &Bar{moduleHosts: map[string]runtimeModuleHost{
 		"workspace": hostA,
 		"traybar":   hostB,
 	}}
@@ -34,7 +34,7 @@ func TestBarSetRuntimeWindow_UpdatesModuleHosts(t *testing.T) {
 
 func TestBarDispatchModuleEvent_ForwardsButtonPress(t *testing.T) {
 	m := &mockRuntimeModule{}
-	b := &Bar{modules: map[string]module.Module{"workspace": m}}
+	b := &Bar{components: map[string]module.Component{"workspace": m}}
 
 	handled := b.DispatchModuleEvent(context.Background(), "workspace", "2:web")
 	if !handled {
@@ -51,6 +51,30 @@ func TestBarDispatchModuleEvent_ForwardsButtonPress(t *testing.T) {
 type mockRuntimeModule struct {
 	lastEvent module.UIEvent
 }
+
+func TestBarSetModuleOffset_ForwardsToTraybar(t *testing.T) {
+	m := &mockTrayOffsetModule{}
+	b := &Bar{components: map[string]module.Component{"traybar": m}}
+
+	b.SetModuleOffset("traybar", 123)
+	if m.lastXOffset != 123 {
+		t.Fatalf("lastXOffset=%d, want %d", m.lastXOffset, 123)
+	}
+}
+
+type mockTrayOffsetModule struct {
+	lastXOffset int
+}
+
+func (m *mockTrayOffsetModule) Render(context.Context) (*module.RenderTree, error) {
+	return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}, nil
+}
+func (m *mockTrayOffsetModule) Start(context.Context, module.ModuleHost) error { return nil }
+func (m *mockTrayOffsetModule) Stop() error                                    { return nil }
+func (m *mockTrayOffsetModule) HandleEvent(context.Context, module.UIEvent) bool {
+	return false
+}
+func (m *mockTrayOffsetModule) SetXOffset(offset int) { m.lastXOffset = offset }
 
 func (m *mockRuntimeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	_ = ctx

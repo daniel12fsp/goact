@@ -12,8 +12,8 @@ func TestBarInstantiation(t *testing.T) {
 	if b == nil {
 		t.Fatal("New() returned nil")
 	}
-	if b.modules == nil {
-		t.Error("expected modules map to be initialized")
+	if b.components == nil {
+		t.Error("expected components map to be initialized")
 	}
 	if b.moduleOrder == nil {
 		t.Error("expected module order to be initialized")
@@ -113,7 +113,7 @@ func TestBarSetModuleOffsetNonExistent(t *testing.T) {
 
 func TestBarSetModuleOffsetNilModule(t *testing.T) {
 	b := New(nil, false, false)
-	b.modules["fake"] = nil
+	b.components["fake"] = nil
 
 	b.SetModuleOffset("fake", 50)
 }
@@ -214,8 +214,8 @@ func TestBarNewWithNilConfig(t *testing.T) {
 func TestBarModulesPopulated(t *testing.T) {
 	b := New(nil, false, false)
 
-	if len(b.modules) == 0 {
-		t.Log("note: no modules loaded in default config")
+	if len(b.components) == 0 {
+		t.Log("note: no components loaded in default config")
 	}
 }
 

@@ -8,34 +8,32 @@ import (
 	"time"
 
 	"bar"
+	baricons "bar/icons"
+	"ui_toolkit_root/apps/apputil"
 )
 
-func TestBar_RenderWithRealConfig_ProducesOutput(t *testing.T) {
-	cfg := integrationRuntimeConfig()
+func TestBar_FrameworkRuntime_X11_StartsAndRenders(t *testing.T) {
+	apputil.EnsureDisplayBackendsRegistered()
 
+	cfg := integrationRuntimeConfig()
 	b := bar.New(cfg, false, false)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
 	defer cancel()
 
-	err := b.Start(ctx)
-	if err != nil {
-		t.Fatalf("Bar.Start() failed: %v", err)
+	if err := b.Start(ctx); err != nil {
+		t.Fatalf("bar.Start() failed: %v", err)
 	}
 	defer b.Stop()
 
-	done := make(chan error, 1)
-	go func() {
-		done <- b.Run(ctx)
-	}()
+	rt, err := apputil.NewFrameworkRuntime(b, baricons.NewImageProvider(), apputil.RuntimeConfig{BackendTarget: "x11"})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
 
-	select {
-	case <-ctx.Done():
-		// Expected - timeout means bar ran
-	case err := <-done:
-		if err != nil && err != context.DeadlineExceeded {
-			t.Errorf("Bar.Run() returned unexpected error: %v", err)
-		}
+	if err := rt.Run(ctx); err != nil {
+		t.Fatalf("framework runtime Run: %v", err)
 	}
 }
 
