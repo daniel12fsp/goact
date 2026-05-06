@@ -288,7 +288,10 @@ func (r *canvasRenderer) buildFlexItems(node *components.RenderNode, gap, parent
 		if childH <= 0 {
 			childH = parentH
 		}
-		if node.ModuleName == "" && child.Type == components.RenderNodeContainer && child.Style.Background != nil {
+		// Only stretch module containers (identified by ModuleName) with backgrounds
+		// to the full available height. This avoids unintended full-height stretching
+		// for regular UI containers like inputs with selection highlighting.
+		if node.ModuleName == "" && child.Type == components.RenderNodeContainer && child.Style.Background != nil && child.ModuleName != "" {
 			childH = parentH
 		}
 		items = append(items, flex.Item{

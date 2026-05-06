@@ -150,9 +150,18 @@ func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
 
 func (c *InputComponent) renderWithSelection(payload string) *RenderNode {
 	style := c.props.Style
+
+	// Keep a stable inline layout for selection rendering.
+	style.Direction = "row"
+	style.Justify = "flex-start"
+
 	start, end := c.selectionRange()
 	highlightStyle := RenderStyle{Background: &inputSelectionBackground, Color: &inputSelectionText}
-	inline := BuildTextHighlightNode(c.value, start, end, style, highlightStyle)
+
+	// Keep selection rendering within the same viewport window as the caret path,
+	// so long values don't overflow and change perceived geometry when selecting.
+	visible, _ := inputViewportText(c.value, c.cursor, &c.viewStart, style)
+	inline := BuildTextHighlightNode(visible, start-c.viewStart, end-c.viewStart, style, highlightStyle)
 	return &RenderNode{
 		Type:         RenderNodeContainer,
 		Style:        style,

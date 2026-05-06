@@ -593,6 +593,42 @@ func TestInput_RenderHighlightsSelectionLikeHTML(t *testing.T) {
 	}
 }
 
+func TestInput_RenderSelection_StretchesInlineSegmentsToAvoidHeightJumps(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "hello"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Type != RenderNodeContainer {
+		t.Fatalf("root type = %d, want container", rt.Root.Type)
+	}
+	if rt.Root.Style.Direction != "row" {
+		t.Fatalf("root direction = %q, want row", rt.Root.Style.Direction)
+	}
+	if rt.Root.Style.Align != "stretch" {
+		t.Fatalf("root align = %q, want stretch", rt.Root.Style.Align)
+	}
+
+	inline := rt.Root.Children[0]
+	if inline == nil || inline.Type != RenderNodeContainer {
+		t.Fatal("expected inline container")
+	}
+	if inline.Style.Direction != "row" {
+		t.Fatalf("inline direction = %q, want row", inline.Style.Direction)
+	}
+	if inline.Style.Align != "stretch" {
+		t.Fatalf("inline align = %q, want stretch", inline.Style.Align)
+	}
+}
+
 func TestInput_CtrlCAndCtrlVPastesClipboard(t *testing.T) {
 	old := clipboardImpl
 	defer func() { clipboardImpl = old }()
