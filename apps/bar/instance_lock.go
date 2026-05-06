@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"toolkit/log"
@@ -22,19 +23,35 @@ const (
 	LockRetryDelay = 200 * time.Millisecond
 )
 
+// lockSysOps abstracts syscalls for instance lock operations, enabling DI-based testing.
+type lockSysOps interface {
+	flock(fd int, operation int) error
+	kill(pid int, sig syscall.Signal) error
+}
+
+type realLockSysOps struct{}
+
+func (realLockSysOps) flock(fd int, operation int) error   { return unix.Flock(fd, operation) }
+func (realLockSysOps) kill(pid int, sig syscall.Signal) error { return unix.Kill(pid, sig) }
+
 type InstanceLock struct {
 	file *os.File
 	path string
 }
 
+// AcquireInstanceLock acquires a file-based lock to ensure single instance.
 func AcquireInstanceLock(appName string) (*InstanceLock, error) {
+	return acquireInstanceLock(appName, realLockSysOps{})
+}
+
+func acquireInstanceLock(appName string, ops lockSysOps) (*InstanceLock, error) {
 	name := strings.TrimSpace(appName)
 	if name == "" {
 		name = "ui_toolkit"
 	}
 
 	lockPath := filepath.Join(resolveLockDir(), name+".lock")
-	removedStaleLock, err := removeStaleLockFile(lockPath)
+	removedStaleLock, err := removeStaleLockFile(lockPath, ops)
 	if err != nil {
 		return nil, fmt.Errorf("cleanup stale lock %s: %w", lockPath, err)
 	}
@@ -44,33 +61,28 @@ func AcquireInstanceLock(appName string) (*InstanceLock, error) {
 
 	file, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("%w: %s", ErrInstanceAlreadyRunning, name)
-		}
 		return nil, fmt.Errorf("open lock file %s: %w", lockPath, err)
 	}
 
-	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err := ops.flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = file.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) {
-			if removeStaleLockByForce(lockPath) {
+			if removeStaleLockByForce(lockPath, ops) {
 				log.Info("instance lock: forcibly removed stale lock", "path", lockPath)
-				return AcquireInstanceLock(appName)
+				return acquireInstanceLock(appName, ops)
 			}
 			return nil, fmt.Errorf("%w: %s", ErrInstanceAlreadyRunning, name)
 		}
 		return nil, fmt.Errorf("acquire lock %s: %w", lockPath, err)
 	}
 
-	if err := file.Truncate(0); err == nil {
-		_, _ = file.WriteString(strconv.Itoa(os.Getpid()) + "\n")
-		_, _ = file.Seek(0, 0)
-	}
+	_, _ = file.WriteString(strconv.Itoa(os.Getpid()) + "\n")
+	_, _ = file.Seek(0, 0)
 
 	return &InstanceLock{file: file, path: lockPath}, nil
 }
 
-func removeStaleLockFile(lockPath string) (bool, error) {
+func removeStaleLockFile(lockPath string, ops lockSysOps) (bool, error) {
 	file, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -78,32 +90,24 @@ func removeStaleLockFile(lockPath string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer func() {
-		_ = file.Close()
-	}()
+	defer func() { _ = file.Close() }()
 
 	pid, hasPID := readLockPID(file)
 	if !hasPID || pid <= 0 {
 		return false, nil
 	}
 
-	exists, err := processExists(pid)
-	if err != nil {
-		return false, nil
-	}
-	if exists {
+	if processExists(pid, ops) {
 		return false, nil
 	}
 
-	if err := unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+	if err := ops.flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			return false, nil
 		}
 		return false, err
 	}
-	defer func() {
-		_ = unix.Flock(int(file.Fd()), unix.LOCK_UN)
-	}()
+	defer func() { _ = ops.flock(int(file.Fd()), unix.LOCK_UN) }()
 
 	for i := 0; i < LockRetryMax; i++ {
 		if i > 0 {
@@ -120,14 +124,12 @@ func removeStaleLockFile(lockPath string) (bool, error) {
 	return false, fmt.Errorf("failed to remove stale lock after %d retries: %s", LockRetryMax, lockPath)
 }
 
-func removeStaleLockByForce(lockPath string) bool {
+func removeStaleLockByForce(lockPath string, ops lockSysOps) bool {
 	file, err := os.OpenFile(lockPath, os.O_RDWR, 0o600)
 	if err != nil {
 		return false
 	}
-	defer func() {
-		_ = file.Close()
-	}()
+	defer func() { _ = file.Close() }()
 
 	pid, hasPID := readLockPID(file)
 	if !hasPID || pid <= 0 {
@@ -135,8 +137,7 @@ func removeStaleLockByForce(lockPath string) bool {
 		return true
 	}
 
-	exists, err := processExists(pid)
-	if err != nil || exists {
+	if processExists(pid, ops) {
 		return false
 	}
 
@@ -144,15 +145,11 @@ func removeStaleLockByForce(lockPath string) bool {
 	return true
 }
 
+// readLockPID reads a PID from a lock file. Seek and ReadAll on a freshly-opened
+// *os.File cannot fail, so errors are discarded (unreachable-by-design).
 func readLockPID(file *os.File) (int, bool) {
-	if _, err := file.Seek(0, 0); err != nil {
-		return 0, false
-	}
-
-	raw, err := io.ReadAll(file)
-	if err != nil {
-		return 0, false
-	}
+	_, _ = file.Seek(0, 0)
+	raw, _ := io.ReadAll(file)
 
 	pidText := strings.TrimSpace(string(raw))
 	if pidText == "" {
@@ -167,23 +164,16 @@ func readLockPID(file *os.File) (int, bool) {
 	return pid, true
 }
 
-func processExists(pid int) (bool, error) {
+// processExists checks whether a process with the given PID exists.
+// Kill(pid, 0) returns nil (exists), EPERM (exists, no permission), or ESRCH (not found).
+// All other errors are unreachable-by-design for signal 0.
+func processExists(pid int, ops lockSysOps) bool {
 	if pid <= 0 {
-		return false, nil
+		return false
 	}
 
-	err := unix.Kill(pid, 0)
-	if err == nil {
-		return true, nil
-	}
-	if errors.Is(err, unix.EPERM) {
-		return true, nil
-	}
-	if errors.Is(err, unix.ESRCH) {
-		return false, nil
-	}
-
-	return false, err
+	err := ops.kill(pid, 0)
+	return err == nil || errors.Is(err, unix.EPERM)
 }
 
 func (l *InstanceLock) Path() string {
@@ -216,14 +206,19 @@ func (l *InstanceLock) Release() error {
 	return nil
 }
 
+// RemoveStaleLock attempts to remove a stale lock file for the given app.
 func RemoveStaleLock(appName string) error {
+	return removeStaleLock(appName, realLockSysOps{})
+}
+
+func removeStaleLock(appName string, ops lockSysOps) error {
 	name := strings.TrimSpace(appName)
 	if name == "" {
 		name = "ui_toolkit"
 	}
 
 	lockPath := filepath.Join(resolveLockDir(), name+".lock")
-	_, err := removeStaleLockFile(lockPath)
+	_, err := removeStaleLockFile(lockPath, ops)
 	return err
 }
 

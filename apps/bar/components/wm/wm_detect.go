@@ -14,9 +14,12 @@ const (
 	WMTypeGeneric WMType = "generic"
 )
 
+// newI3AdapterFn is swappable for testing.
+var newI3AdapterFn = NewI3Adapter
+
 func DetectWindowManager() WindowManager {
 	if socket := os.Getenv("I3SOCK"); socket != "" {
-		adapter, err := NewI3Adapter()
+		adapter, err := newI3AdapterFn()
 		if err == nil {
 			return adapter
 		}
@@ -24,8 +27,8 @@ func DetectWindowManager() WindowManager {
 
 	uid := os.Getuid()
 	socketPath := fmt.Sprintf("/run/user/%d/i3/ipc-socket*", uid)
-	if matches, _ := filepath.Glob(socketPath); len(matches) > 0 {
-		adapter, err := NewI3Adapter()
+	if matches, err := filepath.Glob(socketPath); err == nil && len(matches) > 0 {
+		adapter, err := newI3AdapterFn()
 		if err == nil {
 			return adapter
 		}

@@ -27,18 +27,18 @@ const (
 // AudioConfig provides injection points for testing audio backends.
 // Use [SetAudioConfig] to override in tests.
 type AudioConfig struct {
-	HasCommandFn  func(cmd string) bool
-	CommandRunsFn func(cmd string, args ...string) bool
-	CommandRunFn  func(cmd string, args ...string) error
-	CommandOutFn  func(cmd string, args ...string) ([]byte, error)
+	HasCommandFn     func(cmd string) bool
+	CommandRunsFn    func(cmd string, args ...string) bool
+	CommandRunFn     func(cmd string, args ...string) error
+	CommandOutFn     func(cmd string, args ...string) ([]byte, error)
+	DetectBackendFn  func(cfg AudioConfig) string
 }
 
 // AudioBackend manages audio subsystem state: configuration and cached backend probe.
 type AudioBackend struct {
-	cfg            AudioConfig
-	backendOnce    sync.Once
-	backendCached  string
-	resetCacheOnce sync.Once
+	cfg           AudioConfig
+	backendOnce   sync.Once
+	backendCached string
 }
 
 var (
@@ -78,6 +78,9 @@ func withDefaultAudioConfig(cfg AudioConfig) AudioConfig {
 	}
 	if cfg.CommandOutFn == nil {
 		cfg.CommandOutFn = commandOutput
+	}
+	if cfg.DetectBackendFn == nil {
+		cfg.DetectBackendFn = detectAudioBackend
 	}
 	return cfg
 }
@@ -138,7 +141,7 @@ func GetMicLevel() (volume int, muted bool, err error) {
 
 func (ab *AudioBackend) DetectAudioBackend() string {
 	ab.backendOnce.Do(func() {
-		ab.backendCached = detectAudioBackend(ab.cfg)
+		ab.backendCached = ab.cfg.DetectBackendFn(ab.cfg)
 	})
 	return ab.backendCached
 }

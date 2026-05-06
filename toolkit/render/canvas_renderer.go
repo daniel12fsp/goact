@@ -162,9 +162,6 @@ func (r *canvasRenderer) computeModulePlacements(trees []*components.RenderTree,
 	if contentY+contentH > height {
 		contentH = height - contentY
 	}
-	if contentH <= 0 {
-		return placements
-	}
 
 	for i, idx := range unit.ModuleIndices {
 		if idx >= len(trees) {
@@ -798,9 +795,6 @@ func (r *canvasRenderer) clipTextToWidth(text string, width, fontSize int, tail 
 	}
 
 	runes := []rune(text)
-	if len(runes) == 0 {
-		return ""
-	}
 
 	if tail {
 		return clipTail(runes, width, fontSize, r)
@@ -939,10 +933,7 @@ func blendRGBAOver(dst, src color.RGBA) color.RGBA {
 
 	sa := float64(src.A) / 255.0
 	da := float64(dst.A) / 255.0
-	outA := sa + da*(1.0-sa)
-	if outA <= 0 {
-		return color.RGBA{}
-	}
+	outA := sa + da*(1.0 - sa)
 
 	r := (float64(src.R)*sa + float64(dst.R)*da*(1.0-sa)) / outA
 	g := (float64(src.G)*sa + float64(dst.G)*da*(1.0-sa)) / outA

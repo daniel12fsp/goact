@@ -37,6 +37,43 @@ func (stubTabSource) GetItems() []tabs.TabItem     { return nil }
 func (stubTabSource) Filter(string) []tabs.TabItem { return nil }
 func (stubTabSource) OnSelect(tabs.TabItem)        {}
 
+func TestTabSourceFactoryFunc_NilReceiver(t *testing.T) {
+	var f TabSourceFactoryFunc = nil
+	got := f.Create(Tab{ID: "x", Type: TabTypeDrun}, nil, nil)
+	if got != nil {
+		t.Fatalf("Create with nil function = %v, want nil", got)
+	}
+}
+
+func TestDefaultTabSourceFactory_UnknownTabType(t *testing.T) {
+	factory := defaultTabSourceFactory()
+	got := factory.Create(Tab{ID: "x", Type: TabType("unknown")}, nil, nil)
+	if got != nil {
+		t.Fatalf("Create with unknown tab type = %v, want nil", got)
+	}
+}
+
+func TestBuildSourcesWithFactory_NilFactoryUsesDefault(t *testing.T) {
+	config := Config{
+		Tabs: []Tab{
+			{ID: "drun", Type: TabTypeDrun},
+			{ID: "window", Type: TabTypeWindow},
+		},
+		DefaultTab: "drun",
+	}
+
+	sources := BuildSourcesWithFactory(config, nil, nil)
+	if len(sources) != 2 {
+		t.Fatalf("source len = %d, want 2", len(sources))
+	}
+	if sources["drun"] == nil {
+		t.Fatal("expected drun source from default factory")
+	}
+	if sources["window"] == nil {
+		t.Fatal("expected window source from default factory")
+	}
+}
+
 func TestBuildSourcesWithFactory_UsesCustomFactory(t *testing.T) {
 	config := Config{
 		Tabs: []Tab{{ID: "x", Type: TabTypeRun}},

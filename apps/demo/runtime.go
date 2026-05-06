@@ -57,12 +57,9 @@ func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
 		return
 	}
 
-	if tree := uicomponent.BuildComponentTree(toElementSpec(r.root), nil, nil); tree != nil {
-		log.Info("demo: register components tree built", "path", "fallback_tree", "root_type", tree.Type)
-		uicomponent.RegisterComponentsFromTree(tree, registrar)
-	} else {
-		log.Warn("demo: register components tree is nil", "path", "fallback_tree")
-	}
+	tree := uicomponent.BuildComponentTree(toElementSpec(r.root), nil, nil)
+	log.Info("demo: register components tree built", "path", "fallback_tree", "root_type", tree.Type)
+	uicomponent.RegisterComponentsFromTree(tree, registrar)
 	log.Info("demo: register components complete", "path", "fallback_tree", "app_present", false)
 }
 

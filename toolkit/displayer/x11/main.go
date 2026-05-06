@@ -41,7 +41,7 @@ func x11BackendConstructor() display.DisplayBackend {
 }
 
 type X11BarSurface struct {
-	conn    *xgb.Conn
+	conn    x11conn
 	window  xproto.Window
 	screen  *xproto.ScreenInfo
 	width   int
@@ -78,7 +78,7 @@ func isTerminalX11EventError(err error) bool {
 	return false
 }
 
-func NewX11BarSurface(conn *xgb.Conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int, backend *X11Backend) *X11BarSurface {
+func NewX11BarSurface(conn x11conn, window xproto.Window, screen *xproto.ScreenInfo, width, height int, backend *X11Backend) *X11BarSurface {
 	return &X11BarSurface{
 		conn:    conn,
 		window:  window,
@@ -93,7 +93,7 @@ func (s *X11BarSurface) SetSize(width, height int) error {
 	s.width = width
 	s.height = height
 	if s.conn != nil && s.window != 0 {
-		xproto.ConfigureWindow(s.conn, s.window,
+		s.conn.ConfigureWindow(s.window,
 			xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
 			[]uint32{uint32(width), uint32(height)})
 	}
@@ -102,7 +102,7 @@ func (s *X11BarSurface) SetSize(width, height int) error {
 
 func (s *X11BarSurface) SetPosition(x, y int) error {
 	if s.conn != nil && s.window != 0 {
-		xproto.ConfigureWindow(s.conn, s.window,
+		s.conn.ConfigureWindow(s.window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
 			[]uint32{uint32(x), uint32(y)})
 	}
@@ -111,15 +111,15 @@ func (s *X11BarSurface) SetPosition(x, y int) error {
 
 func (s *X11BarSurface) Show() error {
 	if s.conn != nil && s.window != 0 {
-		xproto.MapWindow(s.conn, s.window)
-		xproto.ConfigureWindow(s.conn, s.window, xproto.ConfigWindowStackMode, []uint32{uint32(xproto.StackModeAbove)})
+		s.conn.MapWindow(s.window)
+		s.conn.ConfigureWindow(s.window, xproto.ConfigWindowStackMode, []uint32{uint32(xproto.StackModeAbove)})
 	}
 	return nil
 }
 
 func (s *X11BarSurface) Hide() error {
 	if s.conn != nil && s.window != 0 {
-		xproto.UnmapWindow(s.conn, s.window)
+		s.conn.UnmapWindow(s.window)
 	}
 	return nil
 }
@@ -130,7 +130,7 @@ func (s *X11BarSurface) Invalidate() error {
 
 func (s *X11BarSurface) Close() error {
 	if s.conn != nil && s.window != 0 {
-		xproto.DestroyWindow(s.conn, s.window)
+		s.conn.DestroyWindow(s.window)
 	}
 	return nil
 }
@@ -159,14 +159,14 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 
 	log.Debug("x11: Update rendering", "width", width, "height", height)
 
-	gc, err := xproto.NewGcontextId(s.conn)
+	gc, err := s.conn.NewGcontextId()
 	if err != nil {
 		log.Error("x11: failed to create gc", "error", err)
 		return err
 	}
-	defer xproto.FreeGC(s.conn, gc)
+	defer s.conn.FreeGC(gc)
 
-	err = xproto.CreateGCChecked(s.conn, gc, xproto.Drawable(s.window), 0, nil).Check()
+	err = s.conn.CreateGCChecked(gc, xproto.Drawable(s.window), 0, nil)
 	if err != nil {
 		log.Error("x11: failed to create gc", "error", err)
 		return err
@@ -189,8 +189,8 @@ func (s *X11BarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 		end := start + chunkRows*rowStride
 		chunk := pixData[start:end]
 
-		err = xproto.PutImageChecked(s.conn, xproto.ImageFormatZPixmap, xproto.Drawable(s.window), gc,
-			uint16(width), uint16(chunkRows), 0, int16(y), 0, byte(depth), chunk).Check()
+		err = s.conn.PutImageChecked(xproto.ImageFormatZPixmap, xproto.Drawable(s.window), gc,
+			uint16(width), uint16(chunkRows), 0, int16(y), 0, byte(depth), chunk)
 		if err != nil {
 			log.Error("x11: failed to put image", "error", err, "depth", depth, "bits_per_pixel", bitsPerPixel, "scanline_pad", scanlinePad, "row_stride", rowStride, "chunk_rows", chunkRows)
 			return err
@@ -219,12 +219,12 @@ func (s *X11BarSurface) GetHeight() int {
 // traybar can issue requests on the same connection as the bar.
 type x11WindowHandle struct {
 	window      xproto.Window
-	conn        *xgb.Conn
+	conn        x11conn
 	eventHookFn func(func(xgb.Event) bool)
 }
 
 func (h x11WindowHandle) X11Window() xproto.Window { return h.window }
-func (h x11WindowHandle) X11Conn() *xgb.Conn       { return h.conn }
+func (h x11WindowHandle) X11Conn() x11conn          { return h.conn }
 func (h x11WindowHandle) RegisterTrayEventHandler(handler func(xgb.Event) bool) {
 	if h.eventHookFn == nil {
 		return
@@ -260,12 +260,12 @@ func convertToRGBA(src image.Image) *image.RGBA {
 	return dst
 }
 
-func x11PixmapFormatForDepth(conn *xgb.Conn, depth uint8) (uint8, uint8) {
+func x11PixmapFormatForDepth(conn x11conn, depth uint8) (uint8, uint8) {
 	if conn == nil {
 		return 32, 32
 	}
 
-	setup := xproto.Setup(conn)
+	setup := conn.SetupInfo()
 	for _, f := range setup.PixmapFormats {
 		if f.Depth == depth {
 			bitsPerPixel := f.BitsPerPixel
@@ -349,7 +349,7 @@ func zPixmapRowStride(width int, bitsPerPixel, scanlinePad uint8) int {
 	return paddedRowBytes
 }
 
-func maxPutImageRows(conn *xgb.Conn, rowStride int) int {
+func maxPutImageRows(conn x11conn, rowStride int) int {
 	if rowStride <= 0 {
 		return 1
 	}
@@ -357,7 +357,7 @@ func maxPutImageRows(conn *xgb.Conn, rowStride int) int {
 	const putImageHeaderBytes = 24
 	maxRequestBytes := 262140
 	if conn != nil {
-		setup := xproto.Setup(conn)
+		setup := conn.SetupInfo()
 		if setup != nil && setup.MaximumRequestLength > 0 {
 			maxRequestBytes = int(setup.MaximumRequestLength) * 4
 		}
@@ -377,7 +377,7 @@ func maxPutImageRows(conn *xgb.Conn, rowStride int) int {
 
 type X11Backend struct {
 	config        *DisplayConfig
-	conn          *xgb.Conn
+	conn          x11conn
 	screen        *xproto.ScreenInfo
 	minKeycode    xproto.Keycode
 	maxKeycode    xproto.Keycode
@@ -409,6 +409,11 @@ func NewX11Backend() *X11Backend {
 	return &X11Backend{}
 }
 
+// newX11BackendWithConn creates a backend with a pre-configured connection (for testing).
+func newX11BackendWithConn(c x11conn) *X11Backend {
+	return &X11Backend{conn: c}
+}
+
 func (b *X11Backend) Name() string {
 	return "x11"
 }
@@ -416,13 +421,16 @@ func (b *X11Backend) Name() string {
 func (b *X11Backend) Init(cfg *display.DisplayConfig) error {
 	b.config = cfg
 
-	conn, err := xgb.NewConnDisplay("")
-	if err != nil {
-		return err
+	// Use pre-configured connection if set (for testing), otherwise create real one.
+	if b.conn == nil {
+		conn, err := xgb.NewConnDisplay("")
+		if err != nil {
+			return err
+		}
+		b.conn = newRealX11Conn(conn)
 	}
-	b.conn = conn
 
-	setup := xproto.Setup(conn)
+	setup := b.conn.SetupInfo()
 	if len(setup.Roots) == 0 {
 		return errors.New("no X11 screens available")
 	}
@@ -449,7 +457,7 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 		bgColor = opts.Background
 	}
 
-	windowID, err := xproto.NewWindowId(b.conn)
+	windowID, err := b.conn.NewWindowId()
 	if err != nil {
 		return nil, err
 	}
@@ -459,11 +467,11 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 		overrideRedirect = 1
 	}
 
-	err = xproto.CreateWindowChecked(b.conn, b.screen.RootDepth, windowID, b.screen.Root,
+	err = b.conn.CreateWindowChecked(b.screen.RootDepth, windowID, b.screen.Root,
 		int16(x), int16(y), uint16(width), uint16(height), 0,
 		xproto.WindowClassInputOutput, b.screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
-		[]uint32{bgColor, overrideRedirect, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress}).Check()
+		[]uint32{bgColor, overrideRedirect, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress})
 	if err != nil {
 		return nil, err
 	}
@@ -494,14 +502,14 @@ func (b *X11Backend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.BarOptions, x, y, width, height int) error {
 	if opts.WindowName != "" {
 		name := opts.WindowName
-		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+		_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 			xproto.AtomWmName, xproto.AtomString, 8, uint32(len(name)), []byte(name))
 	}
 
 	pidAtom, err := b.internAtom("_NET_WM_PID")
 	if err == nil && pidAtom != 0 {
 		pid := uint32(os.Getpid())
-		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+		_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 			pidAtom, xproto.AtomCardinal, 32, 1, uint32ToLE(pid))
 	}
 
@@ -516,7 +524,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 		}
 		classProp := append([]byte(instance), 0)
 		classProp = append(classProp, []byte(class)...)
-		_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+		_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 			xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(classProp)), classProp)
 	}
 
@@ -526,7 +534,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 			windowTypeAtom, err := b.windowTypeAtom(opts.WindowRole)
 			if err == nil && windowTypeAtom != 0 {
 				data := uint32ToLE(uint32(windowTypeAtom))
-				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+				_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 					atom, xproto.AtomAtom, 32, 1, data)
 			}
 		}
@@ -536,7 +544,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 			dockAtom, err := b.internAtom("_NET_WM_WINDOW_TYPE_DOCK")
 			if err == nil && dockAtom != 0 {
 				data := uint32ToLE(uint32(dockAtom))
-				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+				_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 					atom, xproto.AtomAtom, 32, 1, data)
 			}
 		}
@@ -544,7 +552,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 		desktopAtom, err := b.internAtom("_NET_WM_DESKTOP")
 		if err == nil && desktopAtom != 0 {
 			allDesktops := uint32(0xFFFFFFFF)
-			_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+			_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 				desktopAtom, xproto.AtomCardinal, 32, 1, uint32ToLE(allDesktops))
 		}
 
@@ -561,7 +569,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 			maximizedAtom, maxErr := b.internAtom(maximizedState)
 			if stickyErr == nil && taskErr == nil && pagerErr == nil && aboveErr == nil && maxErr == nil {
 				stateData := uint32SliceToLE([]uint32{uint32(stickyAtom), uint32(skipTaskbarAtom), uint32(skipPagerAtom), uint32(aboveAtom), uint32(maximizedAtom)})
-				_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+				_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 					stateAtom, xproto.AtomAtom, 32, 5, stateData)
 			}
 		}
@@ -569,14 +577,14 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 		strutAtom, err := b.internAtom("_NET_WM_STRUT")
 		if err == nil && strutAtom != 0 {
 			strut := computeStrut(opts.Position, width, height, x, y)
-			_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+			_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 				strutAtom, xproto.AtomCardinal, 32, 4, uint32SliceToLE(strut))
 		}
 
 		strutPartialAtom, err := b.internAtom("_NET_WM_STRUT_PARTIAL")
 		if err == nil && strutPartialAtom != 0 {
 			strutPartial := computeStrutPartial(opts.Position, width, height, x, y)
-			_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+			_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 				strutPartialAtom, xproto.AtomCardinal, 32, 12, uint32SliceToLE(strutPartial))
 		}
 	}
@@ -593,7 +601,7 @@ func (b *X11Backend) applyWindowProperties(window xproto.Window, opts display.Ba
 	binary.LittleEndian.PutUint32(hints[32:36], uint32(height))
 	binary.LittleEndian.PutUint32(hints[60:64], uint32(width))
 	binary.LittleEndian.PutUint32(hints[64:68], uint32(height))
-	_ = xproto.ChangePropertyChecked(b.conn, xproto.PropModeReplace, window,
+	_ = b.conn.ChangePropertyChecked(xproto.PropModeReplace, window,
 		xproto.AtomWmNormalHints, xproto.AtomWmSizeHints, 32, 18, hints)
 
 	return nil
@@ -666,11 +674,7 @@ func uint32SliceToLE(values []uint32) []byte {
 }
 
 func (b *X11Backend) internAtom(name string) (xproto.Atom, error) {
-	reply, err := xproto.InternAtom(b.conn, true, uint16(len(name)), name).Reply()
-	if err != nil {
-		return 0, err
-	}
-	return reply.Atom, nil
+	return b.conn.InternAtom(true, name)
 }
 
 func (b *X11Backend) windowTypeAtom(role display.WindowRole) (xproto.Atom, error) {
@@ -738,30 +742,29 @@ func (b *X11Backend) initCursors(window xproto.Window) error {
 		return nil
 	}
 
-	fontID, err := xproto.NewFontId(b.conn)
+	fontID, err := b.conn.NewFontId()
 	if err != nil {
 		return err
 	}
 
 	fontName := "cursor"
-	if err := xproto.OpenFontChecked(b.conn, fontID, uint16(len(fontName)), fontName).Check(); err != nil {
+	if err := b.conn.OpenFontChecked(fontID, fontName); err != nil {
 		return err
 	}
-	defer xproto.CloseFont(b.conn, fontID)
+	defer b.conn.CloseFont(fontID)
 
-	defaultCursor, err := xproto.NewCursorId(b.conn)
+	defaultCursor, err := b.conn.NewCursorId()
 	if err != nil {
 		return err
 	}
 
-	pointerCursor, err := xproto.NewCursorId(b.conn)
+	pointerCursor, err := b.conn.NewCursorId()
 	if err != nil {
-		xproto.FreeCursor(b.conn, defaultCursor)
+		b.conn.FreeCursor(defaultCursor)
 		return err
 	}
 
-	if err := xproto.CreateGlyphCursorChecked(
-		b.conn,
+	if err := b.conn.CreateGlyphCursorChecked(
 		defaultCursor,
 		fontID,
 		fontID,
@@ -773,14 +776,13 @@ func (b *X11Backend) initCursors(window xproto.Window) error {
 		65535,
 		65535,
 		65535,
-	).Check(); err != nil {
-		xproto.FreeCursor(b.conn, defaultCursor)
-		xproto.FreeCursor(b.conn, pointerCursor)
+	); err != nil {
+		b.conn.FreeCursor(defaultCursor)
+		b.conn.FreeCursor(pointerCursor)
 		return err
 	}
 
-	if err := xproto.CreateGlyphCursorChecked(
-		b.conn,
+	if err := b.conn.CreateGlyphCursorChecked(
 		pointerCursor,
 		fontID,
 		fontID,
@@ -792,9 +794,9 @@ func (b *X11Backend) initCursors(window xproto.Window) error {
 		65535,
 		65535,
 		65535,
-	).Check(); err != nil {
-		xproto.FreeCursor(b.conn, defaultCursor)
-		xproto.FreeCursor(b.conn, pointerCursor)
+	); err != nil {
+		b.conn.FreeCursor(defaultCursor)
+		b.conn.FreeCursor(pointerCursor)
 		return err
 	}
 
@@ -811,12 +813,11 @@ func (b *X11Backend) setWindowCursor(cursor xproto.Cursor) error {
 	if b.conn == nil || b.barWindow == 0 || cursor == 0 {
 		return nil
 	}
-	return xproto.ChangeWindowAttributesChecked(
-		b.conn,
+	return b.conn.ChangeWindowAttributesChecked(
 		b.barWindow,
 		xproto.CwCursor,
 		[]uint32{uint32(cursor)},
-	).Check()
+	)
 }
 
 func defaultBarWidth(screen *xproto.ScreenInfo, requestedWidth int) int {
@@ -970,7 +971,7 @@ func (b *X11Backend) refreshKeyboardMapping() {
 	}
 
 	count := byte(b.maxKeycode - b.minKeycode + 1)
-	reply, err := xproto.GetKeyboardMapping(b.conn, b.minKeycode, count).Reply()
+	reply, err := b.conn.GetKeyboardMappingReply(b.minKeycode, count)
 	if err != nil {
 		log.Warn("x11: failed to load keyboard mapping", "error", err)
 		return
@@ -1149,17 +1150,17 @@ func (b *X11Backend) focusWindowForKeyboard() {
 
 	b.capturePreviousFocus(conn, window)
 
-	if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, window, xproto.TimeCurrentTime).Check(); err != nil {
+	if err := conn.SetInputFocusChecked(xproto.InputFocusPointerRoot, window, xproto.TimeCurrentTime); err != nil {
 		log.Debug("x11: failed to set input focus", "error", err)
 	}
 }
 
-func (b *X11Backend) capturePreviousFocus(conn *xgb.Conn, barWindow xproto.Window) {
+func (b *X11Backend) capturePreviousFocus(conn x11conn, barWindow xproto.Window) {
 	if conn == nil || barWindow == 0 {
 		return
 	}
 
-	reply, err := xproto.GetInputFocus(conn).Reply()
+	reply, err := conn.GetInputFocusReply()
 	if err != nil {
 		return
 	}
@@ -1212,13 +1213,13 @@ func (b *X11Backend) Close() error {
 	b.releaseKeyboardFocus()
 
 	if b.barWindow != 0 && b.conn != nil {
-		xproto.DestroyWindow(b.conn, b.barWindow)
+		b.conn.DestroyWindow(b.barWindow)
 	}
 	if b.defaultCursor != 0 && b.conn != nil {
-		xproto.FreeCursor(b.conn, b.defaultCursor)
+		b.conn.FreeCursor(b.defaultCursor)
 	}
 	if b.pointerCursor != 0 && b.conn != nil {
-		xproto.FreeCursor(b.conn, b.pointerCursor)
+		b.conn.FreeCursor(b.pointerCursor)
 	}
 	if b.conn != nil {
 		b.conn.Close()
@@ -1239,12 +1240,12 @@ func (b *X11Backend) releaseKeyboardFocus() {
 	}
 
 	if hasPrev && prev != 0 {
-		if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, prev, xproto.TimeCurrentTime).Check(); err == nil {
+		if err := conn.SetInputFocusChecked(xproto.InputFocusPointerRoot, prev, xproto.TimeCurrentTime); err == nil {
 			return
 		}
 	}
 
-	if err := xproto.SetInputFocusChecked(conn, xproto.InputFocusPointerRoot, screen.Root, xproto.TimeCurrentTime).Check(); err != nil {
+	if err := conn.SetInputFocusChecked(xproto.InputFocusPointerRoot, screen.Root, xproto.TimeCurrentTime); err != nil {
 		log.Debug("x11: failed to release input focus", "error", err)
 	}
 }

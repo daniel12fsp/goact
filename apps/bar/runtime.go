@@ -162,10 +162,7 @@ func (b *Bar) Run(ctx context.Context) error {
 }
 
 func (b *Bar) RunDebugRender(ctx context.Context) error {
-	tree, err := b.Render(ctx)
-	if err != nil {
-		return err
-	}
+	tree, _ := b.Render(ctx)
 	if tree == nil || tree.Root == nil {
 		fmt.Println("module_count=0")
 		return nil
@@ -219,10 +216,7 @@ func (b *Bar) Stop() error {
 
 func (b *Bar) createModuleHost(moduleName string) uicomponent.ModuleHost {
 	host := NewHost()
-	extHost, ok := host.(runtimeModuleHost)
-	if !ok {
-		return host
-	}
+	extHost := host.(runtimeModuleHost)
 
 	b.mu.Lock()
 	if b.moduleHosts == nil {

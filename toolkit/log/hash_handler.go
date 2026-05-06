@@ -1,3 +1,4 @@
+// Package log provides slog handlers with deterministic hash injection.
 package log
 
 import (
@@ -90,5 +91,3 @@ func collectAttrs(m map[string]interface{}, a slog.Attr, prefix string) {
 	}
 	m[key] = a.Value.Any()
 }
-
-

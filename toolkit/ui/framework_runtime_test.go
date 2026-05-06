@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/image/font"
+
 	display "toolkit/displayer"
 	dsl "toolkit/dsl"
+	flex "toolkit/flex"
 	"toolkit/flux"
 	"toolkit/log"
 	renderpkg "toolkit/render"
@@ -319,4 +322,1282 @@ func TestGetStateAndHasComponent_Fallbacks(t *testing.T) {
 	if !rt.HasComponent("from-flux") {
 		t.Fatalf("expected flux component fallback to be found")
 	}
+}
+
+// ── Pure function tests ──
+
+func TestDefaultRuntimeStyle(t *testing.T) {
+	rs := defaultRuntimeStyle()
+	if rs.Position != "top" {
+		t.Errorf("position = %q, want top", rs.Position)
+	}
+	if rs.Height != 30 {
+		t.Errorf("height = %d, want 30", rs.Height)
+	}
+	if rs.MaxUpdateHz != 30 {
+		t.Errorf("maxUpdateHz = %d, want 30", rs.MaxUpdateHz)
+	}
+	if rs.WindowRole != display.WindowRoleBar {
+		t.Errorf("windowRole = %v, want Bar", rs.WindowRole)
+	}
+}
+
+func TestToInt(t *testing.T) {
+	got, ok := toInt(nil)
+	if ok || got != 0 {
+		t.Errorf("toInt(nil) = (%d, %v), want (0, false)", got, ok)
+	}
+	got, ok = toInt("")
+	if ok || got != 0 {
+		t.Errorf("toInt(\"\") = (%d, %v), want (0, false)", got, ok)
+	}
+	got, ok = toInt("42")
+	if ok || got != 0 {
+		t.Errorf("toInt(\"42\") = (%d, %v), want (0, false)", got, ok)
+	}
+	got, ok = toInt(int32(7))
+	if !ok || got != 7 {
+		t.Errorf("toInt(int32(7)) = (%d, %v), want (7, true)", got, ok)
+	}
+	got, ok = toInt(int64(8))
+	if !ok || got != 8 {
+		t.Errorf("toInt(int64(8)) = (%d, %v), want (8, true)", got, ok)
+	}
+	got, ok = toInt(3.14)
+	if !ok || got != 3 {
+		t.Errorf("toInt(3.14) = (%d, %v), want (3, true)", got, ok)
+	}
+	got, ok = toInt(10)
+	if !ok || got != 10 {
+		t.Errorf("toInt(10) = (%d, %v), want (10, true)", got, ok)
+	}
+}
+
+func TestToDisplayPositionTopBottom(t *testing.T) {
+	if got := toDisplayPosition("top"); got != display.PositionTop {
+		t.Errorf("toDisplayPosition(top) = %v, want PositionTop", got)
+	}
+	if got := toDisplayPosition("bottom"); got != display.PositionBottom {
+		t.Errorf("toDisplayPosition(bottom) = %v, want PositionBottom", got)
+	}
+	if got := toDisplayPosition("left"); got != display.PositionLeft {
+		t.Errorf("toDisplayPosition(left) = %v, want PositionLeft", got)
+	}
+	if got := toDisplayPosition("right"); got != display.PositionRight {
+		t.Errorf("toDisplayPosition(right) = %v, want PositionRight", got)
+	}
+	if got := toDisplayPosition("unknown"); got != display.PositionTop {
+		t.Errorf("toDisplayPosition(unknown) = %v, want PositionTop", got)
+	}
+}
+
+func TestResolveBackendType(t *testing.T) {
+	if got, _ := resolveBackendType(display.DisplayX11); got != display.DisplayX11 {
+		t.Errorf("resolveBackendType(x11) = %q, want x11", got)
+	}
+	if got, _ := resolveBackendType(display.DisplayPNG); got != display.DisplayPNG {
+		t.Errorf("resolveBackendType(png) = %q, want png", got)
+	}
+	if got, _ := resolveBackendType(""); got != display.DisplayX11 {
+		t.Errorf("resolveBackendType(\"\") = %q, want x11", got)
+	}
+}
+
+func TestParseThemeRenderColorMissing(t *testing.T) {
+	fallback := mustParseHexRenderColor("#ffffffff")
+	got := parseThemeRenderColor("", "Background", fallback)
+	if got != fallback {
+		t.Errorf("expected fallback for empty string")
+	}
+}
+
+func TestParseHexRenderColorMissingHash(t *testing.T) {
+	// 8-char string without # → treated as color code
+	got, ok := parseHexRenderColor("AABBCCDD")
+	if !ok {
+		t.Error("expected valid parse")
+	}
+	want := mustParseHexRenderColor("#aabbccdd")
+	if got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestRuntimeStyleFromRoot(t *testing.T) {
+	root := dsl.Window(map[string]any{
+		"x":             100,
+		"y":             200,
+		"width":         800,
+		"height":        40,
+		"position":      "bottom",
+		"backendTarget": "png",
+		"font":          "Monospace",
+		"windowRole":    "panel",
+		"windowName":    "mybar",
+		"maxUpdateHz":   60,
+	})
+	rs := runtimeStyleFromRoot(root)
+	if rs.Position != "bottom" {
+		t.Errorf("position = %q, want bottom", rs.Position)
+	}
+	if rs.Height != 40 {
+		t.Errorf("height = %d, want 40", rs.Height)
+	}
+	if rs.BackendTarget != "png" {
+		t.Errorf("backendTarget = %q, want png", rs.BackendTarget)
+	}
+	if rs.Font != "Monospace" {
+		t.Errorf("font = %q, want Monospace", rs.Font)
+	}
+	if rs.WindowName != "mybar" {
+		t.Errorf("windowName = %q, want mybar", rs.WindowName)
+	}
+	if rs.MaxUpdateHz != 60 {
+		t.Errorf("maxUpdateHz = %d, want 60", rs.MaxUpdateHz)
+	}
+}
+
+func TestIsFluxRenderRelevant(t *testing.T) {
+	if !isFluxRenderRelevant(flux.Action{Type: flux.ActionComponentSetState}) {
+		t.Error("ComponentSetState should be relevant")
+	}
+	if !isFluxRenderRelevant(flux.Action{Type: flux.ActionFocusSet}) {
+		t.Error("FocusSet should be relevant")
+	}
+	if !isFluxRenderRelevant(flux.Action{Type: flux.ActionFocusClear}) {
+		t.Error("FocusClear should be relevant")
+	}
+	if isFluxRenderRelevant(flux.Action{Type: "unknown"}) {
+		t.Error("unknown action should not be relevant")
+	}
+}
+
+func TestFocusedFromFlux(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.FocusReducer)))
+	rt := &FrameworkRuntime{store: store}
+	_, ok := rt.focusedFromFlux()
+	if ok {
+		t.Error("expected no focus without focused state")
+	}
+
+	store.Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: "input1"})
+	focused, ok := rt.focusedFromFlux()
+	if !ok || focused != "input1" {
+		t.Errorf("expected focused=input1, got ok=%v id=%q", ok, focused)
+	}
+}
+
+func TestApplyFluxComponentState(t *testing.T) {
+	rt := &FrameworkRuntime{componentRegistry: make(map[string]components.StateComponent)}
+	rt.Register("comp1", &testStateComponent{state: components.ComponentState{ID: "comp1", Value: "old"}})
+
+	rt.store = flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
+	rt.store.Dispatch(flux.ComponentSetStateAction("comp1", components.ComponentStatePatch{Value: "new"}))
+	rt.store.Dispatch(flux.ComponentSetStateAction("comp2", components.ComponentStatePatch{Value: "new"}))
+
+	stateSnapshot := rt.store.GetState()
+	rt.applyFluxComponentState(stateSnapshot)
+
+	state, _ := rt.GetState("comp1")
+	if state.Value != "new" {
+		t.Errorf("comp1 value = %q, want new", state.Value)
+	}
+}
+
+func TestApplyFluxAction(t *testing.T) {
+	rt := &FrameworkRuntime{componentRegistry: make(map[string]components.StateComponent)}
+	rt.Register("comp1", &testStateComponent{state: components.ComponentState{ID: "comp1", Value: "old"}})
+	rt.store = flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
+	rt.store.Dispatch(flux.ComponentSetStateAction("comp1", components.ComponentStatePatch{Value: "new"}))
+
+	rt.applyFluxAction()
+
+	state, _ := rt.GetState("comp1")
+	if state.Value != "new" {
+		t.Errorf("comp1 value = %q, want new", state.Value)
+	}
+}
+
+func TestRegisterNilOrEmpty(t *testing.T) {
+	rt := &FrameworkRuntime{componentRegistry: make(map[string]components.StateComponent)}
+	rt.Register("", &testStateComponent{})
+	if rt.HasComponent("") {
+		t.Error("empty id should not be registered")
+	}
+	rt.Register("test", nil)
+	if rt.HasComponent("test") {
+		t.Error("nil component should not be registered")
+	}
+}
+
+func TestModuleLeftBound(t *testing.T) {
+	regions := []renderpkg.ClickRegion{
+		{ModuleName: "a", Bounds: image.Rect(0, 0, 50, 30)},
+		{ModuleName: "b", Bounds: image.Rect(50, 0, 100, 30)},
+	}
+	x, ok := moduleLeftBound(regions, "b")
+	if !ok {
+		t.Fatal("expected to find module left bound")
+	}
+	if x != 50 {
+		t.Errorf("moduleLeftBound = %d, want 50", x)
+	}
+	_, ok = moduleLeftBound(regions, "nonexistent")
+	if ok {
+		t.Error("expected false for nonexistent module")
+	}
+}
+
+type testRuntimeModule struct {
+	name string
+	text string
+}
+
+func (m *testRuntimeModule) Render(ctx context.Context) (*components.RenderTree, error) {
+	return &components.RenderTree{
+		Root: &components.RenderNode{Type: components.RenderNodeText, Text: m.text},
+	}, nil
+}
+func (m *testRuntimeModule) Start(ctx context.Context, host components.ModuleHost) error { return nil }
+func (m *testRuntimeModule) Stop() error                                            { return nil }
+func (m *testRuntimeModule) HandleEvent(ctx context.Context, ev components.UIEvent) bool { return false }
+
+func TestRenderFrame(t *testing.T) {
+	provider := &testRuntimeProvider{}
+	rt := &FrameworkRuntime{
+		provider:       provider,
+		style:          RuntimeStyle{Height: 30},
+		surface:        testSurface{},
+		canvasRenderer: testCanvasRenderer{},
+	}
+	err := rt.RenderFrame(context.Background())
+	if err != nil {
+		t.Fatalf("RenderFrame error: %v", err)
+	}
+}
+
+func TestRenderFrameNegativeWidth(t *testing.T) {
+	provider := &testRuntimeProvider{}
+	rt := &FrameworkRuntime{
+		provider:       provider,
+		style:          RuntimeStyle{Height: 30},
+		surface:        &testSurfaceWidth{w: 0, h: 30},
+		canvasRenderer: testCanvasRenderer{},
+	}
+	err := rt.RenderFrame(context.Background())
+	if err != nil {
+		t.Fatalf("RenderFrame error: %v", err)
+	}
+}
+
+type testSurfaceWidth struct {
+	w, h int
+}
+
+func (s *testSurfaceWidth) SetSize(int, int) error     { return nil }
+func (s *testSurfaceWidth) SetPosition(int, int) error { return nil }
+func (s *testSurfaceWidth) Show() error                { return nil }
+func (s *testSurfaceWidth) Hide() error                { return nil }
+func (s *testSurfaceWidth) Invalidate() error          { return nil }
+func (s *testSurfaceWidth) Close() error               { return nil }
+func (s *testSurfaceWidth) Update(image.Image, []renderpkg.ClickRegion, func(int, int) error, func(int, int, string)) error {
+	return nil
+}
+func (s *testSurfaceWidth) GetWidth() int  { return s.w }
+func (s *testSurfaceWidth) GetHeight() int { return s.h }
+func (s *testSurfaceWidth) GetWindow() any { return nil }
+
+func TestEffectiveModuleGapMultipleFlexes(t *testing.T) {
+	root := dsl.Window(map[string]any{"width": 1920, "height": 30},
+		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+			dsl.Text("left"),
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 3},
+				dsl.Text("a"),
+			),
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 7},
+				dsl.Text("b"),
+			),
+		),
+	)
+	if got := effectiveModuleGap(root); got != 3 {
+		t.Fatalf("expected first inner flex gap 3, got %d", got)
+	}
+}
+
+// ── events.go tests ──
+
+func TestEventDispatcher_NewEventDispatcher(t *testing.T) {
+	clicked := false
+	d := NewEventDispatcher(func(el dsl.Element) error { clicked = true; return nil }, nil)
+	if d == nil {
+		t.Fatal("expected non-nil dispatcher")
+	}
+	_ = clicked
+}
+
+func TestEventDispatcher_SetWindows(t *testing.T) {
+	d := NewEventDispatcher(nil, nil)
+	d.SetWindows([]WindowInfo{{Element: dsl.Text("hello"), Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}}})
+	if len(d.windows) != 1 {
+		t.Fatalf("expected 1 window, got %d", len(d.windows))
+	}
+}
+
+func TestEventDispatcher_HandleButtonPress(t *testing.T) {
+	clicked := false
+	el := dsl.Button("click me", map[string]any{
+		"onClick": func() { clicked = true },
+	})
+
+	d := NewEventDispatcher(func(el dsl.Element) error { return nil }, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: el, Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	err := d.HandleButtonPress(50, 15)
+	if err != nil {
+		t.Fatalf("HandleButtonPress error: %v", err)
+	}
+	if !clicked {
+		t.Fatal("expected onClick to be called")
+	}
+}
+
+func TestEventDispatcher_HandleButtonPressMiss(t *testing.T) {
+	d := NewEventDispatcher(func(el dsl.Element) error { return nil }, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: dsl.El("text", nil), Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+	err := d.HandleButtonPress(200, 200)
+	if err != nil {
+		t.Fatalf("HandleButtonPress error: %v", err)
+	}
+}
+
+func TestEventDispatcher_HandleButtonPressFuncElement(t *testing.T) {
+	clicked := false
+	el := dsl.El("text", map[string]any{
+		"onClick": func(el dsl.Element) { clicked = true },
+	})
+
+	d := NewEventDispatcher(func(el dsl.Element) error { return nil }, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: el, Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	d.HandleButtonPress(50, 15)
+	if !clicked {
+		t.Fatal("expected func(Element) onClick to be called")
+	}
+}
+
+func TestContainsPoint(t *testing.T) {
+	win := WindowInfo{Rect: flex.Rect{X: 10, Y: 20, W: 100, H: 30}}
+	if !containsPoint(win, 10, 20) {
+		t.Error("top-left corner should be inside")
+	}
+	if !containsPoint(win, 109, 49) {
+		t.Error("bottom-right interior should be inside")
+	}
+	if containsPoint(win, 110, 20) {
+		t.Error("x outside right should be false")
+	}
+	if containsPoint(win, 50, 50) {
+		t.Error("y outside bottom should be false")
+	}
+	if containsPoint(win, 5, 20) {
+		t.Error("x outside left should be false")
+	}
+	if containsPoint(win, 50, 10) {
+		t.Error("y outside top should be false")
+	}
+}
+
+func TestEventDispatcher_HandleMotionNotify(t *testing.T) {
+	el := dsl.El("text", map[string]any{"tooltip": "help text"})
+
+	d := NewEventDispatcher(nil, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: el, Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	tooltip, ok := d.HandleMotionNotify(50, 15)
+	if !ok || tooltip != "help text" {
+		t.Errorf("expected tooltip 'help text', got %q ok=%v", tooltip, ok)
+	}
+}
+
+func TestEventDispatcher_HandleMotionNotifyMiss(t *testing.T) {
+	d := NewEventDispatcher(nil, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: dsl.El("text", nil), Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	_, ok := d.HandleMotionNotify(200, 200)
+	if ok {
+		t.Error("expected no tooltip on miss")
+	}
+}
+
+func TestEventDispatcher_HandleMotionNotifyHoverHandler(t *testing.T) {
+	el := dsl.El("text", nil)
+
+	d := NewEventDispatcher(nil, func(el dsl.Element) (string, bool) {
+		return "from-hover", true
+	})
+	d.SetWindows([]WindowInfo{
+		{Element: el, Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	tooltip, ok := d.HandleMotionNotify(50, 15)
+	if !ok || tooltip != "from-hover" {
+		t.Errorf("expected hover tooltip, got %q ok=%v", tooltip, ok)
+	}
+}
+
+func TestEventDispatcher_GetElementAt(t *testing.T) {
+	el := dsl.El("text", nil, dsl.Text("hello"))
+	el.Text = "hello"
+	d := NewEventDispatcher(nil, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: el, Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	found := d.GetElementAt(50, 15)
+	if found == nil {
+		t.Fatal("expected to find element")
+	}
+	if found.Text != "hello" {
+		t.Errorf("expected element text 'hello', got %q", found.Text)
+	}
+}
+
+func TestEventDispatcher_GetElementAtMiss(t *testing.T) {
+	d := NewEventDispatcher(nil, nil)
+	d.SetWindows([]WindowInfo{
+		{Element: dsl.El("text", nil), Rect: flex.Rect{X: 0, Y: 0, W: 100, H: 30}},
+	})
+
+	if d.GetElementAt(200, 200) != nil {
+		t.Error("expected nil for miss")
+	}
+}
+
+// ── FontManager mock for NewFrameworkRuntime tests ──
+
+type testFontManager struct {
+	closeCalls int
+}
+
+func (m *testFontManager) GetFace(size int) (font.Face, error) { return nil, nil }
+func (m *testFontManager) MeasureText(text string, size int) (int, int, error) { return 0, 0, nil }
+func (m *testFontManager) Close() error { m.closeCalls++; return nil }
+
+// ── NewFrameworkRuntime tests ──
+
+func TestNewFrameworkRuntime_Success(t *testing.T) {
+	rt, err := NewFrameworkRuntime(
+		&testRuntimeProvider{},
+		FrameworkDeps{
+			Backend:      testBackend{},
+			FontManager:  &testFontManager{},
+			CanvasRender: testCanvasRenderer{},
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	if rt == nil {
+		t.Fatal("expected non-nil runtime")
+	}
+	if rt.backend == nil {
+		t.Error("backend should be set")
+	}
+	if rt.surface == nil {
+		t.Error("surface should be set")
+	}
+	rt.Close()
+}
+
+func TestNewFrameworkRuntime_NilProvider(t *testing.T) {
+	_, err := NewFrameworkRuntime(nil, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err == nil {
+		t.Error("expected error for nil provider")
+	}
+}
+
+func TestNewFrameworkRuntime_NilBackend(t *testing.T) {
+	_, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      nil,
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err == nil {
+		t.Error("expected error for nil backend")
+	}
+}
+
+func TestNewFrameworkRuntime_NilFontManager(t *testing.T) {
+	_, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  nil,
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err == nil {
+		t.Error("expected error for nil font manager")
+	}
+}
+
+func TestNewFrameworkRuntime_NilCanvasRenderer(t *testing.T) {
+	_, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: nil,
+	})
+	if err == nil {
+		t.Error("expected error for nil canvas renderer")
+	}
+}
+
+// ── Style functions via NewFrameworkRuntime ──
+
+func TestRuntimeStyleFromRoot_Full(t *testing.T) {
+	provider := &testRuntimeProvider{}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// Verify style resolution from the root element
+	if rt.style.Position != "top" {
+		t.Errorf("position = %q, want top", rt.style.Position)
+	}
+	if rt.style.Height != 30 {
+		t.Errorf("height = %d, want 30", rt.style.Height)
+	}
+	if rt.style.MaxUpdateHz != 30 {
+		t.Errorf("maxUpdateHz = %d, want 30", rt.style.MaxUpdateHz)
+	}
+}
+
+func TestRuntimeStyleFromRoot_WithStyleMap(t *testing.T) {
+	window := dsl.Window(map[string]any{
+		"style": map[string]any{
+			"backend":     map[string]any{"target": "png"},
+			"window":      map[string]any{"position": "bottom"},
+			"font":        map[string]any{"family": "Monospace"},
+			"refresh":     map[string]any{"maxUpdateHz": 60},
+			"windowRole":  "panel",
+		},
+	})
+	rs := runtimeStyleFromRoot(window)
+	if rs.Position != "bottom" {
+		t.Errorf("position = %q, want bottom", rs.Position)
+	}
+	if rs.BackendTarget != "png" {
+		t.Errorf("backendTarget = %q, want png", rs.BackendTarget)
+	}
+	if rs.Font != "Monospace" {
+		t.Errorf("font = %q, want Monospace", rs.Font)
+	}
+	if rs.MaxUpdateHz != 60 {
+		t.Errorf("maxUpdateHz = %d, want 60", rs.MaxUpdateHz)
+	}
+	if rs.WindowRole != "panel" {
+		t.Errorf("windowRole = %v, want panel", rs.WindowRole)
+	}
+}
+
+func TestRuntimeStyleFromRoot_WindowRoleEmptyFallback(t *testing.T) {
+	// applyWindowRoleStyle only sets name/class/instance if current value is empty.
+	// Since defaults are non-empty, only explicit "windowRole" at top level overrides.
+	window := dsl.Window(map[string]any{
+		"style": map[string]any{
+			"windowRole": "panel",
+			"window": map[string]any{
+				"role":     "ignored",
+				"name":     "testbar",
+				"class":    "TestBar",
+				"instance": "test_instance",
+			},
+		},
+	})
+	rs := runtimeStyleFromRoot(window)
+	if rs.WindowRole != "panel" {
+		t.Errorf("windowRole = %v, want panel", rs.WindowRole)
+	}
+	// name/class/instance stay as defaults since they were non-empty
+	if rs.WindowName != "ui_toolkit" {
+		t.Errorf("windowName = %q, want ui_toolkit (default)", rs.WindowName)
+	}
+	if rs.WindowClass != "UIToolkit" {
+		t.Errorf("windowClass = %q, want UIToolkit (default)", rs.WindowClass)
+	}
+	if rs.InstanceName != "ui_toolkit" {
+		t.Errorf("instanceName = %q, want ui_toolkit (default)", rs.InstanceName)
+	}
+}
+
+// ── Close tests ──
+
+func TestFrameworkRuntime_Close(t *testing.T) {
+	fm := &testFontManager{}
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  fm,
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	err = rt.Close()
+	if err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	// Second close should be safe
+	err = rt.Close()
+	if err != nil {
+		t.Errorf("second Close: %v", err)
+	}
+}
+
+// ── Click/Type/Focus/Blur/SetState tests ──
+
+func TestFrameworkRuntime_Click_ComponentNotFound(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	err = rt.Click("nonexistent")
+	if err == nil {
+		t.Error("expected error for nonexistent component")
+	}
+}
+
+func TestFrameworkRuntime_Click_ButtonCallsHandler(t *testing.T) {
+	components.ResetClickHandlers()
+	t.Cleanup(components.ResetClickHandlers)
+
+	clicked := make(chan struct{}, 1)
+	components.RegisterClickHandler("test-button", func() {
+		clicked <- struct{}{}
+	})
+
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	rt.Register("btn1", &testStateComponent{state: components.ComponentState{ID: "btn1", Type: "button", Value: "test-button"}})
+
+	err = rt.Click("btn1")
+	if err != nil {
+		t.Fatalf("Click: %v", err)
+	}
+
+	select {
+	case <-clicked:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("expected click handler to be invoked")
+	}
+}
+
+func TestFrameworkRuntime_Type(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	rt.Register("input1", &testStateComponent{state: components.ComponentState{ID: "input1", Value: "old"}})
+	err = rt.Type("input1", "hello")
+	if err != nil {
+		t.Fatalf("Type: %v", err)
+	}
+
+	state, ok := rt.GetState("input1")
+	if !ok || state.Value != "hello" {
+		t.Errorf("value = %q, want hello (ok=%v)", state.Value, ok)
+	}
+}
+
+func TestFrameworkRuntime_Type_NotFound(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	err = rt.Type("nonexistent", "text")
+	if err == nil {
+		t.Error("expected error for nonexistent component")
+	}
+}
+
+func TestFrameworkRuntime_Focus(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	rt.Register("input1", &testStateComponent{state: components.ComponentState{ID: "input1"}})
+	err = rt.Focus("input1")
+	if err != nil {
+		t.Fatalf("Focus: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_Focus_NotFound(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	err = rt.Focus("nonexistent")
+	if err == nil {
+		t.Error("expected error for nonexistent component")
+	}
+}
+
+// fluxProvider implements FluxStoreProvider for tests that need a store.
+type fluxProvider struct {
+	store *flux.Store
+}
+
+func (p *fluxProvider) Render(ctx context.Context) (*components.RenderTree, error) {
+	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
+}
+func (p *fluxProvider) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
+func (p *fluxProvider) FluxStore() *flux.Store    { return p.store }
+
+func TestFrameworkRuntime_Blur(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.FocusReducer)))
+	provider := &fluxProvider{store: store}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// No focused component — should be no-op
+	err = rt.Blur()
+	if err != nil {
+		t.Fatalf("Blur: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_SetState(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	rt.Register("comp1", &testStateComponent{state: components.ComponentState{ID: "comp1", Value: "old"}})
+	err = rt.SetState("comp1", components.ComponentStatePatch{Value: "updated"})
+	if err != nil {
+		t.Fatalf("SetState: %v", err)
+	}
+
+	state, ok := rt.GetState("comp1")
+	if !ok || state.Value != "updated" {
+		t.Errorf("value = %q, want updated (ok=%v)", state.Value, ok)
+	}
+}
+
+func TestFrameworkRuntime_SetState_Nonexistent(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// SetState on nonexistent component should not error
+	err = rt.SetState("nonexistent", components.ComponentStatePatch{Value: "x"})
+	if err != nil {
+		t.Errorf("SetState on nonexistent: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_GetAllState(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// No flux store → GetAllState returns nil
+	all := rt.GetAllState()
+	if all != nil {
+		t.Errorf("expected nil from GetAllState without store, got %v", all)
+	}
+}
+
+func TestFrameworkRuntime_GetFocused(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.FocusReducer)))
+	provider := &fluxProvider{store: store}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	focused := rt.GetFocused()
+	if focused != "" {
+		t.Errorf("expected empty focused, got %q", focused)
+	}
+}
+
+func TestFrameworkRuntime_Reset(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	err = rt.Reset()
+	if err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_WaitUntilSettled(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	ctx := context.Background()
+	err = rt.WaitUntilSettled(ctx, 100*time.Millisecond)
+	if err != nil {
+		t.Fatalf("WaitUntilSettled: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_WaitUntilSettled_ZeroTimeout(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	ctx := context.Background()
+	// Zero timeout should default to 1s
+	err = rt.WaitUntilSettled(ctx, 0)
+	if err != nil {
+		t.Fatalf("WaitUntilSettled with 0 timeout: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_VisibleTexts(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	texts, err := rt.VisibleTexts(context.Background())
+	if err != nil {
+		t.Fatalf("VisibleTexts: %v", err)
+	}
+	if texts == nil {
+		t.Fatal("expected non-nil texts")
+	}
+}
+
+func TestFrameworkRuntime_HasText(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	found, err := rt.HasText(context.Background(), "nonexistent")
+	if err != nil {
+		t.Fatalf("HasText: %v", err)
+	}
+	if found {
+		t.Error("expected HasText to return false")
+	}
+}
+
+func TestFrameworkRuntime_LastImage(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	img := rt.LastImage()
+	if img != nil {
+		t.Log("LastImage returned non-nil before render")
+	}
+}
+
+func TestFrameworkRuntime_CaptureScreenshot(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	img, err := rt.CaptureScreenshot(context.Background())
+	if err != nil {
+		t.Fatalf("CaptureScreenshot: %v", err)
+	}
+	if img == nil {
+		t.Fatal("expected non-nil image")
+	}
+}
+
+func TestFrameworkRuntime_HasComponent(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	if rt.HasComponent("nonexistent") {
+		t.Error("HasComponent should return false for nonexistent")
+	}
+
+	rt.Register("exists", &testStateComponent{state: components.ComponentState{ID: "exists"}})
+	if !rt.HasComponent("exists") {
+		t.Error("HasComponent should return true for registered")
+	}
+}
+
+// ── resolveBackendType edge cases ──
+
+func TestResolveBackendType_Auto(t *testing.T) {
+	got, err := resolveBackendType(display.DisplayAuto)
+	if err != nil {
+		t.Logf("resolveBackendType(auto) = %q (err=%v)", got, err)
+	}
+}
+
+// ── Click/Key handler tests via backend ──
+
+type testBackendWithHandlers struct {
+	clickHandler func(interface{}) error
+	keyHandler   func(uint32) error
+}
+
+func (b testBackendWithHandlers) Init(*display.DisplayConfig) error { return nil }
+func (b testBackendWithHandlers) CreateBar(display.BarOptions) (display.BarSurface, error) {
+	return testSurface{}, nil
+}
+func (b testBackendWithHandlers) CreateTrayWindow(display.BarOptions) (display.BarSurface, error) {
+	return testSurface{}, nil
+}
+func (b testBackendWithHandlers) ProcessEvents(ctx context.Context) error { <-ctx.Done(); return context.Canceled }
+func (b testBackendWithHandlers) ProcessTrayEvents() error                { return nil }
+func (b testBackendWithHandlers) Close() error                            { return nil }
+func (b testBackendWithHandlers) Name() string                            { return "test" }
+func (b testBackendWithHandlers) SetClickHandler(fn func(interface{}) error) { b.clickHandler = fn }
+func (b testBackendWithHandlers) SetKeyHandler(fn func(uint32) error)        { b.keyHandler = fn }
+
+func TestFrameworkRuntime_HandleClickAction(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// Test various click action types through handleClickAction
+	err = rt.handleClickAction(display.ClickPoint{X: 50, Y: 10, Button: 1})
+	if err != nil {
+		t.Errorf("handleClickAction ClickPoint: %v", err)
+	}
+	err = rt.handleClickAction(&display.ClickPoint{X: 50, Y: 10, Button: 1})
+	if err != nil {
+		t.Errorf("handleClickAction *ClickPoint: %v", err)
+	}
+	err = rt.handleClickAction(nil)
+	if err != nil {
+		t.Errorf("handleClickAction nil: %v", err)
+	}
+	var nilPtr *display.ClickPoint
+	err = rt.handleClickAction(nilPtr)
+	if err != nil {
+		t.Errorf("handleClickAction nil pointer: %v", err)
+	}
+	err = rt.handleClickAction("unknown type")
+	if err != nil {
+		t.Errorf("handleClickAction unknown: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_HandleKeyAction(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.FocusReducer)))
+	provider := &fluxProvider{store: store}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// No focused component — key handler returns nil
+	err = rt.handleKeyAction(42)
+	if err != nil {
+		t.Errorf("handleKeyAction no focus: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_Click(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// click with no regions — returns nil
+	err = rt.click(50, 10)
+	if err != nil {
+		t.Errorf("click: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_ClickWithButton(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// clickWithButton with negative coordinates — no regions, returns nil
+	err = rt.clickWithButton(-1, -1, 1)
+	if err != nil {
+		t.Errorf("clickWithButton: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_RequestRender(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	// requestRender when not running — should do a direct render
+	rt.requestRender()
+}
+
+func TestFrameworkRuntime_GetAllState_WithStore(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
+	store.Dispatch(flux.ComponentSetStateAction("c1", components.ComponentStatePatch{Value: "v1"}))
+
+	provider := &fluxProvider{store: store}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	all := rt.GetAllState()
+	if all == nil {
+		t.Fatal("expected non-nil state map")
+	}
+	if v, ok := all["c1"]; !ok || v.Value != "v1" {
+		t.Errorf("c1 value = %q, want v1", v.Value)
+	}
+}
+
+func TestFrameworkRuntime_Type_WithStore(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
+	provider := &fluxProvider{store: store}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	rt.Register("input1", &testStateComponent{state: components.ComponentState{ID: "input1", Value: "old"}})
+	err = rt.Type("input1", "hello")
+	if err != nil {
+		t.Fatalf("Type: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_Run(t *testing.T) {
+	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err = rt.Run(ctx)
+	if err != nil {
+		t.Logf("Run cancelled: %v", err)
+	}
+}
+
+func TestFrameworkRuntime_ApplyFluxAction_FullChain(t *testing.T) {
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))
+	provider := &fluxProvider{store: store}
+	rt, err := NewFrameworkRuntime(provider, FrameworkDeps{
+		Backend:      testBackend{},
+		FontManager:  &testFontManager{},
+		CanvasRender: testCanvasRenderer{},
+	})
+	if err != nil {
+		t.Fatalf("NewFrameworkRuntime: %v", err)
+	}
+	defer rt.Close()
+
+	rt.Register("comp1", &testStateComponent{state: components.ComponentState{ID: "comp1", Value: "old"}})
+
+	// Dispatch an action that applyFluxAction should handle
+	store.Dispatch(flux.ComponentSetStateAction("comp1", components.ComponentStatePatch{Value: "via-store"}))
+
+	// Check state was propagated
+	state, _ := rt.GetState("comp1")
+	if state.Value != "via-store" {
+		t.Errorf("value = %q, want via-store", state.Value)
+	}
+}
+
+func TestFrameworkRuntime_CollectVisibleTexts(t *testing.T) {
+	tree := &components.RenderNode{
+		Type: components.RenderNodeContainer,
+		Children: []*components.RenderNode{
+			{Type: components.RenderNodeText, Text: "hello"},
+			{Type: components.RenderNodeText, Text: "world"},
+			{Type: components.RenderNodeContainer, Children: []*components.RenderNode{
+				{Type: components.RenderNodeText, Text: "nested"},
+			}},
+		},
+	}
+	texts := make([]string, 0)
+	collectVisibleTexts(tree, &texts)
+	if len(texts) != 3 {
+		t.Errorf("expected 3 texts, got %d: %v", len(texts), texts)
+	}
+	// Test nil node
+	collectVisibleTexts(nil, &texts)
 }

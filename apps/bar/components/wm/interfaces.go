@@ -1,5 +1,7 @@
 package wm
 
+//go:generate mockgen -destination=mock_window_manager_test.go -source=interfaces.go -package=wm
+
 // WindowManager abstracts a window manager for workspace control.
 type WindowManager interface {
 	Name() string

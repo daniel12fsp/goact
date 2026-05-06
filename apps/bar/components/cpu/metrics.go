@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -11,6 +12,19 @@ import (
 
 	"toolkit/log"
 )
+
+// I/O functions injectable for testing.
+var (
+	cpuStatPath   = "/proc/stat"
+	cpuReadAllFn  func(string) (io.ReadCloser, error) = nil
+)
+
+func openCPUStat() (io.ReadCloser, error) {
+	if cpuReadAllFn != nil {
+		return cpuReadAllFn(cpuStatPath)
+	}
+	return os.Open(cpuStatPath)
+}
 
 type cpuStats struct {
 	idle  uint64
@@ -23,7 +37,7 @@ type CPUTracker struct {
 }
 
 func (t *CPUTracker) readCPUUsage() (float64, error) {
-	file, err := os.Open("/proc/stat")
+	file, err := openCPUStat()
 	if err != nil {
 		return 0, fmt.Errorf("failed to open /proc/stat: %w", err)
 	}

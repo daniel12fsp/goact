@@ -18,6 +18,28 @@ import (
 	"toolkit/ui"
 )
 
+// DepsBuilder abstracts construction of framework dependencies so tests can
+// substitute mocks without touching real display backends or font loading.
+type DepsBuilder interface {
+	BuildFontManager(font string) (render.FontManager, error)
+	BuildCanvasRenderer(fonts render.FontManager, images render.ImageProvider) (render.CanvasRenderer, error)
+	BuildDisplayBackend(target string) (display.DisplayBackend, error)
+}
+
+type defaultDepsBuilder struct{}
+
+func (defaultDepsBuilder) BuildFontManager(font string) (render.FontManager, error) {
+	return render.NewFontManager(font)
+}
+
+func (defaultDepsBuilder) BuildCanvasRenderer(fonts render.FontManager, images render.ImageProvider) (render.CanvasRenderer, error) {
+	return render.NewCanvasRendererWithImages(fonts, images)
+}
+
+func (defaultDepsBuilder) BuildDisplayBackend(target string) (display.DisplayBackend, error) {
+	return display.NewDisplayBackend(target)
+}
+
 // EnsureDisplayBackendsRegistered forces linking the apputil package so its
 // backend registration side-effects (blank imports) run.
 func EnsureDisplayBackendsRegistered() {}
@@ -62,7 +84,13 @@ func ContextWithSignals() (context.Context, context.CancelFunc) {
 
 // NewFrameworkRuntime builds dependencies and creates a FrameworkRuntime.
 func NewFrameworkRuntime(provider ui.RuntimeProvider, images render.ImageProvider, cfg RuntimeConfig) (*ui.FrameworkRuntime, error) {
-	deps, err := BuildFrameworkDeps(provider, images, cfg)
+	return NewFrameworkRuntimeWithBuilder(provider, images, cfg, defaultDepsBuilder{})
+}
+
+// NewFrameworkRuntimeWithBuilder is like NewFrameworkRuntime but accepts a
+// DepsBuilder so tests can inject mocked dependencies.
+func NewFrameworkRuntimeWithBuilder(provider ui.RuntimeProvider, images render.ImageProvider, cfg RuntimeConfig, builder DepsBuilder) (*ui.FrameworkRuntime, error) {
+	deps, err := BuildFrameworkDeps(provider, images, cfg, builder)
 	if err != nil {
 		return nil, err
 	}
@@ -82,21 +110,24 @@ func NewFrameworkRuntime(provider ui.RuntimeProvider, images render.ImageProvide
 }
 
 // BuildFrameworkDeps constructs the dependency bundle (backend, font manager, canvas renderer) for a FrameworkRuntime.
-func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider, cfg RuntimeConfig) (ui.FrameworkDeps, error) {
+func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider, cfg RuntimeConfig, builder DepsBuilder) (ui.FrameworkDeps, error) {
 	if provider == nil {
 		return ui.FrameworkDeps{}, fmt.Errorf("runtime provider is nil")
+	}
+	if builder == nil {
+		return ui.FrameworkDeps{}, fmt.Errorf("deps builder is nil")
 	}
 
 	root := provider.RuntimeRoot()
 	font := firstNonEmpty(cfg.Font, extractFont(root), "DejaVu Sans Mono")
 	backendTarget := firstNonEmpty(cfg.BackendTarget, extractBackendTarget(root), display.DisplayAuto)
 
-	fonts, err := render.NewFontManager(font)
+	fonts, err := builder.BuildFontManager(font)
 	if err != nil {
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize font manager: %w", err)
 	}
 
-	canvasRenderer, err := render.NewCanvasRendererWithImages(fonts, images)
+	canvasRenderer, err := builder.BuildCanvasRenderer(fonts, images)
 	if err != nil {
 		if ferr := fonts.Close(); ferr != nil {
 			err = fmt.Errorf("%w; font close: %w", err, ferr)
@@ -104,7 +135,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 
-	backend, err := display.NewDisplayBackend(backendTarget)
+	backend, err := builder.BuildDisplayBackend(backendTarget)
 	if err != nil {
 		if ferr := fonts.Close(); ferr != nil {
 			err = fmt.Errorf("%w; font close: %w", err, ferr)

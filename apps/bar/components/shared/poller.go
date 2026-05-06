@@ -6,6 +6,17 @@ import (
 	"time"
 )
 
+// isDone checks whether the given done channel is ready to receive.
+// Extracted for testability of the inner select in the polling loop.
+func isDone(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
+}
+
 type Poller struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -81,10 +92,8 @@ func (p *Poller) Trigger(ctx context.Context, interval, fallbackInterval time.Du
 			case <-done:
 				return
 			case <-ticker.C:
-				select {
-				case <-done:
+				if isDone(done) {
 					return
-				default:
 				}
 				if refresh != nil {
 					refresh()

@@ -150,3 +150,106 @@ func contains(slice []string, item string) bool {
 	}
 	return false
 }
+
+func TestSetMonitorInfos(t *testing.T) {
+	SetMonitorInfos([]MonitorInfo{
+		{ID: "DP-1", Name: "DisplayPort", Primary: true, Width: 2560, Height: 1440},
+		{ID: "HDMI-1", Name: "HDMI", Primary: false, Width: 1920, Height: 1080, X: 2560},
+	})
+	if len(monitorInfos) != 2 {
+		t.Errorf("expected 2 monitors, got %d", len(monitorInfos))
+	}
+	if monitorInfos[0].ID != "DP-1" {
+		t.Errorf("expected DP-1, got %s", monitorInfos[0].ID)
+	}
+}
+
+func TestSetTraybarForceTake(t *testing.T) {
+	SetTraybarForceTake(false)
+	if traybarForceTake {
+		t.Error("expected traybarForceTake to be false")
+	}
+	SetTraybarForceTake(true)
+	if !traybarForceTake {
+		t.Error("expected traybarForceTake to be true")
+	}
+}
+
+func TestRenderRootForMonitor_WithMatchingMonitor(t *testing.T) {
+	monitorInfos = []MonitorInfo{
+		{ID: "eDP-1", Primary: true, Width: 1920, Height: 1080},
+		{ID: "HDMI-1", Primary: false, Width: 2560, Height: 1440, X: 1920},
+	}
+
+	root := RenderRootForMonitor("HDMI-1")
+	if root.Type != elementTypeWindow {
+		t.Errorf("expected window type, got %s", root.Type)
+	}
+	if root.Props["monitorID"] != "HDMI-1" {
+		t.Errorf("expected monitorID HDMI-1, got %v", root.Props["monitorID"])
+	}
+}
+
+func TestRenderRootForMonitor_NoMatchingMonitor(t *testing.T) {
+	monitorInfos = []MonitorInfo{
+		{ID: "eDP-1", Primary: true, Width: 1920},
+	}
+
+	root := RenderRootForMonitor("Nonexistent")
+	if root.Type != elementTypeWindow {
+		t.Errorf("expected window type, got %s", root.Type)
+	}
+	if root.Props["monitorID"] != "Nonexistent" {
+		t.Errorf("expected monitorID Nonexistent, got %v", root.Props["monitorID"])
+	}
+}
+
+func TestRender_NilMonitorWithNoMonitorInfos(t *testing.T) {
+	monitorInfos = nil
+	root, order := render(nil)
+	if root.Type != elementTypeWindow {
+		t.Errorf("expected window type, got %s", root.Type)
+	}
+	if len(order) != 8 {
+		t.Errorf("expected 8 modules (no traybar without primary), got %d", len(order))
+	}
+	if contains(order, "traybar") {
+		t.Error("expected no traybar when no monitor set")
+	}
+}
+
+func TestRender_NilMonitorWithNonPrimaryInfos(t *testing.T) {
+	monitorInfos = []MonitorInfo{
+		{ID: "HDMI-1", Primary: false, Width: 1920},
+	}
+	root, order := render(nil)
+	if root.Type != elementTypeWindow {
+		t.Errorf("expected window type, got %s", root.Type)
+	}
+	if root.Props["monitorID"] != "HDMI-1" {
+		t.Errorf("expected monitorID HDMI-1, got %v", root.Props["monitorID"])
+	}
+	if len(order) != 8 {
+		t.Errorf("expected 8 modules, got %d", len(order))
+	}
+}
+
+func TestRender_NilMonitorWithPrimaryAndNonPrimary(t *testing.T) {
+	monitorInfos = []MonitorInfo{
+		{ID: "HDMI-1", Primary: false, Width: 1920, X: 1920},
+		{ID: "eDP-1", Primary: true, Width: 1920},
+	}
+	root, order := render(nil)
+	if root.Type != elementTypeWindow {
+		t.Errorf("expected window type, got %s", root.Type)
+	}
+	if root.Props["monitorID"] != "eDP-1" {
+		t.Errorf("expected monitorID eDP-1, got %v", root.Props["monitorID"])
+	}
+	if len(order) != 9 {
+		t.Errorf("expected 9 modules, got %d", len(order))
+	}
+	if !contains(order, "traybar") {
+		t.Error("expected traybar with primary monitor")
+	}
+}

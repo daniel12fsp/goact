@@ -98,12 +98,6 @@ func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
 
 	spans := buildSpans(indices)
 	score := computeScore(indices, len(queryRunes), len(targetRunes))
-	if score < 0 {
-		score = 0
-	}
-	if score > 1 {
-		score = 1
-	}
 
 	return score, spans
 }

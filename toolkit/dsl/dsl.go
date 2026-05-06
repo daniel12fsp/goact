@@ -14,7 +14,8 @@ type Element struct {
 }
 
 const (
-	PropComponentKind = "componentKind"
+	PropComponentKind  = "componentKind"
+	PropModuleInstance = "_instance"
 )
 
 var componentInstances sync.Map
@@ -23,7 +24,7 @@ func Component(def components.ComponentDef, props map[string]any) Element {
 	name := def.ComponentName()
 	props = Named(name, props)
 	inst, _ := componentInstances.LoadOrStore(name, def.NewComponent())
-	props["_instance"] = inst
+	props[PropModuleInstance] = inst
 	return Element{Type: "module", Props: props}
 }
 
@@ -63,6 +64,9 @@ func Named(name string, props map[string]any) map[string]any {
 
 func Module(name string, props map[string]any, module components.RuntimeComponent) Element {
 	props = Named(name, props)
+	if module != nil {
+		props[PropModuleInstance] = module
+	}
 	return Element{Type: "module", Props: props}
 }
 
@@ -102,6 +106,28 @@ func Tab(name string, props map[string]any) Element {
 func El(typ string, props map[string]any, children ...Element) Element {
 
 	return Element{Type: typ, Props: props, Children: children}
+}
+
+// Workspace creates a module Element with name "workspace".
+// When def is non-nil the ComponentDef singleton instance is stored in Props[PropModuleInstance].
+func Workspace(props map[string]any, def components.ComponentDef) Element {
+	props = Named("workspace", props)
+	if def != nil {
+		inst, _ := componentInstances.LoadOrStore("workspace", def.NewComponent())
+		props[PropModuleInstance] = inst
+	}
+	return Element{Type: "module", Props: props}
+}
+
+// Datetime creates a module Element with name "datetime".
+// When def is non-nil the ComponentDef singleton instance is stored in Props[PropModuleInstance].
+func Datetime(props map[string]any, def components.ComponentDef) Element {
+	props = Named("datetime", props)
+	if def != nil {
+		inst, _ := componentInstances.LoadOrStore("datetime", def.NewComponent())
+		props[PropModuleInstance] = inst
+	}
+	return Element{Type: "module", Props: props}
 }
 
 func (e Element) GetProp(key string) any {

@@ -21,6 +21,12 @@ import (
 var (
 	//go:embed *.svg
 	iconFS embed.FS
+
+	// newStaticImage wraps render.NewStaticImage. Exported as a var so tests can inject mocks.
+	newStaticImage = render.NewStaticImage
+
+	// readDir wraps fs.ReadDir. Exported as a var so tests can inject mocks.
+	readDir = fs.ReadDir
 )
 
 type ImageProvider struct {
@@ -40,7 +46,7 @@ func (p *ImageProvider) Has(src string) bool {
 }
 
 func (p *ImageProvider) ListAvailable() []string {
-	entries, err := fs.ReadDir(iconFS, ".")
+	entries, err := readDir(iconFS, ".")
 	if err != nil {
 		return nil
 	}
@@ -74,7 +80,7 @@ func (p *ImageProvider) GetImage(src string, size int) (render.DrawableImage, er
 	if err != nil {
 		return nil, err
 	}
-	drawable := render.NewStaticImage(img)
+	drawable := newStaticImage(img)
 	if drawable == nil {
 		return nil, fmt.Errorf("failed to decode image: %s", src)
 	}

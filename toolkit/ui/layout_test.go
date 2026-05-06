@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	module "bar/components"
+	dsl "toolkit/dsl"
 	flex "toolkit/flex"
 )
 
@@ -217,13 +218,13 @@ func TestPropsToItemNil(t *testing.T) {
 }
 
 func TestComputeLayout(t *testing.T) {
-	root := Flex(map[string]any{
+	root := dsl.Flex(map[string]any{
 		"direction": "row",
 		"justify":   "flex-start",
 		"gap":       10,
 	},
-		Text("hello"),
-		Text("world"),
+		dsl.Text("hello"),
+		dsl.Text("world"),
 	)
 
 	layout, err := ComputeLayout(root, 500, 30, nil)
@@ -237,7 +238,7 @@ func TestComputeLayout(t *testing.T) {
 }
 
 func TestComputeLayoutEmpty(t *testing.T) {
-	root := Flex(nil)
+	root := dsl.Flex(nil)
 	layout, err := ComputeLayout(root, 500, 30, nil)
 	if err != nil {
 		t.Fatalf("ComputeLayout error: %v", err)
@@ -248,10 +249,10 @@ func TestComputeLayoutEmpty(t *testing.T) {
 }
 
 func TestComputeLayoutWindow(t *testing.T) {
-	root := Window(map[string]any{"width": 800, "height": 30},
-		Flex(nil,
-			Text("item1"),
-			Text("item2"),
+	root := dsl.Window(map[string]any{"width": 800, "height": 30},
+		dsl.Flex(nil,
+			dsl.Text("item1"),
+			dsl.Text("item2"),
 		),
 	)
 
@@ -266,14 +267,14 @@ func TestComputeLayoutWindow(t *testing.T) {
 }
 
 func TestComputeLayoutWindowWithJustifySpaceBetween(t *testing.T) {
-	root := Window(map[string]any{"width": 800, "height": 30},
-		Flex(map[string]any{
+	root := dsl.Window(map[string]any{"width": 800, "height": 30},
+		dsl.Flex(map[string]any{
 			"direction": "row",
 			"justify":   "space-between",
 			"gap":       0,
 		},
-			Text("left"),
-			Text("right"),
+			dsl.Text("left"),
+			dsl.Text("right"),
 		),
 	)
 
@@ -297,18 +298,18 @@ func TestComputeLayoutWindowWithJustifySpaceBetween(t *testing.T) {
 }
 
 func TestComputeLayoutWindowWithJustifySpaceBetweenModules(t *testing.T) {
-	root := Window(map[string]any{"width": 800, "height": 30},
-		Flex(map[string]any{
+	root := dsl.Window(map[string]any{"width": 800, "height": 30},
+		dsl.Flex(map[string]any{
 			"direction": "row",
 			"justify":   "space-between",
 			"gap":       0,
 		},
-			Workspace(nil, nil),
-			Datetime(nil, nil),
+			dsl.Workspace(nil, nil),
+			dsl.Datetime(nil, nil),
 		),
 	)
 
-	getModule := func(name string) module.Module {
+	getModule := func(name string) module.Component {
 		if name == workspaceModuleName {
 			return &mockModule{name: workspaceModuleName, text: "workspace1"}
 		}
@@ -341,17 +342,17 @@ func TestComputeLayoutWindowWithJustifySpaceBetweenModules(t *testing.T) {
 }
 
 func TestComputeLayoutFlexAssignedModuleSize(t *testing.T) {
-	root := Window(map[string]any{"width": 300, "height": 30},
-		Flex(map[string]any{
+	root := dsl.Window(map[string]any{"width": 300, "height": 30},
+		dsl.Flex(map[string]any{
 			"direction": "row",
 		},
-			Workspace(Named("a", map[string]any{"flexBasis": 100.0}), nil),
-			Workspace(Named("b", map[string]any{"flexBasis": 100.0}), nil),
-			Workspace(Named("c", map[string]any{"flexBasis": 100.0}), nil),
+			dsl.Workspace(dsl.Named("a", map[string]any{"flexBasis": 100.0}), nil),
+			dsl.Workspace(dsl.Named("b", map[string]any{"flexBasis": 100.0}), nil),
+			dsl.Workspace(dsl.Named("c", map[string]any{"flexBasis": 100.0}), nil),
 		),
 	)
 
-	getModule := func(name string) module.Module {
+	getModule := func(name string) module.Component {
 		return &mockModule{name: name, text: name}
 	}
 
@@ -379,17 +380,17 @@ func TestComputeLayoutFlexAssignedModuleSize(t *testing.T) {
 }
 
 func TestComputeLayoutFlexAssignedStretchHeight(t *testing.T) {
-	root := Window(map[string]any{"width": 600, "height": 60},
-		Flex(map[string]any{
+	root := dsl.Window(map[string]any{"width": 600, "height": 60},
+		dsl.Flex(map[string]any{
 			"direction": "row",
 			"align":     "stretch",
 		},
-			Workspace(Named("a", nil), nil),
-			Workspace(Named("b", nil), nil),
+			dsl.Workspace(dsl.Named("a", nil), nil),
+			dsl.Workspace(dsl.Named("b", nil), nil),
 		),
 	)
 
-	getModule := func(name string) module.Module {
+	getModule := func(name string) module.Component {
 		return &mockModule{name: name, text: name}
 	}
 
@@ -413,33 +414,33 @@ func TestComputeLayoutFlexAssignedStretchHeight(t *testing.T) {
 }
 
 func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
-	root := Window(map[string]any{"width": 1920, "height": 30},
-		Flex(map[string]any{
+	root := dsl.Window(map[string]any{"width": 1920, "height": 30},
+		dsl.Flex(map[string]any{
 			"direction": "row",
 			"justify":   "space-between",
 			"gap":       0,
 		},
-			Workspace(nil, nil),
-			Flex(map[string]any{
+			dsl.Workspace(nil, nil),
+			dsl.Flex(map[string]any{
 				"direction": "row",
 				"justify":   "flex-start",
 				"gap":       3,
 			},
-				CPU(nil, nil),
-				Workspace(Named("memory", nil), nil),
-				Flex(map[string]any{
+				dsl.Module("cpu", nil, nil),
+				dsl.Workspace(dsl.Named("memory", nil), nil),
+				dsl.Flex(map[string]any{
 					"direction": "row",
 					"gap":       5,
 				},
-					Text("Hello"),
-					Button("Click Me", nil),
+					dsl.Text("Hello"),
+					dsl.Button("Click Me", nil),
 				),
-				Traybar(nil, nil),
+				dsl.Module("traybar", nil, nil),
 			),
 		),
 	)
 
-	getModule := func(name string) module.Module {
+	getModule := func(name string) module.Component {
 		switch name {
 		case workspaceModuleName:
 			return &mockModule{name: workspaceModuleName, text: "1"}
@@ -560,9 +561,9 @@ func TestEstimateTreeWidthNil(t *testing.T) {
 }
 
 func TestCollectFlexItems(t *testing.T) {
-	flexEl := Flex(nil,
-		Text("one"),
-		Button("two", nil),
+	flexEl := dsl.Flex(nil,
+		dsl.Text("one"),
+		dsl.Button("two", nil),
 	)
 
 	items, elements := collectFlexItems(flexEl, nil)
@@ -580,11 +581,11 @@ func TestCollectFlexItems(t *testing.T) {
 }
 
 func TestCollectFlexItemsWithModule(t *testing.T) {
-	flexEl := Flex(nil,
-		Workspace(nil, nil),
+	flexEl := dsl.Flex(nil,
+		dsl.Workspace(nil, nil),
 	)
 
-	getModule := func(name string) module.Module {
+	getModule := func(name string) module.Component {
 		return &mockModuleForTest{}
 	}
 
@@ -596,9 +597,9 @@ func TestCollectFlexItemsWithModule(t *testing.T) {
 }
 
 func TestGetOuterFlexJustify(t *testing.T) {
-	root := Window(nil,
-		Flex(map[string]any{"justify": "space-between"},
-			Text("a"),
+	root := dsl.Window(nil,
+		dsl.Flex(map[string]any{"justify": "space-between"},
+			dsl.Text("a"),
 		),
 	)
 
@@ -608,9 +609,9 @@ func TestGetOuterFlexJustify(t *testing.T) {
 }
 
 func TestGetOuterFlexAlign(t *testing.T) {
-	root := Window(nil,
-		Flex(map[string]any{"align": "flex-end"},
-			Text("a"),
+	root := dsl.Window(nil,
+		dsl.Flex(map[string]any{"align": "flex-end"},
+			dsl.Text("a"),
 		),
 	)
 
@@ -638,4 +639,296 @@ func (m *mockModuleForTest) HandleEvent(ctx context.Context, ev module.UIEvent) 
 	_ = ctx
 	_ = ev
 	return false
+}
+
+// ── Additional layout coverage tests ──
+
+func TestPropsToItemAlignSelf(t *testing.T) {
+	props := map[string]any{"alignSelf": "center"}
+	item := propsToItem(props)
+	if item.AlignSelf != flex.AlignCenter {
+		t.Errorf("alignSelf = %v, want %v", item.AlignSelf, flex.AlignCenter)
+	}
+}
+
+func TestComputeLayoutDefaultElementType(t *testing.T) {
+	// Element with unknown type → default branch
+	root := dsl.El("unknown", nil, dsl.Text("hello"))
+	layout, err := ComputeLayout(root, 500, 30, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+	if layout == nil || len(layout.Rects) != 1 {
+		t.Fatalf("expected 1 rect for unknown type, got %d", len(layout.Rects))
+	}
+}
+
+func TestComputeLayoutWindowWithoutChildren(t *testing.T) {
+	root := dsl.Window(nil)
+	layout, err := ComputeLayout(root, 500, 30, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+	if layout != nil && len(layout.Rects) != 0 {
+		t.Errorf("expected empty rects for window without children")
+	}
+}
+
+func TestComputeLayoutWindowWithMultipleChildren(t *testing.T) {
+	root := dsl.Window(nil, dsl.Text("first"), dsl.Text("second"))
+	layout, err := ComputeLayout(root, 500, 30, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+	// Window only processes first child
+	if layout != nil && len(layout.Rects) > 0 {
+		t.Logf("rects: %d", len(layout.Rects))
+	}
+}
+
+func TestComputeLayoutFlexWithNestedFlex(t *testing.T) {
+	root := dsl.Window(nil,
+		dsl.Flex(nil,
+			dsl.Flex(nil, dsl.Text("inner")),
+		),
+	)
+	layout, err := ComputeLayout(root, 500, 30, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+	if layout == nil || len(layout.Rects) == 0 {
+		t.Fatal("expected rects for nested flex")
+	}
+}
+
+func TestComputeLayoutModuleWithoutGetModule(t *testing.T) {
+	root := dsl.Window(nil,
+		dsl.Flex(nil,
+			dsl.Module("unknown", nil, nil),
+		),
+	)
+	// No getModule → module returns default size
+	layout, err := ComputeLayout(root, 500, 30, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+	if layout == nil || len(layout.Rects) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(layout.Rects))
+	}
+}
+
+func TestComputeLayoutModuleRenderError(t *testing.T) {
+	getModule := func(name string) module.Component {
+		return &mockModuleRenderError{}
+	}
+	root := dsl.Window(nil,
+		dsl.Flex(nil,
+			dsl.Module("err", nil, nil),
+		),
+	)
+	layout, err := ComputeLayout(root, 500, 30, getModule)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+	// Should fall back to default size on render error
+	if layout == nil || len(layout.Rects) == 0 {
+		t.Fatal("expected rects even on render error")
+	}
+}
+
+type mockModuleRenderError struct{}
+
+func (m *mockModuleRenderError) Render(ctx context.Context) (*module.RenderTree, error) {
+	return nil, context.Canceled
+}
+func (m *mockModuleRenderError) Start(ctx context.Context, host module.ModuleHost) error { return nil }
+func (m *mockModuleRenderError) Stop() error                                           { return nil }
+func (m *mockModuleRenderError) HandleEvent(ctx context.Context, ev module.UIEvent) bool { return false }
+
+func TestEstimateElementSizeModuleWithoutGetModule(t *testing.T) {
+	el := dsl.Module("unknown", nil, nil)
+	w, h := estimateElementSize(el, nil)
+	if w != 50 {
+		t.Errorf("width = %d, want 50", w)
+	}
+	if h != 20 {
+		t.Errorf("height = %d, want 20", h)
+	}
+}
+
+func TestEstimateElementSizeModuleWithUnknownName(t *testing.T) {
+	getModule := func(name string) module.Component {
+		return nil
+	}
+	el := dsl.Module("unknown", nil, nil)
+	w, h := estimateElementSize(el, getModule)
+	if w != 50 || h != 20 {
+		t.Errorf("got (%d, %d), want (50, 20)", w, h)
+	}
+}
+
+func TestEstimateFlexSizeColumn(t *testing.T) {
+	flexEl := dsl.Flex(map[string]any{"direction": "column", "gap": 5},
+		dsl.Text("a"),
+		dsl.Text("bb"),
+	)
+	w, h := estimateFlexSize(flexEl, nil)
+	// Column: height adds, width takes max
+	if h != 20+5+20 {
+		t.Errorf("height = %d, want %d", h, 20+5+20)
+	}
+	_ = w
+}
+
+func TestEstimateFlexSizeEmpty(t *testing.T) {
+	flexEl := dsl.Flex(nil)
+	w, h := estimateFlexSize(flexEl, nil)
+	if w != 0 || h != 0 {
+		t.Errorf("got (%d, %d), want (0, 0)", w, h)
+	}
+}
+
+func TestMeasureTreeWidthContainer(t *testing.T) {
+	node := &module.Node{
+		Type: module.NodeContainer,
+		Children: []*module.Node{
+			{Type: module.NodeText, Text: "abc"},
+			{Type: module.NodeText, Text: "de"},
+		},
+	}
+	w := measureTreeWidth(node)
+	// 3*8 + 2*8 = 40
+	if w != 40 {
+		t.Errorf("width = %d, want 40", w)
+	}
+}
+
+func TestMeasureTreeWidthEmptyContainer(t *testing.T) {
+	node := &module.Node{
+		Type: module.NodeContainer,
+	}
+	w := measureTreeWidth(node)
+	if w != 50 {
+		t.Errorf("width = %d, want 50 (default)", w)
+	}
+}
+
+func TestGetOuterFlexJustifyWindowWithoutFlex(t *testing.T) {
+	root := dsl.Window(nil, dsl.Text("a"))
+	if got := GetOuterFlexJustify(root); got != "" {
+		t.Errorf("GetOuterFlexJustify = %q, want empty", got)
+	}
+}
+
+func TestGetOuterFlexAlignDefault(t *testing.T) {
+	root := dsl.Window(nil,
+		dsl.Flex(nil, dsl.Text("a")),
+	)
+	if got := GetOuterFlexAlign(root); got != "" {
+		t.Errorf("GetOuterFlexAlign = %q, want empty (no align set)", got)
+	}
+}
+
+func TestPropValueFromStyle(t *testing.T) {
+	props := map[string]any{
+		"style": map[string]any{
+			"color": "red",
+		},
+	}
+	if got := propValue(props, "color"); got != "red" {
+		t.Errorf("propValue = %v, want red", got)
+	}
+}
+
+func TestPropValueNilProps(t *testing.T) {
+	if got := propValue(nil, "anything"); got != nil {
+		t.Errorf("propValue nil = %v, want nil", got)
+	}
+}
+
+func TestPropValueStyleNotMap(t *testing.T) {
+	props := map[string]any{
+		"style": "not-a-map",
+	}
+	if got := propValue(props, "color"); got != nil {
+		t.Errorf("propValue = %v, want nil", got)
+	}
+}
+
+func TestPropFloat(t *testing.T) {
+	props := map[string]any{"value": 3.14}
+	if got := propFloat(props, "value"); got != 3.14 {
+		t.Errorf("propFloat = %v, want 3.14", got)
+	}
+	// int value
+	props = map[string]any{"value": 42}
+	if got := propFloat(props, "value"); got != 42.0 {
+		t.Errorf("propFloat = %v, want 42.0", got)
+	}
+}
+
+func TestSizedNoAssigned(t *testing.T) {
+	w, h := sized(10, 20, 100, 30, false)
+	if w != 10 || h != 20 {
+		t.Errorf("got (%d, %d), want (10, 20)", w, h)
+	}
+}
+
+func TestEstimateModuleSizeRenderError(t *testing.T) {
+	getModule := func(name string) module.Component {
+		return &mockModuleRenderError{}
+	}
+	el := dsl.Module("err", nil, nil)
+	w, h := estimateModuleSize(el, false, getModule)
+	if w != 50 || h != 20 {
+		t.Errorf("got (%d, %d), want (50, 20) fallback", w, h)
+	}
+}
+
+func TestEstimateModuleSizeWithGetModule(t *testing.T) {
+	getModule := func(name string) module.Component {
+		return &mockModuleForTest{}
+	}
+	el := dsl.Module("mock", nil, nil)
+	w, h := estimateModuleSize(el, false, getModule)
+	// mockModuleForTest renders "mock output" → 11*8 = 88
+	if w != 88 {
+		t.Errorf("width = %d, want 88", w)
+	}
+	if h != 20 {
+		t.Errorf("height = %d, want 20", h)
+	}
+}
+
+func TestEstimateModuleSizeAssignedSize(t *testing.T) {
+	getModule := func(name string) module.Component {
+		return &mockModuleForTest{}
+	}
+	el := dsl.Module("mock", nil, nil)
+	w, h := estimateModuleSize(el, true, getModule)
+	// useAssignedSize → uses default 50, 20
+	if w != 50 || h != 20 {
+		t.Errorf("got (%d, %d), want (50, 20)", w, h)
+	}
+}
+
+func TestComputeTopLevelLayoutUnitsNilMeasure(t *testing.T) {
+	units := ComputeTopLevelLayoutUnits(dsl.Element{}, nil, 100, 30, nil)
+	if units != nil {
+		t.Error("expected nil units when measureNode is nil")
+	}
+}
+
+func TestComputeTopLevelLayoutUnitsNotWindow(t *testing.T) {
+	units := ComputeTopLevelLayoutUnits(dsl.Flex(nil), nil, 100, 30, func(n *module.Node) int { return 10 })
+	if units != nil {
+		t.Error("expected nil units when root is not window")
+	}
+}
+
+func TestComputeTopLevelLayoutUnitsWindowMissingFlex(t *testing.T) {
+	units := ComputeTopLevelLayoutUnits(dsl.Window(nil, dsl.Text("hi")), nil, 100, 30, func(n *module.Node) int { return 10 })
+	if units != nil {
+		t.Error("expected nil units when outer child is not flex")
+	}
 }

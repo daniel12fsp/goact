@@ -3,12 +3,10 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
 	"flag"
 	"fmt"
 	"log"
 	"math"
-	"net"
 	"os"
 	"os/signal"
 	"sync"
@@ -67,22 +65,21 @@ type atomCache struct {
 	trayAtom    xproto.Atom
 }
 
-func (a *atomCache) ensure(conn *xgb.Conn) {
+func (a *atomCache) ensure(x11 X11Ops) {
 	a.once.Do(func() {
-		reply, err := xproto.InternAtom(conn, false, safeLen16(atomManager), atomManager).Reply()
+		var err error
+		a.managerAtom, err = x11.InternAtom(atomManager)
 		if err != nil {
 			log.Printf("handleClientMessage: failed to intern MANAGER: %v", err)
 			return
 		}
-		a.managerAtom = reply.Atom
 
 		trayName := fmt.Sprintf(systemTraySelectionFmt, 0)
-		reply2, err2 := xproto.InternAtom(conn, false, safeLen16(trayName), trayName).Reply()
-		if err2 != nil {
-			log.Printf("handleClientMessage: failed to intern tray selection: %v", err2)
+		a.trayAtom, err = x11.InternAtom(trayName)
+		if err != nil {
+			log.Printf("handleClientMessage: failed to intern tray selection: %v", err)
 			return
 		}
-		a.trayAtom = reply2.Atom
 		log.Printf("handleClientMessage: cached atoms - MANAGER=%d, tray=%d", a.managerAtom, a.trayAtom)
 	})
 }
@@ -99,6 +96,10 @@ const (
 	dockSocketPath          = "/tmp/ui_toolkit_tray_dock.sock"
 )
 
+// dockSocketPathVar is the runtime path used for dock socket connections.
+// Exported as a var so tests can override it.
+var dockSocketPathVar = dockSocketPath
+
 const opcodeRequestDock = 0
 
 // safeLen16 converts a string length to uint16, clamping at max value.
@@ -109,6 +110,9 @@ func safeLen16(s string) uint16 {
 	}
 	return uint16(n)
 }
+
+// osExit is os.Exit; exported as a var so tests can override it.
+var osExit = os.Exit
 
 func main() {
 	flagDisplay := flag.String("display", "", "X11 display (default: $DISPLAY)")
@@ -128,33 +132,52 @@ func main() {
 	log.Printf("connecting to display: %s", cfg.display)
 
 	if err := runTrayIcon(cfg); err != nil {
-		log.Fatalf("tray icon error: %v", err)
+		log.Printf("tray icon error: %v", err)
+		osExit(1)
 	}
 }
 
+var newX11DisplayConn = xgb.NewConnDisplay
+
+// newX11FromConn creates an X11Ops from an xgb connection.
+// Exported as a var so tests can inject mock X11 implementations.
+var newX11FromConn = func(conn *xgb.Conn) X11Ops { return newRealX11(conn) }
+
 func runTrayIcon(cfg runConfig) error {
-	conn, err := xgb.NewConnDisplay(cfg.display)
+	conn, err := newX11DisplayConn(cfg.display)
 	if err != nil {
 		return fmt.Errorf("failed to connect to X11 display %s: %w", cfg.display, err)
 	}
-	defer conn.Close()
 
-	setup := xproto.Setup(conn)
+	x11 := newX11FromConn(conn)
+	setup := x11.Setup()
 	if len(setup.Roots) == 0 {
+		conn.Close()
 		return fmt.Errorf("no screens available")
 	}
-	screen := &setup.Roots[0]
 
+	env := &TrayEnv{
+		X11:    x11,
+		Dock:   newRealDockSender(),
+		Screen: &setup.Roots[0],
+	}
+
+	defer conn.Close()
+	return runTrayIconWithEnv(cfg, env)
+}
+
+// runTrayIconWithEnv is the injectable core of runTrayIcon.
+func runTrayIconWithEnv(cfg runConfig, env *TrayEnv) error {
 	tc := &trayCtx{}
 
-	iconWindow, err := createIconWindow(conn, screen, tc)
+	iconWindow, err := createIconWindow(env, tc)
 	if err != nil {
 		return err
 	}
 
 	time.Sleep(500 * time.Millisecond)
 
-	setupSystemTray(conn, screen, iconWindow)
+	setupSystemTray(env, iconWindow)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -168,38 +191,37 @@ func runTrayIcon(cfg runConfig) error {
 		cancel()
 	}()
 
-	go startReDockTicker(ctx, conn, screen, tc)
+	go startReDockTicker(ctx, env, tc)
 
-	return waitForTrayEvents(ctx, cfg, conn, screen, tc)
+	return waitForTrayEvents(ctx, cfg, env, tc)
 }
 
-func createIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) (xproto.Window, error) {
-	iconWindow, err := xproto.NewWindowId(conn)
+func createIconWindow(env *TrayEnv, tc *trayCtx) (xproto.Window, error) {
+	iconWindow, err := env.X11.NewWindowID()
 	if err != nil {
 		return 0, fmt.Errorf("failed to create window: %w", err)
 	}
 
 	size := uint16(24)
-	err = xproto.CreateWindowChecked(
-		conn,
-		screen.RootDepth,
+	err = env.X11.CreateWindow(
+		env.Screen.RootDepth,
 		iconWindow,
-		screen.Root,
+		env.Screen.Root,
 		0, 0,
 		size, size,
 		1,
 		xproto.WindowClassInputOutput,
-		screen.RootVisual,
+		env.Screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwEventMask,
 		[]uint32{0x224466, xproto.EventMaskExposure | xproto.EventMaskButtonPress | xproto.EventMaskStructureNotify},
-	).Check()
+	)
 	if err != nil {
 		return 0, fmt.Errorf("failed to create window: %w", err)
 	}
 
 	tc.setWindow(iconWindow)
 
-	err = xproto.MapWindowChecked(conn, iconWindow).Check()
+	err = env.X11.MapWindow(iconWindow)
 	if err != nil {
 		return 0, fmt.Errorf("failed to map window: %w", err)
 	}
@@ -208,42 +230,44 @@ func createIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) (x
 	return iconWindow, nil
 }
 
-func setupSystemTray(conn *xgb.Conn, screen *xproto.ScreenInfo, iconWindow xproto.Window) {
+func setupSystemTray(env *TrayEnv, iconWindow xproto.Window) {
 	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
-	trayAtom, err := xproto.InternAtom(conn, false, safeLen16(trayAtomName), trayAtomName).Reply()
+	trayAtom, err := env.X11.InternAtom(trayAtomName)
 	if err != nil {
 		log.Printf("failed to intern tray atom: %v", err)
 		return
 	}
 
-	currentOwner, err := xproto.GetSelectionOwner(conn, trayAtom.Atom).Reply()
+	currentOwner, err := env.X11.GetSelectionOwner(trayAtom)
 	if err != nil {
 		log.Printf("failed to get selection owner: %v", err)
 		return
 	}
 
-	if currentOwner.Owner == 0 {
+	if currentOwner == 0 {
 		log.Printf("no system tray owner yet; waiting for tray manager and sending dock requests")
 	} else {
-		log.Printf("system tray already owned by window %d", currentOwner.Owner)
+		log.Printf("system tray already owned by window %d", currentOwner)
 	}
 
-	if err := xproto.ChangeWindowAttributesChecked(
-		conn, screen.Root,
+	if err := env.X11.ChangeWindowAttributes(
+		env.Screen.Root,
 		xproto.CwEventMask,
 		[]uint32{xproto.EventMaskStructureNotify},
-	).Check(); err != nil {
+	); err != nil {
 		log.Printf("change window attributes: %v", err)
 	}
 
-	sendDockRequestSocket(iconWindow)
+	if err := env.Dock.SendDock(iconWindow); err != nil {
+		log.Printf("socket dock failed (continuing without): %v", err)
+	}
 
 	time.Sleep(100 * time.Millisecond)
-	sendDockRequestX11(conn, screen, iconWindow)
+	sendDockRequestX11(env, iconWindow)
 }
 
-func startReDockTicker(ctx context.Context, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
-	ticker := time.NewTicker(2 * time.Second)
+func startReDockTicker(ctx context.Context, env *TrayEnv, tc *trayCtx) {
+	ticker := time.NewTicker(env.reDockInterval())
 	defer ticker.Stop()
 	for {
 		select {
@@ -254,9 +278,9 @@ func startReDockTicker(ctx context.Context, conn *xgb.Conn, screen *xproto.Scree
 			if st.window == 0 && !st.docked {
 				continue
 			}
-			if st.window != 0 && !windowExists(conn, st.window) {
+			if st.window != 0 && !windowExists(env.X11, st.window) {
 				log.Printf("tracked tray window %d is gone; recreating", st.window)
-				newW, err := recreateIconWindow(conn, screen)
+				newW, err := recreateIconWindow(env)
 				if err != nil {
 					log.Printf("failed to recreate icon window in ticker: %v", err)
 					continue
@@ -267,27 +291,27 @@ func startReDockTicker(ctx context.Context, conn *xgb.Conn, screen *xproto.Scree
 				log.Printf("icon window recreated in ticker: %d", newW)
 			}
 			if st.window != 0 {
-				sendDockRequestX11(conn, screen, st.window)
+				sendDockRequestX11(env, st.window)
 			}
 		}
 	}
 }
 
-func windowExists(conn *xgb.Conn, w xproto.Window) bool {
+func windowExists(x11 X11Ops, w xproto.Window) bool {
 	if w == 0 {
 		return false
 	}
-	_, err := xproto.GetGeometry(conn, xproto.Drawable(w)).Reply()
-	return err == nil
+	exists, _ := x11.GetGeometry(xproto.Drawable(w))
+	return exists
 }
 
-func waitForTrayEvents(ctx context.Context, cfg runConfig, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) error {
+func waitForTrayEvents(ctx context.Context, cfg runConfig, env *TrayEnv, tc *trayCtx) error {
 	atoms := &atomCache{}
 
 	eventChan := make(chan error, 1)
 	go func() {
 		for {
-			ev, err := conn.WaitForEvent()
+			ev, err := env.X11.WaitForEvent()
 			if err != nil {
 				eventChan <- err
 				return
@@ -295,7 +319,7 @@ func waitForTrayEvents(ctx context.Context, cfg runConfig, conn *xgb.Conn, scree
 			if ev == nil {
 				continue
 			}
-			handleTrayEvent(ev, cfg, conn, screen, tc, atoms)
+			handleTrayEvent(ev, cfg, env, tc, atoms)
 		}
 	}()
 
@@ -303,7 +327,7 @@ func waitForTrayEvents(ctx context.Context, cfg runConfig, conn *xgb.Conn, scree
 	case <-ctx.Done():
 		w := tc.getWindow()
 		if w != 0 {
-			xproto.DestroyWindow(conn, w)
+			env.X11.DestroyWindow(w)
 		}
 		return ctx.Err()
 	case err := <-eventChan:
@@ -311,36 +335,38 @@ func waitForTrayEvents(ctx context.Context, cfg runConfig, conn *xgb.Conn, scree
 	}
 }
 
-func handleTrayEvent(ev xgb.Event, cfg runConfig, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx, atoms *atomCache) {
+func handleTrayEvent(ev xgb.Event, cfg runConfig, env *TrayEnv, tc *trayCtx, atoms *atomCache) {
 	if cfg.debug {
 		log.Printf("event: %T %+v", ev, ev)
 	}
 
 	switch e := ev.(type) {
 	case xproto.ExposeEvent:
-		handleExpose(e, conn, screen, tc)
+		handleExpose(e, env, tc)
 	case xproto.DestroyNotifyEvent:
-		handleDestroyNotify(e, conn, screen, tc)
+		handleDestroyNotify(e, env, tc)
 	case xproto.ReparentNotifyEvent:
-		handleReparentNotify(e, screen, tc)
+		handleReparentNotify(e, env.Screen, tc)
 	case xproto.SelectionClearEvent:
-		handleSelectionClear(e, conn, screen, tc)
+		handleSelectionClear(e, env, tc)
 	case xproto.ClientMessageEvent:
-		handleClientMessage(e, conn, screen, tc, atoms)
+		handleClientMessage(e, env, tc, atoms)
 	}
 }
 
-func handleExpose(e xproto.ExposeEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+func handleExpose(e xproto.ExposeEvent, env *TrayEnv, tc *trayCtx) {
 	w := tc.getWindow()
 	if w == 0 || e.Window != w || e.Count != 0 {
 		return
 	}
 	log.Printf("window exposed")
-	sendDockRequestSocket(w)
-	sendDockRequestX11(conn, screen, w)
+	if err := env.Dock.SendDock(w); err != nil {
+		log.Printf("socket dock failed: %v", err)
+	}
+	sendDockRequestX11(env, w)
 }
 
-func handleDestroyNotify(e xproto.DestroyNotifyEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+func handleDestroyNotify(e xproto.DestroyNotifyEvent, env *TrayEnv, tc *trayCtx) {
 	st := tc.getState()
 	if e.Window != st.window {
 		return
@@ -353,7 +379,7 @@ func handleDestroyNotify(e xproto.DestroyNotifyEvent, conn *xgb.Conn, screen *xp
 		log.Printf("icon window %d destroyed unexpectedly", st.window)
 	}
 
-	newW, err := recreateIconWindow(conn, screen)
+	newW, err := recreateIconWindow(env)
 	if err != nil {
 		log.Printf("failed to recreate icon window: %v", err)
 		return
@@ -361,8 +387,10 @@ func handleDestroyNotify(e xproto.DestroyNotifyEvent, conn *xgb.Conn, screen *xp
 	tc.setWindow(newW)
 	log.Printf("icon window recreated: %d", newW)
 	time.Sleep(100 * time.Millisecond)
-	sendDockRequestSocket(newW)
-	sendDockRequestX11(conn, screen, newW)
+	if err := env.Dock.SendDock(newW); err != nil {
+		log.Printf("socket dock failed: %v", err)
+	}
+	sendDockRequestX11(env, newW)
 }
 
 func handleReparentNotify(e xproto.ReparentNotifyEvent, screen *xproto.ScreenInfo, tc *trayCtx) {
@@ -379,16 +407,16 @@ func handleReparentNotify(e xproto.ReparentNotifyEvent, screen *xproto.ScreenInf
 	}
 }
 
-func handleSelectionClear(e xproto.SelectionClearEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx) {
+func handleSelectionClear(e xproto.SelectionClearEvent, env *TrayEnv, tc *trayCtx) {
 	log.Printf("selection clear: selection=%d, owner=%d", e.Selection, e.Owner)
 	w := tc.getWindow()
 	if w != 0 {
-		sendDockRequestX11(conn, screen, w)
+		sendDockRequestX11(env, w)
 	}
 }
 
-func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *xproto.ScreenInfo, tc *trayCtx, atoms *atomCache) {
-	atoms.ensure(conn)
+func handleClientMessage(ev xproto.ClientMessageEvent, env *TrayEnv, tc *trayCtx, atoms *atomCache) {
+	atoms.ensure(env.X11)
 
 	data := ev.Data.Data32
 
@@ -412,17 +440,17 @@ func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *x
 	newOwner := xproto.Window(data[2])
 	log.Printf("MANAGER message for system tray detected, new owner=%d, releasing our selection", newOwner)
 
-	if err := xproto.SetSelectionOwnerChecked(conn, 0, atoms.trayAtom, xproto.TimeCurrentTime).Check(); err != nil {
+	if err := env.X11.SetSelectionOwner(0, atoms.trayAtom, xproto.TimeCurrentTime); err != nil {
 		log.Printf("set selection owner (clear): %v", err)
 	}
-	conn.Sync()
+	env.X11.Sync()
 
 	tc.setDocked(false)
 	w := tc.getWindow()
 
 	if w == 0 {
 		var err error
-		w, err = recreateIconWindow(conn, screen)
+		w, err = recreateIconWindow(env)
 		if err != nil {
 			log.Printf("failed to recreate icon window on MANAGER: %v", err)
 			return
@@ -432,106 +460,78 @@ func handleClientMessage(ev xproto.ClientMessageEvent, conn *xgb.Conn, screen *x
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	sendDockRequestX11(conn, screen, w)
+	sendDockRequestX11(env, w)
 }
 
-func sendDockRequestSocket(iconWindow xproto.Window) {
-	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{
-		Name: dockSocketPath,
-		Net:  "unix",
-	})
-	if err != nil {
-		log.Printf("socket dial failed (continuing without): %v", err)
-		return
-	}
-	defer func() {
-		if err := conn.Close(); err != nil {
-			log.Printf("socket close: %v", err)
-		}
-	}()
-
-	var buf [4]byte
-	binary.BigEndian.PutUint32(buf[:], uint32(iconWindow))
-
-	_, err = conn.Write(buf[:])
-	if err != nil {
-		log.Printf("socket write failed: %v", err)
-		return
-	}
-
-	log.Printf("dock request sent via socket: window=%d", iconWindow)
-}
-
-func sendDockRequestX11(conn *xgb.Conn, _ *xproto.ScreenInfo, iconWindow xproto.Window) {
+func sendDockRequestX11(env *TrayEnv, iconWindow xproto.Window) {
 	trayAtomName := fmt.Sprintf(systemTraySelectionFmt, 0)
-	trayAtom, err := xproto.InternAtom(conn, false, safeLen16(trayAtomName), trayAtomName).Reply()
+	trayAtom, err := env.X11.InternAtom(trayAtomName)
 	if err != nil {
 		log.Printf("intern tray atom: %v", err)
 		return
 	}
 
-	currentOwner, err := xproto.GetSelectionOwner(conn, trayAtom.Atom).Reply()
+	currentOwner, err := env.X11.GetSelectionOwner(trayAtom)
 	if err != nil {
 		log.Printf("get selection owner: %v", err)
 		return
 	}
 
-	if currentOwner.Owner == 0 {
+	if currentOwner == 0 {
 		log.Printf("no system tray owner found")
 		return
 	}
 
-	log.Printf("sending dock request via X11 to: %d", currentOwner.Owner)
+	log.Printf("sending dock request via X11 to: %d", currentOwner)
 
-	opcodeAtom, err := xproto.InternAtom(conn, false, safeLen16(atomNetSystemTrayOpcode), atomNetSystemTrayOpcode).Reply()
+	opcodeAtom, err := env.X11.InternAtom(atomNetSystemTrayOpcode)
 	if err != nil {
 		log.Printf("intern opcode atom: %v", err)
 		return
 	}
 
-	log.Printf("tray_icon: opcodeAtom value = %d", opcodeAtom.Atom)
+	log.Printf("tray_icon: opcodeAtom value = %d", opcodeAtom)
 
 	data := []uint32{0, opcodeRequestDock, uint32(iconWindow), 0, 0}
 
 	ev := xproto.ClientMessageEvent{
 		Format: 32,
-		Window: currentOwner.Owner,
-		Type:   opcodeAtom.Atom,
+		Window: currentOwner,
+		Type:   opcodeAtom,
 	}
 	ev.Data = xproto.ClientMessageDataUnionData32New(data)
 
-	xproto.SendEvent(conn, false, currentOwner.Owner, xproto.EventMaskStructureNotify, string(ev.Bytes()))
-	conn.Sync()
+	env.X11.SendEvent(false, currentOwner, xproto.EventMaskStructureNotify, string(ev.Bytes()))
+	env.X11.Sync()
 
 	log.Printf("X11 dock request sent")
 }
 
-func recreateIconWindow(conn *xgb.Conn, screen *xproto.ScreenInfo) (xproto.Window, error) {
-	newWindow, err := xproto.NewWindowId(conn)
+func recreateIconWindow(env *TrayEnv) (xproto.Window, error) {
+	newWindow, err := env.X11.NewWindowID()
 	if err != nil {
 		return 0, fmt.Errorf("failed to allocate window ID: %w", err)
 	}
 
 	size := uint16(24)
-	err = xproto.CreateWindowChecked(
-		conn,
-		screen.RootDepth,
+	err = env.X11.CreateWindow(
+		env.Screen.RootDepth,
 		newWindow,
-		screen.Root,
+		env.Screen.Root,
 		0, 0,
 		size, size,
 		1,
 		xproto.WindowClassInputOutput,
-		screen.RootVisual,
+		env.Screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwEventMask,
 		[]uint32{0x224466, xproto.EventMaskExposure | xproto.EventMaskButtonPress | xproto.EventMaskStructureNotify},
-	).Check()
+	)
 	if err != nil {
 		return 0, fmt.Errorf("failed to create window: %w", err)
 	}
 
-	if err := xproto.MapWindowChecked(conn, newWindow).Check(); err != nil {
-		xproto.DestroyWindow(conn, newWindow)
+	if err := env.X11.MapWindow(newWindow); err != nil {
+		env.X11.DestroyWindow(newWindow)
 		return 0, fmt.Errorf("failed to map window: %w", err)
 	}
 

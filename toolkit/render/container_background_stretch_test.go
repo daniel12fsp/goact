@@ -7,7 +7,7 @@ import (
 )
 
 func TestTopLevelGroupContainer_DoesNotStretchNonModuleBackgroundContainers(t *testing.T) {
-	r := &canvasRenderer{theme: DefaultThemeConfig(), images: NoopImageProvider{}}
+	r := newTestRenderer()
 
 	// This container has a background, but no ModuleName; it should keep its
 	// intrinsic height rather than stretching to the full parent height.

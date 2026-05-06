@@ -57,7 +57,7 @@ const (
 
 var (
 	newTrayX11ConnFn = func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) }
-	newTrayHostFn    = x11tray.NewTrayHost
+	newTrayHostFn    = func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return x11tray.NewTrayHost(cfg) }
 )
 
 func New() module.Component {
@@ -467,12 +467,14 @@ func (m *TraybarModule) installTrayHost(th x11tray.Host, ownConn *xgb.Conn, stop
 	return true
 }
 
+var closeX11ConnFn = func(conn *xgb.Conn) { conn.Close() }
+
 func closeTrayResources(th x11tray.Host, ownConn *xgb.Conn) {
 	if th != nil {
 		_ = th.Close()
 	}
 	if ownConn != nil {
-		ownConn.Close()
+		closeX11ConnFn(ownConn)
 	}
 }
 
@@ -541,7 +543,7 @@ func (m *TraybarModule) Stop() error {
 	}
 
 	if ownConn != nil {
-		ownConn.Close()
+		closeX11ConnFn(ownConn)
 	}
 
 	log.Info("traybar: module stopped")

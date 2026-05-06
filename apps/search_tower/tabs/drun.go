@@ -118,22 +118,9 @@ func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 
 	var entries []DesktopEntry
 	for _, base := range paths {
-		err := filepath.WalkDir(base, func(path string, d os.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return nil
-			}
-			if d.IsDir() || !strings.HasSuffix(d.Name(), ".desktop") {
-				return nil
-			}
-			entry, ok := ParseDesktopFile(path)
-			if ok {
-				entries = append(entries, entry)
-			}
-			return nil
+		filepath.WalkDir(base, func(path string, d os.DirEntry, walkErr error) error {
+			return desktopWalkFn(&entries, path, d, walkErr)
 		})
-		if err != nil {
-			continue
-		}
 	}
 
 	sort.SliceStable(entries, func(i, j int) bool {
@@ -141,6 +128,21 @@ func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 	})
 
 	return entries, nil
+}
+
+// desktopWalkFn is the walk callback for LoadDesktopEntries, extracted for testability.
+func desktopWalkFn(entries *[]DesktopEntry, path string, d os.DirEntry, walkErr error) error {
+	if walkErr != nil {
+		return nil
+	}
+	if d.IsDir() || !strings.HasSuffix(d.Name(), ".desktop") {
+		return nil
+	}
+	entry, ok := ParseDesktopFile(path)
+	if ok {
+		*entries = append(*entries, entry)
+	}
+	return nil
 }
 
 func scanDesktopEntry(file *os.File) DesktopEntry {
@@ -180,11 +182,7 @@ func ParseDesktopFile(path string) (DesktopEntry, bool) {
 	if err != nil {
 		return DesktopEntry{}, false
 	}
-	defer func() {
-		if cerr := file.Close(); cerr != nil {
-			_ = cerr
-		}
-	}()
+	defer file.Close()
 
 	entry := scanDesktopEntry(file)
 	if entry.Name == "" && entry.GenericName == "" {

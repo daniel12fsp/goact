@@ -43,6 +43,62 @@ If a Boundary Violation (e.g., Toolkit imports App) is detected:
 - **Concise Reporting:** When editing, report only: 1) Files changed, 2) Logic changed, 3) Verify result.
 - **Verification (Hard Stop):** No task is complete until verification passes.
 
+## Go Coverage: Verifying Uncovered Lines (Pitfall Prevention)
+
+When improving test coverage toward 100%, the model frequently misidentifies uncovered
+lines. Follow this workflow **strictly** to avoid wasted cycles.
+
+### 1. Generate coverage profile (text-only, no HTML)
+```bash
+go test -count=1 -coverprofile=/tmp/cov.out ./the/package/...
+```
+Always use `-count=1` to bypass the test cache.
+
+### 2. View per-function percentages
+```bash
+go tool cover -func=/tmp/cov.out | grep -v '100.0%'
+```
+This lists every function below 100% with its current line number — the single
+source of truth for what remains uncovered.
+
+### 3. Extract the exact uncovered line spans
+```bash
+grep ' 0$' /tmp/cov.out | grep -v ' 0 0$'
+```
+- Lines ending in `0` (third column) are uncovered **executable statements**.
+- Lines ending in `0 0` are **non-executable** (closing braces, blank lines) — ignore them.
+- Format: `file:startLine.startCol,endLine.endCol numStmts count`
+
+### 4. Map spans to current source BEFORE writing tests
+```bash
+awk 'NR>=X && NR<=Y' path/to/file.go
+```
+**Critical rule:** After ANY edit to a source file, the coverage profile line numbers
+are stale. Re-run step 1 before mapping again. Never assume line numbers from a
+previous run are still valid.
+
+### 5. Common false assumptions when reading coverage spans
+- **bufio.Writer traps:** `w.Write(header)` and `w.Write(payload)` are buffered.
+  Errors surface at `w.Flush()`, not at the individual `Write` calls. To test a
+  `Write` error directly, shrink the buffer below the write size so the write
+  bypasses the buffer (`bufio.NewWriterSize(w, smallerThanData)`).
+- **Error wrapping can mask paths:** `fmt.Errorf("socket not found: %w", err)`
+  makes the string **contain** "socket not found". If production code branches on
+  `strings.Contains(err.Error(), "socket not found")`, a test that expects to hit
+  a *different* branch must ensure the error message does NOT contain that substring.
+- **Goroutine reconnect races:** If `reconnect()` is called from both `readerLoop`
+  (goroutine) and `sendCommand` (caller goroutine), the two can overwrite each
+  other's connections, causing deadlocks in tests. Avoid starting `readerLoop`
+  when testing retry paths that also call `reconnect`.
+
+### 6. Verify after each round of test additions
+```bash
+go test -count=1 -coverprofile=/tmp/cov.out ./the/package/...
+go tool cover -func=/tmp/cov.out | grep -v '100.0%'
+```
+If the list shrinks, the new tests hit their targets. If not, re-map the
+remaining spans against the **current** source (step 4).
+
 ## Test & Verify Policy
 
 - **Validation:** Run `./scripts/verify.sh` (includes `golangci-lint` and `go test`).

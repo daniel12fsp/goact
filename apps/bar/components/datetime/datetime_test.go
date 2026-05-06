@@ -7,6 +7,9 @@ import (
 	"time"
 
 	module "bar/components"
+	"bar/components/shared"
+
+	module_test "bar/components/testing"
 )
 
 func TestDateTimeModuleOutput(t *testing.T) {
@@ -128,6 +131,129 @@ func TestDateTimeModuleWithConfigOption(t *testing.T) {
 	}
 	if m.updateInterval != 2*time.Second {
 		t.Fatalf("expected update interval to be set by option")
+	}
+}
+
+// --- Configure (wrong type) ---
+
+func TestDateTimeModuleConfigureWrongType(t *testing.T) {
+	m := New().(*DateTimeModule)
+	err := m.Configure("not a config")
+	// Configure returns nil for wrong type (non-breaking)
+	if err != nil {
+		t.Errorf("Configure(wrong type) should return nil, got: %v", err)
+	}
+}
+
+func TestDateTimeModuleConfigureNil(t *testing.T) {
+	m := New().(*DateTimeModule)
+	err := m.Configure(nil)
+	if err != nil {
+		t.Errorf("Configure(nil) should return nil, got: %v", err)
+	}
+}
+
+func TestDateTimeModuleConfigure(t *testing.T) {
+	m := New().(*DateTimeModule)
+	cfg := componentConfig{
+		Format:         "15:04",
+		UpdateInterval: 5 * time.Second,
+		Padding:        [4]int{1, 2, 3, 4},
+		Segment:        shared.DefaultSegmentConfigHex("#111111ff", "#eeeeeeff"),
+	}
+	err := m.Configure(cfg)
+	if err != nil {
+		t.Fatalf("Configure() error: %v", err)
+	}
+	if m.format != "15:04" {
+		t.Errorf("expected format '15:04', got %q", m.format)
+	}
+	if m.updateInterval != 5*time.Second {
+		t.Errorf("expected 5s, got %v", m.updateInterval)
+	}
+	if m.padding != [4]int{1, 2, 3, 4} {
+		t.Errorf("expected [1,2,3,4], got %v", m.padding)
+	}
+}
+
+func TestDateTimeModuleConfigureEmptyFormat(t *testing.T) {
+	m := New().(*DateTimeModule)
+	origFormat := m.format
+	cfg := componentConfig{
+		Format:         "",
+		UpdateInterval: 0,
+	}
+	err := m.Configure(cfg)
+	if err != nil {
+		t.Fatalf("Configure() error: %v", err)
+	}
+	// Empty format should not override
+	if m.format != origFormat {
+		t.Errorf("empty format should not override, got %q", m.format)
+	}
+	// Zero update interval should not override
+	if m.updateInterval == 0 {
+		t.Errorf("zero update interval should not override")
+	}
+}
+
+// --- HandleEvent ---
+
+func TestDateTimeModuleHandleEvent(t *testing.T) {
+	m := New().(*DateTimeModule)
+	for _, ev := range []module.UIEvent{
+		{Type: module.UIEventButtonPress, Payload: "up"},
+		{Type: module.UIEventMotion, Payload: ""},
+	} {
+		if m.HandleEvent(context.Background(), ev) {
+			t.Error("HandleEvent should always return false")
+		}
+	}
+}
+
+// --- ComponentName / NewComponent ---
+
+func TestDateTimeComponentName(t *testing.T) {
+	if Datetime.ComponentName() != "datetime" {
+		t.Errorf("expected 'datetime', got %q", Datetime.ComponentName())
+	}
+}
+
+func TestDateTimeNewComponent(t *testing.T) {
+	c := Datetime.NewComponent()
+	if c == nil {
+		t.Fatal("expected non-nil component")
+	}
+}
+
+// --- Render with nil foreground (segment has no foreground configured) ---
+
+func TestDateTimeModuleRenderNilForeground(t *testing.T) {
+	m := New().(*DateTimeModule)
+	m.mu.Lock()
+	m.segment = shared.SegmentConfig{}
+	m.mu.Unlock()
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
+	if tree.Root.Children[0].Style.Color == nil {
+		t.Error("expected color to be set even with nil foreground")
+	}
+}
+
+// --- Start with mock host ---
+
+func TestDateTimeModuleStart(t *testing.T) {
+	m := New().(*DateTimeModule)
+	host := module_test.NewMockModuleHost()
+	err := m.Start(context.Background(), host)
+	if err != nil {
+		t.Fatalf("Start() error: %v", err)
+	}
+	err = m.Stop()
+	if err != nil {
+		t.Fatalf("Stop() error: %v", err)
 	}
 }
 

@@ -25,7 +25,7 @@ type WindowInfo struct {
 type Renderer struct {
 	canvasRenderer render.CanvasRenderer
 	fontManager    render.FontManager
-	conn           *xgb.Conn
+	xConn          xWindowManager
 	parent         xproto.Window
 	screen         *xproto.ScreenInfo
 	windows        []WindowInfo
@@ -41,7 +41,7 @@ func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo
 	return &Renderer{
 		canvasRenderer: canvasRenderer,
 		fontManager:    fm,
-		conn:           conn,
+		xConn:          &realXWindowManager{conn: conn},
 		parent:         parent,
 		screen:         screen,
 		bgColor:        bg,
@@ -116,16 +116,16 @@ func (r *Renderer) createFlexChildren(el dsl.Element, parentW, parentH, offsetX,
 }
 
 func (r *Renderer) createWindowForElement(el dsl.Element, rect flex.Rect) error {
-	windowID, err := xproto.NewWindowId(r.conn)
+	windowID, err := r.xConn.NewWindowID()
 	if err != nil {
 		return err
 	}
 
-	err = xproto.CreateWindowChecked(r.conn, r.screen.RootDepth, windowID, r.parent,
+	err = r.xConn.CreateWindow(r.screen.RootDepth, windowID, r.parent,
 		int16(rect.X), int16(rect.Y), uint16(rect.W), uint16(rect.H), 0,
 		xproto.WindowClassInputOutput, r.screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwOverrideRedirect,
-		[]uint32{r.bgColor, 1}).Check()
+		[]uint32{r.bgColor, 1})
 	if err != nil {
 		return err
 	}

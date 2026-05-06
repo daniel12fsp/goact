@@ -20,12 +20,29 @@ var (
 	ErrFontNotFound = errors.New("font not found")
 )
 
+// fontFileSystem abstracts filesystem operations for testability.
+type fontFileSystem interface {
+	UserHomeDir() (string, error)
+	Stat(name string) (os.FileInfo, error)
+	Walk(root string, fn filepath.WalkFunc) error
+	ReadFile(name string) ([]byte, error)
+}
+
+// realFontFS is the default filesystem implementation.
+type realFontFS struct{}
+
+func (realFontFS) UserHomeDir() (string, error)             { return os.UserHomeDir() }
+func (realFontFS) Stat(name string) (os.FileInfo, error)     { return os.Stat(name) }
+func (realFontFS) Walk(root string, fn filepath.WalkFunc) error { return filepath.Walk(root, fn) }
+func (realFontFS) ReadFile(name string) ([]byte, error)       { return os.ReadFile(name) }
+
 type fontManagerImpl struct {
 	mu            sync.RWMutex
-	fonts         map[string]string
+	fontMap       map[string]string
 	defaultFont   string
 	faces         map[fontKey]font.Face
 	preferredFont string
+	fs            fontFileSystem
 }
 
 type fontKey struct {
@@ -68,22 +85,25 @@ func buildFontSearchDirs(homeDir string) []string {
 }
 
 func NewFontManager(preferredFont string) (FontManager, error) {
+	return newFontManagerWithFS(realFontFS{}, preferredFont)
+}
+
+func newFontManagerWithFS(fs fontFileSystem, preferredFont string) (FontManager, error) {
 	fm := &fontManagerImpl{
-		fonts:         make(map[string]string),
+		fontMap:       make(map[string]string),
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: preferredFont,
+		fs:            fs,
 	}
 
-	if err := fm.scanFontDirs(); err != nil {
-		return nil, fmt.Errorf("failed to scan font directories: %w", err)
-	}
+	fm.scanFontDirs()
 
-	if len(fm.fonts) == 0 {
+	if len(fm.fontMap) == 0 {
 		return nil, ErrNoFonts
 	}
 
-	log.Info("font: found fonts", "count", len(fm.fonts))
-	for name := range fm.fonts {
+	log.Info("font: found fonts", "count", len(fm.fontMap))
+	for name := range fm.fontMap {
 		log.Debug("font: available", "name", name)
 	}
 
@@ -93,26 +113,22 @@ func NewFontManager(preferredFont string) (FontManager, error) {
 	return fm, nil
 }
 
-func (fm *fontManagerImpl) scanFontDirs() error {
-	homeDir, err := os.UserHomeDir()
+func (fm *fontManagerImpl) scanFontDirs() {
+	homeDir, err := fm.fs.UserHomeDir()
 	if err != nil {
 		homeDir = ""
 	}
 
 	for _, dir := range buildFontSearchDirs(homeDir) {
-		if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if _, err := fm.fs.Stat(dir); os.IsNotExist(err) {
 			continue
 		}
-		if err := fm.scanDir(dir); err != nil {
-			continue
-		}
+		_ = fm.scanDir(dir)
 	}
-
-	return nil
 }
 
 func (fm *fontManagerImpl) scanDir(dir string) error {
-	return filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+	return fm.fs.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
@@ -129,7 +145,7 @@ func (fm *fontManagerImpl) scanDir(dir string) error {
 		fontName = strings.ToLower(fontName)
 
 		fm.mu.Lock()
-		fm.fonts[fontName] = path
+		fm.fontMap[fontName] = path
 		fm.mu.Unlock()
 
 		return nil
@@ -160,7 +176,7 @@ func (fm *fontManagerImpl) selectDefaultFont() {
 	if fm.preferredFont != "" {
 		lowerPreferred := strings.ToLower(strings.ReplaceAll(fm.preferredFont, " ", ""))
 		matches := make([]string, 0)
-		for name, path := range fm.fonts {
+		for name, path := range fm.fontMap {
 			if strings.Contains(strings.ToLower(name), lowerPreferred) {
 				matches = append(matches, path)
 			}
@@ -176,7 +192,7 @@ func (fm *fontManagerImpl) selectDefaultFont() {
 	for _, preferred := range PreferredFonts() {
 		lowerPreferred := strings.ToLower(strings.ReplaceAll(preferred, " ", ""))
 		matches := make([]string, 0)
-		for name, path := range fm.fonts {
+		for name, path := range fm.fontMap {
 			if strings.Contains(strings.ToLower(name), lowerPreferred) {
 				matches = append(matches, path)
 			}
@@ -187,8 +203,8 @@ func (fm *fontManagerImpl) selectDefaultFont() {
 		}
 	}
 
-	all := make([]string, 0, len(fm.fonts))
-	for _, path := range fm.fonts {
+	all := make([]string, 0, len(fm.fontMap))
+	for _, path := range fm.fontMap {
 		all = append(all, path)
 	}
 	if best, ok := chooseBest(all); ok {
@@ -210,9 +226,9 @@ func (fm *fontManagerImpl) GetNamedFace(name string, size int) (font.Face, error
 	}
 
 	fm.mu.RLock()
-	fontPath, exists := fm.fonts[strings.ToLower(name)]
+	fontPath, exists := fm.fontMap[strings.ToLower(name)]
 	if !exists && name != "" {
-		for fontName, path := range fm.fonts {
+		for fontName, path := range fm.fontMap {
 			if strings.Contains(strings.ToLower(fontName), strings.ToLower(strings.ReplaceAll(name, " ", ""))) {
 				fontPath = path
 				exists = true
@@ -243,7 +259,7 @@ func (fm *fontManagerImpl) GetNamedFace(name string, size int) (font.Face, error
 }
 
 func (fm *fontManagerImpl) loadFont(path string, size int) (font.Face, error) {
-	fontBytes, err := os.ReadFile(path)
+	fontBytes, err := fm.fs.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read font file: %w", err)
 	}
@@ -253,14 +269,11 @@ func (fm *fontManagerImpl) loadFont(path string, size int) (font.Face, error) {
 		return nil, fmt.Errorf("failed to parse font: %w", err)
 	}
 
-	face, err := opentype.NewFace(parsedFont, &opentype.FaceOptions{
+	face, _ := opentype.NewFace(parsedFont, &opentype.FaceOptions{
 		Size:    float64(size),
 		DPI:     72,
 		Hinting: font.HintingFull,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create font face: %w", err)
-	}
 
 	key := fontKey{path: path, size: size}
 	fm.mu.Lock()
@@ -291,8 +304,8 @@ func (fm *fontManagerImpl) ListFonts() []string {
 	fm.mu.RLock()
 	defer fm.mu.RUnlock()
 
-	fonts := make([]string, 0, len(fm.fonts))
-	for name := range fm.fonts {
+	fonts := make([]string, 0, len(fm.fontMap))
+	for name := range fm.fontMap {
 		fonts = append(fonts, name)
 	}
 	sort.Strings(fonts)

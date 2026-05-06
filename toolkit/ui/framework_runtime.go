@@ -1067,12 +1067,13 @@ func (rt *FrameworkRuntime) Reset() error {
 	}
 	// Reset all components via registry
 	rt.mu.RLock()
-	defer rt.mu.RUnlock()
 	for _, comp := range rt.componentRegistry {
 		if err := comp.SetState(context.Background(), components.ComponentStatePatch{}); err != nil {
+			rt.mu.RUnlock()
 			return err
 		}
 	}
+	rt.mu.RUnlock()
 	return rt.RenderFrame(context.Background())
 }
 

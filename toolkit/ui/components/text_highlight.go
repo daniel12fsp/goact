@@ -19,17 +19,17 @@ func BuildTextHighlightNode(text string, start, end int, baseStyle, highlightSty
 	selectedStyle := mergeHighlightStyle(normalStyle, highlightStyle)
 
 	// Keep selection rendering inline (no block backgrounds/borders) and ensure
-	// the container uses the same font metrics as its children.
+	// the container uses the same font metrics as its children, stretched to
+	// avoid height jumps.
 	container := &RenderNode{
 		Type: RenderNodeContainer,
 		Style: RenderStyle{
 			Color:      normalStyle.Color,
 			FontSize:   normalStyle.FontSize,
 			FontWeight: normalStyle.FontWeight,
-			// Row layout; keep default align behavior to avoid stretching highlights
-			// to the full parent height.
-			Direction: "row",
-			Justify:   "flex-start",
+			Direction:  "row",
+			Justify:    "flex-start",
+			Align:      "stretch",
 		},
 	}
 

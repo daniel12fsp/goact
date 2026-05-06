@@ -36,6 +36,7 @@ type InputProps struct {
 }
 
 type InputComponent struct {
+	mu              sync.Mutex
 	id              string
 	props           InputProps
 	value           string
@@ -78,6 +79,8 @@ func (c *InputComponent) ID() string {
 }
 
 func (c *InputComponent) GetState() ComponentState {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return ComponentState{
 		ID:       c.id,
 		Type:     "input",
@@ -89,6 +92,8 @@ func (c *InputComponent) GetState() ComponentState {
 }
 
 func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.suppressEmit = true
 	defer func() { c.suppressEmit = false }()
 
@@ -102,7 +107,7 @@ func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch
 	}
 	if patch.Focused != nil {
 		if *patch.Focused {
-			c.focus()
+			c.focusLocked()
 		} else {
 			c.blur()
 		}
@@ -121,6 +126,8 @@ func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch
 }
 
 func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	payload := fmt.Sprintf("input:%p", c)
 	RegisterClickHandler(payload, func() {
 		c.focus()
@@ -154,6 +161,7 @@ func (c *InputComponent) renderWithSelection(payload string) *RenderNode {
 	// Keep a stable inline layout for selection rendering.
 	style.Direction = "row"
 	style.Justify = "flex-start"
+	style.Align = "stretch"
 
 	start, end := c.selectionRange()
 	highlightStyle := RenderStyle{Background: &inputSelectionBackground, Color: &inputSelectionText}
@@ -183,14 +191,18 @@ func (c *InputComponent) Handle(_ context.Context, ev Event) bool {
 		c.focus()
 		return true
 	case EventMotion:
+		c.mu.Lock()
 		if !c.hovered {
 			c.hovered = true
 			if c.props.OnHover != nil {
 				c.props.OnHover(true)
 			}
 		}
+		c.mu.Unlock()
 		return true
 	case EventKeyPress:
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		return c.handleKeySym(ev.KeySym)
 	}
 
@@ -198,6 +210,12 @@ func (c *InputComponent) Handle(_ context.Context, ev Event) bool {
 }
 
 func (c *InputComponent) focus() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.focusLocked()
+}
+
+func (c *InputComponent) focusLocked() {
 	if c.focused {
 		return
 	}
@@ -357,6 +375,8 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 }
 
 func (c *InputComponent) HandleFocusedKey(keySym uint32) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.handleKeySym(keySym)
 }
 

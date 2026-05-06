@@ -31,13 +31,57 @@ var (
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 
+// trayProcessX11Ops wraps xproto operations used by TrayProcess for testability.
+type trayProcessX11Ops interface {
+	Setup(conn *xgb.Conn) *xproto.SetupInfo
+	NewWindowID(conn *xgb.Conn) (xproto.Window, error)
+	CreateWindowChecked(conn *xgb.Conn, depth byte, wid xproto.Window, parent xproto.Window, x, y int16, width, height, borderWidth uint16, class uint16, visual xproto.Visualid, valueMask uint32, valueList []uint32) error
+	ChangePropertyChecked(conn *xgb.Conn, mode byte, window xproto.Window, property xproto.Atom, typ xproto.Atom, format byte, dataLen uint32, data []byte) error
+	MapWindow(conn *xgb.Conn, window xproto.Window)
+	DestroyWindow(conn *xgb.Conn, window xproto.Window)
+	GetGeometry(conn *xgb.Conn, drawable xproto.Drawable) (*xproto.GetGeometryReply, error)
+	ConfigureWindow(conn *xgb.Conn, window xproto.Window, valueMask uint16, valueList []uint32)
+	CloseConn(conn *xgb.Conn)
+}
+
+// realTrayProcessX11Ops is the production implementation backed by xproto.
+type realTrayProcessX11Ops struct{}
+
+func (realTrayProcessX11Ops) Setup(conn *xgb.Conn) *xproto.SetupInfo { return xproto.Setup(conn) }
+func (realTrayProcessX11Ops) NewWindowID(conn *xgb.Conn) (xproto.Window, error) {
+	return xproto.NewWindowId(conn)
+}
+func (realTrayProcessX11Ops) CreateWindowChecked(conn *xgb.Conn, depth byte, wid xproto.Window, parent xproto.Window, x, y int16, width, height, borderWidth uint16, class uint16, visual xproto.Visualid, valueMask uint32, valueList []uint32) error {
+	return xproto.CreateWindowChecked(conn, depth, wid, parent, x, y, width, height, borderWidth, class, visual, valueMask, valueList).Check()
+}
+func (realTrayProcessX11Ops) ChangePropertyChecked(conn *xgb.Conn, mode byte, window xproto.Window, property xproto.Atom, typ xproto.Atom, format byte, dataLen uint32, data []byte) error {
+	return xproto.ChangePropertyChecked(conn, mode, window, property, typ, format, dataLen, data).Check()
+}
+func (realTrayProcessX11Ops) MapWindow(conn *xgb.Conn, window xproto.Window) {
+	xproto.MapWindow(conn, window)
+}
+func (realTrayProcessX11Ops) DestroyWindow(conn *xgb.Conn, window xproto.Window) {
+	xproto.DestroyWindow(conn, window)
+}
+func (realTrayProcessX11Ops) GetGeometry(conn *xgb.Conn, drawable xproto.Drawable) (*xproto.GetGeometryReply, error) {
+	return xproto.GetGeometry(conn, drawable).Reply()
+}
+func (realTrayProcessX11Ops) ConfigureWindow(conn *xgb.Conn, window xproto.Window, valueMask uint16, valueList []uint32) {
+	xproto.ConfigureWindow(conn, window, valueMask, valueList)
+}
+func (realTrayProcessX11Ops) CloseConn(conn *xgb.Conn) {
+	conn.Close()
+}
+
 type trayProcessDeps struct {
 	newX11Conn   func(displayName string) (*xgb.Conn, error)
 	newTrayHost  func(cfg displayer.TrayConfig) (trayHostAccessor, error)
 	removeSocket func(path string) error
+	removeAll    func(path string) error
 	sleep        func(time.Duration)
 	now          func() time.Time
 	dialSocket   func(path string) (net.Conn, error)
+	x11Ops       trayProcessX11Ops
 }
 
 func defaultTrayProcessDeps() trayProcessDeps {
@@ -45,11 +89,13 @@ func defaultTrayProcessDeps() trayProcessDeps {
 		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return xgb.NewConnDisplay(displayName) },
 		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return x11tray.NewTrayHost(cfg) },
 		removeSocket: os.Remove,
+		removeAll:    os.RemoveAll,
 		sleep:        time.Sleep,
 		now:          time.Now,
 		dialSocket: func(socketPath string) (net.Conn, error) {
 			return net.DialUnix("unix", nil, &net.UnixAddr{Name: socketPath, Net: "unix"})
 		},
+		x11Ops: realTrayProcessX11Ops{},
 	}
 }
 
@@ -131,9 +177,9 @@ func (t *TrayProcess) Start() error {
 	}
 	t.conn = conn
 
-	setup := xproto.Setup(conn)
+	setup := t.deps.x11Ops.Setup(conn)
 	if len(setup.Roots) == 0 {
-		conn.Close()
+		t.deps.x11Ops.CloseConn(conn)
 		return errors.New("no X11 screens available")
 	}
 	t.screen = &setup.Roots[0]
@@ -143,29 +189,29 @@ func (t *TrayProcess) Start() error {
 		bgColor = t.screen.BlackPixel
 	}
 
-	windowID, err := xproto.NewWindowId(conn)
+	windowID, err := t.deps.x11Ops.NewWindowID(conn)
 	if err != nil {
-		conn.Close()
+		t.deps.x11Ops.CloseConn(conn)
 		return fmt.Errorf("failed to create window ID: %w", err)
 	}
 
-	err = xproto.CreateWindowChecked(conn, t.screen.RootDepth, windowID, t.screen.Root,
+	err = t.deps.x11Ops.CreateWindowChecked(conn, t.screen.RootDepth, windowID, t.screen.Root,
 		0, 0, uint16(t.config.Width), uint16(t.config.Height), 0,
 		xproto.WindowClassInputOutput, t.screen.RootVisual,
 		xproto.CwBackPixel,
-		[]uint32{bgColor}).Check()
+		[]uint32{bgColor})
 	if err != nil {
-		conn.Close()
+		t.deps.x11Ops.CloseConn(conn)
 		return fmt.Errorf("failed to create window: %w", err)
 	}
 
 	windowname := fmt.Sprintf("ui_toolkit_tray_%d", windowID)
-	_ = xproto.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
+	_ = t.deps.x11Ops.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
 		xproto.AtomWmName, xproto.AtomString, 8, uint32(len(windowname)), []byte(windowname))
 
 	class := append([]byte("ui_toolkit"), 0)
 	class = append(class, []byte("tray")...)
-	_ = xproto.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
+	_ = t.deps.x11Ops.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
 		xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(class)), class)
 
 	log.Debug("tray: created window", "window", windowID, "width", t.config.Width, "height", t.config.Height)
@@ -182,8 +228,8 @@ func (t *TrayProcess) Start() error {
 
 	th, err := t.deps.newTrayHost(trayCfg)
 	if err != nil {
-		xproto.DestroyWindow(conn, windowID)
-		conn.Close()
+		t.deps.x11Ops.DestroyWindow(conn, windowID)
+		t.deps.x11Ops.CloseConn(conn)
 		return fmt.Errorf("failed to create tray host: %w", err)
 	}
 	t.trayHost = th
@@ -192,7 +238,7 @@ func (t *TrayProcess) Start() error {
 		log.Warn("tray: failed to acquire selection", "error", err)
 	}
 
-	xproto.MapWindow(conn, windowID)
+	t.deps.x11Ops.MapWindow(conn, windowID)
 
 	t.ctx, t.cancel = context.WithCancel(context.Background())
 	t.running = true
@@ -242,14 +288,14 @@ func (t *TrayProcess) Stop() error {
 	close(t.stopChan)
 
 	if t.window != 0 {
-		xproto.DestroyWindow(t.conn, t.window)
+		t.deps.x11Ops.DestroyWindow(t.conn, t.window)
 	}
 
 	if t.conn != nil {
-		t.conn.Close()
+		t.deps.x11Ops.CloseConn(t.conn)
 	}
 
-	_ = os.RemoveAll(t.socketPath)
+	_ = t.deps.removeAll(t.socketPath)
 
 	t.running = false
 
@@ -278,10 +324,10 @@ func (t *TrayProcess) PositionRelativeTo(barWindow xproto.Window, position strin
 	}
 
 	for i := 0; i < PositionRetryMax; i++ {
-		geo, err := xproto.GetGeometry(t.conn, xproto.Drawable(barWindow)).Reply()
+		geo, err := t.deps.x11Ops.GetGeometry(t.conn, xproto.Drawable(barWindow))
 		if err != nil {
 			log.Warn("tray: failed to get bar window geometry, retrying", "attempt", i+1, "error", err)
-			time.Sleep(PositionRetryWait)
+			t.deps.sleep(PositionRetryWait)
 			continue
 		}
 
@@ -298,7 +344,7 @@ func (t *TrayProcess) PositionRelativeTo(barWindow xproto.Window, position strin
 			y = geo.Y
 		}
 
-		xproto.ConfigureWindow(t.conn, t.window,
+		t.deps.x11Ops.ConfigureWindow(t.conn, t.window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
 			[]uint32{uint32(x), uint32(y)})
 

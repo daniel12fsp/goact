@@ -495,3 +495,225 @@ func findButtonPayload(root *module.Node) string {
 	}
 	return ""
 }
+
+// ── render.go coverage tests ──
+
+func TestFindNodeByTextNil(t *testing.T) {
+	if FindNodeByText(nil, "test") {
+		t.Error("expected false for nil root")
+	}
+}
+
+func TestFindNodeByTextDeep(t *testing.T) {
+	node := &module.Node{
+		Type: module.NodeContainer,
+		Children: []*module.Node{
+			{Type: module.NodeContainer, Children: []*module.Node{
+				{Type: module.NodeText, Text: "deep"},
+			}},
+		},
+	}
+	if !FindNodeByText(node, "deep") {
+		t.Error("expected to find deep text")
+	}
+}
+
+func TestFindNodeByTypeNil(t *testing.T) {
+	if FindNodeByType(nil, module.NodeText) {
+		t.Error("expected false for nil root")
+	}
+}
+
+func TestFindNodeByTypeDeep(t *testing.T) {
+	node := &module.Node{
+		Type: module.NodeContainer,
+		Children: []*module.Node{
+			{Type: module.NodeText, Text: "leaf"},
+		},
+	}
+	if !FindNodeByType(node, module.NodeText) {
+		t.Error("expected to find text node")
+	}
+	if FindNodeByType(node, module.NodeImage) {
+		t.Error("expected not to find image node")
+	}
+}
+
+func TestFindAllNodesByType(t *testing.T) {
+	node := &module.Node{
+		Type: module.NodeContainer,
+		Children: []*module.Node{
+			{Type: module.NodeText, Text: "a"},
+			{Type: module.NodeText, Text: "b"},
+			{Type: module.NodeImage, Text: "img"},
+		},
+	}
+	results := FindAllNodesByType(node, module.NodeText)
+	if len(results) != 2 {
+		t.Fatalf("expected 2 text nodes, got %d", len(results))
+	}
+}
+
+func TestFindAllNodesByTypeNil(t *testing.T) {
+	results := FindAllNodesByType(nil, module.NodeText)
+	if len(results) != 0 {
+		t.Fatalf("expected 0 results for nil, got %d", len(results))
+	}
+}
+
+func TestShouldPreserveContainerNil(t *testing.T) {
+	if shouldPreserveContainer(nil) {
+		t.Error("expected false for nil node")
+	}
+}
+
+func TestShouldPreserveContainerInteractive(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, Interactive: true}
+	if !shouldPreserveContainer(node) {
+		t.Error("expected to preserve interactive container")
+	}
+}
+
+func TestShouldPreserveContainerPayload(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, EventPayload: "click"}
+	if !shouldPreserveContainer(node) {
+		t.Error("expected to preserve container with payload")
+	}
+}
+
+func TestShouldPreserveContainerBorderWidth(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, Style: module.Style{BorderWidth: 2}}
+	if !shouldPreserveContainer(node) {
+		t.Error("expected to preserve container with border")
+	}
+}
+
+func TestShouldPreserveContainerBorderRadius(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, Style: module.Style{BorderRadius: 5}}
+	if !shouldPreserveContainer(node) {
+		t.Error("expected to preserve container with border radius")
+	}
+}
+
+func TestShouldPreserveContainerWidth(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, Style: module.Style{Width: 50}}
+	if !shouldPreserveContainer(node) {
+		t.Error("expected to preserve container with width")
+	}
+}
+
+func TestIsLayoutOnlyContainerBorderWidth(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, Style: module.Style{BorderWidth: 1}}
+	if isLayoutOnlyContainer(node) {
+		t.Error("expected false for container with border width")
+	}
+}
+
+func TestIsLayoutOnlyContainerNil(t *testing.T) {
+	if isLayoutOnlyContainer(nil) {
+		t.Error("expected false for nil")
+	}
+}
+
+func TestIsLayoutOnlyContainerTrue(t *testing.T) {
+	node := &module.Node{Type: module.NodeContainer, Style: module.Style{Direction: "row"}}
+	if !isLayoutOnlyContainer(node) {
+		t.Error("expected true for layout-only container")
+	}
+}
+
+func TestWithModuleNameNil(t *testing.T) {
+	if withModuleName(nil, "test") != nil {
+		t.Error("expected nil")
+	}
+}
+
+func TestWithModuleNameAlreadySet(t *testing.T) {
+	node := &module.Node{Type: module.NodeText, Text: "a", ModuleName: "existing"}
+	result := withModuleName(node, "new")
+	if result.ModuleName != "existing" {
+		t.Fatalf("module name = %q, want existing", result.ModuleName)
+	}
+}
+
+func TestFlattenRenderTreeDeepUnwrap(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Children: []*module.Node{
+				{
+					Type: module.NodeContainer,
+					Children: []*module.Node{
+						{
+							Type: module.NodeContainer,
+							Children: []*module.Node{
+								{Type: module.NodeText, Text: "deep"},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 1 {
+		t.Fatalf("expected 1 flattened tree, got %d", len(flat))
+	}
+	if flat[0].Root.Text != "deep" {
+		t.Fatalf("text = %q, want deep", flat[0].Root.Text)
+	}
+}
+
+func TestFlattenRenderTreeUnwrapWithModuleName(t *testing.T) {
+	tree := &module.RenderTree{
+		Root: &module.Node{
+			Type:       module.NodeContainer,
+			ModuleName: "parent",
+			Children: []*module.Node{
+				{
+					Type: module.NodeContainer,
+					Style: module.Style{
+						Direction: "row",
+						Justify:   "space-between",
+					},
+					Children: []*module.Node{
+						{Type: module.NodeText, Text: "left"},
+						{Type: module.NodeText, Text: "right"},
+					},
+				},
+			},
+		},
+	}
+	flat := FlattenRenderTree(tree)
+	if len(flat) != 2 {
+		t.Fatalf("expected 2 flattened trees, got %d", len(flat))
+	}
+}
+
+func TestRemoveNestedContainersNil(t *testing.T) {
+	if removeNestedContainers(nil, "") != nil {
+		t.Error("expected nil for nil node")
+	}
+}
+
+func TestRemoveNestedContainersLeaf(t *testing.T) {
+	node := &module.Node{Type: module.NodeText, Text: "leaf"}
+	result := removeNestedContainers(node, "module1")
+	if result.ModuleName != "module1" {
+		t.Fatalf("module name = %q, want module1", result.ModuleName)
+	}
+}
+
+func TestRemoveNestedContainersSingleChildPreserved(t *testing.T) {
+	node := &module.Node{
+		Type:        module.NodeContainer,
+		Interactive: true,
+		Children: []*module.Node{
+			{Type: module.NodeText, Text: "inner"},
+		},
+	}
+	result := removeNestedContainers(node, "")
+	if result.Interactive != true {
+		t.Error("expected interactive flag preserved")
+	}
+}

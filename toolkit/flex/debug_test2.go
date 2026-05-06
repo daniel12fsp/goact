@@ -39,4 +39,8 @@ func TestAlignDebugWithLines(t *testing.T) {
 		expectedY := (parentH - item.IntrinsicH) / 2
 		t.Logf("Item[%d] expected Y: %d, actual Y: %d", i, expectedY, result[i].Y)
 	}
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
 }

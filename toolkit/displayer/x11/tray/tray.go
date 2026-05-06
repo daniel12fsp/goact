@@ -10,6 +10,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
+	x11parent "toolkit/displayer/x11"
 	displayer "toolkit/displayer"
 	"toolkit/log"
 )
@@ -18,12 +19,14 @@ var ErrSelectionFailed = displayer.ErrSelectionFailed
 var ErrAlreadyOwned = displayer.ErrAlreadyOwned
 var ErrNoX11Connection = displayer.ErrNoX11Connection
 
-// TrayConfig is an alias for the displayer TrayConfig so tests in this
-// package can construct config values without importing displayer.
+// TrayConfig is an alias for the displayer TrayConfig.
 type TrayConfig = displayer.TrayConfig
 
+// x11conn is the X11 connection interface from the parent package.
+type x11conn = x11parent.X11Conn
+
 type TrayHost struct {
-	conn        *xgb.Conn
+	conn        x11conn
 	screen      *xproto.ScreenInfo
 	screenNum   int
 	barWindow   xproto.Window
@@ -41,14 +44,35 @@ type TrayHost struct {
 	mu       sync.RWMutex
 	stopChan chan struct{}
 	deadDock map[xproto.Window]int
+
+	// heartbeat is the interval between ProcessEvents alive checks. Default 30s.
+	heartbeat time.Duration
+	// connFactory, if set, is used instead of NewTrayHost for Connect.
+	connFactory ConnFactory
+	// logInterval is the interval between icon count log checks in Run. Default 1s.
+	logInterval time.Duration
 }
 
 const deadDockSuppressAfter = 3
 
 var _ displayer.TrayBackend = (*TrayHost)(nil)
 
+// ConnFactory creates a TrayHost from a TrayConfig. Used to inject test doubles.
+type ConnFactory func(cfg displayer.TrayConfig) (*TrayHost, error)
+
+// newTrayHostWithConn creates a TrayHost with a pre-configured connection (for testing).
+func newTrayHostWithConn(c x11conn) *TrayHost {
+	return &TrayHost{conn: c}
+}
+
 func (h *TrayHost) Connect(cfg displayer.TrayConfig) error {
-	tray, err := NewTrayHost(cfg)
+	var tray *TrayHost
+	var err error
+	if h.connFactory != nil {
+		tray, err = h.connFactory(cfg)
+	} else {
+		tray, err = NewTrayHost(cfg)
+	}
 	if err != nil {
 		return err
 	}
@@ -69,7 +93,12 @@ func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 		return nil, errors.New("bar window required")
 	}
 
-	setup := xproto.Setup(cfg.Conn)
+	conn := newRealTrayConnFromXGB(cfg.Conn)
+	return newTrayHostWithConfig(cfg, conn)
+}
+
+func newTrayHostWithConfig(cfg displayer.TrayConfig, conn x11conn) (*TrayHost, error) {
+	setup := conn.SetupInfo()
 	if len(setup.Roots) == 0 {
 		return nil, displayer.ErrNoX11Connection
 	}
@@ -80,7 +109,7 @@ func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 	}
 
 	host := &TrayHost{
-		conn:      cfg.Conn,
+		conn:      conn,
 		screen:    &setup.Roots[screenNum],
 		screenNum: screenNum,
 		barWindow: cfg.BarWindow,
@@ -104,13 +133,12 @@ func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 		host.barHeight = host.iconSize * 2
 	}
 
-	ownerWindow, err := xproto.NewWindowId(cfg.Conn)
+	ownerWindow, err := conn.NewWindowId()
 	if err != nil {
 		return nil, fmt.Errorf("failed to allocate tray owner window id: %w", err)
 	}
 
-	err = xproto.CreateWindowChecked(
-		cfg.Conn,
+	err = conn.CreateWindowChecked(
 		host.screen.RootDepth,
 		ownerWindow,
 		host.screen.Root,
@@ -121,14 +149,13 @@ func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 		host.screen.RootVisual,
 		xproto.CwOverrideRedirect,
 		[]uint32{1},
-	).Check()
+	)
 	if err == nil {
-		err = xproto.ChangeWindowAttributesChecked(
-			cfg.Conn,
+		err = conn.ChangeWindowAttributesChecked(
 			ownerWindow,
 			xproto.CwEventMask,
 			[]uint32{xproto.EventMaskStructureNotify | xproto.EventMaskPropertyChange | xproto.EventMaskSubstructureNotify},
-		).Check()
+		)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to create tray owner window: %w", err)
@@ -136,11 +163,16 @@ func NewTrayHost(cfg displayer.TrayConfig) (*TrayHost, error) {
 	host.ownerWindow = ownerWindow
 
 	if err := host.initAtoms(); err != nil {
-		_ = xproto.DestroyWindowChecked(cfg.Conn, ownerWindow).Check()
+		_ = conn.DestroyWindowChecked(ownerWindow)
 		return nil, fmt.Errorf("failed to init atoms: %w", err)
 	}
 
 	return host, nil
+}
+
+// newRealTrayConnFromXGB wraps a raw *xgb.Conn.
+func newRealTrayConnFromXGB(raw *xgb.Conn) x11conn {
+	return x11parent.NewRealX11Conn(raw)
 }
 
 func (h *TrayHost) initAtoms() error {
@@ -166,11 +198,7 @@ func (h *TrayHost) initAtoms() error {
 }
 
 func (h *TrayHost) internAtom(name string) (xproto.Atom, error) {
-	reply, err := xproto.InternAtom(h.conn, false, uint16(len(name)), name).Reply()
-	if err != nil {
-		return 0, fmt.Errorf("failed to intern atom %s: %w", name, err)
-	}
-	return reply.Atom, nil
+	return h.conn.InternAtom(false, name)
 }
 
 func (h *TrayHost) getSystemTrayAtom(screenNum int) (xproto.Atom, error) {
@@ -192,23 +220,15 @@ func (h *TrayHost) AcquireSelection() error {
 		return ErrSelectionFailed
 	}
 
-	// Announce our intent to become the system tray BEFORE attempting
-	// to acquire the selection. Well-behaved tray apps listen for
-	// MANAGER on the root window and release the selection on receipt.
 	h.sendManagerMessage(managerAtom, trayAtom)
 	h.conn.Sync()
 
-	currentOwner, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
+	currentOwner, err := h.conn.GetSelectionOwnerReply(trayAtom)
 	if err != nil {
 		return fmt.Errorf("failed to get selection owner: %w", err)
 	}
 
 	if currentOwner.Owner != 0 && currentOwner.Owner != h.ownerWindow {
-		// Another client owns the selection. X11 SetSelectionOwner
-		// from a non-owning client is silently rejected by the X
-		// server; we cannot force-take it. The MANAGER message we
-		// sent above should prompt well-behaved apps to release.
-		// Poll briefly in case the owner is about to release.
 		if h.forceTake || !h.windowExists(currentOwner.Owner) {
 			acquired := h.pollForSelectionRelease(trayAtom)
 			if !acquired {
@@ -221,30 +241,17 @@ func (h *TrayHost) AcquireSelection() error {
 		}
 	}
 
-	if err := xproto.SetSelectionOwnerChecked(
-		h.conn,
-		h.ownerWindow,
-		trayAtom,
-		xproto.TimeCurrentTime,
-	).Check(); err != nil {
+	if err := h.conn.SetSelectionOwnerChecked(h.ownerWindow, trayAtom, xproto.TimeCurrentTime); err != nil {
 		return ErrSelectionFailed
 	}
 	h.conn.Sync()
 
-	// Verify we actually own the selection. SetSelectionOwner.Check()
-	// only validates protocol-level correctness (valid window/atom);
-	// the X server may silently reject ownership changes from a
-	// non-owning client. GetSelectionOwner is a round-trip that
-	// returns the authoritative server state.
-	verify, _ := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
+	verify, _ := h.conn.GetSelectionOwnerReply(trayAtom)
 	if verify.Owner != h.ownerWindow {
 		log.Info("traybar: SetSelectionOwner appeared to succeed but selection is still owned by another client", "actual_owner", verify.Owner, "our_window", h.ownerWindow)
 		return ErrAlreadyOwned
 	}
 
-	// Broadcast MANAGER again after ownership is confirmed. Some clients only
-	// react to MANAGER as a post-acquisition announcement and re-dock only
-	// after they observe the new confirmed owner.
 	h.sendManagerMessage(managerAtom, trayAtom)
 	h.conn.Sync()
 
@@ -253,12 +260,10 @@ func (h *TrayHost) AcquireSelection() error {
 	return nil
 }
 
-// pollForSelectionRelease polls GetSelectionOwner until the selection is
-// free (owner 0 or our window). Returns true if acquired, false on timeout.
 func (h *TrayHost) pollForSelectionRelease(trayAtom xproto.Atom) bool {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		owner, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
+		owner, err := h.conn.GetSelectionOwnerReply(trayAtom)
 		if err != nil {
 			return false
 		}
@@ -286,8 +291,7 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 	}
 	ev.Data = xproto.ClientMessageDataUnionData32New(data)
 
-	xproto.SendEvent(
-		h.conn,
+	h.conn.SendEvent(
 		false,
 		h.screen.Root,
 		xproto.EventMaskStructureNotify,
@@ -296,7 +300,11 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 }
 
 func (h *TrayHost) ProcessEvents(ctx context.Context) error {
-	heartbeat := time.NewTicker(30 * time.Second)
+	dur := h.heartbeat
+	if dur <= 0 {
+		dur = 30 * time.Second
+	}
+	heartbeat := time.NewTicker(dur)
 	defer heartbeat.Stop()
 
 	for {
@@ -338,9 +346,6 @@ func (h *TrayHost) HandleEvent(ev xgb.Event) {
 }
 
 func (h *TrayHost) handleUnmapNotify(ev xproto.UnmapNotifyEvent) {
-	// Ignore transient UnmapNotify events produced during docking.
-	// We explicitly unmap before reparent/map, and treating that as
-	// an undock causes icons to disappear immediately.
 	h.mu.RLock()
 	idx := h.iconIndexLocked(ev.Window)
 	h.mu.RUnlock()
@@ -410,9 +415,9 @@ func (h *TrayHost) handleConfigureRequest(ev xproto.ConfigureRequestEvent) {
 	}
 
 	x, y := h.calculateIconPosition(idx)
-	_ = xproto.ConfigureWindowChecked(h.conn, ev.Window,
+	_ = h.conn.ConfigureWindowChecked(ev.Window,
 		xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
-		[]uint32{signed16ToUint32(x), signed16ToUint32(y), uint32(h.iconSize), uint32(h.iconSize)}).Check()
+		[]uint32{signed16ToUint32(x), signed16ToUint32(y), uint32(h.iconSize), uint32(h.iconSize)})
 }
 
 func (h *TrayHost) handleReparentNotify(ev xproto.ReparentNotifyEvent) {
@@ -437,9 +442,6 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	icon := NewTrayIcon(window)
 	x, y := h.calculateIconPosition(len(h.icons))
 
-	// Verify the icon window exists before attempting to reparent.
-	// If the client destroyed and recreated the window between dock
-	// requests, the old window ID may be invalid.
 	if h.conn == nil || h.screen == nil {
 		return
 	}
@@ -461,14 +463,10 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 
 	log.Debug("traybar: docking icon", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "icon_size", h.iconSize, "bar_height", h.barHeight, "existing_icons", len(h.icons))
 
-	// Put the client icon in our save-set so if the bar process dies
-	// (e.g. SIGKILL/restart), X re-parents the icon back to root instead
-	// of destroying it with the bar window.
-	_ = xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeInsert, window).Check()
+	_ = h.conn.ChangeSaveSetChecked(xproto.SetModeInsert, window)
+	_ = h.conn.UnmapWindowChecked(window)
 
-	_ = xproto.UnmapWindowChecked(h.conn, window).Check()
-
-	if err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, x, y).Check(); err != nil {
+	if err := h.conn.ReparentWindowChecked(window, h.barWindow, x, y); err != nil {
 		h.deadDock[window]++
 		if h.deadDock[window] <= deadDockSuppressAfter {
 			log.Warn("traybar: ReparentWindow failed", "window", window, "bar_window", h.barWindow, "x", x, "y", y, "error", err, "attempt", h.deadDock[window])
@@ -477,27 +475,25 @@ func (h *TrayHost) dockIconLocked(window xproto.Window) {
 	}
 	delete(h.deadDock, window)
 
-	_ = xproto.ChangeWindowAttributesChecked(
-		h.conn,
+	_ = h.conn.ChangeWindowAttributesChecked(
 		window,
 		xproto.CwOverrideRedirect,
 		[]uint32{1},
-	).Check()
-	_ = xproto.ChangeWindowAttributesChecked(
-		h.conn,
+	)
+	_ = h.conn.ChangeWindowAttributesChecked(
 		window,
 		xproto.CwEventMask,
 		[]uint32{xproto.EventMaskStructureNotify | xproto.EventMaskPropertyChange},
-	).Check()
+	)
 
-	if err := xproto.ConfigureWindowChecked(h.conn, window,
+	if err := h.conn.ConfigureWindowChecked(window,
 		xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
-		[]uint32{uint32(h.iconSize), uint32(h.iconSize)}).Check(); err != nil {
+		[]uint32{uint32(h.iconSize), uint32(h.iconSize)}); err != nil {
 		log.Warn("traybar: ConfigureWindow failed", "window", window, "error", err)
 		return
 	}
 
-	xproto.MapWindow(h.conn, window)
+	h.conn.MapWindow(window)
 	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), XEmbedVersion)
 
 	icon.SetEmbedded()
@@ -581,9 +577,9 @@ func (h *TrayHost) repositionIconsLocked() {
 		x := int16(h.xOffset + i*(int(h.iconSize)+spacing))
 		y := int16((h.barHeight - h.iconSize) / 2)
 
-		_ = xproto.ConfigureWindowChecked(h.conn, icon.Window,
+		_ = h.conn.ConfigureWindowChecked(icon.Window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
-			[]uint32{signed16ToUint32(x), signed16ToUint32(y)}).Check()
+			[]uint32{signed16ToUint32(x), signed16ToUint32(y)})
 	}
 }
 
@@ -608,7 +604,7 @@ func (h *TrayHost) sendXEmbedMessage(window xproto.Window, opcode, detail, data1
 	}
 	ev.Data = xproto.ClientMessageDataUnionData32New(data)
 
-	xproto.SendEvent(h.conn, false, window, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	h.conn.SendEvent(false, window, xproto.EventMaskNoEvent, string(ev.Bytes()))
 }
 
 func (h *TrayHost) GetIcons() []displayer.TrayIcon {
@@ -657,25 +653,19 @@ func (h *TrayHost) Close() error {
 
 	h.undockAllIconsLocked()
 
-	// Ensure all reparent/map requests are flushed to the X server
-	// before the connection is closed. Without this, tray icon windows
-	// may remain children of the bar window and get destroyed when the
-	// bar window is destroyed, preventing clients from re-docking.
 	h.conn.Sync()
 
 	trayAtom, err := h.getSystemTrayAtom(h.screenNum)
 	if err == nil {
-		currentOwner, ownerErr := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
+		currentOwner, ownerErr := h.conn.GetSelectionOwnerReply(trayAtom)
 		if ownerErr == nil && currentOwner.Owner == h.ownerWindow {
-			_ = xproto.SetSelectionOwnerChecked(h.conn, 0, trayAtom, xproto.TimeCurrentTime).Check()
-			// Ensure selection release is flushed so the next instance
-			// can immediately acquire it without seeing a stale owner.
+			_ = h.conn.SetSelectionOwnerChecked(0, trayAtom, xproto.TimeCurrentTime)
 			h.conn.Sync()
 		}
 	}
 
 	if h.ownerWindow != 0 {
-		_ = xproto.DestroyWindowChecked(h.conn, h.ownerWindow).Check()
+		_ = h.conn.DestroyWindowChecked(h.ownerWindow)
 		h.ownerWindow = 0
 	}
 
@@ -694,18 +684,20 @@ func (h *TrayHost) undockAllIconsLocked() {
 			continue
 		}
 
-		_ = xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeDelete, icon.Window).Check()
-		_ = xproto.ReparentWindowChecked(h.conn, icon.Window, h.screen.Root, 0, 0).Check()
-		_ = xproto.MapWindowChecked(h.conn, icon.Window).Check()
+		_ = h.conn.ChangeSaveSetChecked(xproto.SetModeDelete, icon.Window)
+		_ = h.conn.ReparentWindowChecked(icon.Window, h.screen.Root, 0, 0)
+		_ = h.conn.MapWindowChecked(icon.Window)
 		log.Debug("traybar: undocked icon on close", "icon_window", icon.Window)
 	}
 
-	// Immediately flush all reparent/map requests so clients
-	// detect they are no longer embedded before the connection closes.
 	h.conn.Sync()
 }
 
 func (h *TrayHost) Run(ctx context.Context) error {
+	logDur := h.logInterval
+	if logDur <= 0 {
+		logDur = 1 * time.Second
+	}
 	go func() {
 		for {
 			select {
@@ -713,7 +705,7 @@ func (h *TrayHost) Run(ctx context.Context) error {
 				return
 			case <-h.stopChan:
 				return
-			case <-time.After(1 * time.Second):
+			case <-time.After(logDur):
 				if iconCount := h.GetIconCount(); iconCount > 0 {
 					log.Debug("traybar: icons docked", "count", iconCount)
 				}
@@ -732,6 +724,6 @@ func (h *TrayHost) windowExists(window xproto.Window) bool {
 	if window == 0 {
 		return false
 	}
-	_, err := xproto.GetWindowAttributes(h.conn, window).Reply()
+	_, err := h.conn.GetWindowAttributesReply(window)
 	return err == nil
 }

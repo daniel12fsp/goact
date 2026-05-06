@@ -3,6 +3,7 @@ package ram
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -10,8 +11,29 @@ import (
 	"toolkit/log"
 )
 
+// memFile abstracts the os.File operations needed by readMemInfoImpl,
+// allowing injection of mocks/spies for testing close-error paths.
+type memFile interface {
+	io.ReadCloser
+}
+
+// I/O functions injectable for testing.
+var (
+	readMemInfoFn  = readMemInfoImpl
+	meminfoPath    = "/proc/meminfo"
+	meminfoOpenFn  = defaultMeminfoOpen
+)
+
+func defaultMeminfoOpen() (memFile, error) {
+	return os.Open(meminfoPath)
+}
+
 func readMemInfo() (total, free, available uint64, err error) {
-	file, err := os.Open("/proc/meminfo")
+	return readMemInfoFn()
+}
+
+func readMemInfoImpl() (total, free, available uint64, err error) {
+	file, err := meminfoOpenFn()
 	if err != nil {
 		return 0, 0, 0, fmt.Errorf("failed to open /proc/meminfo: %w", err)
 	}

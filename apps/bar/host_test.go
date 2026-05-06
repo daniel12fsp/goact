@@ -3,6 +3,8 @@ package bar
 import (
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -78,5 +80,79 @@ func TestHost_ScheduleUsesInjectedFunction(t *testing.T) {
 	}
 	if !ran {
 		t.Fatal("expected scheduled callback to run")
+	}
+}
+
+func TestHost_ScheduleDefaultFunction(t *testing.T) {
+	// Override the internal scheduleFn to nil to test the default path
+	h := NewHost().(*hostImpl)
+	h.mu.Lock()
+	h.scheduleFn = nil
+	h.mu.Unlock()
+
+	done := make(chan struct{}, 1)
+	h.Schedule(10*time.Millisecond, func() {
+		done <- struct{}{}
+	})
+
+	select {
+	case <-done:
+		// OK, function ran via default scheduler
+	case <-time.After(2 * time.Second):
+		t.Fatal("timeout waiting for default schedule")
+	}
+}
+
+func TestHost_OpenConfigDefaultFunction(t *testing.T) {
+	h := NewHost().(*hostImpl)
+	h.mu.Lock()
+	h.openConfigFn = nil
+	h.mu.Unlock()
+
+	// The default uses os.Open, which fails for nonexistent paths
+	_, err := h.OpenConfig("nonexistent.config")
+	if err == nil {
+		t.Skip("os.Open succeeded unexpectedly")
+	}
+	// Should get an error from the default os.Open
+}
+
+func TestHost_NewHostDefaultSchedule(t *testing.T) {
+	// Test NewHost without any schedule option - triggers default scheduleFn path
+	h := NewHost()
+	done := make(chan struct{}, 1)
+	h.Schedule(10*time.Millisecond, func() {
+		done <- struct{}{}
+	})
+
+	select {
+	case <-done:
+		// OK
+	case <-time.After(2 * time.Second):
+		t.Fatal("timeout waiting for default schedule in NewHost")
+	}
+}
+
+func TestHost_OpenConfigSuccess(t *testing.T) {
+	// Test OpenConfig success path (return file, nil)
+	tmpDir := t.TempDir()
+	testFile := filepath.Join(tmpDir, "test.conf")
+	if err := os.WriteFile(testFile, []byte("content"), 0o600); err != nil {
+		t.Fatalf("WriteFile error = %v", err)
+	}
+
+	host := NewHost(WithConfigDir(tmpDir))
+	reader, err := host.OpenConfig("test.conf")
+	if err != nil {
+		t.Fatalf("OpenConfig success error = %v", err)
+	}
+	defer reader.Close()
+
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("ReadAll error = %v", err)
+	}
+	if string(data) != "content" {
+		t.Errorf("expected 'content', got %q", string(data))
 	}
 }

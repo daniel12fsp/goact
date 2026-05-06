@@ -1,0 +1,336 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>monitor: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">toolkit/monitor/xrandr.go (98.1%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package monitor
+
+import (
+        "fmt"
+        "os/exec"
+        "sort"
+        "strconv"
+        "strings"
+
+        display "toolkit/displayer"
+        "toolkit/log"
+)
+
+type XRandrRunner interface {
+        Output() ([]byte, error)
+}
+
+type realXRandr struct{}
+
+func (r *realXRandr) Output() ([]byte, error) <span class="cov8" title="1">{
+        cmd := exec.Command("xrandr", "--query")
+        return cmd.Output()
+}</span>
+
+var xrandrRunner XRandrRunner = &amp;realXRandr{}
+
+func SetXRandrRunner(r XRandrRunner) <span class="cov8" title="1">{
+        xrandrRunner = r
+}</span>
+
+func GetMonitors() ([]display.MonitorInfo, error) <span class="cov8" title="1">{
+        return getMonitorsFromXRandr()
+}</span>
+
+func getMonitorsFromXRandr() ([]display.MonitorInfo, error) <span class="cov8" title="1">{
+        output, err := xrandrRunner.Output()
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, fmt.Errorf("failed to run xrandr: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">monitors, err := parseXRandrOutput(string(output))
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">for _, m := range monitors </span><span class="cov8" title="1">{
+                log.Info("monitor: detected output",
+                        "id", m.ID,
+                        "primary", m.Primary,
+                        "geometry", fmt.Sprintf("%dx%d+%d+%d", m.Width, m.Height, m.X, m.Y),
+                )
+        }</span>
+
+        <span class="cov8" title="1">return monitors, nil</span>
+}
+
+func parseXRandrOutput(output string) ([]display.MonitorInfo, error) <span class="cov8" title="1">{
+        lines := strings.Split(output, "\n")
+        var monitors []display.MonitorInfo
+
+        for _, line := range lines </span><span class="cov8" title="1">{
+                line = strings.TrimSpace(line)
+
+                if !strings.Contains(line, "connected") </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">parts := strings.Fields(line)
+                if len(parts) &lt; 3 </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">name := parts[0]
+                if parts[1] != "connected" </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">isPrimary := false
+                geometry := ""
+                for i := 2; i &lt; len(parts); i++ </span><span class="cov8" title="1">{
+                        if parts[i] == "primary" </span><span class="cov8" title="1">{
+                                isPrimary = true
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if strings.Contains(parts[i], "x") &amp;&amp; strings.Contains(parts[i], "+") </span><span class="cov8" title="1">{
+                                geometry = parts[i]
+                                break</span>
+                        }
+                }
+
+                <span class="cov8" title="1">x, y, width, height, ok := parseGeometry(geometry)
+                if !ok </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+
+                <span class="cov8" title="1">monitors = append(monitors, display.MonitorInfo{
+                        ID:      name,
+                        Name:    name,
+                        X:       x,
+                        Y:       y,
+                        Width:   width,
+                        Height:  height,
+                        Primary: isPrimary,
+                        Scale:   1.0,
+                })</span>
+        }
+
+        <span class="cov8" title="1">if len(monitors) == 0 </span><span class="cov8" title="1">{
+                monitors = append(monitors, display.MonitorInfo{
+                        ID:      "default",
+                        Name:    "default",
+                        Width:   1920,
+                        Height:  1080,
+                        Primary: true,
+                })
+                return monitors, nil
+        }</span>
+
+        <span class="cov8" title="1">primaryFound := false
+        for _, m := range monitors </span><span class="cov8" title="1">{
+                if m.Primary </span><span class="cov8" title="1">{
+                        primaryFound = true
+                        break</span>
+                }
+        }
+        <span class="cov8" title="1">if !primaryFound &amp;&amp; len(monitors) &gt; 0 </span><span class="cov8" title="1">{
+                monitors[0].Primary = true
+        }</span>
+
+        <span class="cov8" title="1">monitors = dedupeByGeometry(monitors)
+
+        return monitors, nil</span>
+}
+
+func parseGeometry(geometry string) (x int, y int, width int, height int, ok bool) <span class="cov8" title="1">{
+        if geometry == "" </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">geomParts := strings.Split(geometry, "+")
+        if len(geomParts) != 3 </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">wh := strings.Split(geomParts[0], "x")
+        if len(wh) != 2 </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">width, err := strconv.Atoi(wh[0])
+        if err != nil || width &lt;= 0 </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">height, err = strconv.Atoi(wh[1])
+        if err != nil || height &lt;= 0 </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">x, err = strconv.Atoi(geomParts[1])
+        if err != nil </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">y, err = strconv.Atoi(geomParts[2])
+        if err != nil </span><span class="cov8" title="1">{
+                return 0, 0, 0, 0, false
+        }</span>
+
+        <span class="cov8" title="1">return x, y, width, height, true</span>
+}
+
+func dedupeByGeometry(monitors []display.MonitorInfo) []display.MonitorInfo <span class="cov8" title="1">{
+        if len(monitors) &lt;= 1 </span><span class="cov8" title="1">{
+                return monitors
+        }</span>
+
+        <span class="cov8" title="1">type key struct {
+                x int
+                y int
+                w int
+                h int
+        }
+
+        best := make(map[key]display.MonitorInfo)
+        for _, m := range monitors </span><span class="cov8" title="1">{
+                k := key{x: m.X, y: m.Y, w: m.Width, h: m.Height}
+                current, exists := best[k]
+                if !exists || monitorRank(m) &gt; monitorRank(current) </span><span class="cov8" title="1">{
+                        best[k] = m
+                }</span>
+        }
+
+        <span class="cov8" title="1">result := make([]display.MonitorInfo, 0, len(best))
+        for _, m := range best </span><span class="cov8" title="1">{
+                result = append(result, m)
+        }</span>
+
+        <span class="cov8" title="1">sort.Slice(result, func(i, j int) bool </span><span class="cov8" title="1">{
+                if result[i].Primary != result[j].Primary </span><span class="cov8" title="1">{
+                        return result[i].Primary
+                }</span>
+                <span class="cov8" title="1">if result[i].X != result[j].X </span><span class="cov8" title="1">{
+                        return result[i].X &lt; result[j].X
+                }</span>
+                <span class="cov8" title="1">if result[i].Y != result[j].Y </span><span class="cov8" title="1">{
+                        return result[i].Y &lt; result[j].Y
+                }</span>
+                <span class="cov0" title="0">return result[i].ID &lt; result[j].ID</span>
+        })
+
+        <span class="cov8" title="1">primaryFound := false
+        for _, m := range result </span><span class="cov8" title="1">{
+                if m.Primary </span><span class="cov8" title="1">{
+                        primaryFound = true
+                        break</span>
+                }
+        }
+        <span class="cov8" title="1">if !primaryFound &amp;&amp; len(result) &gt; 0 </span><span class="cov8" title="1">{
+                result[0].Primary = true
+        }</span>
+
+        <span class="cov8" title="1">return result</span>
+}
+
+func monitorRank(m display.MonitorInfo) int <span class="cov8" title="1">{
+        rank := 0
+        if m.Primary </span><span class="cov8" title="1">{
+                rank += 1000
+        }</span>
+        <span class="cov8" title="1">rank += m.Width * m.Height
+        return rank</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>

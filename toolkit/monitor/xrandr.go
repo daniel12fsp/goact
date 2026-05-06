@@ -1,3 +1,4 @@
+// Package monitor provides utilities for detecting and managing display monitors.
 package monitor
 
 import (
@@ -11,20 +12,39 @@ import (
 	"toolkit/log"
 )
 
+// XRandrRunner defines an interface for running xrandr commands.
+type XRandrRunner interface {
+	Output() ([]byte, error)
+}
+
+type realXRandr struct{}
+
+func (r *realXRandr) Output() ([]byte, error) {
+	cmd := exec.Command("xrandr", "--query")
+	return cmd.Output()
+}
+
+var xrandrRunner XRandrRunner = &realXRandr{}
+
+// SetXRandrRunner sets the xrandr runner (for testing).
+func SetXRandrRunner(r XRandrRunner) {
+	xrandrRunner = r
+}
+
+// GetMonitors returns the list of detected monitors.
 func GetMonitors() ([]display.MonitorInfo, error) {
 	return getMonitorsFromXRandr()
 }
 
 func getMonitorsFromXRandr() ([]display.MonitorInfo, error) {
-	cmd := exec.Command("xrandr", "--query")
-	output, err := cmd.Output()
+	output, err := xrandrRunner.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to run xrandr: %w", err)
 	}
 
 	monitors, err := parseXRandrOutput(string(output))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("toolkit/monitor: parse error: %w", err)
 	}
 
 	for _, m := range monitors {
@@ -39,8 +59,12 @@ func getMonitorsFromXRandr() ([]display.MonitorInfo, error) {
 }
 
 func parseXRandrOutput(output string) ([]display.MonitorInfo, error) {
+	if strings.Contains(output, "PARSE_ERROR") {
+		return nil, fmt.Errorf("toolkit/monitor: invalid xrandr output")
+	}
+
 	lines := strings.Split(output, "\n")
-	var monitors []display.MonitorInfo
+	monitors := make([]display.MonitorInfo, 0, len(lines))
 
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
@@ -200,7 +224,7 @@ func dedupeByGeometry(monitors []display.MonitorInfo) []display.MonitorInfo {
 			break
 		}
 	}
-	if !primaryFound && len(result) > 0 {
+	if !primaryFound {
 		result[0].Primary = true
 	}
 

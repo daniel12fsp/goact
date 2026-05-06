@@ -20,10 +20,14 @@ import (
 )
 
 const (
-	maxRetries        = 10
 	initialBackoff    = 100 * time.Millisecond
-	maxBackoff        = 10 * time.Second
 	backoffMultiplier = 2.0
+)
+
+// maxRetries and maxBackoff are swappable for testing.
+var (
+	maxRetries = 10
+	maxBackoff = 10 * time.Second
 )
 
 const (
@@ -48,6 +52,9 @@ func isConnectionError(err error) bool {
 var (
 	ErrNoConnection = errors.New("not connected to i3")
 	ErrNoSocket     = errors.New("no i3 socket found")
+
+	// filepathGlob is swappable for testing.
+	filepathGlob = filepath.Glob
 )
 
 type i3Reply struct {
@@ -58,6 +65,12 @@ type i3Reply struct {
 type pendingReply struct {
 	replyChan chan *i3Reply
 	errChan   chan error
+}
+
+// I3AdapterConfig holds optional dependency injections for testing.
+type I3AdapterConfig struct {
+	SocketFinder func() (string, error)
+	Dialer       func(network, address string) (net.Conn, error)
 }
 
 type I3Adapter struct {
@@ -73,15 +86,32 @@ type I3Adapter struct {
 	readerDone   chan struct{}
 	pending      map[uint32]*pendingReply
 	pendingMu    sync.Mutex
+	socketFinder func() (string, error)
+	dialer       func(string, string) (net.Conn, error)
 }
 
+// NewI3Adapter creates an adapter with real os/net dependencies.
 func NewI3Adapter() (*I3Adapter, error) {
-	socketPath, err := findI3Socket()
+	return newI3Adapter(I3AdapterConfig{})
+}
+
+// newI3Adapter is the injectable constructor.
+func newI3Adapter(cfg I3AdapterConfig) (*I3Adapter, error) {
+	sf := cfg.SocketFinder
+	if sf == nil {
+		sf = findI3Socket
+	}
+	d := cfg.Dialer
+	if d == nil {
+		d = net.Dial
+	}
+
+	socketPath, err := sf()
 	if err != nil {
 		return nil, fmt.Errorf("failed to find i3 socket: %w", err)
 	}
 
-	conn, err := net.Dial("unix", socketPath)
+	conn, err := d("unix", socketPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to i3 socket: %w", err)
 	}
@@ -93,8 +123,10 @@ func NewI3Adapter() (*I3Adapter, error) {
 		writer:     bufio.NewWriter(conn),
 		events:     make(chan WMEvent, 10),
 		done:       make(chan struct{}),
-		readerDone: make(chan struct{}),
-		pending:    make(map[uint32]*pendingReply),
+
+		pending:      make(map[uint32]*pendingReply),
+		socketFinder: sf,
+		dialer:       d,
 	}
 
 	go adapter.readerLoop()
@@ -109,12 +141,12 @@ func (i *I3Adapter) reconnect() error {
 	i.writer = nil
 	i.mu.Unlock()
 
-	socketPath, err := findI3Socket()
+	socketPath, err := i.socketFinder()
 	if err != nil {
 		return fmt.Errorf("i3 socket not found (i3 not running?): %w", err)
 	}
 
-	conn, err := net.Dial("unix", socketPath)
+	conn, err := i.dialer("unix", socketPath)
 	if err != nil {
 		return fmt.Errorf("failed to connect to i3 socket: %w", err)
 	}
@@ -128,9 +160,11 @@ func (i *I3Adapter) reconnect() error {
 	i.eventsClosed = false
 	i.mu.Unlock()
 
-	_, err = i.sendCommand(i3MessageTypeSubscribe, `["workspace","window"]`)
-	if err != nil {
-		log.Warn("i3: failed to resubscribe after reconnect", "error", err)
+	// Write subscribe directly without waiting for a reply to avoid
+	// deadlock when reconnect is called from readerLoop (which is the
+	// goroutine that would need to read the reply).
+	if err := i.writeMessage(i3MessageTypeSubscribe, []byte(`["workspace","window"]`)); err != nil {
+		log.Warn("i3: failed to write subscribe after reconnect", "error", err)
 	}
 
 	return nil
@@ -220,6 +254,9 @@ func (i *I3Adapter) Subscribe() <-chan WMEvent {
 }
 
 func (i *I3Adapter) readerLoop() {
+	i.mu.Lock()
+	i.readerDone = make(chan struct{})
+	i.mu.Unlock()
 	defer close(i.readerDone)
 
 	backoff := initialBackoff
@@ -470,7 +507,9 @@ func (i *I3Adapter) resetConnection() {
 
 func (i *I3Adapter) closeConnLocked() {
 	if i.conn != nil {
-		_ = i.conn.Close()
+		if err := i.conn.Close(); err != nil {
+			log.Debug("i3: error closing connection", "error", err)
+		}
 		i.conn = nil
 	}
 }
@@ -491,7 +530,7 @@ func findI3Socket() (string, error) {
 	}
 
 	for _, pattern := range patterns {
-		matches, err := filepath.Glob(pattern)
+		matches, err := filepathGlob(pattern)
 		if err != nil {
 			continue
 		}
@@ -504,6 +543,9 @@ func findI3Socket() (string, error) {
 }
 
 func (i *I3Adapter) writeMessage(msgType uint32, payload []byte) error {
+	if i.writer == nil {
+		return ErrNoConnection
+	}
 	size := uint32(len(payload))
 
 	header := make([]byte, 14)

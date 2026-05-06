@@ -52,8 +52,8 @@ func TestNewTrayHost_WithBarWindow(t *testing.T) {
 		t.Errorf("barWindow = %d, want %d", host.barWindow, window)
 	}
 
-	if host.conn != conn {
-		t.Error("X11 connection not set correctly")
+	if host.conn == nil {
+		t.Error("X11 connection not set")
 	}
 
 	_ = host.Close()

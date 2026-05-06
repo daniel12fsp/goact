@@ -5,7 +5,17 @@ import (
 	"syscall"
 )
 
+// I/O functions injectable for testing.
+var (
+	readDiskUsageFn = readDiskUsageImpl
+	diskMountPath   = "/"
+)
+
 func readDiskUsage(mount string) (used, total uint64, err error) {
+	return readDiskUsageFn(mount)
+}
+
+func readDiskUsageImpl(mount string) (used, total uint64, err error) {
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(mount, &stat); err != nil {
 		return 0, 0, fmt.Errorf("failed to get disk stats for %s: %w", mount, err)

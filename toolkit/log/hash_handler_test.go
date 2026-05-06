@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHashHandler_SameLogLine_SameHash(t *testing.T) {
@@ -166,5 +168,146 @@ func TestHashHandler_WithAttrs_PreservesHash(t *testing.T) {
 	}
 	if _, ok := entry["time"]; !ok {
 		t.Fatal("time field missing")
+	}
+}
+
+func TestInit_SetsDefaultLogger(t *testing.T) {
+	var buf bytes.Buffer
+	Init(&buf, slog.LevelDebug)
+
+	Info("test message", "key", "value")
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+
+	if entry["msg"] != "test message" {
+		t.Fatalf("expected msg 'test message', got %v", entry["msg"])
+	}
+	if entry["key"] != "value" {
+		t.Fatalf("expected key 'value', got %v", entry["key"])
+	}
+	if _, ok := entry["hash"]; !ok {
+		t.Fatal("hash field missing")
+	}
+}
+
+func TestHashHandler_WithGroup(t *testing.T) {
+	var buf bytes.Buffer
+
+	l := slog.New(NewHashHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	logger := l.WithGroup("request")
+	logger.Info("processing", "request_id", "123")
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+
+	req, ok := entry["request"].(map[string]interface{})
+	if !ok {
+		t.Fatal("request group not found in output")
+	}
+	if req["request_id"] != "123" {
+		t.Fatalf("expected request_id '123', got %v", req["request_id"])
+	}
+	if entry["msg"] != "processing" {
+		t.Fatalf("expected msg 'processing', got %v", entry["msg"])
+	}
+	hash, ok := req["hash"].(string)
+	if !ok {
+		t.Fatal("hash field missing in group")
+	}
+	if len(hash) == 0 {
+		t.Fatal("hash is empty")
+	}
+}
+
+type unmarshalableType struct {
+	ch chan int
+}
+
+func TestComputeRecordHash_UnmarshalableAttr(t *testing.T) {
+	var buf bytes.Buffer
+
+	l := slog.New(NewHashHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	l.Info("msg", "unmarshalable", unmarshalableType{ch: make(chan int)})
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := entry["hash"]; !ok {
+		t.Fatal("hash field missing")
+	}
+}
+
+type failingMarshaler struct{}
+
+func (f failingMarshaler) MarshalJSON() ([]byte, error) {
+	return nil, fmt.Errorf("always fails")
+}
+
+func TestHashHandler_JsonMarshalError(t *testing.T) {
+	var buf bytes.Buffer
+
+	h := NewHashHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	rec := slog.NewRecord(time.Now(), slog.LevelInfo, "msg", 0)
+	rec.AddAttrs(slog.Any("failing", failingMarshaler{}))
+
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Logf("Panic triggered as expected: %v", r)
+			}
+		}()
+		if err := h.Handle(context.Background(), rec); err != nil {
+			t.Logf("Handle returned error: %v", err)
+		}
+	}()
+}
+
+func TestHashHandler_NestedGroupAttrs(t *testing.T) {
+	var buf bytes.Buffer
+
+	l := slog.New(NewHashHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	l.Info("msg", "outer.inner", "value")
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+
+	if entry["outer.inner"] != "value" {
+		t.Fatalf("expected outer.inner 'value', got %v", entry["outer.inner"])
+	}
+	if _, ok := entry["hash"]; !ok {
+		t.Fatal("hash field missing")
+	}
+}
+
+func TestHashHandler_GroupAttrInRecord(t *testing.T) {
+	var buf bytes.Buffer
+
+	l := slog.New(NewHashHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	l.Info("msg", slog.Group("group", "key", "value"))
+
+	var entry map[string]interface{}
+	if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+		t.Fatal(err)
+	}
+
+	g, ok := entry["group"].(map[string]interface{})
+	if !ok {
+		t.Fatal("group not found in output")
+	}
+	if g["key"] != "value" {
+		t.Fatalf("expected group.key 'value', got %v", g["key"])
+	}
+	if _, ok := entry["hash"]; !ok {
+		t.Fatal("hash field missing")
 	}
 }

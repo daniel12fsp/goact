@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"bar/components/ram"
 	dsl "toolkit/dsl"
 	uicomponent "toolkit/ui/components"
 )
@@ -63,11 +62,11 @@ func TestFlattenRenderTree_PropagatesParentModuleName(t *testing.T) {
 func TestRenderBarWithLifecycle_UsesConstructor(t *testing.T) {
 	root := dsl.Window(nil,
 		dsl.Flex(nil,
-			dsl.RAM(nil, ram.New()),
+			dsl.Module("ram", nil, nil),
 		),
 	)
 
-	tree := uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil)
+	tree := uicomponent.RenderElementTree(context.Background(), toComponentElement(root), nil, nil, nil)
 	if tree == nil {
 		t.Fatal("expected render tree")
 	}

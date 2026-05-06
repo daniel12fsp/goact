@@ -2,6 +2,7 @@ package traybar
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	module "bar/components"
 	displayer "toolkit/displayer"
 
+	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
@@ -378,6 +380,13 @@ func (m *mockTrayHost) GetIconCount() int {
 	return len(m.icons)
 }
 
+func (m *mockTrayHost) AcquireSelection() error {
+	return nil
+}
+
+func (m *mockTrayHost) HandleEvent(ev xgb.Event) {
+}
+
 type mockModuleHost struct {
 	window    module.WindowHandle
 	barHeight int
@@ -406,4 +415,333 @@ func (m *mockModuleHost) GetWindow() module.WindowHandle {
 
 func (m *mockModuleHost) GetBarHeight() int {
 	return m.barHeight
+}
+
+// --- Mock X11 window handle implementing x11WindowConn ---
+
+type mockX11WindowHandle struct {
+	win  xproto.Window
+	conn *xgb.Conn
+}
+
+func (m *mockX11WindowHandle) OpenConfig(path string) (io.ReadCloser, error) { return nil, nil }
+func (m *mockX11WindowHandle) Subscribe(events ...module.EventType) <-chan module.Event {
+	ch := make(chan module.Event)
+	return ch
+}
+func (m *mockX11WindowHandle) Schedule(d time.Duration, fn func()) {}
+func (m *mockX11WindowHandle) GetWindow() module.WindowHandle  { return m }
+func (m *mockX11WindowHandle) GetBarHeight() int               { return 30 }
+func (m *mockX11WindowHandle) X11Window() xproto.Window         { return m.win }
+func (m *mockX11WindowHandle) X11Conn() *xgb.Conn               { return m.conn }
+
+// --- buildTrayHost with injected deps (full success path) ---
+
+func TestBuildTrayHost_SuccessWithInjectedDeps(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	origX11 := newTrayX11ConnFn
+	defer func() {
+		newTrayHostFn = origTrayHost
+		newTrayX11ConnFn = origX11
+	}()
+
+	mockTh := newMockTrayHost()
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return mockTh, nil
+	}
+
+	m := New().(*TraybarModule)
+	// Window handle that implements x11WindowConn (with nil conn → triggers own conn creation)
+	host := &mockX11WindowHandle{win: xproto.Window(42), conn: nil}
+
+	// inject X11 connector
+	newTrayX11ConnFn = func(displayName string) (*xgb.Conn, error) {
+		return nil, errors.New("no X11 in tests")
+	}
+
+	_, _, err := m.buildTrayHost(host, 16, 4, false)
+	if err == nil {
+		t.Error("expected error when X11 connector fails (trigger ownConn path)")
+	}
+}
+
+func TestBuildTrayHost_SuccessWithX11WindowConn(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	mockTh := newMockTrayHost()
+	var gotCfg displayer.TrayConfig
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		gotCfg = cfg
+		return mockTh, nil
+	}
+
+	m := New().(*TraybarModule)
+	// Provide a non-nil dummy X11 conn so the fallback path isn't triggered
+	dummyConn := &xgb.Conn{}
+	host := &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
+
+	th, ownConn, err := m.buildTrayHost(host, 20, 6, true)
+	if err != nil {
+		t.Fatalf("buildTrayHost error: %v", err)
+	}
+	if th != mockTh {
+		t.Error("expected mockTrayHost to be returned")
+	}
+	if ownConn != nil {
+		t.Error("ownConn should be nil when window provides its own connection")
+	}
+	if gotCfg.BarWindow != xproto.Window(99) {
+		t.Errorf("expected BarWindow 99, got %d", gotCfg.BarWindow)
+	}
+	if gotCfg.IconSize != 20 {
+		t.Errorf("expected IconSize 20, got %d", gotCfg.IconSize)
+	}
+	if gotCfg.ForceTake != true {
+		t.Error("expected ForceTake=true")
+	}
+	if gotCfg.BarHeight != 30 {
+		t.Errorf("expected BarHeight 30, got %d", gotCfg.BarHeight)
+	}
+}
+
+func TestBuildTrayHost_AcquireSelectionFails(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	origX11 := newTrayX11ConnFn
+	defer func() {
+		newTrayHostFn = origTrayHost
+		newTrayX11ConnFn = origX11
+	}()
+
+	mockTh := &mockTrayHostWithAcquireError{}
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return mockTh, nil
+	}
+	newTrayX11ConnFn = func(displayName string) (*xgb.Conn, error) {
+		return nil, nil // will fail because conn is nil but we need it non-nil for close
+	}
+
+	m := New().(*TraybarModule)
+	host := &mockX11WindowHandle{win: xproto.Window(1), conn: nil}
+
+	_, _, err := m.buildTrayHost(host, 16, 4, false)
+	if err == nil {
+		t.Error("expected error when AcquireSelection fails")
+	}
+}
+
+type mockTrayHostWithAcquireError struct {
+	*mockTrayHost
+}
+
+func (m *mockTrayHostWithAcquireError) AcquireSelection() error {
+	return errors.New("selection busy")
+}
+
+func TestBuildTrayHost_TrayHostCreationFails(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return nil, errors.New("tray host init failed")
+	}
+
+	m := New().(*TraybarModule)
+	dummyConn := &xgb.Conn{}
+	host := &mockX11WindowHandle{win: xproto.Window(1), conn: dummyConn}
+
+	_, _, err := m.buildTrayHost(host, 16, 4, false)
+	if err == nil {
+		t.Error("expected error when tray host creation fails")
+	}
+}
+
+// --- tryEnsureTrayHost full success path ---
+
+func TestTryEnsureTrayHost_FullSuccess(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	mockTh := newMockTrayHost()
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return mockTh, nil
+	}
+
+	m := New().(*TraybarModule)
+	dummyConn := &xgb.Conn{}
+	m.host = &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
+	m.lastInitAttempt = time.Time{} // clear backoff
+	m.initRetryBackoff = 0
+
+	ok := m.tryEnsureTrayHost(context.Background())
+	if !ok {
+		t.Error("expected tryEnsureTrayHost to succeed")
+	}
+	if m.trayHost != mockTh {
+		t.Error("expected trayHost to be installed")
+	}
+}
+
+func TestTryEnsureTrayHost_InstallFails(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	mockTh := newMockTrayHost()
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return mockTh, nil
+	}
+
+	m := New().(*TraybarModule)
+	dummyConn := &xgb.Conn{}
+	m.host = &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
+	m.stopped = true // prevent installTrayHost from succeeding
+	m.lastInitAttempt = time.Time{}
+	m.initRetryBackoff = 0
+
+	ok := m.tryEnsureTrayHost(context.Background())
+	if ok {
+		t.Error("expected tryEnsureTrayHost to fail when stopped")
+	}
+}
+
+// --- HandleTrayEvent with handler ---
+
+func TestHandleTrayEvent_ForwardsToHandler(t *testing.T) {
+	m := New().(*TraybarModule)
+	th := newMockTrayHost()
+	m.trayHost = th
+
+	ev := xproto.ReparentNotifyEvent{}
+	result := m.HandleTrayEvent(ev)
+	if !result {
+		t.Error("expected true when event forwarded to handler")
+	}
+}
+
+func TestHandleTrayEvent_DestroyNotify(t *testing.T) {
+	m := New().(*TraybarModule)
+	th := newMockTrayHost()
+	m.trayHost = th
+
+	result := m.HandleTrayEvent(xproto.DestroyNotifyEvent{})
+	if !result {
+		t.Error("expected true for DestroyNotifyEvent")
+	}
+}
+
+func TestHandleTrayEvent_UnmapNotify(t *testing.T) {
+	m := New().(*TraybarModule)
+	th := newMockTrayHost()
+	m.trayHost = th
+
+	result := m.HandleTrayEvent(xproto.UnmapNotifyEvent{})
+	if !result {
+		t.Error("expected true for UnmapNotifyEvent")
+	}
+}
+
+func TestHandleTrayEvent_SelectionClear(t *testing.T) {
+	m := New().(*TraybarModule)
+	th := newMockTrayHost()
+	m.trayHost = th
+
+	result := m.HandleTrayEvent(xproto.SelectionClearEvent{})
+	if !result {
+		t.Error("expected true for SelectionClearEvent")
+	}
+}
+
+// --- closeTrayResources covers both paths (nil and non-nil conn) ---
+
+func TestCloseTrayResources_WithHostAndNilConn(t *testing.T) {
+	th := newMockTrayHost()
+	closeTrayResources(th, nil) // nil conn → no Close called
+}
+
+// --- buildTrayHost with X11EventRegistrar ---
+
+type mockX11WindowRegistrar struct {
+	*mockX11WindowHandle
+	registeredFn func(xgb.Event) bool
+}
+
+func (m *mockX11WindowRegistrar) RegisterTrayEventHandler(fn func(xgb.Event) bool) {
+	m.registeredFn = fn
+}
+
+func (m *mockX11WindowRegistrar) GetWindow() module.WindowHandle {
+	return m
+}
+
+func TestBuildTrayHost_WithX11EventRegistrar(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	mockTh := newMockTrayHost()
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return mockTh, nil
+	}
+
+	m := New().(*TraybarModule)
+	dummyConn := &xgb.Conn{}
+	registrar := &mockX11WindowRegistrar{
+		mockX11WindowHandle: &mockX11WindowHandle{win: xproto.Window(42), conn: dummyConn},
+	}
+
+	th, _, err := m.buildTrayHost(registrar, 16, 4, false)
+	if err != nil {
+		t.Fatalf("buildTrayHost error: %v", err)
+	}
+	if th != mockTh {
+		t.Error("expected mockTrayHost to be returned")
+	}
+	if registrar.registeredFn == nil {
+		t.Error("expected RegisterTrayEventHandler to be called")
+	}
+}
+
+// --- tryEnsureTrayHost non-errNoWindow error applies backoff ---
+
+func TestTryEnsureTrayHost_NonWindowErrorAppliesBackoff(t *testing.T) {
+	m := New().(*TraybarModule)
+	m.host = &mockModuleHost{window: nil, barHeight: 30}
+	m.lastInitAttempt = time.Time{}
+
+	// First attempt: buildTrayHost fails with errNoWindow → backoff cleared
+	ok := m.tryEnsureTrayHost(context.Background())
+	if ok {
+		t.Error("expected tryEnsureTrayHost to fail with nil window")
+	}
+	// Backoff should be cleared (errNoWindow is transient)
+	if !m.lastInitAttempt.IsZero() {
+		t.Error("backoff should be cleared for errNoWindow")
+	}
+}
+
+func TestTryEnsureTrayHost_HostNilError(t *testing.T) {
+	m := New().(*TraybarModule)
+	m.host = nil
+	m.lastInitAttempt = time.Time{}
+
+	ok := m.tryEnsureTrayHost(context.Background())
+	if ok {
+		t.Error("expected tryEnsureTrayHost to fail with nil host")
+	}
+	// Non-errNoWindow error should leave backoff timestamp
+	if m.lastInitAttempt.IsZero() {
+		t.Error("backoff should be set for non-window errors")
+	}
+}
+
+// --- SetSpacing with nil trayHost (coverage: 90% → 100%) ---
+
+func TestSetSpacing_NilTrayHost(t *testing.T) {
+	m := New().(*TraybarModule)
+	m.mu.Lock()
+	m.trayHost = nil
+	m.mu.Unlock()
+	m.SetSpacing(10)
+	if m.spacing != 10 {
+		t.Errorf("expected spacing 10, got %d", m.spacing)
+	}
 }
