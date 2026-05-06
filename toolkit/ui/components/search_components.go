@@ -11,6 +11,9 @@ const (
 	KeySymEnter           uint32 = 65293
 	KeySymEscape          uint32 = 65307
 	KeySymBackSpace       uint32 = 65288
+	KeySymDelete          uint32 = 65535
+	KeySymHome            uint32 = 65360
+	KeySymEnd             uint32 = 65367
 	KeySymArrowLeft       uint32 = 65361
 	KeySymArrowRight      uint32 = 65363
 	KeySymArrowUp         uint32 = 65362

@@ -729,15 +729,17 @@ func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	}
 
 	text := node.Text
-	tailClip := strings.HasPrefix(node.EventPayload, "input:")
-	text = r.clipTextToWidth(text, availableWidth, fontSize, tailClip)
-	if text == "" {
+	if node.CaretIndex == nil {
+		tailClip := strings.HasPrefix(node.EventPayload, "input:")
+		text = r.clipTextToWidth(text, availableWidth, fontSize, tailClip)
+	}
+	if text == "" && node.CaretIndex == nil {
 		return
 	}
 
 	textX := x + paddingLeft + borderOffset
 	textY := y + paddingTop + borderOffset
-	_, textHeight := r.measureText(node.Text, fontSize)
+	_, textHeight := r.measureText(text, fontSize)
 	contentHeight := height - paddingTop - paddingBottom - borderOffset*2
 	if contentHeight < 0 {
 		contentHeight = 0
@@ -749,6 +751,29 @@ func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	textY += verticalOffset
 
 	_ = c.DrawText(textX, textY, text, face, textColor)
+
+	if node.CaretIndex != nil {
+		runes := []rune(text)
+		idx := *node.CaretIndex
+		if idx < 0 {
+			idx = 0
+		}
+		if idx > len(runes) {
+			idx = len(runes)
+		}
+		prefix := string(runes[:idx])
+		prefixW, _ := r.measureText(prefix, fontSize)
+
+		caretW := node.CaretWidth
+		if caretW <= 0 {
+			caretW = 1
+		}
+		caretColor := textColor
+		if node.CaretColor != nil {
+			caretColor = nodeStyleColor(node.CaretColor)
+		}
+		c.DrawRect(textX+prefixW, textY, caretW, textHeight, caretColor)
+	}
 }
 
 func resolveTextColor(node *components.RenderNode, defaultFg *color.RGBA) color.RGBA {

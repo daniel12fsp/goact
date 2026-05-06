@@ -79,6 +79,13 @@ type RenderNode struct {
 	Interactive  bool
 	Tooltip      string
 	ModuleName   string
+
+	// CaretIndex, when set on a RenderNodeText, requests the renderer to draw a caret
+	// at the given rune index within Text (0..len([]rune(Text))). This avoids
+	// embedding a caret glyph into the text content (which would shift layout).
+	CaretIndex *int
+	CaretColor *RenderColor
+	CaretWidth int
 }
 
 type RenderStyle struct {

@@ -40,6 +40,7 @@ type InputComponent struct {
 	props           InputProps
 	value           string
 	cursor          int
+	viewStart       int
 	selectionAnchor int
 	selecting       bool
 	focused         bool
@@ -129,16 +130,22 @@ func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
 		return &RenderTree{Root: c.renderWithSelection(payload)}, nil
 	}
 
-	text := c.value
-	if text == "" && !c.focused {
-		text = c.props.Placeholder
-	}
-	if c.focused {
-		text = insertCaret(text, c.cursor)
-	}
 	style := c.props.Style
-	text = fitInputTextToWidth(text, style)
-	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: text, Style: style, Interactive: true, EventPayload: payload}}, nil
+
+	// Unfocused: render value or placeholder with simple tail-clipping.
+	if !c.focused {
+		text := c.value
+		if text == "" {
+			text = c.props.Placeholder
+		}
+		text = fitInputTextToWidth(text, style)
+		return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: text, Style: style, Interactive: true, EventPayload: payload}}, nil
+	}
+
+	// Focused (no selection): render caret separately so it doesn't shift layout.
+	visible, caretIdx := inputViewportText(c.value, c.cursor, &c.viewStart, style)
+	caret := caretIdx
+	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: visible, Style: style, Interactive: true, EventPayload: payload, CaretIndex: &caret}}, nil
 }
 
 func (c *InputComponent) renderWithSelection(payload string) *RenderNode {
@@ -188,6 +195,7 @@ func (c *InputComponent) focus() {
 	c.focused = true
 	c.dirty = false
 	c.cursor = utf8.RuneCountInString(c.value)
+	c.viewStart = 0
 	c.clearSelection()
 	if c.props.OnFocus != nil {
 		c.props.OnFocus()
@@ -254,6 +262,22 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 		c.setValueWithCursor(string(next), idx-1)
 		c.clearSelection()
 		return true
+	case KeySymDelete:
+		if c.props.ReadOnly || c.value == "" {
+			return true
+		}
+		if c.deleteSelection() {
+			return true
+		}
+		runes := []rune(c.value)
+		idx := clampCursor(c.cursor, len(runes))
+		if idx >= len(runes) {
+			return true
+		}
+		next := append(runes[:idx], runes[idx+1:]...)
+		c.setValueWithCursor(string(next), idx)
+		c.clearSelection()
+		return true
 	case KeySymArrowLeft:
 		if c.hasSelection() {
 			start, _ := c.selectionRange()
@@ -277,6 +301,14 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 		if c.cursor < runeCount {
 			c.cursor++
 		}
+		c.clearSelection()
+		return true
+	case KeySymHome:
+		c.cursor = 0
+		c.clearSelection()
+		return true
+	case KeySymEnd:
+		c.cursor = utf8.RuneCountInString(c.value)
 		c.clearSelection()
 		return true
 	case KeySymShiftArrowLeft:
@@ -606,6 +638,83 @@ func fitInputTextToWidth(text string, style RenderStyle) string {
 		text = text[size:]
 	}
 	return text
+}
+
+func inputMaxRunes(style RenderStyle) int {
+	if style.Width <= 0 {
+		return 0
+	}
+	available := style.Width - style.BorderWidth*2 - style.Padding[1] - style.Padding[3]
+	if available <= 0 {
+		return 0
+	}
+	maxRunes := available / 8
+	if maxRunes <= 0 {
+		maxRunes = 1
+	}
+	return maxRunes
+}
+
+// inputViewportText returns a stable text window (no caret glyph embedded) and the
+// caret rune index relative to that window.
+func inputViewportText(text string, cursor int, viewStart *int, style RenderStyle) (string, int) {
+	if viewStart == nil {
+		zero := 0
+		viewStart = &zero
+	}
+
+	runes := []rune(text)
+	n := len(runes)
+	cur := clampCursor(cursor, n)
+	maxRunes := inputMaxRunes(style)
+	if maxRunes <= 0 {
+		*viewStart = 0
+		return text, cur
+	}
+
+	if n <= maxRunes {
+		*viewStart = 0
+		return text, cur
+	}
+
+	s := *viewStart
+	if s < 0 {
+		s = 0
+	}
+	if s > n {
+		s = n
+	}
+
+	// Ensure cursor is visible within [s, s+maxRunes].
+	if cur < s {
+		s = cur
+	} else if cur > s+maxRunes {
+		s = cur - maxRunes
+	}
+
+	// Clamp viewport inside the text.
+	if s < 0 {
+		s = 0
+	}
+	if s > n-maxRunes {
+		s = n - maxRunes
+	}
+
+	end := s + maxRunes
+	if end > n {
+		end = n
+	}
+	*viewStart = s
+
+	visible := string(runes[s:end])
+	caret := cur - s
+	if caret < 0 {
+		caret = 0
+	}
+	if caret > utf8.RuneCountInString(visible) {
+		caret = utf8.RuneCountInString(visible)
+	}
+	return visible, caret
 }
 
 func insertCaret(text string, cursor int) string {

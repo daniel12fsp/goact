@@ -165,8 +165,17 @@ func TestInput_RenderShowsCursorWhenFocused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render error: %v", err)
 	}
-	if rt.Root == nil || rt.Root.Text != "abc|" {
-		t.Fatalf("rendered text = %q, want abc|", rt.Root.Text)
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "abc" {
+		t.Fatalf("rendered text = %q, want abc", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 3 {
+		t.Fatalf("caret = %d, want 3", *rt.Root.CaretIndex)
 	}
 }
 
@@ -256,8 +265,14 @@ func TestInput_RenderLongTextKeepsFixedWidthViewport(t *testing.T) {
 	if rt.Root.Style.Width != 100 {
 		t.Fatalf("width = %d, want 100", rt.Root.Style.Width)
 	}
-	if rt.Root.Text != "pqrstuvwxyz|" {
-		t.Fatalf("rendered text = %q, want pqrstuvwxyz|", rt.Root.Text)
+	if rt.Root.Text != "opqrstuvwxyz" {
+		t.Fatalf("rendered text = %q, want opqrstuvwxyz", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 12 {
+		t.Fatalf("caret = %d, want 12", *rt.Root.CaretIndex)
 	}
 }
 
@@ -369,8 +384,14 @@ func TestInput_CaretMovesAndInsertsAtCursor(t *testing.T) {
 	if rt.Root == nil {
 		t.Fatal("expected render root")
 	}
-	if rt.Root.Text != "abX|cd" {
-		t.Fatalf("rendered text = %q, want abX|cd", rt.Root.Text)
+	if rt.Root.Text != "abXcd" {
+		t.Fatalf("rendered text = %q, want abXcd", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 3 {
+		t.Fatalf("caret = %d, want 3", *rt.Root.CaretIndex)
 	}
 }
 
@@ -389,8 +410,40 @@ func TestInput_BackspaceDeletesBeforeCaret(t *testing.T) {
 	if rt.Root == nil {
 		t.Fatal("expected render root")
 	}
-	if rt.Root.Text != "a|cd" {
-		t.Fatalf("rendered text = %q, want a|cd", rt.Root.Text)
+	if rt.Root.Text != "acd" {
+		t.Fatalf("rendered text = %q, want acd", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 1 {
+		t.Fatalf("caret = %d, want 1", *rt.Root.CaretIndex)
+	}
+}
+
+func TestInput_DeleteDeletesAfterCaret(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "abcd"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymDelete})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "abd" {
+		t.Fatalf("rendered text = %q, want abd", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 2 {
+		t.Fatalf("caret = %d, want 2", *rt.Root.CaretIndex)
 	}
 }
 
@@ -409,8 +462,63 @@ func TestInput_ArrowRightMovesCaretForward(t *testing.T) {
 	if rt.Root == nil {
 		t.Fatal("expected render root")
 	}
-	if rt.Root.Text != "a|b" {
-		t.Fatalf("rendered text = %q, want a|b", rt.Root.Text)
+	if rt.Root.Text != "ab" {
+		t.Fatalf("rendered text = %q, want ab", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 1 {
+		t.Fatalf("caret = %d, want 1", *rt.Root.CaretIndex)
+	}
+}
+
+func TestInput_HomeMovesCaretToStart(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "abcd"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymHome})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "abcd" {
+		t.Fatalf("rendered text = %q, want abcd", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 0 {
+		t.Fatalf("caret = %d, want 0", *rt.Root.CaretIndex)
+	}
+}
+
+func TestInput_EndMovesCaretToEnd(t *testing.T) {
+	c := NewInputComponent(map[string]any{"value": "abcd"})
+
+	c.Handle(context.Background(), Event{Type: EventButtonPress})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymHome})
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymEnd})
+
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "abcd" {
+		t.Fatalf("rendered text = %q, want abcd", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 4 {
+		t.Fatalf("caret = %d, want 4", *rt.Root.CaretIndex)
 	}
 }
 
@@ -429,8 +537,14 @@ func TestInput_ShiftArrowSelectsAndTypingReplacesSelection(t *testing.T) {
 	if rt.Root == nil {
 		t.Fatal("expected render root")
 	}
-	if rt.Root.Text != "helX|" {
-		t.Fatalf("rendered text = %q, want helX|", rt.Root.Text)
+	if rt.Root.Text != "helX" {
+		t.Fatalf("rendered text = %q, want helX", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 4 {
+		t.Fatalf("caret = %d, want 4", *rt.Root.CaretIndex)
 	}
 }
 
@@ -504,8 +618,14 @@ func TestInput_CtrlCAndCtrlVPastesClipboard(t *testing.T) {
 	if rt.Root == nil {
 		t.Fatal("expected render root")
 	}
-	if rt.Root.Text != "lo|hello" {
-		t.Fatalf("rendered text = %q, want lo|hello", rt.Root.Text)
+	if rt.Root.Text != "lohello" {
+		t.Fatalf("rendered text = %q, want lohello", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 2 {
+		t.Fatalf("caret = %d, want 2", *rt.Root.CaretIndex)
 	}
 }
 
@@ -533,8 +653,17 @@ func TestInput_ClipboardUsesSystemProvider(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render error: %v", err)
 	}
-	if rt.Root == nil || rt.Root.Text != "SYS|" {
-		t.Fatalf("rendered text = %q, want SYS|", rt.Root.Text)
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "SYS" {
+		t.Fatalf("rendered text = %q, want SYS", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 3 {
+		t.Fatalf("caret = %d, want 3", *rt.Root.CaretIndex)
 	}
 }
 
@@ -561,8 +690,17 @@ func TestInput_ClipboardFallsBackWhenSystemUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render error: %v", err)
 	}
-	if rt.Root == nil || rt.Root.Text != "lo|hello" {
-		t.Fatalf("rendered text = %q, want lo|hello", rt.Root.Text)
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != "lohello" {
+		t.Fatalf("rendered text = %q, want lohello", rt.Root.Text)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != 2 {
+		t.Fatalf("caret = %d, want 2", *rt.Root.CaretIndex)
 	}
 }
 
