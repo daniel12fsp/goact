@@ -19,6 +19,7 @@ type x11WindowConn interface {
 	X11Conn() *xgb.Conn
 }
 
+// X11EventRegistrar allows registering an X11 event handler for tray events.
 type X11EventRegistrar interface {
 	RegisterTrayEventHandler(func(xgb.Event) bool)
 }

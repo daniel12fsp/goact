@@ -16,12 +16,14 @@ import (
 	"toolkit/flex"
 )
 
+// WindowInfo describes a rendered X11 sub-window including its bounding rectangle.
 type WindowInfo struct {
 	Element dsl.Element
 	Window  xproto.Window
 	Rect    flex.Rect
 }
 
+// Renderer manages X11 sub-window creation and content rendering for a UI element tree.
 type Renderer struct {
 	canvasRenderer render.CanvasRenderer
 	fontManager    render.FontManager
@@ -33,6 +35,7 @@ type Renderer struct {
 	fgColor        uint32
 }
 
+// NewRenderer creates a new Renderer for the given X11 connection and parent window.
 func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo, fm render.FontManager, bg, fg uint32, images render.ImageProvider) (*Renderer, error) {
 	canvasRenderer, err := render.NewCanvasRendererWithImages(fm, images)
 	if err != nil {
@@ -49,6 +52,7 @@ func NewRenderer(conn *xgb.Conn, parent xproto.Window, screen *xproto.ScreenInfo
 	}, nil
 }
 
+// Render creates sub-windows for the element tree and returns window info for each.
 func (r *Renderer) Render(root dsl.Element, parentW, parentH int, getModule func(string) components.RuntimeComponent) ([]WindowInfo, error) {
 	layout, err := ComputeLayout(root, parentW, parentH, getModule)
 	if err != nil {
@@ -139,72 +143,67 @@ func (r *Renderer) createWindowForElement(el dsl.Element, rect flex.Rect) error 
 	return nil
 }
 
+// RenderContent renders the content of all sub-windows into a single RGBA image.
 func (r *Renderer) RenderContent(getModule func(string) components.RuntimeComponent) (*image.RGBA, error) {
 	width, height := r.renderBounds()
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	bgColor := color.RGBA{
+	img := newFilledRGBA(width, height, color.RGBA{
 		R: uint8((r.bgColor >> 16) & 0xff),
 		G: uint8((r.bgColor >> 8) & 0xff),
 		B: uint8(r.bgColor & 0xff),
 		A: 255,
+	})
+
+	trees := r.collectContentTrees(getModule)
+	if len(trees) == 0 {
+		return img, nil
 	}
 
+	bg := &components.RenderColor{R: uint8((r.bgColor >> 16) & 0xff), G: uint8((r.bgColor >> 8) & 0xff), B: uint8(r.bgColor & 0xff), A: 255}
+	fg := &components.RenderColor{R: uint8((r.fgColor >> 16) & 0xff), G: uint8((r.fgColor >> 8) & 0xff), B: uint8(r.fgColor & 0xff), A: 255}
+	rendered, _, err := r.canvasRenderer.Image(trees, width, height, bg, fg, nil)
+	if err == nil && rendered != nil {
+		img = rendered
+	}
+	return img, nil
+}
+
+func newFilledRGBA(w, h int, c color.RGBA) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < img.Bounds().Dy(); y++ {
 		for x := 0; x < img.Bounds().Dx(); x++ {
-			img.Set(x, y, bgColor)
+			img.Set(x, y, c)
 		}
 	}
-	//TODO unnecessary
+	return img
+}
+
+func (r *Renderer) collectContentTrees(getModule func(string) components.RuntimeComponent) []*components.RenderTree {
 	var trees []*components.RenderTree
 	for _, win := range r.windows {
 		switch win.Element.Type {
 		case "module":
-			name, _ := win.Element.Props["name"].(string)
-			if mod := getModule(name); mod != nil {
-				tree, err := mod.Render(context.Background())
-				if err == nil && tree != nil {
-					trees = append(trees, tree)
-				}
+			name, ok := win.Element.Props["name"].(string)
+			if !ok {
+				continue
 			}
-		case "text":
-			tree := &components.RenderTree{
+			mod := getModule(name)
+			if mod == nil {
+				continue
+			}
+			tree, err := mod.Render(context.Background())
+			if err == nil && tree != nil {
+				trees = append(trees, tree)
+			}
+		case "text", "button":
+			trees = append(trees, &components.RenderTree{
 				Root: &components.RenderNode{
 					Type: components.RenderNodeText,
 					Text: win.Element.Text,
 				},
-			}
-			trees = append(trees, tree)
-		case "button":
-			tree := &components.RenderTree{
-				Root: &components.RenderNode{
-					Type: components.RenderNodeText,
-					Text: win.Element.Text,
-				},
-			}
-			trees = append(trees, tree)
+			})
 		}
 	}
-
-	if len(trees) > 0 {
-		bg := &components.RenderColor{
-			R: uint8((r.bgColor >> 16) & 0xff),
-			G: uint8((r.bgColor >> 8) & 0xff),
-			B: uint8(r.bgColor & 0xff),
-			A: 255,
-		}
-		fg := &components.RenderColor{
-			R: uint8((r.fgColor >> 16) & 0xff),
-			G: uint8((r.fgColor >> 8) & 0xff),
-			B: uint8(r.fgColor & 0xff),
-			A: 255,
-		}
-		rendered, _, err := r.canvasRenderer.Image(trees, width, height, bg, fg, nil)
-		if err == nil && rendered != nil {
-			img = rendered
-		}
-	}
-
-	return img, nil
+	return trees
 }
 
 func (r *Renderer) renderBounds() (int, int) {
@@ -235,6 +234,7 @@ func (r *Renderer) renderBounds() (int, int) {
 	return width, height
 }
 
+// GetWindowAt returns the element at the given pixel coordinates, or nil.
 func (r *Renderer) GetWindowAt(x, y int) *dsl.Element {
 	for i := len(r.windows) - 1; i >= 0; i-- {
 		win := r.windows[i]
@@ -246,6 +246,7 @@ func (r *Renderer) GetWindowAt(x, y int) *dsl.Element {
 	return nil
 }
 
+// Windows returns the list of sub-window info records.
 func (r *Renderer) Windows() []WindowInfo {
 	return r.windows
 }

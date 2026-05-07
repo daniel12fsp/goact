@@ -256,7 +256,9 @@ func TestRealRuntimeFactoryReturnsNonNil(t *testing.T) {
 		t.Fatal("expected non-nil runtime")
 	}
 	// Clean up
-	_ = rt.Stop()
+	if err := rt.Stop(); err != nil {
+		t.Logf("runtime stop error (ignored in test): %v", err)
+	}
 }
 
 func TestRealImageFactoryReturnsNonNil(t *testing.T) {
@@ -282,7 +284,7 @@ func TestMainExitCode(t *testing.T) {
 	}
 }
 
-func TestRealFrameworkFactoryReturnsNonNil(t *testing.T) {
+func TestRealFrameworkFactoryReturnsNonNil(_ *testing.T) {
 	rt := &mockRuntimeProvider{}
 	ip := &mockImageProvider{}
 

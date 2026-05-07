@@ -20,8 +20,8 @@ func RegisterBackend[T any](name string, factory func() (T, error)) {
 	factories[name] = func() (any, error) { return factory() }
 }
 
-// NewDisplayBackend creates a backend instance using the registered factory.
-func NewDisplayBackend[T any](target string) (T, error) {
+// NewBackend creates a backend instance using the registered factory.
+func NewBackend[T any](target string) (T, error) {
 	var zero T
 
 	factoriesMu.RLock()

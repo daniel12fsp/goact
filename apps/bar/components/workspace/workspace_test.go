@@ -20,13 +20,13 @@ type mockWM struct {
 	workspaces []wm.Workspace
 	switchErr  error
 	closed     bool
-	eventChan  chan wm.WMEvent
+	eventChan  chan wm.Event
 }
 
 func (m *mockWM) Name() string                           { return m.name }
 func (m *mockWM) GetWorkspaces() ([]wm.Workspace, error) { return m.workspaces, nil }
 func (m *mockWM) SwitchWorkspace(id string) error        { return m.switchErr }
-func (m *mockWM) Subscribe() <-chan wm.WMEvent           { return m.eventChan }
+func (m *mockWM) Subscribe() <-chan wm.Event           { return m.eventChan }
 func (m *mockWM) Close() error                           { m.closed = true; return nil }
 
 type mockWMGetError struct{}
@@ -36,7 +36,7 @@ func (m *mockWMGetError) GetWorkspaces() ([]wm.Workspace, error) {
 	return nil, assertErr("socket not found")
 }
 func (m *mockWMGetError) SwitchWorkspace(id string) error { return nil }
-func (m *mockWMGetError) Subscribe() <-chan wm.WMEvent    { return nil }
+func (m *mockWMGetError) Subscribe() <-chan wm.Event    { return nil }
 func (m *mockWMGetError) Close() error                    { return nil }
 
 type mockWMOtherError struct{}
@@ -46,7 +46,7 @@ func (m *mockWMOtherError) GetWorkspaces() ([]wm.Workspace, error) {
 	return nil, assertErr("some other error")
 }
 func (m *mockWMOtherError) SwitchWorkspace(id string) error { return nil }
-func (m *mockWMOtherError) Subscribe() <-chan wm.WMEvent    { return nil }
+func (m *mockWMOtherError) Subscribe() <-chan wm.Event    { return nil }
 func (m *mockWMOtherError) Close() error                    { return nil }
 
 type assertErr string
@@ -64,7 +64,7 @@ func TestDefaultConfigExported(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigureMonitorIDNameStruct(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	err := m.Configure(struct {
 		MonitorID   string
 		MonitorName string
@@ -80,7 +80,7 @@ func TestWorkspaceModuleConfigureMonitorIDNameStruct(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigureStructMonitorIDOnly(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	err := m.Configure(struct{ MonitorID string }{MonitorID: "HDMI-1"})
 	if err != nil {
 		t.Fatalf("Configure() error: %v", err)
@@ -110,7 +110,7 @@ func TestWorkspaceNewComponent(t *testing.T) {
 // --- Start / Stop / watchEvents ---
 
 func TestWorkspaceModuleStartWithMockWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.SetBackend(wm.WMTypeGeneric)
 	host := module_test.NewMockModuleHost()
 
@@ -134,10 +134,10 @@ func TestWorkspaceModuleStartWithMockWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleStopNilStopChan(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.stopChan = nil
-	m.wm = &mockWM{name: "mock", eventChan: make(chan wm.WMEvent)}
+	m.wm = &mockWM{name: "mock", eventChan: make(chan wm.Event)}
 	m.mu.Unlock()
 	err := m.Stop()
 	if err != nil {
@@ -146,8 +146,8 @@ func TestWorkspaceModuleStopNilStopChan(t *testing.T) {
 }
 
 func TestWorkspaceModuleWatchEventsClosesOnCtxDone(t *testing.T) {
-	m := New().(*WorkspaceModule)
-	mw := &mockWM{name: "mock", eventChan: make(chan wm.WMEvent)}
+	m := New().(*Module)
+	mw := &mockWM{name: "mock", eventChan: make(chan wm.Event)}
 	m.mu.Lock()
 	m.wm = mw
 	m.stopChan = make(chan struct{})
@@ -166,9 +166,9 @@ func TestWorkspaceModuleWatchEventsClosesOnCtxDone(t *testing.T) {
 }
 
 func TestWorkspaceModuleWatchEventsChannelClosed(t *testing.T) {
-	m := New().(*WorkspaceModule)
-	evChan := make(chan wm.WMEvent, 1)
-	evChan <- wm.WMEvent{Type: wm.EventWorkspaceChange}
+	m := New().(*Module)
+	evChan := make(chan wm.Event, 1)
+	evChan <- wm.Event{Type: wm.EventWorkspaceChange}
 	close(evChan)
 	mw := &mockWM{name: "mock", eventChan: evChan}
 	m.mu.Lock()
@@ -188,7 +188,7 @@ func TestWorkspaceModuleWatchEventsChannelClosed(t *testing.T) {
 }
 
 func TestWorkspaceModuleWatchEventsNoWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = nil
 	m.stopChan = make(chan struct{})
@@ -200,7 +200,7 @@ func TestWorkspaceModuleWatchEventsNoWM(t *testing.T) {
 // --- Render with mock WM ---
 
 func TestWorkspaceModuleRenderWithMockWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{
 		name: "mock",
@@ -223,7 +223,7 @@ func TestWorkspaceModuleRenderWithMockWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderEmptyWorkspaces(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{name: "mock", workspaces: []wm.Workspace{}}
 	m.style = defaultConfig().Style
@@ -236,7 +236,7 @@ func TestWorkspaceModuleRenderEmptyWorkspaces(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderWorkspaceEmptyNameAndID(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{
 		name: "mock",
@@ -255,7 +255,7 @@ func TestWorkspaceModuleRenderWorkspaceEmptyNameAndID(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderWorkspaceNameNoID(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{
 		name: "mock",
@@ -273,7 +273,7 @@ func TestWorkspaceModuleRenderWorkspaceNameNoID(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderUpdatesButtons(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{
 		name:       "mock",
@@ -336,7 +336,7 @@ func TestColorHexToModuleThreeChar(t *testing.T) {
 // --- Button component ---
 
 func TestWorkspaceButtonStyleActiveMonitor(t *testing.T) {
-	style := WorkspaceStyleConfig{
+	style := StyleConfig{
 		Padding:      [4]int{4, 4, 4, 4},
 		BorderWidth:  1,
 		ActiveBg:     "#4682b4ff",
@@ -350,7 +350,7 @@ func TestWorkspaceButtonStyleActiveMonitor(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigureEmptyMonitorID(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	err := m.Configure(struct{ MonitorID string }{MonitorID: ""})
 	if err != nil {
 		t.Fatalf("Configure() error: %v", err)
@@ -374,9 +374,9 @@ func TestColorHexToModuleInvalidAlpha(t *testing.T) {
 }
 
 func TestWorkspaceModuleStartError(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
-	m.wmType = wm.WMType("invalid")
+	m.wmType = wm.Type("invalid")
 	m.mu.Unlock()
 	err := m.Start(context.Background(), module_test.NewMockModuleHost())
 	if err == nil {
@@ -385,7 +385,7 @@ func TestWorkspaceModuleStartError(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigureComponentConfigWithMonitor(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	err := m.Configure(ComponentConfig{
 		MonitorID:   "DP-3",
 		MonitorName: "DP3",
@@ -401,7 +401,7 @@ func TestWorkspaceModuleConfigureComponentConfigWithMonitor(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderWithNilButtons(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.buttons = nil
 	m.wm = &mockWM{
@@ -420,9 +420,9 @@ func TestWorkspaceModuleRenderWithNilButtons(t *testing.T) {
 }
 
 func TestWorkspaceModuleWatchEventsNilHost(t *testing.T) {
-	m := New().(*WorkspaceModule)
-	evChan := make(chan wm.WMEvent, 1)
-	evChan <- wm.WMEvent{Type: wm.EventWorkspaceChange}
+	m := New().(*Module)
+	evChan := make(chan wm.Event, 1)
+	evChan <- wm.Event{Type: wm.EventWorkspaceChange}
 	close(evChan)
 	m.mu.Lock()
 	m.wm = &mockWM{name: "mock", eventChan: evChan}
@@ -434,7 +434,7 @@ func TestWorkspaceModuleWatchEventsNilHost(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigureEmptyMonitorIDAndName(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	err := m.Configure(struct {
 		MonitorID   string
 		MonitorName string
@@ -446,7 +446,7 @@ func TestWorkspaceModuleConfigureEmptyMonitorIDAndName(t *testing.T) {
 
 func TestWorkspaceModuleRenderFilterOutWorkspace(t *testing.T) {
 	// Workspace on HDMI-1 should be filtered when monitorID is DP-1
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{
 		name: "mock",
@@ -482,7 +482,7 @@ func TestColorHexToModuleInvalidChannel(t *testing.T) {
 }
 
 func TestWorkspaceModuleStopNilWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.stopChan = nil
 	m.wm = nil
@@ -494,10 +494,10 @@ func TestWorkspaceModuleStopNilWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleWatchEventsStopChan(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	stopChan := make(chan struct{})
 	m.mu.Lock()
-	m.wm = &mockWM{name: "mock", eventChan: make(chan wm.WMEvent)}
+	m.wm = &mockWM{name: "mock", eventChan: make(chan wm.Event)}
 	m.stopChan = stopChan
 	m.mu.Unlock()
 
@@ -506,9 +506,9 @@ func TestWorkspaceModuleWatchEventsStopChan(t *testing.T) {
 }
 
 func TestWorkspaceModuleWatchEventsProcessesEvent(t *testing.T) {
-	m := New().(*WorkspaceModule)
-	evChan := make(chan wm.WMEvent, 1)
-	evChan <- wm.WMEvent{Type: wm.EventWorkspaceChange}
+	m := New().(*Module)
+	evChan := make(chan wm.Event, 1)
+	evChan <- wm.Event{Type: wm.EventWorkspaceChange}
 	close(evChan)
 	host := module_test.NewMockModuleHost()
 	m.mu.Lock()
@@ -527,7 +527,7 @@ func TestWorkspaceModuleWatchEventsProcessesEvent(t *testing.T) {
 }
 
 func TestWorkspaceButtonStyleInactive(t *testing.T) {
-	style := WorkspaceStyleConfig{
+	style := StyleConfig{
 		Padding:        [4]int{4, 4, 4, 4},
 		BorderWidth:    1,
 		InactiveBg:     "#212529ff",
@@ -568,7 +568,7 @@ func TestWorkspaceButtonComponentHandle(t *testing.T) {
 }
 
 func TestWorkspaceModuleStopClearsWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	mw := &mockWM{name: "mock"}
 	m.mu.Lock()
 	m.wm = mw
@@ -589,7 +589,7 @@ func TestWorkspaceModuleStopClearsWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleSwitchWorkspaceNoWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	err := m.SwitchWorkspace("1")
 	if err == nil {
 		t.Error("expected error when no WM available")
@@ -597,7 +597,7 @@ func TestWorkspaceModuleSwitchWorkspaceNoWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleSwitchWorkspaceWithMockWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{name: "mock"}
 	m.mu.Unlock()
@@ -608,7 +608,7 @@ func TestWorkspaceModuleSwitchWorkspaceWithMockWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleHandleEventWithMockWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{name: "mock"}
 	m.mu.Unlock()
@@ -631,7 +631,7 @@ func TestWorkspaceModuleImplementsModule(t *testing.T) {
 }
 
 func TestWorkspaceModuleSetBackend(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.SetBackend(wm.WMTypeI3)
 	m.mu.RLock()
 	if m.wmType != wm.WMTypeI3 {
@@ -641,7 +641,7 @@ func TestWorkspaceModuleSetBackend(t *testing.T) {
 }
 
 func TestWorkspaceButtonStyleFocused(t *testing.T) {
-	style := WorkspaceStyleConfig{
+	style := StyleConfig{
 		Padding:       [4]int{4, 4, 4, 4},
 		BorderWidth:   1,
 		FocusedFg:     "#ffffffff",
@@ -655,7 +655,7 @@ func TestWorkspaceButtonStyleFocused(t *testing.T) {
 }
 
 func TestWorkspaceButtonStyleUrgent(t *testing.T) {
-	style := WorkspaceStyleConfig{
+	style := StyleConfig{
 		Padding:       [4]int{4, 4, 4, 4},
 		BorderWidth:   1,
 		FocusedFg:     "#ffffffff",
@@ -730,7 +730,7 @@ func TestWorkspaceModuleRenderNoWM(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderError(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWMGetError{}
 	m.mu.Unlock()
@@ -741,7 +741,7 @@ func TestWorkspaceModuleRenderError(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderOtherError(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWMOtherError{}
 	m.mu.Unlock()
@@ -752,11 +752,11 @@ func TestWorkspaceModuleRenderOtherError(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigure(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
-	m.style = WorkspaceStyleConfig{FocusedBg: "#old"}
+	m.style = StyleConfig{FocusedBg: "#old"}
 	m.mu.Unlock()
-	err := m.Configure(ComponentConfig{Style: WorkspaceStyleConfig{FocusedBg: "#new"}})
+	err := m.Configure(ComponentConfig{Style: StyleConfig{FocusedBg: "#new"}})
 	if err != nil {
 		t.Fatalf("Configure() error: %v", err)
 	}
@@ -768,35 +768,35 @@ func TestWorkspaceModuleConfigure(t *testing.T) {
 }
 
 func TestWorkspaceModuleConfigureNil(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	if err := m.Configure(nil); err != nil {
 		t.Errorf("Configure(nil) error: %v", err)
 	}
 }
 
 func TestWorkspaceModuleConfigureWrongType(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	if err := m.Configure("wrong"); err != nil {
 		t.Errorf("Configure(wrong) error: %v", err)
 	}
 }
 
 func TestWorkspaceModuleHandleEventWrongType(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	if m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventMotion, Payload: "1"}) {
 		t.Error("expected false")
 	}
 }
 
 func TestWorkspaceModuleHandleEventEmptyPayload(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	if m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: ""}) {
 		t.Error("expected false")
 	}
 }
 
 func TestWorkspaceModuleHandleEventNoWM(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	if m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "1"}) {
 		t.Error("expected false")
 	}
@@ -934,7 +934,7 @@ func TestColorHexToModuleInvalidLength(t *testing.T) {
 }
 
 func TestWorkspaceModuleRenderWithMonitorID(t *testing.T) {
-	m := New().(*WorkspaceModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.wm = &mockWM{
 		name: "mock",

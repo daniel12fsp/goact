@@ -3,6 +3,7 @@ package searchtower
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -63,7 +64,10 @@ func SaveHistory(path string, entries []HistoryEntry) error {
 	copyEntries := append([]HistoryEntry(nil), entries...)
 	sortHistory(copyEntries)
 
-	data, _ := json.MarshalIndent(historyFile{Entries: copyEntries}, "", "  ")
+	data, err := json.MarshalIndent(historyFile{Entries: copyEntries}, "", "  ")
+	if err != nil {
+		return fmt.Errorf("search_tower: marshal history: %w", err)
+	}
 
 	return os.WriteFile(filepath.Clean(path), data, 0o600)
 }

@@ -10,7 +10,8 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
-type DateTimeModule struct {
+// Module renders the current date/time in the bar.
+type Module struct {
 	format         string
 	mu             sync.RWMutex
 	updateInterval time.Duration
@@ -19,17 +20,21 @@ type DateTimeModule struct {
 	poller         shared.Poller
 }
 
-type Option func(*DateTimeModule)
+// Option is a functional option for configuring a Module.
+type Option func(*Module)
 
+// WithConfig returns an Option that applies the given component configuration
+// to a Module.
 func WithConfig(cfg componentConfig) Option {
-	return func(m *DateTimeModule) {
+	return func(m *Module) {
 		m.applyConfig(cfg)
 	}
 }
 
+// New creates a new Module with the given options.
 func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
-	m := &DateTimeModule{format: defaults.Format, padding: defaults.Padding, segment: defaults.Segment, updateInterval: defaults.UpdateInterval}
+	m := &Module{format: defaults.Format, padding: defaults.Padding, segment: defaults.Segment, updateInterval: defaults.UpdateInterval}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(m)
@@ -38,7 +43,8 @@ func New(opts ...Option) module.Component {
 	return m
 }
 
-func (m *DateTimeModule) Configure(cfg interface{}) error {
+// Configure applies a component configuration to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	datetimeCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return nil
@@ -47,8 +53,7 @@ func (m *DateTimeModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *DateTimeModule) applyConfig(datetimeCfg componentConfig) {
-
+func (m *Module) applyConfig(datetimeCfg componentConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -63,7 +68,8 @@ func (m *DateTimeModule) applyConfig(datetimeCfg componentConfig) {
 	m.segment = datetimeCfg.Segment
 }
 
-func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the datetime render tree.
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	format := m.format
 	padding := m.padding
@@ -91,7 +97,8 @@ func (m *DateTimeModule) Render(ctx context.Context) (*module.RenderTree, error)
 	}, nil
 }
 
-func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start begins periodic date/time updates.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	interval := m.updateInterval
 	m.mu.RUnlock()
@@ -101,26 +108,35 @@ func (m *DateTimeModule) Start(ctx context.Context, host module.ModuleHost) erro
 	return nil
 }
 
-func (m *DateTimeModule) Stop() error {
+// Stop halts date/time updates.
+func (m *Module) Stop() error {
 	m.poller.Stop()
 	return nil
 }
 
-func (m *DateTimeModule) SetFormat(format string) {
+// SetFormat updates the time format string (Go time layout).
+func (m *Module) SetFormat(format string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.format = format
 }
 
-func (m *DateTimeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events for the Module. Currently a no-op.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
 }
 
+// Def is the component definition for the datetime module, used for
+// auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "datetime" }
+// ComponentName returns the name of the datetime component.
+func (Def) ComponentName() string { return "datetime" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// Datetime is the singleton component definition for auto-registration.
 var Datetime Def

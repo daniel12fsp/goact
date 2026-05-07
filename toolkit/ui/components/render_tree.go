@@ -2,6 +2,7 @@ package components
 
 import "context"
 
+// RenderNodeTree renders a component node tree into a RenderTree.
 func RenderNodeTree(ctx context.Context, app *Application, root *Node) *RenderTree {
 	n := renderNodeTree(ctx, app, root)
 	if n == nil {

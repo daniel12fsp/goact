@@ -5,7 +5,7 @@ import (
 )
 
 func TestShouldRender_All(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	cfg := componentConfig{
 		ShowOnMonitor: "all",
@@ -19,7 +19,7 @@ func TestShouldRender_All(t *testing.T) {
 }
 
 func TestShouldRender_Primary(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	tests := []struct {
 		name      string
@@ -49,7 +49,7 @@ func TestShouldRender_Primary(t *testing.T) {
 }
 
 func TestShouldRender_None(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	cfg := componentConfig{
 		ShowOnMonitor: "none",
@@ -63,7 +63,7 @@ func TestShouldRender_None(t *testing.T) {
 }
 
 func TestShouldRender_SpecificMonitor(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	tests := []struct {
 		name      string
@@ -92,7 +92,7 @@ func TestShouldRender_SpecificMonitor(t *testing.T) {
 }
 
 func TestShouldRender_DefaultEmptyShowOn(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Default ShowOnMonitor is now "primary" (initialized in New())
 	defaults := defaultConfig()

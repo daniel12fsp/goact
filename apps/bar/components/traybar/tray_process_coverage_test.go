@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"sync"
@@ -966,40 +965,6 @@ func TestRealTrayProcessX11Ops_NonNil(t *testing.T) {
 
 // ============================================================
 // fakeConn helpers
-// ============================================================
-
-type fakeConnForTrayProcess struct {
-	mu       sync.Mutex
-	writes   [][]byte
-	deadline time.Time
-	closed   bool
-}
-
-func (f *fakeConnForTrayProcess) Read([]byte) (int, error)              { return 0, io.EOF }
-func (f *fakeConnForTrayProcess) LocalAddr() net.Addr                   { return fakeAddr("local") }
-func (f *fakeConnForTrayProcess) RemoteAddr() net.Addr                  { return fakeAddr("remote") }
-func (f *fakeConnForTrayProcess) SetReadDeadline(time.Time) error       { return nil }
-func (f *fakeConnForTrayProcess) SetWriteDeadline(time.Time) error      { return nil }
-func (f *fakeConnForTrayProcess) Write(b []byte) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	cp := make([]byte, len(b))
-	copy(cp, b)
-	f.writes = append(f.writes, cp)
-	return len(b), nil
-}
-func (f *fakeConnForTrayProcess) Close() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.closed = true
-	return nil
-}
-func (f *fakeConnForTrayProcess) SetDeadline(t time.Time) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.deadline = t
-	return nil
-}
 
 // ============================================================
 // SendBarWindow tests (existing from tray_process_deps_test.go, plus extras)

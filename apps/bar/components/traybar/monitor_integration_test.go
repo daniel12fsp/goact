@@ -8,7 +8,7 @@ import (
 // TestShouldRender_Integration_AllMonitors ensures that 'all' renders on both
 // primary and secondary monitors.
 func TestShouldRender_Integration_AllMonitors(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Configure componentConfig BEFORE MonitorConfig.
 	mod.Configure(componentConfig{ShowOnMonitor: "all"})
@@ -37,7 +37,7 @@ func TestShouldRender_Integration_AllMonitors(t *testing.T) {
 // TestShouldRender_Integration_PrimaryOnly ensures that 'primary' only renders
 // on the primary monitor.
 func TestShouldRender_Integration_PrimaryOnly(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Configure ShowOnMonitor BEFORE MonitorConfig, since
 	// componentConfig replaces the entire config struct.
@@ -66,7 +66,7 @@ func TestShouldRender_Integration_PrimaryOnly(t *testing.T) {
 
 // TestShouldRender_Integration_None ensures that 'none' hides on all monitors.
 func TestShouldRender_Integration_None(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(componentConfig{ShowOnMonitor: "none"})
 
@@ -94,7 +94,7 @@ func TestShouldRender_Integration_None(t *testing.T) {
 // TestShouldRender_Integration_SpecificMonitor ensures rendering only on
 // the specified monitor ID.
 func TestShouldRender_Integration_SpecificMonitor(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Configure componentConfig BEFORE MonitorConfig.
 	mod.Configure(componentConfig{ShowOnMonitor: "left-monitor"})
@@ -120,7 +120,7 @@ func TestShouldRender_Integration_SpecificMonitor(t *testing.T) {
 
 // TestMonitorConfig_ForceTake ensures force_take is propagated.
 func TestMonitorConfig_ForceTake(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Initially false
 	if mod.forceTake {
@@ -136,7 +136,7 @@ func TestMonitorConfig_ForceTake(t *testing.T) {
 
 // TestMonitorConfig_PreservesIsPrimary ensures IsPrimary is correctly stored.
 func TestMonitorConfig_PreservesIsPrimary(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(MonitorConfig{MonitorID: "mon-1", IsPrimary: true, ForceTake: false})
 

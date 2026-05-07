@@ -1,3 +1,4 @@
+// Package ram provides a bar module that displays RAM usage percentage.
 package ram
 
 import (

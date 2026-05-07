@@ -6,17 +6,22 @@ import (
 	"path/filepath"
 )
 
-type WMType string
+// Type identifies a window manager implementation.
+type Type string
 
 const (
-	WMTypeAuto    WMType = "auto"
-	WMTypeI3      WMType = "i3"
-	WMTypeGeneric WMType = "generic"
+	// WMTypeAuto auto-detects the window manager.
+	WMTypeAuto Type = "auto"
+	// WMTypeI3 uses i3/Sway IPC.
+	WMTypeI3 Type = "i3"
+	// WMTypeGeneric is a no-op fallback.
+	WMTypeGeneric Type = "generic"
 )
 
 // newI3AdapterFn is swappable for testing.
 var newI3AdapterFn = NewI3Adapter
 
+// DetectWindowManager auto-detects the running window manager.
 func DetectWindowManager() WindowManager {
 	if socket := os.Getenv("I3SOCK"); socket != "" {
 		adapter, err := newI3AdapterFn()
@@ -37,7 +42,8 @@ func DetectWindowManager() WindowManager {
 	return NewGenericAdapter()
 }
 
-func NewWindowManager(wmType WMType) (WindowManager, error) {
+// NewWindowManager creates a WindowManager for the given type.
+func NewWindowManager(wmType Type) (WindowManager, error) {
 	switch wmType {
 	case WMTypeAuto:
 		return DetectWindowManager(), nil

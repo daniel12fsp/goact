@@ -113,17 +113,7 @@ func TestParseHexRenderColor_NoHash8CharBadAlpha(t *testing.T) {
 // ── NewFrameworkRuntime remaining branches ──
 
 func TestNewFrameworkRuntime_PositiveHeight(t *testing.T) {
-	root := dsl.Window(map[string]any{"height": 40, "position": "top"})
-	type hp struct {
-		root dsl.Element
-	}
-	provider := &struct {
-		root dsl.Element
-	}{
-		root: root,
-	}
-	// We can't use anonymous struct method easily, use a real provider
-	_ = provider
+	_ = dsl.Window(map[string]any{"height": 40, "position": "top"})
 }
 
 // ── applyFluxAction automation action paths ──
@@ -379,7 +369,7 @@ func TestRun_InitialRenderError(t *testing.T) {
 
 type errorProcessBackend struct{}
 
-func (errorProcessBackend) Init(*display.DisplayConfig) error         { return nil }
+func (errorProcessBackend) Init(*display.Config) error         { return nil }
 func (errorProcessBackend) CreateBar(opts display.BarOptions) (display.BarSurface, error) { return testSurface{}, nil }
 func (errorProcessBackend) CreateTrayWindow(opts display.BarOptions) (display.BarSurface, error) { return testSurface{}, nil }
 func (errorProcessBackend) ProcessEvents(ctx context.Context) error  { return errors.New("x11 error") }
@@ -442,7 +432,7 @@ func TestStartAutomationFromEnv_Success(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "steps.json")
 	content := `[{"type":"click","component_id":"test","delay_ms":0}]`
-	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write steps file: %v", err)
 	}
 
@@ -477,7 +467,7 @@ func (p *storeProviderWithCR) FluxStore() *flux.Store    { return p.store }
 func TestStartAutomationFromEnv_BadStepsJSON(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bad.json")
-	if err := os.WriteFile(path, []byte("not json"), 0644); err != nil {
+	if err := os.WriteFile(path, []byte("not json"), 0600); err != nil {
 		t.Fatalf("write bad steps file: %v", err)
 	}
 
@@ -820,7 +810,7 @@ type initErrorBackend struct {
 	testBackend
 }
 
-func (b *initErrorBackend) Init(cfg *display.DisplayConfig) error {
+func (b *initErrorBackend) Init(cfg *display.Config) error {
 	return errors.New("init failed")
 }
 

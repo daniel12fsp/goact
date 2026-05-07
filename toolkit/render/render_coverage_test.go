@@ -16,6 +16,19 @@ import (
 	"toolkit/ui/components"
 )
 
+// safeUint8 converts an int to uint8, clamping to [0, 255]. This avoids gosec
+// false positives for integer overflow in test setup code where the input values
+// are known to be bounded by loop iteration limits.
+func safeUint8(v int) uint8 {
+	if v > 255 {
+		return 255
+	}
+	if v < 0 {
+		return 0
+	}
+	return uint8(v)
+}
+
 // mockFontManager provides a minimal font for testing without touching the filesystem.
 type mockFontManager struct {
 	face font.Face
@@ -391,7 +404,7 @@ func TestComputeModulePlacements_NilTreeOrRoot(t *testing.T) {
 		YOffset:       0,
 		ContentHeight: 30,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 30, 0)
+	placements := r.computeModulePlacements(trees, unit, 30, 0)
 	if len(placements) != 0 {
 		t.Fatalf("expected 0 placements, got %d", len(placements))
 	}
@@ -408,7 +421,7 @@ func TestComputeModulePlacements_IndexOutOfBounds(t *testing.T) {
 		YOffset:       0,
 		ContentHeight: 30,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 30, 0)
+	placements := r.computeModulePlacements(trees, unit, 30, 0)
 	if len(placements) != 0 {
 		t.Fatalf("expected 0 placements, got %d", len(placements))
 	}
@@ -425,7 +438,7 @@ func TestComputeModulePlacements_YOffsetOutOfBounds(t *testing.T) {
 		YOffset:       30,
 		ContentHeight: 30,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 20, 0)
+	placements := r.computeModulePlacements(trees, unit, 20, 0)
 	if len(placements) != 0 {
 		t.Fatalf("expected 0 placements, got %d", len(placements))
 	}
@@ -442,7 +455,7 @@ func TestComputeModulePlacements_ContentHeightClamped(t *testing.T) {
 		YOffset:       5,
 		ContentHeight: 100,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 20, 0)
+	placements := r.computeModulePlacements(trees, unit, 20, 0)
 	if len(placements) != 1 {
 		t.Fatalf("expected 1 placement, got %d", len(placements))
 	}
@@ -463,7 +476,7 @@ func TestComputeModulePlacements_YOffsetNegativeClamped(t *testing.T) {
 		YOffset:       -5,
 		ContentHeight: -1,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 20, 0)
+	placements := r.computeModulePlacements(trees, unit, 20, 0)
 	if len(placements) != 1 {
 		t.Fatalf("expected 1 placement, got %d", len(placements))
 	}
@@ -581,7 +594,7 @@ func TestResolveContainerGap_NegativeGap(t *testing.T) {
 			Gap: -5,
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	if gap != 0 {
 		t.Fatalf("expected gap=0 for negative, got %d", gap)
 	}
@@ -601,7 +614,7 @@ func TestResolveContainerGap_ModuleGapFallback(t *testing.T) {
 			{ModuleName: "mod2", Type: components.RenderNodeText, Text: "b", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	if gap != 10 {
 		t.Fatalf("expected gap=10 (module gap), got %d", gap)
 	}
@@ -622,7 +635,7 @@ func TestResolveContainerGap_IconSpacingFallback(t *testing.T) {
 			{ModuleName: "", Type: components.RenderNodeText, Text: "b", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	if gap != 5 {
 		t.Fatalf("expected gap=5 (icon spacing), got %d", gap)
 	}
@@ -637,7 +650,7 @@ func TestBuildFlexItems_NilChild(t *testing.T) {
 			{Type: components.RenderNodeText, Text: "a", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	items := r.buildFlexItems(node, 0, 30)
+	items := r.buildFlexItems(node, 30)
 	if len(items) != 2 {
 		t.Fatalf("expected 2 items, got %d", len(items))
 	}
@@ -826,7 +839,7 @@ func TestContainerMeasuredWidth_IconSpacing(t *testing.T) {
 			{Type: components.RenderNodeText, Text: "b", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	w := containerMeasuredWidth(node, 12, 0, 0, 0, r)
+	w := containerMeasuredWidth(node, 0, 0, 0, r)
 	if w <= 0 {
 		t.Fatalf("expected positive container measured width, got %d", w)
 	}
@@ -1348,7 +1361,7 @@ func TestComposeImage(t *testing.T) {
 	srcImg := image.NewRGBA(image.Rect(0, 0, 10, 10))
 	for y := 0; y < 10; y++ {
 		for x := 0; x < 10; x++ {
-			srcImg.Set(x, y, color.RGBA{R: uint8(y * 20), G: uint8(x * 20), B: 128, A: 255})
+			srcImg.Set(x, y, color.RGBA{R: safeUint8(y * 20), G: safeUint8(x * 20), B: 128, A: 255})
 		}
 	}
 	r.composeImage(c, srcImg, 5, 5, 10, 10)
@@ -1894,7 +1907,7 @@ func TestComputeModulePlacements_ZeroContentHeight(t *testing.T) {
 		YOffset:       0,
 		ContentHeight: 0,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 20, 0)
+	placements := r.computeModulePlacements(trees, unit, 20, 0)
 	// ContentHeight <= 0 → ContentHeight = height (20), then YOffset+ContentHeight=20, not > height, not clamped
 	if len(placements) != 1 {
 		t.Fatalf("expected 1 placement, got %d", len(placements))
@@ -1968,7 +1981,7 @@ func TestBuildFlexItems_ModuleContainerStretch(t *testing.T) {
 			},
 		},
 	}
-	items := r.buildFlexItems(node, 5, 50)
+	items := r.buildFlexItems(node, 50)
 	if len(items) != 1 {
 		t.Fatalf("expected 1 item, got %d", len(items))
 	}
@@ -2050,7 +2063,7 @@ func TestComputeModulePlacements_YOffsetBeyondHeight(t *testing.T) {
 		YOffset:       500,
 		ContentHeight: 30,
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 20, 0)
+	placements := r.computeModulePlacements(trees, unit, 20, 0)
 	// YOffset >= height → no placements
 	if len(placements) != 0 {
 		t.Fatalf("expected 0 placements, got %d", len(placements))
@@ -2064,7 +2077,7 @@ func TestResolveContainerGap_ExplicitGap(t *testing.T) {
 			Gap: 15,
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	if gap != 15 {
 		t.Fatalf("expected gap=15, got %d", gap)
 	}
@@ -2085,7 +2098,7 @@ func TestResolveContainerGap_NegativeIconSpacingFallback(t *testing.T) {
 			{ModuleName: "", Type: components.RenderNodeText, Text: "b", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	// gap=0, gap <= 0 → gap = IconSpacing = -5, then gap < 0 → gap = 0
 	if gap != 0 {
 		t.Fatalf("expected gap=0, got %d", gap)
@@ -2106,7 +2119,7 @@ func TestResolveContainerGap_BackgroundNotNil(t *testing.T) {
 			{ModuleName: "mod1", Type: components.RenderNodeText, Text: "a", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	if gap != 5 {
 		t.Fatalf("expected gap=5 (icon spacing), got %d", gap)
 	}
@@ -2127,7 +2140,7 @@ func TestResolveContainerGap_NoChildrenWithModuleName(t *testing.T) {
 			{ModuleName: "", Type: components.RenderNodeText, Text: "b", Style: components.RenderStyle{FontSize: 12}},
 		},
 	}
-	gap := r.resolveContainerGap(node, 30)
+	gap := r.resolveContainerGap(node)
 	// Loop checks children but none have ModuleName → stays IconSpacing
 	if gap != 3 {
 		t.Fatalf("expected gap=3 (icon spacing fallback), got %d", gap)
@@ -2150,7 +2163,7 @@ func TestBuildFlexItems_ZeroWidthChild(t *testing.T) {
 			},
 		},
 	}
-	items := r.buildFlexItems(node, 5, 50)
+	items := r.buildFlexItems(node, 50)
 	if len(items) != 1 {
 		t.Fatalf("expected 1 item, got %d", len(items))
 	}
@@ -2235,7 +2248,7 @@ func TestComposeImage_VerticalOverflow(t *testing.T) {
 	srcImg := image.NewRGBA(image.Rect(0, 0, 10, 40))
 	for y := 0; y < 40; y++ {
 		for x := 0; x < 10; x++ {
-			srcImg.Set(x, y, color.RGBA{R: uint8(y * 6), G: 128, B: 128, A: 255})
+			srcImg.Set(x, y, color.RGBA{R: safeUint8(y * 6), G: 128, B: 128, A: 255})
 		}
 	}
 	r.composeImage(c, srcImg, 0, 0, 10, 10)
@@ -2496,7 +2509,7 @@ func TestComputeModulePlacements_LastIdx(t *testing.T) {
 			Background: &components.RenderColor{R: 50, G: 50, B: 200, A: 255},
 		},
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 30, 0)
+	placements := r.computeModulePlacements(trees, unit, 30, 0)
 	if len(placements) != 1 {
 		t.Fatalf("expected 1 placement, got %d", len(placements))
 	}
@@ -2521,7 +2534,7 @@ func TestComputeModulePlacements_SegmentWithSeparator(t *testing.T) {
 		},
 	}
 	// sepW > 0 and Segment.Background != nil → segW increased by sepW
-	placements := r.computeModulePlacements(trees, unit, 200, 30, 5)
+	placements := r.computeModulePlacements(trees, unit, 30, 5)
 	if len(placements) != 1 {
 		t.Fatalf("expected 1 placement, got %d", len(placements))
 	}
@@ -2611,7 +2624,7 @@ func TestFontManager_NewWithRealScan(t *testing.T) {
 func TestFontManager_ScanDir_WithTtfFile(t *testing.T) {
 	tmpDir := t.TempDir()
 	// Create a fake .ttf file (won't be loadable but will be discovered)
-	err := os.WriteFile(tmpDir+"/test.ttf", []byte("fake font data"), 0644)
+	err := os.WriteFile(tmpDir+"/test.ttf", []byte("fake font data"), 0600)
 	if err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
@@ -2648,7 +2661,7 @@ func TestFontManager_LoadFont_ReadError(t *testing.T) {
 func TestFontManager_LoadFont_ParseError(t *testing.T) {
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/bad.otf"
-	err := os.WriteFile(tmpFile, []byte("not a valid font"), 0644)
+	err := os.WriteFile(tmpFile, []byte("not a valid font"), 0600)
 	if err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
@@ -2670,7 +2683,7 @@ func TestFontManager_LoadFont_NewFace(t *testing.T) {
 	// by creating a valid minimal TTF file
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/test.ttf"
-	err := os.WriteFile(tmpFile, []byte("dummy font content that fails NewFace"), 0644)
+	err := os.WriteFile(tmpFile, []byte("dummy font content that fails NewFace"), 0600)
 	if err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
@@ -2721,7 +2734,7 @@ func TestFontManager_ScanFontDirs_PathIsFile(t *testing.T) {
 	// The Walk callback will process it normally
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/notafont.txt"
-	if err := os.WriteFile(tmpFile, []byte("block"), 0644); err != nil {
+	if err := os.WriteFile(tmpFile, []byte("block"), 0600); err != nil {
 		t.Fatalf("failed to create file: %v", err)
 	}
 
@@ -2751,7 +2764,7 @@ func TestComputeModulePlacements_BorderRadiusOnly(t *testing.T) {
 			BorderRadius: 4,
 		},
 	}
-	placements := r.computeModulePlacements(trees, unit, 200, 30, 0)
+	placements := r.computeModulePlacements(trees, unit, 30, 0)
 	if len(placements) != 1 {
 		t.Fatalf("expected 1 placement, got %d", len(placements))
 	}

@@ -9,6 +9,7 @@ import (
 	"toolkit/log"
 )
 
+// StepDriver is the subset of Driver used to execute individual steps.
 type StepDriver interface {
 	Click(id string) error
 	Type(id string, text string) error
@@ -18,15 +19,18 @@ type StepDriver interface {
 	GetState(id string) (ComponentState, bool)
 }
 
+// RuntimeInspector inspects the running UI for assertion evaluation.
 type RuntimeInspector interface {
 	HasText(ctx context.Context, needle string) (bool, error)
 	HasComponent(id string) bool
 }
 
+// SettleWaiter blocks until the UI has settled after a state change.
 type SettleWaiter interface {
 	WaitUntilSettled(ctx context.Context, timeout time.Duration) error
 }
 
+// ExecutionError captures the context of a failed execution step.
 type ExecutionError struct {
 	Step    int
 	Kind    string
@@ -40,6 +44,7 @@ func (e *ExecutionError) Error() string {
 
 func (e *ExecutionError) Unwrap() error { return e.Cause }
 
+// Executor runs automation steps against a Driver and Inspector.
 type Executor struct {
 	driver    StepDriver
 	inspector RuntimeInspector
@@ -47,10 +52,12 @@ type Executor struct {
 	timeout   time.Duration
 }
 
+// NewExecutor creates an Executor with default settings.
 func NewExecutor(driver StepDriver, inspector RuntimeInspector, waiter SettleWaiter) *Executor {
 	return &Executor{driver: driver, inspector: inspector, waiter: waiter, timeout: 2 * time.Second}
 }
 
+// Execute runs each step sequentially, stopping on first error.
 func (e *Executor) Execute(ctx context.Context, steps []Step) error {
 	for i, step := range steps {
 		log.Info("automation: step start", "step", i, "action", step.Action, "assert", step.Assert, "component_id", step.ComponentID)
@@ -72,34 +79,7 @@ func (e *Executor) Execute(ctx context.Context, steps []Step) error {
 }
 
 func (e *Executor) execAction(ctx context.Context, i int, step Step) error {
-	var err error
-	settle := true
-	switch step.Action {
-	case ActionClick:
-		err = e.driver.Click(step.ComponentID)
-	case ActionTypeText:
-		err = e.driver.Type(step.ComponentID, step.Text)
-	case ActionTyping:
-		current, ok := e.driver.GetState(step.ComponentID)
-		if !ok {
-			err = fmt.Errorf("component %s not found", step.ComponentID)
-			break
-		}
-		err = e.driver.Type(step.ComponentID, appendStateText(current.Value, step.Text))
-	case ActionFocus:
-		err = e.driver.Focus(step.ComponentID)
-	case ActionBlur:
-		err = e.driver.Blur()
-	case ActionSetState:
-		err = e.driver.SetState(step.ComponentID, *step.Patch)
-	case ActionDispatch:
-		if step.Dispatch != nil {
-			err = dispatchAction(e.driver, *step.Dispatch)
-		}
-	case ActionWait:
-		settle = false
-		err = e.wait(ctx, stepTimeout(step, e.timeout))
-	}
+	settle, err := e.runAction(ctx, step)
 	if err != nil {
 		return &ExecutionError{Step: i, Kind: "action", Cause: err, RawStep: step}
 	}
@@ -109,6 +89,47 @@ func (e *Executor) execAction(ctx context.Context, i int, step Step) error {
 		}
 	}
 	return nil
+}
+
+func (e *Executor) runAction(ctx context.Context, step Step) (settle bool, err error) {
+	settle = true
+	switch step.Action {
+	case ActionClick:
+		err = e.driver.Click(step.ComponentID)
+	case ActionTypeText:
+		err = e.driver.Type(step.ComponentID, step.Text)
+	case ActionTyping:
+		err = e.typingAction(step)
+	case ActionFocus:
+		err = e.driver.Focus(step.ComponentID)
+	case ActionBlur:
+		err = e.driver.Blur()
+	case ActionSetState:
+		err = e.driver.SetState(step.ComponentID, *step.Patch)
+	case ActionDispatch:
+		err = e.dispatchStepAction(step)
+	case ActionWait:
+		settle = false
+		err = e.wait(ctx, stepTimeout(step, e.timeout))
+	}
+	return
+}
+
+// typingAction appends text to a component's current value.
+func (e *Executor) typingAction(step Step) error {
+	current, ok := e.driver.GetState(step.ComponentID)
+	if !ok {
+		return fmt.Errorf("component %s not found", step.ComponentID)
+	}
+	return e.driver.Type(step.ComponentID, appendStateText(current.Value, step.Text))
+}
+
+// dispatchStepAction executes a dispatch action using the step's embedded Action.
+func (e *Executor) dispatchStepAction(step Step) error {
+	if step.Dispatch == nil {
+		return nil
+	}
+	return dispatchAction(e.driver, *step.Dispatch)
 }
 
 func (e *Executor) execAssert(ctx context.Context, i int, step Step) error {
@@ -151,6 +172,7 @@ func stepTimeout(step Step, fallback time.Duration) time.Duration {
 	return time.Duration(step.TimeoutMS) * time.Millisecond
 }
 
+// dispatchAction executes a generic Action against the driver.
 func dispatchAction(driver StepDriver, action Action) error {
 	switch action.Type {
 	case ActionClick:
@@ -168,7 +190,10 @@ func dispatchAction(driver StepDriver, action Action) error {
 	case ActionBlur:
 		return driver.Blur()
 	case ActionSetState:
-		patch, _ := action.Payload.(ComponentStatePatch)
+		patch, ok := action.Payload.(ComponentStatePatch)
+		if !ok {
+			return fmt.Errorf("invalid payload type for ActionSetState")
+		}
 		return driver.SetState(action.ComponentID, patch)
 	default:
 		return fmt.Errorf("unsupported dispatch action type %q", action.Type)

@@ -1,3 +1,4 @@
+// Package microphone provides a bar module that displays microphone level and mute status.
 package microphone
 
 import (
@@ -6,7 +7,9 @@ import (
 	"bar/components/shared"
 )
 
-type MicrophoneIcons struct {
+// Icons defines the icon characters and image sources for microphone
+// states.
+type Icons struct {
 	Muted          string
 	Active         string
 	MutedImageSrc  string
@@ -15,8 +18,8 @@ type MicrophoneIcons struct {
 
 type componentConfig struct {
 	UpdateInterval time.Duration
-	Icons          MicrophoneIcons
-	ImageSrcs      MicrophoneIcons
+	Icons          Icons
+	ImageSrcs      Icons
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -24,13 +27,13 @@ type componentConfig struct {
 func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: time.Second,
-		Icons: MicrophoneIcons{
+		Icons: Icons{
 			Muted:          "\uf131",
 			Active:         "\uf130",
 			MutedImageSrc:  "microphone-muted.svg",
 			ActiveImageSrc: "microphone-active.svg",
 		},
-		ImageSrcs: MicrophoneIcons{
+		ImageSrcs: Icons{
 			MutedImageSrc:  "microphone-muted.svg",
 			ActiveImageSrc: "microphone-active.svg",
 		},

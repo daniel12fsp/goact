@@ -301,8 +301,8 @@ func windowExists(x11 X11Ops, w xproto.Window) bool {
 	if w == 0 {
 		return false
 	}
-	exists, _ := x11.GetGeometry(xproto.Drawable(w))
-	return exists
+	exists, err := x11.GetGeometry(xproto.Drawable(w))
+	return err == nil && exists
 }
 
 func waitForTrayEvents(ctx context.Context, cfg runConfig, env *TrayEnv, tc *trayCtx) error {

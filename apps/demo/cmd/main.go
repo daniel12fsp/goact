@@ -41,7 +41,9 @@ func run(
 ) error {
 	level, err := apputil.ParseLogLevel(logLevel)
 	if err != nil {
-		fmt.Fprintf(stderr, "invalid startup options: %v\n", err)
+		if _, writeErr := fmt.Fprintf(stderr, "invalid startup options: %v\n", err); writeErr != nil {
+			return err
+		}
 		return err
 	}
 	log.Init(stderr, level)

@@ -3,7 +3,6 @@ package disk
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -85,7 +84,7 @@ func TestDiskModuleStartStop(t *testing.T) {
 }
 
 func TestDiskModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 	if err := m.Start(context.Background(), host); err != nil {
 		t.Fatalf("Start() error: %v", err)
@@ -102,7 +101,7 @@ func TestDiskModuleStartStopsAndRestartsPolling(t *testing.T) {
 }
 
 func TestDiskModuleStartTwice(t *testing.T) {
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 	if err := m.Start(context.Background(), host); err != nil {
 		t.Fatalf("first Start() error: %v", err)
@@ -114,7 +113,7 @@ func TestDiskModuleStartTwice(t *testing.T) {
 }
 
 func TestDiskModuleConfigure(t *testing.T) {
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	cfg := defaultConfig()
 	cfg.MountPoint = "/home"
 	cfg.UpdateInterval = 60 * time.Second
@@ -140,7 +139,7 @@ func TestDiskModuleConfigure(t *testing.T) {
 }
 
 func TestDiskModuleConfigureWrongType(t *testing.T) {
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	err := m.Configure("not a config")
 	if err == nil {
 		t.Error("expected error for wrong config type")
@@ -148,7 +147,7 @@ func TestDiskModuleConfigureWrongType(t *testing.T) {
 }
 
 func TestDiskModuleConfigureNil(t *testing.T) {
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	err := m.Configure(nil)
 	if err == nil {
 		t.Error("expected error for nil config")
@@ -165,7 +164,7 @@ func TestDiskModuleNewNilOpt(t *testing.T) {
 func TestDiskModuleNewWithOpts(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.MountPoint = "/data"
-	m := New(WithConfig(cfg)).(*DiskModule)
+	m := New(WithConfig(cfg)).(*Module)
 	m.mu.RLock()
 	mount := m.mountPoint
 	m.mu.RUnlock()
@@ -175,7 +174,7 @@ func TestDiskModuleNewWithOpts(t *testing.T) {
 }
 
 func TestDiskModuleNewMultipleOpts(t *testing.T) {
-	m := New(WithConfig(defaultConfig()), nil).(*DiskModule)
+	m := New(WithConfig(defaultConfig()), nil).(*Module)
 	if m == nil {
 		t.Fatal("expected non-nil module")
 	}
@@ -202,7 +201,7 @@ func TestRefreshDiskUsage_Error(t *testing.T) {
 	readDiskUsageFn = func(mount string) (uint64, uint64, error) {
 		return 0, 0, errors.New("disk error")
 	}
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasMetrics = true
 	m.used = 100
@@ -219,8 +218,8 @@ func TestRefreshDiskUsage_Error(t *testing.T) {
 
 // --- Render tests ---
 
-func setupDiskModule() *DiskModule {
-	m := New().(*DiskModule)
+func setupDiskModule() *Module {
+	m := New().(*Module)
 	m.mu.Lock()
 	m.mountPoint = "/"
 	m.icon = defaultConfig().Icon
@@ -319,7 +318,7 @@ func TestDiskModuleRenderNearFull(t *testing.T) {
 }
 
 func TestDiskModuleHandleEvent(t *testing.T) {
-	m := New().(*DiskModule)
+	m := New().(*Module)
 	for i, ev := range []module.UIEvent{
 		{Type: module.UIEventButtonPress, Payload: "up"},
 		{Type: module.UIEventMotion, Payload: ""},
@@ -360,5 +359,4 @@ func TestDiskModuleWithConfig(t *testing.T) {
 }
 
 func init() {
-	_ = fmt.Sprintf("")
 }

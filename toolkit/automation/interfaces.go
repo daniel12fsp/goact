@@ -1,7 +1,7 @@
 package automation
 
-// AutomationDriver provides programmatic control over UI components.
-type AutomationDriver interface {
+// Driver provides programmatic control over UI components.
+type Driver interface {
 	Click(id string) error
 	Type(id string, text string) error
 	Focus(id string) error

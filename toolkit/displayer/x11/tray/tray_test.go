@@ -874,9 +874,9 @@ func TestSigned16ToUint32(t *testing.T) {
 		{-32768, 0xFFFF8000},
 	}
 	for _, tt := range tests {
-		got := signed16ToUint32(tt.input)
+		got := safeInt16ToUint32(tt.input)
 		if got != tt.want {
-			t.Errorf("signed16ToUint32(%d) = %d, want %d", tt.input, got, tt.want)
+			t.Errorf("safeInt16ToUint32(%d) = %d, want %d", tt.input, got, tt.want)
 		}
 	}
 }
@@ -997,8 +997,8 @@ type trayMockConn struct {
 	closeCalls             int
 	sendEventCalls         int
 	setupInfo              *xproto.SetupInfo
-	newWindowIdResult      xproto.Window
-	newWindowIdErr         error
+	newWindowIDResult      xproto.Window
+	newWindowIDErr         error
 	createWindowErr        error
 	destroyWindowErr       error
 	internAtomErr          error
@@ -1034,13 +1034,13 @@ func (m *trayMockConn) WaitForEvent() (xgb.Event, error) {
 func (m *trayMockConn) Sync()                       { m.syncCalls++ }
 func (m *trayMockConn) Close()                      { m.closeCalls++ }
 func (m *trayMockConn) SetupInfo() *xproto.SetupInfo { return m.setupInfo }
-func (m *trayMockConn) NewWindowId() (xproto.Window, error) {
-	if m.newWindowIdErr != nil { return 0, m.newWindowIdErr }
-	return m.newWindowIdResult, nil
+func (m *trayMockConn) NewWindowID() (xproto.Window, error) {
+	if m.newWindowIDErr != nil { return 0, m.newWindowIDErr }
+	return m.newWindowIDResult, nil
 }
-func (m *trayMockConn) NewGcontextId() (xproto.Gcontext, error)       { return 1, nil }
-func (m *trayMockConn) NewFontId() (xproto.Font, error)               { return 1, nil }
-func (m *trayMockConn) NewCursorId() (xproto.Cursor, error)           { return 1, nil }
+func (m *trayMockConn) NewGcontextID() (xproto.Gcontext, error)       { return 1, nil }
+func (m *trayMockConn) NewFontID() (xproto.Font, error)               { return 1, nil }
+func (m *trayMockConn) NewCursorID() (xproto.Cursor, error)           { return 1, nil }
 func (m *trayMockConn) CreateWindowChecked(depth byte, wid, parent xproto.Window, x, y int16, w, h uint16, bw uint16, class uint16, visual xproto.Visualid, mask uint32, list []uint32) error { return m.createWindowErr }
 func (m *trayMockConn) DestroyWindowChecked(window xproto.Window) error { return m.destroyWindowErr }
 func (m *trayMockConn) MapWindowChecked(window xproto.Window) error     { return m.mapWindowErr }
@@ -1053,7 +1053,7 @@ func (m *trayMockConn) DestroyWindow(window xproto.Window) {}
 func (m *trayMockConn) CreateGCChecked(gc xproto.Gcontext, drawable xproto.Drawable, mask uint32, list []uint32) error { return nil }
 func (m *trayMockConn) FreeGC(gc xproto.Gcontext) {}
 func (m *trayMockConn) PutImageChecked(format byte, drawable xproto.Drawable, gc xproto.Gcontext, w, h uint16, dstX, dstY int16, leftPad byte, depth byte, data []byte) error { return nil }
-func (m *trayMockConn) ChangePropertyChecked(mode byte, window xproto.Window, property, type_ xproto.Atom, format byte, dataLen uint32, data []byte) error { return nil }
+func (m *trayMockConn) ChangePropertyChecked(mode byte, window xproto.Window, property, typ xproto.Atom, format byte, dataLen uint32, data []byte) error { return nil }
 func (m *trayMockConn) InternAtom(onlyIfExists bool, name string) (xproto.Atom, error) {
 	if m.internAtomErr != nil { return 0, m.internAtomErr }
 	return m.internAtomResult, nil
@@ -1085,7 +1085,7 @@ func setupMockTray() (*TrayHost, *trayMockConn) {
 	m.setupInfo = &xproto.SetupInfo{Roots: make([]xproto.ScreenInfo, 1)}
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
 	m.internAtomResult = 1
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 
 	h := newTrayHostWithConn(m)
 	h.screen = &xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
@@ -1376,7 +1376,7 @@ func TestNewTrayHostWithConfig_NoRoots(t *testing.T) {
 func TestNewTrayHostWithConfig_CreateWindowError(t *testing.T) {
 	m := newTrayMockConn()
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.createWindowErr = errors.New("create error")
 	cfg := TrayConfig{BarWindow: 200}
 	_, err := newTrayHostWithConfig(cfg, m)
@@ -1388,7 +1388,7 @@ func TestNewTrayHostWithConfig_CreateWindowError(t *testing.T) {
 func TestNewTrayHostWithConfig_ChangeAttrError(t *testing.T) {
 	m := newTrayMockConn()
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.changeWinAttrErr = errors.New("attr error")
 	cfg := TrayConfig{BarWindow: 200}
 	_, err := newTrayHostWithConfig(cfg, m)
@@ -1400,7 +1400,7 @@ func TestNewTrayHostWithConfig_ChangeAttrError(t *testing.T) {
 func TestNewTrayHostWithConfig_InitAtomsError(t *testing.T) {
 	m := newTrayMockConn()
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.internAtomErr = errors.New("atom err")
 	cfg := TrayConfig{BarWindow: 200}
 	_, err := newTrayHostWithConfig(cfg, m)
@@ -1828,7 +1828,7 @@ func TestTrayHost_AcquireSelection_PollError(t *testing.T) {
 func TestNewTrayHostWithConfig_ScreenOOB(t *testing.T) {
 	m := newTrayMockConn()
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.internAtomResult = 1
 	m.getWinAttrReply = &xproto.GetWindowAttributesReply{}
 
@@ -1847,7 +1847,7 @@ func TestNewTrayHostWithConfig_ScreenOOB(t *testing.T) {
 func TestNewTrayHostWithConfig_NegativeScreen(t *testing.T) {
 	m := newTrayMockConn()
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.internAtomResult = 1
 
 	cfg := TrayConfig{BarWindow: 200, Screen: -1}
@@ -1866,7 +1866,7 @@ func TestNewTrayHostWithConfig_NegativeScreen(t *testing.T) {
 func TestNewTrayHostWithConfig_NewWindowIdError(t *testing.T) {
 	m := newTrayMockConn()
 	m.setupInfo.Roots[0] = xproto.ScreenInfo{Root: 1, RootDepth: 24, RootVisual: 0x21}
-	m.newWindowIdErr = errors.New("id alloc error")
+	m.newWindowIDErr = errors.New("id alloc error")
 	cfg := TrayConfig{BarWindow: 200}
 	_, err := newTrayHostWithConfig(cfg, m)
 	if err == nil {

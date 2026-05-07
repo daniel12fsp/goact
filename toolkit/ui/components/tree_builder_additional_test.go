@@ -1,6 +1,7 @@
 package components
 
 import (
+	"context"
 	"testing"
 )
 
@@ -186,17 +187,17 @@ func TestComponentStateAdapter(t *testing.T) {
 	adapter := &componentStateAdapter{
 		componentStateAccessor: &BaseRuntimeComponent{id: "test"},
 	}
-	tree, err := adapter.Render(nil)
+	tree, err := adapter.Render(context.Background())
 	if err != nil || tree != nil {
 		t.Fatal("componentStateAdapter.Render should return nil, nil")
 	}
-	if err := adapter.Start(nil, nil); err != nil {
+	if err := adapter.Start(context.Background(), nil); err != nil {
 		t.Fatal("componentStateAdapter.Start should return nil")
 	}
 	if err := adapter.Stop(); err != nil {
 		t.Fatal("componentStateAdapter.Stop should return nil")
 	}
-	if adapter.HandleEvent(nil, UIEvent{}) {
+	if adapter.HandleEvent(context.Background(), UIEvent{}) {
 		t.Fatal("componentStateAdapter.HandleEvent should return false")
 	}
 }
@@ -205,17 +206,17 @@ func TestFocusedKeyStateAdapter(t *testing.T) {
 	adapter := &focusedKeyStateAdapter{
 		componentFocusedKeyAccessor: nil,
 	}
-	tree, err := adapter.Render(nil)
+	tree, err := adapter.Render(context.Background())
 	if err != nil || tree != nil {
 		t.Fatal("focusedKeyStateAdapter.Render should return nil, nil")
 	}
-	if err := adapter.Start(nil, nil); err != nil {
+	if err := adapter.Start(context.Background(), nil); err != nil {
 		t.Fatal("focusedKeyStateAdapter.Start should return nil")
 	}
 	if err := adapter.Stop(); err != nil {
 		t.Fatal("focusedKeyStateAdapter.Stop should return nil")
 	}
-	if adapter.HandleEvent(nil, UIEvent{}) {
+	if adapter.HandleEvent(context.Background(), UIEvent{}) {
 		t.Fatal("focusedKeyStateAdapter.HandleEvent should return false")
 	}
 }

@@ -16,7 +16,7 @@ import (
 // --- Configure tests ---
 
 func TestConfigure_ComponentConfig_IconSize(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(componentConfig{IconSize: 48})
 
@@ -26,7 +26,7 @@ func TestConfigure_ComponentConfig_IconSize(t *testing.T) {
 }
 
 func TestConfigure_ComponentConfig_Spacing(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(componentConfig{Spacing: 8})
 
@@ -36,7 +36,7 @@ func TestConfigure_ComponentConfig_Spacing(t *testing.T) {
 }
 
 func TestConfigure_ComponentConfig_Padding(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	cfg := componentConfig{Padding: [4]int{2, 4, 2, 4}}
 	mod.Configure(cfg)
@@ -47,7 +47,7 @@ func TestConfigure_ComponentConfig_Padding(t *testing.T) {
 }
 
 func TestConfigure_ComponentConfig_ForceTake(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(componentConfig{ForceTake: true})
 
@@ -57,7 +57,7 @@ func TestConfigure_ComponentConfig_ForceTake(t *testing.T) {
 }
 
 func TestConfigure_UnknownType(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	err := mod.Configure("invalid")
 	if err != nil {
 		t.Errorf("Configure with unknown type should not error: %v", err)
@@ -65,7 +65,7 @@ func TestConfigure_UnknownType(t *testing.T) {
 }
 
 func TestConfigure_MultipleCalls(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(componentConfig{IconSize: 32, Spacing: 6})
 	mod.Configure(MonitorConfig{
@@ -151,7 +151,7 @@ func TestBarWindowFromHandle_ZeroUintptr(t *testing.T) {
 // --- HandleEvent tests ---
 
 func TestHandleEvent_ReturnsFalse(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// HandleEvent always returns false (event not consumed)
 	if mod.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress}) {
@@ -160,9 +160,9 @@ func TestHandleEvent_ReturnsFalse(t *testing.T) {
 }
 
 func TestHandleEvent_NilContext(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
-	if mod.HandleEvent(nil, module.UIEvent{}) {
+	if mod.HandleEvent(context.TODO(), module.UIEvent{}) {
 		t.Error("HandleEvent should always return false")
 	}
 }
@@ -170,7 +170,7 @@ func TestHandleEvent_NilContext(t *testing.T) {
 // --- SetXOffset tests ---
 
 func TestSetXOffset_NoHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -182,7 +182,7 @@ func TestSetXOffset_NoHost(t *testing.T) {
 }
 
 func TestSetXOffset_WithHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
 
@@ -213,7 +213,7 @@ func TestColorConfigToModule_ValidConfig(t *testing.T) {
 // --- configure with zero/nil values ---
 
 func TestConfigure_ComponentConfig_ZeroValuesDontOverride(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.iconSize = 24
 	mod.spacing = 4
 
@@ -231,7 +231,7 @@ func TestConfigure_ComponentConfig_ZeroValuesDontOverride(t *testing.T) {
 // --- buildTrayHost tests ---
 
 func TestBuildTrayHost_NilHost(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 
 	th, conn, err := m.buildTrayHost(nil, 16, 4, false)
 	if err == nil {
@@ -246,7 +246,7 @@ func TestBuildTrayHost_NilHost(t *testing.T) {
 }
 
 func TestBuildTrayHost_NilWindow(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	host := &mockModuleHost{window: nil, barHeight: 30}
 
 	th, conn, err := m.buildTrayHost(host, 16, 4, false)
@@ -262,7 +262,7 @@ func TestBuildTrayHost_NilWindow(t *testing.T) {
 }
 
 func TestBuildTrayHost_UnsupportedWindowType(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	host := &mockModuleHost{window: "invalid-type", barHeight: 30}
 
 	th, conn, err := m.buildTrayHost(host, 16, 4, false)
@@ -277,7 +277,7 @@ func TestBuildTrayHost_UnsupportedWindowType(t *testing.T) {
 // --- TryEnsureTrayHost tests ---
 
 func TestTryEnsureTrayHost_AlreadyHasHost(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	mockHost := newMockTrayHost()
 	m.trayHost = mockHost
 
@@ -288,7 +288,7 @@ func TestTryEnsureTrayHost_AlreadyHasHost(t *testing.T) {
 }
 
 func TestTryEnsureTrayHost_Stopped(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.stopped = true
 
 	result := m.tryEnsureTrayHost(context.Background())
@@ -298,7 +298,7 @@ func TestTryEnsureTrayHost_Stopped(t *testing.T) {
 }
 
 func TestTryEnsureTrayHost_BackoffRespected(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.initRetryBackoff = 10 * time.Second
 	m.lastInitAttempt = time.Now() // just now, so backoff prevents retry
 
@@ -309,7 +309,7 @@ func TestTryEnsureTrayHost_BackoffRespected(t *testing.T) {
 }
 
 func TestTryEnsureTrayHost_BackoffExpired(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.initRetryBackoff = 1 * time.Millisecond
 	m.lastInitAttempt = time.Now().Add(-2 * time.Second) // expired
 
@@ -321,7 +321,7 @@ func TestTryEnsureTrayHost_BackoffExpired(t *testing.T) {
 }
 
 func TestTryEnsureTrayHost_NilHost(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.host = nil
 
 	result := m.tryEnsureTrayHost(context.Background())
@@ -333,7 +333,7 @@ func TestTryEnsureTrayHost_NilHost(t *testing.T) {
 // --- ClearInitBackoff tests ---
 
 func TestClearInitBackoff(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.lastInitAttempt = time.Now()
 
 	m.clearInitBackoff()
@@ -381,15 +381,6 @@ type mockX11WindowConn struct {
 func (m *mockX11WindowConn) X11Window() xproto.Window { return m.window }
 func (m *mockX11WindowConn) X11Conn() *xgb.Conn       { return m.conn }
 
-type mockX11WindowWithRegistrar struct {
-	mockX11WindowConn
-	handler func(xgb.Event) bool
-}
-
-func (m *mockX11WindowWithRegistrar) RegisterTrayEventHandler(handler func(xgb.Event) bool) {
-	m.handler = handler
-}
-
 type trayHostWithEventHandler struct {
 	*mockTrayHost
 	handledEvents int
@@ -400,7 +391,7 @@ func (m *trayHostWithEventHandler) HandleEvent(xgb.Event) {
 }
 
 func TestHandleTrayEvent_ForwardsSupportedEvents(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	h := &trayHostWithEventHandler{mockTrayHost: newMockTrayHost()}
 	mod.trayHost = h
 

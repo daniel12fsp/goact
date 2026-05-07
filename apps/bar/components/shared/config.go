@@ -2,6 +2,7 @@ package shared
 
 import module "bar/components"
 
+// ColorConfig holds RGBA color components (0-255).
 type ColorConfig struct {
 	R uint8
 	G uint8
@@ -9,6 +10,7 @@ type ColorConfig struct {
 	A uint8
 }
 
+// ToColor converts a ColorConfig to a module.Color.
 func (c *ColorConfig) ToColor() *module.Color {
 	if c == nil {
 		return nil
@@ -16,6 +18,7 @@ func (c *ColorConfig) ToColor() *module.Color {
 	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
+// ColorFromConfig converts a ColorConfig to a module.Color, handling nil.
 func ColorFromConfig(c *ColorConfig) *module.Color {
 	if c == nil {
 		return nil
@@ -23,6 +26,7 @@ func ColorFromConfig(c *ColorConfig) *module.Color {
 	return &module.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
+// SegmentConfig defines the visual styling for a bar segment.
 type SegmentConfig struct {
 	Background          *ColorConfig
 	Foreground          *ColorConfig
@@ -30,6 +34,7 @@ type SegmentConfig struct {
 	BorderRadius        int
 }
 
+// DefaultSegmentConfig creates a SegmentConfig from individual RGB components.
 func DefaultSegmentConfig(bgR, bgG, bgB, fgR, fgG, fgB uint8) SegmentConfig {
 	return SegmentConfig{
 		Background:          &ColorConfig{R: bgR, G: bgG, B: bgB, A: 255},
@@ -39,6 +44,7 @@ func DefaultSegmentConfig(bgR, bgG, bgB, fgR, fgG, fgB uint8) SegmentConfig {
 	}
 }
 
+// DefaultSegmentConfigHex creates a SegmentConfig from hex color strings.
 func DefaultSegmentConfigHex(background, foreground string) SegmentConfig {
 	bg := MustColorConfigFromHex(background)
 	fg := MustColorConfigFromHex(foreground)
@@ -50,6 +56,7 @@ func DefaultSegmentConfigHex(background, foreground string) SegmentConfig {
 	}
 }
 
+// ApplyDefaults fills in zero-valued fields with the given defaults.
 func (s *SegmentConfig) ApplyDefaults(defaults SegmentConfig) {
 	if s.Background == nil {
 		s.Background = defaults.Background

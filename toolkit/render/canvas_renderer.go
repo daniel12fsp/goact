@@ -10,6 +10,11 @@ import (
 	"toolkit/ui/components"
 )
 
+const (
+	justifyCenter   = "center"
+	justifyFlexEnd  = "flex-end"
+)
+
 type canvasRenderer struct {
 	fonts       FontManager
 	images      ImageProvider
@@ -17,6 +22,7 @@ type canvasRenderer struct {
 	debugRender bool
 }
 
+// ThemeConfig controls the visual styling applied by a CanvasRenderer.
 type ThemeConfig struct {
 	Background     string
 	Foreground     string
@@ -30,10 +36,14 @@ type ThemeConfig struct {
 	BorderRadius   int
 }
 
+// NewCanvasRenderer creates a CanvasRenderer with the default theme and no image
+// provider.
 func NewCanvasRenderer(fonts FontManager) (CanvasRenderer, error) {
 	return &canvasRenderer{fonts: fonts, images: NoopImageProvider{}, theme: DefaultThemeConfig()}, nil
 }
 
+// NewCanvasRendererWithImages creates a CanvasRenderer with an optional
+// ImageProvider for rendering image nodes.
 func NewCanvasRendererWithImages(fonts FontManager, images ImageProvider) (CanvasRenderer, error) {
 	if images == nil {
 		images = NoopImageProvider{}
@@ -49,6 +59,7 @@ func (r *canvasRenderer) Theme() ThemeConfig {
 	return r.theme
 }
 
+// DefaultThemeConfig returns a ThemeConfig populated with sensible dark-theme defaults.
 func DefaultThemeConfig() ThemeConfig {
 	return ThemeConfig{
 		Background:     "#1e1e1e",
@@ -68,7 +79,8 @@ func (r *canvasRenderer) SetDebugRender(enabled bool) {
 	r.debugRender = enabled
 }
 
-type RenderOutput struct {
+// Output bundles rendered image objects with their associated click regions.
+type Output struct {
 	Objects []image.Image
 	Regions []ClickRegion
 	Width   int
@@ -88,7 +100,7 @@ func (r *canvasRenderer) Image(trees []*components.RenderTree, width, height int
 	}
 
 	if len(units) > 0 {
-		r.renderLayoutUnits(canvas, trees, units, width, height)
+		r.renderLayoutUnits(canvas, trees, units, height)
 	} else {
 		r.renderTreesInline(canvas, trees, height)
 	}
@@ -109,36 +121,19 @@ type modulePlacement struct {
 	hasSeg bool
 }
 
-func (r *canvasRenderer) renderLayoutUnits(canvas *Canvas, trees []*components.RenderTree, units []components.LayoutUnit, width, height int) {
+func (r *canvasRenderer) renderLayoutUnits(canvas *Canvas, trees []*components.RenderTree, units []components.LayoutUnit, height int) {
 	separatorWidth := r.theme.SeparatorWidth
 
 	for _, unit := range units {
-		placements := r.computeModulePlacements(trees, unit, width, height, separatorWidth)
+		placements := r.computeModulePlacements(trees, unit, height, separatorWidth)
 		for _, p := range placements {
 			r.renderPlacedModule(canvas, p, height, separatorWidth, len(unit.ModuleIndices))
 		}
 	}
 }
 
-func (r *canvasRenderer) computeModulePlacements(trees []*components.RenderTree, unit components.LayoutUnit, width, height, sepW int) []modulePlacement {
-	moduleWidths := make([]int, 0, len(unit.ModuleIndices))
-	measuredWidths := make([]int, 0, len(unit.ModuleIndices))
-	for _, idx := range unit.ModuleIndices {
-		if idx >= len(trees) {
-			continue
-		}
-		tree := trees[idx]
-		if tree == nil || tree.Root == nil {
-			continue
-		}
-		w := r.measureNode(tree.Root)
-		measuredWidths = append(measuredWidths, w)
-		segW := w
-		if segW > 0 && sepW > 0 && unit.Segment.Background != nil {
-			segW += sepW
-		}
-		moduleWidths = append(moduleWidths, segW)
-	}
+func (r *canvasRenderer) computeModulePlacements(trees []*components.RenderTree, unit components.LayoutUnit, height, sepW int) []modulePlacement {
+	moduleWidths, measuredWidths := r.measureUnitModules(trees, unit.ModuleIndices, sepW, unit.Segment)
 
 	justify := unit.Justify
 	if justify == "" {
@@ -146,22 +141,13 @@ func (r *canvasRenderer) computeModulePlacements(trees []*components.RenderTree,
 	}
 	offsets := calculateModuleOffsetsWithGap(moduleWidths, unit.Width, justify, r.theme.ModuleGap)
 
-	var placements []modulePlacement
-	seg := unit.Segment
-	contentY := unit.YOffset
-	if contentY < 0 {
-		contentY = 0
-	}
-	contentH := unit.ContentHeight
+	contentY, contentH := clampUnitContentBounds(unit.YOffset, unit.ContentHeight, height)
 	if contentH <= 0 {
-		contentH = height
+		return nil
 	}
-	if contentY >= height {
-		return placements
-	}
-	if contentY+contentH > height {
-		contentH = height - contentY
-	}
+
+	placements := make([]modulePlacement, 0, len(unit.ModuleIndices))
+	seg := unit.Segment
 
 	for i, idx := range unit.ModuleIndices {
 		if idx >= len(trees) {
@@ -195,6 +181,47 @@ func (r *canvasRenderer) computeModulePlacements(trees []*components.RenderTree,
 		})
 	}
 	return placements
+}
+
+// measureUnitModules returns the measured widths (with and without separator) for
+// each module index in the layout unit.
+func (r *canvasRenderer) measureUnitModules(trees []*components.RenderTree, indices []int, sepW int, seg components.SegmentStyle) (moduleWidths, measuredWidths []int) {
+	moduleWidths = make([]int, 0, len(indices))
+	measuredWidths = make([]int, 0, len(indices))
+	for _, idx := range indices {
+		if idx >= len(trees) {
+			continue
+		}
+		tree := trees[idx]
+		if tree == nil || tree.Root == nil {
+			continue
+		}
+		w := r.measureNode(tree.Root)
+		measuredWidths = append(measuredWidths, w)
+		segW := w
+		if segW > 0 && sepW > 0 && seg.Background != nil {
+			segW += sepW
+		}
+		moduleWidths = append(moduleWidths, segW)
+	}
+	return
+}
+
+// clampUnitContentBounds clips the Y offset and content height to the canvas height.
+func clampUnitContentBounds(yOffset, contentH, height int) (int, int) {
+	if yOffset < 0 {
+		yOffset = 0
+	}
+	if contentH <= 0 {
+		contentH = height
+	}
+	if yOffset >= height {
+		return yOffset, 0
+	}
+	if yOffset+contentH > height {
+		contentH = height - yOffset
+	}
+	return yOffset, contentH
 }
 
 func (r *canvasRenderer) renderPlacedModule(canvas *Canvas, p modulePlacement, height, sepW, totalInUnit int) {
@@ -239,9 +266,9 @@ func (r *canvasRenderer) computeContainerChildLayout(node *components.RenderNode
 	direction := convertRenderDirection(node.Style.Direction)
 	justify := convertRenderJustify(node.Style.Justify)
 	align := convertRenderAlign(node.Style.Align)
-	gap := r.resolveContainerGap(node, parentH)
+	gap := r.resolveContainerGap(node)
 
-	items := r.buildFlexItems(node, gap, parentH)
+	items := r.buildFlexItems(node, parentH)
 
 	container := flex.Container{
 		Direction:      direction,
@@ -252,7 +279,7 @@ func (r *canvasRenderer) computeContainerChildLayout(node *components.RenderNode
 	return flex.Compute(container, parentW, parentH, items)
 }
 
-func (r *canvasRenderer) resolveContainerGap(node *components.RenderNode, parentH int) int {
+func (r *canvasRenderer) resolveContainerGap(node *components.RenderNode) int {
 	gap := node.Style.Gap
 	if gap <= 0 {
 		gap = r.theme.IconSpacing
@@ -271,7 +298,7 @@ func (r *canvasRenderer) resolveContainerGap(node *components.RenderNode, parent
 	return gap
 }
 
-func (r *canvasRenderer) buildFlexItems(node *components.RenderNode, gap, parentH int) []flex.Item {
+func (r *canvasRenderer) buildFlexItems(node *components.RenderNode, parentH int) []flex.Item {
 	items := make([]flex.Item, 0, len(node.Children))
 	for _, child := range node.Children {
 		if child == nil {
@@ -313,9 +340,9 @@ func convertRenderDirection(raw string) flex.Direction {
 
 func convertRenderJustify(raw string) flex.JustifyContent {
 	switch raw {
-	case "center":
+	case justifyCenter:
 		return flex.JustifyCenter
-	case "flex-end", "end", "right":
+	case justifyFlexEnd, "end", "right":
 		return flex.JustifyFlexEnd
 	case "space-between":
 		return flex.JustifySpaceBetween
@@ -332,9 +359,9 @@ func convertRenderAlign(raw string) flex.AlignItems {
 	switch raw {
 	case "flex-start", "start":
 		return flex.AlignFlexStart
-	case "center":
+	case justifyCenter:
 		return flex.AlignCenter
-	case "flex-end", "end":
+	case justifyFlexEnd, "end":
 		return flex.AlignFlexEnd
 	case "baseline":
 		return flex.AlignBaseline
@@ -381,9 +408,9 @@ func sequentialOffsets(widths []int, gap, start int) []int {
 func justifyOffsets(widths []int, gap, groupWidth, totalWidth int, justify string) []int {
 	remaining := groupWidth - totalWidth
 	switch justify {
-	case "center":
+	case justifyCenter:
 		return sequentialOffsets(widths, gap, remaining/2)
-	case "flex-end", "right":
+	case justifyFlexEnd, "right":
 		return sequentialOffsets(widths, gap, remaining)
 	case "space-between":
 		return spaceBetweenOffsets(widths, gap, 0, remaining)
@@ -473,12 +500,12 @@ func nodeMeasuredWidth(node *components.RenderNode, fontSize, padW, marginW, bor
 	case components.RenderNodeProgress:
 		return 100
 	case components.RenderNodeContainer:
-		return containerMeasuredWidth(node, fontSize, padW, marginW, borderW, r)
+		return containerMeasuredWidth(node, padW, marginW, borderW, r)
 	}
 	return 0
 }
 
-func containerMeasuredWidth(node *components.RenderNode, fontSize, padW, marginW, borderW int, r *canvasRenderer) int {
+func containerMeasuredWidth(node *components.RenderNode, padW, marginW, borderW int, r *canvasRenderer) int {
 	if node.Style.Width > 0 {
 		return node.Style.Width + padW + marginW + borderW
 	}
@@ -556,7 +583,7 @@ func containerDims(node *components.RenderNode, padW, padH, marginW, marginH, bo
 			totalW += iconSpacing
 		}
 	}
-	w := totalW
+	var w int
 	if node.Style.Width > 0 {
 		w = node.Style.Width + padW + marginW + borderW
 	} else {
@@ -750,30 +777,11 @@ func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	}
 	textY += verticalOffset
 
-	_ = c.DrawText(textX, textY, text, face, textColor)
-
-	if node.CaretIndex != nil {
-		runes := []rune(text)
-		idx := *node.CaretIndex
-		if idx < 0 {
-			idx = 0
-		}
-		if idx > len(runes) {
-			idx = len(runes)
-		}
-		prefix := string(runes[:idx])
-		prefixW, _ := r.measureText(prefix, fontSize)
-
-		caretW := node.CaretWidth
-		if caretW <= 0 {
-			caretW = 1
-		}
-		caretColor := textColor
-		if node.CaretColor != nil {
-			caretColor = nodeStyleColor(node.CaretColor)
-		}
-		c.DrawRect(textX+prefixW, textY, caretW, textHeight, caretColor)
+	if err := c.DrawText(textX, textY, text, face, textColor); err != nil {
+		log.Error("canvas: DrawText failed", "err", err)
 	}
+
+	r.drawTextCaret(node, c, textX, textY, text, fontSize, textHeight, textColor)
 }
 
 func resolveTextColor(node *components.RenderNode, defaultFg *color.RGBA) color.RGBA {
@@ -784,6 +792,33 @@ func resolveTextColor(node *components.RenderNode, defaultFg *color.RGBA) color.
 		return *defaultFg
 	}
 	return mustRGBAFromHex("#c8c8c8ff")
+}
+
+// drawTextCaret renders a text caret indicator when the node has a CaretIndex set.
+func (r *canvasRenderer) drawTextCaret(node *components.RenderNode, c *Canvas, textX, textY int, text string, fontSize, textHeight int, textColor color.RGBA) {
+	if node.CaretIndex == nil {
+		return
+	}
+	runes := []rune(text)
+	idx := *node.CaretIndex
+	if idx < 0 {
+		idx = 0
+	}
+	if idx > len(runes) {
+		idx = len(runes)
+	}
+	prefix := string(runes[:idx])
+	prefixW, _ := r.measureText(prefix, fontSize)
+
+	caretW := node.CaretWidth
+	if caretW <= 0 {
+		caretW = 1
+	}
+	caretColor := textColor
+	if node.CaretColor != nil {
+		caretColor = nodeStyleColor(node.CaretColor)
+	}
+	c.DrawRect(textX+prefixW, textY, caretW, textHeight, caretColor)
 }
 
 func (r *canvasRenderer) clipTextToWidth(text string, width, fontSize int, tail bool) string {
@@ -849,7 +884,10 @@ func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 	}
 
 	if r.canRenderImage(node, imgSize) {
-		drawable, _ := r.images.GetImage(node.ImageSrc, imgSize)
+		drawable, err := r.images.GetImage(node.ImageSrc, imgSize)
+		if err != nil {
+			log.Error("canvas: GetImage failed", "src", node.ImageSrc, "err", err)
+		}
 		if drawable != nil && drawable.Image() != nil {
 			r.composeImage(c, drawable.Image(), x, y, width, height)
 			return
@@ -875,17 +913,44 @@ func (r *canvasRenderer) composeImage(c *Canvas, srcImg image.Image, x, y, width
 		verticalOffset = 0
 	}
 
-	for dy := 0; dy < bounds.Dy() && dy < height; dy++ {
-		for dx := 0; dx < bounds.Dx() && dx < width; dx++ {
-			dstX := x + dx
-			dstY := y + verticalOffset + dy
-			if dstX < 0 || dstY < 0 || dstX >= dst.Bounds().Dx() || dstY >= dst.Bounds().Dy() {
-				continue
-			}
-			src := color.RGBAModel.Convert(srcImg.At(bounds.Min.X+dx, bounds.Min.Y+dy)).(color.RGBA)
-			current := dst.RGBAAt(dstX, dstY)
-			dst.SetRGBA(dstX, dstY, blendRGBAOver(current, src))
+	// Pre-clip iteration bounds to avoid per-pixel checks.
+	clipW, clipH := clampedCopySize(bounds.Dx(), bounds.Dy(), width, height)
+	dstBounds := dst.Bounds()
+	startY := y + verticalOffset
+
+	for dy := 0; dy < clipH; dy++ {
+		dstY := startY + dy
+		if dstY < 0 || dstY >= dstBounds.Dy() {
+			continue
 		}
+		copySingleRow(dst, srcImg, bounds, x, dstY, dy, clipW, dstBounds)
+	}
+}
+
+// clampedCopySize returns the source dimensions clipped to fit within dstW/dstH.
+func clampedCopySize(srcW, srcH, maxW, maxH int) (int, int) {
+	if srcW > maxW {
+		srcW = maxW
+	}
+	if srcH > maxH {
+		srcH = maxH
+	}
+	return srcW, srcH
+}
+
+// copySingleRow blits one row from srcImg into dst at the given positions.
+func copySingleRow(dst *image.RGBA, srcImg image.Image, bounds image.Rectangle, dstStartX, dstY, srcY, count int, dstBounds image.Rectangle) {
+	for dx := 0; dx < count; dx++ {
+		dstX := dstStartX + dx
+		if dstX < 0 || dstX >= dstBounds.Dx() {
+			continue
+		}
+		src, ok := color.RGBAModel.Convert(srcImg.At(bounds.Min.X+dx, bounds.Min.Y+srcY)).(color.RGBA)
+		if !ok {
+			continue
+		}
+		current := dst.RGBAAt(dstX, dstY)
+		dst.SetRGBA(dstX, dstY, blendRGBAOver(current, src))
 	}
 }
 
@@ -897,21 +962,36 @@ func (r *canvasRenderer) drawImagePlaceholder(c *Canvas, x, y, width, height int
 	placeholderFg := mustRGBAFromHex("#dcdcdcff")
 	c.DrawBorderedRect(x, y, width, height, placeholderBg, placeholderFg, 1)
 
-	if text == "" || r.fonts == nil {
-		return
-	}
-
 	fontSize := r.theme.TextFontSize
 	if fontSize <= 0 {
 		fontSize = 12
+	}
+	r.drawPlaceholderLabel(c, x, y, width, height, text, fontSize, placeholderFg)
+}
+
+// drawPlaceholderLabel renders truncated label text centered inside the placeholder.
+func (r *canvasRenderer) drawPlaceholderLabel(c *Canvas, x, y, width, height int, text string, fontSize int, fg color.RGBA) {
+	if text == "" || r.fonts == nil {
+		return
 	}
 	face, err := r.fonts.GetFace(fontSize)
 	if err != nil {
 		return
 	}
+	text = clipTextForPlaceholder(text, width, fontSize)
+	if text == "" {
+		return
+	}
+	if err := c.DrawText(x+2, y+(height-fontSize)/2, text, face, fg); err != nil {
+		log.Error("canvas: DrawText failed", "err", err)
+	}
+}
+
+// clipTextForPlaceholder truncates text with ellipsis to fit a given pixel width.
+func clipTextForPlaceholder(text string, width, fontSize int) string {
 	maxChars := width / (fontSize / 2)
 	if maxChars <= 0 {
-		return
+		return ""
 	}
 	if len(text) > maxChars {
 		if maxChars > 3 {
@@ -920,7 +1000,7 @@ func (r *canvasRenderer) drawImagePlaceholder(c *Canvas, x, y, width, height int
 			text = text[:maxChars]
 		}
 	}
-	_ = c.DrawText(x+2, y+(height-fontSize)/2, text, face, placeholderFg)
+	return text
 }
 
 func blendRGBAOver(dst, src color.RGBA) color.RGBA {

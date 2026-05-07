@@ -11,7 +11,7 @@ import (
 )
 
 func TestX11Backend_HandleButtonPress(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	regions := []render.ClickRegion{
 		{
@@ -55,7 +55,7 @@ func TestX11Backend_HandleButtonPress(t *testing.T) {
 }
 
 func TestX11Backend_HandleButtonPress_NoMatch(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	regions := []render.ClickRegion{
 		{
@@ -80,7 +80,7 @@ func TestX11Backend_HandleButtonPress_NoMatch(t *testing.T) {
 }
 
 func TestX11Backend_HandleButtonPress_NoRegions(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	handlerCalled := false
 	backend.SetClickHandler(func(action interface{}) error {
@@ -96,7 +96,7 @@ func TestX11Backend_HandleButtonPress_NoRegions(t *testing.T) {
 }
 
 func TestX11Backend_HandleButtonPress_NoHandler(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	regions := []render.ClickRegion{
 		{
@@ -111,7 +111,7 @@ func TestX11Backend_HandleButtonPress_NoHandler(t *testing.T) {
 }
 
 func TestX11Backend_HandleButtonPress_OverlappingPrefersClickable(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	regions := []render.ClickRegion{
 		{
@@ -140,7 +140,7 @@ func TestX11Backend_HandleButtonPress_OverlappingPrefersClickable(t *testing.T) 
 }
 
 func TestX11Backend_HandleMotionNotify_TracksPointerState(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 	backend.setRegions([]render.ClickRegion{{
 		Bounds:       image.Rect(0, 0, 50, 30),
 		EventPayload: "test",
@@ -159,7 +159,7 @@ func TestX11Backend_HandleMotionNotify_TracksPointerState(t *testing.T) {
 }
 
 func TestX11Backend_GetRegions(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	regions := []render.ClickRegion{
 		{
@@ -177,7 +177,7 @@ func TestX11Backend_GetRegions(t *testing.T) {
 }
 
 func TestX11Backend_HandleKeyPress(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 
 	var got uint32
 	backend.SetKeyHandler(func(keySym uint32) error {
@@ -209,7 +209,7 @@ func TestShouldFocusKeyboardForRegion(t *testing.T) {
 }
 
 func TestX11Backend_ClickableRegionAt(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 	regions := []render.ClickRegion{
 		{Bounds: image.Rect(0, 0, 80, 20), EventPayload: "outer", Interactive: true},
 		{Bounds: image.Rect(10, 0, 50, 20), EventPayload: "input:inner", Interactive: true},
@@ -250,7 +250,7 @@ func TestIsRestorableFocusWindow(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_MapsCtrlLetterToControlCode(t *testing.T) {
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -264,7 +264,7 @@ func TestX11Backend_KeySymForKeycode_MapsCtrlLetterToControlCode(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_MapsCtrlLetterWhenPrimaryIsNonASCII(t *testing.T) {
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 4,
@@ -278,7 +278,7 @@ func TestX11Backend_KeySymForKeycode_MapsCtrlLetterWhenPrimaryIsNonASCII(t *test
 }
 
 func TestX11Backend_KeySymForKeycode_MapsShiftArrowLeft(t *testing.T) {
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -292,7 +292,7 @@ func TestX11Backend_KeySymForKeycode_MapsShiftArrowLeft(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_MapsShiftArrowLeftWhenSecondColumnMissing(t *testing.T) {
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,

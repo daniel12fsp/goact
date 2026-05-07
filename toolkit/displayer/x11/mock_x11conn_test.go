@@ -13,18 +13,18 @@ type mockX11Conn struct {
 	waitForEventCalls int
 	syncCalls         int
 	closeCalls        int
-	newWindowIdCalls  int
+	newWindowIDCalls  int
 
 	// Configurable responses
 	waitForEventFn    func() (xgb.Event, error)
 	setupInfo         *xproto.SetupInfo
-	newWindowIdErr    error
-	newWindowIdResult xproto.Window
-	newGcontextIdErr  error
-	newFontIdErr      error
-	newFontIdResult   xproto.Font
-	newCursorIdErr    error
-	newCursorIdResult xproto.Cursor
+	newWindowIDErr    error
+	newWindowIDResult xproto.Window
+	newGcontextIDErr  error
+	newFontIDErr      error
+	newFontIDResult   xproto.Font
+	newCursorIDErr    error
+	newCursorIDResult xproto.Cursor
 
 	createWindowErr       error
 	destroyWindowErr      error
@@ -89,30 +89,30 @@ func (m *mockX11Conn) Close() { m.closeCalls++ }
 func (m *mockX11Conn) SetupInfo() *xproto.SetupInfo { return m.setupInfo }
 
 // Resource IDs
-func (m *mockX11Conn) NewWindowId() (xproto.Window, error) {
-	m.newWindowIdCalls++
-	if m.newWindowIdErr != nil {
-		return 0, m.newWindowIdErr
+func (m *mockX11Conn) NewWindowID() (xproto.Window, error) {
+	m.newWindowIDCalls++
+	if m.newWindowIDErr != nil {
+		return 0, m.newWindowIDErr
 	}
-	return m.newWindowIdResult, nil
+	return m.newWindowIDResult, nil
 }
-func (m *mockX11Conn) NewGcontextId() (xproto.Gcontext, error) {
-	if m.newGcontextIdErr != nil {
-		return 0, m.newGcontextIdErr
+func (m *mockX11Conn) NewGcontextID() (xproto.Gcontext, error) {
+	if m.newGcontextIDErr != nil {
+		return 0, m.newGcontextIDErr
 	}
 	return 1, nil
 }
-func (m *mockX11Conn) NewFontId() (xproto.Font, error) {
-	if m.newFontIdErr != nil {
-		return 0, m.newFontIdErr
+func (m *mockX11Conn) NewFontID() (xproto.Font, error) {
+	if m.newFontIDErr != nil {
+		return 0, m.newFontIDErr
 	}
-	return m.newFontIdResult, nil
+	return m.newFontIDResult, nil
 }
-func (m *mockX11Conn) NewCursorId() (xproto.Cursor, error) {
-	if m.newCursorIdErr != nil {
-		return 0, m.newCursorIdErr
+func (m *mockX11Conn) NewCursorID() (xproto.Cursor, error) {
+	if m.newCursorIDErr != nil {
+		return 0, m.newCursorIDErr
 	}
-	return m.newCursorIdResult, nil
+	return m.newCursorIDResult, nil
 }
 
 // Windows (checked)
@@ -157,7 +157,7 @@ func (m *mockX11Conn) PutImageChecked(format byte, drawable xproto.Drawable, gc 
 }
 
 // Properties
-func (m *mockX11Conn) ChangePropertyChecked(mode byte, window xproto.Window, property, type_ xproto.Atom, format byte, dataLen uint32, data []byte) error {
+func (m *mockX11Conn) ChangePropertyChecked(mode byte, window xproto.Window, property, typ xproto.Atom, format byte, dataLen uint32, data []byte) error {
 	m.changePropertyCalls++
 	return m.changePropertyErr
 }

@@ -14,7 +14,7 @@ import (
 const noTrayText = "No Tray"
 
 func TestX11ConnectionFailure(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	tree, err := mod.Render(context.Background())
@@ -34,7 +34,7 @@ func TestX11ConnectionFailure(t *testing.T) {
 }
 
 func TestSelectionAlreadyOwned(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -58,7 +58,7 @@ func TestSelectionAlreadyOwned(t *testing.T) {
 }
 
 func TestConnectionLostDuringOperation(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -95,7 +95,7 @@ func TestConnectionLostDuringOperation(t *testing.T) {
 }
 
 func TestInvalidIconWindow(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 
@@ -121,7 +121,7 @@ func TestInvalidIconWindow(t *testing.T) {
 }
 
 func TestMalformedXEmbedMessage(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -141,7 +141,7 @@ func TestMalformedXEmbedMessage(t *testing.T) {
 }
 
 func TestEmptyIconList(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons([]displayer.TrayIcon{})
@@ -160,7 +160,7 @@ func TestEmptyIconList(t *testing.T) {
 }
 
 func TestNilIconList(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons(nil)
@@ -179,7 +179,7 @@ func TestNilIconList(t *testing.T) {
 }
 
 func TestIconStateTransitions(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 
@@ -213,7 +213,7 @@ func TestIconStateTransitions(t *testing.T) {
 }
 
 func TestProcessEventsBlocksIndefinitely(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	blocker := newBlockingMockHost()
 	blocker.SetIcons([]displayer.TrayIcon{
@@ -239,7 +239,7 @@ func TestProcessEventsBlocksIndefinitely(t *testing.T) {
 }
 
 func TestProcessEventsExitsOnStopChan(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	blocker := newBlockingMockHost()
 	blocker.SetIcons([]displayer.TrayIcon{
@@ -273,7 +273,7 @@ func TestProcessEventsExitsOnStopChan(t *testing.T) {
 }
 
 func TestStopCompletesOnContextCancel(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	blocker := newBlockingMockHost()
 	blocker.SetIcons([]displayer.TrayIcon{
@@ -308,7 +308,7 @@ func TestStopCompletesOnContextCancel(t *testing.T) {
 }
 
 func TestHostCloseFailure(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	errorHost := newErrorMockHost()
 	mod.trayHost = errorHost
@@ -321,7 +321,7 @@ func TestHostCloseFailure(t *testing.T) {
 
 func TestMultipleStartStopCycles(t *testing.T) {
 	for i := 0; i < 20; i++ {
-		mod := New().(*TraybarModule)
+		mod := New().(*Module)
 		mockHost := newMockTrayHost()
 
 		mod.mu.Lock()

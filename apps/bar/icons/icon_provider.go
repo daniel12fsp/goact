@@ -1,3 +1,4 @@
+// Package bar provides bar icons via an embedded SVG/PNG image provider.
 package bar
 
 import (
@@ -29,22 +30,26 @@ var (
 	readDir = fs.ReadDir
 )
 
+// ImageProvider loads and caches SVG and PNG icons for the bar.
 type ImageProvider struct {
 	images map[string]map[int]render.DrawableImage
 	mu     sync.RWMutex
 }
 
+// NewImageProvider creates a new ImageProvider.
 func NewImageProvider() *ImageProvider {
 	return &ImageProvider{
 		images: make(map[string]map[int]render.DrawableImage),
 	}
 }
 
+// Has reports whether the given image source is available.
 func (p *ImageProvider) Has(src string) bool {
 	_, err := p.readAsset(src)
 	return err == nil
 }
 
+// ListAvailable returns the names of all embedded icons.
 func (p *ImageProvider) ListAvailable() []string {
 	entries, err := readDir(iconFS, ".")
 	if err != nil {
@@ -57,6 +62,7 @@ func (p *ImageProvider) ListAvailable() []string {
 	return names
 }
 
+// GetImage returns a drawable image for the given source and size.
 func (p *ImageProvider) GetImage(src string, size int) (render.DrawableImage, error) {
 	if size <= 0 {
 		size = 14
@@ -106,7 +112,7 @@ func (p *ImageProvider) readAsset(src string) ([]byte, error) {
 		return data, nil
 	}
 
-	data, err := os.ReadFile(trimmed)
+	data, err := os.ReadFile(filepath.Clean(trimmed))
 	if err != nil {
 		return nil, fmt.Errorf("read image %q: %w", src, err)
 	}

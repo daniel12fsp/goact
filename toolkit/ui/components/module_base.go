@@ -52,7 +52,7 @@ func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	}
 	tree = cloneRenderTree(tree)
 	if onClickProp := m.props["onClick"]; onClickProp != nil {
-		composeClickHandler(tree.Root, m.text, onClickProp)
+		composeClickHandler(tree.Root, m.text)
 	}
 	if tree.Root != nil {
 		tree.Root.ModuleName = m.name
@@ -118,11 +118,10 @@ func (m *moduleBase) SetState(ctx context.Context, patch ComponentStatePatch) er
 	return nil
 }
 
-func composeClickHandler(node *RenderNode, payload string, onClick interface{}) {
+func composeClickHandler(node *RenderNode, payload string) {
 	if node == nil {
 		return
 	}
-	_ = onClick
 	if node.EventPayload != "" {
 		node.EventPayload = node.EventPayload + "|" + payload
 		node.Interactive = true
@@ -131,7 +130,7 @@ func composeClickHandler(node *RenderNode, payload string, onClick interface{}) 
 		node.Interactive = true
 	}
 	for _, child := range node.Children {
-		composeClickHandler(child, payload, onClick)
+		composeClickHandler(child, payload)
 	}
 }
 

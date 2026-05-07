@@ -8,14 +8,14 @@ import (
 
 // TestInit_BackendRegistered verifies that importing the png package
 // (triggering its init()) registers the PNG backend factory so that
-// NewDisplayBackend("png") finds it.
+// NewBackend("png") finds it.
 func TestInit_BackendRegistered(t *testing.T) {
-	backend, err := display.NewDisplayBackend(display.DisplayPNG)
+	backend, err := display.NewBackend(display.DisplayPNG)
 	if err != nil {
-		t.Fatalf("NewDisplayBackend(png) returned error (factory not registered?): %v", err)
+		t.Fatalf("NewBackend(png) returned error (factory not registered?): %v", err)
 	}
 	if backend == nil {
-		t.Fatal("NewDisplayBackend(png) returned nil backend")
+		t.Fatal("NewBackend(png) returned nil backend")
 	}
 	if err := backend.Close(); err != nil {
 		t.Errorf("Close() returned error: %v", err)

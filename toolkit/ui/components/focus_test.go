@@ -36,5 +36,4 @@ func TestKeyPressRouting_OnlyGoesToFocusedComponent(t *testing.T) {
 	if otherComp.handleCalls != 0 {
 		t.Fatalf("expected other component handle zero, got %d", otherComp.handleCalls)
 	}
-
 }

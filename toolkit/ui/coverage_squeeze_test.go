@@ -163,7 +163,6 @@ func TestHandleKeyAction_ComponentRemoved(t *testing.T) {
 // ── renderTreeToImage: traybar left bound ──
 
 type traybarCR struct {
-	testCanvasRenderer
 }
 
 func (c *traybarCR) Image(trees []*components.RenderTree, w, h int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []renderpkg.ClickRegion, error) {

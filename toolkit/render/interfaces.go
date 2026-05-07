@@ -1,3 +1,6 @@
+// Package render provides low-level canvas rendering for UI components.
+// It draws render trees onto pixel buffers, handles font management, powerline
+// separators, image composition, and text sanitization for safe display.
 package render
 
 import (

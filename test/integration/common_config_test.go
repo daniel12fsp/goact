@@ -4,8 +4,8 @@ package integration
 
 import "bar"
 
-func integrationRuntimeConfig() *bar.BarConfig {
-	return &bar.BarConfig{
+func integrationRuntimeConfig() *bar.Config {
+	return &bar.Config{
 		Display:        "x11",
 		Position:       "bottom",
 		Height:         30,

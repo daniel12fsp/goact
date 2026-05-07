@@ -6,7 +6,7 @@ import (
 )
 
 func init() {
-	registry.RegisterBackend(display.DisplayX11, func() (display.DisplayBackend, error) {
-		return NewX11Backend(), nil
+	registry.RegisterBackend(display.DisplayX11, func() (display.Backend, error) {
+		return newBackend(), nil
 	})
 }

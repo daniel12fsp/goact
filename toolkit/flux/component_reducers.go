@@ -2,6 +2,8 @@ package flux
 
 import "toolkit/ui/components"
 
+// ComponentStateReducer handles component state mutating actions by applying
+// patches to the component state map stored in state.Data["components"].
 func ComponentStateReducer(prev State, action Action) State {
 	next := prev
 	if next.Data == nil {

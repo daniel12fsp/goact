@@ -1,3 +1,5 @@
+// Package battery provides a bar module that displays battery capacity,
+// charging status, and low-battery warnings.
 package battery
 
 import (
@@ -6,7 +8,9 @@ import (
 	"bar/components/shared"
 )
 
-type BatteryIcons struct {
+// Icons defines the Nerd Font icon characters and SVG image sources
+// for each battery state (charging, discharging, full, low).
+type Icons struct {
 	Charging            string
 	Discharging         string
 	Full                string
@@ -19,8 +23,8 @@ type BatteryIcons struct {
 
 type componentConfig struct {
 	UpdateInterval time.Duration
-	Icons          BatteryIcons
-	ImageSrcs      BatteryIcons
+	Icons          Icons
+	ImageSrcs      Icons
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -28,7 +32,7 @@ type componentConfig struct {
 func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: 5 * time.Second,
-		Icons: BatteryIcons{
+		Icons: Icons{
 			Charging:            "\uf582",
 			Discharging:         "\uf581",
 			Full:                "\uf578",
@@ -38,7 +42,7 @@ func defaultConfig() componentConfig {
 			FullImageSrc:        "battery-full.svg",
 			LowImageSrc:         "battery-low.svg",
 		},
-		ImageSrcs: BatteryIcons{
+		ImageSrcs: Icons{
 			ChargingImageSrc:    "battery-charging.svg",
 			DischargingImageSrc: "battery-discharging.svg",
 			FullImageSrc:        "battery-full.svg",

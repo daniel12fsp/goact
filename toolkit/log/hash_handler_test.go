@@ -34,13 +34,19 @@ func TestHashHandler_SameLogLine_SameHash(t *testing.T) {
 }
 
 func TestHashHandler_DifferentMessage_DifferentHash(t *testing.T) {
+	testHashDiffers(t,
+		func(l *slog.Logger) { l.Info("hello") },
+		func(l *slog.Logger) { l.Info("world") },
+	)
+}
+
+func testHashDiffers(t *testing.T, log1, log2 func(*slog.Logger)) {
+	t.Helper()
 	var buf1, buf2 bytes.Buffer
-
 	l := slog.New(NewHashHandler(slog.NewJSONHandler(&buf1, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	l.Info("hello")
-
+	log1(l)
 	l2 := slog.New(NewHashHandler(slog.NewJSONHandler(&buf2, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	l2.Info("world")
+	log2(l2)
 
 	var entry1, entry2 map[string]interface{}
 	if err := json.Unmarshal(buf1.Bytes(), &entry1); err != nil {
@@ -49,7 +55,6 @@ func TestHashHandler_DifferentMessage_DifferentHash(t *testing.T) {
 	if err := json.Unmarshal(buf2.Bytes(), &entry2); err != nil {
 		t.Fatal(err)
 	}
-
 	if entry1["hash"] == entry2["hash"] {
 		t.Fatalf("different log lines should have different hash: %q", entry1["hash"])
 	}
@@ -82,25 +87,10 @@ func TestHashHandler_DifferentTime_SameHash(t *testing.T) {
 }
 
 func TestHashHandler_DifferentLevel_DifferentHash(t *testing.T) {
-	var buf1, buf2 bytes.Buffer
-
-	l := slog.New(NewHashHandler(slog.NewJSONHandler(&buf1, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	l.Info("msg")
-
-	l2 := slog.New(NewHashHandler(slog.NewJSONHandler(&buf2, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	l2.Error("msg")
-
-	var entry1, entry2 map[string]interface{}
-	if err := json.Unmarshal(buf1.Bytes(), &entry1); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(buf2.Bytes(), &entry2); err != nil {
-		t.Fatal(err)
-	}
-
-	if entry1["hash"] == entry2["hash"] {
-		t.Fatalf("different levels should have different hash: %q", entry1["hash"])
-	}
+	testHashDiffers(t,
+		func(l *slog.Logger) { l.Info("msg") },
+		func(l *slog.Logger) { l.Error("msg") },
+	)
 }
 
 func TestHashHandler_HashFormat(t *testing.T) {

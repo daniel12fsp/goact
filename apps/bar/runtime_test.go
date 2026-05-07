@@ -71,7 +71,7 @@ type mockTrayOffsetModule struct {
 func (m *mockTrayOffsetModule) Render(context.Context) (*module.RenderTree, error) {
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}, nil
 }
-func (m *mockTrayOffsetModule) Start(context.Context, module.ModuleHost) error { return nil }
+func (m *mockTrayOffsetModule) Start(context.Context, module.Host) error { return nil }
 func (m *mockTrayOffsetModule) Stop() error                                    { return nil }
 func (m *mockTrayOffsetModule) HandleEvent(context.Context, module.UIEvent) bool {
 	return false
@@ -83,7 +83,7 @@ func (m *mockRuntimeModule) Render(ctx context.Context) (*module.RenderTree, err
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}, nil
 }
 
-func (m *mockRuntimeModule) Start(ctx context.Context, host module.ModuleHost) error {
+func (m *mockRuntimeModule) Start(ctx context.Context, host module.Host) error {
 	_ = ctx
 	_ = host
 	return nil
@@ -103,7 +103,7 @@ func (m *mockRuntimeModule) HandleEvent(ctx context.Context, ev module.UIEvent) 
 
 func TestBarStartWithMockApp(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	err := b.Start(context.Background())
 	if err != nil {
@@ -116,7 +116,7 @@ func TestBarStartWithMockApp(t *testing.T) {
 
 func TestBarStartAlreadyStarted(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	b.mu.Lock()
 	b.started = true
@@ -130,7 +130,7 @@ func TestBarStartAlreadyStarted(t *testing.T) {
 
 func TestBarStartAppError(t *testing.T) {
 	mockApp := &mockRuntimeApp{startErr: context.DeadlineExceeded}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	err := b.Start(context.Background())
 	if err == nil {
@@ -140,7 +140,7 @@ func TestBarStartAppError(t *testing.T) {
 
 func TestBarStartHeadless(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	err := b.StartHeadless()
 	if err != nil {
@@ -153,7 +153,7 @@ func TestBarStartHeadless(t *testing.T) {
 
 func TestBarRenderWithMockApp(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	tree, err := b.Render(context.Background())
 	if err != nil {
@@ -166,7 +166,7 @@ func TestBarRenderWithMockApp(t *testing.T) {
 
 func TestBarRenderAppError(t *testing.T) {
 	mockApp := &mockRuntimeApp{renderErr: context.DeadlineExceeded}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	tree, err := b.Render(context.Background())
 	if err != nil {
@@ -179,7 +179,7 @@ func TestBarRenderAppError(t *testing.T) {
 
 func TestBarRunDebugRender(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	err := b.RunDebugRender(context.Background())
 	if err != nil {
@@ -191,7 +191,7 @@ func TestBarRunDebugRenderWithRenderError(t *testing.T) {
 	// Render swallows errors from app.Render and returns a fallback tree.
 	// RunDebugRender should print module_count=0 for the fallback (nil) root.
 	mockApp := &mockRuntimeApp{renderErr: context.DeadlineExceeded}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	err := b.RunDebugRender(context.Background())
 	if err != nil {
@@ -202,7 +202,7 @@ func TestBarRunDebugRenderWithRenderError(t *testing.T) {
 func TestBarRunDebugRenderNilTree(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
 	mockApp.renderTree = &uicomponent.RenderTree{Root: nil}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	err := b.RunDebugRender(context.Background())
 	if err != nil {
@@ -212,7 +212,7 @@ func TestBarRunDebugRenderNilTree(t *testing.T) {
 
 func TestBarRuntimeRoot_NoMonitor(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	root := b.RuntimeRoot()
 	if root.Type != "window" {
@@ -226,7 +226,7 @@ func TestBarRuntimeRoot_WithMonitor(t *testing.T) {
 	})
 
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMonitorMockApp("DP-1", mockApp)
+	b := newBarWithMonitorMockApp("DP-1", mockApp)
 
 	root := b.RuntimeRoot()
 	if root.Type != "window" {
@@ -239,7 +239,7 @@ func TestBarRuntimeRoot_WithMonitor(t *testing.T) {
 
 func TestBarFluxStore(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	store := b.FluxStore()
 	if store == nil {
@@ -249,7 +249,7 @@ func TestBarFluxStore(t *testing.T) {
 
 func TestBarRegisterComponents(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 
 	b.RegisterComponents(nil)
 	if mockApp.registered {
@@ -274,7 +274,7 @@ func TestBarRegisterComponentsNilApp(t *testing.T) {
 
 func TestBarCreateModuleHost_NilHosts(t *testing.T) {
 	mockApp := &mockRuntimeApp{}
-	b, _ := newBarWithMockApp(mockApp)
+	b := newBarWithMockApp(mockApp)
 	b.moduleHosts = nil
 
 	host := b.createModuleHost("test")
@@ -399,20 +399,20 @@ func TestNewWithDepsNilConfig(t *testing.T) {
 
 // ── Helpers for constructing Bar with mock app ──
 
-func newBarWithMockApp(mockApp *mockRuntimeApp) (*Bar, func(dsl.Element) runtimeApp) {
+func newBarWithMockApp(mockApp *mockRuntimeApp) *Bar {
 	factory := func(root dsl.Element) runtimeApp {
 		return mockApp
 	}
 	b := NewWithDeps(nil, false, false, factory)
-	return b, factory
+	return b
 }
 
-func newBarWithMonitorMockApp(monitorID string, mockApp *mockRuntimeApp) (*Bar, func(dsl.Element) runtimeApp) {
+func newBarWithMonitorMockApp(monitorID string, mockApp *mockRuntimeApp) *Bar {
 	factory := func(root dsl.Element) runtimeApp {
 		return mockApp
 	}
 	b := NewForMonitorWithDeps(monitorID, nil, false, false, factory)
-	return b, factory
+	return b
 }
 
 type mockComponentRegistrar struct{}

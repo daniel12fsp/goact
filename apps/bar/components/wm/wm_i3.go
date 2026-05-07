@@ -50,8 +50,10 @@ func isConnectionError(err error) bool {
 }
 
 var (
+	// ErrNoConnection indicates the i3 adapter is not connected.
 	ErrNoConnection = errors.New("not connected to i3")
-	ErrNoSocket     = errors.New("no i3 socket found")
+	// ErrNoSocket indicates no i3 IPC socket was found.
+	ErrNoSocket = errors.New("no i3 socket found")
 
 	// filepathGlob is swappable for testing.
 	filepathGlob = filepath.Glob
@@ -73,6 +75,7 @@ type I3AdapterConfig struct {
 	Dialer       func(network, address string) (net.Conn, error)
 }
 
+// I3Adapter implements the WindowManager interface for i3/Sway via IPC.
 type I3Adapter struct {
 	socketPath   string
 	conn         net.Conn
@@ -80,7 +83,7 @@ type I3Adapter struct {
 	writer       *bufio.Writer
 	mu           sync.RWMutex
 	closed       bool
-	events       chan WMEvent
+	events       chan Event
 	eventsClosed bool
 	done         chan struct{}
 	readerDone   chan struct{}
@@ -121,7 +124,7 @@ func newI3Adapter(cfg I3AdapterConfig) (*I3Adapter, error) {
 		conn:       conn,
 		reader:     bufio.NewReader(conn),
 		writer:     bufio.NewWriter(conn),
-		events:     make(chan WMEvent, 10),
+		events:     make(chan Event, 10),
 		done:       make(chan struct{}),
 
 		pending:      make(map[uint32]*pendingReply),
@@ -156,7 +159,7 @@ func (i *I3Adapter) reconnect() error {
 	i.conn = conn
 	i.reader = bufio.NewReader(conn)
 	i.writer = bufio.NewWriter(conn)
-	i.events = make(chan WMEvent, 10)
+	i.events = make(chan Event, 10)
 	i.eventsClosed = false
 	i.mu.Unlock()
 
@@ -170,10 +173,12 @@ func (i *I3Adapter) reconnect() error {
 	return nil
 }
 
+// Name returns the window manager name.
 func (i *I3Adapter) Name() string {
 	return "i3"
 }
 
+// GetWorkspaces returns the current workspace list from i3.
 func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 	reply, err := i.sendCommand(i3MessageTypeGetWorkspaces, "")
 	if err != nil {
@@ -208,6 +213,7 @@ func (i *I3Adapter) GetWorkspaces() ([]Workspace, error) {
 	return result, nil
 }
 
+// SwitchWorkspace switches to the workspace with the given ID.
 func (i *I3Adapter) SwitchWorkspace(id string) error {
 	command, err := workspaceSwitchCommand(id)
 	if err != nil {
@@ -233,7 +239,8 @@ func workspaceSwitchCommand(target string) (string, error) {
 	return fmt.Sprintf("workspace \"%s\"", escaped), nil
 }
 
-func (i *I3Adapter) Subscribe() <-chan WMEvent {
+// Subscribe returns a channel of window manager events.
+func (i *I3Adapter) Subscribe() <-chan Event {
 	i.mu.Lock()
 	conn := i.conn
 	events := i.events
@@ -272,49 +279,11 @@ func (i *I3Adapter) readerLoop() {
 
 		msg, err := i.readMessage()
 		if err != nil {
-			log.Warn("i3: readerLoop error", "error", err)
-			i.pendingMu.Lock()
-			for _, pending := range i.pending {
-				pending.errChan <- err
-			}
-			i.pending = make(map[uint32]*pendingReply)
-			i.pendingMu.Unlock()
-			i.closeEvents()
-
-			if retries >= maxRetries {
-				log.Error("i3: max retries exceeded, giving up")
+			var ok bool
+			backoff, retries, ok = i.handleReaderError(err, backoff, retries)
+			if !ok {
 				return
 			}
-
-			log.Info("i3: attempting reconnect", "retry", retries+1, "backoff", backoff)
-			time.Sleep(backoff)
-
-			select {
-			case <-i.done:
-				log.Debug("i3: readerLoop done during backoff")
-				return
-			default:
-			}
-
-			if err := i.reconnect(); err != nil {
-				log.Warn("i3: reconnect failed", "error", err)
-				backoff = time.Duration(float64(backoff) * backoffMultiplier)
-				if backoff > maxBackoff {
-					backoff = maxBackoff
-				}
-				retries++
-				continue
-			}
-
-			select {
-			case <-i.done:
-				log.Debug("i3: readerLoop done after reconnect")
-				return
-			default:
-			}
-
-			backoff = initialBackoff
-			retries = 0
 			continue
 		}
 
@@ -326,6 +295,50 @@ func (i *I3Adapter) readerLoop() {
 			i.handleReply(msg)
 		}
 	}
+}
+
+func (i *I3Adapter) handleReaderError(err error, backoff time.Duration, retries int) (time.Duration, int, bool) {
+	log.Warn("i3: readerLoop error", "error", err)
+	i.pendingMu.Lock()
+	for _, pending := range i.pending {
+		pending.errChan <- err
+	}
+	i.pending = make(map[uint32]*pendingReply)
+	i.pendingMu.Unlock()
+	i.closeEvents()
+
+	if retries >= maxRetries {
+		log.Error("i3: max retries exceeded, giving up")
+		return 0, 0, false
+	}
+
+	log.Info("i3: attempting reconnect", "retry", retries+1, "backoff", backoff)
+	time.Sleep(backoff)
+
+	select {
+	case <-i.done:
+		log.Debug("i3: readerLoop done during backoff")
+		return 0, 0, false
+	default:
+	}
+
+	if err := i.reconnect(); err != nil {
+		log.Warn("i3: reconnect failed", "error", err)
+		backoff = time.Duration(float64(backoff) * backoffMultiplier)
+		if backoff > maxBackoff {
+			backoff = maxBackoff
+		}
+		return backoff, retries + 1, true
+	}
+
+	select {
+	case <-i.done:
+		log.Debug("i3: readerLoop done after reconnect")
+		return 0, 0, false
+	default:
+	}
+
+	return initialBackoff, 0, true
 }
 
 func (i *I3Adapter) closeEvents() {
@@ -351,9 +364,9 @@ func (i *I3Adapter) handleEvent(msg *i3Reply) {
 		return
 	}
 
-	var wmEvent WMEvent
+	var wmEvent Event
 	if event.Change == "workspace" || event.Change == "focus" {
-		wmEvent = WMEvent{
+		wmEvent = Event{
 			Type: EventWorkspaceChange,
 			Data: Workspace{
 				Name: event.Current.Name,
@@ -411,6 +424,7 @@ func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error
 	return nil, fmt.Errorf("i3 connection failed after %d retries: %w", maxRetries, lastErr)
 }
 
+// Close closes the IPC connection.
 func (i *I3Adapter) Close() error {
 	i.mu.Lock()
 	if i.closed {
@@ -546,6 +560,10 @@ func (i *I3Adapter) writeMessage(msgType uint32, payload []byte) error {
 	if i.writer == nil {
 		return ErrNoConnection
 	}
+	if len(payload) > math.MaxUint32 {
+		return fmt.Errorf("payload size %d exceeds uint32", len(payload))
+	}
+	// #nosec G115 -- bounds check above ensures payload length fits in uint32
 	size := uint32(len(payload))
 
 	header := make([]byte, 14)

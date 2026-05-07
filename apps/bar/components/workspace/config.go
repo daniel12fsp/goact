@@ -4,7 +4,8 @@ import (
 	"bar/components/shared"
 )
 
-type WorkspaceStyleConfig struct {
+// StyleConfig defines visual styling for workspace buttons.
+type StyleConfig struct {
 	Padding        [4]int
 	Margin         [4]int
 	BorderWidth    int
@@ -22,8 +23,9 @@ type WorkspaceStyleConfig struct {
 	UrgentBorder   string
 }
 
+// ComponentConfig holds configuration for the workspace module.
 type ComponentConfig struct {
-	Style       WorkspaceStyleConfig
+	Style       StyleConfig
 	Segment     shared.SegmentConfig
 	MonitorID   string
 	MonitorName string
@@ -31,7 +33,7 @@ type ComponentConfig struct {
 
 func defaultConfig() ComponentConfig {
 	return ComponentConfig{
-		Style: WorkspaceStyleConfig{
+		Style: StyleConfig{
 			Padding:        [4]int{4, 7, 4, 7},
 			Margin:         [4]int{0, 2, 0, 2},
 			BorderWidth:    1,
@@ -52,6 +54,7 @@ func defaultConfig() ComponentConfig {
 	}
 }
 
+// DefaultConfig returns the default workspace component configuration.
 func DefaultConfig() ComponentConfig {
 	return defaultConfig()
 }

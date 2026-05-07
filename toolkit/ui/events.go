@@ -6,15 +6,20 @@ import (
 	dsl "toolkit/dsl"
 )
 
+// ClickHandler is a callback invoked when an element is clicked.
 type ClickHandler func(dsl.Element) error
+
+// HoverHandler is a callback invoked when the pointer hovers over an element.
 type HoverHandler func(dsl.Element) (string, bool)
 
+// EventDispatcher dispatches mouse events to the correct window region.
 type EventDispatcher struct {
 	windows []WindowInfo
 	onClick ClickHandler
 	onHover HoverHandler
 }
 
+// NewEventDispatcher creates a new EventDispatcher with the given click and hover handlers.
 func NewEventDispatcher(onClick ClickHandler, onHover HoverHandler) *EventDispatcher {
 	return &EventDispatcher{
 		onClick: onClick,
@@ -22,10 +27,12 @@ func NewEventDispatcher(onClick ClickHandler, onHover HoverHandler) *EventDispat
 	}
 }
 
+// SetWindows updates the set of window regions for hit testing.
 func (d *EventDispatcher) SetWindows(windows []WindowInfo) {
 	d.windows = windows
 }
 
+// HandleButtonPress dispatches a button press at the given coordinates.
 func (d *EventDispatcher) HandleButtonPress(x, y int) error {
 	log.Debug("ui: HandleButtonPress", "x", x, "y", y, "window_count", len(d.windows))
 	for i := len(d.windows) - 1; i >= 0; i-- {
@@ -63,6 +70,7 @@ func (d *EventDispatcher) invokeElementClick(el dsl.Element) {
 	}
 }
 
+// HandleMotionNotify dispatches a pointer motion event at the given coordinates.
 func (d *EventDispatcher) HandleMotionNotify(x, y int) (string, bool) {
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		win := d.windows[i]
@@ -79,6 +87,7 @@ func (d *EventDispatcher) HandleMotionNotify(x, y int) (string, bool) {
 	return "", false
 }
 
+// GetElementAt returns the element at the given coordinates, or nil.
 func (d *EventDispatcher) GetElementAt(x, y int) *dsl.Element {
 	for i := len(d.windows) - 1; i >= 0; i-- {
 		win := d.windows[i]

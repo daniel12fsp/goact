@@ -145,14 +145,14 @@ func TestDetectDisplay_None(t *testing.T) {
 	}
 }
 
-func TestNewDisplayBackend_AutoWithPNGEnv(t *testing.T) {
+func TestNewBackend_AutoWithPNGEnv(t *testing.T) {
 	os.Setenv("UI_TOOLKIT_PNG_OUTPUT", "/tmp/test.png")
 	defer os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
 	os.Unsetenv("DISPLAY")
 
-	backend, err := NewDisplayBackend(DisplayAuto)
+	backend, err := NewBackend(DisplayAuto)
 	if err != nil {
-		t.Fatalf("NewDisplayBackend(auto) error: %v", err)
+		t.Fatalf("NewBackend(auto) error: %v", err)
 	}
 	if backend == nil {
 		t.Fatal("expected non-nil backend")
@@ -162,8 +162,8 @@ func TestNewDisplayBackend_AutoWithPNGEnv(t *testing.T) {
 	}
 }
 
-func TestNewDisplayBackend_RegistryFails(t *testing.T) {
-	_, err := NewDisplayBackend("unknown_backend_xyz")
+func TestNewBackend_RegistryFails(t *testing.T) {
+	_, err := NewBackend("unknown_backend_xyz")
 	if err == nil {
 		t.Fatal("expected error for unknown backend")
 	}

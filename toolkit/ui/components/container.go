@@ -6,12 +6,15 @@ import (
 	flex "toolkit/flex"
 )
 
+// ContainerComponent is a non-interactive layout container.
 type ContainerComponent struct {
 	id    string
 	kind  string
 	props map[string]any
 }
 
+// NewContainerComponent creates a new container with the given kind (e.g. "flex")
+// and properties.
 func NewContainerComponent(kind string, props map[string]any) *ContainerComponent {
 	if props == nil {
 		props = make(map[string]any)
@@ -19,12 +22,15 @@ func NewContainerComponent(kind string, props map[string]any) *ContainerComponen
 	return &ContainerComponent{kind: kind, props: props}
 }
 
+// Trigger implements the Component interface; no-op for containers.
 func (c *ContainerComponent) Trigger(_ context.Context, _ func()) {}
 
+// ID returns the component identifier.
 func (c *ContainerComponent) ID() string {
 	return c.id
 }
 
+// GetState returns the component's current state.
 func (c *ContainerComponent) GetState() ComponentState {
 	return ComponentState{
 		ID:      c.id,
@@ -33,20 +39,24 @@ func (c *ContainerComponent) GetState() ComponentState {
 	}
 }
 
+// SetState applies a partial state update; no-op for containers.
 func (c *ContainerComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
 	return nil
 }
 
+// Render produces a render tree for the container.
 func (c *ContainerComponent) Render(_ context.Context) (*RenderTree, error) {
 	root := &RenderNode{Type: RenderNodeContainer}
 	applyContainerStyle(root, c.kind, c.props)
 	return &RenderTree{Root: root}, nil
 }
 
+// GetLayout returns a zero flex.Item; containers delegate layout to children.
 func (c *ContainerComponent) GetLayout() flex.Item {
 	return flex.Item{}
 }
 
+// Handle implements event handling; containers are non-interactive.
 func (c *ContainerComponent) Handle(_ context.Context, _ Event) bool {
 	return false
 }

@@ -16,7 +16,7 @@ import (
 )
 
 func TestTraybarOutput_NoHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	tree, err := mod.Render(context.Background())
@@ -35,7 +35,7 @@ func TestTraybarOutput_NoHost(t *testing.T) {
 }
 
 func TestTraybarOutput_WithMockHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -67,7 +67,7 @@ func TestTraybarOutput_WithMockHost(t *testing.T) {
 }
 
 func TestTraybarConfig(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.SetIconSize(32)
 	if mod.iconSize != 32 {
@@ -109,7 +109,7 @@ func TestBarWindowFromHandle(t *testing.T) {
 }
 
 func TestTraybarStop(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.trayHost = newMockTrayHost()
 
 	err := mod.Stop()
@@ -119,7 +119,7 @@ func TestTraybarStop(t *testing.T) {
 }
 
 func TestTraybarCalculateWidth(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 	mod.spacing = 4
@@ -142,7 +142,7 @@ func TestTraybarCalculateWidth(t *testing.T) {
 			icons := make([]displayer.TrayIcon, tt.iconCount)
 			for i := 0; i < tt.iconCount; i++ {
 				icons[i] = displayer.TrayIcon{
-					Window: xproto.Window(i + 1),
+					Window: xproto.Window(uint32(i + 1)), // #nosec G115 -- test loop index
 					State:  displayer.IconStateEmbedded,
 				}
 			}
@@ -158,7 +158,7 @@ func TestTraybarCalculateWidth(t *testing.T) {
 }
 
 func TestTraybarCalculateWidth_NoHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 	mod.spacing = 4
@@ -170,7 +170,7 @@ func TestTraybarCalculateWidth_NoHost(t *testing.T) {
 }
 
 func TestTraybarSetOnIconChange(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	called := false
@@ -191,7 +191,7 @@ func TestTraybarSetOnIconChange(t *testing.T) {
 }
 
 func TestTraybarSetOnIconChange_NilCallback(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.SetOnIconChange(nil)
 
@@ -213,11 +213,10 @@ func TestTraybarSetOnIconChange_NilCallback(t *testing.T) {
 // This mirrors the real bar restart flow: old tray host is torn down
 // (undocking icons back to root), then a new tray host is created
 // (acquiring the selection and accepting fresh dock requests).
-func TestTraybarRestartLifecycle(t *testing.T) {
-	mod := New().(*TraybarModule)
+func TestTraybarFirstLifecycle(t *testing.T) {
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
-	// --- First lifecycle ---
 	mockHost1 := newMockTrayHost()
 	mockHost1.SetIcons([]displayer.TrayIcon{
 		{Window: xproto.Window(100), Name: "App1", State: displayer.IconStateEmbedded},
@@ -236,60 +235,58 @@ func TestTraybarRestartLifecycle(t *testing.T) {
 		t.Errorf("first render: expected 2 children, got %d", len(tree1.Root.Children))
 	}
 
-	// Stop: tray host closed, icons undocked
 	if err := mod.Stop(); err != nil {
 		t.Fatalf("Stop (first) error: %v", err)
 	}
 
-	// Verify trayHost is cleared
 	mod.mu.RLock()
 	hostNil := mod.trayHost == nil
 	mod.mu.RUnlock()
 	if !hostNil {
 		t.Error("trayHost should be nil after Stop")
 	}
+}
 
-	// --- Second lifecycle (restart) ---
-	// Start the module with a host for deferred tray init
+func TestTraybarRestartAfterStop(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
 	host := &mockModuleHost{window: nil, barHeight: 30}
 	if err := mod.Start(context.Background(), host); err != nil {
-		t.Fatalf("Start (second) error: %v", err)
+		t.Fatalf("Start error: %v", err)
 	}
 
-	// Before window is available: "No Tray"
-	tree2a, err := mod.Render(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
-		t.Fatalf("Render (second, no window) error: %v", err)
+		t.Fatalf("Render (no window) error: %v", err)
 	}
-	text := extractNodeText(tree2a.Root)
+	text := extractNodeText(tree.Root)
 	if text != "No Tray" {
-		t.Errorf("second render (no window): expected 'No Tray', got '%s'", text)
+		t.Errorf("render (no window): expected 'No Tray', got '%s'", text)
 	}
 
-	// Now give it a fresh mock host (simulating successful tryEnsureTrayHost)
-	mockHost2 := newMockTrayHost()
-	mockHost2.SetIcons([]displayer.TrayIcon{
+	mockHost := newMockTrayHost()
+	mockHost.SetIcons([]displayer.TrayIcon{
 		{Window: xproto.Window(300), Name: "App3", State: displayer.IconStateEmbedded},
 	})
-	mod.trayHost = mockHost2
+	mod.trayHost = mockHost
 
-	tree2b, err := mod.Render(context.Background())
+	tree2, err := mod.Render(context.Background())
 	if err != nil {
-		t.Fatalf("Render (second, with host) error: %v", err)
+		t.Fatalf("Render (with host) error: %v", err)
 	}
-	if tree2b == nil || tree2b.Root == nil {
+	if tree2 == nil || tree2.Root == nil {
 		t.Fatal("expected non-nil tree after restart with icons")
 	}
-	if len(tree2b.Root.Children) != 1 {
-		t.Errorf("second render: expected 1 child (fresh icon), got %d", len(tree2b.Root.Children))
+	if len(tree2.Root.Children) != 1 {
+		t.Errorf("render: expected 1 child, got %d", len(tree2.Root.Children))
 	}
 
-	// Clean up
 	_ = mod.Stop()
 }
 
 func TestTraybarStartStoresHostWhenWindowUnavailable(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	host := &mockModuleHost{window: nil, barHeight: 30}
 
@@ -450,7 +447,7 @@ func TestBuildTrayHost_SuccessWithInjectedDeps(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	// Window handle that implements x11WindowConn (with nil conn → triggers own conn creation)
 	host := &mockX11WindowHandle{win: xproto.Window(42), conn: nil}
 
@@ -476,7 +473,7 @@ func TestBuildTrayHost_SuccessWithX11WindowConn(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	// Provide a non-nil dummy X11 conn so the fallback path isn't triggered
 	dummyConn := &xgb.Conn{}
 	host := &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
@@ -521,7 +518,7 @@ func TestBuildTrayHost_AcquireSelectionFails(t *testing.T) {
 		return nil, nil // will fail because conn is nil but we need it non-nil for close
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	host := &mockX11WindowHandle{win: xproto.Window(1), conn: nil}
 
 	_, _, err := m.buildTrayHost(host, 16, 4, false)
@@ -546,7 +543,7 @@ func TestBuildTrayHost_TrayHostCreationFails(t *testing.T) {
 		return nil, errors.New("tray host init failed")
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	dummyConn := &xgb.Conn{}
 	host := &mockX11WindowHandle{win: xproto.Window(1), conn: dummyConn}
 
@@ -567,7 +564,7 @@ func TestTryEnsureTrayHost_FullSuccess(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	dummyConn := &xgb.Conn{}
 	m.host = &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
 	m.lastInitAttempt = time.Time{} // clear backoff
@@ -591,7 +588,7 @@ func TestTryEnsureTrayHost_InstallFails(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	dummyConn := &xgb.Conn{}
 	m.host = &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
 	m.stopped = true // prevent installTrayHost from succeeding
@@ -607,7 +604,7 @@ func TestTryEnsureTrayHost_InstallFails(t *testing.T) {
 // --- HandleTrayEvent with handler ---
 
 func TestHandleTrayEvent_ForwardsToHandler(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 
@@ -619,7 +616,7 @@ func TestHandleTrayEvent_ForwardsToHandler(t *testing.T) {
 }
 
 func TestHandleTrayEvent_DestroyNotify(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 
@@ -630,7 +627,7 @@ func TestHandleTrayEvent_DestroyNotify(t *testing.T) {
 }
 
 func TestHandleTrayEvent_UnmapNotify(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 
@@ -641,7 +638,7 @@ func TestHandleTrayEvent_UnmapNotify(t *testing.T) {
 }
 
 func TestHandleTrayEvent_SelectionClear(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 
@@ -682,7 +679,7 @@ func TestBuildTrayHost_WithX11EventRegistrar(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	dummyConn := &xgb.Conn{}
 	registrar := &mockX11WindowRegistrar{
 		mockX11WindowHandle: &mockX11WindowHandle{win: xproto.Window(42), conn: dummyConn},
@@ -703,7 +700,7 @@ func TestBuildTrayHost_WithX11EventRegistrar(t *testing.T) {
 // --- tryEnsureTrayHost non-errNoWindow error applies backoff ---
 
 func TestTryEnsureTrayHost_NonWindowErrorAppliesBackoff(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.host = &mockModuleHost{window: nil, barHeight: 30}
 	m.lastInitAttempt = time.Time{}
 
@@ -719,7 +716,7 @@ func TestTryEnsureTrayHost_NonWindowErrorAppliesBackoff(t *testing.T) {
 }
 
 func TestTryEnsureTrayHost_HostNilError(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.host = nil
 	m.lastInitAttempt = time.Time{}
 
@@ -736,7 +733,7 @@ func TestTryEnsureTrayHost_HostNilError(t *testing.T) {
 // --- SetSpacing with nil trayHost (coverage: 90% → 100%) ---
 
 func TestSetSpacing_NilTrayHost(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.trayHost = nil
 	m.mu.Unlock()

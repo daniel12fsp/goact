@@ -4,6 +4,7 @@ import (
 	"toolkit/ui/components"
 )
 
+// FindNodeByText reports whether a text node with the given text exists in the render tree.
 func FindNodeByText(root *components.RenderNode, text string) bool {
 	if root == nil {
 		return false
@@ -19,6 +20,7 @@ func FindNodeByText(root *components.RenderNode, text string) bool {
 	return false
 }
 
+// FindNodeByType reports whether a node of the given type exists in the render tree.
 func FindNodeByType(root *components.RenderNode, nodeType components.RenderNodeType) bool {
 	if root == nil {
 		return false
@@ -34,6 +36,7 @@ func FindNodeByType(root *components.RenderNode, nodeType components.RenderNodeT
 	return false
 }
 
+// FindAllNodesByType returns all nodes in the render tree matching the given type.
 func FindAllNodesByType(root *components.RenderNode, nodeType components.RenderNodeType) []*components.RenderNode {
 	var result []*components.RenderNode
 	if root == nil {
@@ -48,13 +51,14 @@ func FindAllNodesByType(root *components.RenderNode, nodeType components.RenderN
 	return result
 }
 
+// FlattenRenderTree flattens a render tree by removing unnecessary single-child containers.
 func FlattenRenderTree(tree *components.RenderTree) []*components.RenderTree {
 	if tree == nil || tree.Root == nil {
 		return nil
 	}
 
 	node := tree.Root
-	for node != nil && node.Type == components.RenderNodeContainer && len(node.Children) == 1 && node.Children[0] != nil && node.Children[0].Type == components.RenderNodeContainer && !shouldPreserveContainer(node) && (!shouldPreserveContainer(node.Children[0]) || isLayoutOnlyContainer(node.Children[0])) {
+	for isSingleNestedContainer(node) {
 		node = node.Children[0]
 	}
 	if node == nil {
@@ -68,6 +72,16 @@ func FlattenRenderTree(tree *components.RenderTree) []*components.RenderTree {
 		}
 	}
 	return result
+}
+
+func isSingleNestedContainer(node *components.RenderNode) bool {
+	return node != nil &&
+		node.Type == components.RenderNodeContainer &&
+		len(node.Children) == 1 &&
+		node.Children[0] != nil &&
+		node.Children[0].Type == components.RenderNodeContainer &&
+		!shouldPreserveContainer(node) &&
+		(!shouldPreserveContainer(node.Children[0]) || isLayoutOnlyContainer(node.Children[0]))
 }
 
 func removeNestedContainers(node *components.RenderNode, parentModuleName string) *components.RenderNode {
@@ -104,47 +118,47 @@ func shouldPreserveContainer(node *components.RenderNode) bool {
 	if node == nil || node.Type != components.RenderNodeContainer {
 		return false
 	}
-
-	if node.Interactive || node.EventPayload != "" || node.Tooltip != "" {
+	if hasInteractiveMarker(node) {
 		return true
 	}
-
-	style := node.Style
-	if style.Background != nil || style.BorderColor != nil || style.SeparatorBg != nil {
+	if hasVisualMarker(node.Style) {
 		return true
 	}
-
-	if style.Padding != [4]int{} || style.Margin != [4]int{} {
+	if hasLayoutMarker(node.Style) {
 		return true
 	}
-
-	if style.Direction != "" || style.Justify != "" || style.Align != "" || style.Gap != 0 {
-		return true
-	}
-
-	return style.BorderWidth != 0 || style.BorderRadius != 0 || style.Width != 0
+	return false
 }
 
 func isLayoutOnlyContainer(node *components.RenderNode) bool {
 	if node == nil || node.Type != components.RenderNodeContainer {
 		return false
 	}
+	if hasInteractiveMarker(node) {
+		return false
+	}
+	if hasVisualMarker(node.Style) {
+		return false
+	}
+	return hasLayoutMarker(node.Style)
+}
 
-	if node.Interactive || node.EventPayload != "" || node.Tooltip != "" {
-		return false
-	}
+func hasInteractiveMarker(node *components.RenderNode) bool {
+	return node.Interactive || node.EventPayload != "" || node.Tooltip != ""
+}
 
-	style := node.Style
-	if style.Background != nil || style.BorderColor != nil || style.SeparatorBg != nil {
-		return false
-	}
-	if style.Padding != [4]int{} || style.Margin != [4]int{} {
-		return false
-	}
-	if style.BorderWidth != 0 || style.BorderRadius != 0 || style.Width != 0 {
-		return false
-	}
+func hasVisualMarker(style components.RenderStyle) bool {
+	return style.Background != nil ||
+		style.BorderColor != nil ||
+		style.SeparatorBg != nil ||
+		style.Padding != [4]int{} ||
+		style.Margin != [4]int{} ||
+		style.BorderWidth != 0 ||
+		style.BorderRadius != 0 ||
+		style.Width != 0
+}
 
+func hasLayoutMarker(style components.RenderStyle) bool {
 	return style.Direction != "" || style.Justify != "" || style.Align != "" || style.Gap != 0
 }
 

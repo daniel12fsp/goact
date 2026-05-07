@@ -161,7 +161,6 @@ func TestAutomationStepsPathFromEnv(t *testing.T) {
 	if got := automationStepsPathFromEnv(); got != "lower.json" {
 		t.Fatalf("expected lower env to win, got %q", got)
 	}
-
 }
 
 type testRuntimeProvider struct {
@@ -219,7 +218,7 @@ func (testSurface) GetWindow() any { return nil }
 
 type testBackend struct{}
 
-func (testBackend) Init(*display.DisplayConfig) error { return nil }
+func (testBackend) Init(*display.Config) error { return nil }
 func (testBackend) CreateBar(display.BarOptions) (display.BarSurface, error) {
 	return testSurface{}, nil
 }
@@ -343,33 +342,27 @@ func TestDefaultRuntimeStyle(t *testing.T) {
 }
 
 func TestToInt(t *testing.T) {
-	got, ok := toInt(nil)
-	if ok || got != 0 {
-		t.Errorf("toInt(nil) = (%d, %v), want (0, false)", got, ok)
+	tests := []struct {
+		name  string
+		input any
+		want  int
+		ok    bool
+	}{
+		{"nil", nil, 0, false},
+		{"empty string", "", 0, false},
+		{"non-numeric string", "42", 0, false},
+		{"int32", int32(7), 7, true},
+		{"int64", int64(8), 8, true},
+		{"float64", 3.14, 3, true},
+		{"int", 10, 10, true},
 	}
-	got, ok = toInt("")
-	if ok || got != 0 {
-		t.Errorf("toInt(\"\") = (%d, %v), want (0, false)", got, ok)
-	}
-	got, ok = toInt("42")
-	if ok || got != 0 {
-		t.Errorf("toInt(\"42\") = (%d, %v), want (0, false)", got, ok)
-	}
-	got, ok = toInt(int32(7))
-	if !ok || got != 7 {
-		t.Errorf("toInt(int32(7)) = (%d, %v), want (7, true)", got, ok)
-	}
-	got, ok = toInt(int64(8))
-	if !ok || got != 8 {
-		t.Errorf("toInt(int64(8)) = (%d, %v), want (8, true)", got, ok)
-	}
-	got, ok = toInt(3.14)
-	if !ok || got != 3 {
-		t.Errorf("toInt(3.14) = (%d, %v), want (3, true)", got, ok)
-	}
-	got, ok = toInt(10)
-	if !ok || got != 10 {
-		t.Errorf("toInt(10) = (%d, %v), want (10, true)", got, ok)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := toInt(tt.input)
+			if ok != tt.ok || got != tt.want {
+				t.Errorf("toInt(%v) = (%d, %v), want (%d, %v)", tt.input, got, ok, tt.want, tt.ok)
+			}
+		})
 	}
 }
 
@@ -1368,25 +1361,6 @@ func TestResolveBackendType_Auto(t *testing.T) {
 }
 
 // ── Click/Key handler tests via backend ──
-
-type testBackendWithHandlers struct {
-	clickHandler func(interface{}) error
-	keyHandler   func(uint32) error
-}
-
-func (b testBackendWithHandlers) Init(*display.DisplayConfig) error { return nil }
-func (b testBackendWithHandlers) CreateBar(display.BarOptions) (display.BarSurface, error) {
-	return testSurface{}, nil
-}
-func (b testBackendWithHandlers) CreateTrayWindow(display.BarOptions) (display.BarSurface, error) {
-	return testSurface{}, nil
-}
-func (b testBackendWithHandlers) ProcessEvents(ctx context.Context) error { <-ctx.Done(); return context.Canceled }
-func (b testBackendWithHandlers) ProcessTrayEvents() error                { return nil }
-func (b testBackendWithHandlers) Close() error                            { return nil }
-func (b testBackendWithHandlers) Name() string                            { return "test" }
-func (b testBackendWithHandlers) SetClickHandler(fn func(interface{}) error) { b.clickHandler = fn }
-func (b testBackendWithHandlers) SetKeyHandler(fn func(uint32) error)        { b.keyHandler = fn }
 
 func TestFrameworkRuntime_HandleClickAction(t *testing.T) {
 	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{

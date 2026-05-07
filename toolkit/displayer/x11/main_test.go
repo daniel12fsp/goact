@@ -33,8 +33,8 @@ func TestComputeStrut_Left(t *testing.T) {
 }
 
 func TestX11BarSurfaceGetWindow_RegistersEventHook(t *testing.T) {
-	backend := &X11Backend{}
-	surface := &X11BarSurface{backend: backend}
+	backend := &backend{}
+	surface := &barSurface{backend: backend}
 
 	hookCalled := false
 	winAny := surface.GetWindow()
@@ -79,10 +79,10 @@ func TestX11BackendConstructor(t *testing.T) {
 	}
 }
 
-func TestNewX11Backend(t *testing.T) {
-	b := NewX11Backend()
+func TestNewBackend(t *testing.T) {
+	b := newBackend()
 	if b == nil {
-		t.Fatal("NewX11Backend returned nil")
+		t.Fatal("newBackend returned nil")
 	}
 	if b.Name() != "x11" {
 		t.Errorf("Name = %q, want 'x11'", b.Name())
@@ -90,14 +90,14 @@ func TestNewX11Backend(t *testing.T) {
 }
 
 func TestX11Backend_Name(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	if b.Name() != "x11" {
 		t.Errorf("Name = %q, want 'x11'", b.Name())
 	}
 }
 
 func TestX11Backend_SetClickHandler(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	called := false
 	b.SetClickHandler(func(interface{}) error {
 		called = true
@@ -113,7 +113,7 @@ func TestX11Backend_SetClickHandler(t *testing.T) {
 }
 
 func TestX11Backend_SetKeyHandler(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	called := false
 	b.SetKeyHandler(func(uint32) error {
 		called = true
@@ -129,7 +129,7 @@ func TestX11Backend_SetKeyHandler(t *testing.T) {
 }
 
 func TestX11Backend_SetEventHook(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	called := false
 	b.SetEventHook(func(xgb.Event) bool {
 		called = true
@@ -145,7 +145,7 @@ func TestX11Backend_SetEventHook(t *testing.T) {
 }
 
 func TestX11Backend_CreateTrayWindow(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	surf, err := b.CreateTrayWindow(BarOptions{})
 	if err == nil {
 		t.Error("expected error for CreateTrayWindow")
@@ -156,14 +156,14 @@ func TestX11Backend_CreateTrayWindow(t *testing.T) {
 }
 
 func TestX11Backend_ProcessTrayEvents(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	if err := b.ProcessTrayEvents(); err != nil {
 		t.Errorf("ProcessTrayEvents error: %v", err)
 	}
 }
 
 func TestX11Backend_Close_NotInitialized(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	if err := b.Close(); err != nil {
 		t.Errorf("Close on uninitialized backend: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestX11Backend_Close_NotInitialized(t *testing.T) {
 
 func TestX11Backend_Close_WithMockConnection(t *testing.T) {
 	// Simulate a backend that went through Init and got a conn
-	b := &X11Backend{
+	b := &backend{
 		barWindow: xproto.Window(100),
 	}
 	if err := b.Close(); err != nil {
@@ -190,7 +190,7 @@ func TestX11Backend_Close_WithMockConnection(t *testing.T) {
 }
 
 func TestX11BarSurface_SetSize_NoConn(t *testing.T) {
-	s := &X11BarSurface{width: 100, height: 30}
+	s := &barSurface{width: 100, height: 30}
 	err := s.SetSize(200, 60)
 	if err != nil {
 		t.Errorf("SetSize: %v", err)
@@ -201,14 +201,14 @@ func TestX11BarSurface_SetSize_NoConn(t *testing.T) {
 }
 
 func TestX11BarSurface_SetPosition_NoConn(t *testing.T) {
-	s := &X11BarSurface{}
+	s := &barSurface{}
 	if err := s.SetPosition(10, 20); err != nil {
 		t.Errorf("SetPosition: %v", err)
 	}
 }
 
 func TestX11BarSurface_ShowHide_NoConn(t *testing.T) {
-	s := &X11BarSurface{}
+	s := &barSurface{}
 	if err := s.Show(); err != nil {
 		t.Errorf("Show: %v", err)
 	}
@@ -218,21 +218,21 @@ func TestX11BarSurface_ShowHide_NoConn(t *testing.T) {
 }
 
 func TestX11BarSurface_Invalidate(t *testing.T) {
-	s := &X11BarSurface{}
+	s := &barSurface{}
 	if err := s.Invalidate(); err != nil {
 		t.Errorf("Invalidate: %v", err)
 	}
 }
 
 func TestX11BarSurface_Close_NoConn(t *testing.T) {
-	s := &X11BarSurface{}
+	s := &barSurface{}
 	if err := s.Close(); err != nil {
 		t.Errorf("Close: %v", err)
 	}
 }
 
 func TestX11BarSurface_GetWidthHeight(t *testing.T) {
-	s := &X11BarSurface{width: 200, height: 50}
+	s := &barSurface{width: 200, height: 50}
 	if s.GetWidth() != 200 {
 		t.Errorf("GetWidth = %d, want 200", s.GetWidth())
 	}
@@ -242,7 +242,7 @@ func TestX11BarSurface_GetWidthHeight(t *testing.T) {
 }
 
 func TestX11BarSurface_GetScreenSize(t *testing.T) {
-	s := &X11BarSurface{}
+	s := &barSurface{}
 	w, h := s.GetScreenSize()
 	if w != 0 || h != 0 {
 		t.Errorf("nil screen: got (%d,%d), want (0,0)", w, h)
@@ -257,7 +257,7 @@ func TestX11BarSurface_GetScreenSize(t *testing.T) {
 }
 
 func TestX11BarSurface_Update_NotInitialized(t *testing.T) {
-	s := &X11BarSurface{conn: nil, window: 0}
+	s := &barSurface{conn: nil, window: 0}
 	img := image.NewRGBA(image.Rect(0, 0, 10, 10))
 	err := s.Update(img, nil, nil, nil)
 	if err == nil {
@@ -267,7 +267,7 @@ func TestX11BarSurface_Update_NotInitialized(t *testing.T) {
 
 func TestX11BarSurface_Update_NilImage(t *testing.T) {
 	// With a non-nil mock conn but nil image should return nil
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 100}
+	s := &barSurface{conn: newMockX11Conn(), window: 100}
 	err := s.Update(nil, nil, nil, nil)
 	if err != nil {
 		t.Errorf("Update(nil image): %v", err)
@@ -275,7 +275,7 @@ func TestX11BarSurface_Update_NilImage(t *testing.T) {
 }
 
 func TestX11BarSurface_Update_ZeroWidthImage(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 100}
+	s := &barSurface{conn: newMockX11Conn(), window: 100}
 	img := image.NewRGBA(image.Rect(0, 0, 0, 10))
 	err := s.Update(img, nil, nil, nil)
 	if err != nil {
@@ -284,7 +284,7 @@ func TestX11BarSurface_Update_ZeroWidthImage(t *testing.T) {
 }
 
 func TestX11BarSurface_Update_ZeroHeightImage(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 100}
+	s := &barSurface{conn: newMockX11Conn(), window: 100}
 	img := image.NewRGBA(image.Rect(0, 0, 10, 0))
 	err := s.Update(img, nil, nil, nil)
 	if err != nil {
@@ -417,7 +417,7 @@ func TestUint32SliceToLE_Empty(t *testing.T) {
 }
 
 func TestProcessEvents_NotInitialized(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	ctx := context.Background()
 	err := b.ProcessEvents(ctx)
 	if err == nil {
@@ -427,7 +427,7 @@ func TestProcessEvents_NotInitialized(t *testing.T) {
 
 func TestProcessEvents_CancelledCtx(t *testing.T) {
 	// Even with nil conn, a cancelled context should short-circuit
-	b := &X11Backend{
+	b := &backend{
 		conn: newMockX11Conn(), // mock: WaitForEvent will error
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -439,7 +439,7 @@ func TestProcessEvents_CancelledCtx(t *testing.T) {
 }
 
 func TestX11Backend_GetRegionsOnEmptyBackend(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	regions := b.getRegions()
 	if len(regions) != 0 {
 		t.Errorf("expected 0 regions, got %d", len(regions))
@@ -447,7 +447,7 @@ func TestX11Backend_GetRegionsOnEmptyBackend(t *testing.T) {
 }
 
 func TestX11Backend_SetRegionsThenGet(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	r := []render.ClickRegion{{EventPayload: "test", Interactive: true}}
 	b.setRegions(r)
 
@@ -473,13 +473,13 @@ func TestX11Backend_SetRegionsThenGet(t *testing.T) {
 }
 
 func TestX11Backend_HandleKeyPress_NoHandler(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	// Should not panic when no handler is set
 	b.handleKeyPress('a')
 }
 
 func TestX11Backend_HandleKeyPress_HandlerError(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	b.SetKeyHandler(func(uint32) error {
 		return errors.New("handler error")
 	})
@@ -488,7 +488,7 @@ func TestX11Backend_HandleKeyPress_HandlerError(t *testing.T) {
 }
 
 func TestX11Backend_HandleButtonPress_NilHandler(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	b.setRegions([]render.ClickRegion{{
 		Bounds:       image.Rect(0, 0, 100, 30),
 		EventPayload: "test",
@@ -499,7 +499,7 @@ func TestX11Backend_HandleButtonPress_NilHandler(t *testing.T) {
 }
 
 func TestX11Backend_HandleMotionNotify_Idempotent(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	b.setRegions([]render.ClickRegion{{
 		Bounds:       image.Rect(0, 0, 50, 30),
 		EventPayload: "test",
@@ -522,14 +522,14 @@ func TestX11Backend_HandleMotionNotify_Idempotent(t *testing.T) {
 }
 
 func TestX11Backend_HandleMotionNotify_NoRegions(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	// Should not panic with no regions
 	b.handleMotionNotify(10, 10)
 }
 
 func TestX11Backend_KeySymForKeycode_OutOfRange(t *testing.T) {
 	// code below minKeycode
-	b := &X11Backend{
+	b := &backend{
 		minKeycode: 10,
 		maxKeycode: 20,
 	}
@@ -543,7 +543,7 @@ func TestX11Backend_KeySymForKeycode_OutOfRange(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_NoKeysymsPerKey(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		minKeycode:    10,
 		maxKeycode:    20,
 		keysymsPerKey: 0,
@@ -597,13 +597,13 @@ func TestControlCodeForKeysym_LowerCase(t *testing.T) {
 }
 
 func TestX11Backend_RefreshKeyboardMapping_NilConn(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	// Should not panic with nil conn
 	b.refreshKeyboardMapping()
 }
 
 func TestX11Backend_RefreshKeyboardMapping_InvalidRange(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		conn:       newMockX11Conn(),
 		minKeycode: 100,
 		maxKeycode: 50, // max < min
@@ -613,7 +613,7 @@ func TestX11Backend_RefreshKeyboardMapping_InvalidRange(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_ShiftRightArrow(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -627,7 +627,7 @@ func TestX11Backend_KeySymForKeycode_ShiftRightArrow(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_CtrlModifier(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -641,7 +641,7 @@ func TestX11Backend_KeySymForKeycode_CtrlModifier(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_FallbackToPrimary(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -655,25 +655,25 @@ func TestX11Backend_KeySymForKeycode_FallbackToPrimary(t *testing.T) {
 }
 
 func TestX11Backend_FocusWindowForKeyboard_NilConn(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	// Should not panic
 	b.focusWindowForKeyboard()
 }
 
 func TestX11Backend_CapturePreviousFocus_NilConn(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	b.capturePreviousFocus(nil, 0)
 	// Should not panic with nil conn
 }
 
 func TestX11Backend_ReleaseKeyboardFocus_NilConn(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	b.releaseKeyboardFocus()
 	// Should not panic
 }
 
 func TestX11Backend_ReleaseKeyboardFocus_NilScreen(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		conn:   nil,
 		screen: nil,
 	}
@@ -682,7 +682,7 @@ func TestX11Backend_ReleaseKeyboardFocus_NilScreen(t *testing.T) {
 }
 
 func TestX11Backend_ReleaseKeyboardFocus_NilScreenWithConn(t *testing.T) {
-	b := &X11Backend{
+	b := &backend{
 		conn:   nil,
 		screen: &xproto.ScreenInfo{Root: 42},
 	}
@@ -713,7 +713,7 @@ func TestIsTerminalX11EventError_AllPatterns(t *testing.T) {
 }
 
 func TestClickableRegionHit_EmptyRegions(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	if b.clickableRegionHit(10, 10, nil) {
 		t.Error("expected false for nil regions")
 	}
@@ -723,7 +723,7 @@ func TestClickableRegionHit_EmptyRegions(t *testing.T) {
 }
 
 func TestClickableRegionHit_NonInteractive(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	regions := []render.ClickRegion{
 		{Bounds: image.Rect(0, 0, 100, 30), Interactive: false},
 	}
@@ -733,7 +733,7 @@ func TestClickableRegionHit_NonInteractive(t *testing.T) {
 }
 
 func TestClickableRegionAt_OutOfBounds(t *testing.T) {
-	b := &X11Backend{}
+	b := &backend{}
 	regions := []render.ClickRegion{
 		{Bounds: image.Rect(0, 0, 100, 30), Interactive: true},
 	}
@@ -783,10 +783,10 @@ func TestBarGeometryForPosition_WithMonitorOffset(t *testing.T) {
 	}
 }
 
-func TestNewX11BarSurface(t *testing.T) {
-	s := NewX11BarSurface(nil, 100, nil, 200, 30, nil)
+func TestNewBarSurface(t *testing.T) {
+	s := newBarSurface(nil, 100, nil, 200, 30, nil)
 	if s == nil {
-		t.Fatal("NewX11BarSurface returned nil")
+		t.Fatal("newBarSurface returned nil")
 	}
 	if s.width != 200 || s.height != 30 {
 		t.Errorf("dimensions: (%d,%d), want (200,30)", s.width, s.height)
@@ -797,7 +797,7 @@ func TestNewX11BarSurface(t *testing.T) {
 }
 
 func TestX11BarSurface_SetSize_WithConnZeroWindow(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 0, width: 10, height: 10}
+	s := &barSurface{conn: newMockX11Conn(), window: 0, width: 10, height: 10}
 	err := s.SetSize(200, 60)
 	if err != nil {
 		t.Errorf("SetSize with zero window: %v", err)
@@ -808,28 +808,28 @@ func TestX11BarSurface_SetSize_WithConnZeroWindow(t *testing.T) {
 }
 
 func TestX11BarSurface_SetPosition_WithConnWindow(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 100}
+	s := &barSurface{conn: newMockX11Conn(), window: 100}
 	if err := s.SetPosition(10, 20); err != nil {
 		t.Errorf("SetPosition: %v", err)
 	}
 }
 
 func TestX11BarSurface_Show_WithConnZeroWindow(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 0}
+	s := &barSurface{conn: newMockX11Conn(), window: 0}
 	if err := s.Show(); err != nil {
 		t.Errorf("Show with zero window: %v", err)
 	}
 }
 
 func TestX11BarSurface_Hide_WithConnZeroWindow(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 0}
+	s := &barSurface{conn: newMockX11Conn(), window: 0}
 	if err := s.Hide(); err != nil {
 		t.Errorf("Hide with zero window: %v", err)
 	}
 }
 
 func TestX11BarSurface_Close_WithConnZeroWindow(t *testing.T) {
-	s := &X11BarSurface{conn: newMockX11Conn(), window: 0}
+	s := &barSurface{conn: newMockX11Conn(), window: 0}
 	if err := s.Close(); err != nil {
 		t.Errorf("Close with zero window: %v", err)
 	}
@@ -886,7 +886,7 @@ func TestZPixmapRowStride_ZeroPad(t *testing.T) {
 
 func TestX11Backend_KeySymForKeycode_IndexOutOfBounds(t *testing.T) {
 	// Keysyms array too short for the column lookup
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -901,7 +901,7 @@ func TestX11Backend_KeySymForKeycode_IndexOutOfBounds(t *testing.T) {
 
 func TestX11Backend_KeySymForKeycode_PrimaryZeroFallbackToNext(t *testing.T) {
 	// When column 0 is 0, fall back to base. If base is also 0 and base+1 exists: use base+1.
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,
@@ -914,7 +914,7 @@ func TestX11Backend_KeySymForKeycode_PrimaryZeroFallbackToNext(t *testing.T) {
 }
 
 func TestX11Backend_KeySymForKeycode_FallbackToBaseWhenNextOutOfRange(t *testing.T) {
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 1,
@@ -937,7 +937,7 @@ func TestControlCodeForKeycode_EmptyCount(t *testing.T) {
 }
 
 func TestX11Backend_HandleButtonPress_InputFocus(t *testing.T) {
-	backend := &X11Backend{}
+	backend := &backend{}
 	backend.setRegions([]render.ClickRegion{{
 		Bounds:       image.Rect(0, 0, 100, 30),
 		EventPayload: "input:test",
@@ -961,7 +961,7 @@ func TestX11Backend_HandleButtonPress_InputFocus(t *testing.T) {
 }
 
 func TestSetWindowCursor_ZeroCursor(t *testing.T) {
-	b := &X11Backend{conn: newMockX11Conn(), barWindow: 100}
+	b := &backend{conn: newMockX11Conn(), barWindow: 100}
 	// cursor == 0 should return nil without making X11 call
 	if err := b.setWindowCursor(0); err != nil {
 		t.Errorf("setWindowCursor(0): %v", err)
@@ -970,7 +970,7 @@ func TestSetWindowCursor_ZeroCursor(t *testing.T) {
 
 func TestRefreshKeyboardMapping_ConnNonNilInvalidRange(t *testing.T) {
 	// conn is non-nil but range is invalid, should return early without X11 call
-	b := &X11Backend{
+	b := &backend{
 		conn:       newMockX11Conn(),
 		minKeycode: 100,
 		maxKeycode: 50,
@@ -981,7 +981,7 @@ func TestRefreshKeyboardMapping_ConnNonNilInvalidRange(t *testing.T) {
 
 // ========== Mock-based tests for full coverage ==========
 
-func setupMockBackend() (*X11Backend, *mockX11Conn) {
+func setupMockBackend() (*backend, *mockX11Conn) {
 	m := newMockX11Conn()
 	b := newX11BackendWithConn(m)
 	b.screen = testScreen()
@@ -995,7 +995,7 @@ func TestX11Backend_Init_Success(t *testing.T) {
 	m := newMockX11Conn()
 	m.getKbMappingReply = &xproto.GetKeyboardMappingReply{KeysymsPerKeycode: 1}
 	b := newX11BackendWithConn(m)
-	err := b.Init(&DisplayConfig{Height: 30})
+	err := b.Init(&Config{Height: 30})
 	if err != nil {
 		t.Fatalf("Init error: %v", err)
 	}
@@ -1008,7 +1008,7 @@ func TestX11Backend_Init_DefaultHeight(t *testing.T) {
 	m := newMockX11Conn()
 	m.getKbMappingReply = &xproto.GetKeyboardMappingReply{KeysymsPerKeycode: 1}
 	b := newX11BackendWithConn(m)
-	err := b.Init(&DisplayConfig{Height: 0})
+	err := b.Init(&Config{Height: 0})
 	if err != nil {
 		t.Fatalf("Init error: %v", err)
 	}
@@ -1021,7 +1021,7 @@ func TestX11Backend_Init_NoScreens(t *testing.T) {
 	m := newMockX11Conn()
 	m.setupInfo.Roots = nil
 	b := newX11BackendWithConn(m)
-	err := b.Init(&DisplayConfig{Height: 30})
+	err := b.Init(&Config{Height: 30})
 	if err == nil {
 		t.Fatal("expected error for no screens")
 	}
@@ -1029,10 +1029,10 @@ func TestX11Backend_Init_NoScreens(t *testing.T) {
 
 func TestX11Backend_CreateBar_Success(t *testing.T) {
 	b, m := setupMockBackend()
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.internAtomResult = 1
-	m.newFontIdResult = 1
-	m.newCursorIdResult = 1
+	m.newFontIDResult = 1
+	m.newCursorIDResult = 1
 
 	surface, err := b.CreateBar(display.BarOptions{Width: 1920, Height: 30, Position: PositionTop})
 	if err != nil {
@@ -1048,7 +1048,7 @@ func TestX11Backend_CreateBar_Success(t *testing.T) {
 
 func TestX11Backend_CreateBar_NewWindowIdError(t *testing.T) {
 	b, m := setupMockBackend()
-	m.newWindowIdErr = errors.New("id error")
+	m.newWindowIDErr = errors.New("id error")
 	_, err := b.CreateBar(display.BarOptions{Width: 1920, Height: 30})
 	if err == nil {
 		t.Fatal("expected error")
@@ -1057,7 +1057,7 @@ func TestX11Backend_CreateBar_NewWindowIdError(t *testing.T) {
 
 func TestX11Backend_CreateBar_CreateWindowError(t *testing.T) {
 	b, m := setupMockBackend()
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.createWindowErr = errors.New("window error")
 	_, err := b.CreateBar(display.BarOptions{Width: 1920, Height: 30})
 	if err == nil {
@@ -1067,9 +1067,9 @@ func TestX11Backend_CreateBar_CreateWindowError(t *testing.T) {
 
 func TestX11Backend_CreateBar_CursorInitError(t *testing.T) {
 	b, m := setupMockBackend()
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.internAtomResult = 1
-	m.newFontIdErr = errors.New("font error")
+	m.newFontIDErr = errors.New("font error")
 	surface, err := b.CreateBar(display.BarOptions{Width: 1920, Height: 30})
 	if err != nil {
 		t.Fatalf("CreateBar should not fail on cursor error: %v", err)
@@ -1080,40 +1080,31 @@ func TestX11Backend_CreateBar_CursorInitError(t *testing.T) {
 func TestX11Backend_ApplyWindowProperties_FullBar(t *testing.T) {
 	b, m := setupMockBackend()
 	m.internAtomResult = 1
-	err := b.applyWindowProperties(100, display.BarOptions{
+	b.applyWindowProperties(100, display.BarOptions{
 		WindowName:   "MyBar",
 		InstanceName: "app",
 		WindowClass:  "Class",
 		WindowRole:   display.WindowRoleBar,
 		Position:     PositionTop,
 	}, 0, 0, 1920, 30)
-	if err != nil {
-		t.Errorf("error: %v", err)
-	}
 }
 
 func TestX11Backend_ApplyWindowProperties_NonBarRole(t *testing.T) {
 	b, m := setupMockBackend()
 	m.internAtomResult = 1
-	err := b.applyWindowProperties(100, display.BarOptions{
+	b.applyWindowProperties(100, display.BarOptions{
 		WindowRole: display.WindowRoleDialog,
 	}, 0, 0, 100, 30)
-	if err != nil {
-		t.Errorf("error: %v", err)
-	}
 }
 
 func TestX11Backend_ApplyWindowProperties_SidePositions(t *testing.T) {
 	for _, pos := range []Position{PositionLeft, PositionRight} {
 		b, m := setupMockBackend()
 		m.internAtomResult = 1
-		err := b.applyWindowProperties(100, display.BarOptions{
+		b.applyWindowProperties(100, display.BarOptions{
 			WindowRole: display.WindowRoleBar,
 			Position:   pos,
 		}, 0, 0, 40, 1080)
-		if err != nil {
-			t.Errorf("error for %v: %v", pos, err)
-		}
 	}
 }
 
@@ -1123,15 +1114,15 @@ func TestX11Backend_InitCursors_Errors(t *testing.T) {
 		setupMock func(*mockX11Conn)
 		expectErr bool
 	}{
-		{"NewFontId", func(m *mockX11Conn) { m.newFontIdErr = errors.New("err") }, true},
-		{"OpenFont", func(m *mockX11Conn) { m.newFontIdResult = 1; m.openFontErr = errors.New("err") }, true},
-		{"NewCursorId1", func(m *mockX11Conn) { m.newFontIdResult = 1; m.newCursorIdErr = errors.New("err") }, true},
+		{"NewFontId", func(m *mockX11Conn) { m.newFontIDErr = errors.New("err") }, true},
+		{"OpenFont", func(m *mockX11Conn) { m.newFontIDResult = 1; m.openFontErr = errors.New("err") }, true},
+		{"NewCursorId1", func(m *mockX11Conn) { m.newFontIDResult = 1; m.newCursorIDErr = errors.New("err") }, true},
 		{"CreateGlyph", func(m *mockX11Conn) {
-			m.newFontIdResult = 1
-			m.newCursorIdResult = 1
+			m.newFontIDResult = 1
+			m.newCursorIDResult = 1
 			m.createGlyphCursorErr = errors.New("err")
 		}, true},
-		{"success", func(m *mockX11Conn) { m.newFontIdResult = 1; m.newCursorIdResult = 1 }, false},
+		{"success", func(m *mockX11Conn) { m.newFontIDResult = 1; m.newCursorIDResult = 1 }, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1284,7 +1275,7 @@ func TestX11Backend_RefreshKeyboardMapping_GetError(t *testing.T) {
 
 func TestX11BarSurface_Update_Success(t *testing.T) {
 	m := newMockX11Conn()
-	s := &X11BarSurface{conn: m, window: 100, screen: testScreen()}
+	s := &barSurface{conn: m, window: 100, screen: testScreen()}
 	img := image.NewRGBA(image.Rect(0, 0, 10, 10))
 	err := s.Update(img, nil, nil, nil)
 	if err != nil {
@@ -1297,7 +1288,7 @@ func TestX11BarSurface_Update_Success(t *testing.T) {
 
 func TestX11BarSurface_Update_WithRegions(t *testing.T) {
 	m := newMockX11Conn()
-	s := &X11BarSurface{conn: m, window: 100, screen: testScreen(), backend: &X11Backend{}}
+	s := &barSurface{conn: m, window: 100, screen: testScreen(), backend: &backend{}}
 	img := image.NewRGBA(image.Rect(0, 0, 10, 10))
 	regions := []render.ClickRegion{{Bounds: image.Rect(0, 0, 10, 10), EventPayload: "test", Interactive: true}}
 	err := s.Update(img, regions, nil, nil)
@@ -1308,7 +1299,7 @@ func TestX11BarSurface_Update_WithRegions(t *testing.T) {
 
 func TestX11BarSurface_Update_WithClickHandler(t *testing.T) {
 	m := newMockX11Conn()
-	s := &X11BarSurface{conn: m, window: 100, screen: testScreen(), backend: &X11Backend{}}
+	s := &barSurface{conn: m, window: 100, screen: testScreen(), backend: &backend{}}
 	img := image.NewRGBA(image.Rect(0, 0, 10, 10))
 	err := s.Update(img, nil, func(x, y int) error {
 		return nil
@@ -1320,8 +1311,8 @@ func TestX11BarSurface_Update_WithClickHandler(t *testing.T) {
 
 func TestX11BarSurface_Update_GCIdError(t *testing.T) {
 	m := newMockX11Conn()
-	m.newGcontextIdErr = errors.New("gc err")
-	s := &X11BarSurface{conn: m, window: 100, screen: testScreen()}
+	m.newGcontextIDErr = errors.New("gc err")
+	s := &barSurface{conn: m, window: 100, screen: testScreen()}
 	err := s.Update(image.NewRGBA(image.Rect(0, 0, 10, 10)), nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected error")
@@ -1331,7 +1322,7 @@ func TestX11BarSurface_Update_GCIdError(t *testing.T) {
 func TestX11BarSurface_Update_CreateGCErr(t *testing.T) {
 	m := newMockX11Conn()
 	m.createGCErr = errors.New("gc err")
-	s := &X11BarSurface{conn: m, window: 100, screen: testScreen()}
+	s := &barSurface{conn: m, window: 100, screen: testScreen()}
 	err := s.Update(image.NewRGBA(image.Rect(0, 0, 10, 10)), nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected error")
@@ -1341,7 +1332,7 @@ func TestX11BarSurface_Update_CreateGCErr(t *testing.T) {
 func TestX11BarSurface_Update_PutImageErr(t *testing.T) {
 	m := newMockX11Conn()
 	m.putImageErr = errors.New("put err")
-	s := &X11BarSurface{conn: m, window: 100, screen: testScreen()}
+	s := &barSurface{conn: m, window: 100, screen: testScreen()}
 	err := s.Update(image.NewRGBA(image.Rect(0, 0, 10, 10)), nil, nil, nil)
 	if err == nil {
 		t.Fatal("expected error")
@@ -1350,7 +1341,7 @@ func TestX11BarSurface_Update_PutImageErr(t *testing.T) {
 
 func TestX11BarSurface_AllOps_WithConnWindow(t *testing.T) {
 	m := newMockX11Conn()
-	s := &X11BarSurface{conn: m, window: 100, width: 10, height: 10}
+	s := &barSurface{conn: m, window: 100, width: 10, height: 10}
 	s.SetSize(200, 60)
 	s.Show()
 	s.Hide()
@@ -1521,8 +1512,8 @@ func TestMaxPutImageRows_WithConnSetupLargeStride(t *testing.T) {
 func TestX11WindowHandle_X11Conn(t *testing.T) {
 	m := newMockX11Conn()
 	h := x11WindowHandle{conn: m, window: 100}
-	if h.X11Conn() == nil {
-		t.Error("X11Conn() should return non-nil")
+	if h.Conn() == nil {
+		t.Error("Conn() should return non-nil")
 	}
 	if h.X11Window() != 100 {
 		t.Error("X11Window() should return 100")
@@ -1533,7 +1524,7 @@ func TestX11Backend_Init_PresetConn(t *testing.T) {
 	m := newMockX11Conn()
 	m.getKbMappingReply = &xproto.GetKeyboardMappingReply{KeysymsPerKeycode: 1}
 	b := newX11BackendWithConn(m)
-	err := b.Init(&DisplayConfig{Height: 30})
+	err := b.Init(&Config{Height: 30})
 	if err != nil {
 		t.Fatalf("Init with preset conn: %v", err)
 	}
@@ -1541,10 +1532,10 @@ func TestX11Backend_Init_PresetConn(t *testing.T) {
 
 func TestX11Backend_CreateBar_Background(t *testing.T) {
 	b, m := setupMockBackend()
-	m.newWindowIdResult = 100
+	m.newWindowIDResult = 100
 	m.internAtomResult = 1
-	m.newFontIdResult = 1
-	m.newCursorIdResult = 1
+	m.newFontIDResult = 1
+	m.newCursorIDResult = 1
 
 	surface, err := b.CreateBar(display.BarOptions{
 		Width:      1920,
@@ -1581,11 +1572,11 @@ func TestX11Backend_WindowTypeAtom_All(t *testing.T) {
 
 func TestX11Backend_InitCursors_SecondCursorFails(t *testing.T) {
 	b, m := setupMockBackend()
-	m.newFontIdResult = 1
-	m.newCursorIdResult = 1 // first succeeds
+	m.newFontIDResult = 1
+	m.newCursorIDResult = 1 // first succeeds
 	// Now make second NewCursorId fail by returning err
-	// Since newCursorIdErr is checked first, we need a different approach.
-	// The first call: newCursorIdErr=nil, returns (1, nil)
+	// Since newCursorIDErr is checked first, we need a different approach.
+	// The first call: newCursorIDErr=nil, returns (1, nil)
 	// The second call: we need it to fail.
 	// But both calls use the same mock, so both succeed.
 	// This tests the first NewCursorId error path (already covered elsewhere).
@@ -1675,7 +1666,7 @@ func TestX11Backend_ControlCodeForKeycode_EndTruncation(t *testing.T) {
 
 func TestX11Backend_KeySymForKeycode_ShiftCtrl(t *testing.T) {
 	// Shift+Ctrl should behave like Ctrl (shift check happens before ctrl check)
-	backend := &X11Backend{
+	backend := &backend{
 		minKeycode:    8,
 		maxKeycode:    8,
 		keysymsPerKey: 2,

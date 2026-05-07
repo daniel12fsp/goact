@@ -4,16 +4,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
+// AssertType classifies the kind of assertion to evaluate.
 type AssertType string
 
 const (
-	AssertTextContains         AssertType = "textContains"
-	AssertComponentExists      AssertType = "componentExists"
+	// AssertTextContains asserts that the current screen contains the given text.
+	AssertTextContains AssertType = "textContains"
+	// AssertComponentExists asserts that a component with the given ID is present.
+	AssertComponentExists AssertType = "componentExists"
+	// AssertComponentValueEquals asserts that a component's value matches the expected value.
 	AssertComponentValueEquals AssertType = "componentValueEquals"
 )
 
+// Step defines a single automation operation (action or assertion).
 type Step struct {
 	Action      ActionType           `json:"action,omitempty"`
 	Assert      AssertType           `json:"assert,omitempty"`
@@ -25,8 +31,9 @@ type Step struct {
 	Dispatch    *Action              `json:"dispatch,omitempty"`
 }
 
+// LoadStepsFile reads and parses a JSON step file, validating each step.
 func LoadStepsFile(path string) ([]Step, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("read steps file: %w", err)
 	}
@@ -40,6 +47,7 @@ func LoadStepsFile(path string) ([]Step, error) {
 	return steps, nil
 }
 
+// ValidateSteps checks each step for required fields and supported action/assert types.
 func ValidateSteps(steps []Step) error {
 	for i, step := range steps {
 		if step.Action == "" && step.Assert == "" {
@@ -61,37 +69,62 @@ func ValidateSteps(steps []Step) error {
 	return nil
 }
 
+var actionValidators = map[ActionType]func(i int, step Step) error{
+	ActionClick:    validateComponentID,
+	ActionTypeText: validateComponentIDAndText,
+	ActionTyping:   validateComponentIDAndText,
+	ActionFocus:    validateComponentID,
+	ActionSetState: validateSetState,
+	ActionDispatch: validateDispatch,
+	ActionWait:     validateWait,
+	ActionBlur:     func(i int, step Step) error { return nil },
+}
+
 func validateActionStep(i int, step Step) error {
-	switch step.Action {
-	case ActionClick, ActionFocus:
-		if step.ComponentID == "" {
-			return stepFieldErr(i, "componentId", "is required")
-		}
-	case ActionTypeText, ActionTyping:
-		if step.ComponentID == "" {
-			return stepFieldErr(i, "componentId", "is required")
-		}
-		if step.Text == "" {
-			return stepFieldErr(i, "text", "is required")
-		}
-	case ActionSetState:
-		if step.ComponentID == "" {
-			return stepFieldErr(i, "componentId", "is required")
-		}
-		if step.Patch == nil {
-			return stepFieldErr(i, "patch", "is required")
-		}
-	case ActionDispatch:
-		if step.Dispatch == nil {
-			return stepFieldErr(i, "dispatch", "is required")
-		}
-	case ActionWait:
-		if step.TimeoutMS < 0 {
-			return stepFieldErr(i, "timeoutMs", "must be >= 0")
-		}
-	case ActionBlur:
-	default:
+	v, ok := actionValidators[step.Action]
+	if !ok {
 		return stepFieldErr(i, "action", fmt.Sprintf("unsupported action %q", step.Action))
+	}
+	return v(i, step)
+}
+
+func validateComponentID(i int, step Step) error {
+	if step.ComponentID == "" {
+		return stepFieldErr(i, "componentId", "is required")
+	}
+	return nil
+}
+
+func validateComponentIDAndText(i int, step Step) error {
+	if step.ComponentID == "" {
+		return stepFieldErr(i, "componentId", "is required")
+	}
+	if step.Text == "" {
+		return stepFieldErr(i, "text", "is required")
+	}
+	return nil
+}
+
+func validateSetState(i int, step Step) error {
+	if step.ComponentID == "" {
+		return stepFieldErr(i, "componentId", "is required")
+	}
+	if step.Patch == nil {
+		return stepFieldErr(i, "patch", "is required")
+	}
+	return nil
+}
+
+func validateDispatch(i int, step Step) error {
+	if step.Dispatch == nil {
+		return stepFieldErr(i, "dispatch", "is required")
+	}
+	return nil
+}
+
+func validateWait(i int, step Step) error {
+	if step.TimeoutMS < 0 {
+		return stepFieldErr(i, "timeoutMs", "must be >= 0")
 	}
 	return nil
 }

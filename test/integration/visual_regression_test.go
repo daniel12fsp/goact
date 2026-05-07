@@ -27,7 +27,7 @@ import (
 )
 
 func init() {
-	apputil.EnsureDisplayBackendsRegistered()
+	apputil.EnsureBackendsRegistered()
 }
 
 func visualTestDataPath(appName string) string {
@@ -159,7 +159,7 @@ func createPngAppRuntime(appName string) (interface {
 		return nil, nil, nil, err
 	}
 
-	backend, err := displayer.NewDisplayBackend("png")
+	backend, err := displayer.NewBackend("png")
 	if err != nil {
 		fonts.Close()
 		return nil, nil, nil, err
@@ -180,7 +180,7 @@ func createPngAppRuntime(appName string) (interface {
 
 	switch appName {
 	case "bar":
-		cfg := &bar.BarConfig{
+		cfg := &bar.Config{
 			Display:  "png",
 			Position: "bottom",
 			Height:   30,

@@ -219,58 +219,29 @@ func TestRuntime_RootIntProp_NonPositiveValue(t *testing.T) {
 }
 
 func TestRuntime_PositiveIntProp_Types(t *testing.T) {
-	// int
-	n, ok := positiveIntProp(42)
-	if !ok || n != 42 {
-		t.Fatalf("positiveIntProp(int 42) = (%d, %v), want (42, true)", n, ok)
+	tests := []struct {
+		name    string
+		input   any
+		wantN   int
+		wantOK  bool
+	}{
+		{name: "int positive", input: 42, wantN: 42, wantOK: true},
+		{name: "int32 positive", input: int32(10), wantN: 10, wantOK: true},
+		{name: "int64 positive", input: int64(99), wantN: 99, wantOK: true},
+		{name: "float64 positive", input: float64(3.14), wantN: 3, wantOK: true},
+		{name: "int zero", input: 0, wantN: 0, wantOK: false},
+		{name: "int negative", input: -5, wantN: 0, wantOK: false},
+		{name: "string unsupported", input: "hello", wantN: 0, wantOK: false},
+		{name: "nil", input: nil, wantN: 0, wantOK: false},
+		{name: "bool unsupported", input: true, wantN: 0, wantOK: false},
 	}
-
-	// int32
-	n, ok = positiveIntProp(int32(10))
-	if !ok || n != 10 {
-		t.Fatalf("positiveIntProp(int32 10) = (%d, %v), want (10, true)", n, ok)
-	}
-
-	// int64
-	n, ok = positiveIntProp(int64(99))
-	if !ok || n != 99 {
-		t.Fatalf("positiveIntProp(int64 99) = (%d, %v), want (99, true)", n, ok)
-	}
-
-	// float64
-	n, ok = positiveIntProp(float64(3.14))
-	if !ok || n != 3 {
-		t.Fatalf("positiveIntProp(float64 3.14) = (%d, %v), want (3, true)", n, ok)
-	}
-
-	// zero int
-	n, ok = positiveIntProp(0)
-	if ok || n != 0 {
-		t.Fatalf("positiveIntProp(0) = (%d, %v), want (0, false)", n, ok)
-	}
-
-	// negative int
-	n, ok = positiveIntProp(-5)
-	if ok || n != 0 {
-		t.Fatalf("positiveIntProp(-5) = (%d, %v), want (0, false)", n, ok)
-	}
-
-	// string (unsupported type)
-	n, ok = positiveIntProp("hello")
-	if ok || n != 0 {
-		t.Fatalf("positiveIntProp(\"hello\") = (%d, %v), want (0, false)", n, ok)
-	}
-
-	// nil
-	n, ok = positiveIntProp(nil)
-	if ok || n != 0 {
-		t.Fatalf("positiveIntProp(nil) = (%d, %v), want (0, false)", n, ok)
-	}
-
-	// bool (unsupported type)
-	n, ok = positiveIntProp(true)
-	if ok || n != 0 {
-		t.Fatalf("positiveIntProp(true) = (%d, %v), want (0, false)", n, ok)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n, ok := positiveIntProp(tt.input)
+			if ok != tt.wantOK || n != tt.wantN {
+				t.Fatalf("positiveIntProp(%v) = (%d, %v), want (%d, %v)", tt.input, n, ok, tt.wantN, tt.wantOK)
+			}
+		})
 	}
 }
 

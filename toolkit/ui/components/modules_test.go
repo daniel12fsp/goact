@@ -6,9 +6,8 @@ import (
 )
 
 type fakeRuntimeModuleForModules struct {
-	name string
+	name     string
 	rendered *RenderTree
-	triggerCalled bool
 }
 
 func (m *fakeRuntimeModuleForModules) Render(_ context.Context) (*RenderTree, error) {

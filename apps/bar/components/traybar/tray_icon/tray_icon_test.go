@@ -632,7 +632,7 @@ func TestSetupSystemTray_Success(t *testing.T) {
 	}
 }
 
-func TestSetupSystemTray_InternAtomError(t *testing.T) {
+func TestSetupSystemTray_InternAtomError(_ *testing.T) {
 	mx, _, env := newMockEnv()
 	mx.internAtomErr = errors.New("atom fail")
 
@@ -641,7 +641,7 @@ func TestSetupSystemTray_InternAtomError(t *testing.T) {
 	// No assertions needed, just verify no panic
 }
 
-func TestSetupSystemTray_GetSelectionOwnerError(t *testing.T) {
+func TestSetupSystemTray_GetSelectionOwnerError(_ *testing.T) {
 	mx, _, env := newMockEnv()
 	mx.internAtomVal = 100
 	mx.selectionErr = errors.New("selection fail")
@@ -691,7 +691,7 @@ func TestSendDockRequestX11_Success(t *testing.T) {
 	}
 }
 
-func TestSendDockRequestX11_InternAtomError(t *testing.T) {
+func TestSendDockRequestX11_InternAtomError(_ *testing.T) {
 	mx, _, env := newMockEnv()
 	mx.internAtomErr = errors.New("atom fail")
 
@@ -699,7 +699,7 @@ func TestSendDockRequestX11_InternAtomError(t *testing.T) {
 	// Should not panic
 }
 
-func TestSendDockRequestX11_GetSelectionOwnerError(t *testing.T) {
+func TestSendDockRequestX11_GetSelectionOwnerError(_ *testing.T) {
 	mx, _, env := newMockEnv()
 	mx.internAtomVal = 200
 	mx.selectionErr = errors.New("sel err")
@@ -861,7 +861,7 @@ func TestHandleReparentNotify_WindowZero(t *testing.T) {
 	}
 }
 
-func TestHandleReparentNotify_WrongWindow(t *testing.T) {
+func TestHandleReparentNotify_WrongWindow(_ *testing.T) {
 	tc := &trayCtx{}
 	tc.setWindow(99)
 	screen := &xproto.ScreenInfo{Root: 1000}
@@ -928,7 +928,7 @@ func TestHandleSelectionClear_Success(t *testing.T) {
 
 // --- handleClientMessage ---
 
-func TestHandleClientMessage_AtomsZero(t *testing.T) {
+func TestHandleClientMessage_AtomsZero(_ *testing.T) {
 	mx, _, env := newMockEnv()
 	tc := &trayCtx{}
 	tc.setWindow(1)
@@ -1058,7 +1058,7 @@ func TestHandleClientMessage_RecreateFails(t *testing.T) {
 
 // --- handleTrayEvent ---
 
-func TestHandleTrayEvent_DebugEnabled(t *testing.T) {
+func TestHandleTrayEvent_DebugEnabled(_ *testing.T) {
 	// Just ensure debug logging doesn't panic
 	mx, _, env := newMockEnv()
 	mx.internAtomVal = 100
@@ -1198,30 +1198,24 @@ func TestTrayEnv(t *testing.T) {
 // --- realX11 type ---
 
 func TestRealX11_ImplementsInterface(t *testing.T) {
-	// Compile-time check already done via var _ X11Ops = (*realX11)(nil)
-	// Just verify the type exists
 	r := &realX11{}
-	if r == nil {
-		t.Error("realX11 nil")
-	}
+	_ = r
 }
 
 func TestRealDockSender_ImplementsInterface(t *testing.T) {
 	r := &realDockSender{}
-	if r == nil {
-		t.Error("realDockSender nil")
-	}
+	_ = r
 }
 
 // --- TrayCtx concurrency ---
 
-func TestTrayCtxConcurrency(t *testing.T) {
+func TestTrayCtxConcurrency(_ *testing.T) {
 	tc := &trayCtx{}
 	done := make(chan bool)
 
 	writer := func() {
 		for i := 0; i < 100; i++ {
-			tc.setWindow(xproto.Window(i))
+			tc.setWindow(xproto.Window(uint32(i))) // #nosec G115 -- test loop index
 			tc.setDocked(i%2 == 0)
 		}
 		done <- true
@@ -1570,7 +1564,7 @@ func TestWaitForTrayEvents_EventError(t *testing.T) {
 	}
 }
 
-func TestWaitForTrayEvents_NilEventIgnored(t *testing.T) {
+func TestWaitForTrayEvents_NilEventIgnored(_ *testing.T) {
 	mx, _, env := newMockEnv()
 	// Return nil event first, then error to break loop cleanly
 	mx.waitEventVal = nil

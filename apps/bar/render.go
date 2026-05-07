@@ -16,6 +16,7 @@ import (
 
 var traybarForceTake bool = true
 
+// MonitorInfo holds information about a physical display monitor.
 type MonitorInfo struct {
 	ID      string
 	Name    string
@@ -29,19 +30,23 @@ type MonitorInfo struct {
 
 var monitorInfos []MonitorInfo
 
+// SetMonitorInfos sets the available monitor information.
 func SetMonitorInfos(monitors []MonitorInfo) {
 	monitorInfos = monitors
 }
 
+// SetTraybarForceTake sets whether the traybar should forcibly take ownership.
 func SetTraybarForceTake(force bool) {
 	traybarForceTake = force
 }
 
+// RenderRoot returns the full DSL element tree for the default monitor.
 func RenderRoot() dsl.Element {
 	root, _ := render(nil)
 	return root
 }
 
+// RenderRootForMonitor returns the DSL element tree for a specific monitor.
 func RenderRootForMonitor(monitorID string) dsl.Element {
 	var monitor *MonitorInfo
 	for _, m := range monitorInfos {

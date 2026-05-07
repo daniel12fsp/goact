@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"sync"
@@ -17,8 +18,9 @@ import (
 	"toolkit/log"
 )
 
+// SocketPath is the Unix domain socket path for traybar IPC.
 const (
-	SocketPath        = "/tmp/ui_toolkit_tray.sock"
+	SocketPath = "/tmp/ui_toolkit_tray.sock"
 	SocketTimeout     = 10 * time.Second
 	PositionRetryMax  = 5
 	PositionRetryWait = 500 * time.Millisecond
@@ -26,8 +28,10 @@ const (
 	SocketRetryDelay  = 100 * time.Millisecond
 )
 
+// ErrNotStarted is returned when operations are attempted before Start.
+// ErrAlreadyRunning is returned when trying to start an already-running process.
 var (
-	ErrNotStarted     = errors.New("tray process not started")
+	ErrNotStarted = errors.New("tray process not started")
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 
@@ -99,6 +103,7 @@ func defaultTrayProcessDeps() trayProcessDeps {
 	}
 }
 
+// TrayConfig holds configuration for the tray process window.
 type TrayConfig struct {
 	Width      int
 	Height     int
@@ -107,6 +112,7 @@ type TrayConfig struct {
 	IconSize   int
 }
 
+// TrayProcess manages the X11 tray window lifecycle.
 type TrayProcess struct {
 	mu         sync.RWMutex
 	running    bool
@@ -122,10 +128,12 @@ type TrayProcess struct {
 	deps       trayProcessDeps
 }
 
+// NewTrayProcess creates a new TrayProcess with the given config.
 func NewTrayProcess(config TrayConfig) *TrayProcess {
 	return NewTrayProcessWithDeps(config, defaultTrayProcessDeps())
 }
 
+// NewTrayProcessWithDeps creates a TrayProcess with custom dependencies for testing.
 func NewTrayProcessWithDeps(config TrayConfig, deps trayProcessDeps) *TrayProcess {
 	if config.Width <= 0 {
 		config.Width = 100
@@ -148,6 +156,8 @@ func NewTrayProcessWithDeps(config TrayConfig, deps trayProcessDeps) *TrayProces
 	}
 }
 
+// RemoveStaleSocket removes a leftover Unix domain socket from a previous run.
+// It returns true if removal was successful or the socket didn't exist.
 func RemoveStaleSocket(socketPath string) bool {
 	deps := defaultTrayProcessDeps()
 	for i := 0; i < SocketRetryMax; i++ {
@@ -161,6 +171,7 @@ func RemoveStaleSocket(socketPath string) bool {
 	return false
 }
 
+// Start initializes the X11 tray window and begins the event loop.
 func (t *TrayProcess) Start() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -171,6 +182,38 @@ func (t *TrayProcess) Start() error {
 
 	RemoveStaleSocket(t.socketPath)
 
+	if err := t.initX11Connection(); err != nil {
+		return err
+	}
+
+	bgColor := resolveBackgroundColor(t.screen, t.config.Background)
+
+	windowID, err := t.createTrayWindow(bgColor)
+	if err != nil {
+		t.deps.x11Ops.CloseConn(t.conn)
+		return err
+	}
+	t.window = windowID
+
+	th, err := t.deps.newTrayHost(displayer.TrayConfig{
+		Conn:      t.conn,
+		Screen:    0,
+		BarWindow: windowID,
+		IconSize:  t.config.IconSize,
+		BarHeight: t.config.Height,
+	})
+	if err != nil {
+		t.deps.x11Ops.DestroyWindow(t.conn, windowID)
+		t.deps.x11Ops.CloseConn(t.conn)
+		return fmt.Errorf("failed to create tray host: %w", err)
+	}
+	t.trayHost = th
+
+	t.finalizeStartup()
+	return nil
+}
+
+func (t *TrayProcess) initX11Connection() error {
 	conn, err := t.deps.newX11Conn("")
 	if err != nil {
 		return fmt.Errorf("failed to connect to X11: %w", err)
@@ -179,74 +222,66 @@ func (t *TrayProcess) Start() error {
 
 	setup := t.deps.x11Ops.Setup(conn)
 	if len(setup.Roots) == 0 {
-		t.deps.x11Ops.CloseConn(conn)
 		return errors.New("no X11 screens available")
 	}
 	t.screen = &setup.Roots[0]
+	return nil
+}
 
-	bgColor := t.config.Background
+func resolveBackgroundColor(screen *xproto.ScreenInfo, bgColor uint32) uint32 {
 	if bgColor == 0 {
-		bgColor = t.screen.BlackPixel
+		return screen.BlackPixel
 	}
+	return bgColor
+}
 
-	windowID, err := t.deps.x11Ops.NewWindowID(conn)
+func (t *TrayProcess) createTrayWindow(bgColor uint32) (xproto.Window, error) {
+	windowID, err := t.deps.x11Ops.NewWindowID(t.conn)
 	if err != nil {
-		t.deps.x11Ops.CloseConn(conn)
-		return fmt.Errorf("failed to create window ID: %w", err)
+		return 0, fmt.Errorf("failed to create window ID: %w", err)
 	}
 
-	err = t.deps.x11Ops.CreateWindowChecked(conn, t.screen.RootDepth, windowID, t.screen.Root,
-		0, 0, uint16(t.config.Width), uint16(t.config.Height), 0,
+	err = t.deps.x11Ops.CreateWindowChecked(t.conn, t.screen.RootDepth, windowID, t.screen.Root,
+		0, 0, safeUint16(t.config.Width), safeUint16(t.config.Height), 0,
 		xproto.WindowClassInputOutput, t.screen.RootVisual,
-		xproto.CwBackPixel,
-		[]uint32{bgColor})
+		xproto.CwBackPixel, []uint32{bgColor})
 	if err != nil {
-		t.deps.x11Ops.CloseConn(conn)
-		return fmt.Errorf("failed to create window: %w", err)
+		return 0, fmt.Errorf("failed to create window: %w", err)
 	}
 
+	setWindowProperties(t.deps.x11Ops, t.conn, windowID)
+	log.Debug("tray: created window", "window", windowID, "width", t.config.Width, "height", t.config.Height)
+	return windowID, nil
+}
+
+func setWindowProperties(x11Ops trayProcessX11Ops, conn *xgb.Conn, windowID xproto.Window) {
 	windowname := fmt.Sprintf("ui_toolkit_tray_%d", windowID)
-	_ = t.deps.x11Ops.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
-		xproto.AtomWmName, xproto.AtomString, 8, uint32(len(windowname)), []byte(windowname))
+	if err := x11Ops.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
+		xproto.AtomWmName, xproto.AtomString, 8, safeUint32(len(windowname)), []byte(windowname)); err != nil {
+		log.Debug("tray: set WM_NAME property", "error", err)
+	}
 
 	class := append([]byte("ui_toolkit"), 0)
 	class = append(class, []byte("tray")...)
-	_ = t.deps.x11Ops.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
-		xproto.AtomWmClass, xproto.AtomString, 8, uint32(len(class)), class)
-
-	log.Debug("tray: created window", "window", windowID, "width", t.config.Width, "height", t.config.Height)
-
-	t.window = windowID
-
-	trayCfg := displayer.TrayConfig{
-		Conn:      conn,
-		Screen:    0,
-		BarWindow: windowID,
-		IconSize:  t.config.IconSize,
-		BarHeight: t.config.Height,
+	if err := x11Ops.ChangePropertyChecked(conn, xproto.PropModeReplace, windowID,
+		xproto.AtomWmClass, xproto.AtomString, 8, safeUint32(len(class)), class); err != nil {
+		log.Debug("tray: set WM_CLASS property", "error", err)
 	}
+}
 
-	th, err := t.deps.newTrayHost(trayCfg)
-	if err != nil {
-		t.deps.x11Ops.DestroyWindow(conn, windowID)
-		t.deps.x11Ops.CloseConn(conn)
-		return fmt.Errorf("failed to create tray host: %w", err)
-	}
-	t.trayHost = th
-
-	if err := th.AcquireSelection(); err != nil {
+func (t *TrayProcess) finalizeStartup() {
+	if err := t.trayHost.AcquireSelection(); err != nil {
 		log.Warn("tray: failed to acquire selection", "error", err)
 	}
 
-	t.deps.x11Ops.MapWindow(conn, windowID)
+	t.deps.x11Ops.MapWindow(t.conn, t.window)
 
 	t.ctx, t.cancel = context.WithCancel(context.Background())
 	t.running = true
 
 	go t.runEventLoop(t.ctx)
 
-	log.Info("tray: process started", "window", windowID)
-	return nil
+	log.Info("tray: process started", "window", t.window)
 }
 
 func (t *TrayProcess) runEventLoop(ctx context.Context) {
@@ -257,7 +292,9 @@ func (t *TrayProcess) runEventLoop(ctx context.Context) {
 					log.Error("tray: panic in ProcessEvents", "panic", r)
 				}
 			}()
-			_ = t.trayHost.ProcessEvents(ctx)
+			if err := t.trayHost.ProcessEvents(ctx); err != nil {
+				log.Debug("tray: ProcessEvents error", "error", err)
+			}
 			log.Debug("tray: ProcessEvents returned")
 		}()
 	}
@@ -265,10 +302,13 @@ func (t *TrayProcess) runEventLoop(ctx context.Context) {
 	<-t.stopChan
 	log.Debug("tray: event loop exiting")
 	if t.trayHost != nil {
-		_ = t.trayHost.Close()
+		if err := t.trayHost.Close(); err != nil {
+			log.Debug("tray: close tray host in event loop", "error", err)
+		}
 	}
 }
 
+// Stop shuts down the tray process and cleans up resources.
 func (t *TrayProcess) Stop() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -282,7 +322,9 @@ func (t *TrayProcess) Stop() error {
 	}
 
 	if t.trayHost != nil {
-		_ = t.trayHost.Close()
+		if err := t.trayHost.Close(); err != nil {
+			log.Debug("tray: close tray host in stop", "error", err)
+		}
 	}
 
 	close(t.stopChan)
@@ -295,7 +337,9 @@ func (t *TrayProcess) Stop() error {
 		t.deps.x11Ops.CloseConn(t.conn)
 	}
 
-	_ = t.deps.removeAll(t.socketPath)
+	if err := t.deps.removeAll(t.socketPath); err != nil {
+		log.Debug("tray: remove socket path", "error", err)
+	}
 
 	t.running = false
 
@@ -303,18 +347,21 @@ func (t *TrayProcess) Stop() error {
 	return nil
 }
 
+// GetWindow returns the X11 window ID of the tray.
 func (t *TrayProcess) GetWindow() xproto.Window {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.window
 }
 
+// IsRunning reports whether the tray process is currently running.
 func (t *TrayProcess) IsRunning() bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.running
 }
 
+// PositionRelativeTo positions the tray window relative to the bar window.
 func (t *TrayProcess) PositionRelativeTo(barWindow xproto.Window, position string) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -331,22 +378,15 @@ func (t *TrayProcess) PositionRelativeTo(barWindow xproto.Window, position strin
 			continue
 		}
 
-		var x, y int16
-		switch position {
-		case "left":
-			x = geo.X - int16(t.config.Width)
-			y = geo.Y
-		case "right":
-			x = geo.X + int16(geo.Width)
-			y = geo.Y
-		default:
-			x = geo.X + int16(geo.Width)
-			y = geo.Y
+		x, y, err := calculateTrayPosition(t.config.Width, geo, position)
+		if err != nil {
+			log.Warn("tray: position calculation error", "error", err)
+			continue
 		}
 
 		t.deps.x11Ops.ConfigureWindow(t.conn, t.window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
-			[]uint32{uint32(x), uint32(y)})
+			[]uint32{safeUint32FromInt16(x), safeUint32FromInt16(y)})
 
 		log.Debug("tray: positioned", "position", position, "x", x, "y", y)
 		return nil
@@ -355,18 +395,43 @@ func (t *TrayProcess) PositionRelativeTo(barWindow xproto.Window, position strin
 	return errors.New("failed to position tray window after max retries")
 }
 
+func calculateTrayPosition(width int, geo *xproto.GetGeometryReply, position string) (x, y int16, err error) {
+	widthI16, err := safeInt16(width)
+	if err != nil {
+		return 0, 0, err
+	}
+	geoWidthI16, err := safeInt16FromUint16(geo.Width)
+	if err != nil {
+		return 0, 0, err
+	}
+	switch position {
+	case "left":
+		return geo.X - widthI16, geo.Y, nil
+	default: // "right" or unknown
+		return geo.X + geoWidthI16, geo.Y, nil
+	}
+}
+
+// SocketPath returns the Unix socket path for IPC.
 func (t *TrayProcess) SocketPath() string {
 	return t.socketPath
 }
 
+// SendBarWindow sends the bar window ID to the tray host via IPC.
 func (t *TrayProcess) SendBarWindow(barWindow xproto.Window) error {
 	conn, err := t.deps.dialSocket(t.socketPath)
 	if err != nil {
 		return fmt.Errorf("failed to dial socket: %w", err)
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Debug("tray: close socket connection", "error", err)
+		}
+	}()
 
-	_ = conn.SetDeadline(t.deps.now().Add(SocketTimeout))
+	if err := conn.SetDeadline(t.deps.now().Add(SocketTimeout)); err != nil {
+		log.Debug("tray: set deadline error", "error", err)
+	}
 
 	data := make([]byte, 4)
 	data[0] = byte(barWindow >> 24)
@@ -380,4 +445,47 @@ func (t *TrayProcess) SendBarWindow(barWindow xproto.Window) error {
 	}
 
 	return nil
+}
+
+// safeUint16 converts an int to uint16, logging and clamping on overflow.
+func safeUint16(v int) uint16 {
+	if v < 0 || v > math.MaxUint16 {
+		log.Warn("tray: value overflow for uint16", "value", v)
+		return 0
+	}
+	return uint16(v)
+}
+
+// safeUint32 converts an int to uint32, logging and clamping on overflow.
+func safeUint32(v int) uint32 {
+	if v < 0 {
+		log.Warn("tray: value overflow for uint32", "value", v)
+		return 0
+	}
+	return uint32(v) // #nosec G115 -- safe: bounds check above
+}
+
+// safeInt16 converts an int to int16, returning an error on overflow.
+func safeInt16(v int) (int16, error) {
+	if v < math.MinInt16 || v > math.MaxInt16 {
+		return 0, fmt.Errorf("value %d overflows int16", v)
+	}
+	return int16(v), nil
+}
+
+// safeInt16FromUint16 converts a uint16 to int16, returning an error on overflow.
+func safeInt16FromUint16(v uint16) (int16, error) {
+	if v > math.MaxInt16 {
+		return 0, fmt.Errorf("value %d overflows int16", v)
+	}
+	return int16(v), nil
+}
+
+// safeUint32FromInt16 converts an int16 to uint32 (always safe since int16 max fits in uint32).
+func safeUint32FromInt16(v int16) uint32 {
+	if v < 0 {
+		log.Warn("tray: negative value for uint32", "value", v)
+		return 0
+	}
+	return uint32(v)
 }

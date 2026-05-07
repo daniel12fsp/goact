@@ -56,7 +56,7 @@ func TestGetMicIcon(t *testing.T) {
 		{"active high", 80, false},
 	}
 
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			icon := m.getMicIcon(tt.volume, tt.muted)
@@ -66,7 +66,7 @@ func TestGetMicIcon(t *testing.T) {
 }
 
 func TestMicrophoneModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 
 	if err := m.Start(context.Background(), host); err != nil {
@@ -87,7 +87,7 @@ func TestMicrophoneModuleStartStopsAndRestartsPolling(t *testing.T) {
 }
 
 func TestGetMicImageSrc(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	tests := []struct {
 		name   string
 		volume int
@@ -153,12 +153,12 @@ func TestWithConfigOption(t *testing.T) {
 		t.Error("WithConfig() returned nil")
 	}
 
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	opt(m)
 }
 
 func TestConfigure(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	cfg := componentConfig{
 		UpdateInterval: 2 * time.Second,
 	}
@@ -169,7 +169,7 @@ func TestConfigure(t *testing.T) {
 }
 
 func TestConfigureInvalidType(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	err := m.Configure("invalid")
 	if err == nil {
 		t.Error("Configure() should error on invalid type")
@@ -177,7 +177,7 @@ func TestConfigureInvalidType(t *testing.T) {
 }
 
 func TestApplyConfig(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	cfg := componentConfig{
 		UpdateInterval: 3 * time.Second,
 	}
@@ -193,7 +193,7 @@ func TestApplyConfig(t *testing.T) {
 }
 
 func TestRenderWithInfo(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.volume = 75
@@ -211,7 +211,7 @@ func TestRenderWithInfo(t *testing.T) {
 }
 
 func TestRenderMutedWithVolume(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.volume = 50
@@ -229,7 +229,7 @@ func TestRenderMutedWithVolume(t *testing.T) {
 }
 
 func TestRenderZeroVolume(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.volume = 0
@@ -247,7 +247,7 @@ func TestRenderZeroVolume(t *testing.T) {
 }
 
 func TestRenderNilForeground(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.volume = 50
@@ -266,7 +266,7 @@ func TestRenderNilForeground(t *testing.T) {
 }
 
 func TestHandleEventInvalidType(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	ctx := context.Background()
 	ev := module.UIEvent{Type: module.UIEventKeyPress}
 	result := m.HandleEvent(ctx, ev)
@@ -276,35 +276,35 @@ func TestHandleEventInvalidType(t *testing.T) {
 }
 
 func TestHandleEventUp(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	ctx := context.Background()
 	ev := module.UIEvent{Type: module.UIEventButtonPress, Payload: "up"}
 	_ = m.HandleEvent(ctx, ev)
 }
 
 func TestHandleEventDown(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	ctx := context.Background()
 	ev := module.UIEvent{Type: module.UIEventButtonPress, Payload: "down"}
 	_ = m.HandleEvent(ctx, ev)
 }
 
 func TestHandleEventToggle(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	ctx := context.Background()
 	ev := module.UIEvent{Type: module.UIEventButtonPress, Payload: "toggle"}
 	_ = m.HandleEvent(ctx, ev)
 }
 
 func TestHandleEventEmptyPayload(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	ctx := context.Background()
 	ev := module.UIEvent{Type: module.UIEventButtonPress, Payload: ""}
 	_ = m.HandleEvent(ctx, ev)
 }
 
 func TestHandleEventUnknown(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	ctx := context.Background()
 	ev := module.UIEvent{Type: module.UIEventButtonPress, Payload: "unknown"}
 	result := m.HandleEvent(ctx, ev)
@@ -322,7 +322,7 @@ func TestRefreshMic_Error(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.volume = 50
@@ -346,7 +346,7 @@ func TestHandleEventUpError(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "up"})
 	if result {
 		t.Error("expected false when SetVolume fails")
@@ -361,7 +361,7 @@ func TestHandleEventDownError(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "down"})
 	if result {
 		t.Error("expected false when SetVolume fails")
@@ -376,7 +376,7 @@ func TestHandleEventToggleError(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "toggle"})
 	if result {
 		t.Error("expected false when ToggleMute fails")
@@ -393,7 +393,7 @@ func TestMicrophoneModuleNewNilOpt(t *testing.T) {
 }
 
 func TestMicrophoneModuleNewMultipleOpts(t *testing.T) {
-	m := New(WithConfig(defaultConfig()), nil).(*MicrophoneModule)
+	m := New(WithConfig(defaultConfig()), nil).(*Module)
 	if m == nil {
 		t.Fatal("expected non-nil module")
 	}
@@ -402,7 +402,7 @@ func TestMicrophoneModuleNewMultipleOpts(t *testing.T) {
 // --- Render with no info ---
 
 func TestRenderNoInfo(t *testing.T) {
-	m := New().(*MicrophoneModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = false
 	m.mu.Unlock()

@@ -1,3 +1,4 @@
+// Package traybar provides concurrency tests for the traybar module.
 package traybar
 
 import (
@@ -11,7 +12,7 @@ import (
 )
 
 func TestConcurrentOutputCalls(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons([]displayer.TrayIcon{
@@ -55,19 +56,19 @@ func TestConcurrentOutputCalls(t *testing.T) {
 }
 
 func TestConcurrentSetIconSizeWithOutput(t *testing.T) {
-	runConcurrentModifierTest(t, func(mod *TraybarModule, idx int) {
+	runConcurrentModifierTest(t, func(mod *Module, idx int) {
 		mod.SetIconSize(16 + (idx % 16))
 	})
 }
 
 func TestConcurrentSetSpacingWithOutput(t *testing.T) {
-	runConcurrentModifierTest(t, func(mod *TraybarModule, idx int) {
+	runConcurrentModifierTest(t, func(mod *Module, idx int) {
 		mod.SetSpacing(2 + (idx % 8))
 	})
 }
 
-func runConcurrentModifierTest(t *testing.T, modifier func(*TraybarModule, int)) {
-	mod := New().(*TraybarModule)
+func runConcurrentModifierTest(t *testing.T, modifier func(*Module, int)) {
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons([]displayer.TrayIcon{
@@ -98,7 +99,7 @@ func runConcurrentModifierTest(t *testing.T, modifier func(*TraybarModule, int))
 }
 
 func TestStressOutputCalls(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons([]displayer.TrayIcon{
@@ -130,7 +131,7 @@ func TestStressOutputCalls(t *testing.T) {
 }
 
 func TestIconListConcurrentAccess(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
@@ -143,7 +144,7 @@ func TestIconListConcurrentAccess(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			for j := 0; j < 50; j++ {
-				window := xproto.Window(idx*100 + j)
+				window := xproto.Window(uint32(idx*100 + j)) // #nosec G115 -- test loop index
 				mockHost.SetIcons([]displayer.TrayIcon{
 					{Window: window, Name: "App", State: displayer.IconStateEmbedded},
 				})
@@ -166,7 +167,7 @@ func TestIconListConcurrentAccess(t *testing.T) {
 
 func TestConcurrentStartStop(t *testing.T) {
 	t.Skip("test directly manipulates internal state causing deadlock - needs refactor")
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 
@@ -205,7 +206,7 @@ func TestConcurrentStartStop(t *testing.T) {
 }
 
 func TestConcurrentIconModificationWhileOutput(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost

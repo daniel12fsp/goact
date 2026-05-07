@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -18,8 +19,11 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
-type TraybarModule struct {
-	host             module.ModuleHost
+const showOnPrimary = "primary"
+
+// Module renders the system tray area in the bar.
+type Module struct {
+	host             module.Host
 	trayHost         x11tray.Host
 	iconSize         int
 	spacing          int
@@ -39,7 +43,7 @@ type TraybarModule struct {
 }
 
 type trayInitState struct {
-	host       module.ModuleHost
+	host       module.Host
 	iconSize   int
 	spacing    int
 	stopChan   chan struct{}
@@ -60,9 +64,10 @@ var (
 	newTrayHostFn    = func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return x11tray.NewTrayHost(cfg) }
 )
 
+// New creates a new Module with default configuration.
 func New() module.Component {
 	defaults := defaultConfig()
-	return &TraybarModule{
+	return &Module{
 		iconSize:         defaults.IconSize,
 		spacing:          defaults.Spacing,
 		padding:          defaults.Padding,
@@ -75,7 +80,8 @@ func New() module.Component {
 	}
 }
 
-func (m *TraybarModule) Configure(cfg interface{}) error {
+// Configure applies configuration (component or monitor) to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	switch c := cfg.(type) {
 	case componentConfig:
 		m.mu.Lock()
@@ -94,7 +100,7 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 		// Preserve monitor config fields that may have been set earlier.
 		m.config.ShowOnMonitor = c.ShowOnMonitor
 		if c.ShowOnMonitor == "" {
-			m.config.ShowOnMonitor = "primary"
+			m.config.ShowOnMonitor = showOnPrimary
 		}
 		return nil
 
@@ -115,7 +121,8 @@ func (m *TraybarModule) Configure(cfg interface{}) error {
 	}
 }
 
-func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the traybar render tree.
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	config := m.config
 	m.mu.RUnlock()
@@ -125,79 +132,101 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 		return nil, nil
 	}
 
-	m.mu.RLock()
-	trayHost := m.trayHost
-	iconSize := m.iconSize
-	padding := m.padding
-	segment := m.segment
-	spacing := m.spacing
-	lastLogState := m.lastLogState
-	lastIconCount := m.lastIconCount
-	onIconChange := m.onIconChange
-	m.mu.RUnlock()
+	trayHost, iconSize, padding, segment, spacing := m.loadRenderState()
+	trayHost = m.resolveTrayHost(ctx, trayHost)
 
 	if trayHost == nil {
-		if m.tryEnsureTrayHost(ctx) {
-			m.mu.RLock()
-			trayHost = m.trayHost
-			m.mu.RUnlock()
-		}
+		return m.renderNoTray()
 	}
-
-	if trayHost == nil {
-		if lastLogState != stateNoTray {
-			log.Info("traybar: no tray host available - showing error indicator")
-			m.updateLogState(stateNoTray, 0)
-		}
-		return m.errorOutput("No Tray")
-	}
-
-	owning := trayHost.IsOwning()
-	if !owning {
-		if lastLogState != stateTrayBusy {
-			log.Info("traybar: system tray selection owned by another process", "owning", owning)
-			m.updateLogState(stateTrayBusy, 0)
-		}
-		return m.errorOutput("Tray Busy")
+	if !trayHost.IsOwning() {
+		return m.renderTrayBusy()
 	}
 
 	icons := trayHost.GetIcons()
 	if len(icons) == 0 {
-		if lastLogState != stateNoIcons {
-			log.Info("traybar: tray host active but no icons docked yet")
-			m.updateLogState(stateNoIcons, 0)
-		}
-		return &module.RenderTree{
-			Root: &module.Node{
-				Type:  module.NodeContainer,
-				Style: module.Style{Width: 0},
-			},
-		}, nil
+		return m.renderNoIcons()
 	}
 
-	if lastLogState != stateHasIcons || lastIconCount != len(icons) {
-		log.Info("traybar: rendering icons", "icon_count", len(icons))
-		m.updateLogState(stateHasIcons, len(icons))
+	m.updateRenderLogging(len(icons))
+	return m.renderIcons(icons, iconSize, spacing, padding, segment), nil
+}
+
+func (m *Module) loadRenderState() (trayHost x11tray.Host, iconSize int, padding [4]int, segment shared.SegmentConfig, spacing int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.trayHost, m.iconSize, m.padding, m.segment, m.spacing
+}
+
+func (m *Module) resolveTrayHost(ctx context.Context, trayHost x11tray.Host) x11tray.Host {
+	if trayHost != nil {
+		return trayHost
+	}
+	if m.tryEnsureTrayHost(ctx) {
+		m.mu.RLock()
+		th := m.trayHost
+		m.mu.RUnlock()
+		return th
+	}
+	return nil
+}
+
+func (m *Module) renderNoTray() (*module.RenderTree, error) {
+	m.updateLogStateIfChanged(stateNoTray)
+	log.Info("traybar: no tray host available - showing error indicator")
+	return m.errorOutput("No Tray")
+}
+
+func (m *Module) renderTrayBusy() (*module.RenderTree, error) {
+	m.updateLogStateIfChanged(stateTrayBusy)
+	log.Info("traybar: system tray selection owned by another process")
+	return m.errorOutput("Tray Busy")
+}
+
+func (m *Module) renderNoIcons() (*module.RenderTree, error) {
+	m.updateLogStateIfChanged(stateNoIcons)
+	log.Info("traybar: tray host active but no icons docked yet")
+	return &module.RenderTree{
+		Root: &module.Node{Type: module.NodeContainer, Style: module.Style{Width: 0}},
+	}, nil
+}
+
+func (m *Module) updateLogStateIfChanged(newState string) {
+	m.mu.RLock()
+	last := m.lastLogState
+	m.mu.RUnlock()
+	if last != newState {
+		m.updateLogState(newState, 0)
+	}
+}
+
+func (m *Module) updateRenderLogging(iconCount int) {
+	m.mu.RLock()
+	lastState := m.lastLogState
+	lastCount := m.lastIconCount
+	onChange := m.onIconChange
+	m.mu.RUnlock()
+
+	if lastState != stateHasIcons || lastCount != iconCount {
+		log.Info("traybar: rendering icons", "icon_count", iconCount)
+		m.updateLogState(stateHasIcons, iconCount)
 	}
 
-	if onIconChange != nil {
-		onIconChange(len(icons))
+	if onChange != nil {
+		onChange(iconCount)
 	}
+}
 
+func (m *Module) renderIcons(icons []displayer.TrayIcon, iconSize, spacing int, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
 	children := make([]*module.Node, len(icons))
 	for i, icon := range icons {
 		children[i] = &module.Node{
 			Type:     module.NodeImage,
 			Text:     icon.Name,
 			ImageAlt: icon.Name,
-			Style: module.Style{
-				Width: iconSize,
-			},
+			Style:    module.Style{Width: iconSize},
 		}
 	}
-
 	width := calculateWidthForCount(len(icons), iconSize, spacing)
-
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type:     module.NodeContainer,
@@ -210,19 +239,19 @@ func (m *TraybarModule) Render(ctx context.Context) (*module.RenderTree, error) 
 				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
 			},
 		},
-	}, nil
+	}
 }
 
-func (m *TraybarModule) shouldRender(config componentConfig) bool {
+func (m *Module) shouldRender(config componentConfig) bool {
 	showOn := config.ShowOnMonitor
 	if showOn == "" {
-		showOn = "primary"
+		showOn = showOnPrimary
 	}
 
 	switch showOn {
 	case "all":
 		return true
-	case "primary":
+	case showOnPrimary:
 		return config.IsPrimary
 	case "none":
 		return false
@@ -231,7 +260,7 @@ func (m *TraybarModule) shouldRender(config componentConfig) bool {
 	}
 }
 
-func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
+func (m *Module) errorOutput(msg string) (*module.RenderTree, error) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Error("traybar: panic in errorOutput", "panic", r)
@@ -285,7 +314,8 @@ func (m *TraybarModule) errorOutput(msg string) (*module.RenderTree, error) {
 	}, nil
 }
 
-func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start initializes the traybar and begins the tray host.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Error("traybar: panic in Start", "panic", r)
@@ -306,7 +336,7 @@ func (m *TraybarModule) Start(ctx context.Context, host module.ModuleHost) error
 	return nil
 }
 
-func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
+func (m *Module) tryEnsureTrayHost(_ context.Context) bool {
 	state := m.getTrayInitState()
 	if !state.canAttempt {
 		return state.hasTray
@@ -339,13 +369,13 @@ func (m *TraybarModule) tryEnsureTrayHost(ctx context.Context) bool {
 	return true
 }
 
-func (m *TraybarModule) clearInitBackoff() {
+func (m *Module) clearInitBackoff() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.lastInitAttempt = time.Time{}
 }
 
-func (m *TraybarModule) getTrayInitState() trayInitState {
+func (m *Module) getTrayInitState() trayInitState {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
@@ -370,7 +400,7 @@ func (m *TraybarModule) getTrayInitState() trayInitState {
 	return state
 }
 
-func (m *TraybarModule) beginTrayInitAttempt() bool {
+func (m *Module) beginTrayInitAttempt() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -384,63 +414,27 @@ func (m *TraybarModule) beginTrayInitAttempt() bool {
 
 var errNoWindow = errors.New("window is nil")
 
-func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing int, forceTake bool) (x11tray.Host, *xgb.Conn, error) {
+func (m *Module) buildTrayHost(host module.Host, iconSize, spacing int, forceTake bool) (x11tray.Host, *xgb.Conn, error) {
 	if host == nil {
 		log.Info("traybar: host is nil, skipping tray host init")
 		return nil, nil, errors.New("host is nil")
 	}
-
 	win := host.GetWindow()
 	if win == nil {
 		log.Info("traybar: no bar window available yet, deferring tray host init")
 		return nil, nil, errNoWindow
 	}
 
-	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
-
-	barWindow, conn, ok := barWindowFromHandle(win)
-	if !ok || barWindow == 0 {
-		log.Error("traybar: unsupported bar window handle type", "type", fmt.Sprintf("%T", win))
-		return nil, nil, errors.New("unsupported bar window handle")
-	}
-	ownConn := (*xgb.Conn)(nil)
-	if conn == nil {
-		log.Warn("traybar: bar window handle missing X11 connection, falling back to dedicated connection")
-		var err error
-		conn, err = newTrayX11ConnFn("")
-		if err != nil {
-			log.Error("traybar: failed to create fallback X11 connection", "error", err)
-			return nil, nil, err
-		}
-		ownConn = conn
-	}
-
-	cfg := displayer.TrayConfig{
-		Conn:      conn,
-		Screen:    0,
-		BarWindow: barWindow,
-		IconSize:  iconSize,
-		Spacing:   spacing,
-		BarHeight: host.GetBarHeight(),
-		ForceTake: forceTake,
-	}
-
-	th, err := newTrayHostFn(cfg)
+	barWindow, conn, ownConn, err := resolveTraybarX11Conn(win)
 	if err != nil {
-		log.Error("traybar: failed to create tray host", "error", err)
-		if ownConn != nil {
-			ownConn.Close()
-		}
 		return nil, nil, err
 	}
-	log.Debug("traybar: tray host created", "barWindow", barWindow, "iconSize", iconSize, "spacing", spacing)
 
-	if err := th.AcquireSelection(); err != nil {
-		log.Error("traybar: failed to acquire selection", "error", err)
-		_ = th.Close()
-		if ownConn != nil {
-			ownConn.Close()
-		}
+	th, err := createAndAcquireTrayHost(createAndAcquireTrayHostParams{
+		conn: conn, barWindow: barWindow, iconSize: iconSize, spacing: spacing,
+		barHeight: host.GetBarHeight(), forceTake: forceTake, ownConn: ownConn,
+	})
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -454,7 +448,7 @@ func (m *TraybarModule) buildTrayHost(host module.ModuleHost, iconSize, spacing 
 	return th, ownConn, nil
 }
 
-func (m *TraybarModule) installTrayHost(th x11tray.Host, ownConn *xgb.Conn, stopChan chan struct{}) bool {
+func (m *Module) installTrayHost(th x11tray.Host, ownConn *xgb.Conn, stopChan chan struct{}) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -471,16 +465,19 @@ var closeX11ConnFn = func(conn *xgb.Conn) { conn.Close() }
 
 func closeTrayResources(th x11tray.Host, ownConn *xgb.Conn) {
 	if th != nil {
-		_ = th.Close()
+		if err := th.Close(); err != nil {
+			log.Debug("traybar: close tray resources", "error", err)
+		}
 	}
 	if ownConn != nil {
 		closeX11ConnFn(ownConn)
 	}
 }
 
-func (m *TraybarModule) runEventLoop(ctx context.Context) { _ = ctx }
+func (m *Module) runEventLoop(ctx context.Context) { _ = ctx }
 
-func (m *TraybarModule) HandleTrayEvent(ev xgb.Event) bool {
+// HandleTrayEvent processes an X11 tray event.
+func (m *Module) HandleTrayEvent(ev xgb.Event) bool {
 	m.mu.RLock()
 	trayHost := m.trayHost
 	m.mu.RUnlock()
@@ -507,7 +504,8 @@ func (m *TraybarModule) HandleTrayEvent(ev xgb.Event) bool {
 	return true
 }
 
-func (m *TraybarModule) Stop() error {
+// Stop shuts down the traybar and releases tray resources.
+func (m *Module) Stop() error {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Error("traybar: panic in Stop", "panic", r)
@@ -550,7 +548,8 @@ func (m *TraybarModule) Stop() error {
 	return nil
 }
 
-func (m *TraybarModule) SetIconSize(size int) {
+// SetIconSize updates the tray icon size.
+func (m *Module) SetIconSize(size int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -564,7 +563,8 @@ func (m *TraybarModule) SetIconSize(size int) {
 	m.iconSize = size
 }
 
-func (m *TraybarModule) SetSpacing(spacing int) {
+// SetSpacing updates the spacing between tray icons.
+func (m *Module) SetSpacing(spacing int) {
 	m.mu.Lock()
 	h := m.trayHost
 	m.spacing = spacing
@@ -582,7 +582,8 @@ func (m *TraybarModule) SetSpacing(spacing int) {
 	}
 }
 
-func (m *TraybarModule) SetXOffset(offset int) {
+// SetXOffset sets the horizontal offset for tray positioning.
+func (m *Module) SetXOffset(offset int) {
 	m.mu.RLock()
 	h := m.trayHost
 	m.mu.RUnlock()
@@ -592,13 +593,15 @@ func (m *TraybarModule) SetXOffset(offset int) {
 	}
 }
 
-func (m *TraybarModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events for the Module.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
 }
 
-func (m *TraybarModule) CalculateWidth() int {
+// CalculateWidth computes the total width needed for tray icons.
+func (m *Module) CalculateWidth() int {
 	m.mu.RLock()
 	trayHost := m.trayHost
 	iconSize := m.iconSize
@@ -617,7 +620,6 @@ func calculateWidthNoLock(trayHost x11tray.Host, iconSize, spacing int) int {
 }
 
 func calculateWidthForCount(count, iconSize, spacing int) int {
-
 	if count == 0 {
 		return 0
 	}
@@ -625,20 +627,21 @@ func calculateWidthForCount(count, iconSize, spacing int) int {
 	return count*(iconSize+spacing) - spacing
 }
 
-func (m *TraybarModule) updateLogState(state string, iconCount int) {
+func (m *Module) updateLogState(state string, iconCount int) {
 	m.mu.Lock()
 	m.lastLogState = state
 	m.lastIconCount = iconCount
 	m.mu.Unlock()
 }
 
-func (m *TraybarModule) SetOnIconChange(fn func(int)) {
+// SetOnIconChange registers a callback for icon count changes.
+func (m *Module) SetOnIconChange(fn func(int)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.onIconChange = fn
 }
 
-func (m *TraybarModule) notifyIconChange(count int) {
+func (m *Module) notifyIconChange(count int) {
 	m.mu.RLock()
 	fn := m.onIconChange
 	m.mu.RUnlock()
@@ -664,18 +667,87 @@ func barWindowFromHandle(win any) (xproto.Window, *xgb.Conn, bool) {
 	case uint32:
 		return xproto.Window(w), nil, true
 	case int:
-		if w <= 0 {
+		if w <= 0 || w > math.MaxUint32 {
 			return 0, nil, false
 		}
-		return xproto.Window(w), nil, true
+		return xproto.Window(uint32(w)), nil, true
 	default:
 		return 0, nil, false
 	}
 }
 
+// Def is the component definition for the traybar module, used for
+// auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "traybar" }
+// ComponentName returns the name of the traybar component.
+func (Def) ComponentName() string { return "traybar" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// Traybar is the singleton component definition for auto-registration.
 var Traybar Def
+
+type createAndAcquireTrayHostParams struct {
+	conn                         *xgb.Conn
+	barWindow                    xproto.Window
+	iconSize, spacing, barHeight int
+	forceTake                    bool
+	ownConn                      *xgb.Conn
+}
+
+func resolveTraybarX11Conn(win interface{}) (barWindow xproto.Window, conn, ownConn *xgb.Conn, err error) {
+	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
+
+	var ok bool
+	barWindow, conn, ok = barWindowFromHandle(win)
+	if !ok || barWindow == 0 {
+		err = errors.New("unsupported bar window handle")
+		log.Error("traybar: unsupported bar window handle type", "type", fmt.Sprintf("%T", win))
+		return
+	}
+	if conn == nil {
+		log.Warn("traybar: bar window handle missing X11 connection, falling back to dedicated connection")
+		conn, err = newTrayX11ConnFn("")
+		if err != nil {
+			log.Error("traybar: failed to create fallback X11 connection", "error", err)
+			return
+		}
+		ownConn = conn
+	}
+	return
+}
+
+func createAndAcquireTrayHost(p createAndAcquireTrayHostParams) (x11tray.Host, error) {
+	th, err := newTrayHostFn(displayer.TrayConfig{
+		Conn:      p.conn,
+		Screen:    0,
+		BarWindow: p.barWindow,
+		IconSize:  p.iconSize,
+		Spacing:   p.spacing,
+		BarHeight: p.barHeight,
+		ForceTake: p.forceTake,
+	})
+	if err != nil {
+		log.Error("traybar: failed to create tray host", "error", err)
+		if p.ownConn != nil {
+			p.ownConn.Close()
+		}
+		return nil, err
+	}
+	log.Debug("traybar: tray host created", "barWindow", p.barWindow, "iconSize", p.iconSize, "spacing", p.spacing)
+
+	if err := th.AcquireSelection(); err != nil {
+		log.Error("traybar: failed to acquire selection", "error", err)
+		if closeErr := th.Close(); closeErr != nil {
+			log.Debug("traybar: close tray host after acquire error", "error", closeErr)
+		}
+		if p.ownConn != nil {
+			p.ownConn.Close()
+		}
+		return nil, err
+	}
+
+	return th, nil
+}

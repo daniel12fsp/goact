@@ -1,3 +1,4 @@
+// Package cpu provides a bar module that displays CPU usage percentage.
 package cpu
 
 import (

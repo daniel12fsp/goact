@@ -7,23 +7,23 @@ import (
 	"toolkit/displayer/registry"
 )
 
-// BackendFactory creates a DisplayBackend.
-type BackendFactory func() (DisplayBackend, error)
+// BackendFactory creates a Backend.
+type BackendFactory func() (Backend, error)
 
 // RegisterBackend registers a backend factory for the given target name.
 func RegisterBackend(name string, factory BackendFactory) {
 	registry.RegisterBackend(name, factory)
 }
 
-// NewDisplayBackend creates a display backend for the given target (e.g., "x11", "png", "auto").
-func NewDisplayBackend(target string) (DisplayBackend, error) {
+// NewBackend creates a display backend for the given target (e.g., "x11", "png", "auto").
+func NewBackend(target string) (Backend, error) {
 	if target == DisplayAuto {
 		detected, err := DetectDisplay()
 		if err != nil {
 			return nil, errors.New("auto detect failed: no display detected")
 		}
-		return NewDisplayBackend(detected)
+		return NewBackend(detected)
 	}
 
-	return registry.NewDisplayBackend[DisplayBackend](target)
+	return registry.NewBackend[Backend](target)
 }

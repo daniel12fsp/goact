@@ -1,3 +1,4 @@
+// Package ui provides the UI toolkit framework for rendering X11 bars and overlay windows.
 package ui
 
 import (
@@ -8,10 +9,12 @@ import (
 	dsl "toolkit/dsl"
 )
 
+// BarUI returns the default bar DSL element tree with all standard modules.
 func BarUI() dsl.Element {
 	return BarUIWithTheme(nil)
 }
 
+// BarUIWithTheme returns the bar DSL element tree with an optional theme.
 func BarUIWithTheme(_ *uicomponent.Theme) dsl.Element {
 	modules := uiModules()
 
@@ -63,14 +66,17 @@ func uiModules() map[string]uicomponent.RuntimeComponent {
 	}
 }
 
+// RenderBar renders the default bar UI into a render tree.
 func RenderBar(ctx context.Context) (*uicomponent.RenderTree, error) {
 	return RenderBarWithModulesAndTheme(ctx, nil, nil)
 }
 
+// RenderBarWithModules renders the bar UI with pre-rendered module outputs.
 func RenderBarWithModules(ctx context.Context, moduleOutputs map[string]*uicomponent.RenderTree) (*uicomponent.RenderTree, error) {
 	return RenderBarWithModulesAndTheme(ctx, moduleOutputs, nil)
 }
 
+// RenderBarWithModulesAndTheme renders the bar UI with modules and an optional theme.
 func RenderBarWithModulesAndTheme(ctx context.Context, moduleOutputs map[string]*uicomponent.RenderTree, theme *uicomponent.Theme) (*uicomponent.RenderTree, error) {
 	tree := uicomponent.RenderElementTree(ctx, toComponentElement(BarUIWithTheme(theme)), moduleOutputs, nil, nil)
 	return tree, nil
@@ -91,18 +97,22 @@ func toComponentElement(el dsl.Element) uicomponent.ElementSpec {
 	return out
 }
 
+// RegisterClickHandler registers a click handler for the given payload string.
 func RegisterClickHandler(payload string, fn func()) {
 	uicomponent.RegisterClickHandler(payload, fn)
 }
 
+// InvokeClickHandler invokes the click handler registered for the given payload.
 func InvokeClickHandler(payload string) {
 	uicomponent.InvokeClickHandler(payload)
 }
 
+// HasClickHandler reports whether a click handler is registered for the payload.
 func HasClickHandler(payload string) bool {
 	return uicomponent.HasClickHandler(payload)
 }
 
+// ResetClickHandlers clears all registered click handlers.
 func ResetClickHandlers() {
 	uicomponent.ResetClickHandlers()
 }

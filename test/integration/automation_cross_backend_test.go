@@ -22,7 +22,7 @@ import (
 )
 
 func init() {
-	apputil.EnsureDisplayBackendsRegistered()
+	apputil.EnsureBackendsRegistered()
 }
 
 func TestAutomationCrossBackend_SearchTower(t *testing.T) {
@@ -141,7 +141,7 @@ func createX11AppRuntime(appName string) (interface {
 		return nil, nil, nil, err
 	}
 
-	backend, err := displayer.NewDisplayBackend("x11")
+	backend, err := displayer.NewBackend("x11")
 	if err != nil {
 		fonts.Close()
 		return nil, nil, nil, err
@@ -162,7 +162,7 @@ func createX11AppRuntime(appName string) (interface {
 
 	switch appName {
 	case "bar":
-		cfg := &bar.BarConfig{
+		cfg := &bar.Config{
 			Display:  "x11",
 			Position: "bottom",
 			Height:   30,

@@ -2,15 +2,18 @@ package components
 
 import "sync"
 
+// ClickHandler manages registered click payloads with thread-safe dispatch.
 type ClickHandler struct {
 	mu       sync.RWMutex
 	handlers map[string]func()
 }
 
+// NewClickHandler returns a new ClickHandler.
 func NewClickHandler() *ClickHandler {
 	return &ClickHandler{handlers: make(map[string]func())}
 }
 
+// Register associates a function with a payload string.
 func (h *ClickHandler) Register(payload string, fn func()) {
 	if h == nil || payload == "" || fn == nil {
 		return
@@ -20,6 +23,7 @@ func (h *ClickHandler) Register(payload string, fn func()) {
 	h.handlers[payload] = fn
 }
 
+// Invoke calls the function registered for the given payload in a new goroutine.
 func (h *ClickHandler) Invoke(payload string) {
 	if h == nil || payload == "" {
 		return
@@ -32,6 +36,7 @@ func (h *ClickHandler) Invoke(payload string) {
 	}
 }
 
+// Has reports whether a handler is registered for the given payload.
 func (h *ClickHandler) Has(payload string) bool {
 	if h == nil || payload == "" {
 		return false
@@ -42,6 +47,7 @@ func (h *ClickHandler) Has(payload string) bool {
 	return ok
 }
 
+// Reset clears all registered handlers.
 func (h *ClickHandler) Reset() {
 	if h == nil {
 		return
@@ -63,18 +69,22 @@ func getDefaultHandler() *ClickHandler {
 	return defaultHandler
 }
 
+// RegisterClickHandler registers a function on the default global handler.
 func RegisterClickHandler(payload string, fn func()) {
 	getDefaultHandler().Register(payload, fn)
 }
 
+// InvokeClickHandler invokes the default global handler for the given payload.
 func InvokeClickHandler(payload string) {
 	getDefaultHandler().Invoke(payload)
 }
 
+// HasClickHandler reports whether the default global handler has a payload.
 func HasClickHandler(payload string) bool {
 	return getDefaultHandler().Has(payload)
 }
 
+// ResetClickHandlers resets the default global click handler.
 func ResetClickHandlers() {
 	getDefaultHandler().Reset()
 }

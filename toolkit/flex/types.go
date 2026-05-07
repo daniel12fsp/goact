@@ -1,51 +1,79 @@
+// Package flex implements a CSS Flexbox-like layout algorithm.
 package flex
 
+// Direction specifies the main axis direction of a flex container.
 type Direction int
 
 const (
+	// Row places flex items along the horizontal axis.
 	Row Direction = iota
+	// Column places flex items along the vertical axis.
 	Column
 )
 
+// WrapDirection specifies how flex items wrap when overflowing.
 type WrapDirection int
 
 const (
+	// WrapNormal wraps items in the default direction.
 	WrapNormal WrapDirection = iota
+	// WrapReverse wraps items in the reverse direction.
 	WrapReverse
 )
 
+// JustifyContent specifies how items are spaced along the main axis.
 type JustifyContent int
 
 const (
+	// JustifyFlexStart packs items at the start of the main axis.
 	JustifyFlexStart JustifyContent = iota
+	// JustifyCenter centers items along the main axis.
 	JustifyCenter
+	// JustifyFlexEnd packs items at the end of the main axis.
 	JustifyFlexEnd
+	// JustifySpaceBetween evenly spaces items with no outer gaps.
 	JustifySpaceBetween
+	// JustifySpaceAround evenly spaces items with half outer gaps.
 	JustifySpaceAround
+	// JustifySpaceEvenly evenly spaces items with equal outer gaps.
 	JustifySpaceEvenly
 )
 
+// AlignItems specifies how items are aligned along the cross axis.
 type AlignItems int
 
 const (
+	// AlignStretch stretches items to fill the cross axis.
 	AlignStretch AlignItems = iota
+	// AlignFlexStart aligns items at the start of the cross axis.
 	AlignFlexStart
+	// AlignCenter centers items along the cross axis.
 	AlignCenter
+	// AlignFlexEnd aligns items at the end of the cross axis.
 	AlignFlexEnd
+	// AlignBaseline aligns items by their text baseline.
 	AlignBaseline
 )
 
+// AlignContent specifies how lines are spaced along the cross axis.
 type AlignContent int
 
 const (
+	// AlignContentNormal uses the default content alignment.
 	AlignContentNormal AlignContent = iota
+	// AlignContentFlexStart packs lines at the start of the cross axis.
 	AlignContentFlexStart
+	// AlignContentFlexEnd packs lines at the end of the cross axis.
 	AlignContentFlexEnd
+	// AlignContentCenter centers lines along the cross axis.
 	AlignContentCenter
+	// AlignContentSpaceBetween evenly spaces lines with no outer gaps.
 	AlignContentSpaceBetween
+	// AlignContentSpaceAround evenly spaces lines with half outer gaps.
 	AlignContentSpaceAround
 )
 
+// Container holds the layout properties for a flex container.
 type Container struct {
 	Direction      Direction
 	Wrap           bool
@@ -58,6 +86,7 @@ type Container struct {
 	ColumnGap      int
 }
 
+// Item holds the layout properties for a single flex item.
 type Item struct {
 	FlexGrow   float64
 	FlexShrink float64
@@ -73,10 +102,12 @@ type Item struct {
 	Padding    [4]int
 }
 
+// Rect describes the position and size of a laid-out element.
 type Rect struct {
 	X, Y, W, H int
 }
 
+// Compute calculates the flex layout for the given items within the parent bounds.
 func Compute(container Container, parentW, parentH int, items []Item) []Rect {
 	if len(items) == 0 {
 		return nil
@@ -193,7 +224,7 @@ func computeLines(container Container, parentW, parentH int, items []Item, gap i
 	return wrapLines(items, gap, parentSize(container, parentW, parentH, isRow), isRow)
 }
 
-func parentSize(container Container, parentW, parentH int, isRow bool) int {
+func parentSize(_ Container, parentW, parentH int, isRow bool) int {
 	if isRow {
 		return parentW
 	}
@@ -205,7 +236,7 @@ func wrapLines(items []Item, gap, parentSize int, isRow bool) ([][]int, []int) {
 	getCrossSize := crossSizeGetter(isRow)
 
 	var lines [][]int
-	var currentLine []int
+	currentLine := make([]int, 0, len(items))
 	var currentSize int
 
 	for i, item := range items {
@@ -314,7 +345,7 @@ func computeRowItemSize(item Item, items []Item, lineItems []int, mainSize, cros
 	return w, h
 }
 
-func computeColumnItemSize(item Item, items []Item, lineItems []int, mainSize, crossSize int, containerAlign AlignItems, gap int) (int, int) {
+func computeColumnItemSize(item Item, _ []Item, _ []int, _ int, crossSize int, containerAlign AlignItems, _ int) (int, int) {
 	flexBasis := item.FlexBasis
 	if flexBasis == 0 {
 		flexBasis = item.IntrinsicH
@@ -415,7 +446,7 @@ func alignOffset(align AlignItems, itemSize, parentSize int) int {
 	}
 }
 
-func applyJustifyContent(container Container, parentW, parentH int, result []Rect, lines [][]int, items []Item, gap int) {
+func applyJustifyContent(container Container, parentW, parentH int, result []Rect, lines [][]int, _ []Item, gap int) {
 	justify := container.JustifyContent
 	if justify == 0 {
 		justify = JustifyFlexStart
@@ -512,7 +543,7 @@ func justifySpaceEvenly(dir Direction, result []Rect, lineItems []int, remaining
 	}
 }
 
-func applyWrapDirection(container Container, parentW, parentH int, result []Rect, lines [][]int, items []Item, gap int) {
+func applyWrapDirection(container Container, _ int, _ int, result []Rect, lines [][]int, _ []Item, gap int) {
 	if container.WrapDirection != WrapReverse {
 		return
 	}

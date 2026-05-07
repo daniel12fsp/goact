@@ -1,31 +1,39 @@
+// Package bar implements the status bar application.
 package bar
 
 import (
 	module "bar/components"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
 
+// HostOption is a functional option for configuring a ModuleHost.
 type HostOption func(*hostImpl)
 
+// HostSchedulerFunc schedules a function to run after a delay.
 type HostSchedulerFunc func(d time.Duration, fn func())
 
+// HostOpenConfigFunc opens a configuration file for reading.
 type HostOpenConfigFunc func(path string) (io.ReadCloser, error)
 
+// WithConfigDir sets the configuration directory for the host.
 func WithConfigDir(dir string) HostOption {
 	return func(h *hostImpl) {
 		h.configDir = dir
 	}
 }
 
+// WithOpenConfigFn sets a custom config file opener for the host.
 func WithOpenConfigFn(fn HostOpenConfigFunc) HostOption {
 	return func(h *hostImpl) {
 		h.openConfigFn = fn
 	}
 }
 
+// WithScheduleFn sets a custom scheduler for the host.
 func WithScheduleFn(fn HostSchedulerFunc) HostOption {
 	return func(h *hostImpl) {
 		h.scheduleFn = fn
@@ -42,11 +50,12 @@ type hostImpl struct {
 	barHeight     int
 }
 
-func NewHost(opts ...HostOption) module.ModuleHost {
+// NewHost creates a new ModuleHost with the given options.
+func NewHost(opts ...HostOption) module.Host {
 	h := &hostImpl{
 		configDir: os.Getenv("HOME") + "/.config/ui_toolkit",
 		openConfigFn: func(path string) (io.ReadCloser, error) {
-			return os.Open(path)
+			return os.Open(filepath.Clean(path))
 		},
 		scheduleFn: func(d time.Duration, fn func()) {
 			go func() {
@@ -94,7 +103,7 @@ func (h *hostImpl) OpenConfig(path string) (io.ReadCloser, error) {
 	fullPath := h.configDir + "/" + path
 	openFn := h.openConfigFn
 	if openFn == nil {
-		openFn = func(path string) (io.ReadCloser, error) { return os.Open(path) }
+		openFn = func(path string) (io.ReadCloser, error) { return os.Open(filepath.Clean(path)) }
 	}
 
 	file, err := openFn(fullPath)

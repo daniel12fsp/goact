@@ -16,11 +16,10 @@ import (
 
 // TestStateMachine_NoTrayToHasIcons exercises the full state machine:
 // no_tray -> tray_busy -> no_icons -> has_icons
-func TestStateMachine_NoTrayToHasIcons(t *testing.T) {
-	mod := New().(*TraybarModule)
+func TestStateMachine_NoTray(t *testing.T) {
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
-	// State: no_tray (no host set)
 	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -32,28 +31,36 @@ func TestStateMachine_NoTrayToHasIcons(t *testing.T) {
 	if text != "No Tray" {
 		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
+}
 
-	// State: tray_busy (host set but not owning)
+func TestStateMachine_TrayBusy(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.owning = false
 	mod.trayHost = mockHost
 
-	tree, err = mod.Render(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if tree == nil {
 		t.Fatal("expected error tree for busy tray")
 	}
-	text = extractNodeText(tree.Root)
+	text := extractNodeText(tree.Root)
 	if text != "Tray Busy" {
 		t.Errorf("expected 'Tray Busy', got '%s'", text)
 	}
+}
 
-	// State: no_icons (host owns but no icons)
+func TestStateMachine_NoIcons(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+	mockHost := newMockTrayHost()
 	mockHost.owning = true
+	mod.trayHost = mockHost
 
-	tree, err = mod.Render(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -63,13 +70,19 @@ func TestStateMachine_NoTrayToHasIcons(t *testing.T) {
 	if tree.Root.Style.Width != 0 {
 		t.Errorf("expected zero width, got %d", tree.Root.Style.Width)
 	}
+}
 
-	// State: has_icons (icons docked)
+func TestStateMachine_HasIcons(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+	mockHost := newMockTrayHost()
+	mockHost.owning = true
+	mod.trayHost = mockHost
 	mockHost.SetIcons([]displayer.TrayIcon{
 		{Window: xproto.Window(1), Name: "App1", State: displayer.IconStateEmbedded},
 	})
 
-	tree, err = mod.Render(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -84,7 +97,7 @@ func TestStateMachine_NoTrayToHasIcons(t *testing.T) {
 // TestStateMachine_IconCountTransition tests transition from has_icons with
 // different icon counts.
 func TestStateMachine_IconCountTransition(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -116,7 +129,7 @@ func TestStateMachine_IconCountTransition(t *testing.T) {
 // TestStateMachine_LogStateSupression ensures duplicate log messages are
 // suppressed for the same state.
 func TestStateMachine_LogStateSupression(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -152,7 +165,7 @@ func TestStateMachine_LogStateSupression(t *testing.T) {
 // --- Error output tests ---
 
 func TestErrorOutput_NoTrayMessage(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.iconSize = 24
 
 	tree, err := mod.errorOutput("No Tray")
@@ -180,7 +193,7 @@ func TestErrorOutput_NoTrayMessage(t *testing.T) {
 }
 
 func TestErrorOutput_CustomMessage(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.iconSize = 24
 
 	tree, err := mod.errorOutput("Something Went Wrong")
@@ -200,7 +213,7 @@ func TestErrorOutput_CustomMessage(t *testing.T) {
 // --- NotifyIconChange with Render integration ---
 
 func TestNotifyIconChange_FiresOnIconCountChange(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -288,15 +301,15 @@ func TestDef_NewComponent(t *testing.T) {
 	}
 }
 
-// TestNew_ReturnsModule ensures New() returns a *TraybarModule with defaults.
+// TestNew_ReturnsModule ensures New() returns a *Module with defaults.
 func TestNew_ReturnsModule(t *testing.T) {
 	m := New()
 	if m == nil {
 		t.Fatal("New() should not return nil")
 	}
-	mod, ok := m.(*TraybarModule)
+	mod, ok := m.(*Module)
 	if !ok {
-		t.Fatalf("New() should return *TraybarModule, got %T", m)
+		t.Fatalf("New() should return *Module, got %T", m)
 	}
 	if mod.iconSize != 24 {
 		t.Errorf("expected default iconSize 24, got %d", mod.iconSize)

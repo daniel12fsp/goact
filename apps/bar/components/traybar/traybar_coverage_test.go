@@ -14,7 +14,7 @@ import (
 // --- installTrayHost tests (0% uncovered) ---
 
 func TestInstallTrayHost_Success(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	// Use the module's existing stopChan to match
 	stopChan := m.stopChan
@@ -28,7 +28,7 @@ func TestInstallTrayHost_Success(t *testing.T) {
 }
 
 func TestInstallTrayHost_Stopped(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.stopped = true
 	stopChan := make(chan struct{})
 	th := newMockTrayHost()
@@ -39,7 +39,7 @@ func TestInstallTrayHost_Stopped(t *testing.T) {
 }
 
 func TestInstallTrayHost_AlreadyHasTray(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.trayHost = newMockTrayHost()
 	stopChan := make(chan struct{})
 	th := newMockTrayHost()
@@ -50,7 +50,7 @@ func TestInstallTrayHost_AlreadyHasTray(t *testing.T) {
 }
 
 func TestInstallTrayHost_StopChanMismatch(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	originalStop := make(chan struct{})
 	m.stopChan = originalStop
 	th := newMockTrayHost()
@@ -74,7 +74,7 @@ func TestCloseTrayResources_WithHost(t *testing.T) {
 // --- beginTrayInitAttempt stopped case ---
 
 func TestBeginTrayInitAttempt_Stopped(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.stopped = true
 	result := m.beginTrayInitAttempt()
 	if result {
@@ -85,7 +85,7 @@ func TestBeginTrayInitAttempt_Stopped(t *testing.T) {
 // --- HandleTrayEvent uncovered paths ---
 
 func TestHandleTrayEvent_NilTrayHost(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	result := m.HandleTrayEvent(xproto.ExposeEvent{})
 	if result {
 		t.Error("expected false when trayHost is nil")
@@ -93,7 +93,7 @@ func TestHandleTrayEvent_NilTrayHost(t *testing.T) {
 }
 
 func TestHandleTrayEvent_UnsupportedEventType(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 	result := m.HandleTrayEvent(xproto.ExposeEvent{})
@@ -103,7 +103,7 @@ func TestHandleTrayEvent_UnsupportedEventType(t *testing.T) {
 }
 
 func TestHandleTrayEvent_ClientMessageEvent(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 	result := m.HandleTrayEvent(xproto.ClientMessageEvent{})
@@ -113,7 +113,7 @@ func TestHandleTrayEvent_ClientMessageEvent(t *testing.T) {
 }
 
 func TestHandleTrayEvent_ConfigureRequestEvent(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	th := newMockTrayHost()
 	m.trayHost = th
 	result := m.HandleTrayEvent(xproto.ConfigureRequestEvent{})
@@ -125,7 +125,7 @@ func TestHandleTrayEvent_ConfigureRequestEvent(t *testing.T) {
 // --- SetSpacing nil host ---
 
 func TestSetSpacing_NilHost_Coverage(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.trayHost = nil
 	m.mu.Unlock()
@@ -138,7 +138,7 @@ func TestSetSpacing_NilHost_Coverage(t *testing.T) {
 // --- HandleEvent always false ---
 
 func TestTraybarHandleEvent(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	for _, ev := range []module.UIEvent{
 		{Type: module.UIEventButtonPress, Payload: "up"},
 		{Type: module.UIEventMotion, Payload: ""},
@@ -152,7 +152,7 @@ func TestTraybarHandleEvent(t *testing.T) {
 // --- errorOutput nil foreground ---
 
 func TestErrorOutput_NilForeground(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.segment = shared.SegmentConfig{}
 	m.iconSize = 24
@@ -169,7 +169,7 @@ func TestErrorOutput_NilForeground(t *testing.T) {
 // --- Render with onIconChange callback ---
 
 func TestRender_CallsOnIconChange(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.config.ShowOnMonitor = "all"
 	called := false
 	count := 0
@@ -196,7 +196,7 @@ func TestRender_CallsOnIconChange(t *testing.T) {
 // --- Render when not owning (tray busy) ---
 
 func TestRender_NotOwning_Coverage(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()

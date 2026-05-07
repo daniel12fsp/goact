@@ -107,7 +107,7 @@ func TestAcquireInstanceLockRemovesStaleLockFromDeadPID(t *testing.T) {
 		t.Fatalf("lock path = %q, want %q", lock.Path(), lockPath)
 	}
 
-	content, err := os.ReadFile(lockPath)
+	content, err := os.ReadFile(filepath.Clean(lockPath))
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}

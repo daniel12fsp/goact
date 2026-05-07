@@ -13,7 +13,7 @@ import (
 )
 
 func TestBar_FrameworkRuntime_X11_StartsAndRenders(t *testing.T) {
-	apputil.EnsureDisplayBackendsRegistered()
+	apputil.EnsureBackendsRegistered()
 
 	cfg := integrationRuntimeConfig()
 	b := bar.New(cfg, false, false)

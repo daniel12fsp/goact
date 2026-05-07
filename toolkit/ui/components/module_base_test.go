@@ -309,12 +309,12 @@ func TestModuleBase_SetStateNonStateful(t *testing.T) {
 }
 
 func TestComposeClickHandler_NilNode(t *testing.T) {
-	composeClickHandler(nil, "payload", func() {})
+	composeClickHandler(nil, "payload")
 }
 
 func TestComposeClickHandler_WithExistingEventPayload(t *testing.T) {
 	node := &RenderNode{Type: RenderNodeText, Text: "hello", EventPayload: "existing"}
-	composeClickHandler(node, "extra", func() {})
+	composeClickHandler(node, "extra")
 	if node.EventPayload != "existing|extra" {
 		t.Fatalf("EventPayload = %q, want existing|extra", node.EventPayload)
 	}
@@ -325,7 +325,7 @@ func TestComposeClickHandler_WithExistingEventPayload(t *testing.T) {
 
 func TestComposeClickHandler_NoEventPayload(t *testing.T) {
 	node := &RenderNode{Type: RenderNodeText, Text: "hello"}
-	composeClickHandler(node, "payload", func() {})
+	composeClickHandler(node, "payload")
 	if node.EventPayload != "payload" {
 		t.Fatalf("EventPayload = %q, want payload", node.EventPayload)
 	}
@@ -337,7 +337,7 @@ func TestComposeClickHandler_NoEventPayload(t *testing.T) {
 func TestComposeClickHandler_WithChildren(t *testing.T) {
 	child := &RenderNode{Type: RenderNodeText, Text: "child"}
 	node := &RenderNode{Type: RenderNodeContainer, Children: []*RenderNode{child}}
-	composeClickHandler(node, "payload", func() {})
+	composeClickHandler(node, "payload")
 	if child.EventPayload != "payload" {
 		t.Fatalf("child EventPayload = %q, want payload", child.EventPayload)
 	}

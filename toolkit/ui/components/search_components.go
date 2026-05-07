@@ -8,26 +8,44 @@ import (
 )
 
 const (
+	// KeySymEnter represents the Enter key.
 	KeySymEnter           uint32 = 65293
+	// KeySymEscape represents the Escape key.
 	KeySymEscape          uint32 = 65307
+	// KeySymBackSpace represents the Backspace key.
 	KeySymBackSpace       uint32 = 65288
+	// KeySymDelete represents the Delete key.
 	KeySymDelete          uint32 = 65535
+	// KeySymHome represents the Home key.
 	KeySymHome            uint32 = 65360
+	// KeySymEnd represents the End key.
 	KeySymEnd             uint32 = 65367
+	// KeySymArrowLeft represents the left arrow key.
 	KeySymArrowLeft       uint32 = 65361
+	// KeySymArrowRight represents the right arrow key.
 	KeySymArrowRight      uint32 = 65363
+	// KeySymArrowUp represents the up arrow key.
 	KeySymArrowUp         uint32 = 65362
+	// KeySymArrowDown represents the down arrow key.
 	KeySymArrowDown       uint32 = 65364
+	// KeySymCtrlA represents the Ctrl+A combination.
 	KeySymCtrlA           uint32 = 1
+	// KeySymCtrlC represents the Ctrl+C combination.
 	KeySymCtrlC           uint32 = 3
+	// KeySymCtrlV represents the Ctrl+V combination.
 	KeySymCtrlV           uint32 = 22
+	// KeySymShiftArrowLeft represents Shift+Left arrow.
 	KeySymShiftArrowLeft  uint32 = 0x11000001
+	// KeySymShiftArrowRight represents Shift+Right arrow.
 	KeySymShiftArrowRight uint32 = 0x11000002
+	// KeySymTab represents the Tab key.
 	KeySymTab             uint32 = 65289
+	// KeySymISOLeftTab represents the ISO left tab key.
 	KeySymISOLeftTab      uint32 = 65056
-	searchDefaultRows            = 6
+	searchDefaultRows     int    = 6
 )
 
+// SearchTowerItem represents an item in a search tower results list.
 type SearchTowerItem struct {
 	ID    string
 	Label string
@@ -35,12 +53,14 @@ type SearchTowerItem struct {
 	Exec  string
 }
 
+// SearchTowerProps holds configuration for a search tower component.
 type SearchTowerProps struct {
 	Controller SearchTowerController
 	MaxVisible int
 	Overflow   string
 }
 
+// SearchTowerComponent is a search/filter UI component.
 type SearchTowerComponent struct {
 	id           string
 	props        SearchTowerProps
@@ -52,6 +72,7 @@ type SearchTowerComponent struct {
 	suppressEmit bool
 }
 
+// NewSearchTowerComponent creates a search tower from the given property map.
 func NewSearchTowerComponent(props map[string]any) *SearchTowerComponent {
 	sp := searchTowerPropsFromMap(props)
 	id := ""
@@ -63,12 +84,15 @@ func NewSearchTowerComponent(props map[string]any) *SearchTowerComponent {
 	return c
 }
 
+// Trigger implements the Component interface; no-op.
 func (c *SearchTowerComponent) Trigger(_ context.Context, _ func()) {}
 
+// ID returns the component identifier.
 func (c *SearchTowerComponent) ID() string {
 	return c.id
 }
 
+// GetState returns the component's current state.
 func (c *SearchTowerComponent) GetState() ComponentState {
 	return ComponentState{
 		ID:      c.ID(),
@@ -83,6 +107,7 @@ func (c *SearchTowerComponent) GetState() ComponentState {
 	}
 }
 
+// SetState applies a partial state update.
 func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
 	c.suppressEmit = true
 	defer func() { c.suppressEmit = false }()
@@ -105,6 +130,7 @@ func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStat
 	return nil
 }
 
+// Render produces a render tree for the search tower.
 func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
 	root := &RenderNode{Type: RenderNodeContainer}
 	tab := ""
@@ -144,8 +170,10 @@ func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
 	return &RenderTree{Root: root}, nil
 }
 
+// GetLayout returns a zero flex.Item.
 func (c *SearchTowerComponent) GetLayout() flex.Item { return flex.Item{} }
 
+// Handle implements event handling for the search tower.
 func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 	if c.props.Controller == nil {
 		return false
@@ -158,80 +186,87 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 		c.emitStateChange()
 		return true
 	case EventKeyPress:
-		if !c.focused {
-			c.focused = true
-			c.refreshItems()
-			c.emitStateChange()
-		}
-		switch ev.KeySym {
-		case KeySymTab:
-			c.props.Controller.SwitchNextTab()
-			c.highlighted = 0
-			c.refreshItems()
-			c.emitStateChange()
-			return true
-		case KeySymISOLeftTab:
-			c.props.Controller.SwitchPreviousTab()
-			c.highlighted = 0
-			c.refreshItems()
-			c.emitStateChange()
-			return true
-		case KeySymEscape:
-			c.query = ""
-			c.highlighted = 0
-			c.refreshItems()
-			c.emitStateChange()
-			return true
-		case KeySymArrowDown:
-			if len(c.items) == 0 {
-				return true
-			}
-			if c.highlighted < len(c.items)-1 {
-				c.highlighted++
-			}
-			c.ensureHighlightVisible()
-			c.emitStateChange()
-			return true
-		case KeySymArrowUp:
-			if len(c.items) == 0 {
-				return true
-			}
-			if c.highlighted > 0 {
-				c.highlighted--
-			}
-			c.ensureHighlightVisible()
-			c.emitStateChange()
-			return true
-		case KeySymEnter:
-			if len(c.items) == 0 {
-				return true
-			}
-			c.props.Controller.UISelect(c.items[c.highlighted])
-			c.emitStateChange()
-			return true
-		case KeySymBackSpace:
-			if c.query == "" {
-				return true
-			}
-			_, size := utf8.DecodeLastRuneInString(c.query)
-			c.query = c.query[:len(c.query)-size]
-			c.highlighted = 0
-			c.refreshItems()
-			c.emitStateChange()
-			return true
-		default:
-			if ev.KeySym < 32 || ev.KeySym > 126 {
-				return false
-			}
-			c.query += string(rune(ev.KeySym))
-			c.highlighted = 0
-			c.refreshItems()
-			c.emitStateChange()
-			return true
-		}
+		return c.handleKeyPress(ev)
 	}
 
 	return false
+}
+
+func (c *SearchTowerComponent) handleKeyPress(ev Event) bool {
+	if !c.focused {
+		c.focused = true
+		c.refreshItems()
+		c.emitStateChange()
+	}
+	switch ev.KeySym {
+	case KeySymTab:
+		c.props.Controller.SwitchNextTab()
+		c.highlighted = 0
+		c.refreshItems()
+		c.emitStateChange()
+		return true
+	case KeySymISOLeftTab:
+		c.props.Controller.SwitchPreviousTab()
+		c.highlighted = 0
+		c.refreshItems()
+		c.emitStateChange()
+		return true
+	case KeySymEscape:
+		c.query = ""
+		c.highlighted = 0
+		c.refreshItems()
+		c.emitStateChange()
+		return true
+	case KeySymArrowDown, KeySymArrowUp:
+		c.handleArrowKey(ev.KeySym)
+		c.emitStateChange()
+		return true
+	case KeySymEnter:
+		if len(c.items) > 0 {
+			c.props.Controller.UISelect(c.items[c.highlighted])
+		}
+		c.emitStateChange()
+		return true
+	case KeySymBackSpace:
+		return c.handleBackspace()
+	default:
+		return c.handleChar(ev.KeySym)
+	}
+}
+
+func (c *SearchTowerComponent) handleArrowKey(keySym uint32) {
+	if len(c.items) == 0 {
+		return
+	}
+	if keySym == KeySymArrowDown && c.highlighted < len(c.items)-1 {
+		c.highlighted++
+	} else if keySym == KeySymArrowUp && c.highlighted > 0 {
+		c.highlighted--
+	}
+	c.ensureHighlightVisible()
+}
+
+func (c *SearchTowerComponent) handleBackspace() bool {
+	if c.query == "" {
+		return true
+	}
+	_, size := utf8.DecodeLastRuneInString(c.query)
+	c.query = c.query[:len(c.query)-size]
+	c.highlighted = 0
+	c.refreshItems()
+	c.emitStateChange()
+	return true
+}
+
+func (c *SearchTowerComponent) handleChar(keySym uint32) bool {
+	if keySym < 32 || keySym > 126 {
+		return false
+	}
+	c.query += string(rune(keySym))
+	c.highlighted = 0
+	c.refreshItems()
+	c.emitStateChange()
+	return true
 }
 
 func (c *SearchTowerComponent) emitStateChange() {

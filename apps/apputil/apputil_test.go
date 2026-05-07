@@ -22,7 +22,7 @@ func TestContextWithSignals(t *testing.T) {
 	cancel()
 }
 
-// stubBackend is a minimal DisplayBackend for tests.
+// stubBackend is a minimal Backend for tests.
 type stubBackend struct {
 	name        string
 	initErr     error
@@ -31,7 +31,7 @@ type stubBackend struct {
 	closeErr    error
 }
 
-func (b *stubBackend) Init(_ *display.DisplayConfig) error                       { return b.initErr }
+func (b *stubBackend) Init(_ *display.Config) error                       { return b.initErr }
 func (b *stubBackend) CreateBar(_ display.BarOptions) (display.BarSurface, error) { return &stubSurface{}, b.createErr }
 func (b *stubBackend) CreateTrayWindow(_ display.BarOptions) (display.BarSurface, error) {
 	return &stubSurface{}, b.createErr
@@ -96,7 +96,7 @@ type stubDepsBuilder struct {
 	fontErr        error
 	canvasRenderer render.CanvasRenderer
 	canvasErr      error
-	backend        display.DisplayBackend
+	backend        display.Backend
 	backendErr     error
 
 	// Captured args for verification.
@@ -113,7 +113,7 @@ func (b *stubDepsBuilder) BuildCanvasRenderer(_ render.FontManager, _ render.Ima
 	return b.canvasRenderer, b.canvasErr
 }
 
-func (b *stubDepsBuilder) BuildDisplayBackend(target string) (display.DisplayBackend, error) {
+func (b *stubDepsBuilder) BuildBackend(target string) (display.Backend, error) {
 	b.capturedBackendTarget = target
 	return b.backend, b.backendErr
 }
@@ -225,8 +225,8 @@ func TestRuntimeConfig(t *testing.T) {
 	}
 }
 
-func TestEnsureDisplayBackendsRegistered(t *testing.T) {
-	EnsureDisplayBackendsRegistered()
+func TestEnsureBackendsRegistered(t *testing.T) {
+	EnsureBackendsRegistered()
 }
 
 type testRoot struct {
@@ -626,14 +626,14 @@ func TestDefaultDepsBuilderBuildFontManager(t *testing.T) {
 	}
 }
 
-func TestDefaultDepsBuilderBuildDisplayBackend(t *testing.T) {
+func TestDefaultDepsBuilderBuildBackend(t *testing.T) {
 	b := defaultDepsBuilder{}
-	backend, err := b.BuildDisplayBackend("png")
+	backend, err := b.BuildBackend("png")
 	if err != nil {
-		t.Fatalf("BuildDisplayBackend(png) error: %v", err)
+		t.Fatalf("BuildBackend(png) error: %v", err)
 	}
 	if backend == nil {
-		t.Error("BuildDisplayBackend returned nil")
+		t.Error("BuildBackend returned nil")
 	}
 	if cerr := backend.Close(); cerr != nil {
 		t.Logf("backend close error: %v", cerr)

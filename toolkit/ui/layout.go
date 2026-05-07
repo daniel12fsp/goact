@@ -10,6 +10,7 @@ import (
 	dsl "toolkit/dsl"
 )
 
+// Element is a type alias for the DSL element type.
 type Element = dsl.Element
 
 const (
@@ -129,11 +130,13 @@ func propsToItem(props map[string]any) flex.Item {
 	return item
 }
 
+// LayoutResult holds the computed flex layout with position rectangles and corresponding elements.
 type LayoutResult struct {
 	Rects    []flex.Rect
 	Elements []Element
 }
 
+// ComputeLayout computes the flex-based layout for the given element tree.
 func ComputeLayout(root Element, parentW, parentH int, getModule func(string) components.RuntimeComponent) (*LayoutResult, error) {
 	var rects []flex.Rect
 	var elements []Element
@@ -183,8 +186,8 @@ func computeFlexLayout(flexEl Element, offsetX, offsetY, availableW, availableH 
 
 	container := propsToContainer(flexEl.Props)
 
-	var items []flex.Item
-	var childElements []Element
+	items := make([]flex.Item, 0, len(flexEl.Children))
+	childElements := make([]Element, 0, len(flexEl.Children))
 
 	for _, child := range flexEl.Children {
 		item := propsToItem(child.Props)
@@ -238,21 +241,31 @@ func estimateElementSize(el Element, getModule func(string) components.RuntimeCo
 	case elementTypeButton:
 		return estimateTextWidth(el.Text) + 20, 24
 	case elementTypeModule:
-		if getModule != nil {
-			name, _ := el.Props["name"].(string)
-			if mod := getModule(name); mod != nil {
-				tree, err := mod.Render(context.Background())
-				if err == nil && tree != nil {
-					return estimateTreeWidth(tree), 20
-				}
-			}
-		}
-		return 50, 20
+		return estimateModuleElementSize(el, getModule)
 	case elementTypeFlex:
 		return estimateFlexSize(el, getModule)
 	default:
 		return 50, 20
 	}
+}
+
+func estimateModuleElementSize(el Element, getModule func(string) components.RuntimeComponent) (int, int) {
+	if getModule == nil {
+		return 50, 20
+	}
+	name, ok := el.Props["name"].(string)
+	if !ok {
+		return 50, 20
+	}
+	mod := getModule(name)
+	if mod == nil {
+		return 50, 20
+	}
+	tree, err := mod.Render(context.Background())
+	if err == nil && tree != nil {
+		return estimateTreeWidth(tree), 20
+	}
+	return 50, 20
 }
 
 func estimateFlexSize(flexEl Element, getModule func(string) components.RuntimeComponent) (int, int) {
@@ -290,8 +303,8 @@ func estimateFlexSize(flexEl Element, getModule func(string) components.RuntimeC
 }
 
 func collectFlexItems(flexEl Element, getModule func(string) components.RuntimeComponent) ([]flex.Item, []Element) {
-	var items []flex.Item
-	var elements []Element
+	items := make([]flex.Item, 0, len(flexEl.Children))
+	elements := make([]Element, 0, len(flexEl.Children))
 
 	for _, child := range flexEl.Children {
 		item := propsToItem(child.Props)
@@ -333,6 +346,7 @@ func measureTreeWidth(node *components.RenderNode) int {
 	return w
 }
 
+// GetOuterFlexJustify returns the justify value of the outer flex container, if present.
 func GetOuterFlexJustify(root Element) string {
 	if root.Type == elementTypeWindow && len(root.Children) > 0 {
 		root = root.Children[0]
@@ -345,6 +359,7 @@ func GetOuterFlexJustify(root Element) string {
 	return ""
 }
 
+// GetOuterFlexAlign returns the align value of the outer flex container, if present.
 func GetOuterFlexAlign(root Element) string {
 	if root.Type == elementTypeWindow && len(root.Children) > 0 {
 		root = root.Children[0]
@@ -421,7 +436,10 @@ func estimateModuleSize(el Element, useAssignedSize bool, getModule func(string)
 	if getModule == nil || useAssignedSize {
 		return w, h
 	}
-	name, _ := el.Props["name"].(string)
+	name, ok := el.Props["name"].(string)
+	if !ok {
+		return 0, 0
+	}
 	mod := getModule(name)
 	if mod == nil {
 		return w, h

@@ -21,7 +21,7 @@ func TestBarInstantiation(t *testing.T) {
 }
 
 func TestBarInstantiationWithConfig(t *testing.T) {
-	cfg := &BarConfig{
+	cfg := &Config{
 		Display:     "x11",
 		Position:    "top",
 		Height:      40,

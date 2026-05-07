@@ -18,35 +18,24 @@ func TestBarConfig_Defaults(t *testing.T) {
 		TrayPosition:   "right",
 	}
 
-	if cfg.Display != "x11" {
-		t.Errorf("Display = %q, want %q", cfg.Display, "x11")
-	}
-	if cfg.Position != "top" {
-		t.Errorf("Position = %q, want %q", cfg.Position, "top")
-	}
-	if cfg.Height != 30 {
-		t.Errorf("Height = %d, want %d", cfg.Height, 30)
-	}
-	if cfg.Font != "DejaVu Sans Mono" {
-		t.Errorf("Font = %q, want %q", cfg.Font, "DejaVu Sans Mono")
-	}
-	if cfg.JustifyContent != "left" {
-		t.Errorf("JustifyContent = %q, want %q", cfg.JustifyContent, "left")
-	}
-	if cfg.AlignItems != "center" {
-		t.Errorf("AlignItems = %q, want %q", cfg.AlignItems, "center")
-	}
-	if cfg.MaxUpdateHz != 60 {
-		t.Errorf("MaxUpdateHz = %d, want %d", cfg.MaxUpdateHz, 60)
-	}
+	assertField(t, cfg.Display, "x11", "Display")
+	assertField(t, cfg.Position, "top", "Position")
+	assertField(t, cfg.Height, 30, "Height")
+	assertField(t, cfg.Font, "DejaVu Sans Mono", "Font")
+	assertField(t, cfg.JustifyContent, "left", "JustifyContent")
+	assertField(t, cfg.AlignItems, "center", "AlignItems")
+	assertField(t, cfg.MaxUpdateHz, 60, "MaxUpdateHz")
 	if !cfg.TrayEnabled {
 		t.Error("TrayEnabled = false, want true")
 	}
-	if cfg.TrayWidth != 50 {
-		t.Errorf("TrayWidth = %d, want %d", cfg.TrayWidth, 50)
-	}
-	if cfg.TrayPosition != "right" {
-		t.Errorf("TrayPosition = %q, want %q", cfg.TrayPosition, "right")
+	assertField(t, cfg.TrayWidth, 50, "TrayWidth")
+	assertField(t, cfg.TrayPosition, "right", "TrayPosition")
+}
+
+func assertField[T comparable](t *testing.T, got, want T, name string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s = %v, want %v", name, got, want)
 	}
 }
 

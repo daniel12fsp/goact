@@ -2,6 +2,7 @@ package flex
 
 import "testing"
 
+// TestAlignDebugWithLines demonstrates center alignment with debug line output.
 func TestAlignDebugWithLines(t *testing.T) {
 	container := Container{
 		Direction:  Row,

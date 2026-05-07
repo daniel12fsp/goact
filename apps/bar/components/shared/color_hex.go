@@ -7,6 +7,8 @@ import (
 	module "bar/components"
 )
 
+// ColorFromHex parses a hex color string (e.g., "#RRGGBB" or "#RRGGBBAA")
+// and returns the corresponding module.Color.
 func ColorFromHex(raw string) (module.Color, bool) {
 	value := strings.TrimSpace(raw)
 	value = strings.TrimPrefix(value, "#")
@@ -37,6 +39,7 @@ func ColorFromHex(raw string) (module.Color, bool) {
 	return module.Color{R: r, G: g, B: b, A: a}, true
 }
 
+// MustColorFromHex parses a hex color string, panicking if invalid.
 func MustColorFromHex(raw string) module.Color {
 	color, ok := ColorFromHex(raw)
 	if !ok {
@@ -45,11 +48,13 @@ func MustColorFromHex(raw string) module.Color {
 	return color
 }
 
+// MustColorPtrFromHex parses a hex string and returns a pointer to the color.
 func MustColorPtrFromHex(raw string) *module.Color {
 	color := MustColorFromHex(raw)
 	return &color
 }
 
+// MustColorConfigFromHex parses a hex string and returns a ColorConfig.
 func MustColorConfigFromHex(raw string) *ColorConfig {
 	color := MustColorFromHex(raw)
 	return &ColorConfig{R: color.R, G: color.G, B: color.B, A: color.A}

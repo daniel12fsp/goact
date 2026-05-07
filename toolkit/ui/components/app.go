@@ -1,11 +1,16 @@
+// Package components provides a composable UI component model with layout, event
+// dispatch, rendering, and runtime lifecycle management.
 package components
 
 import (
 	"context"
 	"fmt"
 	"sync"
+
+	"toolkit/log"
 )
 
+// App manages the lifecycle of a component tree built from an element spec.
 type App struct {
 	root           ElementSpec
 	app            *Application
@@ -20,6 +25,7 @@ type App struct {
 	started bool
 }
 
+// NewApp creates a new App with the given root element spec.
 func NewApp(root ElementSpec) *App {
 	return &App{
 		root:          root,
@@ -27,6 +33,7 @@ func NewApp(root ElementSpec) *App {
 	}
 }
 
+// SetModuleOutputs sets the render outputs for embedded modules.
 func (a *App) SetModuleOutputs(outputs map[string]*RenderTree) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -37,24 +44,28 @@ func (a *App) SetModuleOutputs(outputs map[string]*RenderTree) {
 	a.moduleOutputs = outputs
 }
 
+// SetModuleResolver sets the function used to resolve module components.
 func (a *App) SetModuleResolver(getModule func(string) RuntimeComponent) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.getModule = getModule
 }
 
+// SetModuleHostFactory sets the factory for creating module hosts.
 func (a *App) SetModuleHostFactory(factory func(string) ModuleHost) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.moduleHost = factory
 }
 
+// SetComponentRegistrar sets the registrar for state component registration.
 func (a *App) SetComponentRegistrar(reg ComponentRegistrar) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.registrar = reg
 }
 
+// RegisterComponents walks the component tree and registers state components.
 func (a *App) RegisterComponents() {
 	a.mu.RLock()
 	reg := a.registrar
@@ -66,6 +77,7 @@ func (a *App) RegisterComponents() {
 	}
 }
 
+// Start builds the component tree and begins the application update loop.
 func (a *App) Start(ctx context.Context) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -90,9 +102,13 @@ func (a *App) Start(ctx context.Context) error {
 		}
 		if err := entry.module.Start(ctx, host); err != nil {
 			for i := len(started) - 1; i >= 0; i-- {
-				_ = started[i].Stop()
+				if sErr := started[i].Stop(); sErr != nil {
+					log.Error("components: module.Stop failed", "err", sErr)
+				}
 			}
-			_ = a.app.Close()
+			if cErr := a.app.Close(); cErr != nil {
+				log.Error("components: app.Close failed", "err", cErr)
+			}
 			a.app = nil
 			a.node = nil
 			return err
@@ -107,6 +123,7 @@ func (a *App) Start(ctx context.Context) error {
 	return nil
 }
 
+// Render produces a render tree from the component tree.
 func (a *App) Render(ctx context.Context) (*RenderTree, error) {
 	a.mu.RLock()
 	started := a.started
@@ -128,6 +145,7 @@ func (a *App) Render(ctx context.Context) (*RenderTree, error) {
 	return RenderNodeTree(ctx, a.app, node), nil
 }
 
+// Stop shuts down the application and cleans up all modules.
 func (a *App) Stop() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -142,7 +160,9 @@ func (a *App) Stop() error {
 
 	CleanupSubtree(a.node)
 	for i := len(a.startedModules) - 1; i >= 0; i-- {
-		_ = a.startedModules[i].Stop()
+		if sErr := a.startedModules[i].Stop(); sErr != nil {
+			log.Error("components: module.Stop failed", "err", sErr)
+		}
 	}
 	a.startedModules = nil
 	err := a.app.Close()
@@ -187,6 +207,7 @@ func collectRuntimeModules(root *Node) []runtimeModuleEntry {
 	return modules
 }
 
+// Application holds the runtime state and update loop for a component tree.
 type Application struct {
 	updates  chan struct{}
 	OnUpdate func()
@@ -197,6 +218,7 @@ type Application struct {
 	triggerOnce sync.Map
 }
 
+// NewApplication creates a new Application with a background context.
 func NewApplication() *Application {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Application{
@@ -206,10 +228,12 @@ func NewApplication() *Application {
 	}
 }
 
+// Context returns the application's context.
 func (a *Application) Context() context.Context {
 	return a.ctx
 }
 
+// RequestUpdate signals the application that a re-render is needed.
 func (a *Application) RequestUpdate() {
 	select {
 	case a.updates <- struct{}{}:
@@ -217,6 +241,7 @@ func (a *Application) RequestUpdate() {
 	}
 }
 
+// RunUpdateLoop starts the update loop, blocking until the context is cancelled.
 func (a *Application) RunUpdateLoop(ctx context.Context) {
 	for {
 		select {
@@ -232,6 +257,7 @@ func (a *Application) RunUpdateLoop(ctx context.Context) {
 	}
 }
 
+// Close cancels the application context, shutting down the update loop.
 func (a *Application) Close() error {
 	a.cancel()
 	return nil

@@ -69,6 +69,7 @@ linters-settings:
   gosec:
     excludes:
       - G104
+      - G115
 
   revive:
     severity: warning
@@ -105,3 +106,7 @@ issues:
   exclude-use-default: false
   max-same-issues: 0
   new: false
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - errcheck

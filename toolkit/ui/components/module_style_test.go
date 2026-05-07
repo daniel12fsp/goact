@@ -14,6 +14,18 @@ func (m *styleTestModule) Start(context.Context, ModuleHost) error     { return 
 func (m *styleTestModule) Stop() error                                 { return nil }
 func (m *styleTestModule) HandleEvent(context.Context, UIEvent) bool   { return false }
 
+// assertColorPtr checks that a *RenderColor matches expected RGBA values.
+func assertColorPtr(t *testing.T, label string, c *RenderColor, r, g, b, a uint8) {
+	t.Helper()
+	if c == nil {
+		t.Fatalf("expected %s color", label)
+		return
+	}
+	if c.R != r || c.G != g || c.B != b || c.A != a {
+		t.Fatalf("unexpected %s color %+v", label, *c)
+	}
+}
+
 func TestModuleRootStyleOverridesAppliedFromProps(t *testing.T) {
 	mod := &styleTestModule{tree: &RenderTree{Root: &RenderNode{
 		Type: RenderNodeContainer,
@@ -51,12 +63,7 @@ func TestModuleRootStyleOverridesAppliedFromProps(t *testing.T) {
 	if tree.Root.Style.BorderRadius != 0 {
 		t.Fatalf("expected borderRadius 0, got %d", tree.Root.Style.BorderRadius)
 	}
-	if tree.Root.Style.Background == nil {
-		t.Fatal("expected background color override")
-	}
-	if tree.Root.Style.Background.R != 0x11 || tree.Root.Style.Background.G != 0x22 || tree.Root.Style.Background.B != 0x33 || tree.Root.Style.Background.A != 0xff {
-		t.Fatalf("unexpected background color %+v", *tree.Root.Style.Background)
-	}
+	assertColorPtr(t, "background", tree.Root.Style.Background, 0x11, 0x22, 0x33, 0xff)
 }
 
 func TestModuleStyleOverridesRootOnly(t *testing.T) {

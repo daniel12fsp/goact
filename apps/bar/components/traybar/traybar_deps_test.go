@@ -21,7 +21,7 @@ func TestBuildTrayHost_UsesInjectedX11Connector(t *testing.T) {
 		return nil, errors.New("x11 down")
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	host := fakeModuleHost{window: xproto.Window(1), barHeight: 30}
 
 	trayHost, conn, err := m.buildTrayHost(host, 16, 4, false)

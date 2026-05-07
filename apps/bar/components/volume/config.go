@@ -1,3 +1,4 @@
+// Package volume provides a bar module that displays audio volume and mute status.
 package volume
 
 import (
@@ -6,14 +7,16 @@ import (
 	"bar/components/shared"
 )
 
-type VolumeIcons struct {
+// Icons defines the Nerd Font icon characters for each volume level.
+type Icons struct {
 	Muted  string
 	Low    string
 	Medium string
 	High   string
 }
 
-type VolumeImageSrcs struct {
+// ImageSrcs defines the SVG image sources for each volume level.
+type ImageSrcs struct {
 	Muted  string
 	Low    string
 	Medium string
@@ -22,8 +25,8 @@ type VolumeImageSrcs struct {
 
 type componentConfig struct {
 	UpdateInterval time.Duration
-	Icons          VolumeIcons
-	ImageSrcs      VolumeImageSrcs
+	Icons          Icons
+	ImageSrcs      ImageSrcs
 	Padding        [4]int
 	Segment        shared.SegmentConfig
 }
@@ -31,13 +34,13 @@ type componentConfig struct {
 func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: time.Second,
-		Icons: VolumeIcons{
+		Icons: Icons{
 			Muted:  "\uf6a9",
 			Low:    "\uf026",
 			Medium: "\uf027",
 			High:   "\uf028",
 		},
-		ImageSrcs: VolumeImageSrcs{
+		ImageSrcs: ImageSrcs{
 			Muted:  "volume-muted.svg",
 			Low:    "volume-low.svg",
 			Medium: "volume-medium.svg",

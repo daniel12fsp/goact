@@ -84,11 +84,11 @@ func availableClipboardStrategies(runner clipboardCommandRunner) []clipboardStra
 func (p *commandClipboardProvider) Set(text string) error {
 	var lastErr error
 	for _, s := range p.strategies {
-		if err := runClipboardSetCommand(p.runner, s.copy, text); err == nil {
+		err := runClipboardSetCommand(p.runner, s.copy, text)
+		if err == nil {
 			return nil
-		} else {
-			lastErr = err
 		}
+		lastErr = err
 	}
 	if lastErr == nil {
 		return errors.New("no clipboard command available")

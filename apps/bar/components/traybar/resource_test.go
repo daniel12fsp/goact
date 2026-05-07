@@ -11,7 +11,7 @@ import (
 )
 
 func TestGoroutineCleanupOnStop(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.SetIcons([]displayer.TrayIcon{
@@ -24,7 +24,7 @@ func TestGoroutineCleanupOnStop(t *testing.T) {
 	goroutinesBefore := runtime.NumGoroutine()
 
 	for i := 0; i < 10; i++ {
-		modNew := New().(*TraybarModule)
+		modNew := New().(*Module)
 		modNew.trayHost = mockHost
 
 		go modNew.runEventLoop(ctx)
@@ -46,7 +46,7 @@ func TestGoroutineCleanupOnStop(t *testing.T) {
 }
 
 func TestMemoryLeakWithIconAddRemove(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 
@@ -57,7 +57,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 		icons := make([]displayer.TrayIcon, 10)
 		for j := 0; j < 10; j++ {
 			icons[j] = displayer.TrayIcon{
-				Window: xproto.Window(i*10 + j),
+				Window: xproto.Window(uint32(i*10 + j)), // #nosec G115 -- test loop index
 				Name:   "App",
 				State:  displayer.IconStateEmbedded,
 			}
@@ -82,6 +82,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 	var m2 runtime.MemStats
 	runtime.ReadMemStats(&m2)
 
+	// #nosec G115 -- memory allocation values from runtime.ReadMemStats are within int64 range
 	allocDiff := int64(m2.Alloc) - int64(m1.Alloc)
 	if allocDiff > 10*1024*1024 {
 		t.Errorf("Potential memory leak: allocated %d bytes", allocDiff)
@@ -90,7 +91,7 @@ func TestMemoryLeakWithIconAddRemove(t *testing.T) {
 
 func TestResourceCleanupOnError(t *testing.T) {
 	for i := 0; i < 5; i++ {
-		mod := New().(*TraybarModule)
+		mod := New().(*Module)
 		mod.config.ShowOnMonitor = "all"
 		mod.trayHost = nil
 
@@ -107,7 +108,7 @@ func TestResourceCleanupOnError(t *testing.T) {
 }
 
 func TestConnectionCleanupOnX11Disconnect(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -134,7 +135,7 @@ func TestConnectionCleanupOnX11Disconnect(t *testing.T) {
 }
 
 func TestConcurrentResourceAccess(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mod.trayHost = mockHost
@@ -145,7 +146,7 @@ func TestConcurrentResourceAccess(t *testing.T) {
 		defer close(done)
 		for i := 0; i < 100; i++ {
 			icons := []displayer.TrayIcon{
-				{Window: xproto.Window(i), Name: "App", State: displayer.IconStateEmbedded},
+				{Window: xproto.Window(uint32(i)), Name: "App", State: displayer.IconStateEmbedded}, // #nosec G115 -- test loop index
 			}
 			mockHost.SetIcons(icons)
 			time.Sleep(1 * time.Millisecond)
@@ -165,7 +166,7 @@ func TestConcurrentResourceAccess(t *testing.T) {
 
 func TestRapidStartStopCycles(t *testing.T) {
 	for i := 0; i < 20; i++ {
-		mod := New().(*TraybarModule)
+		mod := New().(*Module)
 		mod.config.ShowOnMonitor = "all"
 		mockHost := newMockTrayHost()
 

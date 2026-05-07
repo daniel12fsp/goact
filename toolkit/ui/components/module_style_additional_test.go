@@ -260,26 +260,24 @@ func TestParseBoxSpacing_UnknownType(t *testing.T) {
 }
 
 func TestIntValue_AllNumericTypes(t *testing.T) {
-	if v, ok := intValue(int(42)); !ok || v != 42 {
-		t.Fatalf("int: got %d %v, want 42 true", v, ok)
+	tests := []struct {
+		val any
+		want int
+		ok   bool
+	}{
+		{int(42), 42, true},
+		{int8(8), 8, true},
+		{int16(16), 16, true},
+		{int32(32), 32, true},
+		{int64(64), 64, true},
+		{float32(3.14), 3, true},
+		{float64(2.71), 2, true},
 	}
-	if v, ok := intValue(int8(8)); !ok || v != 8 {
-		t.Fatalf("int8: got %d %v, want 8 true", v, ok)
-	}
-	if v, ok := intValue(int16(16)); !ok || v != 16 {
-		t.Fatalf("int16: got %d %v, want 16 true", v, ok)
-	}
-	if v, ok := intValue(int32(32)); !ok || v != 32 {
-		t.Fatalf("int32: got %d %v, want 32 true", v, ok)
-	}
-	if v, ok := intValue(int64(64)); !ok || v != 64 {
-		t.Fatalf("int64: got %d %v, want 64 true", v, ok)
-	}
-	if v, ok := intValue(float32(3.14)); !ok || v != 3 {
-		t.Fatalf("float32: got %d %v, want 3 true", v, ok)
-	}
-	if v, ok := intValue(float64(2.71)); !ok || v != 2 {
-		t.Fatalf("float64: got %d %v, want 2 true", v, ok)
+	for _, tt := range tests {
+		v, ok := intValue(tt.val)
+		if ok != tt.ok || v != tt.want {
+			t.Fatalf("intValue(%T(%v)) = %d %v, want %d %v", tt.val, tt.val, v, ok, tt.want, tt.ok)
+		}
 	}
 }
 

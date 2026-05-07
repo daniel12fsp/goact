@@ -1,3 +1,4 @@
+// Package dsl provides a domain-specific language for defining UI element trees.
 package dsl
 
 import (
@@ -6,6 +7,7 @@ import (
 	"toolkit/ui/components"
 )
 
+// Element is a node in the DSL element tree, representing a UI component like a window, flex container, or module.
 type Element struct {
 	Type     string
 	Props    map[string]any
@@ -14,12 +16,15 @@ type Element struct {
 }
 
 const (
+	// PropComponentKind identifies the component kind for a DSL element.
 	PropComponentKind  = "componentKind"
+	// PropModuleInstance holds the component instance reference.
 	PropModuleInstance = "_instance"
 )
 
 var componentInstances sync.Map
 
+// Component creates a module Element backed by a ComponentDef singleton.
 func Component(def components.ComponentDef, props map[string]any) Element {
 	name := def.ComponentName()
 	props = Named(name, props)
@@ -28,7 +33,7 @@ func Component(def components.ComponentDef, props map[string]any) Element {
 	return Element{Type: "module", Props: props}
 }
 
-// TODO here can be more simple, Do i need to pass type, maybe it's something that can be dynamic link to specific implementation
+// Window creates a window Element that serves as the root of a UI tree.
 func Window(props map[string]any, children ...Element) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -36,6 +41,7 @@ func Window(props map[string]any, children ...Element) Element {
 	return Element{Type: "window", Props: props, Children: children}
 }
 
+// Flex creates a flex container Element with the given children.
 func Flex(props map[string]any, children ...Element) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -43,6 +49,7 @@ func Flex(props map[string]any, children ...Element) Element {
 	return Element{Type: "flex", Props: props, Children: children}
 }
 
+// Button creates a clickable button Element with the given text.
 func Button(text string, props map[string]any) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -50,10 +57,12 @@ func Button(text string, props map[string]any) Element {
 	return Element{Type: "button", Props: props, Text: text}
 }
 
+// Text creates a plain text Element.
 func Text(content string) Element {
 	return Element{Type: "text", Text: content}
 }
 
+// Named assigns a name to the props map and returns it.
 func Named(name string, props map[string]any) map[string]any {
 	if props == nil {
 		props = make(map[string]any)
@@ -62,6 +71,7 @@ func Named(name string, props map[string]any) map[string]any {
 	return props
 }
 
+// Module creates a module Element with the given name and runtime component.
 func Module(name string, props map[string]any, module components.RuntimeComponent) Element {
 	props = Named(name, props)
 	if module != nil {
@@ -70,6 +80,7 @@ func Module(name string, props map[string]any, module components.RuntimeComponen
 	return Element{Type: "module", Props: props}
 }
 
+// Input creates a text input Element.
 func Input(props map[string]any) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -77,6 +88,7 @@ func Input(props map[string]any) Element {
 	return Element{Type: "input", Props: props}
 }
 
+// Dropdown creates a dropdown selection Element with the given items.
 func Dropdown(props map[string]any, items []Element) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -84,6 +96,7 @@ func Dropdown(props map[string]any, items []Element) Element {
 	return Element{Type: "dropdown", Props: props, Children: items}
 }
 
+// SearchTower creates a search tower Element.
 func SearchTower(props map[string]any) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -91,6 +104,7 @@ func SearchTower(props map[string]any) Element {
 	return Element{Type: "searchtower", Props: props}
 }
 
+// Scrollable creates a scrollable container Element.
 func Scrollable(props map[string]any, children ...Element) Element {
 	if props == nil {
 		props = make(map[string]any)
@@ -98,13 +112,14 @@ func Scrollable(props map[string]any, children ...Element) Element {
 	return Element{Type: "scrollable", Props: props, Children: children}
 }
 
+// Tab creates a tab Element with the given name.
 func Tab(name string, props map[string]any) Element {
 	props = Named(name, props)
 	return Element{Type: "tab", Props: props}
 }
 
+// El creates a generic Element with the given type string.
 func El(typ string, props map[string]any, children ...Element) Element {
-
 	return Element{Type: typ, Props: props, Children: children}
 }
 
@@ -130,6 +145,7 @@ func Datetime(props map[string]any, def components.ComponentDef) Element {
 	return Element{Type: "module", Props: props}
 }
 
+// GetProp returns the value for the given key from the element's props, or nil.
 func (e Element) GetProp(key string) any {
 	if e.Props == nil {
 		return nil
@@ -137,6 +153,7 @@ func (e Element) GetProp(key string) any {
 	return e.Props[key]
 }
 
+// HasProp reports whether the element has a non-nil value for the given props key.
 func (e Element) HasProp(key string) bool {
 	if e.Props == nil {
 		return false

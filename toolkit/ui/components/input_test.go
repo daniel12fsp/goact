@@ -12,6 +12,39 @@ const (
 	keySymArrowRight uint32 = 65363
 )
 
+// assertRender is a test helper that renders the component and asserts text and caret.
+func assertRender(t *testing.T, c *InputComponent, expectedText string, expectedCaret int) {
+	t.Helper()
+	rt, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("render error: %v", err)
+	}
+	if rt.Root == nil {
+		t.Fatal("expected render root")
+	}
+	if rt.Root.Text != expectedText {
+		t.Fatalf("rendered text = %q, want %s", rt.Root.Text, expectedText)
+	}
+	if rt.Root.CaretIndex == nil {
+		t.Fatal("expected caret index")
+	}
+	if *rt.Root.CaretIndex != expectedCaret {
+		t.Fatalf("caret = %d, want %d", *rt.Root.CaretIndex, expectedCaret)
+	}
+}
+
+// assertColor checks that a RenderColor matches the expected RGBA values.
+func assertColor(t *testing.T, label string, c *RenderColor, r, g, b uint8) {
+	t.Helper()
+	if c == nil {
+		t.Fatalf("expected %s color", label)
+		return
+	}
+	if c.R != r || c.G != g || c.B != b || c.A != 0xff {
+		t.Fatalf("unexpected %s color: %+v", label, *c)
+	}
+}
+
 func TestInput_KeyPressTriggersOnInput(t *testing.T) {
 	changed := ""
 	c := NewInputComponent(map[string]any{
@@ -191,21 +224,9 @@ func TestInput_RenderAppliesDefaultBorderStyle(t *testing.T) {
 	if rt.Root.Style.BorderWidth != 1 {
 		t.Fatalf("border width = %d, want 1", rt.Root.Style.BorderWidth)
 	}
-	if rt.Root.Style.BorderColor == nil {
-		t.Fatal("expected default border color")
-	}
-	if rt.Root.Style.Background == nil {
-		t.Fatal("expected default background color")
-	}
-	if rt.Root.Style.Background.R != 0x00 || rt.Root.Style.Background.G != 0x00 || rt.Root.Style.Background.B != 0x00 || rt.Root.Style.Background.A != 0xff {
-		t.Fatalf("unexpected background color: %+v", *rt.Root.Style.Background)
-	}
-	if rt.Root.Style.Color == nil {
-		t.Fatal("expected default text color")
-	}
-	if rt.Root.Style.Color.R != 0xff || rt.Root.Style.Color.G != 0xff || rt.Root.Style.Color.B != 0xff || rt.Root.Style.Color.A != 0xff {
-		t.Fatalf("unexpected text color: %+v", *rt.Root.Style.Color)
-	}
+	assertColor(t, "border", rt.Root.Style.BorderColor, 0x6b, 0x72, 0x80)
+	assertColor(t, "background", rt.Root.Style.Background, 0x00, 0x00, 0x00)
+	assertColor(t, "text", rt.Root.Style.Color, 0xff, 0xff, 0xff)
 	if rt.Root.Style.Width != 100 {
 		t.Fatalf("width = %d, want 100", rt.Root.Style.Width)
 	}
@@ -231,18 +252,8 @@ func TestInput_RenderAllowsBorderStyleOverride(t *testing.T) {
 	if rt.Root.Style.BorderWidth != 3 {
 		t.Fatalf("border width = %d, want 3", rt.Root.Style.BorderWidth)
 	}
-	if rt.Root.Style.BorderColor == nil {
-		t.Fatal("expected border color")
-	}
-	if rt.Root.Style.BorderColor.R != 0xff || rt.Root.Style.BorderColor.G != 0x00 || rt.Root.Style.BorderColor.B != 0x00 || rt.Root.Style.BorderColor.A != 0xff {
-		t.Fatalf("unexpected border color: %+v", *rt.Root.Style.BorderColor)
-	}
-	if rt.Root.Style.Background == nil {
-		t.Fatal("expected background color")
-	}
-	if rt.Root.Style.Background.R != 0x00 || rt.Root.Style.Background.G != 0xff || rt.Root.Style.Background.B != 0x00 || rt.Root.Style.Background.A != 0xff {
-		t.Fatalf("unexpected background color: %+v", *rt.Root.Style.Background)
-	}
+	assertColor(t, "border", rt.Root.Style.BorderColor, 0xff, 0x00, 0x00)
+	assertColor(t, "background", rt.Root.Style.Background, 0x00, 0xff, 0x00)
 	if rt.Root.Style.Width != 180 {
 		t.Fatalf("width = %d, want 180", rt.Root.Style.Width)
 	}
@@ -377,22 +388,7 @@ func TestInput_CaretMovesAndInsertsAtCursor(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'X'})
 
-	rt, err := c.Render(context.Background())
-	if err != nil {
-		t.Fatalf("render error: %v", err)
-	}
-	if rt.Root == nil {
-		t.Fatal("expected render root")
-	}
-	if rt.Root.Text != "abXcd" {
-		t.Fatalf("rendered text = %q, want abXcd", rt.Root.Text)
-	}
-	if rt.Root.CaretIndex == nil {
-		t.Fatal("expected caret index")
-	}
-	if *rt.Root.CaretIndex != 3 {
-		t.Fatalf("caret = %d, want 3", *rt.Root.CaretIndex)
-	}
+	assertRender(t, c, "abXcd", 3)
 }
 
 func TestInput_BackspaceDeletesBeforeCaret(t *testing.T) {
@@ -403,22 +399,7 @@ func TestInput_BackspaceDeletesBeforeCaret(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymBackSpace})
 
-	rt, err := c.Render(context.Background())
-	if err != nil {
-		t.Fatalf("render error: %v", err)
-	}
-	if rt.Root == nil {
-		t.Fatal("expected render root")
-	}
-	if rt.Root.Text != "acd" {
-		t.Fatalf("rendered text = %q, want acd", rt.Root.Text)
-	}
-	if rt.Root.CaretIndex == nil {
-		t.Fatal("expected caret index")
-	}
-	if *rt.Root.CaretIndex != 1 {
-		t.Fatalf("caret = %d, want 1", *rt.Root.CaretIndex)
-	}
+	assertRender(t, c, "acd", 1)
 }
 
 func TestInput_DeleteDeletesAfterCaret(t *testing.T) {
@@ -429,22 +410,7 @@ func TestInput_DeleteDeletesAfterCaret(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymDelete})
 
-	rt, err := c.Render(context.Background())
-	if err != nil {
-		t.Fatalf("render error: %v", err)
-	}
-	if rt.Root == nil {
-		t.Fatal("expected render root")
-	}
-	if rt.Root.Text != "abd" {
-		t.Fatalf("rendered text = %q, want abd", rt.Root.Text)
-	}
-	if rt.Root.CaretIndex == nil {
-		t.Fatal("expected caret index")
-	}
-	if *rt.Root.CaretIndex != 2 {
-		t.Fatalf("caret = %d, want 2", *rt.Root.CaretIndex)
-	}
+	assertRender(t, c, "abd", 2)
 }
 
 func TestInput_ArrowRightMovesCaretForward(t *testing.T) {
@@ -455,22 +421,7 @@ func TestInput_ArrowRightMovesCaretForward(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowLeft})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySymArrowRight})
 
-	rt, err := c.Render(context.Background())
-	if err != nil {
-		t.Fatalf("render error: %v", err)
-	}
-	if rt.Root == nil {
-		t.Fatal("expected render root")
-	}
-	if rt.Root.Text != "ab" {
-		t.Fatalf("rendered text = %q, want ab", rt.Root.Text)
-	}
-	if rt.Root.CaretIndex == nil {
-		t.Fatal("expected caret index")
-	}
-	if *rt.Root.CaretIndex != 1 {
-		t.Fatalf("caret = %d, want 1", *rt.Root.CaretIndex)
-	}
+	assertRender(t, c, "ab", 1)
 }
 
 func TestInput_HomeMovesCaretToStart(t *testing.T) {
@@ -530,22 +481,7 @@ func TestInput_ShiftArrowSelectsAndTypingReplacesSelection(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'X'})
 
-	rt, err := c.Render(context.Background())
-	if err != nil {
-		t.Fatalf("render error: %v", err)
-	}
-	if rt.Root == nil {
-		t.Fatal("expected render root")
-	}
-	if rt.Root.Text != "helX" {
-		t.Fatalf("rendered text = %q, want helX", rt.Root.Text)
-	}
-	if rt.Root.CaretIndex == nil {
-		t.Fatal("expected caret index")
-	}
-	if *rt.Root.CaretIndex != 4 {
-		t.Fatalf("caret = %d, want 4", *rt.Root.CaretIndex)
-	}
+	assertRender(t, c, "helX", 4)
 }
 
 func TestInput_RenderHighlightsSelectionLikeHTML(t *testing.T) {
@@ -556,40 +492,25 @@ func TestInput_RenderHighlightsSelectionLikeHTML(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymShiftArrowLeft})
 
 	rt, err := c.Render(context.Background())
-	if err != nil {
-		t.Fatalf("render error: %v", err)
+	if err != nil || rt.Root == nil || rt.Root.Type != RenderNodeContainer {
+		t.Fatalf("render error=%v root=%v type=%d", err, rt.Root, rt.Root.Type)
 	}
-	if rt.Root == nil {
-		t.Fatal("expected render root")
+	assertColor(t, "input background", rt.Root.Style.Background, 0x00, 0x00, 0x00)
+	assertSelectionLayout(t, rt.Root)
+}
+
+func assertSelectionLayout(t *testing.T, root *RenderNode) {
+	t.Helper()
+	if root.Style.BorderWidth != 1 || len(root.Children) != 1 {
+		t.Fatalf("border=%d children=%d, want border=1 children=1", root.Style.BorderWidth, len(root.Children))
 	}
-	if rt.Root.Type != RenderNodeContainer {
-		t.Fatalf("root type = %d, want container", rt.Root.Type)
-	}
-	if rt.Root.Style.Background == nil {
-		t.Fatal("expected input background on selection container")
-	}
-	if rt.Root.Style.BorderWidth != 1 {
-		t.Fatalf("expected input border on selection container, got %d", rt.Root.Style.BorderWidth)
-	}
-	if len(rt.Root.Children) != 1 {
-		t.Fatalf("children = %d, want 1 wrapper", len(rt.Root.Children))
-	}
-	inline := rt.Root.Children[0]
-	if inline.Style.Background != nil {
-		t.Fatal("expected inline wrapper without block background")
-	}
-	if len(inline.Children) != 2 {
-		t.Fatalf("inline children = %d, want 2", len(inline.Children))
-	}
-	if inline.Children[0].Text != "hel" {
-		t.Fatalf("prefix text = %q, want hel", inline.Children[0].Text)
+	inline := root.Children[0]
+	if inline.Style.Background != nil || len(inline.Children) != 2 || inline.Children[0].Text != "hel" {
+		t.Fatalf("inline bg=%v children=%d prefix=%q", inline.Style.Background, len(inline.Children), inline.Children[0].Text)
 	}
 	selected := inline.Children[1]
-	if selected.Text != "lo" {
-		t.Fatalf("selected text = %q, want lo", selected.Text)
-	}
-	if selected.Style.Background == nil {
-		t.Fatal("expected selection background")
+	if selected.Text != "lo" || selected.Style.Background == nil {
+		t.Fatalf("selected text=%q bg=%v", selected.Text, selected.Style.Background)
 	}
 }
 

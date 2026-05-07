@@ -14,8 +14,6 @@ import (
 	module_test "bar/components/testing"
 )
 
-const fakeStatData = "cpu  100 0 50 200 10 5 3 0 0 0\n"
-
 func TestCPUModuleOutput(t *testing.T) {
 	m := New()
 	ctx := context.Background()
@@ -55,7 +53,7 @@ func TestCPUModuleStartStop(t *testing.T) {
 }
 
 func TestCPUModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 
 	if err := m.Start(context.Background(), host); err != nil {
@@ -76,7 +74,7 @@ func TestCPUModuleStartStopsAndRestartsPolling(t *testing.T) {
 }
 
 func TestCPUModuleWithConfigOption(t *testing.T) {
-	m := New(WithConfig(componentConfig{UpdateInterval: 5 * time.Second, Icon: "cpuX", ImageSrc: "cpuX.svg", Padding: [4]int{1, 2, 3, 4}})).(*CPUModule)
+	m := New(WithConfig(componentConfig{UpdateInterval: 5 * time.Second, Icon: "cpuX", ImageSrc: "cpuX.svg", Padding: [4]int{1, 2, 3, 4}})).(*Module)
 
 	if m.updateInterval != 5*time.Second {
 		t.Fatalf("expected update interval to be set by option")
@@ -99,7 +97,7 @@ func TestCPUModuleNewNilOpt(t *testing.T) {
 }
 
 func TestCPUModuleNewMultipleOpts(t *testing.T) {
-	m := New(WithConfig(defaultConfig()), nil).(*CPUModule)
+	m := New(WithConfig(defaultConfig()), nil).(*Module)
 	if m == nil {
 		t.Fatal("expected non-nil module")
 	}
@@ -108,7 +106,7 @@ func TestCPUModuleNewMultipleOpts(t *testing.T) {
 // --- Configure ---
 
 func TestCPUModuleConfigure(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	cfg := defaultConfig()
 	cfg.UpdateInterval = 5 * time.Second
 	cfg.Padding = [4]int{1, 2, 3, 4}
@@ -129,7 +127,7 @@ func TestCPUModuleConfigure(t *testing.T) {
 }
 
 func TestCPUModuleConfigureWrongType(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	err := m.Configure("not a config")
 	if err == nil {
 		t.Error("expected error for wrong config type")
@@ -137,7 +135,7 @@ func TestCPUModuleConfigureWrongType(t *testing.T) {
 }
 
 func TestCPUModuleConfigureNil(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	err := m.Configure(nil)
 	if err == nil {
 		t.Error("expected error for nil config")
@@ -168,7 +166,7 @@ func TestRefreshUsage_Error(t *testing.T) {
 		return nil, errors.New("no stat")
 	}
 
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasUsage = true
 	m.usage = 50.0
@@ -184,7 +182,7 @@ func TestRefreshUsage_Error(t *testing.T) {
 // --- Render ---
 
 func TestRenderNoUsage(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasUsage = false
 	m.icon = defaultConfig().Icon
@@ -206,7 +204,7 @@ func TestRenderNoUsage(t *testing.T) {
 }
 
 func TestRenderWithUsage(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasUsage = true
 	m.usage = 42.5
@@ -226,7 +224,7 @@ func TestRenderWithUsage(t *testing.T) {
 }
 
 func TestRenderNilForeground(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasUsage = true
 	m.usage = 30.0
@@ -244,7 +242,7 @@ func TestRenderNilForeground(t *testing.T) {
 // --- HandleEvent ---
 
 func TestCPUHandleEvent(t *testing.T) {
-	m := New().(*CPUModule)
+	m := New().(*Module)
 	for _, ev := range []module.UIEvent{
 		{Type: module.UIEventButtonPress, Payload: "up"},
 		{Type: module.UIEventMotion, Payload: ""},
@@ -255,7 +253,7 @@ func TestCPUHandleEvent(t *testing.T) {
 	}
 }
 
-// --- CPUTracker tests ---
+// --- Tracker tests ---
 
 func TestCPUTracker_OpenError(t *testing.T) {
 	orig := cpuReadAllFn
@@ -265,7 +263,7 @@ func TestCPUTracker_OpenError(t *testing.T) {
 		cpuStatPath = origPath
 	}()
 	cpuStatPath = "/nonexistent/stat"
-	var tracker CPUTracker
+	var tracker Tracker
 	_, err := tracker.readCPUUsage()
 	if err == nil {
 		t.Fatal("expected error")
@@ -284,7 +282,7 @@ func TestCPUTracker_SecondCall(t *testing.T) {
 		callCount++
 		// First call: 100 total, 50 idle -> prevCPU = {idle:50, total:100}
 		// Second call: 200 total, 80 idle -> deltaIdle=30, deltaTotal=100 -> usage=70%
-		data := "cpu  10 20 30 50 0 0 0 0 0 0\n"
+		var data string
 		if callCount == 1 {
 			data = "cpu  10 20 30 50 0 0 0 0 0 0\n"
 		} else {
@@ -293,7 +291,7 @@ func TestCPUTracker_SecondCall(t *testing.T) {
 		return io.NopCloser(strings.NewReader(data)), nil
 	}
 
-	var tracker CPUTracker
+	var tracker Tracker
 	// First call should return 0 (first sample)
 	usage, err := tracker.readCPUUsage()
 	if err != nil {
@@ -330,7 +328,7 @@ func TestCPUTracker_DeltaTotalZero(t *testing.T) {
 		return io.NopCloser(strings.NewReader("cpu  10 20 30 50 0 0 0 0 0 0\n")), nil
 	}
 
-	var tracker CPUTracker
+	var tracker Tracker
 	tracker.readCPUUsage() // first call -> sets prevCPU
 	usage, err := tracker.readCPUUsage()
 	if err != nil {
@@ -349,7 +347,7 @@ func TestCPUTracker_ScannerError(t *testing.T) {
 		return io.NopCloser(strings.NewReader("")), nil
 	}
 
-	var tracker CPUTracker
+	var tracker Tracker
 	_, err := tracker.readCPUUsage()
 	if err == nil {
 		t.Fatal("expected error for empty file")
@@ -364,7 +362,7 @@ func TestCPUTracker_ShortLine(t *testing.T) {
 		return io.NopCloser(strings.NewReader("cpu")), nil
 	}
 
-	var tracker CPUTracker
+	var tracker Tracker
 	_, err := tracker.readCPUUsage()
 	if err == nil {
 		t.Fatal("expected error for short cpu line")
@@ -379,7 +377,7 @@ func TestCPUTracker_CloseError(t *testing.T) {
 		return &closeErrorReader{Reader: strings.NewReader("cpu  100 0 50 200 0 0 0 0 0 0\n")}, nil
 	}
 
-	var tracker CPUTracker
+	var tracker Tracker
 	_, err := tracker.readCPUUsage()
 	if err != nil {
 		t.Fatalf("close error should not affect result: %v", err)

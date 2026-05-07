@@ -630,14 +630,13 @@ func TestRenderToImage_WithGeometryProvider(t *testing.T) {
 		style:          RuntimeStyle{Height: 30},
 		canvasRenderer: testCanvasRenderer{},
 	}
-	img, regions, err := rt.renderToImage(context.Background())
+	img, err := rt.renderToImage(context.Background())
 	if err != nil {
 		t.Fatalf("renderToImage: %v", err)
 	}
 	if img == nil {
 		t.Fatal("expected non-nil image")
 	}
-	_ = regions
 }
 
 func TestRenderToImage_GeometryProviderZeroWidth(t *testing.T) {
@@ -648,7 +647,7 @@ func TestRenderToImage_GeometryProviderZeroWidth(t *testing.T) {
 		style:          RuntimeStyle{Height: 30},
 		canvasRenderer: testCanvasRenderer{},
 	}
-	_, _, err := rt.renderToImage(context.Background())
+	_, err := rt.renderToImage(context.Background())
 	if err != nil {
 		t.Fatalf("renderToImage: %v", err)
 	}
@@ -662,7 +661,7 @@ func TestRenderToImage_ZeroHeight(t *testing.T) {
 		style:          RuntimeStyle{Height: 0},
 		canvasRenderer: testCanvasRenderer{},
 	}
-	_, _, err := rt.renderToImage(context.Background())
+	_, err := rt.renderToImage(context.Background())
 	if err != nil {
 		t.Fatalf("renderToImage: %v", err)
 	}

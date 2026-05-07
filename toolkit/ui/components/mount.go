@@ -1,5 +1,6 @@
 package components
 
+// MountTree recursively creates windows for the node tree through the backend.
 func MountTree(backend Backend, root *Node, parent WindowID) error {
 	if root == nil {
 		return nil
@@ -21,6 +22,7 @@ func MountTree(backend Backend, root *Node, parent WindowID) error {
 	return nil
 }
 
+// UnmountTree recursively destroys windows for the node tree through the backend.
 func UnmountTree(backend Backend, root *Node) error {
 	if root == nil {
 		return nil

@@ -10,6 +10,7 @@ import (
 	"toolkit/log"
 )
 
+// InputProps holds configuration and callbacks for an input component.
 type InputProps struct {
 	Type         string
 	Value        string
@@ -35,6 +36,7 @@ type InputProps struct {
 	hasValue     bool
 }
 
+// InputComponent is a text input UI component with caret/selection support.
 type InputComponent struct {
 	mu              sync.Mutex
 	id              string
@@ -55,12 +57,15 @@ var (
 	inputSelectionText       = RenderColor{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 )
 
+const inputTypeNumber = "number"
+
 var (
 	clipboardMu    sync.RWMutex
 	inputClipboard string
 	clipboardImpl  inputClipboardProvider = newCommandClipboardProvider()
 )
 
+// NewInputComponent creates an input component from the given property map.
 func NewInputComponent(props map[string]any) *InputComponent {
 	ip := inputPropsFromMap(props)
 	value := initialInputValue(ip)
@@ -72,12 +77,15 @@ func NewInputComponent(props map[string]any) *InputComponent {
 	return &InputComponent{id: id, props: ip, value: value, cursor: cursor, selectionAnchor: cursor}
 }
 
+// Trigger implements the Component interface; no-op.
 func (c *InputComponent) Trigger(_ context.Context, _ func()) {}
 
+// ID returns the component identifier.
 func (c *InputComponent) ID() string {
 	return c.id
 }
 
+// GetState returns the component's current state.
 func (c *InputComponent) GetState() ComponentState {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -91,6 +99,7 @@ func (c *InputComponent) GetState() ComponentState {
 	}
 }
 
+// SetState applies a partial state update.
 func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -125,6 +134,7 @@ func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch
 	return nil
 }
 
+// Render produces a render tree for the input.
 func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -179,8 +189,10 @@ func (c *InputComponent) renderWithSelection(payload string) *RenderNode {
 	}
 }
 
+// GetLayout returns a zero flex.Item.
 func (c *InputComponent) GetLayout() flex.Item { return flex.Item{} }
 
+// Handle implements event handling for the input.
 func (c *InputComponent) Handle(_ context.Context, ev Event) bool {
 	if c.props.Disabled || c.props.Loading {
 		return false
@@ -237,6 +249,28 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 	if c.props.OnKeyDown != nil {
 		c.props.OnKeyDown(keySym)
 	}
+
+	switch keySym {
+	case KeySymEnter, KeySymEscape, KeySymCtrlA, KeySymCtrlC, KeySymCtrlV:
+		return c.handleSpecialKey(keySym)
+	case KeySymBackSpace, KeySymDelete:
+		c.handleDeleteKey(keySym)
+		return true
+	case KeySymArrowLeft, KeySymArrowRight:
+		c.handleArrowKey(keySym)
+		return true
+	case KeySymHome, KeySymEnd:
+		c.handleHomeEndKey(keySym)
+		return true
+	case KeySymShiftArrowLeft, KeySymShiftArrowRight:
+		c.handleShiftKey(keySym)
+		return true
+	default:
+		return c.handleCharKey(keySym)
+	}
+}
+
+func (c *InputComponent) handleSpecialKey(keySym uint32) bool {
 	switch keySym {
 	case KeySymEnter:
 		if c.props.OnSubmit != nil {
@@ -258,122 +292,125 @@ func (c *InputComponent) handleKeySym(keySym uint32) bool {
 		}
 		return true
 	case KeySymCtrlV:
-		if c.props.ReadOnly {
-			return true
-		}
-		paste := clipboardGet()
-		if c.props.Type == "number" {
-			paste = filterNumberText(paste)
-		}
-		if paste == "" {
-			return true
-		}
-		c.insertText(paste)
-		if c.props.OnPaste != nil {
-			c.props.OnPaste(paste)
-		}
+		return c.handlePasteKey()
+	}
+	return false
+}
+
+func (c *InputComponent) handlePasteKey() bool {
+	if c.props.ReadOnly {
 		return true
-	case KeySymBackSpace:
-		if c.props.ReadOnly || c.value == "" {
-			return true
+	}
+	paste := clipboardGet()
+	if c.props.Type == inputTypeNumber {
+		paste = filterNumberText(paste)
+	}
+	if paste == "" {
+		return true
+	}
+	c.insertText(paste)
+	if c.props.OnPaste != nil {
+		c.props.OnPaste(paste)
+	}
+	return true
+}
+
+func (c *InputComponent) handleDeleteKey(keySym uint32) {
+	if c.props.ReadOnly || c.value == "" {
+		return
+	}
+	if c.deleteSelection() {
+		return
+	}
+	runes := []rune(c.value)
+	idx := clampCursor(c.cursor, len(runes))
+
+	if keySym == KeySymBackSpace {
+		if idx <= 0 {
+			return
 		}
-		if c.deleteSelection() {
-			return true
-		}
-		if c.cursor <= 0 {
-			return true
-		}
-		runes := []rune(c.value)
-		idx := clampCursor(c.cursor, len(runes))
 		next := append(runes[:idx-1], runes[idx:]...)
 		c.setValueWithCursor(string(next), idx-1)
-		c.clearSelection()
-		return true
-	case KeySymDelete:
-		if c.props.ReadOnly || c.value == "" {
-			return true
-		}
-		if c.deleteSelection() {
-			return true
-		}
-		runes := []rune(c.value)
-		idx := clampCursor(c.cursor, len(runes))
+	} else {
 		if idx >= len(runes) {
-			return true
+			return
 		}
 		next := append(runes[:idx], runes[idx+1:]...)
 		c.setValueWithCursor(string(next), idx)
-		c.clearSelection()
-		return true
-	case KeySymArrowLeft:
+	}
+	c.clearSelection()
+}
+
+func (c *InputComponent) handleArrowKey(keySym uint32) {
+	if keySym == KeySymArrowLeft {
 		if c.hasSelection() {
 			start, _ := c.selectionRange()
 			c.cursor = start
 			c.clearSelection()
-			return true
+			return
 		}
 		if c.cursor > 0 {
 			c.cursor--
 		}
-		c.clearSelection()
-		return true
-	case KeySymArrowRight:
+	} else {
 		if c.hasSelection() {
 			_, end := c.selectionRange()
 			c.cursor = end
 			c.clearSelection()
-			return true
+			return
 		}
 		runeCount := utf8.RuneCountInString(c.value)
 		if c.cursor < runeCount {
 			c.cursor++
 		}
-		c.clearSelection()
-		return true
-	case KeySymHome:
+	}
+	c.clearSelection()
+}
+
+func (c *InputComponent) handleHomeEndKey(keySym uint32) bool {
+	if keySym == KeySymHome {
 		c.cursor = 0
-		c.clearSelection()
-		return true
-	case KeySymEnd:
+	} else {
 		c.cursor = utf8.RuneCountInString(c.value)
-		c.clearSelection()
-		return true
-	case KeySymShiftArrowLeft:
-		c.startSelection()
+	}
+	c.clearSelection()
+	return true
+}
+
+func (c *InputComponent) handleShiftKey(keySym uint32) bool {
+	c.startSelection()
+	if keySym == KeySymShiftArrowLeft {
 		if c.cursor > 0 {
 			c.cursor--
 		}
-		if c.cursor == c.selectionAnchor {
-			c.clearSelection()
-		}
-		return true
-	case KeySymShiftArrowRight:
-		c.startSelection()
+	} else {
 		runeCount := utf8.RuneCountInString(c.value)
 		if c.cursor < runeCount {
 			c.cursor++
 		}
-		if c.cursor == c.selectionAnchor {
-			c.clearSelection()
-		}
-		return true
-	default:
-		if keySym < 32 || keySym > 126 {
-			return false
-		}
-		if c.props.ReadOnly {
-			return true
-		}
-		ch := string(rune(keySym))
-		if c.props.Type == "number" && !isAllowedNumberRune(ch) {
-			return true
-		}
-
-		c.insertText(ch)
-		return true
 	}
+	if c.cursor == c.selectionAnchor {
+		c.clearSelection()
+	}
+	return true
 }
 
+func (c *InputComponent) handleCharKey(keySym uint32) bool {
+	if keySym < 32 || keySym > 126 {
+		return false
+	}
+	if c.props.ReadOnly {
+		return true
+	}
+	ch := string(rune(keySym))
+	if c.props.Type == inputTypeNumber && !isAllowedNumberRune(ch) {
+		return true
+	}
+	c.insertText(ch)
+	return true
+}
+
+// HandleFocusedKey processes a key event for the focused input.
 func (c *InputComponent) HandleFocusedKey(keySym uint32) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -571,7 +608,7 @@ func inputPropsFromMap(props map[string]any) InputProps {
 
 	ip := InputProps{Type: "text"}
 	ip.Style = defaultInputStyle()
-	if v, ok := props["type"].(string); ok && (v == "text" || v == "number") {
+	if v, ok := props["type"].(string); ok && (v == "text" || v == inputTypeNumber) {
 		ip.Type = v
 	}
 	if v, ok := anyToString(props["value"]); ok {
@@ -581,15 +618,7 @@ func inputPropsFromMap(props map[string]any) InputProps {
 	if v, ok := anyToString(props["defaultValue"]); ok {
 		ip.DefaultValue = v
 	}
-	if v, ok := props["name"].(string); ok {
-		ip.Name = v
-	}
-	if v, ok := props["placeholder"].(string); ok {
-		ip.Placeholder = v
-	}
-	if v, ok := props["error"].(string); ok {
-		ip.Error = v
-	}
+	loadInputStringProps(props, &ip)
 	if styleMap, ok := props["style"].(map[string]any); ok {
 		applySpacingOverrides(styleMap, &ip.Style)
 		applyNumberOverrides(styleMap, &ip.Style)
@@ -601,6 +630,25 @@ func inputPropsFromMap(props map[string]any) InputProps {
 	ip.Invalid = boolFromKeys(props, "invalid", "isInvalid")
 	ip.Loading = boolFromKeys(props, "loading")
 
+	loadInputCallbacks(props, &ip)
+	return ip
+}
+
+// loadInputStringProps extracts simple string properties from the props map.
+func loadInputStringProps(props map[string]any, ip *InputProps) {
+	if v, ok := props["name"].(string); ok {
+		ip.Name = v
+	}
+	if v, ok := props["placeholder"].(string); ok {
+		ip.Placeholder = v
+	}
+	if v, ok := props["error"].(string); ok {
+		ip.Error = v
+	}
+}
+
+// loadInputCallbacks extracts all optional callback functions from the props map.
+func loadInputCallbacks(props map[string]any, ip *InputProps) {
 	if fn, ok := props["onInput"].(func(string)); ok {
 		ip.OnInput = fn
 	}
@@ -628,7 +676,6 @@ func inputPropsFromMap(props map[string]any) InputProps {
 	if fn, ok := props["onPaste"].(func(string)); ok {
 		ip.OnPaste = fn
 	}
-	return ip
 }
 
 func defaultInputStyle() RenderStyle {
@@ -684,6 +731,22 @@ func inputMaxRunes(style RenderStyle) int {
 	return maxRunes
 }
 
+// clampViewStart adjusts the view start to keep the cursor visible within the viewport.
+func clampViewStart(s, cur, maxRunes, n int) int {
+	if cur < s {
+		s = cur
+	} else if cur > s+maxRunes {
+		s = cur - maxRunes
+	}
+	if s < 0 {
+		s = 0
+	}
+	if s > n-maxRunes {
+		s = n - maxRunes
+	}
+	return s
+}
+
 // inputViewportText returns a stable text window (no caret glyph embedded) and the
 // caret rune index relative to that window.
 func inputViewportText(text string, cursor int, viewStart *int, style RenderStyle) (string, int) {
@@ -714,21 +777,7 @@ func inputViewportText(text string, cursor int, viewStart *int, style RenderStyl
 		s = n
 	}
 
-	// Ensure cursor is visible within [s, s+maxRunes].
-	if cur < s {
-		s = cur
-	} else if cur > s+maxRunes {
-		s = cur - maxRunes
-	}
-
-	// Clamp viewport inside the text.
-	if s < 0 {
-		s = 0
-	}
-	if s > n-maxRunes {
-		s = n - maxRunes
-	}
-
+	s = clampViewStart(s, cur, maxRunes, n)
 	end := s + maxRunes
 	if end > n {
 		end = n

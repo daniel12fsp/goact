@@ -16,7 +16,9 @@ import (
 )
 
 var (
-	ErrNoFonts      = errors.New("no fonts found")
+	// ErrNoFonts is returned when no font files could be located on the system.
+	ErrNoFonts = errors.New("no fonts found")
+	// ErrFontNotFound is returned when a named font face cannot be resolved.
 	ErrFontNotFound = errors.New("font not found")
 )
 
@@ -34,7 +36,7 @@ type realFontFS struct{}
 func (realFontFS) UserHomeDir() (string, error)             { return os.UserHomeDir() }
 func (realFontFS) Stat(name string) (os.FileInfo, error)     { return os.Stat(name) }
 func (realFontFS) Walk(root string, fn filepath.WalkFunc) error { return filepath.Walk(root, fn) }
-func (realFontFS) ReadFile(name string) ([]byte, error)       { return os.ReadFile(name) }
+func (realFontFS) ReadFile(name string) ([]byte, error)       { return os.ReadFile(filepath.Clean(name)) }
 
 type fontManagerImpl struct {
 	mu            sync.RWMutex
@@ -84,6 +86,8 @@ func buildFontSearchDirs(homeDir string) []string {
 	return dirs
 }
 
+// NewFontManager scans standard font directories and returns a FontManager
+// resolved to the preferred font family (or the best available fallback).
 func NewFontManager(preferredFont string) (FontManager, error) {
 	return newFontManagerWithFS(realFontFS{}, preferredFont)
 }
@@ -123,7 +127,9 @@ func (fm *fontManagerImpl) scanFontDirs() {
 		if _, err := fm.fs.Stat(dir); os.IsNotExist(err) {
 			continue
 		}
-		_ = fm.scanDir(dir)
+		if err := fm.scanDir(dir); err != nil {
+			log.Error("render: scanDir failed", "dir", dir, "err", err)
+		}
 	}
 }
 
@@ -156,33 +162,8 @@ func (fm *fontManagerImpl) selectDefaultFont() {
 	fm.mu.Lock()
 	defer fm.mu.Unlock()
 
-	chooseBest := func(paths []string) (string, bool) {
-		if len(paths) == 0 {
-			return "", false
-		}
-		sort.Strings(paths)
-
-		// Prefer a "Regular" face if present, otherwise fall back to a stable choice.
-		// This makes font selection deterministic across runs (map iteration order).
-		for _, p := range paths {
-			base := strings.ToLower(filepath.Base(p))
-			if strings.Contains(base, "regular") && !strings.Contains(base, "bold") {
-				return p, true
-			}
-		}
-		return paths[0], true
-	}
-
 	if fm.preferredFont != "" {
-		lowerPreferred := strings.ToLower(strings.ReplaceAll(fm.preferredFont, " ", ""))
-		matches := make([]string, 0)
-		for name, path := range fm.fontMap {
-			if strings.Contains(strings.ToLower(name), lowerPreferred) {
-				matches = append(matches, path)
-			}
-		}
-		if best, ok := chooseBest(matches); ok {
-			fm.defaultFont = best
+		if found := fm.trySetDefaultFont(fm.preferredFont); found {
 			log.Info("font: using configured font", "font", fm.preferredFont)
 			return
 		}
@@ -190,26 +171,52 @@ func (fm *fontManagerImpl) selectDefaultFont() {
 	}
 
 	for _, preferred := range PreferredFonts() {
-		lowerPreferred := strings.ToLower(strings.ReplaceAll(preferred, " ", ""))
-		matches := make([]string, 0)
-		for name, path := range fm.fontMap {
-			if strings.Contains(strings.ToLower(name), lowerPreferred) {
-				matches = append(matches, path)
-			}
-		}
-		if best, ok := chooseBest(matches); ok {
-			fm.defaultFont = best
+		if fm.trySetDefaultFont(preferred) {
 			return
 		}
 	}
 
+	// Fall back to any available font.
 	all := make([]string, 0, len(fm.fontMap))
 	for _, path := range fm.fontMap {
 		all = append(all, path)
 	}
-	if best, ok := chooseBest(all); ok {
+	if best, ok := chooseBestFontPath(all); ok {
 		fm.defaultFont = best
 	}
+}
+
+// trySetDefaultFont attempts to select a font matching the preferred name.
+// Returns true if a match was found and set as the default.
+func (fm *fontManagerImpl) trySetDefaultFont(preferred string) bool {
+	lowerPreferred := strings.ToLower(strings.ReplaceAll(preferred, " ", ""))
+	matches := make([]string, 0)
+	for name, path := range fm.fontMap {
+		if strings.Contains(strings.ToLower(name), lowerPreferred) {
+			matches = append(matches, path)
+		}
+	}
+	if best, ok := chooseBestFontPath(matches); ok {
+		fm.defaultFont = best
+		return true
+	}
+	return false
+}
+
+// chooseBestFontPath selects the best font path from a list, preferring "Regular"
+// faces for deterministic selection.
+func chooseBestFontPath(paths []string) (string, bool) {
+	if len(paths) == 0 {
+		return "", false
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		base := strings.ToLower(filepath.Base(p))
+		if strings.Contains(base, "regular") && !strings.Contains(base, "bold") {
+			return p, true
+		}
+	}
+	return paths[0], true
 }
 
 func (fm *fontManagerImpl) GetFace(size int) (font.Face, error) {
@@ -269,11 +276,14 @@ func (fm *fontManagerImpl) loadFont(path string, size int) (font.Face, error) {
 		return nil, fmt.Errorf("failed to parse font: %w", err)
 	}
 
-	face, _ := opentype.NewFace(parsedFont, &opentype.FaceOptions{
+	face, err := opentype.NewFace(parsedFont, &opentype.FaceOptions{
 		Size:    float64(size),
 		DPI:     72,
 		Hinting: font.HintingFull,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("render: failed to create font face: %w", err)
+	}
 
 	key := fontKey{path: path, size: size}
 	fm.mu.Lock()

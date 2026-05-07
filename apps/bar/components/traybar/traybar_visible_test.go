@@ -14,7 +14,7 @@ import (
 )
 
 func TestTraybarOutput_EmptyOutputIsHidden(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -34,7 +34,7 @@ func TestTraybarOutput_EmptyOutputIsHidden(t *testing.T) {
 }
 
 func TestTraybarOutput_WithIconsHasVisibleWidth(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 	mod.spacing = 4
@@ -102,7 +102,7 @@ func TestMockTrayHost_GetIconsFiltersVisibility(t *testing.T) {
 }
 
 func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 	mod.spacing = 4
@@ -152,7 +152,7 @@ func TestTraybarOutput_IconsRenderThroughCanvas(t *testing.T) {
 }
 
 func TestTraybarOutput_EmptyIconsRenderThroughCanvas(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mod.iconSize = 24
 
@@ -186,34 +186,46 @@ func measureNodeWidth(node *module.Node) int {
 
 	switch node.Type {
 	case module.NodeContainer:
-		total := 0
-		for _, child := range node.Children {
-			total += measureNodeWidth(child)
-		}
-		if node.Style.Width > 0 && total == 0 {
-			return node.Style.Width + node.Style.Padding[1] + node.Style.Padding[3]
-		}
-		paddingH := node.Style.Padding[1] + node.Style.Padding[3]
-		if total > 0 {
-			return total + paddingH
-		}
-		return 0
+		return measureContainerWidth(node)
 	case module.NodeText:
-		fontSize := node.Style.FontSize
-		if fontSize <= 0 {
-			fontSize = 12
-		}
-		return len(node.Text)*fontSize/2 + node.Style.Padding[1] + node.Style.Padding[3]
+		return measureTextWidth(node)
 	case module.NodeImage:
-		if node.Style.Width > 0 {
-			return node.Style.Width
-		}
-		fontSize := node.Style.FontSize
-		if fontSize <= 0 {
-			fontSize = 12
-		}
-		return fontSize
+		return measureImageWidth(node)
 	default:
 		return node.Style.Width
 	}
+}
+
+func measureContainerWidth(node *module.Node) int {
+	total := 0
+	for _, child := range node.Children {
+		total += measureNodeWidth(child)
+	}
+	if node.Style.Width > 0 && total == 0 {
+		return node.Style.Width + node.Style.Padding[1] + node.Style.Padding[3]
+	}
+	paddingH := node.Style.Padding[1] + node.Style.Padding[3]
+	if total > 0 {
+		return total + paddingH
+	}
+	return 0
+}
+
+func measureTextWidth(node *module.Node) int {
+	fontSize := node.Style.FontSize
+	if fontSize <= 0 {
+		fontSize = 12
+	}
+	return len(node.Text)*fontSize/2 + node.Style.Padding[1] + node.Style.Padding[3]
+}
+
+func measureImageWidth(node *module.Node) int {
+	if node.Style.Width > 0 {
+		return node.Style.Width
+	}
+	fontSize := node.Style.FontSize
+	if fontSize <= 0 {
+		fontSize = 12
+	}
+	return fontSize
 }

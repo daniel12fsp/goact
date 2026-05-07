@@ -263,7 +263,7 @@ func TestWindows(t *testing.T) {
 func TestWindows_Empty(t *testing.T) {
 	r := &Renderer{}
 	wins := r.Windows()
-	if wins != nil && len(wins) != 0 {
+	if len(wins) != 0 {
 		t.Fatalf("expected nil/empty windows, got %v", wins)
 	}
 }

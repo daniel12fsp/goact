@@ -8,6 +8,7 @@ import (
 	flex "toolkit/flex"
 )
 
+// DropdownProps holds configuration and callbacks for a dropdown component.
 type DropdownProps struct {
 	Value             string
 	OnChange          func(string)
@@ -22,6 +23,7 @@ type DropdownProps struct {
 	FilterItems       func(string, []string) []string
 }
 
+// DropdownComponent is a dropdown/select UI component.
 type DropdownComponent struct {
 	id           string
 	props        DropdownProps
@@ -33,6 +35,7 @@ type DropdownComponent struct {
 	suppressEmit bool
 }
 
+// NewDropdownComponent creates a dropdown from the given property map.
 func NewDropdownComponent(props map[string]any) *DropdownComponent {
 	dp := dropdownPropsFromMap(props)
 	id := ""
@@ -44,8 +47,10 @@ func NewDropdownComponent(props map[string]any) *DropdownComponent {
 	return c
 }
 
+// Trigger implements the Component interface; no-op.
 func (c *DropdownComponent) Trigger(_ context.Context, _ func()) {}
 
+// Render produces a render tree for the dropdown.
 func (c *DropdownComponent) Render(_ context.Context) (*RenderTree, error) {
 	root := &RenderNode{Type: RenderNodeContainer}
 
@@ -59,31 +64,37 @@ func (c *DropdownComponent) Render(_ context.Context) (*RenderTree, error) {
 	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: text})
 
 	if c.open {
-		start := c.scrollOffset
-		if start < 0 {
-			start = 0
-		}
-		if start > len(c.filtered) {
-			start = len(c.filtered)
-		}
-		end := len(c.filtered)
-		if c.props.MaxVisible > 0 && start+c.props.MaxVisible < end {
-			end = start + c.props.MaxVisible
-		}
-		for i := start; i < end; i++ {
-			prefix := "  "
-			if i == c.highlighted {
-				prefix = "> "
-			}
-			root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: prefix + c.filtered[i]})
-		}
+		c.renderDropdownItems(root)
 	}
 
 	return &RenderTree{Root: root}, nil
 }
 
+func (c *DropdownComponent) renderDropdownItems(root *RenderNode) {
+	start := c.scrollOffset
+	if start < 0 {
+		start = 0
+	}
+	if start > len(c.filtered) {
+		start = len(c.filtered)
+	}
+	end := len(c.filtered)
+	if c.props.MaxVisible > 0 && start+c.props.MaxVisible < end {
+		end = start + c.props.MaxVisible
+	}
+	for i := start; i < end; i++ {
+		prefix := "  "
+		if i == c.highlighted {
+			prefix = "> "
+		}
+		root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: prefix + c.filtered[i]})
+	}
+}
+
+// GetLayout returns a zero flex.Item.
 func (c *DropdownComponent) GetLayout() flex.Item { return flex.Item{} }
 
+// Handle implements event handling for the dropdown.
 func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 	if c.props.Disabled {
 		return false
@@ -91,97 +102,112 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 
 	switch ev.Type {
 	case EventButtonPress:
-		c.open = !c.open
-		if c.open {
+		return c.handleButtonPress()
+	case EventKeyPress:
+		return c.handleKeyPress(ev)
+	}
+
+	return false
+}
+
+func (c *DropdownComponent) handleButtonPress() bool {
+	c.open = !c.open
+	if c.open {
+		if c.props.OnFocus != nil {
+			c.props.OnFocus()
+		}
+	} else if c.props.OnBlur != nil {
+		c.props.OnBlur()
+	}
+	c.emitStateChange()
+	return true
+}
+
+func (c *DropdownComponent) handleKeyPress(ev Event) bool {
+	if !c.open {
+		if ev.KeySym == KeySymEnter {
+			c.open = true
 			if c.props.OnFocus != nil {
 				c.props.OnFocus()
 			}
-		} else if c.props.OnBlur != nil {
+			c.emitStateChange()
+			return true
+		}
+		return false
+	}
+	return c.handleOpenKeyPress(ev)
+}
+
+func (c *DropdownComponent) handleOpenKeyPress(ev Event) bool {
+	switch ev.KeySym {
+	case KeySymEscape:
+		c.open = false
+		c.filterText = ""
+		c.recomputeFiltered()
+		if c.props.OnBlur != nil {
 			c.props.OnBlur()
 		}
 		c.emitStateChange()
 		return true
-	case EventKeyPress:
-		if !c.open {
-			if ev.KeySym == KeySymEnter {
-				c.open = true
-				if c.props.OnFocus != nil {
-					c.props.OnFocus()
-				}
-				c.emitStateChange()
-				return true
-			}
-			return false
-		}
-
-		switch ev.KeySym {
-		case KeySymEscape:
-			c.open = false
-			c.filterText = ""
-			c.recomputeFiltered()
-			if c.props.OnBlur != nil {
-				c.props.OnBlur()
-			}
-			c.emitStateChange()
-			return true
-		case KeySymArrowDown:
-			if len(c.filtered) == 0 {
-				return true
-			}
-			if c.highlighted < len(c.filtered)-1 {
-				c.highlighted++
-			}
-			c.ensureHighlightVisible()
-			c.emitStateChange()
-			return true
-		case KeySymArrowUp:
-			if len(c.filtered) == 0 {
-				return true
-			}
-			if c.highlighted > 0 {
-				c.highlighted--
-			}
-			c.ensureHighlightVisible()
-			c.emitStateChange()
-			return true
-		case KeySymEnter:
-			if len(c.filtered) == 0 {
-				return true
-			}
-			selected := c.filtered[c.highlighted]
-			c.props.Value = selected
-			c.open = false
-			c.filterText = ""
-			c.recomputeFiltered()
-			if c.props.OnChange != nil {
-				c.props.OnChange(selected)
-			}
-			if c.props.OnBlur != nil {
-				c.props.OnBlur()
-			}
-			c.emitStateChange()
-			return true
-		case KeySymBackSpace:
-			if !c.props.AllowFilter || c.filterText == "" {
-				return true
-			}
-			_, size := utf8.DecodeLastRuneInString(c.filterText)
-			c.filterText = c.filterText[:len(c.filterText)-size]
-			c.recomputeFiltered()
-			c.emitStateChange()
-			return true
-		default:
-			if !c.props.AllowFilter || ev.KeySym < 32 || ev.KeySym > 126 {
-				return false
-			}
-			c.filterText += string(rune(ev.KeySym))
-			c.recomputeFiltered()
-			c.emitStateChange()
+	case KeySymArrowDown, KeySymArrowUp:
+		c.handleArrowKeyPress(ev.KeySym)
+		c.emitStateChange()
+		return true
+	case KeySymEnter:
+		if len(c.filtered) == 0 {
 			return true
 		}
+		selected := c.filtered[c.highlighted]
+		c.props.Value = selected
+		c.open = false
+		c.filterText = ""
+		c.recomputeFiltered()
+		if c.props.OnChange != nil {
+			c.props.OnChange(selected)
+		}
+		if c.props.OnBlur != nil {
+			c.props.OnBlur()
+		}
+		c.emitStateChange()
+		return true
+	case KeySymBackSpace:
+		return c.handleFilterBackspace()
+	default:
+		return c.handleFilterChar(ev.KeySym)
 	}
+}
 
-	return false
+func (c *DropdownComponent) handleArrowKeyPress(keySym uint32) {
+	if len(c.filtered) == 0 {
+		return
+	}
+	if keySym == KeySymArrowDown && c.highlighted < len(c.filtered)-1 {
+		c.highlighted++
+	} else if keySym == KeySymArrowUp && c.highlighted > 0 {
+		c.highlighted--
+	}
+	c.ensureHighlightVisible()
+}
+
+func (c *DropdownComponent) handleFilterBackspace() bool {
+	if !c.props.AllowFilter || c.filterText == "" {
+		return true
+	}
+	_, size := utf8.DecodeLastRuneInString(c.filterText)
+	c.filterText = c.filterText[:len(c.filterText)-size]
+	c.recomputeFiltered()
+	c.emitStateChange()
+	return true
+}
+
+func (c *DropdownComponent) handleFilterChar(keySym uint32) bool {
+	if !c.props.AllowFilter || keySym < 32 || keySym > 126 {
+		return false
+	}
+	c.filterText += string(rune(keySym))
+	c.recomputeFiltered()
+	c.emitStateChange()
+	return true
 }
 
 func (c *DropdownComponent) recomputeFiltered() {
@@ -218,10 +244,12 @@ func (c *DropdownComponent) recomputeFiltered() {
 	c.ensureHighlightVisible()
 }
 
+// ID returns the component identifier.
 func (c *DropdownComponent) ID() string {
 	return c.id
 }
 
+// GetState returns the component's current state.
 func (c *DropdownComponent) GetState() ComponentState {
 	return ComponentState{
 		ID:       c.ID(),
@@ -238,6 +266,7 @@ func (c *DropdownComponent) GetState() ComponentState {
 	}
 }
 
+// SetState applies a partial state update.
 func (c *DropdownComponent) SetState(ctx context.Context, patch ComponentStatePatch) error {
 	c.suppressEmit = true
 	defer func() { c.suppressEmit = false }()
@@ -346,6 +375,15 @@ func dropdownPropsFromMap(props map[string]any) DropdownProps {
 	if v, ok := props["disabled"].(bool); ok {
 		dp.Disabled = v
 	}
+	loadDropdownCallbacks(props, &dp)
+	if items, ok := props["items"].([]string); ok {
+		dp.Items = append([]string(nil), items...)
+	}
+	return dp
+}
+
+// loadDropdownCallbacks extracts optional callback functions from the props map.
+func loadDropdownCallbacks(props map[string]any, dp *DropdownProps) {
 	if fn, ok := props["onChange"].(func(string)); ok {
 		dp.OnChange = fn
 	}
@@ -361,8 +399,4 @@ func dropdownPropsFromMap(props map[string]any) DropdownProps {
 	if fn, ok := props["filterItems"].(func(string, []string) []string); ok {
 		dp.FilterItems = fn
 	}
-	if items, ok := props["items"].([]string); ok {
-		dp.Items = append([]string(nil), items...)
-	}
-	return dp
 }

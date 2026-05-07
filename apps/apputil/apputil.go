@@ -23,7 +23,7 @@ import (
 type DepsBuilder interface {
 	BuildFontManager(font string) (render.FontManager, error)
 	BuildCanvasRenderer(fonts render.FontManager, images render.ImageProvider) (render.CanvasRenderer, error)
-	BuildDisplayBackend(target string) (display.DisplayBackend, error)
+	BuildBackend(target string) (display.Backend, error)
 }
 
 type defaultDepsBuilder struct{}
@@ -36,13 +36,13 @@ func (defaultDepsBuilder) BuildCanvasRenderer(fonts render.FontManager, images r
 	return render.NewCanvasRendererWithImages(fonts, images)
 }
 
-func (defaultDepsBuilder) BuildDisplayBackend(target string) (display.DisplayBackend, error) {
-	return display.NewDisplayBackend(target)
+func (defaultDepsBuilder) BuildBackend(target string) (display.Backend, error) {
+	return display.NewBackend(target)
 }
 
-// EnsureDisplayBackendsRegistered forces linking the apputil package so its
+// EnsureBackendsRegistered forces linking the apputil package so its
 // backend registration side-effects (blank imports) run.
-func EnsureDisplayBackendsRegistered() {}
+func EnsureBackendsRegistered() {}
 
 // RuntimeConfig holds configuration for the framework runtime.
 type RuntimeConfig struct {
@@ -135,7 +135,7 @@ func BuildFrameworkDeps(provider ui.RuntimeProvider, images render.ImageProvider
 		return ui.FrameworkDeps{}, fmt.Errorf("initialize canvas renderer: %w", err)
 	}
 
-	backend, err := builder.BuildDisplayBackend(backendTarget)
+	backend, err := builder.BuildBackend(backendTarget)
 	if err != nil {
 		if ferr := fonts.Close(); ferr != nil {
 			err = fmt.Errorf("%w; font close: %w", err, ferr)

@@ -2,11 +2,13 @@ package components
 
 import flex "toolkit/flex"
 
+// LayoutResult holds the computed node layout boxes.
 type LayoutResult struct {
 	Nodes []*Node
 	Boxes []Box
 }
 
+// ComputeLayout runs flex layout on the given node tree.
 func ComputeLayout(root *Node, parentW, parentH int) (*LayoutResult, error) {
 	if root == nil {
 		return &LayoutResult{}, nil

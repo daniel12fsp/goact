@@ -83,10 +83,10 @@ func (mr *MockWindowManagerMockRecorder) Name() *gomock.Call {
 }
 
 // Subscribe mocks base method.
-func (m *MockWindowManager) Subscribe() <-chan WMEvent {
+func (m *MockWindowManager) Subscribe() <-chan Event {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Subscribe")
-	ret0, _ := ret[0].(<-chan WMEvent)
+	ret0, _ := ret[0].(<-chan Event)
 	return ret0
 }
 

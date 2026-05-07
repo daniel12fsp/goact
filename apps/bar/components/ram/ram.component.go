@@ -12,7 +12,9 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
-type RamModule struct {
+// Module renders RAM usage (used/total GB and percentage) in the bar,
+// with high-usage blink warnings.
+type Module struct {
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	total          uint64
@@ -27,19 +29,23 @@ type RamModule struct {
 	poller         shared.Poller
 }
 
-type Option func(*RamModule)
+// Option is a functional option for configuring a Module.
+type Option func(*Module)
 
+// WithConfig returns an Option that applies the given component configuration
+// to a Module.
 func WithConfig(cfg componentConfig) Option {
-	return func(m *RamModule) {
+	return func(m *Module) {
 		m.applyConfig(cfg)
 	}
 }
 
 const blinkInterval = 500 * time.Millisecond
 
+// New creates a new Module with the given options.
 func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
-	m := &RamModule{
+	m := &Module{
 		updateInterval: defaults.UpdateInterval,
 		icon:           defaults.Icon,
 		iconSrc:        defaults.ImageSrc,
@@ -54,7 +60,8 @@ func New(opts ...Option) module.Component {
 	return m
 }
 
-func (m *RamModule) Configure(cfg interface{}) error {
+// Configure applies a component configuration to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	ramCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for ram module")
@@ -63,8 +70,7 @@ func (m *RamModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *RamModule) applyConfig(ramCfg componentConfig) {
-
+func (m *Module) applyConfig(ramCfg componentConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -75,7 +81,8 @@ func (m *RamModule) applyConfig(ramCfg componentConfig) {
 	m.segment = ramCfg.Segment
 }
 
-func (m *RamModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start begins periodic RAM usage polling.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	interval := m.updateInterval
 	m.mu.RUnlock()
@@ -85,12 +92,13 @@ func (m *RamModule) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
 
-func (m *RamModule) Stop() error {
+// Stop halts RAM usage polling.
+func (m *Module) Stop() error {
 	m.poller.Stop()
 	return nil
 }
 
-func (m *RamModule) refreshMemInfo() {
+func (m *Module) refreshMemInfo() {
 	total, _, available, err := readMemInfo()
 	if err != nil {
 		log.Debug("ram: failed to get meminfo", "error", err)
@@ -106,7 +114,8 @@ func (m *RamModule) refreshMemInfo() {
 	m.mu.Unlock()
 }
 
-func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the RAM render tree (icon + usage text, or ERR).
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	total := m.total
 	available := m.available
@@ -131,7 +140,7 @@ func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	}
 
 	used := total - available
-	percentage := int((used * 100) / total)
+	percentage := int(float64(used) / float64(total) * 100)
 
 	usedGB := float64(used) / (1024 * 1024 * 1024)
 	totalGB := float64(total) / (1024 * 1024 * 1024)
@@ -176,15 +185,21 @@ func (m *RamModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }
 
-func (m *RamModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events for the Module. Currently a no-op.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
 }
 
+// Def is the component definition for the ram module, used for auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "ram" }
+// ComponentName returns the name of the ram component.
+func (Def) ComponentName() string { return "ram" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// RAM is the singleton component definition for auto-registration.
 var RAM Def

@@ -42,7 +42,7 @@ func TestCloseTrayResources_WithConn(t *testing.T) {
 // sets the module's stopped flag to cause installTrayHost to fail.
 type setStoppedAfterBuild struct {
 	*mockTrayHost
-	module *TraybarModule
+	module *Module
 }
 
 func (s *setStoppedAfterBuild) AcquireSelection() error {
@@ -65,7 +65,7 @@ func TestTryEnsureTrayHost_InstallFailsThenCleansUp(t *testing.T) {
 
 	closeX11ConnFn = func(conn *xgb.Conn) {} // no-op to prevent hang
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	// Window handle with non-nil conn to avoid triggering ownConn creation
 	dummyConn := &xgb.Conn{}
 	m.host = &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
@@ -104,7 +104,6 @@ func TestTryEnsureTrayHost_InstallFailsThenCleansUp(t *testing.T) {
 // trayHostNoHandle implements trayHostAccessor but does NOT have a HandleEvent method.
 // This is used to test the !ok path in HandleTrayEvent.
 type trayHostNoHandle struct {
-	icons  []displayer.TrayIcon
 	owning bool
 }
 
@@ -118,7 +117,7 @@ func (m *trayHostNoHandle) SetSpacing(spacing int)                         {}
 func (m *trayHostNoHandle) AcquireSelection() error                        { return nil }
 
 func TestHandleTrayEvent_NoHandler(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.trayHost = &trayHostNoHandle{owning: true}
 
 	// ClientMessageEvent matches in the type switch, but the type assertion
@@ -148,7 +147,7 @@ func (m *panicOnCloseTrayHost) Close() error {
 }
 
 func TestTraybarStop_DoubleStop(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.trayHost = newMockTrayHost()
 
 	err := mod.Stop()
@@ -164,7 +163,7 @@ func TestTraybarStop_DoubleStop(t *testing.T) {
 }
 
 func TestTraybarStop_RecoversFromClosePanic(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	base := newMockTrayHost()
 	mod.trayHost = &panicOnCloseTrayHost{mockTrayHost: base}
 
@@ -188,7 +187,7 @@ func TestTraybarStop_RecoversFromClosePanicWithOwnConn(t *testing.T) {
 	defer func() { closeX11ConnFn = origClose }()
 	closeX11ConnFn = func(conn *xgb.Conn) {} // no-op
 
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	base := newMockTrayHost()
 	mod.trayHost = &panicOnCloseTrayHost{mockTrayHost: base}
 	mod.ownConn = &xgb.Conn{}
@@ -213,7 +212,7 @@ func TestBuildTrayHost_NonRegistrarWindow(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	dummyConn := &xgb.Conn{}
 	// Use a window handle that is x11WindowConn but NOT X11EventRegistrar
 	host := &mockX11WindowHandle{win: xproto.Window(42), conn: dummyConn}
@@ -234,7 +233,7 @@ func TestBuildTrayHost_NonRegistrarWindow(t *testing.T) {
 // ============================================================
 
 func TestConfigure_MonitorConfig_EmptyShowOnMonitor(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// First set ShowOnMonitor to something non-default
 	mod.Configure(componentConfig{ShowOnMonitor: "all"})
@@ -266,7 +265,7 @@ func TestConfigure_MonitorConfig_EmptyShowOnMonitor(t *testing.T) {
 // tryEnsureTrayHost is called (first call fails, or later succeeds).
 
 func TestRender_TryEnsureTrayHostCalled(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	// trayHost is nil, so Render calls tryEnsureTrayHost.
@@ -303,7 +302,7 @@ func TestRender_TryEnsureSucceedsOnRetry(t *testing.T) {
 		return mockTh, nil
 	}
 
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 	m.config.ShowOnMonitor = "all"
 
 	// Set up host and window so tryEnsureTrayHost can succeed
@@ -332,7 +331,7 @@ func TestRender_TryEnsureSucceedsOnRetry(t *testing.T) {
 // ============================================================
 
 func TestRender_ZeroIconsReturnsZeroWidthContainer(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -379,7 +378,7 @@ func TestCalculateWidthForCount_ZeroSpacing(t *testing.T) {
 // ============================================================
 
 func TestTryEnsureTrayHost_RaceConditionHasTray(t *testing.T) {
-	m := New().(*TraybarModule)
+	m := New().(*Module)
 
 	// Set trayHost so beginTrayInitAttempt finds it non-nil and returns false.
 	m.trayHost = newMockTrayHost()

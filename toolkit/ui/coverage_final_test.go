@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	"golang.org/x/image/font"
 
 	dsl "toolkit/dsl"
 	"toolkit/flux"
@@ -155,7 +154,7 @@ func TestStartAutomationFromEnv_ExecutionSuccess(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "steps.json")
 	content := `[{"type":"click","component_id":"btn1","delay_ms":0}]`
-	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write steps file: %v", err)
 	}
 
@@ -286,14 +285,6 @@ func TestRemoveNestedContainers_SingleChildContainerNotPreserved(t *testing.T) {
 }
 
 // ── NewRenderer: error from NewCanvasRendererWithImages ──
-
-type badFontManager struct {
-	testFontManager
-}
-
-func (m *badFontManager) GetFace(size int) (font.Face, error) {
-	return nil, errors.New("font load failed")
-}
 
 func TestNewRenderer_Error(t *testing.T) {
 	// NewCanvasRendererWithImages doesn't currently return errors,

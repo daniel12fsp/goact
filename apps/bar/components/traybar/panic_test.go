@@ -6,7 +6,7 @@ import (
 )
 
 func TestPanicInAcquireSelection(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	defer func() {
@@ -19,7 +19,7 @@ func TestPanicInAcquireSelection(t *testing.T) {
 }
 
 func TestPanicInProcessEvents(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -44,7 +44,7 @@ func TestPanicInProcessEvents(t *testing.T) {
 }
 
 func TestPanicInDockIcon(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	defer func() {
@@ -63,7 +63,7 @@ func TestPanicInDockIcon(t *testing.T) {
 }
 
 func TestPanicInGetIcons(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -85,7 +85,7 @@ func TestPanicInGetIcons(t *testing.T) {
 }
 
 func TestPanicInClose(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -104,7 +104,7 @@ func TestPanicInClose(t *testing.T) {
 }
 
 func TestMultiplePanicsRecovery(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	for i := 0; i < 5; i++ {
@@ -125,7 +125,7 @@ func TestMultiplePanicsRecovery(t *testing.T) {
 }
 
 func TestPanicRecoveryWithNilHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mod.trayHost = nil
 

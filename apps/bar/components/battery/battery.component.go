@@ -13,38 +13,46 @@ import (
 )
 
 const (
+	// BatteryStatusCharging indicates the battery is actively charging.
 	BatteryStatusCharging = "Charging"
-	BatteryStatusFull     = "Full"
+	// BatteryStatusFull indicates the battery is fully charged.
+	BatteryStatusFull = "Full"
 )
 
-type BatteryModule struct {
+// Module renders battery capacity, charging status, and low-battery
+// blinking alerts in the bar.
+type Module struct {
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	capacity       int
 	status         string
 	blinkState     bool
 	lastBlink      time.Time
-	icons          BatteryIcons
-	iconSrcs       BatteryIcons
+	icons          Icons
+	iconSrcs       Icons
 	padding        [4]int
 	segment        shared.SegmentConfig
 	hasInfo        bool
 	poller         shared.Poller
 }
 
-type Option func(*BatteryModule)
+// Option is a functional option for configuring a Module.
+type Option func(*Module)
 
+// WithConfig returns an Option that applies the given component configuration
+// to a Module.
 func WithConfig(cfg componentConfig) Option {
-	return func(m *BatteryModule) {
+	return func(m *Module) {
 		m.applyConfig(cfg)
 	}
 }
 
 const batteryBlinkInterval = 600 * time.Millisecond
 
+// New creates a new Module with the given options.
 func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
-	m := &BatteryModule{
+	m := &Module{
 		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.Icons,
@@ -59,7 +67,8 @@ func New(opts ...Option) module.Component {
 	return m
 }
 
-func (m *BatteryModule) Configure(cfg interface{}) error {
+// Configure applies a component configuration to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	batteryCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for battery module")
@@ -68,8 +77,7 @@ func (m *BatteryModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *BatteryModule) applyConfig(batteryCfg componentConfig) {
-
+func (m *Module) applyConfig(batteryCfg componentConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -80,7 +88,8 @@ func (m *BatteryModule) applyConfig(batteryCfg componentConfig) {
 	m.segment = batteryCfg.Segment
 }
 
-func (m *BatteryModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start begins periodic battery info polling.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	interval := m.updateInterval
 	m.mu.RUnlock()
@@ -90,12 +99,13 @@ func (m *BatteryModule) Start(ctx context.Context, host module.ModuleHost) error
 	return nil
 }
 
-func (m *BatteryModule) Stop() error {
+// Stop halts battery info polling.
+func (m *Module) Stop() error {
 	m.poller.Stop()
 	return nil
 }
 
-func (m *BatteryModule) refreshBatteryInfo() {
+func (m *Module) refreshBatteryInfo() {
 	capacity, status, err := readBatteryInfo()
 	if err != nil {
 		log.Debug("battery: failed to get info", "error", err)
@@ -111,7 +121,7 @@ func (m *BatteryModule) refreshBatteryInfo() {
 	m.mu.Unlock()
 }
 
-func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
+func (m *Module) getBatteryIcon(capacity int, status string) string {
 	m.mu.RLock()
 	icons := m.icons
 	m.mu.RUnlock()
@@ -131,7 +141,7 @@ func (m *BatteryModule) getBatteryIcon(capacity int, status string) string {
 	return icons.Discharging
 }
 
-func (m *BatteryModule) getImageSrc(capacity int, status string) string {
+func (m *Module) getImageSrc(capacity int, status string) string {
 	m.mu.RLock()
 	iconSrcs := m.iconSrcs
 	m.mu.RUnlock()
@@ -168,7 +178,8 @@ func getBatteryColor(capacity int, status string) *module.Color {
 	return shared.MustColorPtrFromHex("#1e1e1eff")
 }
 
-func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the battery render tree (icon + percentage, or N/A).
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	capacity := m.capacity
 	status := m.status
@@ -210,7 +221,7 @@ func (m *BatteryModule) Render(ctx context.Context) (*module.RenderTree, error) 
 	return m.renderNormal(iconSrc, icon, color, padding, segment), nil
 }
 
-func (m *BatteryModule) renderNA(fg *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
+func (m *Module) renderNA(fg *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
@@ -243,7 +254,7 @@ func (m *BatteryModule) renderNA(fg *module.Color, padding [4]int, segment share
 	}
 }
 
-func (m *BatteryModule) renderLowBatteryBlink(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
+func (m *Module) renderLowBatteryBlink(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
@@ -270,7 +281,7 @@ func (m *BatteryModule) renderLowBatteryBlink(padding [4]int, segment shared.Seg
 	}
 }
 
-func (m *BatteryModule) renderNormal(iconSrc, icon string, color *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
+func (m *Module) renderNormal(iconSrc, icon string, color *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{
 			Type: module.NodeContainer,
@@ -305,7 +316,8 @@ func (m *BatteryModule) renderNormal(iconSrc, icon string, color *module.Color, 
 	}
 }
 
-func (m *BatteryModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events for the Module. Currently a no-op.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
@@ -315,9 +327,15 @@ func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
 
+// Def is the component definition for the battery module, used for
+// auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "battery" }
+// ComponentName returns the name of the battery component.
+func (Def) ComponentName() string { return "battery" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// Battery is the singleton component definition for auto-registration.
 var Battery Def

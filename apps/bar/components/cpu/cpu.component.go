@@ -12,7 +12,8 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
-type CPUModule struct {
+// Module renders CPU usage as a percentage in the bar.
+type Module struct {
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	usage          float64
@@ -22,20 +23,24 @@ type CPUModule struct {
 	padding        [4]int
 	segment        shared.SegmentConfig
 	poller         shared.Poller
-	tracker        CPUTracker
+	tracker        Tracker
 }
 
-type Option func(*CPUModule)
+// Option is a functional option for configuring a Module.
+type Option func(*Module)
 
+// WithConfig returns an Option that applies the given component configuration
+// to a Module.
 func WithConfig(cfg componentConfig) Option {
-	return func(m *CPUModule) {
+	return func(m *Module) {
 		m.applyConfig(cfg)
 	}
 }
 
+// New creates a new Module with the given options.
 func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
-	m := &CPUModule{
+	m := &Module{
 		updateInterval: defaults.UpdateInterval,
 		icon:           defaults.Icon,
 		iconSrc:        defaults.ImageSrc,
@@ -50,7 +55,8 @@ func New(opts ...Option) module.Component {
 	return m
 }
 
-func (m *CPUModule) Configure(cfg interface{}) error {
+// Configure applies a component configuration to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	cpuCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for cpu module")
@@ -59,8 +65,7 @@ func (m *CPUModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *CPUModule) applyConfig(cpuCfg componentConfig) {
-
+func (m *Module) applyConfig(cpuCfg componentConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -71,7 +76,8 @@ func (m *CPUModule) applyConfig(cpuCfg componentConfig) {
 	m.segment = cpuCfg.Segment
 }
 
-func (m *CPUModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start begins periodic CPU usage polling.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	interval := m.updateInterval
 	m.mu.RUnlock()
@@ -81,12 +87,13 @@ func (m *CPUModule) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
 
-func (m *CPUModule) Stop() error {
+// Stop halts CPU usage polling.
+func (m *Module) Stop() error {
 	m.poller.Stop()
 	return nil
 }
 
-func (m *CPUModule) refreshUsage() {
+func (m *Module) refreshUsage() {
 	usage, err := m.tracker.readCPUUsage()
 	if err != nil {
 		log.Debug("cpu: failed to get usage", "error", err)
@@ -101,7 +108,8 @@ func (m *CPUModule) refreshUsage() {
 	m.mu.Unlock()
 }
 
-func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the CPU render tree (icon + percentage, or ERR).
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	hasUsage := m.hasUsage
 	usage := m.usage
@@ -123,15 +131,21 @@ func (m *CPUModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }
 
-func (m *CPUModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events for the Module. Currently a no-op.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
 }
 
+// Def is the component definition for the cpu module, used for auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "cpu" }
+// ComponentName returns the name of the cpu component.
+func (Def) ComponentName() string { return "cpu" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// CPU is the singleton component definition for auto-registration.
 var CPU Def

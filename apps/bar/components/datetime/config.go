@@ -1,3 +1,4 @@
+// Package datetime provides a bar module that displays the current date/time.
 package datetime
 
 import (

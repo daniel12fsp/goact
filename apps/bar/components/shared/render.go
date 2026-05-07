@@ -2,6 +2,8 @@ package shared
 
 import module "bar/components"
 
+// DefaultForeground returns the segment foreground color, falling back to the
+// provided default if none is configured.
 func DefaultForeground(segment SegmentConfig, fallback module.Color) *module.Color {
 	fg := ColorFromConfig(segment.Foreground)
 	if fg != nil {
@@ -11,6 +13,7 @@ func DefaultForeground(segment SegmentConfig, fallback module.Color) *module.Col
 	return &copy
 }
 
+// SegmentContainerStyle builds a container Style from padding and segment config.
 func SegmentContainerStyle(padding [4]int, segment SegmentConfig) module.Style {
 	return module.Style{
 		Padding:      padding,
@@ -20,6 +23,7 @@ func SegmentContainerStyle(padding [4]int, segment SegmentConfig) module.Style {
 	}
 }
 
+// MetricRow produces a standard metric render tree (icon + text).
 func MetricRow(
 	padding [4]int,
 	segment SegmentConfig,
@@ -33,6 +37,7 @@ func MetricRow(
 	return metricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize, false, "")
 }
 
+// InteractiveMetricRow produces a metric render tree with click/tap support.
 func InteractiveMetricRow(
 	padding [4]int,
 	segment SegmentConfig,
@@ -90,6 +95,7 @@ func metricRow(
 	}
 }
 
+// ErrorRow produces an error indicator render tree.
 func ErrorRow(padding [4]int, iconSrc string, icon string, text string) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{

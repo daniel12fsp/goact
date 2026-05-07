@@ -17,6 +17,7 @@ func isDone(done <-chan struct{}) bool {
 	}
 }
 
+// Poller manages repetitive polling with a configurable interval.
 type Poller struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -25,6 +26,7 @@ type Poller struct {
 	wg      sync.WaitGroup
 }
 
+// Start initializes the poller with the given context.
 func (p *Poller) Start(ctx context.Context) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -36,6 +38,7 @@ func (p *Poller) Start(ctx context.Context) {
 	p.done = runCtx.Done()
 }
 
+// Stop cancels the poller and waits for the polling goroutine to finish.
 func (p *Poller) Stop() {
 	p.mu.Lock()
 	cancel := p.cancel
@@ -55,6 +58,7 @@ func (p *Poller) Stop() {
 	p.mu.Unlock()
 }
 
+// Trigger starts or restarts periodic polling with the given refresh function.
 func (p *Poller) Trigger(ctx context.Context, interval, fallbackInterval time.Duration, refresh func(), requestUpdate func()) {
 	p.mu.Lock()
 	if p.cancel == nil {
@@ -72,36 +76,36 @@ func (p *Poller) Trigger(ctx context.Context, interval, fallbackInterval time.Du
 	p.wg.Add(1)
 	p.mu.Unlock()
 
-	if refresh != nil {
-		refresh()
-	}
-	if requestUpdate != nil {
-		requestUpdate()
-	}
+	callIfNotNil(refresh)
+	callIfNotNil(requestUpdate)
 
 	if interval <= 0 {
 		interval = fallbackInterval
 	}
 
-	go func() {
-		defer p.wg.Done()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-done:
+	go p.pollLoop(done, interval, refresh, requestUpdate)
+}
+
+func callIfNotNil(fn func()) {
+	if fn != nil {
+		fn()
+	}
+}
+
+func (p *Poller) pollLoop(done <-chan struct{}, interval time.Duration, refresh func(), requestUpdate func()) {
+	defer p.wg.Done()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+			if isDone(done) {
 				return
-			case <-ticker.C:
-				if isDone(done) {
-					return
-				}
-				if refresh != nil {
-					refresh()
-				}
-				if requestUpdate != nil {
-					requestUpdate()
-				}
 			}
+			callIfNotNil(refresh)
+			callIfNotNil(requestUpdate)
 		}
-	}()
+	}
 }

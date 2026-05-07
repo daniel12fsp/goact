@@ -6,13 +6,18 @@ import (
 	"toolkit/ui/components"
 )
 
+// PowerlineDirection selects which way a powerline separator arrow points.
 type PowerlineDirection int
 
 const (
+	// PowerlineRight draws an arrow pointing right.
 	PowerlineRight PowerlineDirection = iota
+	// PowerlineLeft draws an arrow pointing left.
 	PowerlineLeft
 )
 
+// DrawPowerlineSeparator draws a powerline-style triangular separator between
+// two adjacent bar segments.
 func DrawPowerlineSeparator(canvas *Canvas, x, barHeight, sepWidth int, leftColor, rightColor color.Color, direction PowerlineDirection) {
 	if sepWidth <= 0 || barHeight <= 0 {
 		return
@@ -64,6 +69,8 @@ func DrawPowerlineSeparator(canvas *Canvas, x, barHeight, sepWidth int, leftColo
 	}
 }
 
+// ColorFromModuleColor converts a RenderColor to a standard color.RGBA, falling
+// back to transparent black when nil.
 func ColorFromModuleColor(c *components.RenderColor) color.RGBA {
 	if c == nil {
 		return mustRGBAFromHex("#00000000")

@@ -1,3 +1,4 @@
+// Package disk provides a bar module that displays disk usage for a mount point.
 package disk
 
 import (

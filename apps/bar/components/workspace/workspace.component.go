@@ -1,3 +1,5 @@
+// Package workspace provides a bar module that displays workspace indicators
+// for window managers (i3, sway).
 package workspace
 
 import (
@@ -15,31 +17,36 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
-type WorkspaceModule struct {
-	wmType      wm.WMType
+// Module renders workspace buttons and handles workspace switching
+// via the active window manager.
+type Module struct {
+	wmType      wm.Type
 	wm          wm.WindowManager
-	host        module.ModuleHost
+	host        module.Host
 	mu          sync.RWMutex
 	stopChan    chan struct{}
-	style       WorkspaceStyleConfig
+	style       StyleConfig
 	segment     shared.SegmentConfig
-	buttons     map[string]*WorkspaceButtonComponent
+	buttons     map[string]*ButtonComponent
 	monitorID   string
 	monitorName string
 }
 
+// New creates a new Module with default configuration.
 func New() module.Component {
 	defaults := defaultConfig()
-	return &WorkspaceModule{
+	return &Module{
 		wmType:   wm.WMTypeAuto,
 		stopChan: make(chan struct{}),
 		style:    defaults.Style,
 		segment:  defaults.Segment,
-		buttons:  make(map[string]*WorkspaceButtonComponent),
+		buttons:  make(map[string]*ButtonComponent),
 	}
 }
 
-func (m *WorkspaceModule) Configure(cfg interface{}) error {
+// Configure applies workspace configuration, including window manager
+// type, styling, and monitor filtering.
+func (m *Module) Configure(cfg interface{}) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -71,7 +78,8 @@ func (m *WorkspaceModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the workspace indicator render tree.
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	windowManager := m.wm
 	segment := m.segment
@@ -152,10 +160,10 @@ func (m *WorkspaceModule) Render(ctx context.Context) (*module.RenderTree, error
 	}, nil
 }
 
-func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces []wm.Workspace) []*module.Node {
+func (m *Module) renderWorkspaceItems(ctx context.Context, workspaces []wm.Workspace) []*module.Node {
 	m.mu.Lock()
 	if m.buttons == nil {
-		m.buttons = make(map[string]*WorkspaceButtonComponent)
+		m.buttons = make(map[string]*ButtonComponent)
 	}
 	style := m.style
 	monitorID := m.monitorID
@@ -163,56 +171,13 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 	activeOutput := activeOutputID(workspaces)
 	log.Info(
 		"workspace: monitor filter context",
-		"monitor_id", monitorID,
-		"monitor_name", monitorName,
-		"active_output", activeOutput,
-		"workspace_count", len(workspaces),
+		"monitor_id", monitorID, "monitor_name", monitorName,
+		"active_output", activeOutput, "workspace_count", len(workspaces),
 	)
 
-	if monitorID != "" || monitorName != "" {
-		filtered := make([]wm.Workspace, 0, len(workspaces))
-		for _, ws := range workspaces {
-			matched := outputMatchesMonitor(ws.Output, monitorID, monitorName)
-			log.Info(
-				"workspace: output match",
-				"workspace", workspaceActionPayload(ws),
-				"output", ws.Output,
-				"matched", matched,
-			)
-			if matched {
-				filtered = append(filtered, ws)
-			}
-		}
-		workspaces = filtered
-		log.Debug("workspace: filtered workspaces", "count", len(workspaces))
-	}
-
-	next := make(map[string]struct{}, len(workspaces))
-	buttons := make([]*WorkspaceButtonComponent, 0, len(workspaces))
-	for _, ws := range workspaces {
-		payload := workspaceActionPayload(ws)
-		if payload == "" {
-			continue
-		}
-		label := workspaceText(ws)
-		buttonStyle := workspaceButtonStyle(style, ws, monitorID, activeOutput)
-		button, exists := m.buttons[payload]
-		if !exists {
-			button = NewWorkspaceButtonComponent(payload, label, payload, buttonStyle)
-			m.buttons[payload] = button
-			button.Trigger(ctx, nil)
-		} else {
-			button.SetState(label, payload, buttonStyle)
-		}
-		next[payload] = struct{}{}
-		buttons = append(buttons, button)
-	}
-
-	for key := range m.buttons {
-		if _, keep := next[key]; !keep {
-			delete(m.buttons, key)
-		}
-	}
+	filtered := filterWorkspacesForMonitor(workspaces, monitorID, monitorName)
+	buttons, next := buildWorkspaceButtons(m.buttons, filtered, style, monitorID, activeOutput, ctx)
+	cleanupStaleButtons(m.buttons, next)
 	m.mu.Unlock()
 
 	items := make([]*module.Node, 0, len(buttons))
@@ -227,7 +192,55 @@ func (m *WorkspaceModule) renderWorkspaceItems(ctx context.Context, workspaces [
 	return items
 }
 
-func workspaceButtonStyle(style WorkspaceStyleConfig, ws wm.Workspace, monitorID string, activeOutput string) module.Style {
+func filterWorkspacesForMonitor(workspaces []wm.Workspace, monitorID, monitorName string) []wm.Workspace {
+	if monitorID == "" && monitorName == "" {
+		return workspaces
+	}
+	filtered := make([]wm.Workspace, 0, len(workspaces))
+	for _, ws := range workspaces {
+		matched := outputMatchesMonitor(ws.Output, monitorID, monitorName)
+		log.Info("workspace: output match", "workspace", workspaceActionPayload(ws), "output", ws.Output, "matched", matched)
+		if matched {
+			filtered = append(filtered, ws)
+		}
+	}
+	log.Debug("workspace: filtered workspaces", "count", len(filtered))
+	return filtered
+}
+
+func buildWorkspaceButtons(buttons map[string]*ButtonComponent, workspaces []wm.Workspace, style StyleConfig, monitorID, activeOutput string, ctx context.Context) ([]*ButtonComponent, map[string]struct{}) {
+	next := make(map[string]struct{}, len(workspaces))
+	result := make([]*ButtonComponent, 0, len(workspaces))
+	for _, ws := range workspaces {
+		payload := workspaceActionPayload(ws)
+		if payload == "" {
+			continue
+		}
+		label := workspaceText(ws)
+		buttonStyle := workspaceButtonStyle(style, ws, monitorID, activeOutput)
+		button, exists := buttons[payload]
+		if !exists {
+			button = NewWorkspaceButtonComponent(payload, label, payload, buttonStyle)
+			buttons[payload] = button
+			button.Trigger(ctx, nil)
+		} else {
+			button.SetState(label, payload, buttonStyle)
+		}
+		next[payload] = struct{}{}
+		result = append(result, button)
+	}
+	return result, next
+}
+
+func cleanupStaleButtons(buttons map[string]*ButtonComponent, keep map[string]struct{}) {
+	for key := range buttons {
+		if _, ok := keep[key]; !ok {
+			delete(buttons, key)
+		}
+	}
+}
+
+func workspaceButtonStyle(style StyleConfig, ws wm.Workspace, monitorID string, activeOutput string) module.Style {
 	var color *module.Color
 	var bgColor *module.Color
 	var borderColor *module.Color
@@ -403,7 +416,9 @@ func parseHexByte(value string) (uint8, bool) {
 	return uint8(parsed), true
 }
 
-func (m *WorkspaceModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start initializes the workspace module and begins watching for workspace
+// changes from the window manager.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	wmType := m.wmType
 	m.mu.RUnlock()
@@ -429,13 +444,15 @@ func (m *WorkspaceModule) Start(ctx context.Context, host module.ModuleHost) err
 	return nil
 }
 
-func (m *WorkspaceModule) Stop() error {
+// Stop terminates workspace event watching and closes the window manager
+// connection.
+func (m *Module) Stop() error {
 	m.mu.Lock()
 	stopChan := m.stopChan
 	m.stopChan = nil
 	windowManager := m.wm
 	m.wm = nil
-	m.buttons = make(map[string]*WorkspaceButtonComponent)
+	m.buttons = make(map[string]*ButtonComponent)
 	m.mu.Unlock()
 
 	if stopChan != nil {
@@ -449,7 +466,7 @@ func (m *WorkspaceModule) Stop() error {
 	return nil
 }
 
-func (m *WorkspaceModule) watchEvents(ctx context.Context) {
+func (m *Module) watchEvents(ctx context.Context) {
 	m.mu.RLock()
 	windowManager := m.wm
 	stopChan := m.stopChan
@@ -480,13 +497,15 @@ func (m *WorkspaceModule) watchEvents(ctx context.Context) {
 	}
 }
 
-func (m *WorkspaceModule) SetBackend(wmType wm.WMType) {
+// SetBackend configures the window manager type for the Module.
+func (m *Module) SetBackend(wmType wm.Type) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.wmType = wmType
 }
 
-func (m *WorkspaceModule) SwitchWorkspace(id string) error {
+// SwitchWorkspace switches to the workspace with the given ID.
+func (m *Module) SwitchWorkspace(id string) error {
 	m.mu.RLock()
 	windowManager := m.wm
 	m.mu.RUnlock()
@@ -498,7 +517,8 @@ func (m *WorkspaceModule) SwitchWorkspace(id string) error {
 	return windowManager.SwitchWorkspace(id)
 }
 
-func (m *WorkspaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes workspace switching UI button press events.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	if ev.Type != module.UIEventButtonPress {
 		return false
@@ -513,9 +533,15 @@ func (m *WorkspaceModule) HandleEvent(ctx context.Context, ev module.UIEvent) bo
 	return true
 }
 
+// Def is the component definition for the workspace module, used for
+// auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "workspace" }
+// ComponentName returns the name of the workspace component.
+func (Def) ComponentName() string { return "workspace" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// Workspace is the singleton component definition for auto-registration.
 var Workspace Def

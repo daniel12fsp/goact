@@ -12,30 +12,35 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
-type VolumeModule struct {
+// Module renders audio volume and mute state in the bar.
+type Module struct {
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	volume         int
 	muted          bool
-	icons          VolumeIcons
-	iconSrcs       VolumeImageSrcs
+	icons          Icons
+	iconSrcs       ImageSrcs
 	padding        [4]int
 	segment        shared.SegmentConfig
 	hasInfo        bool
 	poller         shared.Poller
 }
 
-type Option func(*VolumeModule)
+// Option is a functional option for configuring a Module.
+type Option func(*Module)
 
+// WithConfig returns an Option that applies the given component configuration
+// to a Module.
 func WithConfig(cfg componentConfig) Option {
-	return func(m *VolumeModule) {
+	return func(m *Module) {
 		m.applyConfig(cfg)
 	}
 }
 
+// New creates a new Module with the given options.
 func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
-	m := &VolumeModule{
+	m := &Module{
 		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.ImageSrcs,
@@ -50,7 +55,8 @@ func New(opts ...Option) module.Component {
 	return m
 }
 
-func (m *VolumeModule) Configure(cfg interface{}) error {
+// Configure applies a component configuration to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	volumeCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for volume module")
@@ -59,8 +65,7 @@ func (m *VolumeModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *VolumeModule) applyConfig(volumeCfg componentConfig) {
-
+func (m *Module) applyConfig(volumeCfg componentConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -71,7 +76,8 @@ func (m *VolumeModule) applyConfig(volumeCfg componentConfig) {
 	m.segment = volumeCfg.Segment
 }
 
-func (m *VolumeModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start begins periodic volume polling.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	interval := m.updateInterval
 	m.mu.RUnlock()
@@ -81,12 +87,13 @@ func (m *VolumeModule) Start(ctx context.Context, host module.ModuleHost) error 
 	return nil
 }
 
-func (m *VolumeModule) Stop() error {
+// Stop halts volume polling.
+func (m *Module) Stop() error {
 	m.poller.Stop()
 	return nil
 }
 
-func (m *VolumeModule) refreshVolume() {
+func (m *Module) refreshVolume() {
 	vol, muted, err := shared.GetAudioVolume()
 	if err != nil {
 		log.Debug("volume: failed to get volume", "error", err)
@@ -102,7 +109,7 @@ func (m *VolumeModule) refreshVolume() {
 	m.mu.Unlock()
 }
 
-func (m *VolumeModule) getVolumeIcon(volume int, muted bool) string {
+func (m *Module) getVolumeIcon(volume int, muted bool) string {
 	m.mu.RLock()
 	icons := m.icons
 	m.mu.RUnlock()
@@ -113,14 +120,14 @@ func (m *VolumeModule) getVolumeIcon(volume int, muted bool) string {
 
 	if volume < 30 {
 		return icons.Low
-	} else if volume < 70 {
-		return icons.Medium
-	} else {
-		return icons.High
 	}
+	if volume < 70 {
+		return icons.Medium
+	}
+	return icons.High
 }
 
-func (m *VolumeModule) getVolumeImageSrc(volume int, muted bool) string {
+func (m *Module) getVolumeImageSrc(volume int, muted bool) string {
 	m.mu.RLock()
 	iconSrcs := m.iconSrcs
 	m.mu.RUnlock()
@@ -130,14 +137,15 @@ func (m *VolumeModule) getVolumeImageSrc(volume int, muted bool) string {
 	}
 	if volume < 30 {
 		return iconSrcs.Low
-	} else if volume < 70 {
-		return iconSrcs.Medium
-	} else {
-		return iconSrcs.High
 	}
+	if volume < 70 {
+		return iconSrcs.Medium
+	}
+	return iconSrcs.High
 }
 
-func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the volume render tree (icon + percentage, or ERR).
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	vol := m.volume
 	muted := m.muted
@@ -167,7 +175,8 @@ func (m *VolumeModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return shared.InteractiveMetricRow(padding, segment, iconSrc, icon, text, color, 14, 12, "toggle"), nil
 }
 
-func (m *VolumeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events (mute toggle, volume scroll) for the volume module.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	if ev.Type != module.UIEventButtonPress {
 		return false
@@ -196,11 +205,11 @@ func (m *VolumeModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool 
 	}
 }
 
-func (m *VolumeModule) toggleMute() error {
+func (m *Module) toggleMute() error {
 	return shared.ToggleMute(shared.AudioTargetSink)
 }
 
-func (m *VolumeModule) setVolume(delta int) error {
+func (m *Module) setVolume(delta int) error {
 	return shared.SetVolume(shared.AudioTargetSink, delta)
 }
 
@@ -208,9 +217,14 @@ func colorConfigToModule(c *shared.ColorConfig) *module.Color {
 	return shared.ColorFromConfig(c)
 }
 
+// Def is the component definition for the volume module, used for auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "volume" }
+// ComponentName returns the name of the volume component.
+func (Def) ComponentName() string { return "volume" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// Volume is the singleton component definition for auto-registration.
 var Volume Def

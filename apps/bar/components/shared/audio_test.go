@@ -139,37 +139,26 @@ func TestDetectAudioBackend_PipeWire(t *testing.T) {
 	t.Cleanup(resetAudioBackendCache)
 	t.Cleanup(func() { SetAudioConfig(AudioConfig{}) })
 
-	SetAudioConfig(AudioConfig{
-		HasCommandFn: func(cmd string) bool {
-			return cmd == "pactl" || cmd == "pw-cli"
-		},
-		CommandRunsFn: func(cmd string, args ...string) bool {
-			if cmd == "pactl" {
-				return true
-			}
-			if cmd == "pw-cli" && len(args) == 2 && args[0] == "info" {
-				return true
-			}
-			return false
-		},
-	})
+	cfg := pipeWireAudioConfig()
+	SetAudioConfig(cfg)
 
-	backend := detectAudioBackend(AudioConfig{
-		HasCommandFn: func(cmd string) bool {
-			return cmd == "pactl" || cmd == "pw-cli"
-		},
-		CommandRunsFn: func(cmd string, args ...string) bool {
-			if cmd == "pactl" {
-				return true
-			}
-			if cmd == "pw-cli" && len(args) == 2 && args[0] == "info" {
-				return true
-			}
-			return false
-		},
-	})
+	backend := detectAudioBackend(cfg)
 	if backend != AudioBackendPipeWire {
 		t.Errorf("expected pipewire, got %q", backend)
+	}
+}
+
+func pipeWireAudioConfig() AudioConfig {
+	return AudioConfig{
+		HasCommandFn: func(cmd string) bool {
+			return cmd == "pactl" || cmd == "pw-cli"
+		},
+		CommandRunsFn: func(cmd string, args ...string) bool {
+			if cmd == "pactl" {
+				return true
+			}
+			return cmd == "pw-cli" && len(args) == 2 && args[0] == "info"
+		},
 	}
 }
 

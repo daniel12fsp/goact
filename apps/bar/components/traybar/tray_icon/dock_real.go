@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"os"
 
 	"github.com/jezek/xgb/xproto"
 )
@@ -33,7 +34,11 @@ func (r *realDockSender) SendDock(iconWindow xproto.Window) error {
 	if err != nil {
 		return fmt.Errorf("socket dial failed: %w", err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "dock: close error: %v\n", err)
+		}
+	}()
 
 	var buf [4]byte
 	binary.BigEndian.PutUint32(buf[:], uint32(iconWindow))

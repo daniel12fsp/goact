@@ -34,6 +34,7 @@ func startXvfb(t *testing.T) (display string, cleanup func()) {
 		display = fmt.Sprintf(":%d", d)
 		lockFile := fmt.Sprintf("/tmp/.X%d-lock", d)
 		if _, err := os.Stat(lockFile); os.IsNotExist(err) {
+			// #nosec G204 -- test helper; xvfbPath comes from env or well-known locations
 			cmd := exec.Command(xvfbPath, display, "-screen", "0", "1280x1024x24", "-ac")
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr
@@ -60,38 +61,11 @@ func startXvfb(t *testing.T) (display string, cleanup func()) {
 }
 
 // TestRealX11_Methods tests all realX11 methods against a virtual X server.
-func TestRealX11_Methods(t *testing.T) {
-	display, cleanup := startXvfb(t)
+func TestRealX11_WindowLifecycle(t *testing.T) {
+	r, screen, wid, cleanup := setupRealX11Test(t)
 	defer cleanup()
 
-	conn, err := xgb.NewConnDisplay(display)
-	if err != nil {
-		t.Fatalf("failed to connect to Xvfb: %v", err)
-	}
-
-	r := newRealX11(conn)
-
-	// Test Setup
-	setup := r.Setup()
-	if setup == nil {
-		t.Fatal("Setup returned nil")
-	}
-	if len(setup.Roots) == 0 {
-		t.Fatal("no screens available")
-	}
-	screen := &setup.Roots[0]
-
-	// Test NewWindowID
-	wid, err := r.NewWindowID()
-	if err != nil {
-		t.Fatalf("NewWindowID failed: %v", err)
-	}
-	if wid == 0 {
-		t.Fatal("NewWindowID returned 0")
-	}
-
-	// Test CreateWindow
-	err = r.CreateWindow(screen.RootDepth, wid, screen.Root, 0, 0, 100, 100, 1,
+	err := r.CreateWindow(screen.RootDepth, wid, screen.Root, 0, 0, 100, 100, 1,
 		xproto.WindowClassInputOutput, screen.RootVisual,
 		xproto.CwBackPixel|xproto.CwEventMask,
 		[]uint32{0x224466, xproto.EventMaskExposure | xproto.EventMaskStructureNotify})
@@ -99,88 +73,120 @@ func TestRealX11_Methods(t *testing.T) {
 		t.Fatalf("CreateWindow failed: %v", err)
 	}
 
-	// Test MapWindow
 	if err := r.MapWindow(wid); err != nil {
 		t.Fatalf("MapWindow failed: %v", err)
 	}
 
-	// Test GetGeometry (window exists)
 	exists, err := r.GetGeometry(xproto.Drawable(wid))
-	if err != nil {
-		t.Fatalf("GetGeometry failed: %v", err)
-	}
-	if !exists {
-		t.Fatal("GetGeometry: window should exist")
+	if err != nil || !exists {
+		t.Fatalf("GetGeometry: window should exist (err=%v, exists=%v)", err, exists)
 	}
 
-	// Test GetGeometry (window doesn't exist)
 	exists, _ = r.GetGeometry(xproto.Drawable(0xFFFFFFFF))
 	if exists {
 		t.Fatal("GetGeometry: non-existent window should not exist")
 	}
 
-	// Test ChangeWindowAttributes
 	if err := r.ChangeWindowAttributes(wid, xproto.CwBackPixel, []uint32{0xFF0000}); err != nil {
 		t.Fatalf("ChangeWindowAttributes failed: %v", err)
 	}
 
-	// Test InternAtom
-	atom, err := r.InternAtom("_NET_WM_NAME")
-	if err != nil {
-		t.Fatalf("InternAtom failed: %v", err)
-	}
-	if atom == 0 {
-		t.Fatal("InternAtom returned 0")
-	}
-
-	// Test GetSelectionOwner
-	owner, err := r.GetSelectionOwner(atom)
-	if err != nil {
-		t.Fatalf("GetSelectionOwner failed: %v", err)
-	}
-	_ = owner
-
-	// Test SetSelectionOwner
-	if err := r.SetSelectionOwner(wid, atom, xproto.TimeCurrentTime); err != nil {
-		t.Fatalf("SetSelectionOwner failed: %v", err)
-	}
-
-	// Test SendEvent
-	eventBytes := make([]byte, 32)
-	eventBytes[0] = 2 // DestroyNotify event code
-	r.SendEvent(false, screen.Root, xproto.EventMaskNoEvent, string(eventBytes))
-	r.Sync()
-
-	// Test DestroyWindow
 	r.DestroyWindow(wid)
 	exists, _ = r.GetGeometry(xproto.Drawable(wid))
 	if exists {
 		t.Fatal("GetGeometry: window should be destroyed")
 	}
+}
 
-	// Test Sync
+func TestRealX11_AtomsAndSelection(t *testing.T) {
+	r, screen, wid, cleanup := setupRealX11Test(t)
+	defer cleanup()
+
+	if err := r.CreateWindow(screen.RootDepth, wid, screen.Root, 0, 0, 100, 100, 1,
+		xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel,
+		[]uint32{0x224466}); err != nil {
+		t.Fatalf("CreateWindow failed: %v", err)
+	}
+
+	atom, err := r.InternAtom("_NET_WM_NAME")
+	if err != nil || atom == 0 {
+		t.Fatalf("InternAtom failed: %v (atom=%d)", err, atom)
+	}
+
+	if _, err := r.GetSelectionOwner(atom); err != nil {
+		t.Fatalf("GetSelectionOwner failed: %v", err)
+	}
+
+	if err := r.SetSelectionOwner(wid, atom, xproto.TimeCurrentTime); err != nil {
+		t.Fatalf("SetSelectionOwner failed: %v", err)
+	}
+}
+
+func TestRealX11_EventsAndSync(t *testing.T) {
+	r, screen, wid, cleanup := setupRealX11Test(t)
+	defer cleanup()
+
+	if err := r.CreateWindow(screen.RootDepth, wid, screen.Root, 0, 0, 100, 100, 1,
+		xproto.WindowClassInputOutput, screen.RootVisual, xproto.CwBackPixel,
+		[]uint32{0x224466}); err != nil {
+		t.Fatalf("CreateWindow failed: %v", err)
+	}
+
+	eventBytes := make([]byte, 32)
+	eventBytes[0] = 2 // DestroyNotify event code
+	r.SendEvent(false, screen.Root, xproto.EventMaskNoEvent, string(eventBytes))
 	r.Sync()
+}
 
-	// Test error paths: close connection then call methods
+func TestRealX11_ErrorPaths(t *testing.T) {
+	r, _, _, cleanup := setupRealX11Test(t)
+	defer cleanup()
+
 	r.Close()
 
-	_, err = r.InternAtom("TEST")
-	if err == nil {
+	if _, err := r.InternAtom("TEST"); err == nil {
 		t.Log("InternAtom on closed conn: no error (platform specific)")
 	}
 
-	_, err = r.GetSelectionOwner(0)
-	if err == nil {
+	if _, err := r.GetSelectionOwner(0); err == nil {
 		t.Log("GetSelectionOwner on closed conn: no error (platform specific)")
 	}
 
-	_, err = r.WaitForEvent()
-	if err == nil {
+	if _, err := r.WaitForEvent(); err == nil {
 		t.Log("WaitForEvent on closed conn: no error (platform specific)")
 	}
 
-	// Double close should not panic
-	r.Close()
+	r.Close() // double close should not panic
+}
+
+func setupRealX11Test(t *testing.T) (r *realX11, screen *xproto.ScreenInfo, wid xproto.Window, cleanup func()) {
+	t.Helper()
+	display, cleanup := startXvfb(t)
+	conn, err := xgb.NewConnDisplay(display)
+	if err != nil {
+		t.Fatalf("failed to connect to Xvfb: %v", err)
+	}
+
+	r = newRealX11(conn)
+
+	setup := r.Setup()
+	if setup == nil {
+		t.Fatal("Setup returned nil")
+	}
+	if len(setup.Roots) == 0 {
+		t.Fatal("no screens available")
+	}
+	screen = &setup.Roots[0]
+
+	wid, err = r.NewWindowID()
+	if err != nil {
+		t.Fatalf("NewWindowID failed: %v", err)
+	}
+	if wid == 0 {
+		t.Fatal("NewWindowID returned 0")
+	}
+
+	return r, screen, wid, cleanup
 }
 
 // TestRunTrayIcon_Integration tests the full runTrayIcon flow against Xvfb.

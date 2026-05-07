@@ -6,9 +6,9 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
-// X11Conn abstracts all X11 protocol operations needed by the backend and tray.
+// Conn abstracts all X11 protocol operations needed by the backend and tray.
 // This enables full unit testing without a live X11 display.
-type X11Conn interface {
+type Conn interface {
 	// Connection lifecycle
 	WaitForEvent() (xgb.Event, error)
 	Sync()
@@ -18,10 +18,10 @@ type X11Conn interface {
 	SetupInfo() *xproto.SetupInfo
 
 	// Resource IDs
-	NewWindowId() (xproto.Window, error)
-	NewGcontextId() (xproto.Gcontext, error)
-	NewFontId() (xproto.Font, error)
-	NewCursorId() (xproto.Cursor, error)
+	NewWindowID() (xproto.Window, error)
+	NewGcontextID() (xproto.Gcontext, error)
+	NewFontID() (xproto.Font, error)
+	NewCursorID() (xproto.Cursor, error)
 
 	// Windows (checked)
 	CreateWindowChecked(depth byte, wid, parent xproto.Window, x, y int16, w, h uint16, borderWidth uint16, class uint16, visual xproto.Visualid, valueMask uint32, valueList []uint32) error
@@ -42,7 +42,7 @@ type X11Conn interface {
 	PutImageChecked(format byte, drawable xproto.Drawable, gc xproto.Gcontext, w, h uint16, dstX, dstY int16, leftPad byte, depth byte, data []byte) error
 
 	// Properties / Atoms
-	ChangePropertyChecked(mode byte, window xproto.Window, property, type_ xproto.Atom, format byte, dataLen uint32, data []byte) error
+	ChangePropertyChecked(mode byte, window xproto.Window, property, typ xproto.Atom, format byte, dataLen uint32, data []byte) error
 	InternAtom(onlyIfExists bool, name string) (xproto.Atom, error)
 
 	// Input / Focus
@@ -67,15 +67,15 @@ type X11Conn interface {
 }
 
 // x11conn is an unexported alias for internal use in this package.
-type x11conn = X11Conn
+type x11conn = Conn
 
-// realX11Conn adapts *xgb.Conn to the X11Conn interface.
+// realX11Conn adapts *xgb.Conn to the Conn interface.
 type realX11Conn struct {
 	conn *xgb.Conn
 }
 
 // NewRealX11Conn creates a real X11 connection adapter wrapping a raw *xgb.Conn.
-func NewRealX11Conn(conn *xgb.Conn) X11Conn {
+func NewRealX11Conn(conn *xgb.Conn) Conn {
 	return &realX11Conn{conn: conn}
 }
 
@@ -92,10 +92,10 @@ func (r *realX11Conn) Close()                           { r.conn.Close() }
 func (r *realX11Conn) SetupInfo() *xproto.SetupInfo { return xproto.Setup(r.conn) }
 
 // Resource IDs
-func (r *realX11Conn) NewWindowId() (xproto.Window, error)     { return xproto.NewWindowId(r.conn) }
-func (r *realX11Conn) NewGcontextId() (xproto.Gcontext, error) { return xproto.NewGcontextId(r.conn) }
-func (r *realX11Conn) NewFontId() (xproto.Font, error)         { return xproto.NewFontId(r.conn) }
-func (r *realX11Conn) NewCursorId() (xproto.Cursor, error)     { return xproto.NewCursorId(r.conn) }
+func (r *realX11Conn) NewWindowID() (xproto.Window, error)     { return xproto.NewWindowId(r.conn) }
+func (r *realX11Conn) NewGcontextID() (xproto.Gcontext, error) { return xproto.NewGcontextId(r.conn) }
+func (r *realX11Conn) NewFontID() (xproto.Font, error)         { return xproto.NewFontId(r.conn) }
+func (r *realX11Conn) NewCursorID() (xproto.Cursor, error)     { return xproto.NewCursorId(r.conn) }
 
 // Windows (checked)
 func (r *realX11Conn) CreateWindowChecked(depth byte, wid, parent xproto.Window, x, y int16, w, h uint16, bw uint16, class uint16, visual xproto.Visualid, mask uint32, list []uint32) error {
@@ -140,11 +140,11 @@ func (r *realX11Conn) PutImageChecked(format byte, drawable xproto.Drawable, gc 
 }
 
 // Properties
-func (r *realX11Conn) ChangePropertyChecked(mode byte, window xproto.Window, property, type_ xproto.Atom, format byte, dataLen uint32, data []byte) error {
-	return xproto.ChangePropertyChecked(r.conn, mode, window, property, type_, format, dataLen, data).Check()
+func (r *realX11Conn) ChangePropertyChecked(mode byte, window xproto.Window, property, typ xproto.Atom, format byte, dataLen uint32, data []byte) error {
+	return xproto.ChangePropertyChecked(r.conn, mode, window, property, typ, format, dataLen, data).Check()
 }
 func (r *realX11Conn) InternAtom(onlyIfExists bool, name string) (xproto.Atom, error) {
-	reply, err := xproto.InternAtom(r.conn, onlyIfExists, uint16(len(name)), name).Reply()
+	reply, err := xproto.InternAtom(r.conn, onlyIfExists, safeLenToUint16(len(name)), name).Reply()
 	if err != nil {
 		return 0, err
 	}
@@ -164,7 +164,7 @@ func (r *realX11Conn) GetKeyboardMappingReply(firstKeycode xproto.Keycode, count
 
 // Cursors
 func (r *realX11Conn) OpenFontChecked(font xproto.Font, name string) error {
-	return xproto.OpenFontChecked(r.conn, font, uint16(len(name)), name).Check()
+	return xproto.OpenFontChecked(r.conn, font, safeLenToUint16(len(name)), name).Check()
 }
 func (r *realX11Conn) CloseFont(font xproto.Font) {
 	xproto.CloseFont(r.conn, font)

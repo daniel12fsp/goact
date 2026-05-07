@@ -3,6 +3,7 @@ package tabs
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -118,9 +119,11 @@ func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 
 	var entries []DesktopEntry
 	for _, base := range paths {
-		filepath.WalkDir(base, func(path string, d os.DirEntry, walkErr error) error {
+		if err := filepath.WalkDir(base, func(path string, d os.DirEntry, walkErr error) error {
 			return desktopWalkFn(&entries, path, d, walkErr)
-		})
+		}); err != nil {
+			return nil, fmt.Errorf("tabs/drun: walk %s: %w", base, err)
+		}
 	}
 
 	sort.SliceStable(entries, func(i, j int) bool {
@@ -182,7 +185,12 @@ func ParseDesktopFile(path string) (DesktopEntry, bool) {
 	if err != nil {
 		return DesktopEntry{}, false
 	}
-	defer file.Close()
+	defer func() {
+		if cerr := file.Close(); cerr != nil {
+			// safe to ignore: read-only file close error is harmless
+			_ = cerr
+		}
+	}()
 
 	entry := scanDesktopEntry(file)
 	if entry.Name == "" && entry.GenericName == "" {

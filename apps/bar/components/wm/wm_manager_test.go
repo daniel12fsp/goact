@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"strings"
@@ -85,6 +86,10 @@ func (c *mockI3Conn) addReply(msgType uint32, payload []byte) {
 	defer c.mu.Unlock()
 	header := make([]byte, 14)
 	copy(header[0:6], i3Magic)
+	if len(payload) > math.MaxUint32 {
+		panic("payload too large for mock")
+	}
+	// #nosec G115 -- bounds check above
 	binary.LittleEndian.PutUint32(header[6:10], uint32(len(payload)))
 	binary.LittleEndian.PutUint32(header[10:14], msgType)
 	c.readBuf.Write(header)
@@ -181,7 +186,7 @@ func newMockAdapter(conn *mockI3Conn) *I3Adapter {
 		conn:       conn,
 		reader:     r,
 		writer:     w,
-		events:     make(chan WMEvent, 10),
+		events:     make(chan Event, 10),
 		done:       make(chan struct{}),
 
 		pending:      make(map[uint32]*pendingReply),
@@ -903,7 +908,7 @@ func TestI3Adapter_HandleEventDefaultPath(t *testing.T) {
 	// Test the default case in the select by making channel unbuffered
 	// and sending when nobody is reading.
 	adapter := newMockAdapter(newMockI3Conn())
-	adapter.events = make(chan WMEvent) // unbuffered
+	adapter.events = make(chan Event) // unbuffered
 
 	payload, err := json.Marshal(map[string]interface{}{
 		"change": "workspace",
@@ -934,10 +939,10 @@ func TestI3Adapter_HandleEventUnknownChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := &i3Reply{Type: 1 << 31, Payload: payload}
-	adapter.handleEvent(msg) // should not panic; no event sent except zero WMEvent
+	adapter.handleEvent(msg) // should not panic; no event sent except zero Event
 
 	// Unbuffered channel so we can check if zero-value was sent
-	adapter.events = make(chan WMEvent)
+	adapter.events = make(chan Event)
 	// Drain the channel in a goroutine (the zero-value event gets sent)
 	go func() {
 		<-adapter.events
@@ -1204,7 +1209,7 @@ func TestIsConnectionErrorNil(t *testing.T) {
 // --- Existing/structural tests ---
 
 func TestWMEventStruct(t *testing.T) {
-	event := WMEvent{Type: EventWorkspaceChange, Data: Workspace{ID: "1", Name: "main"}}
+	event := Event{Type: EventWorkspaceChange, Data: Workspace{ID: "1", Name: "main"}}
 	if event.Type != EventWorkspaceChange {
 		t.Errorf("expected workspace change type")
 	}
@@ -1224,7 +1229,7 @@ func TestWindowManagerInterface(t *testing.T) {
 func TestWMEventTypes(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		typ  WMEventType
+		typ  EventType
 	}{
 		{"workspace_change", EventWorkspaceChange},
 		{"window_focus", EventWindowFocus},
@@ -1352,7 +1357,7 @@ func TestNewWindowManager(t *testing.T) {
 
 func TestWMTypeConstants(t *testing.T) {
 	if WMTypeAuto != "auto" || WMTypeI3 != "i3" || WMTypeGeneric != "generic" {
-		t.Error("unexpected WMType constants")
+		t.Error("unexpected Type constants")
 	}
 }
 
@@ -1586,7 +1591,7 @@ func TestI3Adapter_ReaderLoopReconnectSuccess(t *testing.T) {
 
 	// Poll for events from the adapter. After reconnect, adapter.events is
 	// replaced with a new channel. We poll with re-reads of the pointer.
-	var ev WMEvent
+	var ev Event
 pollLoop:
 	for i := 0; i < 50; i++ {
 		adapter.mu.RLock()

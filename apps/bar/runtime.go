@@ -19,8 +19,10 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 	return uicomponent.NewApp(toElementSpec(root))
 }
 
+// Bar manages a single bar instance on one monitor, holding components, the UI
+// app, and the flux store.
 type Bar struct {
-	config         *BarConfig
+	config         *Config
 	monitorID      string
 	components     map[string]module.Component
 	moduleHosts    map[string]runtimeModuleHost
@@ -34,7 +36,8 @@ type Bar struct {
 	started bool
 }
 
-type BarConfig struct {
+// Config holds configuration for a bar instance.
+type Config struct {
 	Display        string
 	Position       string
 	Height         int
@@ -47,13 +50,15 @@ type BarConfig struct {
 	TrayPosition   string
 }
 
-func New(cfg *BarConfig, a bool, b bool) *Bar {
+// New creates a new Bar with the given config.
+func New(cfg *Config, a bool, b bool) *Bar {
 	return NewWithDeps(cfg, a, b, defaultAppFactory)
 }
 
-func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
+// NewWithDeps creates a new Bar with the given dependencies.
+func NewWithDeps(cfg *Config, _ bool, _ bool, factory appFactory) *Bar {
 	if cfg == nil {
-		cfg = &BarConfig{}
+		cfg = &Config{}
 	}
 	root, moduleOrder := render(nil)
 	components := collectComponents(root)
@@ -67,13 +72,15 @@ func NewWithDeps(cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
 	return b
 }
 
-func NewForMonitor(monitorID string, cfg *BarConfig, a bool, b bool) *Bar {
+// NewForMonitor creates a new Bar for a specific monitor.
+func NewForMonitor(monitorID string, cfg *Config, a bool, b bool) *Bar {
 	return NewForMonitorWithDeps(monitorID, cfg, a, b, defaultAppFactory)
 }
 
-func NewForMonitorWithDeps(monitorID string, cfg *BarConfig, _ bool, _ bool, factory appFactory) *Bar {
+// NewForMonitorWithDeps creates a new Bar for a specific monitor with dependencies.
+func NewForMonitorWithDeps(monitorID string, cfg *Config, _ bool, _ bool, factory appFactory) *Bar {
 	if cfg == nil {
-		cfg = &BarConfig{}
+		cfg = &Config{}
 	}
 	monitor := getMonitorInfo(monitorID)
 	root, moduleOrder := render(monitor)
@@ -97,18 +104,22 @@ func getMonitorInfo(monitorID string) *MonitorInfo {
 	return nil
 }
 
+// SetDebugImagePath sets the path for debug image output.
 func (b *Bar) SetDebugImagePath(path string) {
 	b.debugImagePath = path
 }
 
+// SetDebugWidth sets the debug rendering width.
 func (b *Bar) SetDebugWidth(width int) {
 	b.debugWidth = width
 }
 
+// StartHeadless starts the bar in headless mode (without a display).
 func (b *Bar) StartHeadless() error {
 	return b.Start(context.Background())
 }
 
+// Start initializes the bar's UI app and registers components.
 func (b *Bar) Start(ctx context.Context) error {
 	b.mu.Lock()
 	if b.started {
@@ -134,12 +145,14 @@ func (b *Bar) Start(ctx context.Context) error {
 	return nil
 }
 
+// Trigger handles a trigger event for the bar.
 func (b *Bar) Trigger(_ context.Context, requestUpdate func()) {
 	if requestUpdate != nil {
 		requestUpdate()
 	}
 }
 
+// Render produces the bar's render tree.
 func (b *Bar) Render(ctx context.Context) (*module.RenderTree, error) {
 	tree, err := b.app.Render(ctx)
 	if err != nil {
@@ -148,21 +161,28 @@ func (b *Bar) Render(ctx context.Context) (*module.RenderTree, error) {
 	return tree, nil
 }
 
+// GetLayout returns the bar's layout configuration.
 func (b *Bar) GetLayout() flex.Item {
 	return flex.Item{}
 }
 
+// Handle processes component events. Currently a no-op.
 func (b *Bar) Handle(_ context.Context, _ uicomponent.Event) bool {
 	return false
 }
 
+// Run blocks until the context is cancelled.
 func (b *Bar) Run(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
 
+// RunDebugRender renders the bar and prints a module count for debugging.
 func (b *Bar) RunDebugRender(ctx context.Context) error {
-	tree, _ := b.Render(ctx)
+	tree, err := b.Render(ctx)
+	if err != nil {
+		log.Debug("bar: debug render error", "error", err)
+	}
 	if tree == nil || tree.Root == nil {
 		fmt.Println("module_count=0")
 		return nil
@@ -172,6 +192,7 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	return nil
 }
 
+// RuntimeRoot returns the DSL element tree for the bar.
 func (b *Bar) RuntimeRoot() dsl.Element {
 	if b.monitorID != "" {
 		return RenderRootForMonitor(b.monitorID)
@@ -179,12 +200,14 @@ func (b *Bar) RuntimeRoot() dsl.Element {
 	return RenderRoot()
 }
 
+// FluxStore returns the bar's flux store.
 func (b *Bar) FluxStore() *flux.Store {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.store
 }
 
+// RegisterComponents registers all bar components with the given registrar.
 func (b *Bar) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
 	b.mu.RLock()
 	app := b.app
@@ -196,6 +219,7 @@ func (b *Bar) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
 	app.RegisterComponents()
 }
 
+// Stop shuts down the bar's UI app and clears module hosts.
 func (b *Bar) Stop() error {
 	b.mu.Lock()
 	app := b.app
@@ -216,7 +240,11 @@ func (b *Bar) Stop() error {
 
 func (b *Bar) createModuleHost(moduleName string) uicomponent.ModuleHost {
 	host := NewHost()
-	extHost := host.(runtimeModuleHost)
+	extHost, ok := host.(runtimeModuleHost)
+	if !ok {
+		log.Error("bar: host does not implement runtimeModuleHost")
+		return host
+	}
 
 	b.mu.Lock()
 	if b.moduleHosts == nil {
@@ -228,6 +256,7 @@ func (b *Bar) createModuleHost(moduleName string) uicomponent.ModuleHost {
 	return host
 }
 
+// SetRuntimeWindow sets the window handle and bar height on all module hosts.
 func (b *Bar) SetRuntimeWindow(window any, barHeight int) {
 	b.mu.RLock()
 	hosts := make([]runtimeModuleHost, 0, len(b.moduleHosts))
@@ -242,6 +271,7 @@ func (b *Bar) SetRuntimeWindow(window any, barHeight int) {
 	}
 }
 
+// DispatchModuleEvent dispatches a UI event to a named module.
 func (b *Bar) DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool {
 	b.mu.RLock()
 	mod := b.components[moduleName]
@@ -254,6 +284,7 @@ func (b *Bar) DispatchModuleEvent(ctx context.Context, moduleName, payload strin
 	return mod.HandleEvent(ctx, module.UIEvent{Type: module.UIEventButtonPress, Payload: payload})
 }
 
+// SetModuleOffset sets the X offset for a tray module.
 func (b *Bar) SetModuleOffset(moduleName string, x int) {
 	b.mu.RLock()
 	mod := b.components[moduleName]
@@ -281,7 +312,10 @@ func collectComponents(root dsl.Element) map[string]module.Component {
 	var visit func(dsl.Element)
 	visit = func(el dsl.Element) {
 		if el.Type == "module" && el.Props != nil {
-			name, _ := el.Props["name"].(string)
+			name, ok := el.Props["name"].(string)
+			if !ok {
+				name = ""
+			}
 			if name != "" {
 				if _, exists := components[name]; !exists {
 					if inst, ok := el.Props["_instance"].(module.Component); ok && inst != nil {
@@ -309,7 +343,9 @@ func configureComponentsForMonitor(components map[string]module.Component, monit
 				MonitorID   string
 				MonitorName string
 			}
-			_ = configurable.Configure(wsCfg{MonitorID: monitor.ID, MonitorName: monitor.Name})
+			if err := configurable.Configure(wsCfg{MonitorID: monitor.ID, MonitorName: monitor.Name}); err != nil {
+				log.Debug("bar: workspace config failed", "error", err)
+			}
 		}
 	}
 
@@ -320,7 +356,9 @@ func configureComponentsForMonitor(components map[string]module.Component, monit
 				MonitorID: monitor.ID,
 				IsPrimary: monitor.Primary,
 			}
-			_ = configurable.Configure(tbCfg)
+			if err := configurable.Configure(tbCfg); err != nil {
+				log.Debug("bar: traybar config failed", "error", err)
+			}
 		}
 	}
 }

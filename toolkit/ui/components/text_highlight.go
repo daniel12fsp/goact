@@ -1,5 +1,7 @@
 package components
 
+// BuildTextHighlightNode returns a RenderNode with text split into normal and
+// highlighted segments based on the given rune range.
 func BuildTextHighlightNode(text string, start, end int, baseStyle, highlightStyle RenderStyle) *RenderNode {
 	runes := []rune(text)
 	if start < 0 {

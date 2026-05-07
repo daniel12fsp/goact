@@ -9,9 +9,9 @@ import (
 	"toolkit/render"
 )
 
-// DisplayBackend abstracts the display server connection.
-type DisplayBackend interface {
-	Init(cfg *DisplayConfig) error
+// Backend abstracts the display server connection.
+type Backend interface {
+	Init(cfg *Config) error
 	CreateBar(opts BarOptions) (BarSurface, error)
 	CreateTrayWindow(opts BarOptions) (BarSurface, error)
 	ProcessEvents(ctx context.Context) error

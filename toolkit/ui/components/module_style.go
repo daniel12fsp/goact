@@ -109,6 +109,34 @@ func applyBoxSideOverride(styleMap map[string]any, key string, dst *int) {
 	}
 }
 
+// parseBoxSpacingFromString parses a CSS-style box spacing string (e.g. "1 2 3 4").
+func parseBoxSpacingFromString(s string) ([4]int, bool) {
+	var out [4]int
+	parts := strings.Fields(strings.TrimSpace(s))
+	if len(parts) < 1 || len(parts) > 4 {
+		return out, false
+	}
+	vals := make([]int, 0, len(parts))
+	for _, p := range parts {
+		n, ok := intValue(p)
+		if !ok {
+			return out, false
+		}
+		vals = append(vals, n)
+	}
+	switch len(vals) {
+	case 1:
+		return [4]int{vals[0], vals[0], vals[0], vals[0]}, true
+	case 2:
+		return [4]int{vals[0], vals[1], vals[0], vals[1]}, true
+	case 3:
+		return [4]int{vals[0], vals[1], vals[2], vals[1]}, true
+	case 4:
+		return [4]int{vals[0], vals[1], vals[2], vals[3]}, true
+	}
+	return out, false
+}
+
 func parseBoxSpacing(v any) ([4]int, bool) {
 	var out [4]int
 
@@ -117,27 +145,7 @@ func parseBoxSpacing(v any) ([4]int, bool) {
 	}
 
 	if s, ok := v.(string); ok {
-		parts := strings.Fields(strings.TrimSpace(s))
-		if len(parts) >= 1 && len(parts) <= 4 {
-			vals := make([]int, 0, len(parts))
-			for _, p := range parts {
-				n, ok := intValue(p)
-				if !ok {
-					return out, false
-				}
-				vals = append(vals, n)
-			}
-			switch len(vals) {
-			case 1:
-				return [4]int{vals[0], vals[0], vals[0], vals[0]}, true
-			case 2:
-				return [4]int{vals[0], vals[1], vals[0], vals[1]}, true
-			case 3:
-				return [4]int{vals[0], vals[1], vals[2], vals[1]}, true
-			case 4:
-				return [4]int{vals[0], vals[1], vals[2], vals[3]}, true
-			}
-		}
+		return parseBoxSpacingFromString(s)
 	}
 
 	switch t := v.(type) {

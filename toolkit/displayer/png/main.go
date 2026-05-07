@@ -1,3 +1,4 @@
+// Package png provides a PNG-based display backend for headless or test environments.
 package png
 
 import (
@@ -6,16 +7,17 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"path/filepath"
 
 	"toolkit/automation"
 	display "toolkit/displayer"
 	"toolkit/render"
 )
 
-type pngBackend struct {
-	config       *display.DisplayConfig
+// Backend renders bar surfaces to PNG files for headless or CI environments.
+type Backend struct {
+	config       *display.Config
 	surface      *pngBarSurface
-	filePath     string
 	closed       bool
 	clickHandler func(interface{}) error
 	keyHandler   func(uint32) error
@@ -38,23 +40,27 @@ type pngBarSurface struct {
 	height  int
 	x       int
 	y       int
-	backend *pngBackend
+	backend *Backend
 }
 
-func NewPNGBackend() *pngBackend {
-	return &pngBackend{}
+// NewPNGBackend creates a new PNG display backend.
+func NewPNGBackend() *Backend {
+	return &Backend{}
 }
 
-func (b *pngBackend) Name() string {
+// Name returns the backend identifier string.
+func (b *Backend) Name() string {
 	return "png"
 }
 
-func (b *pngBackend) Init(cfg *display.DisplayConfig) error {
+// Init initializes the backend with the given configuration.
+func (b *Backend) Init(cfg *display.Config) error {
 	b.config = cfg
 	return nil
 }
 
-func (b *pngBackend) CreateBar(opts display.BarOptions) (display.BarSurface, error) {
+// CreateBar creates a new bar surface with the given options.
+func (b *Backend) CreateBar(opts display.BarOptions) (display.BarSurface, error) {
 	width := opts.Width
 	if width <= 0 {
 		width = 1920
@@ -75,20 +81,24 @@ func (b *pngBackend) CreateBar(opts display.BarOptions) (display.BarSurface, err
 	return surface, nil
 }
 
-func (b *pngBackend) CreateTrayWindow(opts display.BarOptions) (display.BarSurface, error) {
+// CreateTrayWindow always returns an error; tray windows are not supported in PNG mode.
+func (b *Backend) CreateTrayWindow(opts display.BarOptions) (display.BarSurface, error) {
 	return nil, errors.New("tray window not supported in PNG backend")
 }
 
-func (b *pngBackend) ProcessEvents(ctx context.Context) error {
+// ProcessEvents blocks until the context is cancelled.
+func (b *Backend) ProcessEvents(ctx context.Context) error {
 	<-ctx.Done()
 	return ctx.Err()
 }
 
-func (b *pngBackend) ProcessTrayEvents() error {
+// ProcessTrayEvents is a no-op in the PNG backend.
+func (b *Backend) ProcessTrayEvents() error {
 	return nil
 }
 
-func (b *pngBackend) Close() error {
+// Close marks the backend as closed.
+func (b *Backend) Close() error {
 	if b.closed {
 		return nil
 	}
@@ -96,15 +106,18 @@ func (b *pngBackend) Close() error {
 	return nil
 }
 
-func (b *pngBackend) SetClickHandler(handler func(interface{}) error) {
+// SetClickHandler registers a handler for click events.
+func (b *Backend) SetClickHandler(handler func(interface{}) error) {
 	b.clickHandler = handler
 }
 
-func (b *pngBackend) SetKeyHandler(handler func(uint32) error) {
+// SetKeyHandler registers a handler for keyboard events.
+func (b *Backend) SetKeyHandler(handler func(uint32) error) {
 	b.keyHandler = handler
 }
 
-func (b *pngBackend) SetRuntime(rt interface {
+// SetRuntime sets the automation runtime that handles injected actions.
+func (b *Backend) SetRuntime(rt interface {
 	Click(id string) error
 	Type(id string, text string) error
 	Focus(id string) error
@@ -119,7 +132,8 @@ func (b *pngBackend) SetRuntime(rt interface {
 	b.runtime = rt
 }
 
-func (b *pngBackend) InjectAction(action automation.Action) error {
+// InjectAction dispatches an automation action to the runtime.
+func (b *Backend) InjectAction(action automation.Action) error {
 	if b.runtime == nil {
 		return errors.New("no runtime configured")
 	}
@@ -143,35 +157,40 @@ func (b *pngBackend) InjectAction(action automation.Action) error {
 	return nil
 }
 
-func (b *pngBackend) GetState(id string) (automation.ComponentState, bool) {
+// GetState returns the automation state for a component.
+func (b *Backend) GetState(id string) (automation.ComponentState, bool) {
 	if b.runtime == nil {
 		return automation.ComponentState{}, false
 	}
 	return b.runtime.GetState(id)
 }
 
-func (b *pngBackend) GetAllState() map[string]automation.ComponentState {
+// GetAllState returns all component states from the runtime.
+func (b *Backend) GetAllState() map[string]automation.ComponentState {
 	if b.runtime == nil {
 		return nil
 	}
 	return b.runtime.GetAllState()
 }
 
-func (b *pngBackend) GetFocused() string {
+// GetFocused returns the ID of the currently focused component.
+func (b *Backend) GetFocused() string {
 	if b.runtime == nil {
 		return ""
 	}
 	return b.runtime.GetFocused()
 }
 
-func (b *pngBackend) Reset() error {
+// Reset resets the automation runtime state.
+func (b *Backend) Reset() error {
 	if b.runtime == nil {
 		return nil
 	}
 	return b.runtime.Reset()
 }
 
-func (b *pngBackend) Render() error {
+// Render triggers a single frame render on the runtime.
+func (b *Backend) Render() error {
 	if b.runtime == nil {
 		return nil
 	}
@@ -222,11 +241,15 @@ func (s *pngBarSurface) Update(img image.Image, regions []render.ClickRegion, cl
 		filePath = "output.png"
 	}
 
-	file, err := os.Create(filePath)
+	file, err := os.Create(filepath.Clean(filePath))
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() {
+		if cerr := file.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 
 	return png.Encode(file, img)
 }

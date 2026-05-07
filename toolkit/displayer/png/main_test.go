@@ -14,7 +14,7 @@ import (
 	"toolkit/render"
 )
 
-// mockRuntime is a fully controllable stub for the pngBackend.runtime interface.
+// mockRuntime is a fully controllable stub for the Backend.runtime interface.
 type mockRuntime struct {
 	clickCalled   []string
 	typeCalled    []string
@@ -91,7 +91,7 @@ func TestPNGBackend_Name(t *testing.T) {
 
 func TestPNGBackend_Init(t *testing.T) {
 	backend := NewPNGBackend()
-	err := backend.Init(&display.DisplayConfig{
+	err := backend.Init(&display.Config{
 		Type:     "png",
 		Position: display.PositionTop,
 		Height:   30,
@@ -247,22 +247,18 @@ func TestPNGBackend_GenericEnvPrecedence(t *testing.T) {
 	surface.Close()
 	backend.Close()
 
-	genericWritten := false
-	if info, err := os.Stat(tmpfileGeneric.Name()); err == nil && info.Size() > 0 {
-		genericWritten = true
-	}
-
-	legacyWritten := false
-	if info, err := os.Stat(tmpfileLegacy.Name()); err == nil && info.Size() > 0 {
-		legacyWritten = true
-	}
-
-	if !genericWritten {
+	if !testFileWritten(t, tmpfileGeneric.Name()) {
 		t.Error("Expected generic UI_TOOLKIT_PNG_OUTPUT file to be written")
 	}
-	if legacyWritten {
+	if testFileWritten(t, tmpfileLegacy.Name()) {
 		t.Error("Expected legacy MY_BAR_PNG_OUTPUT file to NOT be written when generic is set")
 	}
+}
+
+func testFileWritten(t *testing.T, path string) bool {
+	t.Helper()
+	info, err := os.Stat(path)
+	return err == nil && info.Size() > 0
 }
 
 func TestPNGBackend_SurfaceSetSize(t *testing.T) {

@@ -1,3 +1,4 @@
+// ui_toolkit bar application entry point.
 package main
 
 import (
@@ -6,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 
@@ -28,10 +28,7 @@ type barInstance struct {
 }
 
 func main() {
-	var logLevel string
-	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
-	flag.Parse()
-
+	logLevel := parseFlags()
 	level, err := apputil.ParseLogLevel(logLevel)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "invalid startup options: %v\n", err)
@@ -39,26 +36,8 @@ func main() {
 	}
 	log.Init(os.Stderr, level)
 
-	monitors, err := monitor.GetMonitors()
-	if err == nil && len(monitors) > 0 {
-		barMonitors := make([]barpkg.MonitorInfo, len(monitors))
-		for i, m := range monitors {
-			barMonitors[i] = barpkg.MonitorInfo{
-				ID:      m.ID,
-				Name:    m.Name,
-				X:       m.X,
-				Y:       m.Y,
-				Width:   m.Width,
-				Height:  m.Height,
-				Primary: m.Primary,
-				Scale:   m.Scale,
-			}
-		}
-		barpkg.SetMonitorInfos(barMonitors)
-	}
-
-	_ = barpkg.RemoveStaleLock("ui_toolkit")
-	_ = traybar.RemoveStaleSocket(traybar.SocketPath)
+	setupMonitorInfos()
+	cleanupStaleResources()
 
 	instanceLock, err := barpkg.AcquireInstanceLock("ui_toolkit")
 	if err != nil {
@@ -71,6 +50,50 @@ func main() {
 		}
 	}()
 
+	ctx, cancel := setupSignalHandler()
+	defer cancel()
+
+	instances := createBarInstances(ctx)
+	if len(instances) == 0 {
+		log.Error("no bars created")
+		os.Exit(1)
+	}
+
+	runAndStopBarInstances(ctx, instances)
+}
+
+func parseFlags() string {
+	var logLevel string
+	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
+	flag.Parse()
+	return logLevel
+}
+
+func setupMonitorInfos() {
+	monitors, err := monitor.GetMonitors()
+	if err != nil || len(monitors) == 0 {
+		return
+	}
+	barMonitors := make([]barpkg.MonitorInfo, len(monitors))
+	for i, m := range monitors {
+		barMonitors[i] = barpkg.MonitorInfo{
+			ID: m.ID, Name: m.Name, X: m.X, Y: m.Y,
+			Width: m.Width, Height: m.Height, Primary: m.Primary, Scale: m.Scale,
+		}
+	}
+	barpkg.SetMonitorInfos(barMonitors)
+}
+
+func cleanupStaleResources() {
+	if err := barpkg.RemoveStaleLock("ui_toolkit"); err != nil {
+		log.Warn("failed to remove stale lock", "error", err)
+	}
+	if removed := traybar.RemoveStaleSocket(traybar.SocketPath); removed {
+		log.Debug("removed stale tray socket")
+	}
+}
+
+func setupSignalHandler() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
@@ -81,70 +104,80 @@ func main() {
 		signal.Stop(sigChan)
 		close(sigChan)
 	}()
+	return ctx, cancel
+}
 
-	var wg sync.WaitGroup
+func createBarInstances(ctx context.Context) []barInstance {
+	monitors, err := monitor.GetMonitors()
+	if err != nil {
+		return nil
+	}
+
 	instances := make([]barInstance, 0, len(monitors))
-
 	for _, m := range monitors {
-		monitorID := m.ID
-		isPrimary := m.Primary
-
 		log.Info("bar creation",
-			"monitorID", monitorID,
-			"isPrimary", isPrimary,
+			"monitorID", m.ID, "isPrimary", m.Primary,
 			"pos", fmt.Sprintf("%dx%d+%d+%d", m.Width, m.Height, m.X, m.Y),
 		)
 
-		b := barpkg.NewForMonitor(monitorID, nil, false, false)
+		b := barpkg.NewForMonitor(m.ID, nil, false, false)
 		moduleNames := collectModuleNames(b)
-		log.Info("render tree modules", "monitor", monitorID, "modules", moduleNames)
+		log.Info("render tree modules", "monitor", m.ID, "modules", moduleNames)
 
 		if err := b.Start(ctx); err != nil {
-			log.Error("failed to start modules", "monitor", monitorID, "error", err)
+			log.Error("failed to start modules", "monitor", m.ID, "error", err)
 			continue
 		}
 
 		rt, err := apputil.NewFrameworkRuntime(b, baricons.NewImageProvider(), apputil.RuntimeConfig{})
 		if err != nil {
-			log.Error("framework runtime init failed", "monitor", monitorID, "error", err)
-			_ = b.Stop()
+			log.Error("framework runtime init failed", "monitor", m.ID, "error", err)
+			if stopErr := b.Stop(); stopErr != nil {
+				log.Warn("failed to stop bar", "monitor", m.ID, "error", stopErr)
+			}
 			continue
 		}
 
 		instances = append(instances, barInstance{bar: b, runtime: rt})
 	}
+	return instances
+}
 
-	if len(instances) == 0 {
-		log.Error("no bars created")
-		os.Exit(1)
-	}
-
+func runAndStopBarInstances(ctx context.Context, instances []barInstance) {
+	var wg sync.WaitGroup
 	for _, inst := range instances {
 		wg.Add(1)
 		go func(inst barInstance) {
 			defer wg.Done()
-			renderTree, err := inst.bar.Render(ctx)
-			if err != nil {
-				log.Error("render failed", "error", err)
-				return
-			}
-			if renderTree == nil || renderTree.Root == nil {
-				log.Error("render failed", "error", "nil render tree")
-				return
-			}
-			log.Info("dsl render complete", "root_type", renderTree.Root.Type, "children", len(renderTree.Root.Children), "log_level", strings.ToLower(logLevel))
-
-			if err := inst.runtime.Run(ctx); err != nil && err != context.Canceled {
-				log.Error("framework runtime failed", "error", err)
-			}
+			runBarInstance(inst, ctx)
 		}(inst)
 	}
-
 	wg.Wait()
 
 	for _, inst := range instances {
-		_ = inst.bar.Stop()
-		_ = inst.runtime.Close()
+		if stopErr := inst.bar.Stop(); stopErr != nil {
+			log.Warn("failed to stop bar", "error", stopErr)
+		}
+		if closeErr := inst.runtime.Close(); closeErr != nil {
+			log.Warn("failed to close runtime", "error", closeErr)
+		}
+	}
+}
+
+func runBarInstance(inst barInstance, ctx context.Context) {
+	renderTree, err := inst.bar.Render(ctx)
+	if err != nil {
+		log.Error("render failed", "error", err)
+		return
+	}
+	if renderTree == nil || renderTree.Root == nil {
+		log.Error("render failed", "error", "nil render tree")
+		return
+	}
+	log.Info("dsl render complete", "root_type", renderTree.Root.Type, "children", len(renderTree.Root.Children))
+
+	if err := inst.runtime.Run(ctx); err != nil && err != context.Canceled {
+		log.Error("framework runtime failed", "error", err)
 	}
 }
 

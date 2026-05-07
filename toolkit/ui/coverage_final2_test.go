@@ -77,7 +77,7 @@ func TestStartAutomationFromEnv_ValidSteps(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "steps.json")
 	content := `[{"action":"click","componentId":"btn1","timeoutMs":100}]`
-	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write steps file: %v", err)
 	}
 
@@ -106,7 +106,7 @@ func TestStartAutomationFromEnv_UnknownAction(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "steps.json")
 	content := `[{"action":"unknown_action","componentId":"btn1","timeoutMs":10}]`
-	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write steps file: %v", err)
 	}
 

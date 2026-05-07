@@ -1,3 +1,4 @@
+// Package workspace provides a bar module that displays workspace indicators.
 package workspace
 
 import (
@@ -9,7 +10,9 @@ import (
 	"toolkit/ui/components"
 )
 
-type WorkspaceButtonComponent struct {
+// ButtonComponent is a UI component representing a single workspace
+// button in the bar.
+type ButtonComponent struct {
 	mu           sync.RWMutex
 	key          string
 	label        string
@@ -18,19 +21,22 @@ type WorkspaceButtonComponent struct {
 	triggerCalls int
 }
 
-var _ components.Component = (*WorkspaceButtonComponent)(nil)
+var _ components.Component = (*ButtonComponent)(nil)
 
-func NewWorkspaceButtonComponent(key, label, payload string, style module.Style) *WorkspaceButtonComponent {
-	return &WorkspaceButtonComponent{key: key, label: label, payload: payload, style: style}
+// NewWorkspaceButtonComponent creates a new ButtonComponent.
+func NewWorkspaceButtonComponent(key, label, payload string, style module.Style) *ButtonComponent {
+	return &ButtonComponent{key: key, label: label, payload: payload, style: style}
 }
 
-func (c *WorkspaceButtonComponent) Key() string {
+// Key returns the component's unique key.
+func (c *ButtonComponent) Key() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.key
 }
 
-func (c *WorkspaceButtonComponent) SetState(label, payload string, style module.Style) {
+// SetState updates the button's label, payload, and style.
+func (c *ButtonComponent) SetState(label, payload string, style module.Style) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.label = label
@@ -38,7 +44,8 @@ func (c *WorkspaceButtonComponent) SetState(label, payload string, style module.
 	c.style = style
 }
 
-func (c *WorkspaceButtonComponent) Trigger(_ context.Context, requestUpdate func()) {
+// Trigger handles a trigger event, incrementing the call counter.
+func (c *ButtonComponent) Trigger(_ context.Context, requestUpdate func()) {
 	c.mu.Lock()
 	c.triggerCalls++
 	c.mu.Unlock()
@@ -47,7 +54,8 @@ func (c *WorkspaceButtonComponent) Trigger(_ context.Context, requestUpdate func
 	}
 }
 
-func (c *WorkspaceButtonComponent) Render(_ context.Context) (*module.RenderTree, error) {
+// Render produces the workspace button render tree.
+func (c *ButtonComponent) Render(_ context.Context) (*module.RenderTree, error) {
 	c.mu.RLock()
 	label := c.label
 	payload := c.payload
@@ -68,15 +76,18 @@ func (c *WorkspaceButtonComponent) Render(_ context.Context) (*module.RenderTree
 	}, nil
 }
 
-func (c *WorkspaceButtonComponent) GetLayout() flex.Item {
+// GetLayout returns the layout configuration for the button.
+func (c *ButtonComponent) GetLayout() flex.Item {
 	return flex.Item{}
 }
 
-func (c *WorkspaceButtonComponent) Handle(_ context.Context, _ components.Event) bool {
+// Handle processes component events. Currently a no-op.
+func (c *ButtonComponent) Handle(_ context.Context, _ components.Event) bool {
 	return false
 }
 
-func (c *WorkspaceButtonComponent) TriggerCalls() int {
+// TriggerCalls returns the number of times Trigger has been called.
+func (c *ButtonComponent) TriggerCalls() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.triggerCalls

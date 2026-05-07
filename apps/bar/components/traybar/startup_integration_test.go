@@ -14,7 +14,7 @@ import (
 // NewForMonitor → render → configureComponentsForMonitor → Start → Render.
 func TestStartupFlow_NewForMonitor(t *testing.T) {
 	// Step 1: Create the module (simulates what New() does)
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Step 2: Simulate configureComponentsForMonitor for a primary monitor
 	mod.Configure(MonitorConfig{
@@ -64,7 +64,7 @@ func TestStartupFlow_NewForMonitor(t *testing.T) {
 // TestStartupFlow_ShouldRenderBeforeAndAfterConfig ensures that shouldRender
 // returns false before MonitorConfig and true after.
 func TestStartupFlow_ShouldRenderBeforeAndAfterConfig(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Before any config: shouldRender should use defaults (ShowOnMonitor=""→"primary", IsPrimary=false)
 	if mod.shouldRender(mod.config) {
@@ -81,7 +81,7 @@ func TestStartupFlow_ShouldRenderBeforeAndAfterConfig(t *testing.T) {
 
 // TestStartupFlow_RenderAfterStart simulates the full startup then render cycle.
 func TestStartupFlow_RenderAfterStart(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	// Simulate Start() with a mock host that has no window yet
@@ -137,7 +137,7 @@ func TestStartupFlow_RenderAfterStart(t *testing.T) {
 // TestStartupFlow_ConfigNotOverwritten ensures that componentConfig (if applied)
 // does not overwrite MonitorConfig's IsPrimary and MonitorID.
 func TestStartupFlow_ConfigNotOverwritten(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Apply MonitorConfig first
 	mod.Configure(MonitorConfig{MonitorID: "eDP-1", IsPrimary: true, ForceTake: false})
@@ -171,11 +171,11 @@ func TestStartupFlow_ConfigNotOverwritten(t *testing.T) {
 }
 
 // TestStartupFlow_MultiMonitorSharedModule simulates two bars sharing the same
-// TraybarModule (singleton via dsl.Component). Uses the module's mutex to avoid
+// Module (singleton via dsl.Component). Uses the module's mutex to avoid
 // data races while demonstrating the shared-state design.
 func TestStartupFlow_MultiMonitorSharedModule(t *testing.T) {
 	// Both bars share the same module instance
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	// Bar 1: primary monitor configures first
 	mod.Configure(MonitorConfig{MonitorID: "eDP-1", IsPrimary: true, ForceTake: false})
@@ -212,7 +212,7 @@ func TestStartupFlow_MultiMonitorSharedModule(t *testing.T) {
 // TestStartupFlow_WindowRecovery ensures that after errNoWindow,
 // the tray host init retries successfully when the window becomes available.
 func TestStartupFlow_WindowRecovery(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	// Start with a host that returns nil window initially
@@ -252,7 +252,7 @@ func TestStartupFlow_WindowRecovery(t *testing.T) {
 // TestStartupFlow_ShowOnMonitorNone ensures that ShowOnMonitor="none"
 // prevents rendering regardless of IsPrimary.
 func TestStartupFlow_ShowOnMonitorNone(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	mod.Configure(componentConfig{ShowOnMonitor: "none"})
 	mod.Configure(MonitorConfig{MonitorID: "eDP-1", IsPrimary: true, ForceTake: false})
@@ -274,46 +274,48 @@ func TestStartupFlow_ShowOnMonitorNone(t *testing.T) {
 // full Stop → Start cycle and can render after restart.  This simulates the
 // bar restart scenario where the tray host is torn down (reparening icons)
 // and re-created (acquiring selection, accepting new dock requests).
-func TestStartupFlow_RestartCycle(t *testing.T) {
-	mod := New().(*TraybarModule)
-	mod.config.ShowOnMonitor = "all"
+func TestStartupFlow_FirstLifecycle(t *testing.T) {
+	mod, host := setupStartedModule(t)
 
-	// --- First lifecycle: start, render, stop ---
-	host := &mockModuleHost{window: nil, barHeight: 30}
-
-	if err := mod.Start(context.Background(), host); err != nil {
-		t.Fatalf("Start (first) returned error: %v", err)
-	}
-
-	// First render: no window yet → "No Tray"
-	tree1, err := mod.Render(context.Background())
+	tree, err := mod.Render(context.Background())
 	if err != nil {
-		t.Fatalf("Render (first) returned error: %v", err)
+		t.Fatalf("Render returned error: %v", err)
 	}
-	if tree1 == nil || tree1.Root == nil {
-		t.Fatal("expected non-nil tree on first render")
-	}
-	text1 := extractNodeText(tree1.Root)
-	if text1 != "No Tray" {
-		t.Errorf("first render: expected 'No Tray', got '%s'", text1)
+	text := extractNodeText(tree.Root)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
 
-	// Make window available and render again
 	host.window = xproto.Window(42)
-	tree1b, err := mod.Render(context.Background())
-	if err != nil {
-		t.Fatalf("Render (first, with window) returned error: %v", err)
-	}
-	if tree1b == nil || tree1b.Root == nil {
-		t.Fatal("expected non-nil tree after window becomes available")
+	if _, err := mod.Render(context.Background()); err != nil {
+		t.Fatalf("Render (with window) returned error: %v", err)
 	}
 
-	// First stop: tray host closed, icons undocked
+	assertStopClearsTrayState(t, mod)
+}
+
+func TestStartupFlow_StopClearsState(t *testing.T) {
+	mod, _ := setupStartedModule(t)
+	assertStopClearsTrayState(t, mod)
+}
+
+func setupStartedModule(t *testing.T) (*Module, *mockModuleHost) {
+	t.Helper()
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+	host := &mockModuleHost{window: nil, barHeight: 30}
+	if err := mod.Start(context.Background(), host); err != nil {
+		t.Fatalf("Start returned error: %v", err)
+	}
+	return mod, host
+}
+
+func assertStopClearsTrayState(t *testing.T, mod *Module) {
+	t.Helper()
 	if err := mod.Stop(); err != nil {
-		t.Fatalf("Stop (first) returned error: %v", err)
+		t.Fatalf("Stop returned error: %v", err)
 	}
 
-	// Verify trayHost and ownConn are cleared after Stop
 	mod.mu.RLock()
 	hostNil := mod.trayHost == nil
 	connNil := mod.ownConn == nil
@@ -329,15 +331,18 @@ func TestStartupFlow_RestartCycle(t *testing.T) {
 	if !stopped {
 		t.Error("module should be marked stopped after Stop")
 	}
+}
 
-	// --- Second lifecycle: restart with fresh state ---
+func TestStartupFlow_SecondLifecycle(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
 	host2 := &mockModuleHost{window: nil, barHeight: 30}
 
 	if err := mod.Start(context.Background(), host2); err != nil {
-		t.Fatalf("Start (second) returned error: %v", err)
+		t.Fatalf("Start returned error: %v", err)
 	}
 
-	// Verify module is no longer stopped
 	mod.mu.RLock()
 	stopped2 := mod.stopped
 	mod.mu.RUnlock()
@@ -345,30 +350,27 @@ func TestStartupFlow_RestartCycle(t *testing.T) {
 		t.Error("module should not be stopped after restart")
 	}
 
-	// Second render (no window yet): "No Tray" again
 	tree2, err := mod.Render(context.Background())
 	if err != nil {
-		t.Fatalf("Render (second) returned error: %v", err)
+		t.Fatalf("Render returned error: %v", err)
 	}
 	if tree2 == nil || tree2.Root == nil {
-		t.Fatal("expected non-nil tree on second render")
+		t.Fatal("expected non-nil tree")
 	}
 	text2 := extractNodeText(tree2.Root)
 	if text2 != "No Tray" {
-		t.Errorf("second render: expected 'No Tray', got '%s'", text2)
+		t.Errorf("expected 'No Tray', got '%s'", text2)
 	}
 
-	// Provide window → should try to init tray host again
-	host2.window = xproto.Window(99) // fresh window after restart
+	host2.window = xproto.Window(99)
 	tree2b, err := mod.Render(context.Background())
 	if err != nil {
-		t.Fatalf("Render (second, with window) returned error: %v", err)
+		t.Fatalf("Render (with window) returned error: %v", err)
 	}
 	if tree2b == nil || tree2b.Root == nil {
 		t.Fatal("expected non-nil tree after restart with window")
 	}
 
-	// Clean up
 	_ = mod.Stop()
 }
 
@@ -378,7 +380,7 @@ func TestStartupFlow_RestartCycle(t *testing.T) {
 // add a stale icon.  This is the server-side fix that complements the client
 // (stub) side handling of DestroyNotify.
 func TestStartupFlow_DockRequestForNonExistentWindow(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	// Set up a mock tray host with a single docked icon
@@ -428,7 +430,7 @@ func TestStartupFlow_DockRequestForNonExistentWindow(t *testing.T) {
 
 // TestStartupFlow_DefaultConfig ensures New() produces a module with correct defaults.
 func TestStartupFlow_DefaultConfig(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 
 	if mod.iconSize != 24 {
 		t.Errorf("expected iconSize 24, got %d", mod.iconSize)

@@ -2,8 +2,12 @@ package components
 
 import (
 	"context"
+
+	"toolkit/log"
 )
 
+// RenderElementTree builds a component tree from an element spec, renders it,
+// and returns the resulting RenderTree.
 func RenderElementTree(ctx context.Context, root ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, registrar ComponentRegistrar) *RenderTree {
 	app := NewApp(root)
 	app.SetModuleOutputs(moduleOutputs)
@@ -15,7 +19,9 @@ func RenderElementTree(ctx context.Context, root ElementSpec, moduleOutputs map[
 		return &RenderTree{Root: &RenderNode{Type: RenderNodeContainer}}
 	}
 	defer func() {
-		_ = app.Stop()
+		if err := app.Stop(); err != nil {
+			log.Error("components: app.Stop failed", "err", err)
+		}
 	}()
 
 	tree, err := app.Render(ctx)

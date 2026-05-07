@@ -49,7 +49,10 @@ func readMemInfoImpl() (total, free, available uint64, err error) {
 		if len(fields) < 2 {
 			continue
 		}
-		value, _ := strconv.ParseUint(fields[1], 10, 64)
+		value, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
 		value *= 1024
 
 		switch fields[0] {

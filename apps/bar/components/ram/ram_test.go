@@ -3,7 +3,6 @@ package ram
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -14,14 +13,6 @@ import (
 
 	module_test "bar/components/testing"
 )
-
-// --- Restore ---
-
-func restoreRamFns() {
-	readMemInfoFn = readMemInfoImpl
-	meminfoPath = "/proc/meminfo"
-	meminfoOpenFn = defaultMeminfoOpen
-}
 
 // --- readMemInfoImpl tests ---
 
@@ -64,7 +55,7 @@ func TestReadMemInfoImpl_ScannerError(t *testing.T) {
 	for i := range longLine {
 		longLine[i] = 'x'
 	}
-	if err := os.WriteFile(tmpPath, longLine, 0644); err != nil {
+	if err := os.WriteFile(tmpPath, longLine, 0600); err != nil {
 		t.Skipf("unable to create temp file: %v", err)
 	}
 	_, _, _, err := readMemInfoImpl()
@@ -109,7 +100,7 @@ func TestReadMemInfoImpl_PartialLines(t *testing.T) {
 	meminfoPath = tmpPath
 
 	content := []byte("MemTotal:       16384000 kB\nMemFree:        8000000 kB\nMemAvailable:  12000000 kB\n\n")
-	if err := os.WriteFile(tmpPath, content, 0644); err != nil {
+	if err := os.WriteFile(tmpPath, content, 0600); err != nil {
 		t.Skipf("unable to create temp file: %v", err)
 	}
 	total, free, available, err := readMemInfoImpl()
@@ -131,7 +122,7 @@ func TestReadMemInfoImpl_ShortLines(t *testing.T) {
 
 	// Use os.WriteFile directly to create a test file
 	content := []byte("MemTotal:       16384000 kB\nMemFree:         8000000 kB\nMemAvailable:   12000000 kB\n")
-	if err := os.WriteFile(tmpPath, content, 0644); err != nil {
+	if err := os.WriteFile(tmpPath, content, 0600); err != nil {
 		t.Skipf("unable to create temp file: %v", err)
 	}
 	total, free, available, err := readMemInfoImpl()
@@ -162,13 +153,23 @@ func TestReadMemInfo_Wrapper(t *testing.T) {
 	}
 }
 
+// mustRAM is a test helper that type-asserts a module.Component to *Module.
+func mustRAM(t *testing.T, c module.Component) *Module {
+	t.Helper()
+	m, ok := c.(*Module)
+	if !ok {
+		t.Fatal("type assertion to *Module failed")
+	}
+	return m
+}
+
 // --- WithConfig ---
 
 func TestRamModuleWithConfig(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.UpdateInterval = 7 * time.Second
 	opt := WithConfig(cfg)
-	m := &RamModule{}
+	m := &Module{}
 	opt(m)
 	if m.updateInterval != 7*time.Second {
 		t.Errorf("expected 7s, got %v", m.updateInterval)
@@ -180,7 +181,7 @@ func TestRamModuleWithConfig(t *testing.T) {
 func TestRamModuleNewWithOpts(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.Padding = [4]int{9, 9, 9, 9}
-	m := New(WithConfig(cfg)).(*RamModule)
+	m := mustRAM(t, New(WithConfig(cfg)))
 	m.mu.RLock()
 	pad := m.padding
 	m.mu.RUnlock()
@@ -197,7 +198,7 @@ func TestRamModuleNewNilOpt(t *testing.T) {
 }
 
 func TestRamModuleNewMultipleOpts(t *testing.T) {
-	m := New(WithConfig(defaultConfig()), nil).(*RamModule)
+	m := mustRAM(t, New(WithConfig(defaultConfig()), nil))
 	if m == nil {
 		t.Fatal("expected non-nil module")
 	}
@@ -226,7 +227,7 @@ func TestRefreshMemInfo_Error(t *testing.T) {
 	readMemInfoFn = func() (uint64, uint64, uint64, error) {
 		return 0, 0, 0, errors.New("no mem")
 	}
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	m.mu.Lock()
 	m.hasMetrics = true
 	m.total = 1024
@@ -270,7 +271,7 @@ func TestRamModuleStartStop(t *testing.T) {
 }
 
 func TestRamModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	host := module_test.NewMockModuleHost()
 	if err := m.Start(context.Background(), host); err != nil {
 		t.Fatalf("Start() error: %v", err)
@@ -287,7 +288,7 @@ func TestRamModuleStartStopsAndRestartsPolling(t *testing.T) {
 }
 
 func TestRamModuleStartTwice(t *testing.T) {
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	host := module_test.NewMockModuleHost()
 	if err := m.Start(context.Background(), host); err != nil {
 		t.Fatalf("first Start() error: %v", err)
@@ -301,7 +302,7 @@ func TestRamModuleStartTwice(t *testing.T) {
 }
 
 func TestRamModuleConfigure(t *testing.T) {
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	cfg := defaultConfig()
 	cfg.UpdateInterval = 5 * time.Second
 	cfg.Padding = [4]int{1, 2, 3, 4}
@@ -322,7 +323,7 @@ func TestRamModuleConfigure(t *testing.T) {
 }
 
 func TestRamModuleConfigureWrongType(t *testing.T) {
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	err := m.Configure("not a config")
 	if err == nil {
 		t.Error("expected error for wrong config type")
@@ -330,15 +331,15 @@ func TestRamModuleConfigureWrongType(t *testing.T) {
 }
 
 func TestRamModuleConfigureNil(t *testing.T) {
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	err := m.Configure(nil)
 	if err == nil {
 		t.Error("expected error for nil config")
 	}
 }
 
-func setupRamModule() *RamModule {
-	m := New().(*RamModule)
+func setupRAMModule(t *testing.T) *Module {
+	m := mustRAM(t, New())
 	m.mu.Lock()
 	m.icon = defaultConfig().Icon
 	m.iconSrc = defaultConfig().ImageSrc
@@ -350,7 +351,7 @@ func setupRamModule() *RamModule {
 }
 
 func TestRamModuleRenderNoMetrics(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	m.mu.Lock()
 	m.hasMetrics = false
 	m.mu.Unlock()
@@ -371,33 +372,39 @@ func TestRamModuleRenderNoMetrics(t *testing.T) {
 }
 
 func TestRamModuleRenderTotalZero(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	m.mu.Lock()
 	m.total = 0
 	m.available = 0
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if tree.Root.Text != "0%" {
 		t.Errorf("expected '0%%', got %q", tree.Root.Text)
 	}
 }
 
 func TestRamModuleRenderNormal(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(16 * 1024 * 1024 * 1024)
 	available := uint64(8 * 1024 * 1024 * 1024)
 	m.mu.Lock()
 	m.total = total
 	m.available = available
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if len(tree.Root.Children) < 2 {
 		t.Fatal("expected at least 2 children")
 	}
 }
 
 func TestRamModuleRenderHighUsageBlinkOn(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(10 * 1024 * 1024 * 1024)
 	available := uint64(1 * 1024 * 1024 * 1024)
 	m.mu.Lock()
@@ -406,14 +413,17 @@ func TestRamModuleRenderHighUsageBlinkOn(t *testing.T) {
 	m.lastBlink = time.Now().Add(-blinkInterval - time.Millisecond)
 	m.blinkState = false
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if tree.Root == nil {
 		t.Fatal("expected non-nil root")
 	}
 }
 
 func TestRamModuleRenderHighUsageBlinkOff(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(10 * 1024 * 1024 * 1024)
 	available := uint64(1 * 1024 * 1024 * 1024)
 	m.mu.Lock()
@@ -422,14 +432,17 @@ func TestRamModuleRenderHighUsageBlinkOff(t *testing.T) {
 	m.lastBlink = time.Now()
 	m.blinkState = true
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if tree.Root == nil {
 		t.Fatal("expected non-nil root")
 	}
 }
 
 func TestRamModuleRenderNormalUsageResetsBlink(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(16 * 1024 * 1024 * 1024)
 	available := uint64(14 * 1024 * 1024 * 1024)
 	m.mu.Lock()
@@ -437,7 +450,10 @@ func TestRamModuleRenderNormalUsageResetsBlink(t *testing.T) {
 	m.available = available
 	m.blinkState = true
 	m.mu.Unlock()
-	m.Render(context.Background())
+	_, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	m.mu.RLock()
 	if m.blinkState {
 		t.Error("expected blinkState to reset")
@@ -446,7 +462,7 @@ func TestRamModuleRenderNormalUsageResetsBlink(t *testing.T) {
 }
 
 func TestRamModuleRenderAt80pctBoundary(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(10 * 1024 * 1024 * 1024)
 	available := uint64(2 * 1024 * 1024 * 1024)
 	m.mu.Lock()
@@ -462,7 +478,7 @@ func TestRamModuleRenderAt80pctBoundary(t *testing.T) {
 }
 
 func TestRamModuleRenderHighUsageColor(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(10 * 1024 * 1024 * 1024)
 	available := uint64(1 * 1024 * 1024 * 1024)
 	m.mu.Lock()
@@ -471,14 +487,17 @@ func TestRamModuleRenderHighUsageColor(t *testing.T) {
 	m.lastBlink = time.Now()
 	m.blinkState = false
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if len(tree.Root.Children) >= 2 && tree.Root.Children[0].Style.Color == nil {
 		t.Error("expected icon color for high usage")
 	}
 }
 
 func TestRamModuleHandleEvent(t *testing.T) {
-	m := New().(*RamModule)
+	m := mustRAM(t, New())
 	for i, ev := range []module.UIEvent{
 		{Type: module.UIEventButtonPress, Payload: "up"},
 		{Type: module.UIEventMotion, Payload: ""},
@@ -490,20 +509,23 @@ func TestRamModuleHandleEvent(t *testing.T) {
 }
 
 func TestRamModuleDefaultForegroundFallback(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	m.mu.Lock()
 	m.total = 16 * 1024 * 1024 * 1024
 	m.available = 8 * 1024 * 1024 * 1024
 	m.segment = shared.SegmentConfig{}
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if len(tree.Root.Children) < 2 {
 		t.Fatal("expected at least 2 children")
 	}
 }
 
 func TestRamModuleHighUsageForegroundColor(t *testing.T) {
-	m := setupRamModule()
+	m := setupRAMModule(t)
 	total := uint64(10 * 1024 * 1024 * 1024)
 	available := uint64(1 * 1024 * 1024 * 1024)
 	m.mu.Lock()
@@ -512,12 +534,14 @@ func TestRamModuleHighUsageForegroundColor(t *testing.T) {
 	m.lastBlink = time.Now()
 	m.blinkState = false
 	m.mu.Unlock()
-	tree, _ := m.Render(context.Background())
+	tree, err := m.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render() error: %v", err)
+	}
 	if len(tree.Root.Children) >= 2 && tree.Root.Children[0].Style.Color == nil {
 		t.Error("expected icon color")
 	}
 }
 
 func init() {
-	_ = fmt.Sprintf("")
 }

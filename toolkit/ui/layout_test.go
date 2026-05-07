@@ -440,7 +440,18 @@ func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 		),
 	)
 
-	getModule := func(name string) module.Component {
+	getModule := nestedFlexSpaceBetweenModuleProvider()
+	layout, err := ComputeLayout(root, 1920, 30, getModule)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	dumpLayoutRects(t, layout)
+	validateSpaceBetweenLayout(t, layout)
+}
+
+func nestedFlexSpaceBetweenModuleProvider() func(string) module.Component {
+	return func(name string) module.Component {
 		switch name {
 		case workspaceModuleName:
 			return &mockModule{name: workspaceModuleName, text: "1"}
@@ -453,17 +464,18 @@ func TestComputeLayoutNestedFlexSpaceBetween(t *testing.T) {
 		}
 		return nil
 	}
+}
 
-	layout, err := ComputeLayout(root, 1920, 30, getModule)
-	if err != nil {
-		t.Fatalf("ComputeLayout error: %v", err)
-	}
-
+func dumpLayoutRects(t *testing.T, layout *LayoutResult) {
+	t.Helper()
 	t.Logf("Total rects: %d", len(layout.Rects))
 	for i, r := range layout.Rects {
 		t.Logf("Rect[%d]: X=%d, W=%d, X+W=%d", i, r.X, r.W, r.X+r.W)
 	}
+}
 
+func validateSpaceBetweenLayout(t *testing.T, layout *LayoutResult) {
+	t.Helper()
 	if len(layout.Rects) < 2 {
 		t.Fatalf("expected at least 2 rects, got %d", len(layout.Rects))
 	}
@@ -504,7 +516,7 @@ func (m *mockModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	}, nil
 }
 
-func (m *mockModule) Start(ctx context.Context, host module.ModuleHost) error {
+func (m *mockModule) Start(ctx context.Context, host module.Host) error {
 	return nil
 }
 
@@ -631,7 +643,7 @@ func (m *mockModuleForTest) Render(ctx context.Context) (*module.RenderTree, err
 		},
 	}, nil
 }
-func (m *mockModuleForTest) Start(ctx context.Context, host module.ModuleHost) error {
+func (m *mockModuleForTest) Start(ctx context.Context, host module.Host) error {
 	return nil
 }
 func (m *mockModuleForTest) Stop() error { return nil }
@@ -741,7 +753,7 @@ type mockModuleRenderError struct{}
 func (m *mockModuleRenderError) Render(ctx context.Context) (*module.RenderTree, error) {
 	return nil, context.Canceled
 }
-func (m *mockModuleRenderError) Start(ctx context.Context, host module.ModuleHost) error { return nil }
+func (m *mockModuleRenderError) Start(ctx context.Context, host module.Host) error { return nil }
 func (m *mockModuleRenderError) Stop() error                                           { return nil }
 func (m *mockModuleRenderError) HandleEvent(ctx context.Context, ev module.UIEvent) bool { return false }
 

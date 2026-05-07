@@ -48,7 +48,7 @@ func TestDateTimeModuleOutput(t *testing.T) {
 }
 
 func TestDateTimeModuleLifecycle(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	ctx := context.Background()
 
 	mockHost := &mockModuleHost{}
@@ -67,7 +67,7 @@ func TestDateTimeModuleLifecycle(t *testing.T) {
 }
 
 func TestDateTimeModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	host := &mockModuleHost{}
 
 	if err := m.Start(context.Background(), host); err != nil {
@@ -88,7 +88,7 @@ func TestDateTimeModuleStartStopsAndRestartsPolling(t *testing.T) {
 }
 
 func TestDateTimeModuleSetFormat(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 
 	m.SetFormat("15:04:05")
 
@@ -98,7 +98,7 @@ func TestDateTimeModuleSetFormat(t *testing.T) {
 }
 
 func TestDateTimeModuleCustomFormat(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	m.SetFormat("2006-01-02")
 
 	ctx := context.Background()
@@ -124,7 +124,7 @@ func TestDateTimeModuleRegistration(t *testing.T) {
 }
 
 func TestDateTimeModuleWithConfigOption(t *testing.T) {
-	m := New(WithConfig(componentConfig{Format: "2006", UpdateInterval: 2 * time.Second})).(*DateTimeModule)
+	m := New(WithConfig(componentConfig{Format: "2006", UpdateInterval: 2 * time.Second})).(*Module)
 
 	if m.format != "2006" {
 		t.Fatalf("expected format to be set by option")
@@ -137,7 +137,7 @@ func TestDateTimeModuleWithConfigOption(t *testing.T) {
 // --- Configure (wrong type) ---
 
 func TestDateTimeModuleConfigureWrongType(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	err := m.Configure("not a config")
 	// Configure returns nil for wrong type (non-breaking)
 	if err != nil {
@@ -146,7 +146,7 @@ func TestDateTimeModuleConfigureWrongType(t *testing.T) {
 }
 
 func TestDateTimeModuleConfigureNil(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	err := m.Configure(nil)
 	if err != nil {
 		t.Errorf("Configure(nil) should return nil, got: %v", err)
@@ -154,7 +154,7 @@ func TestDateTimeModuleConfigureNil(t *testing.T) {
 }
 
 func TestDateTimeModuleConfigure(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	cfg := componentConfig{
 		Format:         "15:04",
 		UpdateInterval: 5 * time.Second,
@@ -177,7 +177,7 @@ func TestDateTimeModuleConfigure(t *testing.T) {
 }
 
 func TestDateTimeModuleConfigureEmptyFormat(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	origFormat := m.format
 	cfg := componentConfig{
 		Format:         "",
@@ -200,7 +200,7 @@ func TestDateTimeModuleConfigureEmptyFormat(t *testing.T) {
 // --- HandleEvent ---
 
 func TestDateTimeModuleHandleEvent(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	for _, ev := range []module.UIEvent{
 		{Type: module.UIEventButtonPress, Payload: "up"},
 		{Type: module.UIEventMotion, Payload: ""},
@@ -229,7 +229,7 @@ func TestDateTimeNewComponent(t *testing.T) {
 // --- Render with nil foreground (segment has no foreground configured) ---
 
 func TestDateTimeModuleRenderNilForeground(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.segment = shared.SegmentConfig{}
 	m.mu.Unlock()
@@ -245,7 +245,7 @@ func TestDateTimeModuleRenderNilForeground(t *testing.T) {
 // --- Start with mock host ---
 
 func TestDateTimeModuleStart(t *testing.T) {
-	m := New().(*DateTimeModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 	err := m.Start(context.Background(), host)
 	if err != nil {

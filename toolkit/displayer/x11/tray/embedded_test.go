@@ -1,3 +1,4 @@
+// Package x11 provides X11-based system tray (traybar) support.
 package x11
 
 import (

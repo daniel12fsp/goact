@@ -22,6 +22,8 @@ import (
 	"toolkit/ui/components"
 )
 
+// RuntimeStyle holds the runtime configuration for a UI bar or overlay, derived from
+// root element properties, a theme style map, and CLI arguments.
 type RuntimeStyle struct {
 	BackendTarget string
 	Position      string
@@ -65,8 +67,8 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 	rs := defaultRuntimeStyle()
 	applyRootRuntimeStyle(&rs, root)
 
-	style, _ := root.GetProp("style").(map[string]any)
-	if style == nil {
+	style, ok := root.GetProp("style").(map[string]any)
+	if !ok || style == nil {
 		return rs
 	}
 
@@ -75,6 +77,12 @@ func runtimeStyleFromRoot(root dsl.Element) RuntimeStyle {
 }
 
 func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
+	applyRootLayoutStyle(rs, root)
+	applyRootWindowIdentityStyle(rs, root)
+	applyRootMonitorStyle(rs, root)
+}
+
+func applyRootLayoutStyle(rs *RuntimeStyle, root dsl.Element) {
 	if h, ok := toInt(root.GetProp("height")); ok && h > 0 {
 		rs.Height = h
 	}
@@ -84,12 +92,19 @@ func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
 	if v, ok := root.GetProp("position").(string); ok && v != "" {
 		rs.Position = v
 	}
+	applyRootFontRefreshStyle(rs, root)
+}
+
+func applyRootFontRefreshStyle(rs *RuntimeStyle, root dsl.Element) {
 	if v, ok := root.GetProp("font").(string); ok && v != "" {
 		rs.Font = v
 	}
 	if hz, ok := toInt(root.GetProp("maxUpdateHz")); ok && hz > 0 {
 		rs.MaxUpdateHz = hz
 	}
+}
+
+func applyRootWindowIdentityStyle(rs *RuntimeStyle, root dsl.Element) {
 	if v, ok := root.GetProp("windowRole").(string); ok && v != "" {
 		rs.WindowRole = display.WindowRole(v)
 	}
@@ -102,6 +117,9 @@ func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
 	if v, ok := root.GetProp("instanceName").(string); ok && v != "" {
 		rs.InstanceName = v
 	}
+}
+
+func applyRootMonitorStyle(rs *RuntimeStyle, root dsl.Element) {
 	if v, ok := root.GetProp("monitorID").(string); ok && v != "" {
 		rs.MonitorID = v
 	}
@@ -173,18 +191,26 @@ func applyWindowRoleStyle(rs *RuntimeStyle, style map[string]any) {
 		rs.WindowRole = display.WindowRole(v)
 	}
 	if role, ok := style["window"].(map[string]any); ok {
-		if v, ok := role["role"].(string); ok && v != "" && rs.WindowRole == "" {
-			rs.WindowRole = display.WindowRole(v)
-		}
-		if v, ok := role["name"].(string); ok && v != "" && rs.WindowName == "" {
-			rs.WindowName = v
-		}
-		if v, ok := role["class"].(string); ok && v != "" && rs.WindowClass == "" {
-			rs.WindowClass = v
-		}
-		if v, ok := role["instance"].(string); ok && v != "" && rs.InstanceName == "" {
-			rs.InstanceName = v
-		}
+		applyWindowRoleMap(rs, role)
+	}
+}
+
+func applyWindowRoleMap(rs *RuntimeStyle, role map[string]any) {
+	if v, ok := role["role"].(string); ok && v != "" && rs.WindowRole == "" {
+		rs.WindowRole = display.WindowRole(v)
+	}
+	if v, ok := role["name"].(string); ok && v != "" && rs.WindowName == "" {
+		rs.WindowName = v
+	}
+	applyWindowClassInstance(rs, role)
+}
+
+func applyWindowClassInstance(rs *RuntimeStyle, role map[string]any) {
+	if v, ok := role["class"].(string); ok && v != "" && rs.WindowClass == "" {
+		rs.WindowClass = v
+	}
+	if v, ok := role["instance"].(string); ok && v != "" && rs.InstanceName == "" {
+		rs.InstanceName = v
 	}
 }
 
@@ -280,12 +306,15 @@ func resolveBackendType(target string) (string, error) {
 	return target, nil
 }
 
+// FrameworkRuntime orchestrates rendering, event handling, and lifecycle for a UI bar.
+// It bridges the DSL element tree, the display backend, the flux state store, and
+// the canvas renderer.
 type FrameworkRuntime struct {
 	provider       RuntimeProvider
 	root           dsl.Element
 	style          RuntimeStyle
 	backendType    string
-	backend        display.DisplayBackend
+	backend        display.Backend
 	surface        display.BarSurface
 	canvasRenderer renderpkg.CanvasRenderer
 	fontManager    renderpkg.FontManager
@@ -309,12 +338,14 @@ type FrameworkRuntime struct {
 	unsubStores       []func()
 }
 
+// FrameworkDeps collects the dependencies required to create a FrameworkRuntime.
 type FrameworkDeps struct {
-	Backend      display.DisplayBackend
+	Backend      display.Backend
 	FontManager  renderpkg.FontManager
 	CanvasRender renderpkg.CanvasRenderer
 }
 
+// NewFrameworkRuntime creates a new FrameworkRuntime with the given provider and dependencies.
 func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*FrameworkRuntime, error) {
 	if provider == nil {
 		return nil, fmt.Errorf("runtime provider is nil")
@@ -336,16 +367,14 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	canvasRenderer := deps.CanvasRender
 	backendType, err := resolveBackendType(style.BackendTarget)
 	if err != nil {
-		_ = fonts.Close()
+		closeLogError(fonts)
 		return nil, fmt.Errorf("resolve backend type: %w", err)
 	}
 
 	backend := deps.Backend
-
 	position := toDisplayPosition(style.Position)
-	if err := backend.Init(&display.DisplayConfig{Type: backendType, Position: position, Height: style.Height}); err != nil {
-		_ = backend.Close()
-		_ = fonts.Close()
+	if err := backend.Init(&display.Config{Type: backendType, Position: position, Height: style.Height}); err != nil {
+		closeLogError(backend, fonts)
 		return nil, fmt.Errorf("initialize display backend: %w", err)
 	}
 
@@ -369,8 +398,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		MonitorY:     style.MonitorY,
 	})
 	if err != nil {
-		_ = backend.Close()
-		_ = fonts.Close()
+		closeLogError(backend, fonts)
 		return nil, fmt.Errorf("create bar surface: %w", err)
 	}
 
@@ -388,30 +416,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	}
 
 	rt.dispatcher = automation.NewDispatcher()
-
-	if storeProvider, ok := provider.(FluxStoreProvider); ok {
-		rt.store = storeProvider.FluxStore()
-		if rt.store != nil {
-			rt.dispatcher.SetDispatchFn(func(action automation.Action) {
-				rt.store.Dispatch(flux.Action{Type: string(action.Type), Payload: action})
-			})
-			unsub := rt.store.SubscribeSelector(
-				func(state flux.StateSnapshot) any { return state.LastAction },
-				func(prev, next any) bool {
-					nextAction, _ := next.(flux.Action)
-					if !isFluxRenderRelevant(nextAction) {
-						return true
-					}
-					return reflect.DeepEqual(prev, next)
-				},
-				func(_ any, _ flux.StateSnapshot) {
-					rt.applyFluxAction()
-					rt.requestRender()
-				},
-			)
-			rt.unsubStores = append(rt.unsubStores, unsub)
-		}
-	}
+	rt.setupFluxStore(provider)
 
 	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
 		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
@@ -419,6 +424,54 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 
 	backend.SetClickHandler(rt.handleClickAction)
 	backend.SetKeyHandler(rt.handleKeyAction)
+	rt.setupStateChangeDispatcher()
+	return rt, nil
+}
+
+func closeLogError(closers ...closeable) {
+	for _, c := range closers {
+		if c == nil {
+			continue
+		}
+		if err := c.Close(); err != nil {
+			log.Error("ui: close failed", "err", err)
+		}
+	}
+}
+
+func (rt *FrameworkRuntime) setupFluxStore(provider RuntimeProvider) {
+	storeProvider, ok := provider.(FluxStoreProvider)
+	if !ok {
+		return
+	}
+	rt.store = storeProvider.FluxStore()
+	if rt.store == nil {
+		return
+	}
+	rt.dispatcher.SetDispatchFn(func(action automation.Action) {
+		rt.store.Dispatch(flux.Action{Type: string(action.Type), Payload: action})
+	})
+	unsub := rt.store.SubscribeSelector(
+		func(state flux.StateSnapshot) any { return state.LastAction },
+		func(prev, next any) bool {
+			nextAction, ok := next.(flux.Action)
+			if !ok {
+				return false
+			}
+			if !isFluxRenderRelevant(nextAction) {
+				return true
+			}
+			return reflect.DeepEqual(prev, next)
+		},
+		func(_ any, _ flux.StateSnapshot) {
+			rt.applyFluxAction()
+			rt.requestRender()
+		},
+	)
+	rt.unsubStores = append(rt.unsubStores, unsub)
+}
+
+func (rt *FrameworkRuntime) setupStateChangeDispatcher() {
 	components.SetStateChangeDispatcher(func(id string, patch components.ComponentStatePatch) bool {
 		rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
 		if patch.Focused != nil {
@@ -430,9 +483,9 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		}
 		return true
 	})
-	return rt, nil
 }
 
+// Register registers a stateful component under the given ID.
 func (rt *FrameworkRuntime) Register(id string, comp components.StateComponent) {
 	if id == "" || comp == nil {
 		return
@@ -477,27 +530,57 @@ func (rt *FrameworkRuntime) applyFluxAction() {
 
 	switch action.Type {
 	case automation.ActionSetState:
-		if patch, ok := action.Payload.(components.ComponentStatePatch); ok {
-			_ = comp.SetState(context.Background(), patch)
-		}
+		rt.applyFluxActionSetState(action, comp)
 	case automation.ActionTypeText:
-		if text, ok := action.Payload.(string); ok {
-			_ = comp.SetState(context.Background(), components.ComponentStatePatch{Value: text})
-		}
+		rt.applyFluxActionTypeText(action, comp)
 	case automation.ActionFocus:
-		f := true
-		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
+		rt.applyFluxActionFocus(action, comp)
 	case automation.ActionBlur:
-		focusedID, _ := rt.focusedFromFlux()
-		if focusedID != "" {
-			rt.mu.RLock()
-			focusedComp, found := rt.componentRegistry[focusedID]
-			rt.mu.RUnlock()
-			if found {
-				f := false
-				_ = focusedComp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
-			}
-		}
+		rt.applyFluxActionBlur()
+	}
+}
+
+func (rt *FrameworkRuntime) applyFluxActionSetState(action automation.Action, comp components.StateComponent) {
+	patch, ok := action.Payload.(components.ComponentStatePatch)
+	if !ok {
+		return
+	}
+	if err := comp.SetState(context.Background(), patch); err != nil {
+		log.Error("ui: SetState failed", "componentID", action.ComponentID, "err", err)
+	}
+}
+
+func (rt *FrameworkRuntime) applyFluxActionTypeText(action automation.Action, comp components.StateComponent) {
+	text, ok := action.Payload.(string)
+	if !ok {
+		return
+	}
+	if err := comp.SetState(context.Background(), components.ComponentStatePatch{Value: text}); err != nil {
+		log.Error("ui: SetState failed", "componentID", action.ComponentID, "err", err)
+	}
+}
+
+func (rt *FrameworkRuntime) applyFluxActionFocus(_ automation.Action, comp components.StateComponent) {
+	f := true
+	if err := comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f}); err != nil {
+		log.Error("ui: SetState (blur) failed", "err", err)
+	}
+}
+
+func (rt *FrameworkRuntime) applyFluxActionBlur() {
+	focusedID, _ := rt.focusedFromFlux()
+	if focusedID == "" {
+		return
+	}
+	rt.mu.RLock()
+	focusedComp, found := rt.componentRegistry[focusedID]
+	rt.mu.RUnlock()
+	if !found {
+		return
+	}
+	f := false
+	if err := focusedComp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f}); err != nil {
+		log.Error("ui: SetState (blur) failed", "componentID", focusedID, "err", err)
 	}
 }
 
@@ -518,7 +601,9 @@ func (rt *FrameworkRuntime) applyFluxComponentState(state flux.State) bool {
 	if !exists {
 		return false
 	}
-	_ = comp.SetState(context.Background(), payload.Patch)
+	if err := comp.SetState(context.Background(), payload.Patch); err != nil {
+		log.Error("ui: SetState failed", "componentID", payload.ComponentID, "err", err)
+	}
 	return true
 }
 
@@ -634,13 +719,13 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 	return img, newRegions, nil
 }
 
-func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, []renderpkg.ClickRegion, error) {
+func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, error) {
 	rt.renderMu.Lock()
 	defer rt.renderMu.Unlock()
 
 	tree, err := rt.provider.Render(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	trees := FlattenRenderTree(tree)
 
@@ -658,9 +743,12 @@ func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, []r
 		}
 	}
 
-	return rt.renderTreeToImage(trees, width, height)
+	img, _, err := rt.renderTreeToImage(trees, width, height)
+	return img, err
 }
 
+// RenderFrame renders a single frame: it re-renders the provider tree, flattens it,
+// computes layout, creates X11 sub-windows, and renders the content.
 func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	rt.renderMu.Lock()
 	defer rt.renderMu.Unlock()
@@ -671,44 +759,9 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	}
 	trees := FlattenRenderTree(tree)
 
-	width := rt.surface.GetWidth()
-	if width <= 0 {
-		width = 1920
-	}
-	height := rt.style.Height
-	if height <= 0 {
-		height = rt.surface.GetHeight()
-	}
-	if geom, ok := rt.provider.(runtimeWindowGeometryProvider); ok {
-		if w, h, center := geom.RuntimeWindowGeometry(tree); w > 0 || h > 0 {
-			if w > 0 {
-				width = w
-			}
-			if h > 0 {
-				height = h
-			}
-			if err := rt.surface.SetSize(width, height); err != nil {
-				return err
-			}
-			if center {
-				if ss, ok := rt.surface.(screenSizeProvider); ok {
-					sw, sh := ss.GetScreenSize()
-					if sw > 0 && sh > 0 {
-						x := (sw - width) / 2
-						y := (sh - height) / 2
-						if x < 0 {
-							x = 0
-						}
-						if y < 0 {
-							y = 0
-						}
-						if err := rt.surface.SetPosition(x, y); err != nil {
-							return err
-						}
-					}
-				}
-			}
-		}
+	width, height := rt.frameSize()
+	if err := rt.applyWindowGeometry(tree, &width, &height); err != nil {
+		return err
 	}
 
 	img, newRegions, err := rt.renderTreeToImage(trees, width, height)
@@ -719,14 +772,72 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	return rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {})
 }
 
+func (rt *FrameworkRuntime) frameSize() (int, int) {
+	width := rt.surface.GetWidth()
+	if width <= 0 {
+		width = 1920
+	}
+	height := rt.style.Height
+	if height <= 0 {
+		height = rt.surface.GetHeight()
+	}
+	return width, height
+}
+
+func (rt *FrameworkRuntime) applyWindowGeometry(tree *components.RenderTree, width, height *int) error {
+	geom, ok := rt.provider.(runtimeWindowGeometryProvider)
+	if !ok {
+		return nil
+	}
+	w, h, center := geom.RuntimeWindowGeometry(tree)
+	if w <= 0 && h <= 0 {
+		return nil
+	}
+	if w > 0 {
+		*width = w
+	}
+	if h > 0 {
+		*height = h
+	}
+	if err := rt.surface.SetSize(*width, *height); err != nil {
+		return err
+	}
+	if center {
+		return rt.centerWindow(*width, *height)
+	}
+	return nil
+}
+
+func (rt *FrameworkRuntime) centerWindow(w, h int) error {
+	ss, ok := rt.surface.(screenSizeProvider)
+	if !ok {
+		return nil
+	}
+	sw, sh := ss.GetScreenSize()
+	if sw <= 0 || sh <= 0 {
+		return nil
+	}
+	x := (sw - w) / 2
+	if x < 0 {
+		x = 0
+	}
+	y := (sh - h) / 2
+	if y < 0 {
+		y = 0
+	}
+	return rt.surface.SetPosition(x, y)
+}
+
+// CaptureScreenshot returns a screenshot of the current frame buffer.
 func (rt *FrameworkRuntime) CaptureScreenshot(ctx context.Context) (image.Image, error) {
-	img, _, err := rt.renderToImage(ctx)
+	img, err := rt.renderToImage(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return img, nil
 }
 
+// LastImage returns the most recently rendered frame image.
 func (rt *FrameworkRuntime) LastImage() image.Image {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
@@ -739,12 +850,12 @@ func effectiveModuleGap(root dsl.Element) int {
 	}
 
 	outer := root.Children[0]
-	if outer.Type != "flex" || len(outer.Children) == 0 {
+	if outer.Type != elementTypeFlex || len(outer.Children) == 0 {
 		return 0
 	}
 
 	for _, child := range outer.Children {
-		if child.Type != "flex" {
+		if child.Type != elementTypeFlex {
 			continue
 		}
 		return convertGap(propValue(child.Props, "gap"))
@@ -772,6 +883,7 @@ func moduleLeftBound(regions []renderpkg.ClickRegion, moduleName string) (int, b
 	return minX, found
 }
 
+// Run starts the main event loop for the framework runtime.
 func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 	rt.running.Store(true)
 	defer rt.running.Store(false)
@@ -788,7 +900,10 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 	}
 
 	rt.startAutomationFromEnv(ctx)
+	return rt.runEventLoop(ctx)
+}
 
+func (rt *FrameworkRuntime) runEventLoop(ctx context.Context) error {
 	tick := time.Second / time.Duration(rt.style.MaxUpdateHz)
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
@@ -903,6 +1018,7 @@ func automationStepsPathFromEnv() string {
 	return os.Getenv(automationStepsEnvUpper)
 }
 
+// Close tears down the framework runtime, closing the backend and surface.
 func (rt *FrameworkRuntime) Close() error {
 	for _, unsub := range rt.unsubStores {
 		if unsub != nil {
@@ -911,25 +1027,29 @@ func (rt *FrameworkRuntime) Close() error {
 	}
 	rt.unsubStores = nil
 	components.SetStateChangeDispatcher(nil)
+
 	var firstErr error
-	if rt.surface != nil {
-		if err := rt.surface.Close(); err != nil {
-			firstErr = err
-		}
-	}
-	if rt.backend != nil {
-		if err := rt.backend.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	if rt.fontManager != nil {
-		if err := rt.fontManager.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
+	closeIfNotNil(&firstErr, rt.surface)
+	closeIfNotNil(&firstErr, rt.backend)
+	closeIfNotNil(&firstErr, rt.fontManager)
 	return firstErr
 }
 
+type closeable interface {
+	Close() error
+}
+
+func closeIfNotNil(firstErr *error, c closeable) {
+	if c == nil {
+		return
+	}
+	err := c.Close()
+	if err != nil && *firstErr == nil {
+		*firstErr = err
+	}
+}
+
+// Click simulates a click event on the component with the given ID.
 func (rt *FrameworkRuntime) Click(id string) error {
 	rt.mu.RLock()
 	comp, ok := rt.componentRegistry[id]
@@ -953,6 +1073,7 @@ func (rt *FrameworkRuntime) Click(id string) error {
 	return rt.RenderFrame(context.Background())
 }
 
+// Type simulates a text input event on the component with the given ID.
 func (rt *FrameworkRuntime) Type(id string, text string) error {
 	rt.mu.RLock()
 	comp, ok := rt.componentRegistry[id]
@@ -969,6 +1090,7 @@ func (rt *FrameworkRuntime) Type(id string, text string) error {
 	return nil
 }
 
+// Focus sets focus to the component with the given ID.
 func (rt *FrameworkRuntime) Focus(id string) error {
 	rt.mu.RLock()
 	comp, ok := rt.componentRegistry[id]
@@ -986,6 +1108,7 @@ func (rt *FrameworkRuntime) Focus(id string) error {
 	return nil
 }
 
+// Blur removes focus from the currently focused component.
 func (rt *FrameworkRuntime) Blur() error {
 	focused, ok := rt.focusedFromFlux()
 	if !ok || focused == "" {
@@ -996,7 +1119,9 @@ func (rt *FrameworkRuntime) Blur() error {
 	rt.mu.RUnlock()
 	if exists {
 		f := false
-		_ = comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f})
+		if err := comp.SetState(context.Background(), components.ComponentStatePatch{Focused: &f}); err != nil {
+			log.Error("ui: SetState (blur) failed", "err", err)
+		}
 	}
 	if rt.store != nil {
 		rt.store.Dispatch(flux.Action{Type: flux.ActionFocusClear})
@@ -1004,6 +1129,7 @@ func (rt *FrameworkRuntime) Blur() error {
 	return nil
 }
 
+// SetState applies a state patch to the component with the given ID.
 func (rt *FrameworkRuntime) SetState(id string, patch automation.ComponentStatePatch) error {
 	rt.mu.RLock()
 	comp, ok := rt.componentRegistry[id]
@@ -1019,6 +1145,7 @@ func (rt *FrameworkRuntime) SetState(id string, patch automation.ComponentStateP
 	return nil
 }
 
+// GetState returns the current state for a component by ID.
 func (rt *FrameworkRuntime) GetState(id string) (automation.ComponentState, bool) {
 	if rt.store != nil {
 		state := rt.store.GetState()
@@ -1039,6 +1166,7 @@ func (rt *FrameworkRuntime) GetState(id string) (automation.ComponentState, bool
 	return comp.GetState(), true
 }
 
+// GetAllState returns all component states from the flux store.
 func (rt *FrameworkRuntime) GetAllState() map[string]automation.ComponentState {
 	if rt.store == nil {
 		return nil
@@ -1055,11 +1183,13 @@ func (rt *FrameworkRuntime) GetAllState() map[string]automation.ComponentState {
 	return result
 }
 
+// GetFocused returns the ID of the currently focused component.
 func (rt *FrameworkRuntime) GetFocused() string {
 	focused, _ := rt.focusedFromFlux()
 	return focused
 }
 
+// Reset resets all component state and re-renders the frame.
 func (rt *FrameworkRuntime) Reset() error {
 	// Clear focused in flux
 	if rt.store != nil {
@@ -1077,6 +1207,7 @@ func (rt *FrameworkRuntime) Reset() error {
 	return rt.RenderFrame(context.Background())
 }
 
+// WaitUntilSettled waits until the UI has settled (no pending renders) or the timeout expires.
 func (rt *FrameworkRuntime) WaitUntilSettled(ctx context.Context, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = time.Second
@@ -1103,6 +1234,7 @@ func (rt *FrameworkRuntime) WaitUntilSettled(ctx context.Context, timeout time.D
 	}
 }
 
+// VisibleTexts returns all visible text content in the current frame.
 func (rt *FrameworkRuntime) VisibleTexts(ctx context.Context) ([]string, error) {
 	tree, err := rt.provider.Render(ctx)
 	if err != nil {
@@ -1116,6 +1248,7 @@ func (rt *FrameworkRuntime) VisibleTexts(ctx context.Context) ([]string, error) 
 	return texts, nil
 }
 
+// HasText reports whether the given text is visible in the current frame.
 func (rt *FrameworkRuntime) HasText(ctx context.Context, needle string) (bool, error) {
 	texts, err := rt.VisibleTexts(ctx)
 	if err != nil {
@@ -1129,6 +1262,7 @@ func (rt *FrameworkRuntime) HasText(ctx context.Context, needle string) (bool, e
 	return false, nil
 }
 
+// HasComponent reports whether a component with the given ID is registered.
 func (rt *FrameworkRuntime) HasComponent(id string) bool {
 	rt.mu.RLock()
 	_, ok := rt.componentRegistry[id]

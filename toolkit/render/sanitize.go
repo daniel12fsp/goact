@@ -17,6 +17,8 @@ var htmlEscapes = map[rune]string{
 	'\'': "&#39;",
 }
 
+// SanitizeText escapes HTML entities, strips null bytes, and removes control
+// characters (except newline, tab, carriage return) from the input string.
 func SanitizeText(text string) string {
 	var builder strings.Builder
 	builder.Grow(len(text) + len(text)/10)
@@ -38,6 +40,8 @@ func SanitizeText(text string) string {
 	return builder.String()
 }
 
+// ValidateNode recursively validates a render node, checking type, style ranges,
+// UTF-8 correctness, dangerous content, and payload size.
 func ValidateNode(node *components.RenderNode) error {
 	if node == nil {
 		return fmt.Errorf("node is nil")
@@ -129,6 +133,8 @@ func validateNodeStyle(node *components.RenderNode) error {
 	return nil
 }
 
+// ValidateRenderTree ensures the render tree and its root node are non-nil, then
+// delegates to ValidateNode.
 func ValidateRenderTree(tree *components.RenderTree) error {
 	if tree == nil {
 		return fmt.Errorf("render tree is nil")

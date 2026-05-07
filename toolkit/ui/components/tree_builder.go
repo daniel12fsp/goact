@@ -5,6 +5,7 @@ import (
 	"fmt"
 )
 
+// ElementSpec describes a UI element with its type, properties, children, and text.
 type ElementSpec struct {
 	Type     string
 	Props    map[string]any
@@ -12,10 +13,12 @@ type ElementSpec struct {
 	Text     string
 }
 
+// BuildComponentTree constructs a component tree from an element spec.
 func BuildComponentTree(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) *Node {
 	return buildComponentTree(el, "ui.root", moduleOutputs, getModule, nil)
 }
 
+// BuildComponentTreeWithRegistrar constructs a tree and registers state components.
 func BuildComponentTreeWithRegistrar(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, registrar ComponentRegistrar) *Node {
 	return buildComponentTree(el, "ui.root", moduleOutputs, getModule, registrar)
 }
@@ -39,6 +42,7 @@ func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*Ren
 	return node
 }
 
+// RegisterComponentsFromTree walks the tree and registers state-enabled components.
 func RegisterComponentsFromTree(node *Node, registrar ComponentRegistrar) {
 	if node == nil || registrar == nil {
 		return
@@ -100,10 +104,10 @@ func toStateComponent(comp Component) (StateComponent, bool) {
 	return nil, false
 }
 
-// TODO do i need this
+// ElementToComponent maps an element spec to a concrete Component instance.
 func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) Component {
 	switch el.Type {
-	case "window", "flex":
+	case "window", "flex", "scrollable", "tab":
 		return NewContainerComponent(el.Type, el.Props)
 	case "text":
 		return NewTextComponent(el.Text)
@@ -115,17 +119,20 @@ func ElementToComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, ge
 		return NewDropdownComponent(el.Props)
 	case "searchtower":
 		return NewSearchTowerComponent(el.Props)
-	case "scrollable", "tab":
-		return NewContainerComponent(el.Type, el.Props)
 	case "module":
-		var runtimeModule RuntimeComponent
-		if inst, ok := el.Props["_instance"].(RuntimeComponent); ok {
-			runtimeModule = inst
-		} else if inst, ok := el.Props["moduleInstance"].(RuntimeComponent); ok {
-			runtimeModule = inst
-		}
-		return NewModuleComponent(el.Props, moduleOutputs, getModule, runtimeModule, el.Text)
+		return elementModuleComponent(el, moduleOutputs, getModule)
 	default:
 		return nil
 	}
+}
+
+// elementModuleComponent resolves and creates a module component from an element spec.
+func elementModuleComponent(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) Component {
+	var runtimeModule RuntimeComponent
+	if inst, ok := el.Props["_instance"].(RuntimeComponent); ok {
+		runtimeModule = inst
+	} else if inst, ok := el.Props["moduleInstance"].(RuntimeComponent); ok {
+		runtimeModule = inst
+	}
+	return NewModuleComponent(el.Props, moduleOutputs, getModule, runtimeModule, el.Text)
 }

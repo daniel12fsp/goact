@@ -1,3 +1,4 @@
+// Package flex implements a CSS Flexbox-like layout algorithm.
 package flex
 
 import "testing"

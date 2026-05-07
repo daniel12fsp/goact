@@ -12,7 +12,9 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
-type DiskModule struct {
+// Module renders disk usage (used/total GB and percentage) for a mount point
+// in the bar.
+type Module struct {
 	mu             sync.RWMutex
 	mountPoint     string
 	updateInterval time.Duration
@@ -26,17 +28,21 @@ type DiskModule struct {
 	poller         shared.Poller
 }
 
-type Option func(*DiskModule)
+// Option is a functional option for configuring a Module.
+type Option func(*Module)
 
+// WithConfig returns an Option that applies the given component configuration
+// to a Module.
 func WithConfig(cfg componentConfig) Option {
-	return func(m *DiskModule) {
+	return func(m *Module) {
 		m.applyConfig(cfg)
 	}
 }
 
+// New creates a new Module with the given options.
 func New(opts ...Option) module.Component {
 	defaultCfg := defaultConfig()
-	m := &DiskModule{
+	m := &Module{
 		mountPoint:     defaultCfg.MountPoint,
 		updateInterval: defaultCfg.UpdateInterval,
 		icon:           defaultCfg.Icon,
@@ -52,7 +58,8 @@ func New(opts ...Option) module.Component {
 	return m
 }
 
-func (m *DiskModule) Configure(cfg interface{}) error {
+// Configure applies a component configuration to the Module.
+func (m *Module) Configure(cfg interface{}) error {
 	diskCfg, ok := cfg.(componentConfig)
 	if !ok {
 		return fmt.Errorf("invalid config type for disk module")
@@ -61,8 +68,7 @@ func (m *DiskModule) Configure(cfg interface{}) error {
 	return nil
 }
 
-func (m *DiskModule) applyConfig(diskCfg componentConfig) {
-
+func (m *Module) applyConfig(diskCfg componentConfig) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -74,7 +80,8 @@ func (m *DiskModule) applyConfig(diskCfg componentConfig) {
 	m.segment = diskCfg.Segment
 }
 
-func (m *DiskModule) Start(ctx context.Context, host module.ModuleHost) error {
+// Start begins periodic disk usage polling.
+func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.mu.RLock()
 	interval := m.updateInterval
 	m.mu.RUnlock()
@@ -84,12 +91,13 @@ func (m *DiskModule) Start(ctx context.Context, host module.ModuleHost) error {
 	return nil
 }
 
-func (m *DiskModule) Stop() error {
+// Stop halts disk usage polling.
+func (m *Module) Stop() error {
 	m.poller.Stop()
 	return nil
 }
 
-func (m *DiskModule) refreshDiskUsage() {
+func (m *Module) refreshDiskUsage() {
 	m.mu.RLock()
 	mount := m.mountPoint
 	m.mu.RUnlock()
@@ -109,7 +117,8 @@ func (m *DiskModule) refreshDiskUsage() {
 	m.mu.Unlock()
 }
 
-func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
+// Render produces the disk render tree (icon + usage text, or ERR).
+func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
 	mount := m.mountPoint
 	used := m.used
@@ -135,7 +144,7 @@ func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
 		}, nil
 	}
 
-	percentage := int((used * 100) / total)
+	percentage := int(float64(used) / float64(total) * 100)
 	usedGB := float64(used) / (1024 * 1024 * 1024)
 	totalGB := float64(total) / (1024 * 1024 * 1024)
 
@@ -147,15 +156,21 @@ func (m *DiskModule) Render(ctx context.Context) (*module.RenderTree, error) {
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }
 
-func (m *DiskModule) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+// HandleEvent processes UI events for the Module. Currently a no-op.
+func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	_ = ctx
 	_ = ev
 	return false
 }
 
+// Def is the component definition for the disk module, used for auto-registration.
 type Def struct{}
 
-func (Def) ComponentName() string                      { return "disk" }
+// ComponentName returns the name of the disk component.
+func (Def) ComponentName() string { return "disk" }
+
+// NewComponent creates a new Module instance.
 func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
+// Disk is the singleton component definition for auto-registration.
 var Disk Def

@@ -63,81 +63,64 @@ func parseXRandrOutput(output string) ([]display.MonitorInfo, error) {
 		return nil, fmt.Errorf("toolkit/monitor: invalid xrandr output")
 	}
 
-	lines := strings.Split(output, "\n")
-	monitors := make([]display.MonitorInfo, 0, len(lines))
+	monitors := parseXRandrLines(strings.Split(output, "\n"))
+	if len(monitors) == 0 {
+		return []display.MonitorInfo{{ID: "default", Name: "default", Width: 1920, Height: 1080, Primary: true, Scale: 1.0}}, nil
+	}
 
+	ensurePrimary(monitors)
+	monitors = dedupeByGeometry(monitors)
+	return monitors, nil
+}
+
+func parseXRandrLines(lines []string) []display.MonitorInfo {
+	monitors := make([]display.MonitorInfo, 0, len(lines))
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-
 		if !strings.Contains(line, "connected") {
 			continue
 		}
-
 		parts := strings.Fields(line)
-		if len(parts) < 3 {
+		if len(parts) < 3 || parts[1] != "connected" {
 			continue
 		}
-
-		name := parts[0]
-		if parts[1] != "connected" {
-			continue
-		}
-
-		isPrimary := false
-		geometry := ""
-		for i := 2; i < len(parts); i++ {
-			if parts[i] == "primary" {
-				isPrimary = true
-				continue
-			}
-			if strings.Contains(parts[i], "x") && strings.Contains(parts[i], "+") {
-				geometry = parts[i]
-				break
-			}
-		}
-
+		isPrimary, geometry := parseXRandrFlags(parts)
 		x, y, width, height, ok := parseGeometry(geometry)
 		if !ok {
 			continue
 		}
-
 		monitors = append(monitors, display.MonitorInfo{
-			ID:      name,
-			Name:    name,
-			X:       x,
-			Y:       y,
-			Width:   width,
-			Height:  height,
-			Primary: isPrimary,
-			Scale:   1.0,
+			ID: parts[0], Name: parts[0],
+			X: x, Y: y, Width: width, Height: height,
+			Primary: isPrimary, Scale: 1.0,
 		})
 	}
+	return monitors
+}
 
-	if len(monitors) == 0 {
-		monitors = append(monitors, display.MonitorInfo{
-			ID:      "default",
-			Name:    "default",
-			Width:   1920,
-			Height:  1080,
-			Primary: true,
-		})
-		return monitors, nil
-	}
-
-	primaryFound := false
-	for _, m := range monitors {
-		if m.Primary {
-			primaryFound = true
+func parseXRandrFlags(parts []string) (isPrimary bool, geometry string) {
+	for i := 2; i < len(parts); i++ {
+		if parts[i] == "primary" {
+			isPrimary = true
+			continue
+		}
+		if strings.Contains(parts[i], "x") && strings.Contains(parts[i], "+") {
+			geometry = parts[i]
 			break
 		}
 	}
-	if !primaryFound && len(monitors) > 0 {
+	return
+}
+
+func ensurePrimary(monitors []display.MonitorInfo) {
+	for _, m := range monitors {
+		if m.Primary {
+			return
+		}
+	}
+	if len(monitors) > 0 {
 		monitors[0].Primary = true
 	}
-
-	monitors = dedupeByGeometry(monitors)
-
-	return monitors, nil
 }
 
 func parseGeometry(geometry string) (x int, y int, width int, height int, ok bool) {
@@ -182,28 +165,33 @@ func dedupeByGeometry(monitors []display.MonitorInfo) []display.MonitorInfo {
 	if len(monitors) <= 1 {
 		return monitors
 	}
+	result := collectBestMonitors(monitors)
+	sortMonitors(result)
+	ensurePrimary(result)
+	return result
+}
 
-	type key struct {
-		x int
-		y int
-		w int
-		h int
-	}
+type geomKey struct {
+	x, y, w, h int
+}
 
-	best := make(map[key]display.MonitorInfo)
+func collectBestMonitors(monitors []display.MonitorInfo) []display.MonitorInfo {
+	best := make(map[geomKey]display.MonitorInfo)
 	for _, m := range monitors {
-		k := key{x: m.X, y: m.Y, w: m.Width, h: m.Height}
+		k := geomKey{x: m.X, y: m.Y, w: m.Width, h: m.Height}
 		current, exists := best[k]
 		if !exists || monitorRank(m) > monitorRank(current) {
 			best[k] = m
 		}
 	}
-
 	result := make([]display.MonitorInfo, 0, len(best))
 	for _, m := range best {
 		result = append(result, m)
 	}
+	return result
+}
 
+func sortMonitors(result []display.MonitorInfo) {
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Primary != result[j].Primary {
 			return result[i].Primary
@@ -216,19 +204,6 @@ func dedupeByGeometry(monitors []display.MonitorInfo) []display.MonitorInfo {
 		}
 		return result[i].ID < result[j].ID
 	})
-
-	primaryFound := false
-	for _, m := range result {
-		if m.Primary {
-			primaryFound = true
-			break
-		}
-	}
-	if !primaryFound {
-		result[0].Primary = true
-	}
-
-	return result
 }
 
 func monitorRank(m display.MonitorInfo) int {

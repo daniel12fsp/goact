@@ -126,7 +126,7 @@ func buildSpans(indices []int) []MatchSpan {
 }
 
 func computeScore(indices []int, queryLen, targetLen int) float32 {
-	if queryLen == 0 || targetLen == 0 {
+	if queryLen == 0 || targetLen == 0 || len(indices) == 0 {
 		return 0
 	}
 
@@ -144,11 +144,16 @@ func computeScore(indices []int, queryLen, targetLen int) float32 {
 		consecutiveBonus = float32(consecutivePairs) / float32(queryLen-1)
 	}
 
-	spanLen := indices[len(indices)-1] - indices[0] + 1
+	if len(indices) == 0 {
+		return 0
+	}
+	lastIdx := indices[len(indices)-1]
+	firstIdx := indices[0]
+	spanLen := lastIdx - firstIdx + 1
 	compactness := float32(queryLen) / float32(spanLen)
 
 	startBonus := float32(0)
-	if indices[0] == 0 {
+	if firstIdx == 0 {
 		startBonus = 1
 	}
 

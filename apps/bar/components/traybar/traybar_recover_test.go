@@ -43,7 +43,7 @@ func (p *panicOnGetWindowHost) GetWindow() module.WindowHandle {
 }
 
 func TestStart_RecoverFromPanic(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	host := &panicOnGetWindowHost{}
@@ -63,7 +63,7 @@ func TestSetIconSize_RecoverFromPanic(t *testing.T) {
 	// SetIconSize has a recover for log.Debug panics.
 	// log.Debug never panics in practice, so this recover is defensive.
 	// We test that the normal path works (coverage of non-panic path).
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.SetIconSize(48)
 	if mod.iconSize != 48 {
 		t.Errorf("iconSize = %d, want 48", mod.iconSize)
@@ -73,7 +73,7 @@ func TestSetIconSize_RecoverFromPanic(t *testing.T) {
 // --- SetSpacing recover ---
 
 func TestSetSpacing_RecoverFromPanic(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.SetSpacing(16)
 	if mod.spacing != 16 {
 		t.Errorf("spacing = %d, want 16", mod.spacing)
@@ -83,7 +83,7 @@ func TestSetSpacing_RecoverFromPanic(t *testing.T) {
 // --- SetXOffset with nil trayHost ---
 
 func TestSetXOffset_NilTrayHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.trayHost = nil
 
 	defer func() {
@@ -99,7 +99,7 @@ func TestSetXOffset_NilTrayHost(t *testing.T) {
 // --- SetXOffset with trayHost ---
 
 func TestSetXOffset_WithTrayHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.trayHost = newMockTrayHost()
 	mod.SetXOffset(100)
 }
@@ -107,7 +107,7 @@ func TestSetXOffset_WithTrayHost(t *testing.T) {
 // --- HandleTrayEvent with nil trayHost and unsupported event ---
 
 func TestHandleTrayEvent_NilHost(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.trayHost = nil
 
 	result := mod.HandleTrayEvent(xproto.ExposeEvent{})
@@ -131,7 +131,7 @@ func TestTraybarStop_WithOwnConn(t *testing.T) {
 		closeCalled = true
 	}
 
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.trayHost = newMockTrayHost()
 	mod.ownConn = &xgb.Conn{}
 
@@ -148,7 +148,7 @@ func TestTraybarStop_WithOwnConn(t *testing.T) {
 // --- Render when shouldRender returns false → nil tree ---
 
 func TestRender_ShouldRenderFalse(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "none"
 
 	tree, err := mod.Render(context.Background())
@@ -163,7 +163,7 @@ func TestRender_ShouldRenderFalse(t *testing.T) {
 // --- Render: state transition from no_icons to has_icons ---
 
 func TestRender_StateTransition(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()
@@ -190,7 +190,7 @@ func TestRender_StateTransition(t *testing.T) {
 // --- Render: state transition from no_tray to tray_busy ---
 
 func TestRender_NoTrayToTrayBusyTransition(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	// No host → 'No Tray'
@@ -215,7 +215,7 @@ func TestRender_NoTrayToTrayBusyTransition(t *testing.T) {
 // --- Render: state transition from tray_busy to no_icons ---
 
 func TestRender_TrayBusyToNoIconsTransition(t *testing.T) {
-	mod := New().(*TraybarModule)
+	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
 	mockHost := newMockTrayHost()

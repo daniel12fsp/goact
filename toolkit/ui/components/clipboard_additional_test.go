@@ -3,7 +3,6 @@ package components
 import (
 	"context"
 	"errors"
-	"io"
 	"testing"
 )
 
@@ -178,16 +177,3 @@ func TestCommandClipboardProvider_Get_AllFail(t *testing.T) {
 	}
 }
 
-// fakeRunnerWithStdinCapture captures stdin for CombinedOutput
-type fakeRunnerWithStdinCapture struct {
-	*fakeClipboardRunner
-	stdinContent string
-}
-
-func (f *fakeRunnerWithStdinCapture) CombinedOutput(_ context.Context, name string, args []string, stdin io.Reader) ([]byte, error) {
-	if stdin != nil {
-		data, _ := io.ReadAll(stdin)
-		f.stdinContent = string(data)
-	}
-	return f.fakeClipboardRunner.CombinedOutput(nil, name, args, stdin)
-}

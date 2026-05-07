@@ -140,7 +140,7 @@ func TestDrun_ParseDesktopFile_ScannerError(t *testing.T) {
 	path := filepath.Join(dir, "longline.desktop")
 	// Create a file with a line longer than the scanner's default buffer (64KB)
 	// bufio.MaxScanTokenSize is 64KB, so a line > 64KB causes scanner.Err()
-	f, err := os.Create(path)
+	f, err := os.Create(filepath.Clean(path))
 	if err != nil {
 		t.Fatalf("create file: %v", err)
 	}
@@ -150,14 +150,20 @@ func TestDrun_ParseDesktopFile_ScannerError(t *testing.T) {
 		longLine[i] = 'a'
 	}
 	if _, err := f.Write([]byte("[Desktop Entry]\nName=Broken\nExec=")); err != nil {
-		f.Close()
+		if cerr := f.Close(); cerr != nil {
+			t.Logf("close error: %v", cerr)
+		}
 		t.Fatalf("write: %v", err)
 	}
 	if _, err := f.Write(longLine); err != nil {
-		f.Close()
+		if cerr := f.Close(); cerr != nil {
+			t.Logf("close error: %v", cerr)
+		}
 		t.Fatalf("write long: %v", err)
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		t.Logf("close error: %v", err)
+	}
 	// This should trigger scanner.Err() → returns empty DesktopEntry
 	entry, ok := ParseDesktopFile(path)
 	// Since scanner.Err() returns DesktopEntry{}, ok should be false (empty Name)
@@ -400,7 +406,11 @@ func TestDrun_DefaultDesktopPaths_HomeDirFallback(t *testing.T) {
 		t.Fatal("expected at least 1 path")
 	}
 	// First path should be ~/.local/share/applications (fallback when XDG_DATA_HOME is empty)
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Skipf("cannot determine home dir: %v", err)
+		return
+	}
 	if home != "" {
 		expectedFirst := filepath.Join(home, ".local", "share", "applications")
 		if paths[0] != expectedFirst {

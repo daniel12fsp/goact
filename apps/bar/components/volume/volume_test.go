@@ -42,7 +42,7 @@ func TestVolumeModuleStartStop(t *testing.T) {
 }
 
 func TestVolumeModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 	if err := m.Start(context.Background(), host); err != nil {
 		t.Fatalf("Start() error: %v", err)
@@ -59,7 +59,7 @@ func TestVolumeModuleStartStopsAndRestartsPolling(t *testing.T) {
 }
 
 func TestVolumeModuleStartTwice(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 	if err := m.Start(context.Background(), host); err != nil {
 		t.Fatalf("first Start() error: %v", err)
@@ -71,7 +71,7 @@ func TestVolumeModuleStartTwice(t *testing.T) {
 }
 
 func TestVolumeModuleConfigure(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	cfg := defaultConfig()
 	cfg.UpdateInterval = 3 * time.Second
 	cfg.Padding = [4]int{1, 2, 3, 4}
@@ -92,7 +92,7 @@ func TestVolumeModuleConfigure(t *testing.T) {
 }
 
 func TestVolumeModuleConfigureWrongType(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	err := m.Configure("not a config")
 	if err == nil {
 		t.Error("expected error for wrong config type")
@@ -100,7 +100,7 @@ func TestVolumeModuleConfigureWrongType(t *testing.T) {
 }
 
 func TestVolumeModuleConfigureNil(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	err := m.Configure(nil)
 	if err == nil {
 		t.Error("expected error for nil config")
@@ -117,7 +117,7 @@ func TestVolumeModuleNewNilOpt(t *testing.T) {
 func TestVolumeModuleNewWithOpts(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.Padding = [4]int{9, 9, 9, 9}
-	m := New(WithConfig(cfg)).(*VolumeModule)
+	m := New(WithConfig(cfg)).(*Module)
 	m.mu.RLock()
 	pad := m.padding
 	m.mu.RUnlock()
@@ -127,7 +127,7 @@ func TestVolumeModuleNewWithOpts(t *testing.T) {
 }
 
 func TestVolumeModuleNewMultipleOpts(t *testing.T) {
-	m := New(WithConfig(defaultConfig()), nil).(*VolumeModule)
+	m := New(WithConfig(defaultConfig()), nil).(*Module)
 	if m == nil {
 		t.Fatal("expected non-nil module")
 	}
@@ -163,7 +163,7 @@ func TestRefreshVolume_Error(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.volume = 50
@@ -193,7 +193,7 @@ func TestGetVolumeIcon(t *testing.T) {
 		{"medium", 50, false},
 		{"high", 80, false},
 	}
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			icon := m.getVolumeIcon(tt.volume, tt.muted)
@@ -203,7 +203,7 @@ func TestGetVolumeIcon(t *testing.T) {
 }
 
 func TestGetVolumeIconExhaustive(t *testing.T) {
-	m := &VolumeModule{icons: defaultConfig().Icons}
+	m := &Module{icons: defaultConfig().Icons}
 	tests := []struct {
 		name     string
 		volume   int
@@ -230,7 +230,7 @@ func TestGetVolumeIconExhaustive(t *testing.T) {
 }
 
 func TestGetVolumeImageSrcExhaustive(t *testing.T) {
-	m := &VolumeModule{iconSrcs: defaultConfig().ImageSrcs}
+	m := &Module{iconSrcs: defaultConfig().ImageSrcs}
 	tests := []struct {
 		name    string
 		volume  int
@@ -253,8 +253,8 @@ func TestGetVolumeImageSrcExhaustive(t *testing.T) {
 	}
 }
 
-func setupVolumeModule() *VolumeModule {
-	m := New().(*VolumeModule)
+func setupVolumeModule() *Module {
+	m := New().(*Module)
 	m.mu.Lock()
 	m.icons = defaultConfig().Icons
 	m.iconSrcs = defaultConfig().ImageSrcs
@@ -343,7 +343,7 @@ func TestVolumeModuleRenderWithNilSegmentForeground(t *testing.T) {
 }
 
 func TestVolumeModuleHandleEventNotButtonPress(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventMotion, Payload: "up"})
 	if result {
 		t.Error("expected false for non-button-press event")
@@ -351,7 +351,7 @@ func TestVolumeModuleHandleEventNotButtonPress(t *testing.T) {
 }
 
 func TestVolumeModuleHandleEventUnknownPayload(t *testing.T) {
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "unknown"})
 	if result {
 		t.Error("expected false for unknown payload")
@@ -368,7 +368,7 @@ func TestVolumeModuleHandleEventToggle(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "toggle"})
 	if !result {
 		t.Error("expected true for toggle event")
@@ -384,7 +384,7 @@ func TestVolumeModuleHandleEventUp(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "up"})
 	if !result {
 		t.Error("expected true for up event")
@@ -400,7 +400,7 @@ func TestVolumeModuleHandleEventDown(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "down"})
 	if !result {
 		t.Error("expected true for down event")
@@ -416,7 +416,7 @@ func TestVolumeModuleHandleEventEmptyPayload(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: ""})
 	if !result {
 		t.Error("expected true for empty payload (toggle)")
@@ -431,7 +431,7 @@ func TestVolumeModuleHandleEventUpError(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "up"})
 	if result {
 		t.Error("expected false when SetVolume fails")
@@ -446,7 +446,7 @@ func TestVolumeModuleHandleEventDownError(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "down"})
 	if result {
 		t.Error("expected false when SetVolume fails")
@@ -461,7 +461,7 @@ func TestVolumeModuleHandleEventToggleError(t *testing.T) {
 	})
 	defer shared.SetAudioConfig(shared.AudioConfig{})
 
-	m := New().(*VolumeModule)
+	m := New().(*Module)
 	result := m.HandleEvent(context.Background(), module.UIEvent{Type: module.UIEventButtonPress, Payload: "toggle"})
 	if result {
 		t.Error("expected false when ToggleMute fails")

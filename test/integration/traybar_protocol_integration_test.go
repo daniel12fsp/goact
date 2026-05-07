@@ -71,7 +71,7 @@ func TestTraybar_X11Protocol_DockRequestRendersIcon(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	mod := traybar.New().(*traybar.TraybarModule)
+	mod := traybar.New().(*traybar.Module)
 	if err := mod.Configure(traybar.MonitorConfig{ShowOnMonitor: "all", IsPrimary: true, ForceTake: true}); err != nil {
 		t.Fatalf("configure traybar: %v", err)
 	}

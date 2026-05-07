@@ -218,7 +218,7 @@ func TestBatteryModuleWithConfig(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.UpdateInterval = 7 * time.Second
 	opt := WithConfig(cfg)
-	m := &BatteryModule{}
+	m := &Module{}
 	opt(m)
 	if m.updateInterval != 7*time.Second {
 		t.Errorf("expected 7s, got %v", m.updateInterval)
@@ -230,7 +230,7 @@ func TestBatteryModuleWithConfig(t *testing.T) {
 func TestBatteryModuleNewWithOpts(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.Padding = [4]int{9, 9, 9, 9}
-	m := New(WithConfig(cfg)).(*BatteryModule)
+	m := New(WithConfig(cfg)).(*Module)
 	m.mu.RLock()
 	pad := m.padding
 	m.mu.RUnlock()
@@ -247,7 +247,7 @@ func TestBatteryModuleNewNilOpt(t *testing.T) {
 }
 
 func TestBatteryModuleNewMultipleOpts(t *testing.T) {
-	m := New(WithConfig(defaultConfig()), nil).(*BatteryModule)
+	m := New(WithConfig(defaultConfig()), nil).(*Module)
 	if m == nil {
 		t.Fatal("expected non-nil module")
 	}
@@ -277,7 +277,7 @@ func TestRefreshBatteryInfo_Error(t *testing.T) {
 		return 0, "", errors.New("no battery")
 	}
 
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.hasInfo = true
 	m.capacity = 50
@@ -299,7 +299,7 @@ func TestRefreshBatteryInfo_Error(t *testing.T) {
 func TestBatteryModuleRenderNilForeground(t *testing.T) {
 	restore := restoreBatteryFns
 	defer restore()
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.icons = defaultConfig().Icons
 	m.iconSrcs = defaultConfig().Icons
@@ -320,7 +320,7 @@ func TestBatteryModuleRenderNilForeground(t *testing.T) {
 func TestBatteryModuleRenderNilForegroundWithStatus(t *testing.T) {
 	restore := restoreBatteryFns
 	defer restore()
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	m.mu.Lock()
 	m.icons = defaultConfig().Icons
 	m.iconSrcs = defaultConfig().Icons
@@ -373,7 +373,7 @@ func TestBatteryModuleStartStop(t *testing.T) {
 }
 
 func TestBatteryModuleStartStopsAndRestartsPolling(t *testing.T) {
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 
 	if err := m.Start(context.Background(), host); err != nil {
@@ -405,7 +405,7 @@ func TestGetBatteryIcon(t *testing.T) {
 		{"low battery", 10, "Discharging"},
 	}
 
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			icon := m.getBatteryIcon(tt.capacity, tt.status)
@@ -415,7 +415,7 @@ func TestGetBatteryIcon(t *testing.T) {
 }
 
 func TestGetBatteryIconExhaustive(t *testing.T) {
-	m := &BatteryModule{
+	m := &Module{
 		icons: defaultConfig().Icons,
 	}
 	tests := []struct {
@@ -454,7 +454,7 @@ func TestGetBatteryIconExhaustive(t *testing.T) {
 }
 
 func TestGetImageSrcExhaustive(t *testing.T) {
-	m := &BatteryModule{
+	m := &Module{
 		iconSrcs: defaultConfig().Icons,
 	}
 	tests := []struct {
@@ -550,7 +550,7 @@ func TestBatteryColorStructure(t *testing.T) {
 }
 
 func TestBatteryModuleConfigure(t *testing.T) {
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	cfg := defaultConfig()
 	cfg.UpdateInterval = 10 * time.Second
 	cfg.Padding = [4]int{1, 2, 3, 4}
@@ -571,7 +571,7 @@ func TestBatteryModuleConfigure(t *testing.T) {
 }
 
 func TestBatteryModuleConfigureWrongType(t *testing.T) {
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	err := m.Configure("not a config")
 	if err == nil {
 		t.Error("expected error for wrong config type")
@@ -579,15 +579,15 @@ func TestBatteryModuleConfigureWrongType(t *testing.T) {
 }
 
 func TestBatteryModuleConfigureNil(t *testing.T) {
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	err := m.Configure(nil)
 	if err == nil {
 		t.Error("expected error for nil config")
 	}
 }
 
-func setupBatteryModule() *BatteryModule {
-	m := New().(*BatteryModule)
+func setupBatteryModule() *Module {
+	m := New().(*Module)
 	m.mu.Lock()
 	m.icons = defaultConfig().Icons
 	m.iconSrcs = defaultConfig().Icons
@@ -770,7 +770,7 @@ func TestBatteryModuleRenderLowBatteryBlink(t *testing.T) {
 }
 
 func TestBatteryModuleHandleEvent(t *testing.T) {
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	events := []module.UIEvent{
 		{Type: module.UIEventButtonPress, Payload: "up"},
 		{Type: module.UIEventMotion, Payload: ""},
@@ -784,7 +784,7 @@ func TestBatteryModuleHandleEvent(t *testing.T) {
 }
 
 func TestBatteryModuleStartStopMultiple(t *testing.T) {
-	m := New().(*BatteryModule)
+	m := New().(*Module)
 	host := module_test.NewMockModuleHost()
 	// Start twice to test the "already started" path in Poller.Start
 	if err := m.Start(context.Background(), host); err != nil {
@@ -803,5 +803,4 @@ func init() {
 	// by keeping the defaults pointing to real implementations.
 	// Individual tests override as needed.
 	_ = strconv.Itoa(42)
-	_ = fmt.Sprintf("")
 }
