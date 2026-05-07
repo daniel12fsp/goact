@@ -20,12 +20,12 @@ import (
 // --- Mock net.Conn for i3 IPC testing ---
 
 type mockI3Conn struct {
-	mu        sync.Mutex
-	readBuf   *bytes.Buffer
-	writeBuf  *bytes.Buffer
-	closed    bool
-	writeErr  error // if set, Write returns this error
-	closeErr  error // if set, Close returns this error
+	mu       sync.Mutex
+	readBuf  *bytes.Buffer
+	writeBuf *bytes.Buffer
+	closed   bool
+	writeErr error // if set, Write returns this error
+	closeErr error // if set, Close returns this error
 }
 
 func newMockI3Conn() *mockI3Conn {

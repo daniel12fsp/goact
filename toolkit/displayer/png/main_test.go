@@ -9,8 +9,8 @@ import (
 	"os"
 	"testing"
 
-	display "toolkit/displayer"
 	"toolkit/automation"
+	display "toolkit/displayer"
 	"toolkit/render"
 )
 

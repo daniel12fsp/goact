@@ -176,4 +176,3 @@ func TestCommandClipboardProvider_Get_AllFail(t *testing.T) {
 		t.Fatal("expected error when all strategies fail")
 	}
 }
-

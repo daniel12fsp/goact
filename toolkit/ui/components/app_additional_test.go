@@ -9,10 +9,10 @@ import (
 )
 
 type appTestModule struct {
-	name      string
-	startErr  error
-	started   bool
-	stopped   bool
+	name     string
+	startErr error
+	started  bool
+	stopped  bool
 }
 
 func (m *appTestModule) Render(_ context.Context) (*RenderTree, error) {
@@ -33,15 +33,17 @@ func (m *appTestModule) HandleEvent(_ context.Context, _ UIEvent) bool { return 
 
 type appTestHost struct{}
 
-func (h *appTestHost) OpenConfig(_ string) (io.ReadCloser, error) { return nil, fmt.Errorf("no config") }
+func (h *appTestHost) OpenConfig(_ string) (io.ReadCloser, error) {
+	return nil, fmt.Errorf("no config")
+}
 func (h *appTestHost) Subscribe(_ ...HostEventType) <-chan HostEvent {
 	ch := make(chan HostEvent)
 	close(ch)
 	return ch
 }
 func (h *appTestHost) Schedule(_ time.Duration, fn func()) {}
-func (h *appTestHost) GetWindow() WindowHandle              { return nil }
-func (h *appTestHost) GetBarHeight() int                    { return 0 }
+func (h *appTestHost) GetWindow() WindowHandle             { return nil }
+func (h *appTestHost) GetBarHeight() int                   { return 0 }
 
 func TestApp_SetModuleOutputs(t *testing.T) {
 	app := NewApp(ElementSpec{Type: "window"})
@@ -151,7 +153,7 @@ func TestApp_RenderWhenNotStarted(t *testing.T) {
 func TestApp_RenderErrorDuringStart(t *testing.T) {
 	mod := &appTestModule{name: "fail", startErr: fmt.Errorf("start failed")}
 	app := NewApp(ElementSpec{
-		Type: "module",
+		Type:  "module",
 		Props: map[string]any{"name": "fail", "moduleInstance": mod},
 	})
 	tree, err := app.Render(context.Background())

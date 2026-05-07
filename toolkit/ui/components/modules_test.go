@@ -17,8 +17,8 @@ func (m *fakeRuntimeModuleForModules) Render(_ context.Context) (*RenderTree, er
 	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: m.name}}, nil
 }
 
-func (m *fakeRuntimeModuleForModules) Start(_ context.Context, _ ModuleHost) error { return nil }
-func (m *fakeRuntimeModuleForModules) Stop() error                                 { return nil }
+func (m *fakeRuntimeModuleForModules) Start(_ context.Context, _ ModuleHost) error   { return nil }
+func (m *fakeRuntimeModuleForModules) Stop() error                                   { return nil }
 func (m *fakeRuntimeModuleForModules) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
 
 func TestNewWorkspaceComponent(t *testing.T) {

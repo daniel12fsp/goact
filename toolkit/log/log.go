@@ -8,11 +8,11 @@ import (
 
 var (
 	// Info logs at the info level.
-	Info  = slog.Info
+	Info = slog.Info
 	// Error logs at the error level.
 	Error = slog.Error
 	// Warn logs at the warning level.
-	Warn  = slog.Warn
+	Warn = slog.Warn
 	// Debug logs at the debug level.
 	Debug = slog.Debug
 )

@@ -11,7 +11,6 @@ import (
 	displayer "toolkit/displayer"
 )
 
-
 // ============================================================
 // closeTrayResources with non-nil conn (using swappable closeX11ConnFn)
 // ============================================================
@@ -107,14 +106,14 @@ type trayHostNoHandle struct {
 	owning bool
 }
 
-func (m *trayHostNoHandle) GetIcons() []displayer.TrayIcon                { return nil }
-func (m *trayHostNoHandle) GetIconCount() int                              { return 0 }
-func (m *trayHostNoHandle) IsOwning() bool                                 { return m.owning }
-func (m *trayHostNoHandle) ProcessEvents(ctx context.Context) error        { return nil }
-func (m *trayHostNoHandle) Close() error                                   { return nil }
-func (m *trayHostNoHandle) SetXOffset(offset int)                          {}
-func (m *trayHostNoHandle) SetSpacing(spacing int)                         {}
-func (m *trayHostNoHandle) AcquireSelection() error                        { return nil }
+func (m *trayHostNoHandle) GetIcons() []displayer.TrayIcon          { return nil }
+func (m *trayHostNoHandle) GetIconCount() int                       { return 0 }
+func (m *trayHostNoHandle) IsOwning() bool                          { return m.owning }
+func (m *trayHostNoHandle) ProcessEvents(ctx context.Context) error { return nil }
+func (m *trayHostNoHandle) Close() error                            { return nil }
+func (m *trayHostNoHandle) SetXOffset(offset int)                   {}
+func (m *trayHostNoHandle) SetSpacing(spacing int)                  {}
+func (m *trayHostNoHandle) AcquireSelection() error                 { return nil }
 
 func TestHandleTrayEvent_NoHandler(t *testing.T) {
 	m := New().(*Module)

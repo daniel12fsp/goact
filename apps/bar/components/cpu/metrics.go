@@ -15,8 +15,8 @@ import (
 
 // I/O functions injectable for testing.
 var (
-	cpuStatPath   = "/proc/stat"
-	cpuReadAllFn  func(string) (io.ReadCloser, error) = nil
+	cpuStatPath                                      = "/proc/stat"
+	cpuReadAllFn func(string) (io.ReadCloser, error) = nil
 )
 
 func openCPUStat() (io.ReadCloser, error) {

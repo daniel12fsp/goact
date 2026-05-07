@@ -15,17 +15,17 @@ type fullStateComponent struct {
 func (f *fullStateComponent) Render(_ context.Context) (*RenderTree, error) {
 	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: "ok"}}, nil
 }
-func (f *fullStateComponent) Start(_ context.Context, _ ModuleHost) error { return nil }
-func (f *fullStateComponent) Stop() error                                  { return nil }
+func (f *fullStateComponent) Start(_ context.Context, _ ModuleHost) error   { return nil }
+func (f *fullStateComponent) Stop() error                                   { return nil }
 func (f *fullStateComponent) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
 func (f *fullStateComponent) ID() string                                    { return f.id }
 func (f *fullStateComponent) GetState() ComponentState {
 	return ComponentState{ID: f.id, Visible: true}
 }
 func (f *fullStateComponent) SetState(_ context.Context, _ ComponentStatePatch) error { return nil }
-func (f *fullStateComponent) Trigger(_ context.Context, _ func())              {}
-func (f *fullStateComponent) GetLayout() flex.Item                             { return flex.Item{} }
-func (f *fullStateComponent) Handle(_ context.Context, _ Event) bool           { return false }
+func (f *fullStateComponent) Trigger(_ context.Context, _ func())                     {}
+func (f *fullStateComponent) GetLayout() flex.Item                                    { return flex.Item{} }
+func (f *fullStateComponent) Handle(_ context.Context, _ Event) bool                  { return false }
 
 func TestToStateComponent_FullStateComponent(t *testing.T) {
 	full := &fullStateComponent{id: "full1"}

@@ -29,9 +29,9 @@ func restoreBatteryFns() {
 type fakeDirEntry struct{ name string }
 
 func (f fakeDirEntry) Name() string               { return f.name }
-func (f fakeDirEntry) IsDir() bool                 { return true }
-func (f fakeDirEntry) Type() fs.FileMode           { return fs.ModeDir }
-func (f fakeDirEntry) Info() (fs.FileInfo, error)  { return nil, nil }
+func (f fakeDirEntry) IsDir() bool                { return true }
+func (f fakeDirEntry) Type() fs.FileMode          { return fs.ModeDir }
+func (f fakeDirEntry) Info() (fs.FileInfo, error) { return nil, nil }
 
 func TestReadBatteryInfoImpl_ReadDirError(t *testing.T) {
 	restore := restoreBatteryFns

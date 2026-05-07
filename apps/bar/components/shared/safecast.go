@@ -13,7 +13,7 @@ func SafeUint16(v int) (uint16, error) {
 	return uint16(v), nil
 }
 
-	// SafeUint32 converts an int to uint32, returning an error if the value is out of range.
+// SafeUint32 converts an int to uint32, returning an error if the value is out of range.
 func SafeUint32(v int) (uint32, error) {
 	if v < 0 || v > math.MaxUint32 {
 		return 0, fmt.Errorf("value %d overflows uint32", v)

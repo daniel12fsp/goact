@@ -26,7 +26,7 @@ type mockWM struct {
 func (m *mockWM) Name() string                           { return m.name }
 func (m *mockWM) GetWorkspaces() ([]wm.Workspace, error) { return m.workspaces, nil }
 func (m *mockWM) SwitchWorkspace(id string) error        { return m.switchErr }
-func (m *mockWM) Subscribe() <-chan wm.Event           { return m.eventChan }
+func (m *mockWM) Subscribe() <-chan wm.Event             { return m.eventChan }
 func (m *mockWM) Close() error                           { m.closed = true; return nil }
 
 type mockWMGetError struct{}
@@ -36,7 +36,7 @@ func (m *mockWMGetError) GetWorkspaces() ([]wm.Workspace, error) {
 	return nil, assertErr("socket not found")
 }
 func (m *mockWMGetError) SwitchWorkspace(id string) error { return nil }
-func (m *mockWMGetError) Subscribe() <-chan wm.Event    { return nil }
+func (m *mockWMGetError) Subscribe() <-chan wm.Event      { return nil }
 func (m *mockWMGetError) Close() error                    { return nil }
 
 type mockWMOtherError struct{}
@@ -46,7 +46,7 @@ func (m *mockWMOtherError) GetWorkspaces() ([]wm.Workspace, error) {
 	return nil, assertErr("some other error")
 }
 func (m *mockWMOtherError) SwitchWorkspace(id string) error { return nil }
-func (m *mockWMOtherError) Subscribe() <-chan wm.Event    { return nil }
+func (m *mockWMOtherError) Subscribe() <-chan wm.Event      { return nil }
 func (m *mockWMOtherError) Close() error                    { return nil }
 
 type assertErr string

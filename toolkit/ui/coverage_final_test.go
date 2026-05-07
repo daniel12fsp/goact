@@ -12,8 +12,8 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	dsl "toolkit/dsl"
-	"toolkit/flux"
 	flex "toolkit/flex"
+	"toolkit/flux"
 	renderpkg "toolkit/render"
 	"toolkit/ui/components"
 )
@@ -308,9 +308,9 @@ func TestNewRenderer_Error(t *testing.T) {
 func TestRender_ErrorFromRecursive(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100, createWinErr: errors.New("x11")}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	root := dsl.Window(nil, dsl.Flex(nil, dsl.Text("hello")))
 	_, err := r.Render(root, 500, 30, nil)
@@ -324,9 +324,9 @@ func TestRender_ErrorFromRecursive(t *testing.T) {
 func TestCreateFlexChildren_MoreElementsThanRects(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	flexEl := dsl.Flex(map[string]any{"direction": "row", "flexGrow": 1},
 		dsl.Text("a"),

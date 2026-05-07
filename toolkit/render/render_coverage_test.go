@@ -338,15 +338,15 @@ func TestImage_WithUnits_MultipleModules(t *testing.T) {
 	r := newTestRenderer()
 	tree0 := &components.RenderTree{
 		Root: &components.RenderNode{
-			Type: components.RenderNodeText,
-			Text: "A",
+			Type:  components.RenderNodeText,
+			Text:  "A",
 			Style: components.RenderStyle{FontSize: 12},
 		},
 	}
 	tree1 := &components.RenderTree{
 		Root: &components.RenderNode{
-			Type: components.RenderNodeText,
-			Text: "B",
+			Type:  components.RenderNodeText,
+			Text:  "B",
 			Style: components.RenderStyle{FontSize: 12},
 		},
 	}
@@ -377,8 +377,8 @@ func TestRenderTreesInline_SkipsNil(t *testing.T) {
 		{Root: nil},
 		{
 			Root: &components.RenderNode{
-				Type: components.RenderNodeText,
-				Text: "ok",
+				Type:  components.RenderNodeText,
+				Text:  "ok",
 				Style: components.RenderStyle{FontSize: 12},
 			},
 		},
@@ -514,12 +514,12 @@ func TestRenderPlacedModule_WithSegmentAndSeparator(t *testing.T) {
 	c.Clear(color.RGBA{})
 
 	p := modulePlacement{
-		idx:    0,
-		tree:   &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeText, Text: "hi", Style: components.RenderStyle{FontSize: 12}}},
-		x:      0,
-		y:      0,
-		w:      14,
-		h:      30,
+		idx:  0,
+		tree: &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeText, Text: "hi", Style: components.RenderStyle{FontSize: 12}}},
+		x:    0,
+		y:    0,
+		w:    14,
+		h:    30,
 		seg: components.SegmentStyle{
 			Background:  &components.RenderColor{R: 50, G: 50, B: 200, A: 255},
 			SeparatorBg: &components.RenderColor{R: 100, G: 100, B: 100, A: 255},
@@ -1596,8 +1596,8 @@ func TestNewFontManager_NoFontsFound(t *testing.T) {
 	// Create a font manager that has nothing to discover
 	// We test the error path by using ScanFontDirs with no valid dirs
 	fm := &fontManagerImpl{
-		fontMap:         make(map[string]string),
-		fs:    realFontFS{},
+		fontMap:       make(map[string]string),
+		fs:            realFontFS{},
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: "",
 	}
@@ -1611,8 +1611,8 @@ func TestNewFontManager_NoFontsFound(t *testing.T) {
 
 func TestFontManager_Close(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
+		fontMap:     make(map[string]string),
+		fs:          realFontFS{},
 		faces:       make(map[fontKey]font.Face),
 		defaultFont: "",
 	}
@@ -1630,7 +1630,7 @@ func TestFontManager_Close(t *testing.T) {
 
 func TestFontManager_ListFonts(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{
+		fontMap: map[string]string{
 			"b": "/b",
 			"a": "/a",
 		},
@@ -1646,8 +1646,8 @@ func TestFontManager_ListFonts(t *testing.T) {
 
 func TestFontManager_GetNamedFace_EmptyName(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{"arial": "/test/font.ttf"},
-		fs:    realFontFS{},
+		fontMap:     map[string]string{"arial": "/test/font.ttf"},
+		fs:          realFontFS{},
 		faces:       make(map[fontKey]font.Face),
 		defaultFont: "/test/font.ttf",
 	}
@@ -1663,8 +1663,8 @@ func TestFontManager_GetNamedFace_EmptyName(t *testing.T) {
 
 func TestFontManager_GetNamedFace_NotFoundFallback(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{"somefont": "/test/font.ttf"},
-		fs:    realFontFS{},
+		fontMap:     map[string]string{"somefont": "/test/font.ttf"},
+		fs:          realFontFS{},
 		faces:       make(map[fontKey]font.Face),
 		defaultFont: "/test/font.ttf",
 	}
@@ -1680,8 +1680,8 @@ func TestFontManager_GetNamedFace_NotFoundFallback(t *testing.T) {
 
 func TestFontManager_GetNamedFace_PartialMatch(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{"firacodenerdfont-bold": "/test/firacode.ttf"},
-		fs:    realFontFS{},
+		fontMap:     map[string]string{"firacodenerdfont-bold": "/test/firacode.ttf"},
+		fs:          realFontFS{},
 		faces:       make(map[fontKey]font.Face),
 		defaultFont: "/test/firacode.ttf",
 	}
@@ -1697,8 +1697,8 @@ func TestFontManager_GetNamedFace_PartialMatch(t *testing.T) {
 
 func TestFontManager_GetNamedFace_ZeroSize(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{"arial": "/test/font.ttf"},
-		fs:    realFontFS{},
+		fontMap:     map[string]string{"arial": "/test/font.ttf"},
+		fs:          realFontFS{},
 		faces:       make(map[fontKey]font.Face),
 		defaultFont: "/test/font.ttf",
 	}
@@ -1714,8 +1714,8 @@ func TestFontManager_GetNamedFace_ZeroSize(t *testing.T) {
 
 func TestFontManager_MeasureText_NoFonts(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{},
-		fs:    realFontFS{},
+		fontMap:     map[string]string{},
+		fs:          realFontFS{},
 		faces:       make(map[fontKey]font.Face),
 		defaultFont: "",
 	}
@@ -1727,11 +1727,11 @@ func TestFontManager_MeasureText_NoFonts(t *testing.T) {
 
 func TestSelectDefaultFont_PreferredMatch(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{
+		fontMap: map[string]string{
 			"liberationmono-regular": "/test/liberation.ttf",
 			"other":                  "/test/other.ttf",
 		},
-		fs:    realFontFS{},
+		fs:            realFontFS{},
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: "liberationmono",
 	}
@@ -1743,10 +1743,10 @@ func TestSelectDefaultFont_PreferredMatch(t *testing.T) {
 
 func TestSelectDefaultFont_FallbackToAny(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{
+		fontMap: map[string]string{
 			"somerandomfont": "/test/random.ttf",
 		},
-		fs:    realFontFS{},
+		fs:            realFontFS{},
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: "",
 	}
@@ -1758,11 +1758,11 @@ func TestSelectDefaultFont_FallbackToAny(t *testing.T) {
 
 func TestSelectDefaultFont_PreferRegular(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{
+		fontMap: map[string]string{
 			"firacodenerdfont-bold":    "/test/firacode-bold.ttf",
 			"firacodenerdfont-regular": "/test/firacode-regular.ttf",
 		},
-		fs:    realFontFS{},
+		fs:            realFontFS{},
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: "firacode",
 	}
@@ -1774,11 +1774,11 @@ func TestSelectDefaultFont_PreferRegular(t *testing.T) {
 
 func TestSelectDefaultFont_NoRegularPreference(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       map[string]string{
+		fontMap: map[string]string{
 			"arial-bold":    "/test/arial-bold.ttf",
 			"arial-regular": "/test/arial-regular.ttf",
 		},
-		fs:    realFontFS{},
+		fs:            realFontFS{},
 		faces:         make(map[fontKey]font.Face),
 		preferredFont: "",
 	}
@@ -1888,7 +1888,7 @@ func TestRenderBackground_NoBorderNoBackground(t *testing.T) {
 	c.Clear(color.RGBA{})
 	node := &components.RenderNode{
 		Style: components.RenderStyle{
-			Background: nil,
+			Background:  nil,
 			BorderWidth: 0,
 		},
 	}
@@ -1995,8 +1995,8 @@ func TestImage_WithUnits_EmptyUnits(t *testing.T) {
 	r := newTestRenderer()
 	tree := &components.RenderTree{
 		Root: &components.RenderNode{
-			Type: components.RenderNodeText,
-			Text: "hello",
+			Type:  components.RenderNodeText,
+			Text:  "hello",
 			Style: components.RenderStyle{FontSize: 12},
 		},
 	}
@@ -2028,9 +2028,9 @@ func TestFontManager_Close_Error(t *testing.T) {
 	// close with a face that returns no error is already tested.
 	// Test Close on empty faces map - should return nil error
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	if err := fm.Close(); err != nil {
 		t.Fatalf("Close on empty faces should not error: %v", err)
@@ -2191,7 +2191,7 @@ func TestRenderBackground_FillOnly(t *testing.T) {
 	c.Clear(color.RGBA{})
 	node := &components.RenderNode{
 		Style: components.RenderStyle{
-			Background: &components.RenderColor{R: 128, G: 0, B: 128, A: 255},
+			Background:  &components.RenderColor{R: 128, G: 0, B: 128, A: 255},
 			BorderWidth: 0,
 		},
 	}
@@ -2396,9 +2396,9 @@ func TestClipTextToWidth_RunesEmptyAfterTrim(t *testing.T) {
 func TestRenderImageWithFallback_DrawableNilImage(t *testing.T) {
 	// Create a mock image provider that returns a drawable with nil image
 	r := &canvasRenderer{
-		fonts: newMockFontManager(),
+		fonts:  newMockFontManager(),
 		images: &nilImageProvider{},
-		theme: DefaultThemeConfig(),
+		theme:  DefaultThemeConfig(),
 	}
 	c := NewCanvas(100, 30, r.fonts)
 	c.Clear(color.RGBA{})
@@ -2606,9 +2606,9 @@ func TestFontManager_NewWithRealScan(t *testing.T) {
 
 	// Instead, test the scanDir function with a temp directory
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	// Scan an empty temp dir
 	err := fm.scanDir(tmpDir)
@@ -2630,9 +2630,9 @@ func TestFontManager_ScanDir_WithTtfFile(t *testing.T) {
 	}
 
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	err = fm.scanDir(tmpDir)
 	if err != nil {
@@ -2648,9 +2648,9 @@ func TestFontManager_ScanDir_WithTtfFile(t *testing.T) {
 
 func TestFontManager_LoadFont_ReadError(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	_, err := fm.loadFont("/tmp/nonexistent-font-file.ttf", 12)
 	if err == nil {
@@ -2667,9 +2667,9 @@ func TestFontManager_LoadFont_ParseError(t *testing.T) {
 	}
 
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	_, err = fm.loadFont(tmpFile, 12)
 	if err == nil {
@@ -2689,9 +2689,9 @@ func TestFontManager_LoadFont_NewFace(t *testing.T) {
 	}
 
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	_, err = fm.loadFont(tmpFile, 12)
 	if err == nil {
@@ -2708,9 +2708,9 @@ func TestFontManager_ScanDir_WalkError(t *testing.T) {
 	}
 
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	// Walk should encounter the directory but not error out
 	// The walk callback's err parameter would be nil here
@@ -2720,9 +2720,9 @@ func TestFontManager_ScanDir_WalkError(t *testing.T) {
 
 func TestFontManager_Close_NilFace(t *testing.T) {
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	if err := fm.Close(); err != nil {
 		t.Fatalf("Close on empty faces should not error: %v", err)
@@ -2739,9 +2739,9 @@ func TestFontManager_ScanFontDirs_PathIsFile(t *testing.T) {
 	}
 
 	fm := &fontManagerImpl{
-		fontMap:       make(map[string]string),
-		fs:    realFontFS{},
-		faces: make(map[fontKey]font.Face),
+		fontMap: make(map[string]string),
+		fs:      realFontFS{},
+		faces:   make(map[fontKey]font.Face),
 	}
 	_ = fm.scanDir(tmpDir)
 	// Should not pick up notafont.txt
@@ -2783,10 +2783,10 @@ type testFontFS struct {
 	readFileFn    func(string) ([]byte, error)
 }
 
-func (t *testFontFS) UserHomeDir() (string, error)                  { return t.userHomeDirFn() }
-func (t *testFontFS) Stat(name string) (os.FileInfo, error)         { return t.statFn(name) }
-func (t *testFontFS) Walk(root string, fn filepath.WalkFunc) error  { return t.walkFn(root, fn) }
-func (t *testFontFS) ReadFile(name string) ([]byte, error)           { return t.readFileFn(name) }
+func (t *testFontFS) UserHomeDir() (string, error)                 { return t.userHomeDirFn() }
+func (t *testFontFS) Stat(name string) (os.FileInfo, error)        { return t.statFn(name) }
+func (t *testFontFS) Walk(root string, fn filepath.WalkFunc) error { return t.walkFn(root, fn) }
+func (t *testFontFS) ReadFile(name string) ([]byte, error)         { return t.readFileFn(name) }
 
 func TestNewFontManagerWithFS_NoFonts(t *testing.T) {
 	fs := &testFontFS{
@@ -2844,7 +2844,7 @@ type closeErrorFace struct {
 	inner font.Face
 }
 
-func (c *closeErrorFace) Close() error                       { return fmt.Errorf("close error") }
+func (c *closeErrorFace) Close() error { return fmt.Errorf("close error") }
 func (c *closeErrorFace) Glyph(dot fixed.Point26_6, r rune) (dr image.Rectangle, mask image.Image, maskp image.Point, advance fixed.Int26_6, ok bool) {
 	return c.inner.Glyph(dot, r)
 }
@@ -2855,7 +2855,7 @@ func (c *closeErrorFace) GlyphAdvance(r rune) (advance fixed.Int26_6, ok bool) {
 	return c.inner.GlyphAdvance(r)
 }
 func (c *closeErrorFace) Kern(r0, r1 rune) fixed.Int26_6 { return c.inner.Kern(r0, r1) }
-func (c *closeErrorFace) Metrics() font.Metrics            { return c.inner.Metrics() }
+func (c *closeErrorFace) Metrics() font.Metrics          { return c.inner.Metrics() }
 
 func TestFontManager_CloseWithError(t *testing.T) {
 	fm := &fontManagerImpl{

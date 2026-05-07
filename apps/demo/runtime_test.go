@@ -281,5 +281,3 @@ func TestRuntimeRegisterComponentsNoopForNilRegistrar(t *testing.T) {
 	r := NewRuntime(nil)
 	r.RegisterComponents(nil)
 }
-
-

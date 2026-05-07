@@ -12,9 +12,12 @@ type fakeSearchTowerController struct {
 	selected  SearchTowerItem
 }
 
-func (f *fakeSearchTowerController) ActiveTabID() string         { return f.activeTab }
-func (f *fakeSearchTowerController) SwitchNextTab() string       { f.activeTab = "next"; return f.activeTab }
-func (f *fakeSearchTowerController) SwitchPreviousTab() string   { f.activeTab = "prev"; return f.activeTab }
+func (f *fakeSearchTowerController) ActiveTabID() string   { return f.activeTab }
+func (f *fakeSearchTowerController) SwitchNextTab() string { f.activeTab = "next"; return f.activeTab }
+func (f *fakeSearchTowerController) SwitchPreviousTab() string {
+	f.activeTab = "prev"
+	return f.activeTab
+}
 func (f *fakeSearchTowerController) UIItems(query string) []SearchTowerItem {
 	if query == "" {
 		return append([]SearchTowerItem(nil), f.items...)

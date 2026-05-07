@@ -47,8 +47,8 @@ type mockCanvasRendererForContent struct {
 	imgErr      error
 }
 
-func (m *mockCanvasRendererForContent) Theme() render.ThemeConfig           { return m.theme }
-func (m *mockCanvasRendererForContent) SetTheme(t render.ThemeConfig)       { m.theme = t }
+func (m *mockCanvasRendererForContent) Theme() render.ThemeConfig     { return m.theme }
+func (m *mockCanvasRendererForContent) SetTheme(t render.ThemeConfig) { m.theme = t }
 func (m *mockCanvasRendererForContent) MeasureNode(n *components.RenderNode) int {
 	if m.measureFunc != nil {
 		return m.measureFunc(n)
@@ -273,11 +273,11 @@ func TestWindows_Empty(t *testing.T) {
 func TestCreateWindowForElement_Success(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24, RootVisual: 0x21},
-		parent:   0,
-		bgColor:  0x112233,
-		windows:  nil,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24, RootVisual: 0x21},
+		parent:  0,
+		bgColor: 0x112233,
+		windows: nil,
 	}
 	el := dsl.Text("test")
 	err := r.createWindowForElement(el, flex.Rect{X: 10, Y: 20, W: 100, H: 30})
@@ -312,9 +312,9 @@ func TestCreateWindowForElement_NewWindowIDError(t *testing.T) {
 func TestCreateFlexChildren_Empty(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	flexEl := dsl.Flex(nil) // no children
 	err := r.createFlexChildren(flexEl, 500, 30, 0, 0, nil)
@@ -326,9 +326,9 @@ func TestCreateFlexChildren_Empty(t *testing.T) {
 func TestCreateFlexChildren_WithItems(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	flexEl := dsl.Flex(map[string]any{"direction": "row", "gap": 0},
 		dsl.Text("a"),
@@ -348,9 +348,9 @@ func TestCreateFlexChildren_WithItems(t *testing.T) {
 func TestCreateFlexChildren_MoreRectsThanElements(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	flexEl := dsl.Flex(map[string]any{"direction": "row"},
 		dsl.Text("a"),
@@ -374,9 +374,9 @@ func TestCreateFlexChildren_MoreRectsThanElements(t *testing.T) {
 func TestCreateWindowsRecursive_WindowType(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	// Window must contain a flex for windows to be created
 	root := dsl.Window(nil, dsl.Flex(nil, dsl.Text("hello")))
@@ -393,9 +393,9 @@ func TestCreateWindowsRecursive_WindowType(t *testing.T) {
 func TestCreateWindowsRecursive_FlexType(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	root := dsl.Flex(nil, dsl.Text("a"))
 	layout := &LayoutResult{}
@@ -423,9 +423,9 @@ func TestCreateWindowsRecursive_UnknownType(t *testing.T) {
 func TestRender_SimpleLayout(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	root := dsl.Window(nil, dsl.Flex(nil, dsl.Text("hello")))
 	wins, err := r.Render(root, 500, 30, nil)
@@ -636,9 +636,9 @@ func TestRenderContent_UnknownElementType(t *testing.T) {
 func TestCreateWindowChildren_WithChildren(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	el := dsl.Window(nil,
 		dsl.Text("a"),

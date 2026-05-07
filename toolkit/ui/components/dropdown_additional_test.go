@@ -28,9 +28,9 @@ func TestDropdownComponent_ID(t *testing.T) {
 
 func TestDropdownComponent_GetState(t *testing.T) {
 	c := NewDropdownComponent(map[string]any{
-		"name":       "dd1",
-		"value":      "selected",
-		"disabled":   true,
+		"name":        "dd1",
+		"value":       "selected",
+		"disabled":    true,
 		"allowFilter": true,
 	})
 	// Set some filter text
@@ -81,12 +81,12 @@ func TestDropdownComponent_SetState(t *testing.T) {
 
 func TestDropdownComponent_Render_OpenWithFilter(t *testing.T) {
 	c := NewDropdownComponent(map[string]any{
-		"name":             "dd1",
-		"value":            "hello",
-		"allowFilter":      true,
+		"name":              "dd1",
+		"value":             "hello",
+		"allowFilter":       true,
 		"filterPlaceholder": "type...",
-		"items":            []string{"apple", "banana"},
-		"maxVisible":       3,
+		"items":             []string{"apple", "banana"},
+		"maxVisible":        3,
 	})
 	c.open = true
 	c.filterText = "app"
@@ -526,7 +526,7 @@ func TestDropdownPropsFromMap_AllFields(t *testing.T) {
 		"onChange":          onChangeFn,
 		"onFocus":           onFocusFn,
 		"onBlur":            onBlurFn,
-		"children":           childFn,
+		"children":          childFn,
 		"filterItems":       filterFn,
 		"items":             []string{"a", "b"},
 	})

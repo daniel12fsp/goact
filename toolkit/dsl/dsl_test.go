@@ -14,7 +14,7 @@ type mockComponentDef struct {
 	comp components.RuntimeComponent
 }
 
-func (m *mockComponentDef) ComponentName() string                   { return m.name }
+func (m *mockComponentDef) ComponentName() string                     { return m.name }
 func (m *mockComponentDef) NewComponent() components.RuntimeComponent { return m.comp }
 
 type mockRuntimeComp struct {

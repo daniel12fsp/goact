@@ -13,8 +13,8 @@ type errorRenderModule struct{}
 func (m *errorRenderModule) Render(_ context.Context) (*RenderTree, error) {
 	return nil, errors.New("render failed")
 }
-func (m *errorRenderModule) Start(_ context.Context, _ ModuleHost) error { return nil }
-func (m *errorRenderModule) Stop() error                                 { return nil }
+func (m *errorRenderModule) Start(_ context.Context, _ ModuleHost) error   { return nil }
+func (m *errorRenderModule) Stop() error                                   { return nil }
 func (m *errorRenderModule) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
 
 func TestResolveTree_RenderError(t *testing.T) {

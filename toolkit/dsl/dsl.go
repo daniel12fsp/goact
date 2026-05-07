@@ -17,7 +17,7 @@ type Element struct {
 
 const (
 	// PropComponentKind identifies the component kind for a DSL element.
-	PropComponentKind  = "componentKind"
+	PropComponentKind = "componentKind"
 	// PropModuleInstance holds the component instance reference.
 	PropModuleInstance = "_instance"
 )

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	dsl "toolkit/dsl"
-	"toolkit/flux"
 	flex "toolkit/flex"
+	"toolkit/flux"
 	"toolkit/log"
 	renderpkg "toolkit/render"
 	"toolkit/ui/components"
@@ -311,7 +311,7 @@ func (p *storeProvider) Render(ctx context.Context) (*components.RenderTree, err
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
 func (p *storeProvider) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
-func (p *storeProvider) FluxStore() *flux.Store    { return p.store }
+func (p *storeProvider) FluxStore() *flux.Store   { return p.store }
 
 func TestNewFrameworkRuntime_WithStore(t *testing.T) {
 	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
@@ -467,7 +467,7 @@ type dispatchRuntimeProvider struct {
 func (p *dispatchRuntimeProvider) Render(ctx context.Context) (*components.RenderTree, error) {
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
-func (p *dispatchRuntimeProvider) RuntimeRoot() dsl.Element                         { return dsl.Window(nil) }
+func (p *dispatchRuntimeProvider) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
 func (p *dispatchRuntimeProvider) DispatchModuleEvent(ctx context.Context, moduleName, payload string) bool {
 	p.dispatchedModules = append(p.dispatchedModules, moduleName)
 	p.dispatchedPayload = payload
@@ -523,9 +523,13 @@ func (c *focusedKeyComponent) ID() string { return c.state.ID }
 func (c *focusedKeyComponent) Render(ctx context.Context) (*components.RenderTree, error) {
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
-func (c *focusedKeyComponent) Start(ctx context.Context, host components.ModuleHost) error { return nil }
-func (c *focusedKeyComponent) Stop() error                                                 { return nil }
-func (c *focusedKeyComponent) HandleEvent(ctx context.Context, ev components.UIEvent) bool  { return false }
+func (c *focusedKeyComponent) Start(ctx context.Context, host components.ModuleHost) error {
+	return nil
+}
+func (c *focusedKeyComponent) Stop() error { return nil }
+func (c *focusedKeyComponent) HandleEvent(ctx context.Context, ev components.UIEvent) bool {
+	return false
+}
 func (c *focusedKeyComponent) SetState(ctx context.Context, patch components.ComponentStatePatch) error {
 	if patch.Value != nil {
 		c.state.Value = patch.Value
@@ -583,8 +587,12 @@ type offsetSetterProvider struct {
 func (p *offsetSetterProvider) Render(ctx context.Context) (*components.RenderTree, error) {
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
-func (p *offsetSetterProvider) RuntimeRoot() dsl.Element                 { return dsl.Window(nil) }
-func (p *offsetSetterProvider) SetModuleOffset(moduleName string, x int) { p.setOffsetCalls++; p.lastModule = moduleName; p.lastX = x }
+func (p *offsetSetterProvider) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
+func (p *offsetSetterProvider) SetModuleOffset(moduleName string, x int) {
+	p.setOffsetCalls++
+	p.lastModule = moduleName
+	p.lastX = x
+}
 
 func TestRenderTreeToImage_WithOffsetSetter(t *testing.T) {
 	provider := &offsetSetterProvider{}
@@ -685,7 +693,7 @@ type positionSurface struct {
 	setPosErr   error
 }
 
-func (s *positionSurface) SetSize(w, h int) error    { s.setPosCalls++; return s.setSizeErr }
+func (s *positionSurface) SetSize(w, h int) error     { s.setPosCalls++; return s.setSizeErr }
 func (s *positionSurface) SetPosition(x, y int) error { s.setPosCalls++; return s.setPosErr }
 
 type screenSizeSurface struct {
@@ -1090,10 +1098,10 @@ func TestClick_PayloadFromStateValue(t *testing.T) {
 
 func TestClick_NonButtonNonHandler(t *testing.T) {
 	rt := &FrameworkRuntime{
-		provider:          &testRuntimeProvider{},
-		style:             RuntimeStyle{Height: 30},
-		surface:           testSurface{},
-		canvasRenderer:    testCanvasRenderer{},
+		provider:       &testRuntimeProvider{},
+		style:          RuntimeStyle{Height: 30},
+		surface:        testSurface{},
+		canvasRenderer: testCanvasRenderer{},
 		componentRegistry: map[string]components.StateComponent{
 			"comp1": &testStateComponent{state: components.ComponentState{ID: "comp1", Type: "text", Value: ""}},
 		},

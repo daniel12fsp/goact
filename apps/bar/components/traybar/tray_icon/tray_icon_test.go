@@ -37,24 +37,24 @@ type mockX11 struct {
 	geomErr         error
 	waitEventVal    xgb.Event
 	waitEventErr    error
-	waitEventErrs   []error // per-call errors, takes precedence over waitEventErr
+	waitEventErrs   []error           // per-call errors, takes precedence over waitEventErr
 	setupVal        *xproto.SetupInfo // if non-nil, returned by Setup()
 
 	// spies
-	newWindowIDCalls    int
-	createWindowCalls   []createWindowCall
-	mapWindowCalls      []xproto.Window
-	destroyWindowCalls  []xproto.Window
-	internAtomCalls     []string
-	getSelectionCalls   []xproto.Atom
-	setSelectionCalls   []setSelectionCall
-	changeAttrCalls     []changeAttrCall
-	sendEventCalls      []sendEventCall
-	getGeometryCalls    []xproto.Drawable
-	waitForEventCalls   int
-	closeCalls          int
-	syncCalls           int
-	setupCalls          int
+	newWindowIDCalls   int
+	createWindowCalls  []createWindowCall
+	mapWindowCalls     []xproto.Window
+	destroyWindowCalls []xproto.Window
+	internAtomCalls    []string
+	getSelectionCalls  []xproto.Atom
+	setSelectionCalls  []setSelectionCall
+	changeAttrCalls    []changeAttrCall
+	sendEventCalls     []sendEventCall
+	getGeometryCalls   []xproto.Drawable
+	waitForEventCalls  int
+	closeCalls         int
+	syncCalls          int
+	setupCalls         int
 }
 
 type createWindowCall struct {
@@ -208,9 +208,9 @@ func (m *mockX11) Setup() *xproto.SetupInfo {
 
 // mockDock implements DockSender as a spy.
 type mockDock struct {
-	mu       sync.Mutex
-	calls    []xproto.Window
-	sendErr  error
+	mu      sync.Mutex
+	calls   []xproto.Window
+	sendErr error
 }
 
 func (m *mockDock) SendDock(window xproto.Window) error {
@@ -1635,18 +1635,18 @@ type mockNetConn struct {
 	writeErr error
 }
 
-func (m *mockNetConn) Read(b []byte) (n int, err error)   { return 0, nil }
+func (m *mockNetConn) Read(b []byte) (n int, err error) { return 0, nil }
 func (m *mockNetConn) Write(b []byte) (n int, err error) {
 	if m.writeErr != nil {
 		return 0, m.writeErr
 	}
 	return len(b), nil
 }
-func (m *mockNetConn) Close() error                     { return nil }
-func (m *mockNetConn) LocalAddr() net.Addr              { return &net.UnixAddr{Name: "mock", Net: "unix"} }
-func (m *mockNetConn) RemoteAddr() net.Addr             { return &net.UnixAddr{Name: "mock", Net: "unix"} }
-func (m *mockNetConn) SetDeadline(t time.Time) error    { return nil }
-func (m *mockNetConn) SetReadDeadline(t time.Time) error { return nil }
+func (m *mockNetConn) Close() error                       { return nil }
+func (m *mockNetConn) LocalAddr() net.Addr                { return &net.UnixAddr{Name: "mock", Net: "unix"} }
+func (m *mockNetConn) RemoteAddr() net.Addr               { return &net.UnixAddr{Name: "mock", Net: "unix"} }
+func (m *mockNetConn) SetDeadline(t time.Time) error      { return nil }
+func (m *mockNetConn) SetReadDeadline(t time.Time) error  { return nil }
 func (m *mockNetConn) SetWriteDeadline(t time.Time) error { return nil }
 
 // --- realDockSender: write error path (dock_real.go:36-38) ---
@@ -2029,4 +2029,3 @@ func TestRealDockSender_SendDock_NoServer(t *testing.T) {
 		t.Fatal("expected error when no server listening, got nil")
 	}
 }
-

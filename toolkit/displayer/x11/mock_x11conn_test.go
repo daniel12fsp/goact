@@ -26,31 +26,31 @@ type mockX11Conn struct {
 	newCursorIDErr    error
 	newCursorIDResult xproto.Cursor
 
-	createWindowErr       error
-	destroyWindowErr      error
-	mapWindowErr          error
-	unmapWindowErr        error
-	configureWindowErr    error
-	createGCErr           error
-	putImageErr           error
-	changePropertyErr     error
-	internAtomErr         error
-	internAtomResult      xproto.Atom
-	setInputFocusErr      error
-	getInputFocusReply    *xproto.GetInputFocusReply
-	getInputFocusReplyErr error
-	getKbMappingReply     *xproto.GetKeyboardMappingReply
-	getKbMappingReplyErr  error
-	openFontErr           error
-	createGlyphCursorErr  error
-	changeWinAttrErr      error
+	createWindowErr           error
+	destroyWindowErr          error
+	mapWindowErr              error
+	unmapWindowErr            error
+	configureWindowErr        error
+	createGCErr               error
+	putImageErr               error
+	changePropertyErr         error
+	internAtomErr             error
+	internAtomResult          xproto.Atom
+	setInputFocusErr          error
+	getInputFocusReply        *xproto.GetInputFocusReply
+	getInputFocusReplyErr     error
+	getKbMappingReply         *xproto.GetKeyboardMappingReply
+	getKbMappingReplyErr      error
+	openFontErr               error
+	createGlyphCursorErr      error
+	changeWinAttrErr          error
 	getSelectionOwnerReply    *xproto.GetSelectionOwnerReply
 	getSelectionOwnerReplyErr error
 	setSelectionOwnerErr      error
-	getWinAttrReply       *xproto.GetWindowAttributesReply
-	getWinAttrReplyErr    error
-	reparentWindowErr     error
-	changeSaveSetErr      error
+	getWinAttrReply           *xproto.GetWindowAttributesReply
+	getWinAttrReplyErr        error
+	reparentWindowErr         error
+	changeSaveSetErr          error
 
 	// Records
 	configureWindowCalls  [][]uint32
@@ -217,11 +217,11 @@ func (m *mockX11Conn) ChangeSaveSetChecked(mode byte, window xproto.Window) erro
 // Helper to create a minimal screen for tests
 func testScreen() *xproto.ScreenInfo {
 	return &xproto.ScreenInfo{
-		Root:         1,
-		RootDepth:    24,
-		RootVisual:   0x21,
+		Root:           1,
+		RootDepth:      24,
+		RootVisual:     0x21,
 		WidthInPixels:  1920,
 		HeightInPixels: 1080,
-		BlackPixel:   0,
+		BlackPixel:     0,
 	}
 }

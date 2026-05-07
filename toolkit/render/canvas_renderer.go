@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	justifyCenter   = "center"
-	justifyFlexEnd  = "flex-end"
+	justifyCenter  = "center"
+	justifyFlexEnd = "flex-end"
 )
 
 type canvasRenderer struct {
@@ -1013,7 +1013,7 @@ func blendRGBAOver(dst, src color.RGBA) color.RGBA {
 
 	sa := float64(src.A) / 255.0
 	da := float64(dst.A) / 255.0
-	outA := sa + da*(1.0 - sa)
+	outA := sa + da*(1.0-sa)
 
 	r := (float64(src.R)*sa + float64(dst.R)*da*(1.0-sa)) / outA
 	g := (float64(src.G)*sa + float64(dst.G)*da*(1.0-sa)) / outA

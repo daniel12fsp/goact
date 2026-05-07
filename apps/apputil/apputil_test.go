@@ -8,8 +8,8 @@ import (
 
 	"golang.org/x/image/font"
 
-	dsl "toolkit/dsl"
 	display "toolkit/displayer"
+	dsl "toolkit/dsl"
 	"toolkit/render"
 	"toolkit/ui/components"
 )
@@ -24,15 +24,17 @@ func TestContextWithSignals(t *testing.T) {
 
 // stubBackend is a minimal Backend for tests.
 type stubBackend struct {
-	name        string
-	initErr     error
-	createErr   error
-	closed      bool
-	closeErr    error
+	name      string
+	initErr   error
+	createErr error
+	closed    bool
+	closeErr  error
 }
 
-func (b *stubBackend) Init(_ *display.Config) error                       { return b.initErr }
-func (b *stubBackend) CreateBar(_ display.BarOptions) (display.BarSurface, error) { return &stubSurface{}, b.createErr }
+func (b *stubBackend) Init(_ *display.Config) error { return b.initErr }
+func (b *stubBackend) CreateBar(_ display.BarOptions) (display.BarSurface, error) {
+	return &stubSurface{}, b.createErr
+}
 func (b *stubBackend) CreateTrayWindow(_ display.BarOptions) (display.BarSurface, error) {
 	return &stubSurface{}, b.createErr
 }
@@ -42,9 +44,9 @@ func (b *stubBackend) Close() error {
 	b.closed = true
 	return b.closeErr
 }
-func (b *stubBackend) Name() string                               { return b.name }
-func (b *stubBackend) SetClickHandler(_ func(interface{}) error)  {}
-func (b *stubBackend) SetKeyHandler(_ func(uint32) error)         {}
+func (b *stubBackend) Name() string                              { return b.name }
+func (b *stubBackend) SetClickHandler(_ func(interface{}) error) {}
+func (b *stubBackend) SetKeyHandler(_ func(uint32) error)        {}
 
 // stubSurface is a minimal BarSurface for tests.
 type stubSurface struct{}
@@ -68,8 +70,10 @@ type stubFontManager struct {
 	closed   bool
 }
 
-func (f *stubFontManager) GetFace(_ int) (font.Face, error) { return nil, errors.New("not implemented") }
-func (f *stubFontManager) MeasureText(_ string, _ int) (int, int, error)    { return 0, 0, nil }
+func (f *stubFontManager) GetFace(_ int) (font.Face, error) {
+	return nil, errors.New("not implemented")
+}
+func (f *stubFontManager) MeasureText(_ string, _ int) (int, int, error) { return 0, 0, nil }
 func (f *stubFontManager) Close() error {
 	f.closed = true
 	return f.closeErr
@@ -80,8 +84,8 @@ type stubCanvasRenderer struct {
 	imageErr error
 }
 
-func (r *stubCanvasRenderer) Theme() render.ThemeConfig           { return render.ThemeConfig{} }
-func (r *stubCanvasRenderer) SetTheme(_ render.ThemeConfig)      {}
+func (r *stubCanvasRenderer) Theme() render.ThemeConfig                { return render.ThemeConfig{} }
+func (r *stubCanvasRenderer) SetTheme(_ render.ThemeConfig)            {}
 func (r *stubCanvasRenderer) MeasureNode(_ *components.RenderNode) int { return 0 }
 func (r *stubCanvasRenderer) Image(_ []*components.RenderTree, _, _ int, _, _ *components.RenderColor, _ []components.LayoutUnit) (*image.RGBA, []render.ClickRegion, error) {
 	if r.imageErr != nil {
@@ -435,8 +439,8 @@ func TestBuildFrameworkDepsFontManagerError(t *testing.T) {
 func TestBuildFrameworkDepsCanvasRendererError(t *testing.T) {
 	prov := &testRuntimeProvider{root: dsl.Window(nil)}
 	builder := &stubDepsBuilder{
-		fontManager:    &stubFontManager{},
-		canvasErr:      errors.New("canvas failed"),
+		fontManager: &stubFontManager{},
+		canvasErr:   errors.New("canvas failed"),
 	}
 	_, err := BuildFrameworkDeps(prov, nilImageProvider{}, RuntimeConfig{}, builder)
 	if err == nil {
@@ -447,8 +451,8 @@ func TestBuildFrameworkDepsCanvasRendererError(t *testing.T) {
 func TestBuildFrameworkDepsCanvasRendererErrorWithFontCloseError(t *testing.T) {
 	prov := &testRuntimeProvider{root: dsl.Window(nil)}
 	builder := &stubDepsBuilder{
-		fontManager:    &stubFontManager{closeErr: errors.New("font close failed")},
-		canvasErr:      errors.New("canvas failed"),
+		fontManager: &stubFontManager{closeErr: errors.New("font close failed")},
+		canvasErr:   errors.New("canvas failed"),
 	}
 	_, err := BuildFrameworkDeps(prov, nilImageProvider{}, RuntimeConfig{}, builder)
 	if err == nil {

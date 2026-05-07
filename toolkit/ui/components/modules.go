@@ -9,22 +9,31 @@ type ModuleComponent struct{ moduleBase }
 
 // WorkspaceComponent is an alias for ModuleComponent used for workspace modules.
 type WorkspaceComponent = ModuleComponent
+
 // CPUComponent is an alias for ModuleComponent representing a CPU module.
 type CPUComponent = ModuleComponent
+
 // RAMComponent is an alias for ModuleComponent representing a RAM module.
 type RAMComponent = ModuleComponent
+
 // DiskComponent is an alias for ModuleComponent representing a disk module.
 type DiskComponent = ModuleComponent
+
 // BatteryComponent is an alias for ModuleComponent representing a battery module.
 type BatteryComponent = ModuleComponent
+
 // VolumeComponent is an alias for ModuleComponent representing a volume module.
 type VolumeComponent = ModuleComponent
+
 // MicrophoneComponent is an alias for ModuleComponent representing a microphone module.
 type MicrophoneComponent = ModuleComponent
+
 // DatetimeComponent is an alias for ModuleComponent representing a datetime module.
 type DatetimeComponent = ModuleComponent
+
 // TraybarComponent is an alias for ModuleComponent representing a traybar module.
 type TraybarComponent = ModuleComponent
+
 // SpaceComponent is an alias for ModuleComponent representing a spacer module.
 type SpaceComponent = ModuleComponent
 

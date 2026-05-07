@@ -33,10 +33,10 @@ type fontFileSystem interface {
 // realFontFS is the default filesystem implementation.
 type realFontFS struct{}
 
-func (realFontFS) UserHomeDir() (string, error)             { return os.UserHomeDir() }
-func (realFontFS) Stat(name string) (os.FileInfo, error)     { return os.Stat(name) }
+func (realFontFS) UserHomeDir() (string, error)                 { return os.UserHomeDir() }
+func (realFontFS) Stat(name string) (os.FileInfo, error)        { return os.Stat(name) }
 func (realFontFS) Walk(root string, fn filepath.WalkFunc) error { return filepath.Walk(root, fn) }
-func (realFontFS) ReadFile(name string) ([]byte, error)       { return os.ReadFile(filepath.Clean(name)) }
+func (realFontFS) ReadFile(name string) ([]byte, error)         { return os.ReadFile(filepath.Clean(name)) }
 
 type fontManagerImpl struct {
 	mu            sync.RWMutex

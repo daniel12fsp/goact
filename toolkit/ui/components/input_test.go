@@ -1504,10 +1504,10 @@ func TestInputPropsFromMap_InvalidType(t *testing.T) {
 func TestInput_InputPropsFromMapStyle(t *testing.T) {
 	ip := inputPropsFromMap(map[string]any{
 		"style": map[string]any{
-			"padding":    4,
-			"margin":     2,
-			"background": "#ff00ff",
-			"color":      "#00ff00",
+			"padding":     4,
+			"margin":      2,
+			"background":  "#ff00ff",
+			"color":       "#00ff00",
 			"borderColor": "#0000ff",
 		},
 	})

@@ -9,8 +9,8 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	dsl "toolkit/dsl"
-	"toolkit/flux"
 	flex "toolkit/flex"
+	"toolkit/flux"
 	renderpkg "toolkit/render"
 	"toolkit/ui/components"
 )
@@ -170,9 +170,9 @@ func (c *traybarCR) Image(trees []*components.RenderTree, w, h int, bg, fg *comp
 		{ModuleName: "traybar", Bounds: image.Rect(50, 0, 150, 30)},
 	}, nil
 }
-func (c *traybarCR) Theme() renderpkg.ThemeConfig                     { return renderpkg.ThemeConfig{} }
-func (c *traybarCR) SetTheme(renderpkg.ThemeConfig)                   {}
-func (c *traybarCR) MeasureNode(*components.RenderNode) int           { return 0 }
+func (c *traybarCR) Theme() renderpkg.ThemeConfig           { return renderpkg.ThemeConfig{} }
+func (c *traybarCR) SetTheme(renderpkg.ThemeConfig)         {}
+func (c *traybarCR) MeasureNode(*components.RenderNode) int { return 0 }
 
 func TestRenderTreeToImage_TraybarFound(t *testing.T) {
 	provider := &offsetSetterProvider{}
@@ -199,8 +199,8 @@ type tallSurface struct {
 	testSurface
 }
 
-func (s *tallSurface) GetWidth() int         { return 1920 }
-func (s *tallSurface) GetHeight() int        { return 60 }
+func (s *tallSurface) GetWidth() int          { return 1920 }
+func (s *tallSurface) GetHeight() int         { return 60 }
 func (s *tallSurface) SetSize(int, int) error { return nil }
 
 func TestRenderFrame_ZeroHeightFromStyle(t *testing.T) {
@@ -348,9 +348,9 @@ func TestRenderBounds_NegativeAfterWindows(t *testing.T) {
 func TestCreateFlexChildren_ContinueOnExtraRects(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	flexEl := dsl.Flex(map[string]any{"direction": "row"}, dsl.Text("a"))
 	err := r.createFlexChildren(flexEl, 500, 30, 0, 0, nil)

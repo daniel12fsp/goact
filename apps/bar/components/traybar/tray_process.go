@@ -20,7 +20,7 @@ import (
 
 // SocketPath is the Unix domain socket path for traybar IPC.
 const (
-	SocketPath = "/tmp/ui_toolkit_tray.sock"
+	SocketPath        = "/tmp/ui_toolkit_tray.sock"
 	SocketTimeout     = 10 * time.Second
 	PositionRetryMax  = 5
 	PositionRetryWait = 500 * time.Millisecond
@@ -31,7 +31,7 @@ const (
 // ErrNotStarted is returned when operations are attempted before Start.
 // ErrAlreadyRunning is returned when trying to start an already-running process.
 var (
-	ErrNotStarted = errors.New("tray process not started")
+	ErrNotStarted     = errors.New("tray process not started")
 	ErrAlreadyRunning = errors.New("tray process already running")
 )
 

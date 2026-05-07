@@ -9,40 +9,40 @@ import (
 
 const (
 	// KeySymEnter represents the Enter key.
-	KeySymEnter           uint32 = 65293
+	KeySymEnter uint32 = 65293
 	// KeySymEscape represents the Escape key.
-	KeySymEscape          uint32 = 65307
+	KeySymEscape uint32 = 65307
 	// KeySymBackSpace represents the Backspace key.
-	KeySymBackSpace       uint32 = 65288
+	KeySymBackSpace uint32 = 65288
 	// KeySymDelete represents the Delete key.
-	KeySymDelete          uint32 = 65535
+	KeySymDelete uint32 = 65535
 	// KeySymHome represents the Home key.
-	KeySymHome            uint32 = 65360
+	KeySymHome uint32 = 65360
 	// KeySymEnd represents the End key.
-	KeySymEnd             uint32 = 65367
+	KeySymEnd uint32 = 65367
 	// KeySymArrowLeft represents the left arrow key.
-	KeySymArrowLeft       uint32 = 65361
+	KeySymArrowLeft uint32 = 65361
 	// KeySymArrowRight represents the right arrow key.
-	KeySymArrowRight      uint32 = 65363
+	KeySymArrowRight uint32 = 65363
 	// KeySymArrowUp represents the up arrow key.
-	KeySymArrowUp         uint32 = 65362
+	KeySymArrowUp uint32 = 65362
 	// KeySymArrowDown represents the down arrow key.
-	KeySymArrowDown       uint32 = 65364
+	KeySymArrowDown uint32 = 65364
 	// KeySymCtrlA represents the Ctrl+A combination.
-	KeySymCtrlA           uint32 = 1
+	KeySymCtrlA uint32 = 1
 	// KeySymCtrlC represents the Ctrl+C combination.
-	KeySymCtrlC           uint32 = 3
+	KeySymCtrlC uint32 = 3
 	// KeySymCtrlV represents the Ctrl+V combination.
-	KeySymCtrlV           uint32 = 22
+	KeySymCtrlV uint32 = 22
 	// KeySymShiftArrowLeft represents Shift+Left arrow.
-	KeySymShiftArrowLeft  uint32 = 0x11000001
+	KeySymShiftArrowLeft uint32 = 0x11000001
 	// KeySymShiftArrowRight represents Shift+Right arrow.
 	KeySymShiftArrowRight uint32 = 0x11000002
 	// KeySymTab represents the Tab key.
-	KeySymTab             uint32 = 65289
+	KeySymTab uint32 = 65289
 	// KeySymISOLeftTab represents the ISO left tab key.
-	KeySymISOLeftTab      uint32 = 65056
-	searchDefaultRows     int    = 6
+	KeySymISOLeftTab  uint32 = 65056
+	searchDefaultRows int    = 6
 )
 
 // SearchTowerItem represents an item in a search tower results list.

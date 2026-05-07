@@ -14,8 +14,8 @@ var errNoBattery = errors.New("no battery found")
 // I/O functions injectable for testing.
 var (
 	readBatteryInfoFn = readBatteryInfoImpl
-	osReadDirFn      = os.ReadDir
-	osReadFileFn     = os.ReadFile
+	osReadDirFn       = os.ReadDir
+	osReadFileFn      = os.ReadFile
 )
 
 func readBatteryInfo() (capacity int, status string, err error) {

@@ -72,7 +72,7 @@ func (m *mockTrayOffsetModule) Render(context.Context) (*module.RenderTree, erro
 	return &module.RenderTree{Root: &module.Node{Type: module.NodeContainer}}, nil
 }
 func (m *mockTrayOffsetModule) Start(context.Context, module.Host) error { return nil }
-func (m *mockTrayOffsetModule) Stop() error                                    { return nil }
+func (m *mockTrayOffsetModule) Stop() error                              { return nil }
 func (m *mockTrayOffsetModule) HandleEvent(context.Context, module.UIEvent) bool {
 	return false
 }

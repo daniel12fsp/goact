@@ -948,9 +948,9 @@ func TestTrayHost_SendManagerMessage_RequiresX11(t *testing.T) {
 
 func TestTrayHost_DockIcon_EmptyConn(t *testing.T) {
 	h := &TrayHost{
-		conn:    nil,
-		screen:  nil,
-		icons:   make(IconList, 0),
+		conn:     nil,
+		screen:   nil,
+		icons:    make(IconList, 0),
 		deadDock: make(map[xproto.Window]int),
 	}
 	// Should not panic - dockIconLocked returns early on nil conn
@@ -993,92 +993,124 @@ func TestHandleEvent_UnmapNotify_Untracked(t *testing.T) {
 
 // trayMockConn is a minimal mock of x11conn for tray tests.
 type trayMockConn struct {
-	syncCalls              int
-	closeCalls             int
-	sendEventCalls         int
-	setupInfo              *xproto.SetupInfo
-	newWindowIDResult      xproto.Window
-	newWindowIDErr         error
-	createWindowErr        error
-	destroyWindowErr       error
-	internAtomErr          error
-	internAtomResult       xproto.Atom
-	changeWinAttrErr       error
+	syncCalls                 int
+	closeCalls                int
+	sendEventCalls            int
+	setupInfo                 *xproto.SetupInfo
+	newWindowIDResult         xproto.Window
+	newWindowIDErr            error
+	createWindowErr           error
+	destroyWindowErr          error
+	internAtomErr             error
+	internAtomResult          xproto.Atom
+	changeWinAttrErr          error
 	getSelectionOwnerReply    *xproto.GetSelectionOwnerReply
 	getSelectionOwnerReplyErr error
 	getSelectionOwnerReplyFn  func() *xproto.GetSelectionOwnerReply
-	setSelectionOwnerErr   error
-	getWinAttrReply        *xproto.GetWindowAttributesReply
-	getWinAttrReplyErr     error
-	reparentWindowErr      error
-	changeSaveSetErr       error
-	mapWindowErr           error
-	unmapWindowErr         error
-	configureWindowErr     error
-	setInputFocusErr       error
-	waitForEventFn         func() (xgb.Event, error)
+	setSelectionOwnerErr      error
+	getWinAttrReply           *xproto.GetWindowAttributesReply
+	getWinAttrReplyErr        error
+	reparentWindowErr         error
+	changeSaveSetErr          error
+	mapWindowErr              error
+	unmapWindowErr            error
+	configureWindowErr        error
+	setInputFocusErr          error
+	waitForEventFn            func() (xgb.Event, error)
 }
 
 func newTrayMockConn() *trayMockConn {
 	return &trayMockConn{
-		setupInfo:             &xproto.SetupInfo{Roots: make([]xproto.ScreenInfo, 1)},
-		getWinAttrReply:       &xproto.GetWindowAttributesReply{},
+		setupInfo:              &xproto.SetupInfo{Roots: make([]xproto.ScreenInfo, 1)},
+		getWinAttrReply:        &xproto.GetWindowAttributesReply{},
 		getSelectionOwnerReply: &xproto.GetSelectionOwnerReply{Owner: 0},
 	}
 }
 
 func (m *trayMockConn) WaitForEvent() (xgb.Event, error) {
-	if m.waitForEventFn != nil { return m.waitForEventFn() }
+	if m.waitForEventFn != nil {
+		return m.waitForEventFn()
+	}
 	return nil, errors.New("mock: no event")
 }
-func (m *trayMockConn) Sync()                       { m.syncCalls++ }
-func (m *trayMockConn) Close()                      { m.closeCalls++ }
+func (m *trayMockConn) Sync()                        { m.syncCalls++ }
+func (m *trayMockConn) Close()                       { m.closeCalls++ }
 func (m *trayMockConn) SetupInfo() *xproto.SetupInfo { return m.setupInfo }
 func (m *trayMockConn) NewWindowID() (xproto.Window, error) {
-	if m.newWindowIDErr != nil { return 0, m.newWindowIDErr }
+	if m.newWindowIDErr != nil {
+		return 0, m.newWindowIDErr
+	}
 	return m.newWindowIDResult, nil
 }
-func (m *trayMockConn) NewGcontextID() (xproto.Gcontext, error)       { return 1, nil }
-func (m *trayMockConn) NewFontID() (xproto.Font, error)               { return 1, nil }
-func (m *trayMockConn) NewCursorID() (xproto.Cursor, error)           { return 1, nil }
-func (m *trayMockConn) CreateWindowChecked(depth byte, wid, parent xproto.Window, x, y int16, w, h uint16, bw uint16, class uint16, visual xproto.Visualid, mask uint32, list []uint32) error { return m.createWindowErr }
+func (m *trayMockConn) NewGcontextID() (xproto.Gcontext, error) { return 1, nil }
+func (m *trayMockConn) NewFontID() (xproto.Font, error)         { return 1, nil }
+func (m *trayMockConn) NewCursorID() (xproto.Cursor, error)     { return 1, nil }
+func (m *trayMockConn) CreateWindowChecked(depth byte, wid, parent xproto.Window, x, y int16, w, h uint16, bw uint16, class uint16, visual xproto.Visualid, mask uint32, list []uint32) error {
+	return m.createWindowErr
+}
 func (m *trayMockConn) DestroyWindowChecked(window xproto.Window) error { return m.destroyWindowErr }
 func (m *trayMockConn) MapWindowChecked(window xproto.Window) error     { return m.mapWindowErr }
 func (m *trayMockConn) UnmapWindowChecked(window xproto.Window) error   { return m.unmapWindowErr }
-func (m *trayMockConn) ConfigureWindowChecked(window xproto.Window, mask uint16, list []uint32) error { return m.configureWindowErr }
+func (m *trayMockConn) ConfigureWindowChecked(window xproto.Window, mask uint16, list []uint32) error {
+	return m.configureWindowErr
+}
 func (m *trayMockConn) ConfigureWindow(window xproto.Window, mask uint16, list []uint32) {}
-func (m *trayMockConn) MapWindow(window xproto.Window)    {}
-func (m *trayMockConn) UnmapWindow(window xproto.Window)  {}
-func (m *trayMockConn) DestroyWindow(window xproto.Window) {}
-func (m *trayMockConn) CreateGCChecked(gc xproto.Gcontext, drawable xproto.Drawable, mask uint32, list []uint32) error { return nil }
+func (m *trayMockConn) MapWindow(window xproto.Window)                                   {}
+func (m *trayMockConn) UnmapWindow(window xproto.Window)                                 {}
+func (m *trayMockConn) DestroyWindow(window xproto.Window)                               {}
+func (m *trayMockConn) CreateGCChecked(gc xproto.Gcontext, drawable xproto.Drawable, mask uint32, list []uint32) error {
+	return nil
+}
 func (m *trayMockConn) FreeGC(gc xproto.Gcontext) {}
-func (m *trayMockConn) PutImageChecked(format byte, drawable xproto.Drawable, gc xproto.Gcontext, w, h uint16, dstX, dstY int16, leftPad byte, depth byte, data []byte) error { return nil }
-func (m *trayMockConn) ChangePropertyChecked(mode byte, window xproto.Window, property, typ xproto.Atom, format byte, dataLen uint32, data []byte) error { return nil }
+func (m *trayMockConn) PutImageChecked(format byte, drawable xproto.Drawable, gc xproto.Gcontext, w, h uint16, dstX, dstY int16, leftPad byte, depth byte, data []byte) error {
+	return nil
+}
+func (m *trayMockConn) ChangePropertyChecked(mode byte, window xproto.Window, property, typ xproto.Atom, format byte, dataLen uint32, data []byte) error {
+	return nil
+}
 func (m *trayMockConn) InternAtom(onlyIfExists bool, name string) (xproto.Atom, error) {
-	if m.internAtomErr != nil { return 0, m.internAtomErr }
+	if m.internAtomErr != nil {
+		return 0, m.internAtomErr
+	}
 	return m.internAtomResult, nil
 }
-func (m *trayMockConn) SetInputFocusChecked(revertTo byte, focus xproto.Window, time xproto.Timestamp) error { return m.setInputFocusErr }
+func (m *trayMockConn) SetInputFocusChecked(revertTo byte, focus xproto.Window, time xproto.Timestamp) error {
+	return m.setInputFocusErr
+}
 func (m *trayMockConn) GetInputFocusReply() (*xproto.GetInputFocusReply, error) { return nil, nil }
-func (m *trayMockConn) GetKeyboardMappingReply(firstKeycode xproto.Keycode, count byte) (*xproto.GetKeyboardMappingReply, error) { return nil, nil }
+func (m *trayMockConn) GetKeyboardMappingReply(firstKeycode xproto.Keycode, count byte) (*xproto.GetKeyboardMappingReply, error) {
+	return nil, nil
+}
 func (m *trayMockConn) OpenFontChecked(font xproto.Font, name string) error { return nil }
-func (m *trayMockConn) CloseFont(font xproto.Font) {}
-func (m *trayMockConn) CreateGlyphCursorChecked(cid xproto.Cursor, srcFont, maskFont xproto.Font, srcChar, maskChar uint16, fr, fg, fb, br, bg, bb uint16) error { return nil }
+func (m *trayMockConn) CloseFont(font xproto.Font)                          {}
+func (m *trayMockConn) CreateGlyphCursorChecked(cid xproto.Cursor, srcFont, maskFont xproto.Font, srcChar, maskChar uint16, fr, fg, fb, br, bg, bb uint16) error {
+	return nil
+}
 func (m *trayMockConn) FreeCursor(cursor xproto.Cursor) {}
-func (m *trayMockConn) ChangeWindowAttributesChecked(window xproto.Window, mask uint32, list []uint32) error { return m.changeWinAttrErr }
-func (m *trayMockConn) SendEvent(propagate bool, dest xproto.Window, eventMask uint32, event string) { m.sendEventCalls++ }
+func (m *trayMockConn) ChangeWindowAttributesChecked(window xproto.Window, mask uint32, list []uint32) error {
+	return m.changeWinAttrErr
+}
+func (m *trayMockConn) SendEvent(propagate bool, dest xproto.Window, eventMask uint32, event string) {
+	m.sendEventCalls++
+}
 func (m *trayMockConn) GetSelectionOwnerReply(sel xproto.Atom) (*xproto.GetSelectionOwnerReply, error) {
 	if m.getSelectionOwnerReplyFn != nil {
 		return m.getSelectionOwnerReplyFn(), m.getSelectionOwnerReplyErr
 	}
 	return m.getSelectionOwnerReply, m.getSelectionOwnerReplyErr
 }
-func (m *trayMockConn) SetSelectionOwnerChecked(owner xproto.Window, sel xproto.Atom, time xproto.Timestamp) error { return m.setSelectionOwnerErr }
+func (m *trayMockConn) SetSelectionOwnerChecked(owner xproto.Window, sel xproto.Atom, time xproto.Timestamp) error {
+	return m.setSelectionOwnerErr
+}
 func (m *trayMockConn) GetWindowAttributesReply(window xproto.Window) (*xproto.GetWindowAttributesReply, error) {
 	return m.getWinAttrReply, m.getWinAttrReplyErr
 }
-func (m *trayMockConn) ReparentWindowChecked(window, parent xproto.Window, x, y int16) error { return m.reparentWindowErr }
-func (m *trayMockConn) ChangeSaveSetChecked(mode byte, window xproto.Window) error { return m.changeSaveSetErr }
+func (m *trayMockConn) ReparentWindowChecked(window, parent xproto.Window, x, y int16) error {
+	return m.reparentWindowErr
+}
+func (m *trayMockConn) ChangeSaveSetChecked(mode byte, window xproto.Window) error {
+	return m.changeSaveSetErr
+}
 
 func setupMockTray() (*TrayHost, *trayMockConn) {
 	m := newTrayMockConn()

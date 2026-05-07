@@ -109,7 +109,7 @@ func TestDropdown_RenderValueInsteadOfFilterText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render error: %v", err)
 	}
-	// text = c.props.Value = "hello" 
+	// text = c.props.Value = "hello"
 	if tree.Root.Children[0].Text != "hello" {
 		t.Fatalf("header = %q, want hello", tree.Root.Children[0].Text)
 	}

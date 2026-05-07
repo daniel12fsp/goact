@@ -222,10 +222,10 @@ func TestAvailableClipboardStrategies_DarwinIncluded(t *testing.T) {
 	// It's already tested for the non-darwin path
 	runner := &fakeClipboardRunner{
 		available: map[string]bool{
-			"wl-copy":     true,
-			"wl-paste":    true,
-			"xclip":       true,
-			"xsel":        true,
+			"wl-copy":  true,
+			"wl-paste": true,
+			"xclip":    true,
+			"xsel":     true,
 		},
 	}
 	strategies := availableClipboardStrategies(runner)

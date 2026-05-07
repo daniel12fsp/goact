@@ -220,10 +220,10 @@ func TestRuntime_RootIntProp_NonPositiveValue(t *testing.T) {
 
 func TestRuntime_PositiveIntProp_Types(t *testing.T) {
 	tests := []struct {
-		name    string
-		input   any
-		wantN   int
-		wantOK  bool
+		name   string
+		input  any
+		wantN  int
+		wantOK bool
 	}{
 		{name: "int positive", input: 42, wantN: 42, wantOK: true},
 		{name: "int32 positive", input: int32(10), wantN: 10, wantOK: true},

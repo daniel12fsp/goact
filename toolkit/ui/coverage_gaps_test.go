@@ -12,8 +12,8 @@ import (
 	"toolkit/automation"
 	display "toolkit/displayer"
 	dsl "toolkit/dsl"
-	"toolkit/flux"
 	flex "toolkit/flex"
+	"toolkit/flux"
 	"toolkit/render"
 	renderpkg "toolkit/render"
 	"toolkit/ui/components"
@@ -126,7 +126,7 @@ func (p *fluxStoreProv) Render(ctx context.Context) (*components.RenderTree, err
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
 func (p *fluxStoreProv) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
-func (p *fluxStoreProv) FluxStore() *flux.Store    { return p.store }
+func (p *fluxStoreProv) FluxStore() *flux.Store   { return p.store }
 
 func TestApplyFluxAction_AutomationActionSetState(t *testing.T) {
 	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer)))
@@ -369,15 +369,19 @@ func TestRun_InitialRenderError(t *testing.T) {
 
 type errorProcessBackend struct{}
 
-func (errorProcessBackend) Init(*display.Config) error         { return nil }
-func (errorProcessBackend) CreateBar(opts display.BarOptions) (display.BarSurface, error) { return testSurface{}, nil }
-func (errorProcessBackend) CreateTrayWindow(opts display.BarOptions) (display.BarSurface, error) { return testSurface{}, nil }
-func (errorProcessBackend) ProcessEvents(ctx context.Context) error  { return errors.New("x11 error") }
-func (errorProcessBackend) ProcessTrayEvents() error                  { return nil }
-func (errorProcessBackend) Close() error                              { return nil }
-func (errorProcessBackend) Name() string                              { return "test" }
-func (errorProcessBackend) SetClickHandler(func(interface{}) error)  {}
-func (errorProcessBackend) SetKeyHandler(func(uint32) error)          {}
+func (errorProcessBackend) Init(*display.Config) error { return nil }
+func (errorProcessBackend) CreateBar(opts display.BarOptions) (display.BarSurface, error) {
+	return testSurface{}, nil
+}
+func (errorProcessBackend) CreateTrayWindow(opts display.BarOptions) (display.BarSurface, error) {
+	return testSurface{}, nil
+}
+func (errorProcessBackend) ProcessEvents(ctx context.Context) error { return errors.New("x11 error") }
+func (errorProcessBackend) ProcessTrayEvents() error                { return nil }
+func (errorProcessBackend) Close() error                            { return nil }
+func (errorProcessBackend) Name() string                            { return "test" }
+func (errorProcessBackend) SetClickHandler(func(interface{}) error) {}
+func (errorProcessBackend) SetKeyHandler(func(uint32) error)        {}
 
 func TestRun_ProcessEventsError(t *testing.T) {
 	provider := &testRuntimeProvider{}
@@ -462,7 +466,7 @@ func (p *storeProviderWithCR) Render(ctx context.Context) (*components.RenderTre
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
 func (p *storeProviderWithCR) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
-func (p *storeProviderWithCR) FluxStore() *flux.Store    { return p.store }
+func (p *storeProviderWithCR) FluxStore() *flux.Store   { return p.store }
 
 func TestStartAutomationFromEnv_BadStepsJSON(t *testing.T) {
 	dir := t.TempDir()
@@ -689,9 +693,9 @@ func TestRenderBounds_ScreenHeightZero(t *testing.T) {
 func TestCreateWindowChildren_ErrorFromChild(t *testing.T) {
 	mockX := &mockXWindowManager{newIDErr: errors.New("fail")}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	el := dsl.Window(nil, dsl.Flex(nil, dsl.Text("a")))
 	layout := &LayoutResult{}
@@ -707,9 +711,9 @@ func TestCreateWindowChildren_ErrorFromChild(t *testing.T) {
 func TestCreateFlexChildren_Error(t *testing.T) {
 	mockX := &mockXWindowManager{newIDErr: errors.New("fail")}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	flexEl := dsl.Flex(map[string]any{"direction": "row"}, dsl.Text("a"))
 	err := r.createFlexChildren(flexEl, 500, 30, 0, 0, nil)
@@ -723,9 +727,9 @@ func TestCreateFlexChildren_Error(t *testing.T) {
 func TestCreateWindowForElement_CreateWindowError(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100, createWinErr: errors.New("x11 error")}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	err := r.createWindowForElement(dsl.Text("test"), flex.Rect{X: 0, Y: 0, W: 100, H: 30})
 	if err == nil {
@@ -759,9 +763,9 @@ func TestNewRenderer_Success(t *testing.T) {
 func TestRender_WithError(t *testing.T) {
 	mockX := &mockXWindowManager{newIDErr: errors.New("fail")}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	root := dsl.Window(nil, dsl.Flex(nil, dsl.Text("hello")))
 	_, err := r.Render(root, 500, 30, nil)
@@ -775,9 +779,9 @@ func TestRender_WithError(t *testing.T) {
 func TestCreateWindowChildren_WithLayoutRects(t *testing.T) {
 	mockX := &mockXWindowManager{newID: 100}
 	r := &Renderer{
-		xConn:    mockX,
-		screen:   &xproto.ScreenInfo{RootDepth: 24},
-		bgColor:  0x0,
+		xConn:   mockX,
+		screen:  &xproto.ScreenInfo{RootDepth: 24},
+		bgColor: 0x0,
 	}
 	el := dsl.Window(nil, dsl.Text("a"))
 	layout := &LayoutResult{

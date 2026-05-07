@@ -19,9 +19,9 @@ type memFile interface {
 
 // I/O functions injectable for testing.
 var (
-	readMemInfoFn  = readMemInfoImpl
-	meminfoPath    = "/proc/meminfo"
-	meminfoOpenFn  = defaultMeminfoOpen
+	readMemInfoFn = readMemInfoImpl
+	meminfoPath   = "/proc/meminfo"
+	meminfoOpenFn = defaultMeminfoOpen
 )
 
 func defaultMeminfoOpen() (memFile, error) {

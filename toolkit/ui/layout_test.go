@@ -754,8 +754,10 @@ func (m *mockModuleRenderError) Render(ctx context.Context) (*module.RenderTree,
 	return nil, context.Canceled
 }
 func (m *mockModuleRenderError) Start(ctx context.Context, host module.Host) error { return nil }
-func (m *mockModuleRenderError) Stop() error                                           { return nil }
-func (m *mockModuleRenderError) HandleEvent(ctx context.Context, ev module.UIEvent) bool { return false }
+func (m *mockModuleRenderError) Stop() error                                       { return nil }
+func (m *mockModuleRenderError) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
+	return false
+}
 
 func TestEstimateElementSizeModuleWithoutGetModule(t *testing.T) {
 	el := dsl.Module("unknown", nil, nil)

@@ -261,7 +261,7 @@ func TestParseBoxSpacing_UnknownType(t *testing.T) {
 
 func TestIntValue_AllNumericTypes(t *testing.T) {
 	tests := []struct {
-		val any
+		val  any
 		want int
 		ok   bool
 	}{

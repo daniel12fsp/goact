@@ -828,5 +828,3 @@ func TestComponentStateReducerNilData(t *testing.T) {
 		t.Fatalf("unexpected value: %v", compMap["c1"].Value)
 	}
 }
-
-

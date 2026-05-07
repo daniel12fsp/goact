@@ -16,26 +16,26 @@ func (m *triggerableRuntimeModule) Render(_ context.Context) (*RenderTree, error
 	}
 	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: "ok"}}, nil
 }
-func (m *triggerableRuntimeModule) Start(_ context.Context, _ ModuleHost) error { return nil }
-func (m *triggerableRuntimeModule) Stop() error                                 { return nil }
+func (m *triggerableRuntimeModule) Start(_ context.Context, _ ModuleHost) error   { return nil }
+func (m *triggerableRuntimeModule) Stop() error                                   { return nil }
 func (m *triggerableRuntimeModule) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
 func (m *triggerableRuntimeModule) Trigger(_ context.Context, _ func()) {
 	m.triggerCalls++
 }
 
 type statefulRuntimeModule struct {
-	id        string
-	value     string
-	stateErr  error
+	id       string
+	value    string
+	stateErr error
 }
 
 func (m *statefulRuntimeModule) Render(_ context.Context) (*RenderTree, error) {
 	return &RenderTree{Root: &RenderNode{Type: RenderNodeText, Text: m.value}}, nil
 }
-func (m *statefulRuntimeModule) Start(_ context.Context, _ ModuleHost) error { return nil }
-func (m *statefulRuntimeModule) Stop() error                                 { return nil }
+func (m *statefulRuntimeModule) Start(_ context.Context, _ ModuleHost) error   { return nil }
+func (m *statefulRuntimeModule) Stop() error                                   { return nil }
 func (m *statefulRuntimeModule) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
-func (m *statefulRuntimeModule) ID() string { return m.id }
+func (m *statefulRuntimeModule) ID() string                                    { return m.id }
 func (m *statefulRuntimeModule) GetState() ComponentState {
 	return ComponentState{ID: m.id, Type: "test", Value: m.value, Visible: true}
 }
@@ -132,8 +132,8 @@ func TestModuleBase_RenderNilTree(t *testing.T) {
 type nilRenderModule struct{}
 
 func (m *nilRenderModule) Render(_ context.Context) (*RenderTree, error) { return nil, nil }
-func (m *nilRenderModule) Start(_ context.Context, _ ModuleHost) error  { return nil }
-func (m *nilRenderModule) Stop() error                                  { return nil }
+func (m *nilRenderModule) Start(_ context.Context, _ ModuleHost) error   { return nil }
+func (m *nilRenderModule) Stop() error                                   { return nil }
 func (m *nilRenderModule) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
 
 func TestModuleBase_RenderWithModuleOutputs(t *testing.T) {

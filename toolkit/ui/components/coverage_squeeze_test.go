@@ -85,7 +85,7 @@ func TestSearchTower_HandleArrowDownBeyondEnd(t *testing.T) {
 func TestSearchTower_HandleArrowDownToEnd(t *testing.T) {
 	controller := &fakeSearchTowerController{
 		activeTab: "drun",
-		items:     []SearchTowerItem{
+		items: []SearchTowerItem{
 			{ID: "a", Label: "A", Exec: "a"},
 			{ID: "b", Label: "B", Exec: "b"},
 		},
@@ -103,7 +103,7 @@ func TestSearchTower_HandleArrowDownToEnd(t *testing.T) {
 func TestSearchTower_HandleArrowUpAtTop(t *testing.T) {
 	controller := &fakeSearchTowerController{
 		activeTab: "drun",
-		items:     []SearchTowerItem{
+		items: []SearchTowerItem{
 			{ID: "a", Label: "A", Exec: "a"},
 			{ID: "b", Label: "B", Exec: "b"},
 		},

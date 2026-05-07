@@ -29,4 +29,3 @@ type Workspace struct {
 	Urgent  bool
 	Output  string
 }
-

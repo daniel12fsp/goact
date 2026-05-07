@@ -225,7 +225,7 @@ type x11WindowHandle struct {
 }
 
 func (h x11WindowHandle) X11Window() xproto.Window { return h.window }
-func (h x11WindowHandle) Conn() x11conn          { return h.conn }
+func (h x11WindowHandle) Conn() x11conn            { return h.conn }
 func (h x11WindowHandle) RegisterTrayEventHandler(handler func(xgb.Event) bool) {
 	if h.eventHookFn == nil {
 		return

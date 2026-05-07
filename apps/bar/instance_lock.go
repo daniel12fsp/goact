@@ -34,7 +34,7 @@ type lockSysOps interface {
 
 type realLockSysOps struct{}
 
-func (realLockSysOps) flock(fd int, operation int) error   { return unix.Flock(fd, operation) }
+func (realLockSysOps) flock(fd int, operation int) error      { return unix.Flock(fd, operation) }
 func (realLockSysOps) kill(pid int, sig syscall.Signal) error { return unix.Kill(pid, sig) }
 
 // InstanceLock represents an acquired single-instance lock file.

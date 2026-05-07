@@ -22,8 +22,6 @@ const (
 	justifyFlexEnd    = "flex-end"
 )
 
-
-
 func convertDirection(val any) flex.Direction {
 	if s, ok := val.(string); ok {
 		switch s {

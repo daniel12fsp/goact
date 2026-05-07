@@ -11,8 +11,8 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 
-	x11parent "toolkit/displayer/x11"
 	displayer "toolkit/displayer"
+	x11parent "toolkit/displayer/x11"
 	"toolkit/log"
 )
 
@@ -745,8 +745,8 @@ func (h *TrayHost) Close() error {
 		currentOwner, ownerErr := h.conn.GetSelectionOwnerReply(trayAtom)
 		if ownerErr == nil && currentOwner.Owner == h.ownerWindow {
 			if sErr := h.conn.SetSelectionOwnerChecked(0, trayAtom, xproto.TimeCurrentTime); sErr != nil {
-			log.Warn("traybar: SetSelectionOwner failed on close", "error", sErr)
-		}
+				log.Warn("traybar: SetSelectionOwner failed on close", "error", sErr)
+			}
 			h.conn.Sync()
 		}
 	}

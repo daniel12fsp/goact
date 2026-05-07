@@ -552,8 +552,10 @@ func (m *testRuntimeModule) Render(ctx context.Context) (*components.RenderTree,
 	}, nil
 }
 func (m *testRuntimeModule) Start(ctx context.Context, host components.ModuleHost) error { return nil }
-func (m *testRuntimeModule) Stop() error                                            { return nil }
-func (m *testRuntimeModule) HandleEvent(ctx context.Context, ev components.UIEvent) bool { return false }
+func (m *testRuntimeModule) Stop() error                                                 { return nil }
+func (m *testRuntimeModule) HandleEvent(ctx context.Context, ev components.UIEvent) bool {
+	return false
+}
 
 func TestRenderFrame(t *testing.T) {
 	provider := &testRuntimeProvider{}
@@ -782,9 +784,9 @@ type testFontManager struct {
 	closeCalls int
 }
 
-func (m *testFontManager) GetFace(size int) (font.Face, error) { return nil, nil }
+func (m *testFontManager) GetFace(size int) (font.Face, error)                 { return nil, nil }
 func (m *testFontManager) MeasureText(text string, size int) (int, int, error) { return 0, 0, nil }
-func (m *testFontManager) Close() error { m.closeCalls++; return nil }
+func (m *testFontManager) Close() error                                        { m.closeCalls++; return nil }
 
 // ── NewFrameworkRuntime tests ──
 
@@ -885,11 +887,11 @@ func TestRuntimeStyleFromRoot_Full(t *testing.T) {
 func TestRuntimeStyleFromRoot_WithStyleMap(t *testing.T) {
 	window := dsl.Window(map[string]any{
 		"style": map[string]any{
-			"backend":     map[string]any{"target": "png"},
-			"window":      map[string]any{"position": "bottom"},
-			"font":        map[string]any{"family": "Monospace"},
-			"refresh":     map[string]any{"maxUpdateHz": 60},
-			"windowRole":  "panel",
+			"backend":    map[string]any{"target": "png"},
+			"window":     map[string]any{"position": "bottom"},
+			"font":       map[string]any{"family": "Monospace"},
+			"refresh":    map[string]any{"maxUpdateHz": 60},
+			"windowRole": "panel",
 		},
 	})
 	rs := runtimeStyleFromRoot(window)
@@ -1099,7 +1101,7 @@ func (p *fluxProvider) Render(ctx context.Context) (*components.RenderTree, erro
 	return &components.RenderTree{Root: &components.RenderNode{Type: components.RenderNodeContainer}}, nil
 }
 func (p *fluxProvider) RuntimeRoot() dsl.Element { return dsl.Window(nil) }
-func (p *fluxProvider) FluxStore() *flux.Store    { return p.store }
+func (p *fluxProvider) FluxStore() *flux.Store   { return p.store }
 
 func TestFrameworkRuntime_Blur(t *testing.T) {
 	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.FocusReducer)))

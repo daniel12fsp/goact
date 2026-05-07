@@ -191,9 +191,9 @@ type fakeConn struct {
 	closed   bool
 }
 
-func (f *fakeConn) Read([]byte) (int, error)  { return 0, io.EOF }
-func (f *fakeConn) LocalAddr() net.Addr       { return fakeAddr("local") }
-func (f *fakeConn) RemoteAddr() net.Addr      { return fakeAddr("remote") }
+func (f *fakeConn) Read([]byte) (int, error)         { return 0, io.EOF }
+func (f *fakeConn) LocalAddr() net.Addr              { return fakeAddr("local") }
+func (f *fakeConn) RemoteAddr() net.Addr             { return fakeAddr("remote") }
 func (f *fakeConn) SetReadDeadline(time.Time) error  { return nil }
 func (f *fakeConn) SetWriteDeadline(time.Time) error { return nil }
 

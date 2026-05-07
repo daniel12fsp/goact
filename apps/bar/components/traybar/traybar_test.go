@@ -323,9 +323,9 @@ func extractNodeText(node *module.Node) string {
 }
 
 type mockTrayHost struct {
-	mu      sync.RWMutex
-	icons   []displayer.TrayIcon
-	owning  bool
+	mu     sync.RWMutex
+	icons  []displayer.TrayIcon
+	owning bool
 }
 
 func newMockTrayHost() *mockTrayHost {
@@ -427,10 +427,10 @@ func (m *mockX11WindowHandle) Subscribe(events ...module.EventType) <-chan modul
 	return ch
 }
 func (m *mockX11WindowHandle) Schedule(d time.Duration, fn func()) {}
-func (m *mockX11WindowHandle) GetWindow() module.WindowHandle  { return m }
-func (m *mockX11WindowHandle) GetBarHeight() int               { return 30 }
-func (m *mockX11WindowHandle) X11Window() xproto.Window         { return m.win }
-func (m *mockX11WindowHandle) X11Conn() *xgb.Conn               { return m.conn }
+func (m *mockX11WindowHandle) GetWindow() module.WindowHandle      { return m }
+func (m *mockX11WindowHandle) GetBarHeight() int                   { return 30 }
+func (m *mockX11WindowHandle) X11Window() xproto.Window            { return m.win }
+func (m *mockX11WindowHandle) X11Conn() *xgb.Conn                  { return m.conn }
 
 // --- buildTrayHost with injected deps (full success path) ---
 

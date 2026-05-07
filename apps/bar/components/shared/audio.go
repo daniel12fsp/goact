@@ -39,11 +39,11 @@ const (
 // AudioConfig provides injection points for testing audio backends.
 // Use [SetAudioConfig] to override in tests.
 type AudioConfig struct {
-	HasCommandFn     func(cmd string) bool
-	CommandRunsFn    func(cmd string, args ...string) bool
-	CommandRunFn     func(cmd string, args ...string) error
-	CommandOutFn     func(cmd string, args ...string) ([]byte, error)
-	DetectBackendFn  func(cfg AudioConfig) string
+	HasCommandFn    func(cmd string) bool
+	CommandRunsFn   func(cmd string, args ...string) bool
+	CommandRunFn    func(cmd string, args ...string) error
+	CommandOutFn    func(cmd string, args ...string) ([]byte, error)
+	DetectBackendFn func(cfg AudioConfig) string
 }
 
 // AudioBackend manages audio subsystem state: configuration and cached backend probe.

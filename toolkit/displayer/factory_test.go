@@ -12,15 +12,19 @@ type stubBackend struct {
 	name string
 }
 
-func (s *stubBackend) Init(_ *Config) error                 { return nil }
-func (s *stubBackend) CreateBar(_ BarOptions) (BarSurface, error)  { return nil, errors.New("not implemented") }
-func (s *stubBackend) CreateTrayWindow(_ BarOptions) (BarSurface, error) { return nil, errors.New("not implemented") }
-func (s *stubBackend) ProcessEvents(_ context.Context) error           { return nil }
-func (s *stubBackend) ProcessTrayEvents() error                    { return nil }
-func (s *stubBackend) Close() error                                { return nil }
-func (s *stubBackend) Name() string                                { return s.name }
-func (s *stubBackend) SetClickHandler(_ func(interface{}) error)   {}
-func (s *stubBackend) SetKeyHandler(_ func(uint32) error)          {}
+func (s *stubBackend) Init(_ *Config) error { return nil }
+func (s *stubBackend) CreateBar(_ BarOptions) (BarSurface, error) {
+	return nil, errors.New("not implemented")
+}
+func (s *stubBackend) CreateTrayWindow(_ BarOptions) (BarSurface, error) {
+	return nil, errors.New("not implemented")
+}
+func (s *stubBackend) ProcessEvents(_ context.Context) error     { return nil }
+func (s *stubBackend) ProcessTrayEvents() error                  { return nil }
+func (s *stubBackend) Close() error                              { return nil }
+func (s *stubBackend) Name() string                              { return s.name }
+func (s *stubBackend) SetClickHandler(_ func(interface{}) error) {}
+func (s *stubBackend) SetKeyHandler(_ func(uint32) error)        {}
 
 func init() {
 	RegisterBackend(DisplayX11, func() (Backend, error) {

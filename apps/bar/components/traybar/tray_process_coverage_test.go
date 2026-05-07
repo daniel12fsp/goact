@@ -24,25 +24,25 @@ type mockTrayProcessX11Ops struct {
 	mu sync.Mutex
 
 	// Configurable responses
-	setupVal              *xproto.SetupInfo
-	newWindowIDVal        xproto.Window
-	newWindowIDErr        error
-	createWindowErr       error
-	changePropertyErr     error
-	getGeometryReply      *xproto.GetGeometryReply
-	getGeometryErr        error
-	getGeometryErrs       []error // per-call errors
+	setupVal          *xproto.SetupInfo
+	newWindowIDVal    xproto.Window
+	newWindowIDErr    error
+	createWindowErr   error
+	changePropertyErr error
+	getGeometryReply  *xproto.GetGeometryReply
+	getGeometryErr    error
+	getGeometryErrs   []error // per-call errors
 
 	// Spies
-	newWindowIDCalls       int
-	createWindowCalls      int
-	changePropertyCalls    int
-	mapWindowCalls         []xproto.Window
-	destroyWindowCalls     []xproto.Window
-	getGeometryCalls       []xproto.Drawable
-	configureWindowCalls   int
-	closeConnCalls         int
-	setupCalls             int
+	newWindowIDCalls     int
+	createWindowCalls    int
+	changePropertyCalls  int
+	mapWindowCalls       []xproto.Window
+	destroyWindowCalls   []xproto.Window
+	getGeometryCalls     []xproto.Drawable
+	configureWindowCalls int
+	closeConnCalls       int
+	setupCalls           int
 }
 
 func (m *mockTrayProcessX11Ops) Setup(conn *xgb.Conn) *xproto.SetupInfo {
@@ -133,7 +133,7 @@ type mockTrayHostAccessor struct {
 	mu         sync.Mutex
 }
 
-func (m *mockTrayHostAccessor) AcquireSelection() error { return m.acquireErr }
+func (m *mockTrayHostAccessor) AcquireSelection() error        { return m.acquireErr }
 func (m *mockTrayHostAccessor) GetIcons() []displayer.TrayIcon { return nil }
 func (m *mockTrayHostAccessor) GetIconCount() int              { return 0 }
 func (m *mockTrayHostAccessor) IsOwning() bool                 { return true }
@@ -147,8 +147,8 @@ func (m *mockTrayHostAccessor) Close() error {
 	m.closeCalls++
 	return m.closeErr
 }
-func (m *mockTrayHostAccessor) SetXOffset(offset int)  {}
-func (m *mockTrayHostAccessor) SetSpacing(spacing int) {}
+func (m *mockTrayHostAccessor) SetXOffset(offset int)    {}
+func (m *mockTrayHostAccessor) SetSpacing(spacing int)   {}
 func (m *mockTrayHostAccessor) HandleEvent(ev xgb.Event) {}
 
 // ============================================================
@@ -297,8 +297,8 @@ func TestTrayProcess_Start_AlreadyRunning(t *testing.T) {
 	mx := newMockTrayProcessX11Ops()
 	th := &mockTrayHostAccessor{}
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -341,7 +341,7 @@ func TestTrayProcess_Start_NoScreens(t *testing.T) {
 	mx.setupVal = &xproto.SetupInfo{Roots: nil} // no screens
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -365,7 +365,7 @@ func TestTrayProcess_Start_NewWindowIDError(t *testing.T) {
 	mx.newWindowIDErr = errors.New("window id error")
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -388,7 +388,7 @@ func TestTrayProcess_Start_CreateWindowError(t *testing.T) {
 	mx.createWindowErr = errors.New("create window error")
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -441,8 +441,8 @@ func TestTrayProcess_Start_AcquireSelectionError(t *testing.T) {
 	th := &mockTrayHostAccessor{acquireErr: errors.New("selection busy")}
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -465,8 +465,8 @@ func TestTrayProcess_Start_WithBackground(t *testing.T) {
 	th := &mockTrayHostAccessor{}
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -487,8 +487,8 @@ func TestTrayProcess_Start_ChangePropertyIgnored(t *testing.T) {
 	th := &mockTrayHostAccessor{}
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -512,8 +512,8 @@ func TestTrayProcess_RunEventLoop_WithTrayHost(t *testing.T) {
 	th := &mockTrayHostAccessor{}
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -548,8 +548,8 @@ func TestTrayProcess_RunEventLoop_RecoverFromProcessPanic(t *testing.T) {
 	th := &panicProcessEventsHost{mockTrayHostAccessor: base}
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -639,8 +639,8 @@ func TestTrayProcess_Stop_WithClosingError(t *testing.T) {
 	th := &mockTrayHostAccessor{closeErr: errors.New("close error")}
 
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll:    func(path string) error { return nil },
 		x11Ops:       mx,
@@ -662,8 +662,8 @@ func TestTrayProcess_Stop_FullTeardown(t *testing.T) {
 
 	removeAllCalled := false
 	deps := trayProcessDeps{
-		newX11Conn: func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
-		newTrayHost: func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
+		newX11Conn:   func(displayName string) (*xgb.Conn, error) { return &xgb.Conn{}, nil },
+		newTrayHost:  func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return th, nil },
 		removeSocket: func(path string) error { return nil },
 		removeAll: func(path string) error {
 			removeAllCalled = true
@@ -711,8 +711,8 @@ func TestTrayProcess_Stop_FullTeardown(t *testing.T) {
 func TestTrayProcess_Stop_NoWindow(t *testing.T) {
 	mx := newMockTrayProcessX11Ops()
 	deps := trayProcessDeps{
-		x11Ops:       mx,
-		removeAll:    func(path string) error { return nil },
+		x11Ops:    mx,
+		removeAll: func(path string) error { return nil },
 	}
 
 	tp := NewTrayProcessWithDeps(TrayConfig{}, deps)

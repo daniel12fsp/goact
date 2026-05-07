@@ -10,8 +10,8 @@ import (
 	"github.com/jezek/xgb/xproto"
 
 	dsl "toolkit/dsl"
-	"toolkit/flux"
 	flex "toolkit/flex"
+	"toolkit/flux"
 	"toolkit/ui/components"
 )
 

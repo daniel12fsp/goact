@@ -3,8 +3,8 @@ package shared
 import (
 	"errors"
 	"strings"
-	"sync/atomic"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
