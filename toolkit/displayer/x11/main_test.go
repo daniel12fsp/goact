@@ -57,6 +57,26 @@ func TestX11BarSurfaceGetWindow_RegistersEventHook(t *testing.T) {
 	}
 }
 
+func TestX11BarSurfaceGetWindow_ImplementsLegacyTrayConnAccess(t *testing.T) {
+	surface := &barSurface{window: 42, conn: newRealX11Conn(nil)}
+
+	winAny := surface.GetWindow()
+	h, ok := winAny.(interface {
+		X11Window() xproto.Window
+		X11Conn() *xgb.Conn
+	})
+	if !ok {
+		t.Fatal("window handle does not implement legacy X11Conn access")
+	}
+
+	if h.X11Window() != 42 {
+		t.Fatalf("X11Window() = %d, want 42", h.X11Window())
+	}
+	if h.X11Conn() != nil {
+		t.Fatal("expected nil raw connection for nil wrapped connection")
+	}
+}
+
 func TestComputeStrutPartial_UsesAllPositions(t *testing.T) {
 	cases := []display.Position{PositionTop, PositionBottom, PositionLeft, PositionRight}
 	for _, pos := range cases {
