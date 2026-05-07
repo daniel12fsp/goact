@@ -222,6 +222,8 @@ func (t *TrayProcess) initX11Connection() error {
 
 	setup := t.deps.x11Ops.Setup(conn)
 	if len(setup.Roots) == 0 {
+		t.deps.x11Ops.CloseConn(conn)
+		t.conn = nil
 		return errors.New("no X11 screens available")
 	}
 	t.screen = &setup.Roots[0]

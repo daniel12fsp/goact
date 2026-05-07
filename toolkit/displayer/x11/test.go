@@ -28,8 +28,10 @@ func TestX11BarSurface_UpdateDepthMismatch(t *testing.T) {
 	}
 	screen := &setup.Roots[0]
 
+	xconn := newRealX11Conn(conn)
+
 	surface := &barSurface{
-		conn:   conn,
+		conn:   xconn,
 		window: 100,
 		screen: screen,
 		width:  1920,
@@ -86,8 +88,10 @@ func TestX11BarSurface_UpdateDepth24(t *testing.T) {
 	}
 	defer xproto.DestroyWindow(conn, windowID)
 
+	xconn := newRealX11Conn(conn)
+
 	surface := &barSurface{
-		conn:   conn,
+		conn:   xconn,
 		window: windowID,
 		screen: screen,
 		width:  1920,
@@ -155,8 +159,10 @@ func TestX11BarSurface_UpdateDepth32(t *testing.T) {
 	t.Logf("Created pixmap %d with depth %d", pixmapID, screen.RootDepth)
 	defer xproto.FreePixmap(conn, pixmapID)
 
+	xconn := newRealX11Conn(conn)
+
 	surface := &barSurface{
-		conn:   conn,
+		conn:   xconn,
 		window: windowID,
 		screen: screen,
 		width:  1920,
@@ -209,8 +215,10 @@ func TestX11BarSurface_UpdateDepth32Visual(t *testing.T) {
 	}
 	defer xproto.DestroyWindow(conn, windowID)
 
+	xconn := newRealX11Conn(conn)
+
 	surface := &barSurface{
-		conn:   conn,
+		conn:   xconn,
 		window: windowID,
 		screen: screen,
 		width:  1920,
@@ -248,8 +256,10 @@ func TestX11BarSurface_UpdateZeroDimensions(t *testing.T) {
 	}
 	screen := &setup.Roots[0]
 
+	xconn := newRealX11Conn(conn)
+
 	surface := &barSurface{
-		conn:   conn,
+		conn:   xconn,
 		window: 100,
 		screen: screen,
 		width:  0,
@@ -287,8 +297,10 @@ func TestX11BarSurface_UpdateNilImage(t *testing.T) {
 	}
 	screen := &setup.Roots[0]
 
+	xconn := newRealX11Conn(conn)
+
 	surface := &barSurface{
-		conn:   conn,
+		conn:   xconn,
 		window: 100,
 		screen: screen,
 		width:  1920,

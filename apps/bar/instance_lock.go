@@ -63,10 +63,11 @@ func acquireInstanceLock(appName string, ops lockSysOps) (*InstanceLock, error) 
 		return nil, fmt.Errorf("open lock file %s: %w", lockPath, err)
 	}
 
-	if retry, lockErr := handleFlockError(file, lockPath, name, ops); lockErr != nil {
-		if retry {
-			return acquireInstanceLock(appName, ops)
-		}
+	retry, lockErr := handleFlockError(file, lockPath, name, ops)
+	if retry {
+		return acquireInstanceLock(appName, ops)
+	}
+	if lockErr != nil {
 		return nil, lockErr
 	}
 

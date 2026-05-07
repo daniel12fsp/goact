@@ -24,10 +24,9 @@ const (
 	backoffMultiplier = 2.0
 )
 
-// maxRetries and maxBackoff are swappable for testing.
-var (
-	maxRetries = 10
-	maxBackoff = 10 * time.Second
+const (
+	defaultMaxRetries = 10
+	defaultMaxBackoff = 10 * time.Second
 )
 
 const (
@@ -91,6 +90,10 @@ type I3Adapter struct {
 	pendingMu    sync.Mutex
 	socketFinder func() (string, error)
 	dialer       func(string, string) (net.Conn, error)
+
+	// MaxRetries and MaxBackoff are configurable per-instance for testing.
+	MaxRetries int
+	MaxBackoff time.Duration
 }
 
 // NewI3Adapter creates an adapter with real os/net dependencies.
@@ -130,6 +133,8 @@ func newI3Adapter(cfg I3AdapterConfig) (*I3Adapter, error) {
 		pending:      make(map[uint32]*pendingReply),
 		socketFinder: sf,
 		dialer:       d,
+		MaxRetries:   defaultMaxRetries,
+		MaxBackoff:   defaultMaxBackoff,
 	}
 
 	go adapter.readerLoop()
@@ -307,7 +312,7 @@ func (i *I3Adapter) handleReaderError(err error, backoff time.Duration, retries 
 	i.pendingMu.Unlock()
 	i.closeEvents()
 
-	if retries >= maxRetries {
+	if retries >= i.MaxRetries {
 		log.Error("i3: max retries exceeded, giving up")
 		return 0, 0, false
 	}
@@ -325,8 +330,8 @@ func (i *I3Adapter) handleReaderError(err error, backoff time.Duration, retries 
 	if err := i.reconnect(); err != nil {
 		log.Warn("i3: reconnect failed", "error", err)
 		backoff = time.Duration(float64(backoff) * backoffMultiplier)
-		if backoff > maxBackoff {
-			backoff = maxBackoff
+		if backoff > i.MaxBackoff {
+			backoff = i.MaxBackoff
 		}
 		return backoff, retries + 1, true
 	}
@@ -394,7 +399,7 @@ func (i *I3Adapter) handleReply(msg *i3Reply) {
 func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error) {
 	var lastErr error
 
-	for attempt := 0; attempt <= maxRetries; attempt++ {
+	for attempt := 0; attempt <= i.MaxRetries; attempt++ {
 		if err := i.ensureConnected(); err != nil {
 			lastErr = err
 			if strings.Contains(err.Error(), "socket not found") {
@@ -420,8 +425,8 @@ func (i *I3Adapter) sendCommand(msgType uint32, payload string) (*i3Reply, error
 	}
 
 	log.Error("i3: reconnection failed after max retries",
-		"maxRetries", maxRetries, "lastError", lastErr)
-	return nil, fmt.Errorf("i3 connection failed after %d retries: %w", maxRetries, lastErr)
+		"maxRetries", i.MaxRetries, "lastError", lastErr)
+	return nil, fmt.Errorf("i3 connection failed after %d retries: %w", i.MaxRetries, lastErr)
 }
 
 // Close closes the IPC connection.
@@ -498,17 +503,17 @@ func (i *I3Adapter) sendCommandOnce(msgType uint32, payload string) (*i3Reply, b
 }
 
 func (i *I3Adapter) waitRetry(message string, attempt int, err error) {
-	backoff := retryBackoff(attempt)
+	backoff := i.retryBackoff(attempt)
 	log.Warn(message,
-		"attempt", attempt+1, "maxRetries", maxRetries,
+		"attempt", attempt+1, "maxRetries", i.MaxRetries,
 		"backoff", backoff, "error", err)
 	time.Sleep(backoff)
 }
 
-func retryBackoff(attempt int) time.Duration {
+func (i *I3Adapter) retryBackoff(attempt int) time.Duration {
 	backoff := time.Duration(float64(initialBackoff) * math.Pow(backoffMultiplier, float64(attempt)))
-	if backoff > maxBackoff {
-		return maxBackoff
+	if backoff > i.MaxBackoff {
+		return i.MaxBackoff
 	}
 	return backoff
 }

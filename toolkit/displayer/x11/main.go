@@ -539,7 +539,8 @@ func (b *backend) applyWindowProperties(window xproto.Window, opts display.BarOp
 }
 
 func (b *backend) changeProp(window xproto.Window, prop, typ xproto.Atom, format byte, data []byte) {
-	if err := b.conn.ChangePropertyChecked(xproto.PropModeReplace, window, prop, typ, format, safeLenToUint32(len(data)), data); err != nil {
+	dataLen := safeLenToUint32(len(data) / (int(format) / 8))
+	if err := b.conn.ChangePropertyChecked(xproto.PropModeReplace, window, prop, typ, format, dataLen, data); err != nil {
 		log.Warn("x11: ChangeProperty failed", "window", window, "error", err)
 	}
 }

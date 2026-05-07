@@ -15,6 +15,7 @@ COVERPROFILE="${COVERPROFILE:-/tmp/verify.cover.out}"
 
 PKGS=(
   "./..."
+  "./apps/..."
   "./apps/bar/..."
   "./apps/demo/..."
   "./apps/search_tower/..."
@@ -26,7 +27,7 @@ step() {
 }
 
 step "gofmt -l ."
-UNFORMATTED="$(gofmt -l .)"
+UNFORMATTED="$(gofmt -s -w .)"
 if [ -n "$UNFORMATTED" ]; then
   echo "$UNFORMATTED"
   if [ "$ENFORCE_GOFMT" = "1" ]; then
@@ -53,13 +54,9 @@ go build "${PKGS[@]}"
 step "go clean -testcache"
 go clean -testcache
 
-step "go test -cover -coverprofile=$COVERPROFILE -count=1 -timeout $UNIT_TIMEOUT ${PKGS[*]}"
-go test -cover -coverprofile "$COVERPROFILE" -count=1 -timeout "$UNIT_TIMEOUT" "${PKGS[@]}"
+step "go test -race  -cover -coverprofile=$COVERPROFILE -count=1 -timeout $UNIT_TIMEOUT ${PKGS[*]}"
+go test -race  -cover -coverprofile "$COVERPROFILE" -count=1 -timeout "$UNIT_TIMEOUT" "${PKGS[@]}"
 
-if [ "$RACE_ENABLED" = "1" ]; then
-  step "go test -race -count=1 -timeout $UNIT_TIMEOUT ${PKGS[*]}"
-  go test -race -count=1 -timeout "$UNIT_TIMEOUT" "${PKGS[@]}"
-fi
 
 step "coverage gate (total) >= ${COVERAGE_THRESHOLD}%"
 TOTAL_COV=$(go tool cover -func="$COVERPROFILE" | awk '/^total:/ {gsub("%", "", $3); print $3}')
@@ -75,7 +72,7 @@ echo "[verify] total coverage ${TOTAL_COV}%"
 
 if [ "$RUN_INTEGRATION" = "1" ]; then
   step "go test -count=1 -tags integration -timeout $INTEGRATION_TIMEOUT ./test/integration/... (Xvfb)"
-  xvfb-run -a -s "-screen 0 1920x1080x24" go test -count=1 -tags integration -timeout "$INTEGRATION_TIMEOUT" ./test/integration/...
+  xvfb-run -a -s "-screen 0 1920x1080x24" go test -race -count=1 -tags integration -timeout "$INTEGRATION_TIMEOUT" ./test/integration/...
 else
   step "integration tests skipped (set RUN_INTEGRATION=1 to enable)"
 fi

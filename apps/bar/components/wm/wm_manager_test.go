@@ -192,6 +192,8 @@ func newMockAdapter(conn *mockI3Conn) *I3Adapter {
 		pending:      make(map[uint32]*pendingReply),
 		socketFinder: func() (string, error) { return "/fake/socket", nil },
 		dialer:       func(network, addr string) (net.Conn, error) { return conn, nil },
+		MaxRetries:   10,
+		MaxBackoff:   10 * time.Second,
 	}
 	return adapter
 }
@@ -723,14 +725,11 @@ func TestI3Adapter_SendCommandSocketNotFound(t *testing.T) {
 }
 
 func TestI3Adapter_SendCommandEnsureConnectedError(t *testing.T) {
-	origMax := maxRetries
-	maxRetries = 1
-	defer func() { maxRetries = origMax }()
-
 	// Make ensureConnected fail without "socket not found" in the message.
 	// reconnect wraps socketFinder errors with "i3 socket not found", so
 	// we make socketFinder succeed but dialer fail instead.
 	adapter := newMockAdapter(nil)
+	adapter.MaxRetries = 1
 	adapter.conn = nil
 	adapter.dialer = func(network, addr string) (net.Conn, error) {
 		return nil, errors.New("dial refused")
@@ -749,13 +748,11 @@ func TestI3Adapter_SendCommandRetryBranch(t *testing.T) {
 	// Test that sendCommand enters the retry branch when sendCommandOnce
 	// fails with retry=true (connection error). We use a closed conn so
 	// writeMessage returns "use of closed network connection".
-	origMax := maxRetries
-	maxRetries = 1
-	defer func() { maxRetries = origMax }()
 
 	conn := newMockI3Conn()
 	conn.closed = true
 	adapter := newMockAdapter(conn)
+	adapter.MaxRetries = 1
 	adapter.writer = bufio.NewWriter(conn)
 
 	// Make ensureConnected fail after connection reset (so retry loop doesn't
@@ -772,11 +769,8 @@ func TestI3Adapter_SendCommandRetryBranch(t *testing.T) {
 }
 
 func TestI3Adapter_SendCommandMaxRetries(t *testing.T) {
-	origMax := maxRetries
-	maxRetries = 1
-	defer func() { maxRetries = origMax }()
-
 	adapter := newMockAdapter(nil)
+	adapter.MaxRetries = 1
 	adapter.conn = nil
 	adapter.writer = nil
 	// Always fail ensureConnected with a non-socket-not-found error
@@ -1101,13 +1095,10 @@ func TestI3Adapter_ReaderLoopReadErrorWithPending(t *testing.T) {
 
 func TestI3Adapter_ReaderLoopMaxRetries(t *testing.T) {
 	// Test the path where retries >= maxRetries, causing readerLoop to exit.
-	// We reduce maxRetries for fast test execution.
-	origMax := maxRetries
-	maxRetries = 1
-	defer func() { maxRetries = origMax }()
-
+	// We reduce MaxRetries for fast test execution.
 	conn := newMockI3Conn()
 	adapter := newMockAdapter(conn)
+	adapter.MaxRetries = 1
 	adapter.reader = nil // force read error
 
 	// Make reconnect always fail to trigger retry loop
@@ -1306,8 +1297,10 @@ func TestRetryBackoff(t *testing.T) {
 		{2, 400 * time.Millisecond},
 		{10, 10 * time.Second},
 	}
+	adapter := newMockAdapter(nil)
+	adapter.MaxBackoff = 10 * time.Second
 	for _, tt := range tests {
-		got := retryBackoff(tt.attempt)
+		got := adapter.retryBackoff(tt.attempt)
 		if got < tt.wantMin {
 			t.Errorf("retryBackoff(%d) = %v, want >= %v", tt.attempt, got, tt.wantMin)
 		}
@@ -1673,20 +1666,14 @@ func TestI3Adapter_WriteMessageFlushError(t *testing.T) {
 }
 
 func TestI3Adapter_ReaderLoopBackoffCap(t *testing.T) {
-	// Test that backoff is capped at maxBackoff when reconnect keeps failing.
-	origMax := maxRetries
-	maxRetries = 3
-	origBackoff := maxBackoff
-	maxBackoff = 150 * time.Millisecond
-	defer func() {
-		maxRetries = origMax
-		maxBackoff = origBackoff
-	}()
+	// Test that backoff is capped at MaxBackoff when reconnect keeps failing.
 
 	conn := newMockI3Conn()
 	adapter := newMockAdapter(conn)
 	adapter.reader = nil // force read error
 	adapter.socketFinder = func() (string, error) { return "", errors.New("gone") }
+	adapter.MaxRetries = 3
+	adapter.MaxBackoff = 150 * time.Millisecond
 
 	done := make(chan struct{})
 	adapter.done = done
