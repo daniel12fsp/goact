@@ -28,13 +28,20 @@ type mockI3Conn struct {
 	closed   bool
 	writeErr error // if set, Write returns this error
 	closeErr error // if set, Close returns this error
+
+	// autoReply maps message types to reply payloads that are automatically
+	// added to readBuf when a matching command is written. This eliminates
+	// race conditions between readerLoop consuming pre-populated data and
+	// sendCommand registering pending requests.
+	autoReply map[uint32][]byte
 }
 
 func newMockI3Conn() *mockI3Conn {
 	c := &mockI3Conn{
-		readBuf:  new(bytes.Buffer),
-		writeBuf: new(bytes.Buffer),
-		writeCh:  make(chan struct{}, 1),
+		readBuf:   new(bytes.Buffer),
+		writeBuf:  new(bytes.Buffer),
+		writeCh:   make(chan struct{}, 1),
+		autoReply: make(map[uint32][]byte),
 	}
 	c.readCond = sync.NewCond(&c.mu)
 	return c
@@ -70,7 +77,21 @@ func (c *mockI3Conn) Write(b []byte) (int, error) {
 		default:
 		}
 	}
+	// Auto-reply: if a matching auto-reply is registered, feed it to readBuf
+	// so the readerLoop can process it after sendCommand registers its pending.
+	if reply, ok := c.autoReply[msgTypeFromHeader(b)]; ok {
+		c.addReplyLocked(msgTypeFromHeader(b), reply)
+	}
 	return n, err
+}
+
+// msgTypeFromHeader extracts the message type from an i3 IPC header.
+// Returns 0 if the header is too short or doesn't start with i3Magic.
+func msgTypeFromHeader(b []byte) uint32 {
+	if len(b) < 14 || string(b[0:6]) != i3Magic {
+		return 0
+	}
+	return binary.LittleEndian.Uint32(b[10:14])
 }
 
 func (c *mockI3Conn) Close() error {
@@ -96,10 +117,17 @@ func (c *mockI3Conn) WrittenBytes() []byte {
 	return append([]byte(nil), c.writeBuf.Bytes()...)
 }
 
-// addReply adds a properly-formatted i3 IPC reply to the read buffer.
+// addReply adds a properly-formatted i3 IPC reply to the read buffer and
+// registers it as an auto-reply for future writes of the same message type.
 func (c *mockI3Conn) addReply(msgType uint32, payload []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.autoReply[msgType] = payload
+	c.addReplyLocked(msgType, payload)
+}
+
+// addReplyLocked appends a reply to readBuf without acquiring the lock.
+func (c *mockI3Conn) addReplyLocked(msgType uint32, payload []byte) {
 	header := make([]byte, 14)
 	copy(header[0:6], i3Magic)
 	if len(payload) > math.MaxUint32 {

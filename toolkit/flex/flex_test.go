@@ -342,8 +342,8 @@ func TestColumnDirection(t *testing.T) {
 		if r.Y != i*30 {
 			t.Errorf("item %d: expected Y=%d, got Y=%d", i, i*30, r.Y)
 		}
-		if r.W != 150 {
-			t.Errorf("item %d: expected W=150, got W=%d", i, r.W)
+		if r.W != 50 {
+			t.Errorf("item %d: expected W=50 (parentW, cross axis), got W=%d", i, r.W)
 		}
 	}
 }
@@ -443,6 +443,122 @@ func TestRowDirectionYWithAlignCenterY(t *testing.T) {
 		if r.Y != expectedY {
 			t.Errorf("item %d: Row with AlignCenter, Y should be %d, got Y=%d", i, expectedY, r.Y)
 		}
+	}
+}
+
+func TestColumnStretchWidthUsesParentWidthNotParentHeight(t *testing.T) {
+	container := Container{
+		Direction:      Column,
+		JustifyContent: JustifyFlexStart,
+	}
+	items := []Item{
+		{IntrinsicW: 30, IntrinsicH: 25},
+		{IntrinsicW: 40, IntrinsicH: 30},
+		{IntrinsicW: 20, IntrinsicH: 35},
+	}
+
+	// parentW=100, parentH=200. Bug would give width=200 (parentH). Fix gives width=100 (parentW).
+	result := Compute(container, 100, 200, items)
+
+	if len(result) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(result))
+	}
+
+	expected := []struct{ y, h int }{
+		{0, 25}, {25, 30}, {55, 35},
+	}
+	for i, r := range result {
+		if r.W != 100 {
+			t.Errorf("item %d: expected W=100 (parentW), got W=%d", i, r.W)
+		}
+		if r.X != 0 {
+			t.Errorf("item %d: expected X=0, got X=%d", i, r.X)
+		}
+		if r.Y != expected[i].y {
+			t.Errorf("item %d: expected Y=%d, got Y=%d", i, expected[i].y, r.Y)
+		}
+		if r.H != expected[i].h {
+			t.Errorf("item %d: expected H=%d, got H=%d", i, expected[i].h, r.H)
+		}
+	}
+}
+
+func TestColumnFlexGrowAppliedToHeight(t *testing.T) {
+	// Column direction: flex-grow should affect height (main axis), not width (cross axis).
+	container := Container{
+		Direction: Column,
+	}
+	items := []Item{
+		{FlexGrow: 1, IntrinsicH: 10},
+		{FlexGrow: 2, IntrinsicH: 20},
+	}
+
+	result := Compute(container, 100, 90, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	// Available vertical space = 90. Total flex-grow = 3.
+	// item 0: base 10, grows by (90-10-20)*(1/3) = 60/3 = 20 → total H = 30
+	// item 1: base 20, grows by (90-10-20)*(2/3) = 60*2/3 = 40 → total H = 60
+	if result[0].H != 30 {
+		t.Errorf("item 0: expected H=30 (10 + 20 grow), got H=%d", result[0].H)
+	}
+	if result[1].H != 60 {
+		t.Errorf("item 1: expected H=60 (20 + 40 grow), got H=%d", result[1].H)
+	}
+
+	// Widths should be parentW (cross axis, AlignStretch default)
+	if result[0].W != 100 {
+		t.Errorf("item 0: expected W=100 (stretch to parentW), got W=%d", result[0].W)
+	}
+	if result[1].W != 100 {
+		t.Errorf("item 1: expected W=100 (stretch to parentW), got W=%d", result[1].W)
+	}
+
+	// Y positions
+	if result[0].Y != 0 {
+		t.Errorf("item 0: expected Y=0, got Y=%d", result[0].Y)
+	}
+	if result[1].Y != 30 {
+		t.Errorf("item 1: expected Y=30, got Y=%d", result[1].Y)
+	}
+}
+
+func TestColumnFlexShrinkAppliedToHeight(t *testing.T) {
+	// Column direction: flex-shrink should shrink height when overflowing.
+	container := Container{
+		Direction: Column,
+	}
+	items := []Item{
+		{FlexBasis: 60, FlexShrink: 1},
+		{FlexBasis: 60, FlexShrink: 2},
+	}
+
+	result := Compute(container, 100, 90, items)
+
+	if len(result) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(result))
+	}
+
+	// Total basis = 120, available = 90, overflow = 30.
+	// Shrink ratios: item0 = 1*60 = 60, item1 = 2*60 = 120, total = 180.
+	// item0: 60 - 30*(60/180) = 60 - 10 = 50
+	// item1: 60 - 30*(120/180) = 60 - 20 = 40
+	if result[0].H != 50 {
+		t.Errorf("item 0: expected H=50, got H=%d", result[0].H)
+	}
+	if result[1].H != 40 {
+		t.Errorf("item 1: expected H=40, got H=%d", result[1].H)
+	}
+
+	// Widths should be parentW
+	if result[0].W != 100 {
+		t.Errorf("item 0: expected W=100, got W=%d", result[0].W)
+	}
+	if result[1].W != 100 {
+		t.Errorf("item 1: expected W=100, got W=%d", result[1].W)
 	}
 }
 

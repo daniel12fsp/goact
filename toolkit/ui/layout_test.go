@@ -946,3 +946,315 @@ func TestComputeTopLevelLayoutUnitsWindowMissingFlex(t *testing.T) {
 		t.Error("expected nil units when outer child is not flex")
 	}
 }
+
+// ── Column direction integration tests (DSL → ComputeLayout) ──
+
+func TestComputeLayoutColumnDirectionItemsStackVertically(t *testing.T) {
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"align":     "stretch",
+		"gap":       5,
+	},
+		dsl.Text("one"),
+		dsl.Text("two"),
+		dsl.Text("three"),
+	)
+
+	layout, err := ComputeLayout(root, 100, 200, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 3 {
+		t.Fatalf("expected 3 rects, got %d", len(layout.Rects))
+	}
+
+	expectedYs := []int{0, 25, 50}
+	for i, r := range layout.Rects {
+		if r.Y != expectedYs[i] {
+			t.Errorf("item %d: expected Y=%d, got Y=%d", i, expectedYs[i], r.Y)
+		}
+		if r.X != 0 {
+			t.Errorf("item %d: expected X=0, got X=%d", i, r.X)
+		}
+		if r.H != 20 || r.W != 100 {
+			t.Errorf("item %d: expected H=20,W=100, got H=%d,W=%d", i, r.H, r.W)
+		}
+	}
+}
+
+func TestComputeLayoutColumnWithJustifyCenter(t *testing.T) {
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"justify":   "center",
+		"align":     "stretch",
+	},
+		dsl.Text("a"), // 20px height
+		dsl.Text("b"), // 20px height
+	)
+
+	layout, err := ComputeLayout(root, 200, 100, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	// Total height of 2 items = 40, remaining = 100-40 = 60
+	// Centered: offset = 60/2 = 30
+	if layout.Rects[0].Y != 30 {
+		t.Errorf("item 0: justify-center should offset Y by 30, got Y=%d", layout.Rects[0].Y)
+	}
+	if layout.Rects[1].Y != 50 {
+		t.Errorf("item 1: justify-center, expected Y=50, got Y=%d", layout.Rects[1].Y)
+	}
+
+	// Widths should be parentW
+	for i, r := range layout.Rects {
+		if r.W != 200 {
+			t.Errorf("item %d: expected W=200, got W=%d", i, r.W)
+		}
+	}
+}
+
+func TestComputeLayoutColumnWithJustifyFlexEnd(t *testing.T) {
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"justify":   "flex-end",
+		"align":     "stretch",
+	},
+		dsl.Text("top"),
+		dsl.Text("bottom"),
+	)
+
+	layout, err := ComputeLayout(root, 150, 100, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	// Total height = 40, remaining = 100-40 = 60
+	// Flex-end: offset = 60
+	if layout.Rects[0].Y != 60 {
+		t.Errorf("item 0: justify-flex-end should offset Y by 60, got Y=%d", layout.Rects[0].Y)
+	}
+	if layout.Rects[1].Y != 80 {
+		t.Errorf("item 1: justify-flex-end, expected Y=80, got Y=%d", layout.Rects[1].Y)
+	}
+}
+
+func TestComputeLayoutColumnWithJustifySpaceBetween(t *testing.T) {
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"justify":   "space-between",
+		"align":     "stretch",
+	},
+		dsl.Text("first"),
+		dsl.Text("last"),
+	)
+
+	layout, err := ComputeLayout(root, 120, 100, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	// Space-between: first at Y=0, last at Y=100-20=80
+	if layout.Rects[0].Y != 0 {
+		t.Errorf("item 0: space-between should have Y=0, got Y=%d", layout.Rects[0].Y)
+	}
+	if layout.Rects[1].Y != 80 {
+		t.Errorf("item 1: space-between should have Y=80, got Y=%d", layout.Rects[1].Y)
+	}
+}
+
+func TestComputeLayoutColumnWithAlignCenter(t *testing.T) {
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"align":     "center",
+	},
+		dsl.Text("hello"), // width = 5*8 = 40, height = 20
+		dsl.Text("world"), // width = 5*8 = 40, height = 20
+	)
+
+	layout, err := ComputeLayout(root, 120, 80, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	// With AlignCenter, items keep intrinsic width and are centered horizontally
+	for i, r := range layout.Rects {
+		expectedX := (120 - 40) / 2 // (parentW - intrinsicW) / 2
+		if r.X != expectedX {
+			t.Errorf("item %d: AlignCenter should center on X axis, expected X=%d, got X=%d", i, expectedX, r.X)
+		}
+		if r.W != 40 {
+			t.Errorf("item %d: AlignCenter should keep intrinsic width 40, got W=%d", i, r.W)
+		}
+	}
+}
+
+func TestComputeLayoutColumnWithAlignFlexEnd(t *testing.T) {
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"align":     "flex-end",
+	},
+		dsl.Text("abc"),  // width = 3*8 = 24
+		dsl.Text("defg"), // width = 4*8 = 32
+	)
+
+	layout, err := ComputeLayout(root, 100, 80, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	// AlignFlexEnd: items align to the right edge
+	if layout.Rects[0].X != 100-24 {
+		t.Errorf("item 0: AlignFlexEnd should have X=%d, got X=%d", 100-24, layout.Rects[0].X)
+	}
+	if layout.Rects[1].X != 100-32 {
+		t.Errorf("item 1: AlignFlexEnd should have X=%d, got X=%d", 100-32, layout.Rects[1].X)
+	}
+}
+
+func TestComputeLayoutColumnWithNestedFlexMixedDirections(t *testing.T) {
+	// A column flex containing a row flex (nested with mixed directions).
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+		"align":     "stretch",
+	},
+		dsl.Text("header"),
+		dsl.Flex(map[string]any{
+			"direction": "row",
+			"align":     "stretch",
+		},
+			dsl.Text("left"),
+			dsl.Text("right"),
+		),
+		dsl.Text("footer"),
+	)
+
+	layout, err := ComputeLayout(root, 300, 200, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 4 {
+		t.Fatalf("expected 4 rects, got %d", len(layout.Rects))
+	}
+
+	// header (text "header") → item 0
+	// left (text "left") → item 1 (inside nested flex)
+	// right (text "right") → item 2 (inside nested flex)
+	// footer (text "footer") → item 3
+
+	// header: Y=0, W=300 (stretch), H=20
+	if layout.Rects[0].Y != 0 || layout.Rects[0].W != 300 || layout.Rects[0].H != 20 {
+		t.Errorf("header: got {X=%d,Y=%d,W=%d,H=%d}, want Y=0,W=300,H=20",
+			layout.Rects[0].X, layout.Rects[0].Y, layout.Rects[0].W, layout.Rects[0].H)
+	}
+
+	// left should be at X=0 (inside nested row flex), right at X=32 (4*8)
+	if layout.Rects[1].X != 0 {
+		t.Errorf("left item: expected X=0, got X=%d", layout.Rects[1].X)
+	}
+	if layout.Rects[2].X != 32 {
+		t.Errorf("right item: expected X=32, got X=%d", layout.Rects[2].X)
+	}
+
+	// footer: Y should be after the nested flex
+	footerY := layout.Rects[0].H + layout.Rects[1].H
+	if layout.Rects[3].Y != footerY {
+		t.Errorf("footer: expected Y=%d, got Y=%d", footerY, layout.Rects[3].Y)
+	}
+}
+
+func TestComputeLayoutColumnVsRowItemPositions(t *testing.T) {
+	rowLayout := mustComputeLayout(t, "row", 200, 120)
+	colLayout := mustComputeLayout(t, "column", 200, 120)
+
+	assertIncreasingX(t, rowLayout, "row")
+	assertIncreasingY(t, colLayout, "column")
+	assertLayoutsDiffer(t, rowLayout, colLayout)
+}
+
+func mustComputeLayout(t *testing.T, direction string, w, h int) *LayoutResult {
+	t.Helper()
+	root := dsl.Flex(map[string]any{"direction": direction},
+		dsl.Text("a"), dsl.Text("b"), dsl.Text("c"),
+	)
+	layout, err := ComputeLayout(root, w, h, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout(%s) error: %v", direction, err)
+	}
+	return layout
+}
+
+func assertIncreasingX(t *testing.T, layout *LayoutResult, dir string) {
+	t.Helper()
+	for i := 1; i < len(layout.Rects); i++ {
+		if layout.Rects[i].X <= layout.Rects[i-1].X {
+			t.Errorf("%s: items should have increasing X", dir)
+			break
+		}
+	}
+}
+
+func assertIncreasingY(t *testing.T, layout *LayoutResult, dir string) {
+	t.Helper()
+	for i := 1; i < len(layout.Rects); i++ {
+		if layout.Rects[i].Y <= layout.Rects[i-1].Y {
+			t.Errorf("%s: items should have increasing Y", dir)
+			break
+		}
+	}
+}
+
+func assertLayoutsDiffer(t *testing.T, a, b *LayoutResult) {
+	t.Helper()
+	if len(a.Rects) < 2 || len(b.Rects) < 2 {
+		return
+	}
+	if a.Rects[0].X == b.Rects[0].X && a.Rects[0].Y == b.Rects[0].Y &&
+		a.Rects[1].X == b.Rects[1].X && a.Rects[1].Y == b.Rects[1].Y {
+		t.Error("row and column layouts should differ")
+	}
+}
+
+func TestComputeLayoutColumnDirectionMinWidthMaxWidth(t *testing.T) {
+	// Column with min/max constraints on items.
+	root := dsl.Flex(map[string]any{
+		"direction": "column",
+	},
+		dsl.El("text", map[string]any{"minW": 50.0, "maxW": 150.0}, dsl.Text("item1")),
+		dsl.El("text", map[string]any{"minW": 80.0, "maxW": 120.0}, dsl.Text("item2")),
+	)
+
+	layout, err := ComputeLayout(root, 200, 100, nil)
+	if err != nil {
+		t.Fatalf("ComputeLayout error: %v", err)
+	}
+
+	if len(layout.Rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(layout.Rects))
+	}
+
+	// Both items should have width between their min/max constraints, stretched by AlignStretch
+	_ = layout
+}

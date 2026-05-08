@@ -324,11 +324,12 @@ func computeMaxIntrinsicW(items []Item) int {
 	return maxW
 }
 
-func computeItemSize(item Item, container Container, parentMainSize, parentCrossSize int, items []Item, lineItems []int, gap int) (int, int) {
+func computeItemSize(item Item, container Container, parentW, parentH int, items []Item, lineItems []int, gap int) (int, int) {
 	if container.Direction == Row {
-		return computeRowItemSize(item, items, lineItems, parentMainSize, parentCrossSize, container.AlignItems, gap)
+		return computeRowItemSize(item, items, lineItems, parentW, parentH, container.AlignItems, gap)
 	}
-	return computeColumnItemSize(item, items, lineItems, parentMainSize, parentCrossSize, container.AlignItems, gap)
+	// For Column direction, the main axis is vertical (parentH) and cross axis is horizontal (parentW).
+	return computeColumnItemSize(item, items, lineItems, parentH, parentW, container.AlignItems, gap)
 }
 
 func computeRowItemSize(item Item, items []Item, lineItems []int, mainSize, crossSize int, containerAlign AlignItems, gap int) (int, int) {
@@ -345,11 +346,14 @@ func computeRowItemSize(item Item, items []Item, lineItems []int, mainSize, cros
 	return w, h
 }
 
-func computeColumnItemSize(item Item, _ []Item, _ []int, _ int, crossSize int, containerAlign AlignItems, _ int) (int, int) {
+func computeColumnItemSize(item Item, items []Item, lineItems []int, mainSize, crossSize int, containerAlign AlignItems, gap int) (int, int) {
 	flexBasis := item.FlexBasis
 	if flexBasis == 0 {
 		flexBasis = item.IntrinsicH
 	}
+
+	totalBasis := totalLineBasis(items, lineItems, false)
+	flexBasis = applyFlexGrowShrink(flexBasis, item.FlexGrow, item.FlexShrink, totalBasis, mainSize, lineItems, items, gap)
 
 	h := flexBasis
 	w := crossDimension(crossSize, item.AlignSelf, containerAlign, item.IntrinsicW)

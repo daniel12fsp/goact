@@ -16,6 +16,7 @@ import (
 	"toolkit/automation"
 	display "toolkit/displayer"
 	dsl "toolkit/dsl"
+	flex "toolkit/flex"
 	"toolkit/flux"
 	"toolkit/log"
 	renderpkg "toolkit/render"
@@ -776,6 +777,12 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 	rt.canvasRenderer.SetTheme(renderTheme)
 
 	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
+	if len(layoutUnits) == 0 {
+		// Fallback: compute flex layout from the DSL tree when the top-level child
+		// wraps a flex container (e.g. scrollable > flex). This preserves column/row
+		// direction and justify/align for non-module component trees.
+		layoutUnits = computeFallbackFlexLayout(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
+	}
 	img, newRegions, err := rt.canvasRenderer.Image(trees, width, height, bg, fg, layoutUnits)
 	if err != nil {
 		return nil, nil, err
@@ -793,6 +800,79 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 	rt.mu.Unlock()
 
 	return img, newRegions, nil
+}
+
+// computeFallbackFlexLayout computes tree positions from the DSL flex layout when
+// the top-level child is not a direct flex (e.g., wrapped in a scrollable).
+func computeFallbackFlexLayout(root dsl.Element, trees []*components.RenderTree, parentW, parentH int, measureNode func(*components.RenderNode) int) []components.LayoutUnit {
+	outer, ok := findWrappedFlex(root, trees)
+	if !ok {
+		return nil
+	}
+
+	items := buildFallbackFlexItems(outer, trees, parentH, measureNode)
+	container := propsToContainer(outer.Props)
+	rects := flex.Compute(container, parentW, parentH, items)
+	return buildFallbackLayoutUnits(rects, trees, parentH)
+}
+
+// findWrappedFlex walks through wrapper elements (e.g. scrollable) to find the
+// first flex container whose children match the flattened trees.
+func findWrappedFlex(root dsl.Element, trees []*components.RenderTree) (dsl.Element, bool) {
+	if root.Type != elementTypeWindow || len(root.Children) == 0 || len(trees) == 0 {
+		return dsl.Element{}, false
+	}
+	outer := root.Children[0]
+	for outer.Type != elementTypeFlex {
+		if len(outer.Children) == 0 {
+			return dsl.Element{}, false
+		}
+		outer = outer.Children[0]
+	}
+	if len(outer.Children) != len(trees) {
+		return dsl.Element{}, false
+	}
+	return outer, true
+}
+
+func buildFallbackFlexItems(outer dsl.Element, trees []*components.RenderTree, parentH int, measureNode func(*components.RenderNode) int) []flex.Item {
+	items := make([]flex.Item, 0, len(trees))
+	container := propsToContainer(outer.Props)
+	for i := range trees {
+		item := propsToItem(outer.Children[i].Props)
+		if trees[i] != nil && trees[i].Root != nil {
+			item.IntrinsicW = measureNode(trees[i].Root)
+		}
+		// Only stretch cross-axis for row layouts. Column items keep their intrinsic height.
+		if item.IntrinsicH <= 0 && container.Direction == flex.Row {
+			item.IntrinsicH = parentH
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func buildFallbackLayoutUnits(rects []flex.Rect, trees []*components.RenderTree, parentH int) []components.LayoutUnit {
+	units := make([]components.LayoutUnit, 0, len(rects))
+	for i, rect := range rects {
+		if i >= len(trees) {
+			break
+		}
+		contentH := parentH
+		if trees[i] == nil || trees[i].Root == nil || trees[i].Root.Type != components.RenderNodeContainer {
+			contentH = rect.H
+		}
+		units = append(units, components.LayoutUnit{
+			Name:          "unit",
+			ModuleIndices: []int{i},
+			Width:         rect.W,
+			XOffset:       rect.X,
+			YOffset:       rect.Y,
+			ContentHeight: contentH,
+			Justify:       "flex-start",
+		})
+	}
+	return units
 }
 
 func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, error) {
