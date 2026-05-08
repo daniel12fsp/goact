@@ -102,6 +102,7 @@ remaining spans against the **current** source (step 4).
 ## Test & Verify Policy
 
 - **Validation:** Run `./scripts/verify.sh` (includes `golangci-lint` and `go test`).
+- **Format Enforcement Before Finish:** Run `gofmt -s -w .` before finishing work.
 - **Assertion Changes:** Explain _why_ a test assertion is wrong before modifying it.
 - **Requirement:** Final response must state: `Verification: PASS (Exit 0)`.
 
