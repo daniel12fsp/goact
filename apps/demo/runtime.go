@@ -68,6 +68,14 @@ func (r *Runtime) RuntimeRoot() dsl.Element {
 	return r.root
 }
 
+// ComponentNodeTree returns the live component tree root for event bubbling.
+func (r *Runtime) ComponentNodeTree() *uicomponent.Node {
+	if r.app == nil {
+		return nil
+	}
+	return r.app.ComponentNodeTree()
+}
+
 // Start starts the runtime application.
 func (r *Runtime) Start(ctx context.Context) error {
 	if r.app == nil {

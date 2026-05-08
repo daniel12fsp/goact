@@ -15,6 +15,7 @@ type StepDriver interface {
 	Type(id string, text string) error
 	Focus(id string) error
 	Blur() error
+	HandleKey(keySym uint32) error
 	SetState(id string, patch ComponentStatePatch) error
 	GetState(id string) (ComponentState, bool)
 	GetFocused() string
@@ -107,6 +108,8 @@ func (e *Executor) runAction(ctx context.Context, step Step) (settle bool, err e
 		err = e.driver.Blur()
 	case ActionSetState:
 		err = e.driver.SetState(step.ComponentID, *step.Patch)
+	case ActionKeyPress:
+		err = e.execKeyPress(step)
 	case ActionDispatch:
 		err = e.dispatchStepAction(step)
 	case ActionWait:
@@ -114,6 +117,15 @@ func (e *Executor) runAction(ctx context.Context, step Step) (settle bool, err e
 		err = e.wait(ctx, stepTimeout(step, e.timeout))
 	}
 	return
+}
+
+// execKeyPress extracts a keySym from the step and dispatches it.
+func (e *Executor) execKeyPress(step Step) error {
+	keySym, ok := step.Value.(uint32)
+	if !ok {
+		return fmt.Errorf("keyPress requires a uint32 value for keySym")
+	}
+	return e.driver.HandleKey(keySym)
 }
 
 // typingAction appends text to a component's current value.
@@ -201,15 +213,13 @@ func dispatchAction(driver StepDriver, action Action) error {
 	case ActionTypeText:
 		return driver.Type(action.ComponentID, fmt.Sprintf("%v", action.Payload))
 	case ActionTyping:
-		state, ok := driver.GetState(action.ComponentID)
-		if !ok {
-			return fmt.Errorf("component %s not found", action.ComponentID)
-		}
-		return driver.Type(action.ComponentID, appendStateText(state.Value, fmt.Sprintf("%v", action.Payload)))
+		return dispatchTyping(driver, action)
 	case ActionFocus:
 		return driver.Focus(action.ComponentID)
 	case ActionBlur:
 		return driver.Blur()
+	case ActionKeyPress:
+		return dispatchKeyPress(driver, action)
 	case ActionSetState:
 		patch, ok := action.Payload.(ComponentStatePatch)
 		if !ok {
@@ -219,6 +229,22 @@ func dispatchAction(driver StepDriver, action Action) error {
 	default:
 		return fmt.Errorf("unsupported dispatch action type %q", action.Type)
 	}
+}
+
+func dispatchTyping(driver StepDriver, action Action) error {
+	state, ok := driver.GetState(action.ComponentID)
+	if !ok {
+		return fmt.Errorf("component %s not found", action.ComponentID)
+	}
+	return driver.Type(action.ComponentID, appendStateText(state.Value, fmt.Sprintf("%v", action.Payload)))
+}
+
+func dispatchKeyPress(driver StepDriver, action Action) error {
+	keySym, ok := action.Payload.(uint32)
+	if !ok {
+		return fmt.Errorf("keyPress requires a uint32 payload for keySym")
+	}
+	return driver.HandleKey(keySym)
 }
 
 func appendStateText(value any, suffix string) string {

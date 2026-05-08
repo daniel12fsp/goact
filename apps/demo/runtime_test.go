@@ -26,7 +26,8 @@ func (a *testRuntimeApp) Render(_ context.Context) (*uicomponent.RenderTree, err
 func (a *testRuntimeApp) SetComponentRegistrar(uicomponent.ComponentRegistrar) {
 	a.setRegistrarCalls++
 }
-func (a *testRuntimeApp) RegisterComponents() { a.registerCalls++ }
+func (a *testRuntimeApp) RegisterComponents()                  { a.registerCalls++ }
+func (a *testRuntimeApp) ComponentNodeTree() *uicomponent.Node { return nil }
 
 type testRegistrar struct {
 	comps map[string]uicomponent.StateComponent

@@ -80,6 +80,7 @@ var actionValidators = map[ActionType]func(i int, step Step) error{
 	ActionDispatch: validateDispatch,
 	ActionWait:     validateWait,
 	ActionBlur:     func(i int, step Step) error { return nil },
+	ActionKeyPress: validateKeyPress,
 }
 
 func validateActionStep(i int, step Step) error {
@@ -120,6 +121,13 @@ func validateSetState(i int, step Step) error {
 func validateDispatch(i int, step Step) error {
 	if step.Dispatch == nil {
 		return stepFieldErr(i, "dispatch", "is required")
+	}
+	return nil
+}
+
+func validateKeyPress(i int, step Step) error {
+	if step.Value == nil {
+		return stepFieldErr(i, "value", "is required (keySym as uint32)")
 	}
 	return nil
 }

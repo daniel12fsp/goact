@@ -86,6 +86,7 @@ func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*Ren
 	}
 
 	node := NewNode(id, el.Type, comp)
+	node.Element = el
 
 	if registrar != nil && comp != nil {
 		if stateComp, ok := toStateComponent(comp); ok {

@@ -16,6 +16,12 @@ func RenderRoot(onClose func()) dsl.Element {
 			"font":        "FiraCode Nerd Font",
 			"maxUpdateHz": 30,
 		},
+		"onKeyPress": func(ev *dsl.KeyEvent) {
+			if ev.KeySym == dsl.KeySymEscape && onClose != nil {
+				onClose()
+				ev.StopPropagation()
+			}
+		},
 	},
 		dsl.Scrollable(map[string]any{},
 			dsl.Flex(map[string]any{"direction": "column", "justify": "flex-start", "gap": 1},

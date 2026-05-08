@@ -39,6 +39,11 @@ type runtimeModuleOffsetSetter interface {
 	SetModuleOffset(moduleName string, x int)
 }
 
+// componentNodeTreeProvider exposes the live component tree for event bubbling.
+type componentNodeTreeProvider interface {
+	ComponentNodeTree() *components.Node
+}
+
 // runtimeWindowGeometryProvider supplies window size and centering info.
 type runtimeWindowGeometryProvider interface {
 	RuntimeWindowGeometry(tree *components.RenderTree) (width int, height int, center bool)

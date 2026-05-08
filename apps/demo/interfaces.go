@@ -14,6 +14,7 @@ type runtimeApp interface {
 	Render(context.Context) (*uicomponent.RenderTree, error)
 	SetComponentRegistrar(uicomponent.ComponentRegistrar)
 	RegisterComponents()
+	ComponentNodeTree() *uicomponent.Node
 }
 
 // appFactory creates an app from a DSL root element.

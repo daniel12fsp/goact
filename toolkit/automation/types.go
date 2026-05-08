@@ -18,6 +18,8 @@ const (
 	ActionBlur ActionType = "blur"
 	// ActionSetState applies a ComponentStatePatch to the target component.
 	ActionSetState ActionType = "setState"
+	// ActionKeyPress dispatches a key symbol to the framework for event bubbling.
+	ActionKeyPress ActionType = "keyPress"
 	// ActionDispatch sends a custom Action through the dispatcher.
 	ActionDispatch ActionType = "dispatch"
 	// ActionWait pauses execution for a given duration.

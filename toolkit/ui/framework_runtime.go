@@ -696,18 +696,72 @@ func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {
 }
 
 func (rt *FrameworkRuntime) handleKeyAction(keySym uint32) error {
-	focusedID, ok := rt.focusedFromFlux()
-	if !ok || focusedID == "" {
-		return nil
+	// First, let the focused component handle the key directly (e.g. input typing).
+	focusedID, _ := rt.focusedFromFlux()
+	if focusedID != "" {
+		rt.forwardKeyToFocused(focusedID, keySym)
 	}
+
+	// Bubble the key event up the component tree.
+	rt.bubbleKeyEvent(keySym, focusedID)
+	return nil
+}
+
+func (rt *FrameworkRuntime) forwardKeyToFocused(focusedID string, keySym uint32) {
 	rt.mu.RLock()
 	comp, exists := rt.componentRegistry[focusedID]
 	rt.mu.RUnlock()
 	if !exists {
-		return nil
+		return
 	}
 	if keyed, ok := comp.(components.FocusedKeyComponent); ok {
 		_ = keyed.HandleFocusedKey(keySym)
+	}
+}
+
+func (rt *FrameworkRuntime) bubbleKeyEvent(keySym uint32, focusedID string) {
+	nodeTreeProvider, ok := rt.provider.(componentNodeTreeProvider)
+	if !ok {
+		return
+	}
+	root := nodeTreeProvider.ComponentNodeTree()
+	if root == nil {
+		return
+	}
+
+	start := root
+	if focusedID != "" {
+		if n := findNodeByComponentID(root, focusedID); n != nil {
+			start = n
+		}
+	}
+
+	evt := &dsl.KeyEvent{KeySym: keySym}
+	for n := start; n != nil; n = n.Parent {
+		if fn, ok := n.Element.Props["onKeyPress"].(func(*dsl.KeyEvent)); ok {
+			fn(evt)
+			if evt.PropagationStopped() {
+				return
+			}
+		}
+	}
+}
+
+func findNodeByComponentID(root *components.Node, id string) *components.Node {
+	if root == nil {
+		return nil
+	}
+	if root.Component != nil {
+		if sc, ok := root.Component.(components.StateComponent); ok {
+			if sc.ID() == id {
+				return root
+			}
+		}
+	}
+	for _, child := range root.Children {
+		if found := findNodeByComponentID(child, id); found != nil {
+			return found
+		}
 	}
 	return nil
 }
@@ -1171,6 +1225,11 @@ func (rt *FrameworkRuntime) Focus(id string) error {
 		rt.store.Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: id})
 	}
 	return nil
+}
+
+// HandleKey dispatches a key symbol through the event bubbling chain.
+func (rt *FrameworkRuntime) HandleKey(keySym uint32) error {
+	return rt.handleKeyAction(keySym)
 }
 
 // Blur removes focus from the currently focused component.

@@ -123,6 +123,13 @@ func (a *App) Start(ctx context.Context) error {
 	return nil
 }
 
+// ComponentNodeTree returns the root node of the live component tree, or nil.
+func (a *App) ComponentNodeTree() *Node {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.node
+}
+
 // Render produces a render tree from the component tree.
 func (a *App) Render(ctx context.Context) (*RenderTree, error) {
 	a.mu.RLock()

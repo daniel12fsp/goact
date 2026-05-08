@@ -7,6 +7,33 @@ import (
 	"toolkit/ui/components"
 )
 
+// KeySym constants for use with KeyEvent.KeySym in onKeyPress handlers.
+const (
+	KeySymEscape KeySym = 65307
+	KeySymEnter  KeySym = 65293
+	KeySymTab    KeySym = 65289
+)
+
+// KeySym is the uint32 type for keyboard symbols.
+type KeySym = uint32
+
+// KeyEvent describes a keyboard event dispatched to an onKeyPress handler.
+// Handlers can call StopPropagation to prevent the event from bubbling to parent elements.
+type KeyEvent struct {
+	KeySym   uint32
+	stopProp bool
+}
+
+// StopPropagation prevents the event from bubbling to parent elements.
+func (e *KeyEvent) StopPropagation() {
+	e.stopProp = true
+}
+
+// PropagationStopped reports whether StopPropagation was called.
+func (e *KeyEvent) PropagationStopped() bool {
+	return e.stopProp
+}
+
 // Element is a node in the DSL element tree, representing a UI component like a window, flex container, or module.
 type Element struct {
 	Type     string

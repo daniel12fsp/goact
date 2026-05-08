@@ -20,8 +20,9 @@ func (d *testDriver) Type(id string, text string) error {
 	d.state[id] = s
 	return nil
 }
-func (d *testDriver) Focus(id string) error { d.callN++; return nil }
-func (d *testDriver) Blur() error           { d.callN++; return nil }
+func (d *testDriver) Focus(id string) error         { d.callN++; return nil }
+func (d *testDriver) Blur() error                   { d.callN++; return nil }
+func (d *testDriver) HandleKey(keySym uint32) error { d.callN++; return nil }
 func (d *testDriver) SetState(id string, patch ComponentStatePatch) error {
 	d.callN++
 	s := d.state[id]

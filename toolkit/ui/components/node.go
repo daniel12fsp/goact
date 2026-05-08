@@ -6,6 +6,10 @@ type Node struct {
 	Type      string
 	Component Component
 
+	// Element is the original element spec, retained for event bubbling
+	// so parent chains can be inspected for DSL-level callbacks like onKeyPress.
+	Element ElementSpec
+
 	Parent   *Node
 	Children []*Node
 
