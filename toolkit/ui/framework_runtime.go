@@ -473,12 +473,20 @@ func (rt *FrameworkRuntime) setupFluxStore(provider RuntimeProvider) {
 
 func (rt *FrameworkRuntime) setupStateChangeDispatcher() {
 	components.SetStateChangeDispatcher(func(id string, patch components.ComponentStatePatch) bool {
-		rt.store.Dispatch(flux.ComponentSetStateAction(id, patch))
+		// Component event handlers often hold the component's internal mutex while
+		// emitting state changes. If we immediately reflect the patch back into the
+		// same component via the flux subscription path, we can deadlock.
+		//
+		// Tag the action as component-originated so applyFluxComponentState can skip
+		// the redundant SetState call.
+		act := flux.ComponentSetStateAction(id, patch)
+		act.Meta = map[string]any{"origin": "component"}
+		rt.store.Dispatch(act)
 		if patch.Focused != nil {
 			if *patch.Focused {
-				rt.store.Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: id})
+				rt.store.Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: id, Meta: map[string]any{"origin": "component"}})
 			} else {
-				rt.store.Dispatch(flux.Action{Type: flux.ActionFocusClear})
+				rt.store.Dispatch(flux.Action{Type: flux.ActionFocusClear, Meta: map[string]any{"origin": "component"}})
 			}
 		}
 		return true
@@ -595,6 +603,14 @@ func (rt *FrameworkRuntime) applyFluxComponentState(state flux.State) bool {
 	if !ok || payload.ComponentID == "" {
 		return false
 	}
+
+	// If this patch came from the component itself (via DispatchStateChange), the
+	// component has already applied the patch under its own lock. Re-applying it
+	// here is redundant and can deadlock.
+	if origin, ok := state.LastAction.Meta["origin"].(string); ok && origin == "component" {
+		return true
+	}
+
 	rt.mu.RLock()
 	comp, exists := rt.componentRegistry[payload.ComponentID]
 	rt.mu.RUnlock()
@@ -629,11 +645,17 @@ func clickPayloadForButton(moduleName, payload string, button int) string {
 }
 
 func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
+	// Copy the regions under lock, then handle the click outside the lock.
+	// Click handlers may dispatch flux actions, which can synchronously trigger
+	// renders; holding rt.mu while invoking handlers can deadlock.
 	rt.mu.RLock()
-	defer rt.mu.RUnlock()
+	regions := make([]renderpkg.ClickRegion, len(rt.regions))
+	copy(regions, rt.regions)
+	rt.mu.RUnlock()
+
 	point := image.Pt(x, y)
-	for i := len(rt.regions) - 1; i >= 0; i-- {
-		region := rt.regions[i]
+	for i := len(regions) - 1; i >= 0; i-- {
+		region := regions[i]
 		if !point.In(region.Bounds) || region.EventPayload == "" {
 			continue
 		}
@@ -911,7 +933,7 @@ func (rt *FrameworkRuntime) runEventLoop(ctx context.Context) error {
 	errCh := make(chan error, 1)
 	go func() {
 		err := rt.backend.ProcessEvents(ctx)
-		if err != nil && err != context.Canceled {
+		if err != nil && !shouldIgnoreProcessEventsErr(err) {
 			errCh <- err
 		}
 	}()
@@ -934,22 +956,20 @@ func (rt *FrameworkRuntime) runEventLoop(ctx context.Context) error {
 	}
 }
 
-func (rt *FrameworkRuntime) requestRender() {
-	// During normal operation we don't want to render synchronously from the Flux
-	// subscription callback, because it runs on the dispatch path and makes typing/input
-	// feel sluggish. Instead we coalesce requests and let the Run() loop render.
-	if rt.running.Load() {
-		select {
-		case rt.renderReqCh <- struct{}{}:
-		default:
-		}
-		return
-	}
+func shouldIgnoreProcessEventsErr(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
 
-	// If Run() isn't active (tests/one-shot rendering), fall back to a direct render so
-	// state changes still reflect immediately.
-	if err := rt.RenderFrame(context.Background()); err != nil {
-		log.Warn("ui: render request failed", "error", err)
+func (rt *FrameworkRuntime) requestRender() {
+	// Never render synchronously from the Flux subscription callback.
+	//
+	// Rendering may call back into components (Render/Measure/Layout) while they hold
+	// their internal locks during event handling/state emission, which can deadlock.
+	// We only enqueue/coalesce a render request here; Run() or WaitUntilSettled() will
+	// perform the actual render.
+	select {
+	case rt.renderReqCh <- struct{}{}:
+	default:
 	}
 }
 
@@ -1049,28 +1069,73 @@ func closeIfNotNil(firstErr *error, c closeable) {
 	}
 }
 
-// Click simulates a click event on the component with the given ID.
+// Click simulates a user click on the component with the given ID.
+//
+// It prefers the real click-path (click regions -> payload -> handler) so that
+// automation can catch regressions in focus/typing behavior.
 func (rt *FrameworkRuntime) Click(id string) error {
+	if id == "" {
+		return fmt.Errorf("component id is empty")
+	}
+	if err := rt.ensureClickRegionsSnapshot(); err != nil {
+		return err
+	}
+	regions, comp, err := rt.snapshotRegionsAndComponent(id)
+	if err != nil {
+		return err
+	}
+	if pos := automation.NewRegionLocator(regions).FindByID(id); pos != nil {
+		return rt.clickWithButton(pos.X, pos.Y, 1)
+	}
+
+	// Fallback for older tests/code that relies on direct handler invocation.
+	rt.invokeFallbackClick(comp)
+	return nil
+}
+
+func (rt *FrameworkRuntime) ensureClickRegionsSnapshot() error {
 	rt.mu.RLock()
+	haveRegions := len(rt.regions) > 0
+	rt.mu.RUnlock()
+	if haveRegions {
+		return nil
+	}
+
+	// Ensure we have a click-region snapshot when the runtime is fully constructed.
+	if rt.provider == nil || rt.surface == nil || rt.canvasRenderer == nil {
+		return nil
+	}
+	return rt.RenderFrame(context.Background())
+}
+
+func (rt *FrameworkRuntime) snapshotRegionsAndComponent(id string) ([]renderpkg.ClickRegion, components.StateComponent, error) {
+	rt.mu.RLock()
+	regions := make([]renderpkg.ClickRegion, len(rt.regions))
+	copy(regions, rt.regions)
 	comp, ok := rt.componentRegistry[id]
 	rt.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("component %s not found", id)
+		return nil, nil, fmt.Errorf("component %s not found", id)
 	}
+	return regions, comp, nil
+}
 
+func (rt *FrameworkRuntime) invokeFallbackClick(comp components.StateComponent) {
+	if comp == nil {
+		return
+	}
 	state := comp.GetState()
-	if state.Type == "button" {
-		if state.ID != "" && components.HasClickHandler(state.ID) {
-			components.InvokeClickHandler(state.ID)
-			return nil
-		}
-		if payload := fmt.Sprintf("%v", state.Value); payload != "" && components.HasClickHandler(payload) {
-			components.InvokeClickHandler(payload)
-			return nil
-		}
+	if state.Type != "button" {
+		return
 	}
-
-	return rt.RenderFrame(context.Background())
+	if state.ID != "" && components.HasClickHandler(state.ID) {
+		components.InvokeClickHandler(state.ID)
+		return
+	}
+	if payload := fmt.Sprintf("%v", state.Value); payload != "" && components.HasClickHandler(payload) {
+		components.InvokeClickHandler(payload)
+		return
+	}
 }
 
 // Type simulates a text input event on the component with the given ID.
@@ -1207,6 +1272,18 @@ func (rt *FrameworkRuntime) Reset() error {
 	return rt.RenderFrame(context.Background())
 }
 
+// settleErrIfTimedOut returns a timeout error if waitCtx has exceeded its deadline.
+// Returns nil if the context is still alive or was explicitly canceled.
+func settleErrIfTimedOut(waitCtx context.Context, timeout time.Duration) error {
+	if waitCtx.Err() == nil {
+		return nil
+	}
+	if errors.Is(waitCtx.Err(), context.Canceled) {
+		return nil
+	}
+	return fmt.Errorf("wait until settled timeout after %s", timeout)
+}
+
 // WaitUntilSettled waits until the UI has settled (no pending renders) or the timeout expires.
 func (rt *FrameworkRuntime) WaitUntilSettled(ctx context.Context, timeout time.Duration) error {
 	if timeout <= 0 {
@@ -1215,22 +1292,28 @@ func (rt *FrameworkRuntime) WaitUntilSettled(ctx context.Context, timeout time.D
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	done := make(chan error, 1)
-	go func() {
-		done <- rt.RenderFrame(waitCtx)
-	}()
-
-	select {
-	case <-waitCtx.Done():
-		if errors.Is(waitCtx.Err(), context.Canceled) {
-			return nil
+	renderOnce := false
+	for {
+		select {
+		case <-rt.renderReqCh:
+		default:
+			if renderOnce {
+				return nil
+			}
 		}
-		return fmt.Errorf("wait until settled timeout after %s", timeout)
-	case err := <-done:
+
+		err := rt.RenderFrame(waitCtx)
+		renderOnce = true
 		if err != nil {
+			// Swallow render errors only when the context was explicitly cancelled.
+			if waitCtx.Err() != nil && errors.Is(waitCtx.Err(), context.Canceled) {
+				return nil
+			}
 			return fmt.Errorf("wait until settled render: %w", err)
 		}
-		return nil
+		if cerr := settleErrIfTimedOut(waitCtx, timeout); cerr != nil {
+			return cerr
+		}
 	}
 }
 

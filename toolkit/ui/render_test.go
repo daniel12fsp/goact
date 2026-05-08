@@ -139,7 +139,7 @@ func TestRenderBarWithModuleOutputs_ClickHandlerComposed(t *testing.T) {
 		t.Fatal("expected non-nil tree with Root")
 	}
 	hasModuleAction := findNodeWithPayload(tree.Root, "module-click")
-	hasButtonAction := findNodeWithPayload(tree.Root, clickMePayload)
+	hasButtonAction := findNodeWithPayload(tree.Root, "buttoncomponent-0")
 	if !hasModuleAction || !hasButtonAction {
 		t.Errorf("expected composed click handlers (module=%v, button=%v)", hasModuleAction, hasButtonAction)
 	}
@@ -399,8 +399,8 @@ func TestRenderBarWithModules_ButtonHasPayload(t *testing.T) {
 	if btnPayload == "" {
 		t.Error("expected button payload in output")
 	}
-	if btnPayload != clickMePayload {
-		t.Errorf("expected payload 'Click Me', got '%s'", btnPayload)
+	if btnPayload != "buttoncomponent-0" {
+		t.Errorf("expected payload 'buttoncomponent-0', got '%s'", btnPayload)
 	}
 }
 
@@ -428,8 +428,8 @@ func TestRenderButton_FullClickFlow(t *testing.T) {
 	if !btn.Interactive {
 		t.Fatal("button should be interactive")
 	}
-	if btn.EventPayload != clickMePayload {
-		t.Errorf("expected payload 'Click Me', got '%s'", btn.EventPayload)
+	if btn.EventPayload != "buttoncomponent-0" {
+		t.Errorf("expected payload 'buttoncomponent-0', got '%s'", btn.EventPayload)
 	}
 
 	payload := btn.EventPayload

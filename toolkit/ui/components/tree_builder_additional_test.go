@@ -48,6 +48,28 @@ func TestBuildComponentTreeWithRegistrarAndRegistrar(t *testing.T) {
 	}
 }
 
+func TestBuildComponentTreeWithRegistrar_AutoGeneratesMissingIDs(t *testing.T) {
+	reg := &fakeComponentRegistrar{}
+	root := BuildComponentTreeWithRegistrar(ElementSpec{
+		Type: "window",
+		Children: []ElementSpec{
+			{Type: "input"},
+			{Type: "input"},
+		},
+	}, nil, nil, reg)
+
+	if root == nil || root.Component == nil {
+		t.Fatal("expected root with component")
+	}
+
+	if _, ok := reg.registered["inputcomponent-0"]; !ok {
+		t.Fatalf("expected inputcomponent-0 to be registered, got keys=%v", mapKeys(reg.registered))
+	}
+	if _, ok := reg.registered["inputcomponent-1"]; !ok {
+		t.Fatalf("expected inputcomponent-1 to be registered, got keys=%v", mapKeys(reg.registered))
+	}
+}
+
 func TestRegisterComponentsFromTree_NilNode(t *testing.T) {
 	reg := &fakeComponentRegistrar{}
 	RegisterComponentsFromTree(nil, reg)
@@ -300,4 +322,12 @@ func TestToStateComponent_FocusedKeyAdapter(t *testing.T) {
 	if comp.ID() != "field1" {
 		t.Fatalf("ID = %q, want field1", comp.ID())
 	}
+}
+
+func mapKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
 }

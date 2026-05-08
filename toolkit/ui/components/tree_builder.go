@@ -3,6 +3,8 @@ package components
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"strings"
 )
 
 // ElementSpec describes a UI element with its type, properties, children, and text.
@@ -15,16 +17,74 @@ type ElementSpec struct {
 
 // BuildComponentTree constructs a component tree from an element spec.
 func BuildComponentTree(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent) *Node {
-	return buildComponentTree(el, "ui.root", moduleOutputs, getModule, nil)
+	return buildComponentTree(el, "ui.root", moduleOutputs, getModule, nil, newAutoIDAllocator())
 }
 
 // BuildComponentTreeWithRegistrar constructs a tree and registers state components.
 func BuildComponentTreeWithRegistrar(el ElementSpec, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, registrar ComponentRegistrar) *Node {
-	return buildComponentTree(el, "ui.root", moduleOutputs, getModule, registrar)
+	return buildComponentTree(el, "ui.root", moduleOutputs, getModule, registrar, newAutoIDAllocator())
 }
 
-func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, registrar ComponentRegistrar) *Node {
+type autoIDAllocator struct {
+	counts map[string]int
+}
+
+func newAutoIDAllocator() *autoIDAllocator {
+	return &autoIDAllocator{counts: make(map[string]int)}
+}
+
+func (a *autoIDAllocator) next(kind string) string {
+	idx := a.counts[kind]
+	a.counts[kind] = idx + 1
+	return fmt.Sprintf("%s-%d", kind, idx)
+}
+
+// componentKindName returns the lowercased Go struct name for a Component,
+// used as the basis for auto-generated element IDs. For example, *InputComponent
+// returns "inputcomponent".
+func componentKindName(comp Component) string {
+	if comp == nil {
+		return ""
+	}
+	t := reflect.TypeOf(comp)
+	if t.Kind() == reflect.Ptr {
+		t = t.Elem()
+	}
+	return strings.ToLower(t.Name())
+}
+
+// ensureElementID assigns an auto-generated name to el.Props if no explicit
+// name is already set. kind is the struct-derived identifier for the counter
+// (e.g. "inputcomponent"). Returns the (possibly modified) ElementSpec and
+// a bool indicating whether the name was auto-generated.
+func ensureElementID(el ElementSpec, alloc *autoIDAllocator, kind string) (ElementSpec, bool) {
+	if alloc == nil || kind == "" {
+		return el, false
+	}
+	if el.Props != nil {
+		if name, ok := el.Props["name"].(string); ok && name != "" {
+			return el, false
+		}
+	}
+	props := make(map[string]any, len(el.Props)+1)
+	for k, v := range el.Props {
+		props[k] = v
+	}
+	props["name"] = alloc.next(kind)
+	el.Props = props
+	return el, true
+}
+
+func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*RenderTree, getModule func(string) RuntimeComponent, registrar ComponentRegistrar, alloc *autoIDAllocator) *Node {
 	comp := ElementToComponent(el, moduleOutputs, getModule)
+
+	kind := componentKindName(comp)
+	var needsRecreate bool
+	el, needsRecreate = ensureElementID(el, alloc, kind)
+	if needsRecreate {
+		comp = ElementToComponent(el, moduleOutputs, getModule)
+	}
+
 	node := NewNode(id, el.Type, comp)
 
 	if registrar != nil && comp != nil {
@@ -37,7 +97,7 @@ func buildComponentTree(el ElementSpec, id string, moduleOutputs map[string]*Ren
 
 	for i, child := range el.Children {
 		childID := fmt.Sprintf("%s.%d", id, i)
-		node.AddChild(buildComponentTree(child, childID, moduleOutputs, getModule, registrar))
+		node.AddChild(buildComponentTree(child, childID, moduleOutputs, getModule, registrar, alloc))
 	}
 	return node
 }
