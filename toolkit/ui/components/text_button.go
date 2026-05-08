@@ -52,10 +52,16 @@ func (c *ButtonComponent) Render(_ context.Context) (*RenderTree, error) {
 	payload := ""
 	interactive := false
 	if onClickProp := c.props["onClick"]; onClickProp != nil {
-		payload = c.text
 		interactive = true
+		payload = c.text
+		if id := c.ID(); id != "" {
+			payload = id
+		}
 		if fn, ok := onClickProp.(func()); ok {
-			RegisterClickHandler(c.text, fn)
+			RegisterClickHandler(payload, fn)
+			if payload != c.text {
+				RegisterClickHandler(c.text, fn)
+			}
 		}
 	}
 	return &RenderTree{

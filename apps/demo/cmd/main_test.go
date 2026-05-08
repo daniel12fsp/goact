@@ -204,6 +204,29 @@ func TestRunRuntimeNotUIProvider(t *testing.T) {
 	}
 }
 
+func TestRun_PassesCloseCallbackToRuntimeFactory(t *testing.T) {
+	ctx := context.Background()
+	var stderr bytes.Buffer
+
+	gotNil := false
+	err := run(ctx, &stderr, "info",
+		func(onClose func()) runtimeProvider {
+			if onClose == nil {
+				gotNil = true
+			}
+			return &mockRuntimeProvider{}
+		},
+		mockImageFactory,
+		mockFrameworkFactory,
+	)
+	if err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+	if gotNil {
+		t.Fatal("expected non-nil close callback passed to runtime factory")
+	}
+}
+
 // --- mainErr tests ---
 
 func TestMainErrInvalidFlag(t *testing.T) {

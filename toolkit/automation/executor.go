@@ -17,6 +17,7 @@ type StepDriver interface {
 	Blur() error
 	SetState(id string, patch ComponentStatePatch) error
 	GetState(id string) (ComponentState, bool)
+	GetFocused() string
 }
 
 // RuntimeInspector inspects the running UI for assertion evaluation.
@@ -132,9 +133,10 @@ func (e *Executor) dispatchStepAction(step Step) error {
 	return dispatchAction(e.driver, *step.Dispatch)
 }
 
-func (e *Executor) execAssert(ctx context.Context, i int, step Step) error {
-	switch step.Assert {
-	case AssertTextContains:
+type assertExecFn func(e *Executor, ctx context.Context, i int, step Step) error
+
+var assertExecutors = map[AssertType]assertExecFn{
+	AssertTextContains: func(e *Executor, ctx context.Context, i int, step Step) error {
 		ok, err := e.inspector.HasText(ctx, fmt.Sprintf("%v", step.Value))
 		if err != nil {
 			return &ExecutionError{Step: i, Kind: "assert", Cause: err, RawStep: step}
@@ -142,11 +144,15 @@ func (e *Executor) execAssert(ctx context.Context, i int, step Step) error {
 		if !ok {
 			return &ExecutionError{Step: i, Kind: "assert", Cause: fmt.Errorf("text %q not found", step.Value), RawStep: step}
 		}
-	case AssertComponentExists:
+		return nil
+	},
+	AssertComponentExists: func(e *Executor, _ context.Context, i int, step Step) error {
 		if !e.inspector.HasComponent(step.ComponentID) {
 			return &ExecutionError{Step: i, Kind: "assert", Cause: fmt.Errorf("component %s not found", step.ComponentID), RawStep: step}
 		}
-	case AssertComponentValueEquals:
+		return nil
+	},
+	AssertComponentValueEquals: func(e *Executor, _ context.Context, i int, step Step) error {
 		state, ok := e.driver.GetState(step.ComponentID)
 		if !ok {
 			return &ExecutionError{Step: i, Kind: "assert", Cause: fmt.Errorf("component %s not found", step.ComponentID), RawStep: step}
@@ -154,8 +160,23 @@ func (e *Executor) execAssert(ctx context.Context, i int, step Step) error {
 		if !reflect.DeepEqual(state.Value, step.Value) {
 			return &ExecutionError{Step: i, Kind: "assert", Cause: fmt.Errorf("component %s value mismatch: got=%v want=%v", step.ComponentID, state.Value, step.Value), RawStep: step}
 		}
+		return nil
+	},
+	AssertFocusedEquals: func(e *Executor, _ context.Context, i int, step Step) error {
+		focused := e.driver.GetFocused()
+		if focused != step.ComponentID {
+			return &ExecutionError{Step: i, Kind: "assert", Cause: fmt.Errorf("focused mismatch: got=%q want=%q", focused, step.ComponentID), RawStep: step}
+		}
+		return nil
+	},
+}
+
+func (e *Executor) execAssert(ctx context.Context, i int, step Step) error {
+	exec, ok := assertExecutors[step.Assert]
+	if !ok {
+		return &ExecutionError{Step: i, Kind: "assert", Cause: fmt.Errorf("unsupported assert %q", step.Assert), RawStep: step}
 	}
-	return nil
+	return exec(e, ctx, i, step)
 }
 
 func (e *Executor) wait(ctx context.Context, timeout time.Duration) error {

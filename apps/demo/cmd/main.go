@@ -48,7 +48,10 @@ func run(
 	}
 	log.Init(stderr, level)
 
-	demoRT := newRuntime(nil)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	demoRT := newRuntime(cancel)
 	if err := demoRT.Start(ctx); err != nil {
 		log.Error("demo: failed to start", "error", err)
 		return err

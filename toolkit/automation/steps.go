@@ -17,6 +17,8 @@ const (
 	AssertComponentExists AssertType = "componentExists"
 	// AssertComponentValueEquals asserts that a component's value matches the expected value.
 	AssertComponentValueEquals AssertType = "componentValueEquals"
+	// AssertFocusedEquals asserts that the currently focused component matches the expected componentId.
+	AssertFocusedEquals AssertType = "focusedEquals"
 )
 
 // Step defines a single automation operation (action or assertion).
@@ -129,27 +131,42 @@ func validateWait(i int, step Step) error {
 	return nil
 }
 
+var assertValidators = map[AssertType]func(i int, step Step) error{
+	AssertTextContains: func(i int, step Step) error {
+		if step.Value == nil {
+			return stepFieldErr(i, "value", "is required")
+		}
+		return nil
+	},
+	AssertComponentExists: func(i int, step Step) error {
+		if step.ComponentID == "" {
+			return stepFieldErr(i, "componentId", "is required")
+		}
+		return nil
+	},
+	AssertComponentValueEquals: func(i int, step Step) error {
+		if step.ComponentID == "" {
+			return stepFieldErr(i, "componentId", "is required")
+		}
+		if step.Value == nil {
+			return stepFieldErr(i, "value", "is required")
+		}
+		return nil
+	},
+	AssertFocusedEquals: func(i int, step Step) error {
+		if step.ComponentID == "" {
+			return stepFieldErr(i, "componentId", "is required")
+		}
+		return nil
+	},
+}
+
 func validateAssertStep(i int, step Step) error {
-	switch step.Assert {
-	case AssertTextContains:
-		if step.Value == nil {
-			return stepFieldErr(i, "value", "is required")
-		}
-	case AssertComponentExists:
-		if step.ComponentID == "" {
-			return stepFieldErr(i, "componentId", "is required")
-		}
-	case AssertComponentValueEquals:
-		if step.ComponentID == "" {
-			return stepFieldErr(i, "componentId", "is required")
-		}
-		if step.Value == nil {
-			return stepFieldErr(i, "value", "is required")
-		}
-	default:
+	v, ok := assertValidators[step.Assert]
+	if !ok {
 		return stepFieldErr(i, "assert", fmt.Sprintf("unsupported assert %q", step.Assert))
 	}
-	return nil
+	return v(i, step)
 }
 
 func stepFieldErr(idx int, field, msg string) error {

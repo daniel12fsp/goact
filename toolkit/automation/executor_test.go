@@ -32,6 +32,7 @@ func (d *testDriver) SetState(id string, patch ComponentStatePatch) error {
 	return nil
 }
 func (d *testDriver) GetState(id string) (ComponentState, bool) { s, ok := d.state[id]; return s, ok }
+func (d *testDriver) GetFocused() string                        { return "" }
 
 type testInspector struct{}
 

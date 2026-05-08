@@ -1455,6 +1455,136 @@ func TestFrameworkRuntime_ClickWithButton(t *testing.T) {
 	}
 }
 
+func TestFrameworkRuntime_ClickWithButton_InputFocusesAndTypingWorks(t *testing.T) {
+	components.ResetClickHandlers()
+	t.Cleanup(components.ResetClickHandlers)
+
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))
+	rt := &FrameworkRuntime{store: store, componentRegistry: make(map[string]components.StateComponent)}
+	rt.setupStateChangeDispatcher()
+
+	input := components.NewInputComponent(map[string]any{"name": "demo-input"})
+	rt.Register("demo-input", &focusedInputStateAdapter{in: input})
+
+	payload := mustRenderPayload(t, input)
+	rt.regions = []renderpkg.ClickRegion{{
+		Bounds:       image.Rect(0, 0, 100, 20),
+		EventPayload: payload,
+		Interactive:  true,
+	}}
+
+	if err := rt.clickWithButton(10, 10, 1); err != nil {
+		t.Fatalf("clickWithButton: %v", err)
+	}
+	waitForFocus(t, rt, "demo-input")
+
+	mustSendKey(t, rt, 'h')
+	mustSendKey(t, rt, 'i')
+
+	state := mustGetState(t, rt, "demo-input")
+	if state.Value != "hi" {
+		t.Fatalf("value=%q, want hi", state.Value)
+	}
+}
+
+func TestFrameworkRuntime_ClickWithButton_ButtonInvokesHandlerByName(t *testing.T) {
+	components.ResetClickHandlers()
+	t.Cleanup(components.ResetClickHandlers)
+
+	didClick := make(chan struct{}, 1)
+	btn := components.NewButtonComponent("Close", map[string]any{
+		"name":    "demo-close",
+		"onClick": func() { didClick <- struct{}{} },
+	})
+	tree, err := btn.Render(context.Background())
+	if err != nil {
+		t.Fatalf("button.Render: %v", err)
+	}
+	if tree == nil || tree.Root == nil || tree.Root.EventPayload != "demo-close" {
+		t.Fatalf("payload=%q, want demo-close", tree.Root.EventPayload)
+	}
+
+	rt := &FrameworkRuntime{componentRegistry: make(map[string]components.StateComponent)}
+	rt.regions = []renderpkg.ClickRegion{{
+		Bounds:       image.Rect(0, 0, 100, 20),
+		EventPayload: tree.Root.EventPayload,
+		Interactive:  true,
+	}}
+
+	if err := rt.clickWithButton(10, 10, 1); err != nil {
+		t.Fatalf("clickWithButton: %v", err)
+	}
+
+	select {
+	case <-didClick:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("expected click handler to be invoked")
+	}
+}
+
+type focusedInputStateAdapter struct {
+	in *components.InputComponent
+}
+
+func (a *focusedInputStateAdapter) Render(context.Context) (*components.RenderTree, error) {
+	return nil, nil
+}
+func (a *focusedInputStateAdapter) Start(context.Context, components.ModuleHost) error { return nil }
+func (a *focusedInputStateAdapter) Stop() error                                        { return nil }
+func (a *focusedInputStateAdapter) HandleEvent(context.Context, components.UIEvent) bool {
+	return false
+}
+func (a *focusedInputStateAdapter) ID() string                          { return a.in.ID() }
+func (a *focusedInputStateAdapter) GetState() components.ComponentState { return a.in.GetState() }
+func (a *focusedInputStateAdapter) SetState(ctx context.Context, patch components.ComponentStatePatch) error {
+	return a.in.SetState(ctx, patch)
+}
+func (a *focusedInputStateAdapter) HandleFocusedKey(keySym uint32) bool {
+	return a.in.HandleFocusedKey(keySym)
+}
+
+func mustRenderPayload(t *testing.T, c interface {
+	Render(context.Context) (*components.RenderTree, error)
+}) string {
+	t.Helper()
+	tree, err := c.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if tree == nil || tree.Root == nil || tree.Root.EventPayload == "" {
+		t.Fatalf("expected Render to return a root with a click payload")
+	}
+	return tree.Root.EventPayload
+}
+
+func waitForFocus(t *testing.T, rt *FrameworkRuntime, id string) {
+	t.Helper()
+	deadline := time.Now().Add(200 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if rt.GetFocused() == id {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("focused=%q, want %s", rt.GetFocused(), id)
+}
+
+func mustSendKey(t *testing.T, rt *FrameworkRuntime, key uint32) {
+	t.Helper()
+	if err := rt.handleKeyAction(key); err != nil {
+		t.Fatalf("handleKeyAction: %v", err)
+	}
+}
+
+func mustGetState(t *testing.T, rt *FrameworkRuntime, id string) components.ComponentState {
+	t.Helper()
+	state, ok := rt.GetState(id)
+	if !ok {
+		t.Fatalf("expected to find %s state", id)
+	}
+	return state
+}
+
 func TestFrameworkRuntime_RequestRender(t *testing.T) {
 	rt, err := NewFrameworkRuntime(&testRuntimeProvider{}, FrameworkDeps{
 		Backend:      testBackend{},

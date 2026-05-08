@@ -21,28 +21,36 @@ import (
 
 type mockI3Conn struct {
 	mu       sync.Mutex
+	readCond *sync.Cond
 	readBuf  *bytes.Buffer
 	writeBuf *bytes.Buffer
+	writeCh  chan struct{}
 	closed   bool
 	writeErr error // if set, Write returns this error
 	closeErr error // if set, Close returns this error
 }
 
 func newMockI3Conn() *mockI3Conn {
-	return &mockI3Conn{
+	c := &mockI3Conn{
 		readBuf:  new(bytes.Buffer),
 		writeBuf: new(bytes.Buffer),
+		writeCh:  make(chan struct{}, 1),
 	}
+	c.readCond = sync.NewCond(&c.mu)
+	return c
 }
 
 func (c *mockI3Conn) Read(b []byte) (int, error) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for !c.closed && c.readBuf.Len() == 0 {
+		c.readCond.Wait()
+	}
 	if c.closed {
-		c.mu.Unlock()
 		return 0, io.EOF
 	}
-	// Release lock before blocking read to allow Close() to proceed
-	c.mu.Unlock()
+
 	return c.readBuf.Read(b)
 }
 
@@ -55,13 +63,21 @@ func (c *mockI3Conn) Write(b []byte) (int, error) {
 	if c.closed {
 		return 0, errors.New("use of closed network connection")
 	}
-	return c.writeBuf.Write(b)
+	n, err := c.writeBuf.Write(b)
+	if err == nil {
+		select {
+		case c.writeCh <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
 }
 
 func (c *mockI3Conn) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true
+	c.readCond.Broadcast()
 	if c.closeErr != nil {
 		return c.closeErr
 	}
@@ -94,6 +110,7 @@ func (c *mockI3Conn) addReply(msgType uint32, payload []byte) {
 	binary.LittleEndian.PutUint32(header[10:14], msgType)
 	c.readBuf.Write(header)
 	c.readBuf.Write(payload)
+	c.readCond.Broadcast()
 }
 
 // addSubscribeReply adds the reply for a subscribe command.
@@ -170,6 +187,7 @@ func (c *mockI3Conn) addPartialPayload(size uint32, msgType uint32, partialPaylo
 	binary.LittleEndian.PutUint32(header[10:14], msgType)
 	c.readBuf.Write(header)
 	c.readBuf.Write(partialPayload)
+	c.readCond.Broadcast()
 }
 
 // --- Helper to create I3Adapter with mock dependencies ---
@@ -301,14 +319,30 @@ func TestI3Adapter_GetWorkspacesSendCommandError(t *testing.T) {
 
 func TestI3Adapter_SwitchWorkspace(t *testing.T) {
 	conn := newMockI3Conn()
-	conn.addRunCommandReply()
 	adapter := newMockAdapter(conn)
 	defer func() { _ = adapter.Close() }()
 	go adapter.readerLoop()
 
-	err := adapter.SwitchWorkspace("2")
-	if err != nil {
-		t.Fatalf("SwitchWorkspace() error: %v", err)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- adapter.SwitchWorkspace("2")
+	}()
+
+	// Wait until the request has been written before delivering the reply.
+	select {
+	case <-conn.writeCh:
+		conn.addRunCommandReply()
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("timeout waiting for request write")
+	}
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("SwitchWorkspace() error: %v", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("timeout")
 	}
 }
 
@@ -478,7 +512,9 @@ func TestI3Adapter_ReadMessagePartialSize(t *testing.T) {
 	conn := newMockI3Conn()
 	conn.mu.Lock()
 	conn.readBuf.Write([]byte(i3Magic))
+	conn.readCond.Broadcast()
 	conn.mu.Unlock()
+	_ = conn.Close() // force EOF for the remaining header bytes
 	adapter := newMockAdapter(conn)
 	defer func() { _ = adapter.Close() }()
 
@@ -496,7 +532,9 @@ func TestI3Adapter_ReadMessagePartialType(t *testing.T) {
 	sz := make([]byte, 4)
 	binary.LittleEndian.PutUint32(sz, 0)
 	conn.readBuf.Write(sz)
+	conn.readCond.Broadcast()
 	conn.mu.Unlock()
+	_ = conn.Close() // force EOF for the remaining header bytes
 	adapter := newMockAdapter(conn)
 	defer func() { _ = adapter.Close() }()
 
@@ -510,6 +548,7 @@ func TestI3Adapter_ReadMessagePartialPayload(t *testing.T) {
 	// Write header claiming size=10 but only 5 bytes of payload.
 	conn := newMockI3Conn()
 	conn.addPartialPayload(10, 1, []byte("short"))
+	_ = conn.Close() // force EOF for the remaining payload bytes
 	adapter := newMockAdapter(conn)
 	defer func() { _ = adapter.Close() }()
 

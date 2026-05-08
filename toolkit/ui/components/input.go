@@ -138,7 +138,12 @@ func (c *InputComponent) SetState(ctx context.Context, patch ComponentStatePatch
 func (c *InputComponent) Render(_ context.Context) (*RenderTree, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	payload := fmt.Sprintf("input:%p", c)
+	payload := ""
+	if c.id != "" {
+		payload = fmt.Sprintf("input:%s", c.id)
+	} else {
+		payload = fmt.Sprintf("input:%p", c)
+	}
 	RegisterClickHandler(payload, func() {
 		c.focus()
 	})

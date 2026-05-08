@@ -23,7 +23,10 @@ func (h *ClickHandler) Register(payload string, fn func()) {
 	h.handlers[payload] = fn
 }
 
-// Invoke calls the function registered for the given payload in a new goroutine.
+// Invoke calls the function registered for the given payload synchronously.
+//
+// Click handling is part of the user input pipeline (click -> focus -> typing). Running
+// handlers asynchronously can reorder focus updates relative to subsequent key events.
 func (h *ClickHandler) Invoke(payload string) {
 	if h == nil || payload == "" {
 		return
@@ -32,7 +35,7 @@ func (h *ClickHandler) Invoke(payload string) {
 	fn := h.handlers[payload]
 	h.mu.RUnlock()
 	if fn != nil {
-		go fn()
+		fn()
 	}
 }
 

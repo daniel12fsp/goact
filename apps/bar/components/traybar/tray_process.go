@@ -122,6 +122,7 @@ type TrayProcess struct {
 	trayHost   trayHostAccessor
 	config     TrayConfig
 	stopChan   chan struct{}
+	doneChan   chan struct{}
 	socketPath string
 	ctx        context.Context
 	cancel     context.CancelFunc
@@ -151,6 +152,7 @@ func NewTrayProcessWithDeps(config TrayConfig, deps trayProcessDeps) *TrayProces
 	return &TrayProcess{
 		config:     config,
 		stopChan:   make(chan struct{}),
+		doneChan:   make(chan struct{}),
 		socketPath: SocketPath,
 		deps:       deps,
 	}
@@ -308,6 +310,9 @@ func (t *TrayProcess) runEventLoop(ctx context.Context) {
 			log.Debug("tray: close tray host in event loop", "error", err)
 		}
 	}
+	if t.doneChan != nil {
+		close(t.doneChan)
+	}
 }
 
 // Stop shuts down the tray process and cleans up resources.
@@ -323,13 +328,14 @@ func (t *TrayProcess) Stop() error {
 		t.cancel()
 	}
 
-	if t.trayHost != nil {
-		if err := t.trayHost.Close(); err != nil {
-			log.Debug("tray: close tray host in stop", "error", err)
+	close(t.stopChan)
+
+	if t.doneChan != nil {
+		select {
+		case <-t.doneChan:
+		case <-time.After(500 * time.Millisecond):
 		}
 	}
-
-	close(t.stopChan)
 
 	if t.window != 0 {
 		t.deps.x11Ops.DestroyWindow(t.conn, t.window)

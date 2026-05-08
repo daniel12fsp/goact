@@ -101,6 +101,10 @@ remaining spans against the **current** source (step 4).
 
 ## Test & Verify Policy
 
+- **Test execution flags (races/deadlocks):** For *any* unit or integration `go test` command you run locally or document in plans/PRs, include `-race -timeout 1m`.
+  - Unit example: `go test -race -count=1 -timeout 1m ./...`
+  - Integration example: `xvfb-run -a go test -race -count=1 -tags integration -timeout 1m ./test/integration/...`
+  - When using `./scripts/verify.sh`, set `UNIT_TIMEOUT=1m INTEGRATION_TIMEOUT=1m` to enforce the same rule.
 - **Validation:** Run `./scripts/verify.sh` (includes `golangci-lint` and `go test`).
 - **Format Enforcement Before Finish:** Run `gofmt -s -w .` before finishing work.
 - **Assertion Changes:** Explain _why_ a test assertion is wrong before modifying it.
