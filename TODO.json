@@ -1,0 +1,52 @@
+{
+  "project": "Search tower",
+  "status": "In Development",
+  "core_dir": "apps/search_tower",
+  "tasks": [
+    {
+      "id": "TASK-01",
+      "title": "X11 Window Scaffold",
+      "description": "Initialize a borderless window with 'override_redirect' and center it on screen. Verify existing window creation logic in repo.",
+      "status": "todo",
+      "tags": ["core", "x11"],
+      "files": ["tabs/window.go", "tabs/window_test.go"],
+      "refs": ["toolkit/displayer/x11/main.go", "apps/bar/render.go"]
+    },
+    {
+      "id": "TASK-02",
+      "title": "Provider Interface Definition",
+      "description": "Define the SearchProvider and SearchResult interfaces. Check for existing plugin/interface patterns.",
+      "status": "todo",
+      "tags": ["architecture"],
+      "files": ["interfaces.go", "tabs/interfaces.go", "sources.go"],
+      "refs": ["apps/bar/interfaces.go", "toolkit/ui/interfaces.go"]
+    },
+    {
+      "id": "TASK-03",
+      "title": "Fuzzy Search Module",
+      "description": "Implement the scoring algorithm for non-sequential matches. Check if a fuzzy-matching library or utility is already present.",
+      "status": "todo",
+      "tags": ["logic"],
+      "files": ["fuzzy/matcher.go", "fuzzy/matcher_test.go"],
+      "refs": ["apps/search_tower/fuzzy/matcher.go"]
+    },
+    {
+      "id": "TASK-04",
+      "title": "Desktop Entry Provider",
+      "description": "Crawl /usr/share/applications. Use existing file-reading utilities to parse .desktop files.",
+      "status": "todo",
+      "tags": ["apps"],
+      "files": ["tabs/drun.go", "tabs/drun_test.go", "tabs/source.go"],
+      "refs": ["apps/search_tower/tabs/drun.go", "apps/bar/host.go"]
+    },
+    {
+      "id": "TASK-05",
+      "title": "Calculator & Math Logic",
+      "description": "Implement math evaluation triggered by '='. Check for existing arithmetic parsers in the project.",
+      "status": "todo",
+      "tags": ["calc"],
+      "files": ["tabs/run.go", "tabs/run_test.go"],
+      "refs": ["apps/search_tower/tabs/run.go"]
+    }
+  ]
+}
