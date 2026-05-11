@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Matcher performs fuzzy string matching with a score threshold.
@@ -42,7 +44,9 @@ func (m *Matcher) Search(query string, items []string) []Result {
 		return nil
 	}
 
-	if query == "" {
+	normalizedQuery := normalizeQuery(query)
+
+	if len(normalizedQuery) == 0 {
 		results := make([]Result, 0, len(items))
 		for i := range items {
 			results = append(results, Result{Index: i, Score: 0})
@@ -52,7 +56,7 @@ func (m *Matcher) Search(query string, items []string) []Result {
 
 	results := make([]Result, 0, len(items))
 	for i, item := range items {
-		score, spans := m.Score(query, item)
+		score, spans := m.score(normalizedQuery, item)
 		if score <= 0 {
 			continue
 		}
@@ -74,8 +78,18 @@ func (m *Matcher) Search(query string, items []string) []Result {
 
 // Score computes a fuzzy match score and match spans for a single target.
 func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
-	queryRunes := []rune(strings.ToLower(strings.TrimSpace(query)))
-	targetRunes := []rune(strings.ToLower(target))
+	return m.score(normalizeQuery(query), target)
+}
+
+// score is the internal implementation that accepts a pre-normalized query.
+func (m *Matcher) score(queryRunes []rune, target string) (float32, []MatchSpan) {
+	targetRunes := []rune(target)
+
+	// Build normalized target for comparison (same length, indices 1:1).
+	normalizedTarget := make([]rune, len(targetRunes))
+	for i, r := range targetRunes {
+		normalizedTarget[i] = normalizeRune(r)
+	}
 
 	if len(queryRunes) == 0 {
 		return 0, nil
@@ -84,7 +98,7 @@ func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
 		return 0, nil
 	}
 
-	indices := bestMatchIndices(queryRunes, targetRunes)
+	indices := bestMatchIndices(queryRunes, targetRunes, normalizedTarget)
 	if len(indices) != len(queryRunes) {
 		return 0, nil
 	}
@@ -101,7 +115,7 @@ type pathCell struct {
 	ok    bool
 }
 
-func bestMatchIndices(queryRunes, targetRunes []rune) []int {
+func bestMatchIndices(queryRunes, targetRunes, normalizedTarget []rune) []int {
 	if len(queryRunes) == 0 || len(targetRunes) == 0 {
 		return nil
 	}
@@ -111,9 +125,9 @@ func bestMatchIndices(queryRunes, targetRunes []rune) []int {
 		dp[i] = make([]pathCell, len(targetRunes))
 	}
 
-	seedFirstRow(dp[0], queryRunes[0], targetRunes)
+	seedFirstRow(dp[0], queryRunes[0], targetRunes, normalizedTarget)
 	for qi := 1; qi < len(queryRunes); qi++ {
-		fillPathRow(dp[qi], dp[qi-1], queryRunes[qi], targetRunes)
+		fillPathRow(dp[qi], dp[qi-1], queryRunes[qi], targetRunes, normalizedTarget)
 	}
 
 	bestEnd := bestPathEnd(dp[len(dp)-1])
@@ -124,18 +138,18 @@ func bestMatchIndices(queryRunes, targetRunes []rune) []int {
 	return backtrackPath(dp, bestEnd)
 }
 
-func seedFirstRow(row []pathCell, queryRune rune, targetRunes []rune) {
+func seedFirstRow(row []pathCell, queryRune rune, targetRunes, normalizedTarget []rune) {
 	for ti := range targetRunes {
-		if queryRune != targetRunes[ti] {
+		if queryRune != normalizedTarget[ti] {
 			continue
 		}
 		row[ti] = pathCell{score: firstMatchScore(targetRunes, ti), prev: -1, ok: true}
 	}
 }
 
-func fillPathRow(row, prevRow []pathCell, queryRune rune, targetRunes []rune) {
+func fillPathRow(row, prevRow []pathCell, queryRune rune, targetRunes, normalizedTarget []rune) {
 	for ti := range targetRunes {
-		if queryRune != targetRunes[ti] {
+		if queryRune != normalizedTarget[ti] {
 			continue
 		}
 		bestScore, bestPrev := bestTransition(prevRow, targetRunes, ti)
@@ -285,4 +299,47 @@ func computeScore(indices []int, queryLen, targetLen int) float32 {
 	}
 
 	return coverage*0.45 + consecutiveBonus*0.30 + compactness*0.20 + startBonus*0.05
+}
+
+// normalizeRune converts a rune to its base form for fuzzy matching:
+// - Strips diacritics (NFD decompose + remove combining marks): é→e, ç→c, á→a
+// - Lowercases letters
+// - Returns -1 for punctuation and symbols (acts as sentinel — never matches)
+func normalizeRune(r rune) rune {
+	if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+		return r
+	}
+	if r >= 'A' && r <= 'Z' {
+		return r + 32
+	}
+	if unicode.IsPunct(r) || unicode.IsSymbol(r) {
+		return -1
+	}
+	return stripDiacritic(r)
+}
+
+// stripDiacritic decomposes a rune via NFD and returns the base character,
+// stripping combining marks.
+func stripDiacritic(r rune) rune {
+	for _, dr := range norm.NFD.String(string(r)) {
+		if !unicode.Is(unicode.Mn, dr) {
+			return unicode.ToLower(dr)
+		}
+	}
+	return unicode.ToLower(r)
+}
+
+// normalizeQuery normalizes a query string: trims space, normalizes each rune,
+// and strips sentinel runes (symbols/punctuation).
+func normalizeQuery(query string) []rune {
+	trimmed := strings.TrimSpace(query)
+	result := make([]rune, 0, len(trimmed))
+	for _, r := range trimmed {
+		nr := normalizeRune(r)
+		if nr == -1 {
+			continue
+		}
+		result = append(result, nr)
+	}
+	return result
 }

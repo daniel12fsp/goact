@@ -3,7 +3,10 @@ package components
 import (
 	"context"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 
 	flex "toolkit/flex"
 )
@@ -336,22 +339,61 @@ func (c *DropdownComponent) ensureHighlightVisible() {
 }
 
 func fuzzyMatch(query, value string) bool {
-	q := []rune(strings.ToLower(strings.TrimSpace(query)))
-	v := []rune(strings.ToLower(value))
+	q := normalizeForFuzzyMatch(query)
 	if len(q) == 0 {
 		return true
 	}
+	v := []rune(value)
 	if len(v) == 0 {
 		return false
 	}
 
 	qi := 0
 	for i := 0; i < len(v) && qi < len(q); i++ {
-		if v[i] == q[qi] {
+		if normalizeRuneForFuzzyMatch(v[i]) == q[qi] {
 			qi++
 		}
 	}
 	return qi == len(q)
+}
+
+// normalizeRuneForFuzzyMatch converts a rune to its base form for fuzzy matching.
+// Strips diacritics (é→e, ç→c), lowercases, returns -1 sentinel for symbols.
+func normalizeRuneForFuzzyMatch(r rune) rune {
+	if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+		return r
+	}
+	if r >= 'A' && r <= 'Z' {
+		return r + 32
+	}
+	if unicode.IsPunct(r) || unicode.IsSymbol(r) {
+		return -1
+	}
+	return stripDiacriticForFuzzyMatch(r)
+}
+
+func stripDiacriticForFuzzyMatch(r rune) rune {
+	for _, dr := range norm.NFD.String(string(r)) {
+		if !unicode.Is(unicode.Mn, dr) {
+			return unicode.ToLower(dr)
+		}
+	}
+	return unicode.ToLower(r)
+}
+
+// normalizeForFuzzyMatch normalizes a query string: trims space, normalizes runes,
+// strips symbol sentinels.
+func normalizeForFuzzyMatch(query string) []rune {
+	trimmed := strings.TrimSpace(query)
+	result := make([]rune, 0, len(trimmed))
+	for _, r := range trimmed {
+		nr := normalizeRuneForFuzzyMatch(r)
+		if nr == -1 {
+			continue
+		}
+		result = append(result, nr)
+	}
+	return result
 }
 
 func dropdownPropsFromMap(props map[string]any) DropdownProps {

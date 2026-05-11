@@ -13,6 +13,7 @@ import (
 const (
 	justifyCenter  = "center"
 	justifyFlexEnd = "flex-end"
+	dirColumn      = "column"
 )
 
 type canvasRenderer struct {
@@ -331,7 +332,7 @@ func (r *canvasRenderer) buildFlexItems(node *components.RenderNode, parentH int
 
 func convertRenderDirection(raw string) flex.Direction {
 	switch raw {
-	case "column":
+	case dirColumn:
 		return flex.Column
 	default:
 		return flex.Row
@@ -509,16 +510,28 @@ func containerMeasuredWidth(node *components.RenderNode, padW, marginW, borderW 
 	if node.Style.Width > 0 {
 		return node.Style.Width + padW + marginW + borderW
 	}
+	return containerSizedWidth(node, padW, marginW, borderW, r, r.measureNode)
+}
+
+func containerSizedWidth(node *components.RenderNode, padW, marginW, borderW int, r *canvasRenderer, measure func(*components.RenderNode) int) int {
 	iconSpacing := r.theme.IconSpacing
 	if iconSpacing < 0 {
 		iconSpacing = 0
 	}
-	total := 0
+	var total int
+	var maxW int
 	for i, child := range node.Children {
-		total += r.measureNode(child)
+		cw := measure(child)
+		if cw > maxW {
+			maxW = cw
+		}
+		total += cw
 		if i < len(node.Children)-1 {
 			total += iconSpacing
 		}
+	}
+	if node.Style.Direction == dirColumn {
+		return maxW + padW + marginW + borderW
 	}
 	return total + padW + marginW + borderW
 }
@@ -567,18 +580,22 @@ func dimsForNodeType(node *components.RenderNode, fontSize, padW, padH, marginW,
 }
 
 func containerDims(node *components.RenderNode, padW, padH, marginW, marginH, borderW int, r *canvasRenderer) (int, int) {
-	totalW := 0
-	maxH := 0
 	iconSpacing := r.theme.IconSpacing
 	if iconSpacing < 0 {
 		iconSpacing = 0
 	}
+	var totalW int
+	var maxW int
+	var maxH int
 	for i, child := range node.Children {
 		cw, ch := r.measureNodeDimensions(child)
-		totalW += cw
+		if cw > maxW {
+			maxW = cw
+		}
 		if ch > maxH {
 			maxH = ch
 		}
+		totalW += cw
 		if i < len(node.Children)-1 {
 			totalW += iconSpacing
 		}
@@ -586,6 +603,8 @@ func containerDims(node *components.RenderNode, padW, padH, marginW, marginH, bo
 	var w int
 	if node.Style.Width > 0 {
 		w = node.Style.Width + padW + marginW + borderW
+	} else if node.Style.Direction == dirColumn {
+		w = maxW + padW + marginW + borderW
 	} else {
 		w = totalW + padW + marginW + borderW
 	}

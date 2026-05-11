@@ -6,8 +6,13 @@ import (
 	"testing"
 
 	dsl "toolkit/dsl"
+	"toolkit/flux"
 	uicomponent "toolkit/ui/components"
 )
+
+func testStore() *flux.Store {
+	return flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))
+}
 
 type testRuntimeApp struct {
 	setRegistrarCalls int
@@ -83,7 +88,7 @@ func TestRuntimeRegisterComponentsIsSafeOnRepeatedCalls(t *testing.T) {
 func TestRuntimeRegisterComponentsNoopForNilRegistrarAndNilApp(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil)}
+	r := &Runtime{root: RenderRoot(nil, testStore())}
 	r.RegisterComponents(nil)
 
 	registrar := newTestRegistrar()
@@ -92,8 +97,8 @@ func TestRuntimeRegisterComponentsNoopForNilRegistrarAndNilApp(t *testing.T) {
 	if len(registrar.comps) == 0 {
 		t.Fatalf("expected tree-based registration to work with nil app")
 	}
-	if _, ok := registrar.comps["demo-input"]; !ok {
-		t.Fatalf("expected demo-input to be registered with nil app")
+	if _, ok := registrar.comps["demo-city-input"]; !ok {
+		t.Fatalf("expected demo-city-input to be registered with nil app")
 	}
 }
 
@@ -103,7 +108,7 @@ func TestRenderRootOnClickHandlerCalled(t *testing.T) {
 	called := false
 	onClose := func() { called = true }
 
-	root := RenderRoot(onClose)
+	root := RenderRoot(onClose, testStore())
 
 	// Navigate DSL tree: Window > Scrollable > Flex > Button[0]
 	scrollable := root.Children[0]
@@ -134,7 +139,7 @@ func TestRenderRootOnClickHandlerCalled(t *testing.T) {
 func TestRenderRootOnClickHandlerNilOnClose(t *testing.T) {
 	t.Parallel()
 
-	root := RenderRoot(nil)
+	root := RenderRoot(nil, testStore())
 
 	// Navigate DSL tree to the button
 	scrollable := root.Children[0]
@@ -153,7 +158,7 @@ func TestRenderRootOnClickHandlerNilOnClose(t *testing.T) {
 func TestRuntimeStartWithNilApp_ReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil)}
+	r := &Runtime{root: RenderRoot(nil, testStore())}
 	err := r.Start(context.Background())
 
 	if err != nil {
@@ -179,7 +184,7 @@ func TestRuntimeStartWithApp_ReturnsAppError(t *testing.T) {
 func TestRuntimeStopWithNilApp_ReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil)}
+	r := &Runtime{root: RenderRoot(nil, testStore())}
 	err := r.Stop()
 
 	if err != nil {
@@ -205,7 +210,7 @@ func TestRuntimeStopWithApp_ReturnsAppError(t *testing.T) {
 func TestRuntimeRenderWithNilApp_ReturnsEmptyTree(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil)}
+	r := &Runtime{root: RenderRoot(nil, testStore())}
 	tree, err := r.Render(context.Background())
 
 	if err != nil {

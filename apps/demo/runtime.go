@@ -27,14 +27,15 @@ func NewRuntime(onClose func()) *Runtime {
 
 // NewRuntimeWithDeps creates a demo runtime with a custom factory.
 func NewRuntimeWithDeps(onClose func(), factory appFactory) *Runtime {
-	root := RenderRoot(onClose)
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))
+	root := RenderRoot(onClose, store)
 	if factory == nil {
 		factory = defaultAppFactory
 	}
 	return &Runtime{
 		root:  root,
 		app:   factory(root),
-		store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer))),
+		store: store,
 	}
 }
 

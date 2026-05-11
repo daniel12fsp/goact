@@ -43,8 +43,8 @@ func TestDemo_Automation_ClickFocusesInput(t *testing.T) {
 
 	exec := automation.NewExecutor(rt, rt, rt)
 	steps := []automation.Step{
-		{Action: automation.ActionClick, ComponentID: "demo-input"},
-		{Assert: automation.AssertFocusedEquals, ComponentID: "demo-input"},
+		{Action: automation.ActionClick, ComponentID: "demo-city-input"},
+		{Assert: automation.AssertFocusedEquals, ComponentID: "demo-city-input"},
 	}
 
 	if err := exec.Execute(ctx, steps); err != nil {
@@ -82,10 +82,10 @@ func TestDemo_Automation_ClickTypeAssertsValue(t *testing.T) {
 
 	exec := automation.NewExecutor(rt, rt, rt)
 	steps := []automation.Step{
-		{Action: automation.ActionClick, ComponentID: "demo-input"},
-		{Assert: automation.AssertFocusedEquals, ComponentID: "demo-input"},
-		{Action: automation.ActionTypeText, ComponentID: "demo-input", Text: "hi"},
-		{Assert: automation.AssertComponentValueEquals, ComponentID: "demo-input", Value: "hi"},
+		{Action: automation.ActionClick, ComponentID: "demo-city-input"},
+		{Assert: automation.AssertFocusedEquals, ComponentID: "demo-city-input"},
+		{Action: automation.ActionTypeText, ComponentID: "demo-city-input", Text: "hi"},
+		{Assert: automation.AssertComponentValueEquals, ComponentID: "demo-city-input", Value: "hi"},
 	}
 
 	if err := exec.Execute(ctx, steps); err != nil {

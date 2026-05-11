@@ -100,8 +100,8 @@ func TestDemo_KeyPress_BubblesThroughFocusedComponent(t *testing.T) {
 	// to the window's onKeyPress and closes.
 	exec := automation.NewExecutor(rt, rt, rt)
 	steps := []automation.Step{
-		{Action: automation.ActionClick, ComponentID: "demo-input"},
-		{Assert: automation.AssertFocusedEquals, ComponentID: "demo-input"},
+		{Action: automation.ActionClick, ComponentID: "demo-city-input"},
+		{Assert: automation.AssertFocusedEquals, ComponentID: "demo-city-input"},
 		{Action: automation.ActionKeyPress, Value: uint32(uicomponent.KeySymEscape)},
 	}
 

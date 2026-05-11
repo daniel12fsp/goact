@@ -1,7 +1,7 @@
 [
-  { "action": "focus", "componentId": "demo-input" },
-  { "action": "typing", "componentId": "demo-input", "text": "h" },
-  { "action": "typing", "componentId": "demo-input", "text": "i" },
+  { "action": "focus", "componentId": "demo-city-input" },
+  { "action": "typing", "componentId": "demo-city-input", "text": "h" },
+  { "action": "typing", "componentId": "demo-city-input", "text": "i" },
   { "assert": "textContains", "value": "hi" },
   { "action": "click", "componentId": "demo-close" }
 ]
