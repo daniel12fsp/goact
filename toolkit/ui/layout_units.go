@@ -8,8 +8,8 @@ import (
 )
 
 // ComputeTopLevelLayoutUnits computes the layout units for the top-level window children
-// using flex layout and the provided measurement function.
-func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*components.RenderTree, parentW, parentH int, measureNode func(*components.RenderNode) int) []components.LayoutUnit {
+// using flex layout and the provided measurement function. measureNode returns (width, height).
+func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*components.RenderTree, parentW, parentH int, measureNode func(*components.RenderNode) (int, int)) []components.LayoutUnit {
 	outer, ok := topLevelFlexContainer(root, trees, measureNode)
 	if !ok {
 		return nil
@@ -34,7 +34,7 @@ func ComputeTopLevelLayoutUnits(root dsl.Element, trees []*components.RenderTree
 	return units
 }
 
-func topLevelFlexContainer(root dsl.Element, trees []*components.RenderTree, measureNode func(*components.RenderNode) int) (dsl.Element, bool) {
+func topLevelFlexContainer(root dsl.Element, trees []*components.RenderTree, measureNode func(*components.RenderNode) (int, int)) (dsl.Element, bool) {
 	if measureNode == nil {
 		return dsl.Element{}, false
 	}
@@ -51,13 +51,17 @@ func topLevelFlexContainer(root dsl.Element, trees []*components.RenderTree, mea
 	return outer, true
 }
 
-func buildTopLevelFlexItems(outer dsl.Element, trees []*components.RenderTree, parentH int, measureNode func(*components.RenderNode) int) []flex.Item {
+func buildTopLevelFlexItems(outer dsl.Element, trees []*components.RenderTree, parentH int, measureNode func(*components.RenderNode) (int, int)) []flex.Item {
 	items := make([]flex.Item, 0, len(outer.Children))
 	for i, child := range outer.Children {
 		item := propsToItem(child.Props)
 		tree := trees[i]
 		if tree != nil && tree.Root != nil {
-			item.IntrinsicW = measureNode(tree.Root)
+			w, h := measureNode(tree.Root)
+			item.IntrinsicW = w
+			if item.IntrinsicH <= 0 {
+				item.IntrinsicH = h
+			}
 		}
 		if item.IntrinsicH <= 0 {
 			item.IntrinsicH = parentH

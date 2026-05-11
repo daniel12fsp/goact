@@ -16,6 +16,7 @@ type CanvasRenderer interface {
 	Theme() ThemeConfig
 	SetTheme(theme ThemeConfig)
 	MeasureNode(node *components.RenderNode) int
+	MeasureNodeDimensions(node *components.RenderNode) (int, int)
 	Image(trees []*components.RenderTree, width, height int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []ClickRegion, error)
 }
 

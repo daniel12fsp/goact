@@ -234,9 +234,10 @@ func (testBackend) SetKeyHandler(func(uint32) error)        {}
 
 type testCanvasRenderer struct{}
 
-func (testCanvasRenderer) Theme() renderpkg.ThemeConfig           { return renderpkg.ThemeConfig{} }
-func (testCanvasRenderer) SetTheme(renderpkg.ThemeConfig)         {}
-func (testCanvasRenderer) MeasureNode(*components.RenderNode) int { return 0 }
+func (testCanvasRenderer) Theme() renderpkg.ThemeConfig                            { return renderpkg.ThemeConfig{} }
+func (testCanvasRenderer) SetTheme(renderpkg.ThemeConfig)                          {}
+func (testCanvasRenderer) MeasureNode(*components.RenderNode) int                  { return 0 }
+func (testCanvasRenderer) MeasureNodeDimensions(*components.RenderNode) (int, int) { return 0, 0 }
 func (testCanvasRenderer) Image([]*components.RenderTree, int, int, *components.RenderColor, *components.RenderColor, []components.LayoutUnit) (*image.RGBA, []renderpkg.ClickRegion, error) {
 	return image.NewRGBA(image.Rect(0, 0, 100, 30)), nil, nil
 }

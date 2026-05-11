@@ -170,9 +170,10 @@ func (c *traybarCR) Image(trees []*components.RenderTree, w, h int, bg, fg *comp
 		{ModuleName: "traybar", Bounds: image.Rect(50, 0, 150, 30)},
 	}, nil
 }
-func (c *traybarCR) Theme() renderpkg.ThemeConfig           { return renderpkg.ThemeConfig{} }
-func (c *traybarCR) SetTheme(renderpkg.ThemeConfig)         {}
-func (c *traybarCR) MeasureNode(*components.RenderNode) int { return 0 }
+func (c *traybarCR) Theme() renderpkg.ThemeConfig                            { return renderpkg.ThemeConfig{} }
+func (c *traybarCR) SetTheme(renderpkg.ThemeConfig)                          {}
+func (c *traybarCR) MeasureNode(*components.RenderNode) int                  { return 0 }
+func (c *traybarCR) MeasureNodeDimensions(*components.RenderNode) (int, int) { return 0, 0 }
 
 func TestRenderTreeToImage_TraybarFound(t *testing.T) {
 	provider := &offsetSetterProvider{}

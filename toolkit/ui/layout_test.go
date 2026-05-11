@@ -934,14 +934,14 @@ func TestComputeTopLevelLayoutUnitsNilMeasure(t *testing.T) {
 }
 
 func TestComputeTopLevelLayoutUnitsNotWindow(t *testing.T) {
-	units := ComputeTopLevelLayoutUnits(dsl.Flex(nil), nil, 100, 30, func(n *module.Node) int { return 10 })
+	units := ComputeTopLevelLayoutUnits(dsl.Flex(nil), nil, 100, 30, func(n *module.Node) (int, int) { return 10, 10 })
 	if units != nil {
 		t.Error("expected nil units when root is not window")
 	}
 }
 
 func TestComputeTopLevelLayoutUnitsWindowMissingFlex(t *testing.T) {
-	units := ComputeTopLevelLayoutUnits(dsl.Window(nil, dsl.Text("hi")), nil, 100, 30, func(n *module.Node) int { return 10 })
+	units := ComputeTopLevelLayoutUnits(dsl.Window(nil, dsl.Text("hi")), nil, 100, 30, func(n *module.Node) (int, int) { return 10, 10 })
 	if units != nil {
 		t.Error("expected nil units when outer child is not flex")
 	}

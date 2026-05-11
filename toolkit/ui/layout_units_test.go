@@ -14,14 +14,14 @@ func TestComputeTopLevelLayoutUnits(t *testing.T) {
 		{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeText, Text: "group"}},
 	}
 
-	units := ComputeTopLevelLayoutUnits(root, trees, 1200, 30, func(n *uicomponent.RenderNode) int {
+	units := ComputeTopLevelLayoutUnits(root, trees, 1200, 30, func(n *uicomponent.RenderNode) (int, int) {
 		if n == nil {
-			return 0
+			return 0, 0
 		}
 		if n.Type == uicomponent.RenderNodeText {
-			return len(n.Text) * 8
+			return len(n.Text) * 8, 16
 		}
-		return 50
+		return 50, 20
 	})
 
 	if len(units) != 3 {

@@ -776,12 +776,12 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 	renderTheme.ModuleGap = effectiveModuleGap(rt.root)
 	rt.canvasRenderer.SetTheme(renderTheme)
 
-	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
+	layoutUnits := ComputeTopLevelLayoutUnits(rt.root, trees, width, height, rt.canvasRenderer.MeasureNodeDimensions)
 	if len(layoutUnits) == 0 {
 		// Fallback: compute flex layout from the DSL tree when the top-level child
 		// wraps a flex container (e.g. scrollable > flex). This preserves column/row
 		// direction and justify/align for non-module component trees.
-		layoutUnits = computeFallbackFlexLayout(rt.root, trees, width, height, rt.canvasRenderer.MeasureNode)
+		layoutUnits = computeFallbackFlexLayout(rt.root, trees, width, height, rt.canvasRenderer.MeasureNodeDimensions)
 	}
 	img, newRegions, err := rt.canvasRenderer.Image(trees, width, height, bg, fg, layoutUnits)
 	if err != nil {
@@ -804,7 +804,8 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 
 // computeFallbackFlexLayout computes tree positions from the DSL flex layout when
 // the top-level child is not a direct flex (e.g., wrapped in a scrollable).
-func computeFallbackFlexLayout(root dsl.Element, trees []*components.RenderTree, parentW, parentH int, measureNode func(*components.RenderNode) int) []components.LayoutUnit {
+// measureNode returns (width, height).
+func computeFallbackFlexLayout(root dsl.Element, trees []*components.RenderTree, parentW, parentH int, measureNode func(*components.RenderNode) (int, int)) []components.LayoutUnit {
 	outer, ok := findWrappedFlex(root, trees)
 	if !ok {
 		return nil
@@ -835,15 +836,19 @@ func findWrappedFlex(root dsl.Element, trees []*components.RenderTree) (dsl.Elem
 	return outer, true
 }
 
-func buildFallbackFlexItems(outer dsl.Element, trees []*components.RenderTree, parentH int, measureNode func(*components.RenderNode) int) []flex.Item {
+func buildFallbackFlexItems(outer dsl.Element, trees []*components.RenderTree, parentH int, measureNode func(*components.RenderNode) (int, int)) []flex.Item {
 	items := make([]flex.Item, 0, len(trees))
 	container := propsToContainer(outer.Props)
 	for i := range trees {
 		item := propsToItem(outer.Children[i].Props)
 		if trees[i] != nil && trees[i].Root != nil {
-			item.IntrinsicW = measureNode(trees[i].Root)
+			w, h := measureNode(trees[i].Root)
+			item.IntrinsicW = w
+			if item.IntrinsicH <= 0 {
+				item.IntrinsicH = h
+			}
 		}
-		// Only stretch cross-axis for row layouts. Column items keep their intrinsic height.
+		// Stretch cross-axis for row layouts when no intrinsic height is set.
 		if item.IntrinsicH <= 0 && container.Direction == flex.Row {
 			item.IntrinsicH = parentH
 		}

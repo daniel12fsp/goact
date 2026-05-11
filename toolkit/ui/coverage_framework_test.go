@@ -1500,8 +1500,8 @@ func TestComputeTopLevelLayoutUnits_ChildCountMismatch(t *testing.T) {
 	trees := []*components.RenderTree{
 		{Root: &components.RenderNode{Type: components.RenderNodeText, Text: "only-one"}},
 	}
-	units := ComputeTopLevelLayoutUnits(root, trees, 500, 30, func(n *components.RenderNode) int {
-		return 10
+	units := ComputeTopLevelLayoutUnits(root, trees, 500, 30, func(n *components.RenderNode) (int, int) {
+		return 10, 10
 	})
 	if units != nil {
 		t.Errorf("expected nil units for count mismatch (trees=1, children=2), got %d", len(units))
@@ -1517,8 +1517,8 @@ func TestComputeTopLevelLayoutUnits_IntrinsicHZero(t *testing.T) {
 	trees := []*components.RenderTree{
 		{Root: &components.RenderNode{Type: components.RenderNodeText, Text: "a"}},
 	}
-	units := ComputeTopLevelLayoutUnits(root, trees, 500, 30, func(n *components.RenderNode) int {
-		return 0
+	units := ComputeTopLevelLayoutUnits(root, trees, 500, 30, func(n *components.RenderNode) (int, int) {
+		return 0, 0
 	})
 	if len(units) != 1 {
 		t.Fatalf("expected 1 unit, got %d", len(units))
@@ -1531,8 +1531,8 @@ func TestComputeTopLevelLayoutUnits_IntrinsicHZero(t *testing.T) {
 func TestComputeTopLevelLayoutUnits_EmptyChildren(t *testing.T) {
 	root := dsl.Window(nil, dsl.Flex(nil))
 	trees := []*components.RenderTree{}
-	units := ComputeTopLevelLayoutUnits(root, trees, 500, 30, func(n *components.RenderNode) int {
-		return 10
+	units := ComputeTopLevelLayoutUnits(root, trees, 500, 30, func(n *components.RenderNode) (int, int) {
+		return 10, 10
 	})
 	if units != nil {
 		t.Errorf("expected nil units for empty children, got %d", len(units))

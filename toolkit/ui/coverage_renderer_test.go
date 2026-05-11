@@ -55,6 +55,9 @@ func (m *mockCanvasRendererForContent) MeasureNode(n *components.RenderNode) int
 	}
 	return 0
 }
+func (m *mockCanvasRendererForContent) MeasureNodeDimensions(n *components.RenderNode) (int, int) {
+	return m.MeasureNode(n), 0
+}
 func (m *mockCanvasRendererForContent) Image(trees []*components.RenderTree, w, h int, bg, fg *components.RenderColor, units []components.LayoutUnit) (*image.RGBA, []render.ClickRegion, error) {
 	return m.imgResult, m.imgRegions, m.imgErr
 }

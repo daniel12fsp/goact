@@ -84,9 +84,10 @@ type stubCanvasRenderer struct {
 	imageErr error
 }
 
-func (r *stubCanvasRenderer) Theme() render.ThemeConfig                { return render.ThemeConfig{} }
-func (r *stubCanvasRenderer) SetTheme(_ render.ThemeConfig)            {}
-func (r *stubCanvasRenderer) MeasureNode(_ *components.RenderNode) int { return 0 }
+func (r *stubCanvasRenderer) Theme() render.ThemeConfig                                 { return render.ThemeConfig{} }
+func (r *stubCanvasRenderer) SetTheme(_ render.ThemeConfig)                             {}
+func (r *stubCanvasRenderer) MeasureNode(_ *components.RenderNode) int                  { return 0 }
+func (r *stubCanvasRenderer) MeasureNodeDimensions(_ *components.RenderNode) (int, int) { return 0, 0 }
 func (r *stubCanvasRenderer) Image(_ []*components.RenderTree, _, _ int, _, _ *components.RenderColor, _ []components.LayoutUnit) (*image.RGBA, []render.ClickRegion, error) {
 	if r.imageErr != nil {
 		return nil, nil, r.imageErr
