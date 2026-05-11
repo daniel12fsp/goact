@@ -187,6 +187,20 @@ func TestMatcher_ScoreNonConsecutiveSpans(t *testing.T) {
 	}
 }
 
+func TestMatcher_ScorePrefersBestNonSequentialAlignment(t *testing.T) {
+	m := New(0)
+	score, spans := m.Score("abc", "a_b_c abc")
+	if score == 0 {
+		t.Fatalf("score = %f, want > 0", score)
+	}
+	if len(spans) != 1 {
+		t.Fatalf("span len = %d, want 1", len(spans))
+	}
+	if spans[0].Start != 6 || spans[0].End != 9 {
+		t.Fatalf("span = [%d,%d), want [6,9)", spans[0].Start, spans[0].End)
+	}
+}
+
 func TestMatcher_SortByScoreDescending(t *testing.T) {
 	m := New(0)
 	// "abc" should score higher on "abcxyz" than "axbycz"

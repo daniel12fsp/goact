@@ -4,6 +4,7 @@ package fuzzy
 import (
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Matcher performs fuzzy string matching with a score threshold.
@@ -83,15 +84,7 @@ func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
 		return 0, nil
 	}
 
-	indices := make([]int, 0, len(queryRunes))
-	q := 0
-	for i := 0; i < len(targetRunes) && q < len(queryRunes); i++ {
-		if targetRunes[i] == queryRunes[q] {
-			indices = append(indices, i)
-			q++
-		}
-	}
-
+	indices := bestMatchIndices(queryRunes, targetRunes)
 	if len(indices) != len(queryRunes) {
 		return 0, nil
 	}
@@ -100,6 +93,140 @@ func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
 	score := computeScore(indices, len(queryRunes), len(targetRunes))
 
 	return score, spans
+}
+
+type pathCell struct {
+	score float32
+	prev  int
+	ok    bool
+}
+
+func bestMatchIndices(queryRunes, targetRunes []rune) []int {
+	if len(queryRunes) == 0 || len(targetRunes) == 0 {
+		return nil
+	}
+
+	dp := make([][]pathCell, len(queryRunes))
+	for i := range dp {
+		dp[i] = make([]pathCell, len(targetRunes))
+	}
+
+	seedFirstRow(dp[0], queryRunes[0], targetRunes)
+	for qi := 1; qi < len(queryRunes); qi++ {
+		fillPathRow(dp[qi], dp[qi-1], queryRunes[qi], targetRunes)
+	}
+
+	bestEnd := bestPathEnd(dp[len(dp)-1])
+	if bestEnd < 0 {
+		return nil
+	}
+
+	return backtrackPath(dp, bestEnd)
+}
+
+func seedFirstRow(row []pathCell, queryRune rune, targetRunes []rune) {
+	for ti := range targetRunes {
+		if queryRune != targetRunes[ti] {
+			continue
+		}
+		row[ti] = pathCell{score: firstMatchScore(targetRunes, ti), prev: -1, ok: true}
+	}
+}
+
+func fillPathRow(row, prevRow []pathCell, queryRune rune, targetRunes []rune) {
+	for ti := range targetRunes {
+		if queryRune != targetRunes[ti] {
+			continue
+		}
+		bestScore, bestPrev := bestTransition(prevRow, targetRunes, ti)
+		if bestPrev < 0 {
+			continue
+		}
+		row[ti] = pathCell{score: bestScore, prev: bestPrev, ok: true}
+	}
+}
+
+func bestTransition(prevRow []pathCell, targetRunes []rune, next int) (float32, int) {
+	bestScore := float32(-1)
+	bestPrev := -1
+	for prev := 0; prev < next; prev++ {
+		if !prevRow[prev].ok {
+			continue
+		}
+		candidate := prevRow[prev].score + transitionScore(targetRunes, prev, next)
+		if candidate > bestScore {
+			bestScore = candidate
+			bestPrev = prev
+		}
+	}
+	return bestScore, bestPrev
+}
+
+func bestPathEnd(row []pathCell) int {
+	bestScore := float32(-1)
+	bestEnd := -1
+	for ti := range row {
+		if !row[ti].ok {
+			continue
+		}
+		if row[ti].score > bestScore {
+			bestScore = row[ti].score
+			bestEnd = ti
+		}
+	}
+	return bestEnd
+}
+
+func backtrackPath(dp [][]pathCell, end int) []int {
+	indices := make([]int, len(dp))
+	cursor := end
+	for qi := len(dp) - 1; qi >= 0; qi-- {
+		indices[qi] = cursor
+		cursor = dp[qi][cursor].prev
+	}
+	return indices
+}
+
+func firstMatchScore(targetRunes []rune, idx int) float32 {
+	score := float32(1)
+	if idx == 0 {
+		score += 0.6
+	}
+	if isWordBoundary(targetRunes, idx) {
+		score += 0.3
+	}
+	score -= float32(idx) * 0.01
+	return score
+}
+
+func transitionScore(targetRunes []rune, prev, next int) float32 {
+	gap := next - prev - 1
+	score := float32(1)
+	if gap == 0 {
+		score += 1.15
+	} else {
+		score -= float32(gap) * 0.18
+	}
+	if isWordBoundary(targetRunes, next) {
+		score += 0.15
+	}
+	return score
+}
+
+func isWordBoundary(targetRunes []rune, idx int) bool {
+	if idx <= 0 || idx >= len(targetRunes) {
+		return idx == 0
+	}
+	prev := targetRunes[idx-1]
+	if unicode.IsSpace(prev) {
+		return true
+	}
+	switch prev {
+	case '-', '_', '/', '.', ':', '+':
+		return true
+	default:
+		return false
+	}
 }
 
 func buildSpans(indices []int) []MatchSpan {
