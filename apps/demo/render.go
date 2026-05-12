@@ -40,18 +40,9 @@ func RenderRoot(onClose func(), store *flux.Store) dsl.Element {
 		},
 	},
 		dsl.Scrollable(map[string]any{},
-			dsl.Flex(map[string]any{"direction": "column", "justify": "flex-start", "gap": 1},
-				dsl.Button("Close", map[string]any{"name": "demo-close", "onClick": func() {
-					if onClose != nil {
-						onClose()
-					}
-				}}),
-				dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "align": "flex-start", "gap": 1},
-					components.SuggestInputDemo(amazonCities, store, func(city string) {
-						fmt.Printf("city clicked: %s\n", city)
-					}),
-				),
-			),
+			components.SuggestInputDemo(amazonCities, store, func(city string) {
+				fmt.Printf("city clicked: %s\n", city)
+			}),
 		),
 	)
 }

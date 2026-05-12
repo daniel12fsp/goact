@@ -1250,9 +1250,9 @@ func TestInput_FitInputTextToWidthEmptyText(t *testing.T) {
 func TestInput_FitInputTextToWidthTinyAvailable(t *testing.T) {
 	style := RenderStyle{Width: 3, BorderWidth: 1}
 	// available = 3-2 = 1, maxRunes = max(1, 1/8) = 1
-	// drops 4 leading runes from "hello", leaving last rune "o"
-	if got := fitInputTextToWidth("hello", style); got != "o" {
-		t.Fatalf("fitInputTextToWidth tiny = %q, want o", got)
+	// keeps first rune "h" from "hello"
+	if got := fitInputTextToWidth("hello", style); got != "h" {
+		t.Fatalf("fitInputTextToWidth tiny = %q, want h", got)
 	}
 }
 

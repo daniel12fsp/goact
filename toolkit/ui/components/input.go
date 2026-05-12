@@ -708,17 +708,12 @@ func fitInputTextToWidth(text string, style RenderStyle) string {
 		maxRunes = 1
 	}
 
-	runeCount := utf8.RuneCountInString(text)
-	if runeCount <= maxRunes {
+	runes := []rune(text)
+	if len(runes) <= maxRunes {
 		return text
 	}
 
-	drop := runeCount - maxRunes
-	for i := 0; i < drop; i++ {
-		_, size := utf8.DecodeRuneInString(text)
-		text = text[size:]
-	}
-	return text
+	return string(runes[:maxRunes])
 }
 
 func inputMaxRunes(style RenderStyle) int {

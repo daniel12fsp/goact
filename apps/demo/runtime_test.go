@@ -102,7 +102,7 @@ func TestRuntimeRegisterComponentsNoopForNilRegistrarAndNilApp(t *testing.T) {
 	}
 }
 
-func TestRenderRootOnClickHandlerCalled(t *testing.T) {
+func TestRenderRootWindowEscapeHandlerCalled(t *testing.T) {
 	t.Parallel()
 
 	called := false
@@ -110,49 +110,35 @@ func TestRenderRootOnClickHandlerCalled(t *testing.T) {
 
 	root := RenderRoot(onClose, testStore())
 
-	// Navigate DSL tree: Window > Scrollable > Flex > Button[0]
-	scrollable := root.Children[0]
-	if scrollable.Type != "scrollable" {
-		t.Fatalf("expected scrollable, got %s", scrollable.Type)
-	}
-	flex := scrollable.Children[0]
-	if flex.Type != "flex" {
-		t.Fatalf("expected flex, got %s", flex.Type)
-	}
-	button := flex.Children[0]
-	if button.Type != "button" {
-		t.Fatalf("expected button, got %s", button.Type)
+	if root.Type != "window" {
+		t.Fatalf("expected window, got %s", root.Type)
 	}
 
-	onClick, ok := button.GetProp("onClick").(func())
+	onKeyPress, ok := root.GetProp("onKeyPress").(func(*dsl.KeyEvent))
 	if !ok {
-		t.Fatalf("expected onClick func, got %T", button.GetProp("onClick"))
+		t.Fatalf("expected onKeyPress func, got %T", root.GetProp("onKeyPress"))
 	}
 
-	// Trigger the onClick handler
-	onClick()
+	ev := &dsl.KeyEvent{KeySym: dsl.KeySymEscape}
+	onKeyPress(ev)
 	if !called {
-		t.Fatalf("expected onClose to be called")
+		t.Fatalf("expected onClose to be called on Escape")
 	}
 }
 
-func TestRenderRootOnClickHandlerNilOnClose(t *testing.T) {
+func TestRenderRootWindowEscapeHandlerNilOnClose(t *testing.T) {
 	t.Parallel()
 
 	root := RenderRoot(nil, testStore())
 
-	// Navigate DSL tree to the button
-	scrollable := root.Children[0]
-	flex := scrollable.Children[0]
-	button := flex.Children[0]
-
-	onClick, ok := button.GetProp("onClick").(func())
+	onKeyPress, ok := root.GetProp("onKeyPress").(func(*dsl.KeyEvent))
 	if !ok {
-		t.Fatalf("expected onClick func, got %T", button.GetProp("onClick"))
+		t.Fatalf("expected onKeyPress func, got %T", root.GetProp("onKeyPress"))
 	}
 
-	// Trigger onClick with nil onClose - should not panic
-	onClick()
+	// Trigger Escape with nil onClose - should not panic
+	ev := &dsl.KeyEvent{KeySym: dsl.KeySymEscape}
+	onKeyPress(ev)
 }
 
 func TestRuntimeStartWithNilApp_ReturnsNil(t *testing.T) {
