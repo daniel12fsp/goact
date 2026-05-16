@@ -2,17 +2,15 @@
 package main
 
 import (
-	"context"
 	"flag"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
 	baricons "bar/icons"
 	searchtower "search_tower"
+	"toolkit/apputil"
 	"toolkit/log"
-	"ui_toolkit_root/apps/apputil"
 )
 
 func main() {
@@ -20,45 +18,21 @@ func main() {
 	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
 	flag.Parse()
 
-	level, err := apputil.ParseLogLevel(logLevel)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "invalid startup options: %v\n", err)
-		os.Exit(1)
-	}
-	log.Init(os.Stderr, level)
-
 	ctx, cancel := apputil.ContextWithSignals()
 	defer cancel()
 
 	config := searchtower.DefaultConfig()
 	historyPath, history := loadHistory()
 	sources := searchtower.BuildSources(config, launchCommand)
-	runtime := searchtower.NewRuntime(config, history, sources)
-	defer saveHistory(historyPath, runtime)
+	rt := searchtower.NewRuntime(config, history, sources)
+	defer saveHistory(historyPath, rt)
 
-	if err := runtime.Start(ctx); err != nil {
-		log.Error("search_tower: failed to start", "error", err)
-		os.Exit(1)
-	}
-	defer func() {
-		if stopErr := runtime.Stop(); stopErr != nil {
-			log.Error("search_tower: stop failed", "error", stopErr)
-		}
-	}()
-
-	framework, err := apputil.NewFrameworkRuntime(runtime, baricons.NewImageProvider(), apputil.RuntimeConfig{})
-	if err != nil {
-		log.Error("search_tower: framework init failed", "error", err)
-		os.Exit(1)
-	}
-	defer func() {
-		if closeErr := framework.Close(); closeErr != nil {
-			log.Error("search_tower: close failed", "error", closeErr)
-		}
-	}()
-
-	if err := framework.Run(ctx); err != nil && err != context.Canceled {
-		log.Error("search_tower: runtime failed", "error", err)
+	if err := apputil.Launch(ctx, rt, apputil.LaunchConfig{
+		AppName:  "search_tower",
+		LogLevel: logLevel,
+		Images:   baricons.NewImageProvider(),
+	}); err != nil {
+		log.Error("search_tower: launch failed", "error", err)
 		os.Exit(1)
 	}
 }

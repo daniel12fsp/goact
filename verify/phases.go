@@ -63,7 +63,9 @@ func phaseFormatAndBoundary(cfg config) phase {
 }
 
 func phaseLint(mods []module, pkgs []string) phase {
-	ph := phase{Name: "lint", Parallel: true}
+	// golangci-lint uses a global cache lock and will fail with:
+	// "parallel golangci-lint is running" when invoked concurrently.
+	ph := phase{Name: "lint", Parallel: false}
 	for _, m := range mods {
 		ph.Tasks = append(ph.Tasks, task{
 			Step:           "lint_" + slug(m.Rel),
@@ -110,9 +112,9 @@ func phaseCleanTestCache(mods []module) phase {
 func phaseUnitTestsRoot(cfg config, pkgs []string) phase {
 	ph := phase{Name: "unit-tests-root", Parallel: false}
 
-	// Keep workspace-root coverage semantics focused on the root module (apps/apputil).
+	// Keep workspace-root coverage semantics focused on the shared toolkit apputil package.
 	// Other modules are tested in their own phases.
-	coverPkgArg := "./apps/apputil"
+	coverPkgArg := "./toolkit/apputil"
 
 	ph.Tasks = append(ph.Tasks,
 		task{

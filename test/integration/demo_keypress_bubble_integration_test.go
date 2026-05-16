@@ -10,10 +10,10 @@ import (
 
 	baricons "bar/icons"
 	"demo"
+	"toolkit/apputil"
 	"toolkit/automation"
 	dsl "toolkit/dsl"
 	uicomponent "toolkit/ui/components"
-	"ui_toolkit_root/apps/apputil"
 )
 
 func TestDemo_KeyPress_BubblesToWindowAndCloses(t *testing.T) {

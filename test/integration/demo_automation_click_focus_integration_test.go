@@ -9,8 +9,8 @@ import (
 
 	baricons "bar/icons"
 	"demo"
+	"toolkit/apputil"
 	"toolkit/automation"
-	"ui_toolkit_root/apps/apputil"
 )
 
 func TestDemo_Automation_ClickFocusesInput(t *testing.T) {

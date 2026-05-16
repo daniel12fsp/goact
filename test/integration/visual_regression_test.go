@@ -15,12 +15,12 @@ import (
 
 	"bar"
 	baricons "bar/icons"
+	"toolkit/apputil"
 	displayer "toolkit/displayer"
 	dsl "toolkit/dsl"
 	renderpkg "toolkit/render"
 	"toolkit/ui"
 	"toolkit/ui/components"
-	"ui_toolkit_root/apps/apputil"
 
 	"demo"
 	searchtower "search_tower"

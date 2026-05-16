@@ -9,7 +9,7 @@ import (
 
 	"bar"
 	baricons "bar/icons"
-	"ui_toolkit_root/apps/apputil"
+	"toolkit/apputil"
 )
 
 func TestBar_FrameworkRuntime_X11_StartsAndRenders(t *testing.T) {
