@@ -1596,30 +1596,28 @@ func TestVerifier_PrintFailure(t *testing.T) {
 		{Step: "test", Kind: "lint", File: "f.go", Line: 5, Message: "issue", Rerun: "go test"},
 	}
 	// Just verify it doesn't panic
-	v.printFailure(f, findings, "/tmp/summary.json", "/tmp/summary.txt")
+	v.printFailure(f, findings)
 }
 
-func TestVerifier_PrintFailure_Verbose(t *testing.T) {
+func TestVerifier_PrintFailure_NilFindings(t *testing.T) {
 	_ = t
-	v := &verifier{cfg: config{tailLines: 10, verbose: true}}
+	v := &verifier{cfg: config{tailLines: 10, verbose: false}}
 	f := taskResult{
-		Task:       task{Name: "task", Step: "step"},
-		CmdPath:    "/tmp/cmd",
-		RawLogPath: "/tmp/raw",
+		Task:   task{Name: "task", Step: "step"},
+		Stdout: []byte("out"),
+		Stderr: []byte("err"),
 	}
-	v.printFailure(f, nil, "/tmp/s.json", "/tmp/s.txt")
+	v.printFailure(f, nil)
 }
 
 func TestVerifier_PrintFailure_TailEmpty(t *testing.T) {
 	_ = t
 	v := &verifier{cfg: config{tailLines: 10}}
 	f := taskResult{
-		Task:       task{Name: "task", Step: "step"},
-		CmdPath:    "/tmp/cmd",
-		RawLogPath: "/tmp/raw",
+		Task: task{Name: "task", Step: "step"},
 	}
 	// No stdout/stderr → tail should be empty, no log tail printed
-	v.printFailure(f, nil, "/tmp/s.json", "/tmp/s.txt")
+	v.printFailure(f, nil)
 }
 
 // --- taskPaths edge cases ---
@@ -1757,27 +1755,48 @@ func TestRunTask_WithTimeout(t *testing.T) {
 	}
 }
 
-// --- verifier.go: printLintJSONL ---
+// --- verifier.go: formatFinding ---
 
-func TestVerifier_PrintLintJSONL(t *testing.T) {
-	v := &verifier{cfg: config{}}
-	findings := []report.Finding{
-		{Step: "lint_root", Kind: "lint", File: "f.go", Line: 10, Column: 5, Message: "unused-parameter: x is unused"},
-		{Step: "test", Kind: "test", File: "t_test.go", Message: "FAIL"},
-		{Step: "lint_root", Kind: "lint", File: "g.go", Line: 3, Message: "errcheck: error not checked"},
+func TestFormatFinding(t *testing.T) {
+	tests := []struct {
+		name string
+		f    report.Finding
+		want string
+	}{
+		{
+			name: "full location",
+			f:    report.Finding{Kind: "lint", File: "f.go", Line: 10, Column: 5, Message: "unused-parameter: x is unused"},
+			want: "f.go:10:5 lint unused-parameter: x is unused",
+		},
+		{
+			name: "line only",
+			f:    report.Finding{Kind: "build", File: "b.go", Line: 23, Message: "undefined: foo"},
+			want: "b.go:23 build undefined: foo",
+		},
+		{
+			name: "no location",
+			f:    report.Finding{Kind: "test", File: "__unmapped__", Message: "package failed"},
+			want: "? test package failed",
+		},
+		{
+			name: "empty file",
+			f:    report.Finding{Kind: "gofmt", Message: "file not formatted"},
+			want: "? gofmt file not formatted",
+		},
+		{
+			name: "column zero treated as line only",
+			f:    report.Finding{Kind: "test", File: "t.go", Line: 42, Message: "assertion failed"},
+			want: "t.go:42 test assertion failed",
+		},
 	}
-	// Just verify it doesn't panic; output goes to stdout.
-	v.printLintJSONL(findings)
-	if t == nil {
-		t.Error("t should not be nil")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := formatFinding(tt.f)
+			if got != tt.want {
+				t.Errorf("formatFinding = %q, want %q", got, tt.want)
+			}
+		})
 	}
-}
-
-func TestVerifier_PrintLintJSONL_Empty(t *testing.T) {
-	v := &verifier{cfg: config{}}
-	v.printLintJSONL(nil)
-	v.printLintJSONL([]report.Finding{{Kind: "build"}})
-	_ = t
 }
 
 // --- verifier.go: printCoverageTotal ---

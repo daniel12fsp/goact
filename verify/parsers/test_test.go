@@ -297,6 +297,7 @@ func TestExtractGoFileLoc(t *testing.T) {
 		{"  pkg/file_test.go:10: assertion\n", "pkg/file_test.go", 10},
 		{"no match here", "", 0},
 		{"file.go:abc:", "", 0},
+		{"f.go:99999999999999999999: msg", "", 0}, // int overflow in Atoi
 	}
 	for _, tt := range tests {
 		f, ln := extractGoFileLoc(tt.input)

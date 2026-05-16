@@ -41,7 +41,9 @@ If a Boundary Violation (e.g., Toolkit imports App) is detected:
 
 - **Feedback Loop:** If a pitfall recurs, append a 1-sentence bullet to "Coding Laws".
 - **Concise Reporting:** When editing, report only: 1) Files changed, 2) Logic changed, 3) Verify result.
-- **Verification (Hard Stop):** No task is complete until verification passes.
+- **Verification (Hard Stop):** No task is complete until `./scripts/verify.sh` passes (exit 0).
+- **Verification Skip:** If no `*.go` or `*.mod` files changed, verify can be skipped for commit/planning.
+- **Coverage Policy:** Total coverage ≥90%. Never decrease coverage. Any drop is a regression.
 
 ## Go Coverage: Verifying Uncovered Lines (Pitfall Prevention)
 
@@ -99,13 +101,69 @@ go tool cover -func=/tmp/cov.out | grep -v '100.0%'
 If the list shrinks, the new tests hit their targets. If not, re-map the
 remaining spans against the **current** source (step 4).
 
+## Verify Quality Gate
+
+Exit codes: **0** = all checks passed. **1** = one or more failures.
+Fails on first error, aborts remaining phases.
+
+### Invocation
+
+```bash
+# Full run (coverage≥90% enforced):
+UNIT_TIMEOUT=2m INTEGRATION_TIMEOUT=2m ./scripts/verify.sh 2>&1
+
+# Disable coverage gate for quick iteration:
+COVERAGE_THRESHOLD=0 UNIT_TIMEOUT=2m INTEGRATION_TIMEOUT=2m ./scripts/verify.sh 2>&1
+
+# Rerun only failing step (step name printed on failure):
+./scripts/verify.sh lint_toolkit
+./scripts/verify.sh test_root
+```
+
+### Phases (execution order)
+
+| Phase | Step names | Parallel | Fail condition |
+|-------|-----------|----------|---------------|
+| **format+boundary** | `gofmt`, `boundary` | yes | gofmt findings + boundary violations |
+| **discovery-audit** | `discovery_audit` | no | informational only |
+| **lint** | `lint_`, `lint_apps_bar`, `lint_apps_demo`, `lint_apps_search_tower`, `lint_toolkit` | no (cache lock) | any lint issue |
+| **build** | `build_`, `build_apps_bar`, `build_apps_demo`, `build_apps_search_tower`, `build_toolkit` | yes | compile errors |
+| **clean-testcache** | `clean_`, `clean_apps_bar`, `clean_apps_demo`, `clean_apps_search_tower`, `clean_toolkit` | yes | — |
+| **unit-tests-root** | `test_root`, `coverage_root` | no | test failures + coverage <90% |
+| **unit-tests-other** | `test_apps_bar`, `test_apps_demo`, `test_apps_search_tower`, `test_toolkit` | yes | test failures |
+| **integration** | `integration` | no | xvfb integration test failures |
+
+### Lint Configuration (`.golangci.yml`)
+
+Enabled linters: `errcheck`, `gosimple`, `govet`, `ineffassign`, `staticcheck`, `unused`, `revive`, `cyclop` (max 10), `goconst` (≥3 occurrences, min len 3), `bodyclose`, `gosec` (G104/G115 excluded), `unparam`, `copyloopvar`, `misspell`, `whitespace`, `nolintlint` (require explanation+specific), `prealloc`, `unconvert`, `dupl`, `depguard`.
+
+`//nolint:` directives forbidden. All lint issues cause failure.
+
+### Coverage Gate
+
+- Root module (`./...`) uses `-coverpkg ./...` for cross-package coverage.
+- Tested with `-race -json -count=1`. Profile at `/tmp/verify.cover.out`.
+- Gate enforces `total ≥ COVERAGE_THRESHOLD%` (default 90%).
+- Other modules (apps/*, toolkit) run `-race -json -count=1` without coverage gate.
+- Integration: `xvfb-run -a go test -race -json -count=1 -tags integration ./test/integration/...`
+
+### Failure Output Format
+
+On failure, prints (to stderr):
+- Failed task name and duration
+- Inline command (ready to copy-paste)
+- Issues in `file:line:column kind message` format, one per line
+- Log tail
+- Rerun commands (targeted `go test -run` for specific failures)
+- Step name for targeted rerun (`./scripts/verify.sh <step>`)
+
+All paths printed are relative to project root. No file paths to summary/log files printed — output is self-contained.
+
 ## Test & Verify Policy
 
-- **Test execution flags (races/deadlocks):** For *any* unit or integration `go test` command you run locally or document in plans/PRs, include `-race -timeout 1m`.
-  - Unit example: `go test -race -count=1 -timeout 1m ./...`
-  - Integration example: `xvfb-run -a go test -race -count=1 -tags integration -timeout 1m ./test/integration/...`
-  - When using `./scripts/verify.sh`, set `UNIT_TIMEOUT=1m INTEGRATION_TIMEOUT=1m` to enforce the same rule.
-- **Validation:** Run `./scripts/verify.sh` (includes `golangci-lint` and `go test`).
+- **Test execution flags (races/deadlocks):** For *any* unit or integration `go test` command, include `-race -count=1 -timeout 1m`.
+- **Validation:** `./scripts/verify.sh` (gofmt, boundary, lint, build, test, coverage gate, integration).
+- **Rerun single step:** `./scripts/verify.sh <step_name>` (step names listed in Verify Quality Gate table above).
 - **Format Enforcement Before Finish:** Run `gofmt -s -w .` before finishing work.
 - **Assertion Changes:** Explain _why_ a test assertion is wrong before modifying it.
 - **Requirement:** Final response must state: `Verification: PASS (Exit 0)`.

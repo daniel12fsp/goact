@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"ui_toolkit_root/verify/report"
@@ -28,6 +28,14 @@ func newVerifier(cfg config, logRoot string) *verifier {
 }
 
 func (v *verifier) run(ctx context.Context) int {
+	// Print discovered modules at start.
+	mods := discoverModules(v.cfg.rootDir)
+	modNames := make([]string, 0, len(mods))
+	for _, m := range mods {
+		modNames = append(modNames, m.Rel)
+	}
+	fmt.Printf("[verify] modules: %s\n", strings.Join(modNames, ", "))
+
 	phases, err := buildPhases(v.cfg, v.onlySteps)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] error: %v\n", err)
@@ -36,49 +44,15 @@ func (v *verifier) run(ctx context.Context) int {
 
 	findings, failed := v.runner.runPhases(ctx, phases)
 
-	// Print lint findings as JSONL to stdout and coverage total.
-	v.printLintJSONL(findings)
 	v.printCoverageTotal()
-
-	groups := report.GroupFindingsByFile(findings)
-	summaryDir := filepath.Join(v.logRoot, "summary")
-	if err := os.MkdirAll(summaryDir, 0o750); err != nil {
-		fmt.Fprintf(os.Stderr, "[verify] warn: create summary dir: %v\n", err)
-	}
-	jsonPath := filepath.Join(summaryDir, "grouped-by-file.json")
-	txtPath := filepath.Join(summaryDir, "grouped-by-file.txt")
-	if b, err := report.GroupedByFileJSON(groups); err == nil {
-		if err := os.WriteFile(jsonPath, b, 0o600); err != nil {
-			fmt.Fprintf(os.Stderr, "[verify] warn: write summary json: %v\n", err)
-		}
-	} else {
-		fmt.Fprintf(os.Stderr, "[verify] warn: build summary json: %v\n", err)
-	}
-	if err := os.WriteFile(txtPath, report.GroupedByFileText(groups), 0o600); err != nil {
-		fmt.Fprintf(os.Stderr, "[verify] warn: write summary txt: %v\n", err)
-	}
 
 	if failed == nil {
 		fmt.Printf("[verify] all checks passed\n")
 		return 0
 	}
 
-	v.printFailure(*failed, findings, jsonPath, txtPath)
+	v.printFailure(*failed, findings)
 	return 1
-}
-
-// printLintJSONL writes each lint finding to stdout as a single JSON line.
-func (v *verifier) printLintJSONL(findings []report.Finding) {
-	for _, f := range findings {
-		if f.Kind != "lint" {
-			continue
-		}
-		line, err := json.Marshal(f)
-		if err != nil {
-			continue
-		}
-		fmt.Println(string(line))
-	}
 }
 
 // printCoverageTotal reads the coverage gate task output and prints the total line.
@@ -136,31 +110,77 @@ func (v *verifier) printCoverageTotalFromProfile() {
 	}
 }
 
-func (v *verifier) printFailure(f taskResult, findings []report.Finding, summaryJSON string, summaryText string) {
+func (v *verifier) printFailure(f taskResult, findings []report.Finding) {
 	fmt.Fprintf(os.Stderr, "[verify] FAILED: %s (%s)\n", f.Task.Name, formatDuration(f.Duration))
 	if f.TimedOut {
 		fmt.Fprintf(os.Stderr, "[verify] reason: timeout\n")
 	}
-	fmt.Fprintf(os.Stderr, "[verify] command file: %s\n", f.CmdPath)
-	fmt.Fprintf(os.Stderr, "[verify] raw log: %s\n", f.RawLogPath)
-	fmt.Fprintf(os.Stderr, "[verify] grouped summary: %s\n", summaryText)
+	// Inline command — no file path.
+	fmt.Fprintf(os.Stderr, "[verify] command:\n%s\n", renderCmdFile(f.Task))
+	v.printFindings(findings)
+	v.printLogTail(f)
+	v.printReruns(findings, f.Task.Step)
+}
 
+func (v *verifier) printFindings(findings []report.Finding) {
+	if len(findings) == 0 {
+		return
+	}
+	rootPrefix := v.cfg.rootDir + string(filepath.Separator)
+	sort.SliceStable(findings, func(i, j int) bool {
+		if findings[i].File != findings[j].File {
+			return findings[i].File < findings[j].File
+		}
+		if findings[i].Line != findings[j].Line {
+			return findings[i].Line < findings[j].Line
+		}
+		return findings[i].Column < findings[j].Column
+	})
+	fmt.Fprintf(os.Stderr, "[verify] issues (%d):\n", len(findings))
+	for _, fd := range findings {
+		f := fd
+		f.File = strings.TrimPrefix(f.File, rootPrefix)
+		if f.File == fd.File {
+			if rel, err := filepath.Rel(v.cfg.rootDir, f.File); err == nil && !filepath.IsAbs(rel) {
+				f.File = rel
+			}
+		}
+		fmt.Fprintf(os.Stderr, "  %s\n", formatFinding(f))
+	}
+}
+
+func (v *verifier) printLogTail(f taskResult) {
 	tail := tailLines(renderRawLog(f.Stdout, f.Stderr), v.cfg.tailLines)
 	if tail != "" {
 		fmt.Fprintf(os.Stderr, "\n[verify] log tail:\n%s\n", tail)
 	}
+}
 
+func (v *verifier) printReruns(findings []report.Finding, step string) {
 	reruns := report.UniqueRerunCommands(findings)
 	if len(reruns) > 0 {
-		fmt.Fprintf(os.Stderr, "\n[verify] rerun targets:\n")
+		fmt.Fprintf(os.Stderr, "\n[verify] rerun:\n")
 		for _, r := range reruns {
 			fmt.Fprintf(os.Stderr, "  %s\n", r)
 		}
 	}
+	// Step name for targeted rerun.
+	fmt.Fprintf(os.Stderr, "\n[verify] rerun step: %s\n", step)
+}
 
-	if v.cfg.verbose {
-		fmt.Fprintf(os.Stderr, "\n[verify] grouped summary (json): %s\n", summaryJSON)
+// formatFinding renders a single finding as file:line:col kind message.
+func formatFinding(f report.Finding) string {
+	loc := f.File
+	if loc == "" || loc == "__unmapped__" {
+		loc = "?"
 	}
+	if f.Line > 0 && f.Column > 0 {
+		return fmt.Sprintf("%s:%d:%d %s %s", loc, f.Line, f.Column, f.Kind, f.Message)
+	}
+	if f.Line > 0 {
+		return fmt.Sprintf("%s:%d %s %s", loc, f.Line, f.Kind, f.Message)
+	}
+	return fmt.Sprintf("%s %s %s", loc, f.Kind, f.Message)
 }
 
 func tailLines(s string, n int) string {

@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-# Default to disabled coverage gate unless explicitly set by caller.
-: "${COVERAGE_THRESHOLD:=0}"
+# Default: 90%. Set COVERAGE_THRESHOLD=0 to disable.
+: "${COVERAGE_THRESHOLD:=90}"
 export COVERAGE_THRESHOLD
 
 export TASK_TIMEOUT=2m

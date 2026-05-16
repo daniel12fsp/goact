@@ -157,3 +157,65 @@ func TestBytesTrimSpace(t *testing.T) {
 
 // Ensure GolangCILint implements Parser.
 var _ Parser = GolangCILint{}
+
+func TestLintStdoutJSONLFilter(t *testing.T) {
+	// Filter with issues → produces JSONL.
+	payload := golangciJSON{
+		Issues: []struct {
+			FromLinter string `json:"FromLinter"`
+			Text       string `json:"Text"`
+			Pos        struct {
+				Filename string `json:"Filename"`
+				Line     int    `json:"Line"`
+				Column   int    `json:"Column"`
+			} `json:"Pos"`
+		}{
+			{FromLinter: "gosec", Text: "issue", Pos: struct {
+				Filename string `json:"Filename"`
+				Line     int    `json:"Line"`
+				Column   int    `json:"Column"`
+			}{Filename: "f.go", Line: 1, Column: 1}},
+		},
+	}
+	b, _ := json.Marshal(payload)
+	filter := LintStdoutJSONLFilter()
+	result := filter(b)
+	if len(result) == 0 {
+		t.Error("expected non-empty JSONL output")
+	}
+	// Each line should be valid JSON.
+	for _, line := range strings.Split(strings.TrimSpace(string(result)), "\n") {
+		if !json.Valid([]byte(line)) {
+			t.Errorf("invalid JSON line: %q", line)
+		}
+	}
+}
+
+func TestLintStdoutJSONLFilter_Empty(t *testing.T) {
+	filter := LintStdoutJSONLFilter()
+	// Filter returns original raw when trimmed-to-empty, not empty bytes.
+	raw := []byte("   ")
+	result := filter(raw)
+	if string(result) != string(raw) {
+		t.Errorf("expected original raw for whitespace-only, got %q", result)
+	}
+}
+
+func TestLintStdoutJSONLFilter_NotJSON(t *testing.T) {
+	filter := LintStdoutJSONLFilter()
+	raw := []byte("not json")
+	result := filter(raw)
+	if string(result) != string(raw) {
+		t.Errorf("expected raw fallback for non-JSON, got %q", result)
+	}
+}
+
+func TestLintStdoutJSONLFilter_NoIssues(t *testing.T) {
+	payload := golangciJSON{} // no issues
+	b, _ := json.Marshal(payload)
+	filter := LintStdoutJSONLFilter()
+	result := filter(b)
+	if len(result) != 0 {
+		t.Errorf("expected empty for no issues, got %q", result)
+	}
+}
