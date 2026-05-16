@@ -2,7 +2,6 @@ package searchtower
 
 import (
 	dsl "toolkit/dsl"
-	uicomponent "toolkit/ui/components"
 )
 
 // RenderRoot builds the DSL element tree for the search tower window.
@@ -30,16 +29,4 @@ func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 			dsl.SearchTower(props),
 		),
 	)
-}
-
-func toElementSpec(el dsl.Element) uicomponent.ElementSpec {
-	out := uicomponent.ElementSpec{Type: el.Type, Props: el.Props, Text: el.Text}
-	if len(el.Children) == 0 {
-		return out
-	}
-	out.Children = make([]uicomponent.ElementSpec, 0, len(el.Children))
-	for _, child := range el.Children {
-		out.Children = append(out.Children, toElementSpec(child))
-	}
-	return out
 }

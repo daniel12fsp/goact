@@ -88,7 +88,7 @@ func TestRuntimeRegisterComponentsIsSafeOnRepeatedCalls(t *testing.T) {
 func TestRuntimeRegisterComponentsNoopForNilRegistrarAndNilApp(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil, testStore())}
+	r := NewRuntimeWithDeps(nil, func(dsl.Element) runtimeApp { return nil })
 	r.RegisterComponents(nil)
 
 	registrar := newTestRegistrar()
@@ -144,7 +144,7 @@ func TestRenderRootWindowEscapeHandlerNilOnClose(t *testing.T) {
 func TestRuntimeStartWithNilApp_ReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil, testStore())}
+	r := NewRuntimeWithDeps(nil, func(dsl.Element) runtimeApp { return nil })
 	err := r.Start(context.Background())
 
 	if err != nil {
@@ -162,15 +162,15 @@ func TestRuntimeStartWithApp_ReturnsAppError(t *testing.T) {
 	})
 	err := r.Start(context.Background())
 
-	if err != wantErr {
-		t.Fatalf("expected error %v, got %v", wantErr, err)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected errors.Is(err, wantErr); err=%v", err)
 	}
 }
 
 func TestRuntimeStopWithNilApp_ReturnsNil(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil, testStore())}
+	r := NewRuntimeWithDeps(nil, func(dsl.Element) runtimeApp { return nil })
 	err := r.Stop()
 
 	if err != nil {
@@ -188,15 +188,15 @@ func TestRuntimeStopWithApp_ReturnsAppError(t *testing.T) {
 	})
 	err := r.Stop()
 
-	if err != wantErr {
-		t.Fatalf("expected error %v, got %v", wantErr, err)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected errors.Is(err, wantErr); err=%v", err)
 	}
 }
 
 func TestRuntimeRenderWithNilApp_ReturnsEmptyTree(t *testing.T) {
 	t.Parallel()
 
-	r := &Runtime{root: RenderRoot(nil, testStore())}
+	r := NewRuntimeWithDeps(nil, func(dsl.Element) runtimeApp { return nil })
 	tree, err := r.Render(context.Background())
 
 	if err != nil {

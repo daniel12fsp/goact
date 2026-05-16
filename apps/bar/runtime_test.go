@@ -267,7 +267,7 @@ func TestBarRegisterComponents(t *testing.T) {
 }
 
 func TestBarRegisterComponentsNilApp(t *testing.T) {
-	b := &Bar{app: nil}
+	b := &Bar{Core: nil}
 	b.RegisterComponents(&mockComponentRegistrar{})
 	// Should not panic
 }
@@ -379,8 +379,11 @@ func TestNewWithDepsNilFactory(t *testing.T) {
 	if b == nil {
 		t.Fatal("expected non-nil Bar when factory is nil")
 	}
-	if b.app == nil {
-		t.Fatal("expected app to be set with default factory")
+	if b.Core == nil {
+		t.Fatal("expected Core to be initialized")
+	}
+	if b.FluxStore() == nil {
+		t.Fatal("expected non-nil flux store")
 	}
 }
 

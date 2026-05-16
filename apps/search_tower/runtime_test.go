@@ -136,8 +136,8 @@ func TestRuntime_Start_AppError(t *testing.T) {
 	})
 
 	err := rt.Start(context.Background())
-	if err != expectedErr {
-		t.Fatalf("Start error = %v, want %v", err, expectedErr)
+	if !errors.Is(err, expectedErr) {
+		t.Fatalf("Start error = %v, want errors.Is(err, expectedErr)", err)
 	}
 }
 
@@ -160,8 +160,8 @@ func TestRuntime_Stop_AppError(t *testing.T) {
 	})
 
 	err := rt.Stop()
-	if err != expectedErr {
-		t.Fatalf("Stop error = %v, want %v", err, expectedErr)
+	if !errors.Is(err, expectedErr) {
+		t.Fatalf("Stop error = %v, want errors.Is(err, expectedErr)", err)
 	}
 }
 
@@ -189,8 +189,8 @@ func TestRuntime_Render_AppError(t *testing.T) {
 	})
 
 	_, err := rt.Render(context.Background())
-	if err != expectedErr {
-		t.Fatalf("Render error = %v, want %v", err, expectedErr)
+	if !errors.Is(err, expectedErr) {
+		t.Fatalf("Render error = %v, want errors.Is(err, expectedErr)", err)
 	}
 }
 
@@ -251,9 +251,6 @@ func TestRuntime_NewRuntimeWithDeps_NilFactoryUsesDefault(t *testing.T) {
 	rt := NewRuntimeWithDeps(DefaultConfig(), nil, nil, nil)
 	if rt == nil {
 		t.Fatal("expected non-nil runtime with nil factory")
-	}
-	if rt.app == nil {
-		t.Fatal("expected default app factory to be used when nil factory provided")
 	}
 	// The default factory creates a real app, so Start should work.
 	if err := rt.Start(context.Background()); err != nil {

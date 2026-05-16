@@ -1,24 +1,21 @@
 package searchtower
 
 import (
-	"context"
-
 	"search_tower/tabs"
 	dsl "toolkit/dsl"
 	"toolkit/flux"
+	tkruntime "toolkit/runtime"
 	uicomponent "toolkit/ui/components"
 )
 
 func defaultAppFactory(root dsl.Element) runtimeApp {
-	return uicomponent.NewApp(toElementSpec(root))
+	return uicomponent.NewApp(tkruntime.ToElementSpec(root))
 }
 
 // Runtime manages the search tower application lifecycle.
 type Runtime struct {
-	root       dsl.Element
-	app        runtimeApp
+	*tkruntime.Core
 	controller *SearchTower
-	store      *flux.Store
 }
 
 // NewRuntime creates a new search tower runtime with the default factory.
@@ -34,26 +31,15 @@ func NewRuntimeWithDeps(config Config, history []HistoryEntry, sources map[strin
 	if factory == nil {
 		factory = defaultAppFactory
 	}
-	return &Runtime{
-		root:       root,
-		app:        factory(root),
-		controller: controller,
-		store:      flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer))),
-	}
-}
 
-// FluxStore returns the flux store.
-func (r *Runtime) FluxStore() *flux.Store {
-	return r.store
-}
-
-// RegisterComponents registers all StateComponents with the given registrar.
-func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
-	if r.app == nil || registrar == nil {
-		return
-	}
-	r.app.SetComponentRegistrar(registrar)
-	r.app.RegisterComponents()
+	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))
+	core := tkruntime.NewCore(root, tkruntime.Options{
+		Store: store,
+		Factory: func(root dsl.Element) tkruntime.App {
+			return factory(root)
+		},
+	})
+	return &Runtime{Core: core, controller: controller}
 }
 
 // Controller returns the SearchTower controller.
@@ -61,43 +47,11 @@ func (r *Runtime) Controller() *SearchTower {
 	return r.controller
 }
 
-// RuntimeRoot returns the root DSL element.
-func (r *Runtime) RuntimeRoot() dsl.Element {
-	return r.root
-}
-
-// Start starts the runtime application.
-func (r *Runtime) Start(ctx context.Context) error {
-	if r.app == nil {
-		return nil
-	}
-	if err := r.app.Start(ctx); err != nil {
-		return err
-	}
-	r.app.RegisterComponents()
-	return nil
-}
-
-// Stop stops the runtime application.
-func (r *Runtime) Stop() error {
-	if r.app == nil {
-		return nil
-	}
-	return r.app.Stop()
-}
-
-// Render renders the current application tree.
-func (r *Runtime) Render(ctx context.Context) (*uicomponent.RenderTree, error) {
-	if r.app == nil {
-		return &uicomponent.RenderTree{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeContainer}}, nil
-	}
-	return r.app.Render(ctx)
-}
-
 // RuntimeWindowGeometry returns the window geometry from root element properties.
 func (r *Runtime) RuntimeWindowGeometry(_ *uicomponent.RenderTree) (int, int, bool) {
-	width := rootIntProp(r.root, "width", 0)
-	height := rootIntProp(r.root, "height", 0)
+	root := r.RuntimeRoot()
+	width := rootIntProp(root, "width", 0)
+	height := rootIntProp(root, "height", 0)
 	return width, height, true
 }
 

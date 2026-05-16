@@ -11,7 +11,6 @@ import (
 	"bar/components/volume"
 	"bar/components/workspace"
 	dsl "toolkit/dsl"
-	uicomponent "toolkit/ui/components"
 )
 
 var traybarForceTake bool = true
@@ -140,19 +139,4 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 	)
 
 	return root, order
-}
-
-func toElementSpec(el dsl.Element) uicomponent.ElementSpec {
-	out := uicomponent.ElementSpec{
-		Type:  el.Type,
-		Props: el.Props,
-		Text:  el.Text,
-	}
-	if len(el.Children) > 0 {
-		out.Children = make([]uicomponent.ElementSpec, 0, len(el.Children))
-		for _, child := range el.Children {
-			out.Children = append(out.Children, toElementSpec(child))
-		}
-	}
-	return out
 }

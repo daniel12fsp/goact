@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	dsl "toolkit/dsl"
+	"toolkit/runtime"
 )
 
 const elementTypeWindow = "window"
@@ -24,7 +25,7 @@ func TestRenderRootDefaultTheme(t *testing.T) {
 
 func TestToElementSpecWindow(t *testing.T) {
 	el := dsl.Window(map[string]any{"title": "test"})
-	spec := toElementSpec(el)
+	spec := runtime.ToElementSpec(el)
 
 	if spec.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", spec.Type)
@@ -39,7 +40,7 @@ func TestToElementSpecWithChildren(t *testing.T) {
 		dsl.Text("child1"),
 		dsl.Text("child2"),
 	)
-	spec := toElementSpec(el)
+	spec := runtime.ToElementSpec(el)
 
 	if len(spec.Children) != 2 {
 		t.Errorf("expected 2 children, got %d", len(spec.Children))
@@ -48,7 +49,7 @@ func TestToElementSpecWithChildren(t *testing.T) {
 
 func TestToElementSpecFlex(t *testing.T) {
 	el := dsl.Flex(map[string]any{"direction": "row"})
-	spec := toElementSpec(el)
+	spec := runtime.ToElementSpec(el)
 
 	if spec.Type != "flex" {
 		t.Errorf("expected flex type, got %s", spec.Type)
@@ -57,7 +58,7 @@ func TestToElementSpecFlex(t *testing.T) {
 
 func TestToElementSpecText(t *testing.T) {
 	el := dsl.Text("hello")
-	spec := toElementSpec(el)
+	spec := runtime.ToElementSpec(el)
 
 	if spec.Type != "text" {
 		t.Errorf("expected text type, got %s", spec.Type)
@@ -69,7 +70,7 @@ func TestToElementSpecText(t *testing.T) {
 
 func TestToElementSpecButton(t *testing.T) {
 	el := dsl.Button("click me", nil)
-	spec := toElementSpec(el)
+	spec := runtime.ToElementSpec(el)
 
 	if spec.Type != "button" {
 		t.Errorf("expected button type, got %s", spec.Type)
@@ -86,7 +87,7 @@ func TestToElementSpecNested(t *testing.T) {
 			dsl.Text("b"),
 		),
 	)
-	spec := toElementSpec(el)
+	spec := runtime.ToElementSpec(el)
 
 	if len(spec.Children) != 1 {
 		t.Fatal("expected 1 flex child")

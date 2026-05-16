@@ -9,28 +9,27 @@ import (
 	"bar/components/traybar"
 	dsl "toolkit/dsl"
 	flex "toolkit/flex"
-	"toolkit/flux"
 	"toolkit/log"
+	"toolkit/runtime"
 	"toolkit/ui"
 	uicomponent "toolkit/ui/components"
 )
 
 func defaultAppFactory(root dsl.Element) runtimeApp {
-	return uicomponent.NewApp(toElementSpec(root))
+	return uicomponent.NewApp(runtime.ToElementSpec(root))
 }
 
-// Bar manages a single bar instance on one monitor, holding components, the UI
-// app, and the flux store.
+// Bar manages a single bar instance on one monitor, holding components and the UI app.
 type Bar struct {
+	*runtime.Core
+
 	config         *Config
 	monitorID      string
 	components     map[string]module.Component
 	moduleHosts    map[string]runtimeModuleHost
 	moduleOrder    []string
-	app            runtimeApp
 	debugImagePath string
 	debugWidth     int
-	store          *flux.Store
 
 	mu      sync.RWMutex
 	started bool
@@ -66,9 +65,16 @@ func NewWithDeps(cfg *Config, _ bool, _ bool, factory appFactory) *Bar {
 	if factory == nil {
 		factory = defaultAppFactory
 	}
-	app := factory(root)
-	b := &Bar{config: cfg, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))}
-	app.SetModuleHostFactory(b.createModuleHost)
+	b := &Bar{config: cfg, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	b.Core = runtime.NewCore(root, runtime.Options{
+		Factory: func(root dsl.Element) runtime.App {
+			app := factory(root)
+			if app != nil {
+				app.SetModuleHostFactory(b.createModuleHost)
+			}
+			return app
+		},
+	})
 	return b
 }
 
@@ -89,9 +95,16 @@ func NewForMonitorWithDeps(monitorID string, cfg *Config, _ bool, _ bool, factor
 	if factory == nil {
 		factory = defaultAppFactory
 	}
-	app := factory(root)
-	b := &Bar{config: cfg, monitorID: monitorID, app: app, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder)), store: flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))}
-	app.SetModuleHostFactory(b.createModuleHost)
+	b := &Bar{config: cfg, monitorID: monitorID, components: components, moduleOrder: moduleOrder, moduleHosts: make(map[string]runtimeModuleHost, len(moduleOrder))}
+	b.Core = runtime.NewCore(root, runtime.Options{
+		Factory: func(root dsl.Element) runtime.App {
+			app := factory(root)
+			if app != nil {
+				app.SetModuleHostFactory(b.createModuleHost)
+			}
+			return app
+		},
+	})
 	return b
 }
 
@@ -126,18 +139,15 @@ func (b *Bar) Start(ctx context.Context) error {
 		b.mu.Unlock()
 		return nil
 	}
-	app := b.app
 	b.mu.Unlock()
 
-	if err := app.Start(ctx); err != nil {
+	if err := b.Core.Start(ctx); err != nil {
 		log.Error("bar: failed to start ui app", "error", err)
 		b.mu.Lock()
 		b.moduleHosts = nil
 		b.mu.Unlock()
 		return err
 	}
-
-	app.RegisterComponents()
 
 	b.mu.Lock()
 	b.started = true
@@ -154,7 +164,7 @@ func (b *Bar) Trigger(_ context.Context, requestUpdate func()) {
 
 // Render produces the bar's render tree.
 func (b *Bar) Render(ctx context.Context) (*module.RenderTree, error) {
-	tree, err := b.app.Render(ctx)
+	tree, err := b.Core.Render(ctx)
 	if err != nil {
 		return &module.RenderTree{Root: &module.Node{Type: module.NodeText, Text: fmt.Sprintf("Error: %v", err)}}, nil
 	}
@@ -192,43 +202,9 @@ func (b *Bar) RunDebugRender(ctx context.Context) error {
 	return nil
 }
 
-// RuntimeRoot returns the DSL element tree for the bar.
-func (b *Bar) RuntimeRoot() dsl.Element {
-	if b.monitorID != "" {
-		return RenderRootForMonitor(b.monitorID)
-	}
-	return RenderRoot()
-}
-
-// FluxStore returns the bar's flux store.
-func (b *Bar) FluxStore() *flux.Store {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-	return b.store
-}
-
-// RegisterComponents registers all bar components with the given registrar.
-func (b *Bar) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
-	b.mu.RLock()
-	app := b.app
-	b.mu.RUnlock()
-	if app == nil || registrar == nil {
-		return
-	}
-	app.SetComponentRegistrar(registrar)
-	app.RegisterComponents()
-}
-
 // Stop shuts down the bar's UI app and clears module hosts.
 func (b *Bar) Stop() error {
-	b.mu.Lock()
-	app := b.app
-	b.mu.Unlock()
-
-	var stopErr error
-	if app != nil {
-		stopErr = app.Stop()
-	}
+	stopErr := b.Core.Stop()
 
 	b.mu.Lock()
 	b.moduleHosts = nil

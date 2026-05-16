@@ -1,3 +1,4 @@
+// Package demo provides the demo application.
 package demo
 
 import (
