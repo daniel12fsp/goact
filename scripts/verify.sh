@@ -8,5 +8,14 @@ cd "$ROOT_DIR"
 : "${COVERAGE_THRESHOLD:=0}"
 export COVERAGE_THRESHOLD
 
+export TASK_TIMEOUT=2m
+export UNIT_TIMEOUT=2m
+export INTEGRATION_TIMEOUT=2m
+
 # Thin shim: the verifier is implemented in Go under ./verify.
-exec go run ./verify "$@"
+VERIFY_BIN="$(mktemp /tmp/verify.XXXXXX)"
+go build -o "$VERIFY_BIN" ./verify
+"$VERIFY_BIN" "$@"
+RC=$?
+rm -f "$VERIFY_BIN"
+exit $RC

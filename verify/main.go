@@ -18,26 +18,26 @@ func main() {
 		}
 		if strings.HasPrefix(a, "-") {
 			fmt.Fprintf(os.Stderr, "[verify] error: unknown flag %s\n", a)
-			os.Exit(2)
+			os.Exit(1)
 		}
 	}
 	rootDir, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] error: getwd: %v\n", err)
-		os.Exit(2)
+		os.Exit(1)
 	}
 
 	cfg, err := loadConfig(rootDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] error: %v\n", err)
-		os.Exit(2)
+		os.Exit(1)
 	}
 
 	runID := time.Now().UTC().Format("20060102T150405Z0700")
 	logRoot := filepath.Join(cfg.logDir, runID)
 	if err := os.MkdirAll(logRoot, 0o750); err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] error: mkdir %s: %v\n", logRoot, err)
-		os.Exit(2)
+		os.Exit(1)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

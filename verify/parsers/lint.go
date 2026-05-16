@@ -1,6 +1,7 @@
 package parsers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -72,4 +73,35 @@ func (GolangCILint) Parse(t TaskInfo, stdout []byte, stderr []byte) (report.Pars
 func bytesTrimSpace(b []byte) []byte {
 	s := strings.TrimSpace(string(b))
 	return []byte(s)
+}
+
+// LintStdoutJSONLFilter returns a function that transforms golangci-lint JSON
+// stdout (wrapped in {"Issues":[...], "Report":{...}}) into JSONL format:
+// one issue per line, no Report wrapper.
+func LintStdoutJSONLFilter() func([]byte) []byte {
+	return func(raw []byte) []byte {
+		b := bytesTrimSpace(raw)
+		if len(b) == 0 {
+			return raw
+		}
+
+		var payload golangciJSON
+		if err := json.Unmarshal(b, &payload); err != nil {
+			// If parsing fails, return original output unchanged.
+			return raw
+		}
+
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		for _, is := range payload.Issues {
+			if err := enc.Encode(is); err != nil {
+				return raw // fallback on encode error
+			}
+		}
+		if buf.Len() == 0 {
+			// No issues. Write empty JSONL (no contents).
+			return []byte{}
+		}
+		return buf.Bytes()
+	}
 }

@@ -71,8 +71,9 @@ func phaseLint(mods []module, pkgs []string) phase {
 			Step:           "lint_" + slug(m.Rel),
 			Name:           "golangci-lint (" + m.Rel + ")",
 			Dir:            m.Abs,
-			Command:        append([]string{"golangci-lint", "run", "--out-format", "json"}, pkgs...),
+			Command:        append([]string{"golangci-lint", "run", "--timeout", "3m", "--out-format", "json"}, pkgs...),
 			Parser:         parsers.GolangCILint{},
+			StdoutFilter:   parsers.LintStdoutJSONLFilter(),
 			FailOnFindings: true,
 			Enabled:        true,
 		})
@@ -114,7 +115,7 @@ func phaseUnitTestsRoot(cfg config, pkgs []string) phase {
 
 	// Keep workspace-root coverage semantics focused on the shared toolkit apputil package.
 	// Other modules are tested in their own phases.
-	coverPkgArg := "./toolkit/apputil"
+	coverPkgArg := "./..."
 
 	ph.Tasks = append(ph.Tasks,
 		task{

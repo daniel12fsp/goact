@@ -15,6 +15,7 @@ type config struct {
 
 	coverageThreshold  float64
 	skipCoverageGate   bool
+	taskTimeout        time.Duration
 	unitTimeout        time.Duration
 	integrationTimeout time.Duration
 	coverageProfile    string
@@ -37,6 +38,12 @@ func loadConfig(rootDir string) (config, error) {
 	c.coverageThreshold = float64(envInt("COVERAGE_THRESHOLD", 0))
 	c.skipCoverageGate = c.coverageThreshold <= 0
 	c.coverageProfile = envString("COVERPROFILE", "/tmp/verify.cover.out")
+
+	taskTimeout, err := envDuration("TASK_TIMEOUT", 3*time.Minute)
+	if err != nil {
+		return config{}, fmt.Errorf("verify/config: TASK_TIMEOUT: %w", err)
+	}
+	c.taskTimeout = taskTimeout
 
 	unitTimeout, err := envDuration("UNIT_TIMEOUT", 3*time.Minute)
 	if err != nil {

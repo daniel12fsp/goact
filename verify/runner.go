@@ -39,6 +39,9 @@ type taskResult struct {
 	CmdPath    string
 	RawLogPath string
 	ParsedPath string
+
+	Duration time.Duration
+	TimedOut bool
 }
 
 type runner struct {
@@ -96,14 +99,19 @@ func (r *runner) runPhase(ctx context.Context, ph phase) ([]report.Finding, *tas
 	var failed *taskResult
 	for res := range results {
 		findings = append(findings, res.Parsed.Findings...)
-		if res.FatalErr != nil && failed == nil {
-			failed = &res
-			cancel()
+		if res.FatalErr != nil {
+			if failed == nil {
+				failed = &res
+				cancel()
+				status := "FAIL"
+				if res.TimedOut {
+					status = "TIMEOUT"
+				}
+				fmt.Printf("[verify] %s: %s (%s)\n", res.Task.Name, status, formatDuration(res.Duration))
+			}
 			continue
 		}
-		if res.FatalErr == nil {
-			fmt.Printf("[verify] %s: OK\n", res.Task.Name)
-		}
+		fmt.Printf("[verify] %s: OK (%s)\n", res.Task.Name, formatDuration(res.Duration))
 	}
 
 	if failed != nil {
@@ -112,43 +120,70 @@ func (r *runner) runPhase(ctx context.Context, ph phase) ([]report.Finding, *tas
 	return findings, nil
 }
 
-func (r *runner) runTask(ctx context.Context, t task) taskResult {
-	res := taskResult{Task: t}
+func (r *runner) runTask(ctx context.Context, t task) (res taskResult) {
+	res = taskResult{Task: t}
+	start := time.Now()
+	defer func() { res.Duration = time.Since(start) }()
 
-	cmdPath, rawPath, parsedPath, err := r.taskPaths(t.Step)
-	if err != nil {
+	taskCtx, cancel := r.taskContext(ctx)
+	defer cancel()
+
+	if err := r.prepareTask(&res, t); err != nil {
 		res.FatalErr = err
 		return res
 	}
-	res.CmdPath, res.RawLogPath, res.ParsedPath = cmdPath, rawPath, parsedPath
 
-	if res.FatalErr = writeTaskArtifactsPre(res, t); res.FatalErr != nil {
-		return res
-	}
-
-	execErr := executeTaskCmd(ctx, &res, t)
+	execErr := executeTaskCmd(taskCtx, &res, t)
+	res.TimedOut = res.TimedOut || isTimeout(taskCtx, execErr, res.Stdout, res.Stderr)
 	if res.FatalErr != nil {
 		return res
 	}
 
-	if execErr != nil {
-		res.FatalErr = fmt.Errorf("verify/%s: command failed (exit %d): %w", t.Step, res.ExitCode, execErr)
-		if werr := writeParsedJSON(res.ParsedPath, res.Parsed); werr != nil {
-			fmt.Fprintf(os.Stderr, "[verify] warn: write parsed json: %v\n", werr)
-		}
-		return res
-	}
-
-	if res.FatalErr = parseAndPersist(&res, r.cfg, t); res.FatalErr != nil {
-		return res
-	}
-
-	if t.FailOnFindings && len(res.Parsed.Findings) > 0 {
-		res.FatalErr = fmt.Errorf("verify/%s: findings present", t.Step)
+	if err := r.finalizeTask(&res, t, execErr); err != nil {
+		res.FatalErr = err
 		return res
 	}
 
 	return res
+}
+
+func (r *runner) taskContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if r.cfg.taskTimeout <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, r.cfg.taskTimeout)
+}
+
+func (r *runner) prepareTask(res *taskResult, t task) error {
+	cmdPath, rawPath, parsedPath, err := r.taskPaths(t.Step)
+	if err != nil {
+		return err
+	}
+	res.CmdPath, res.RawLogPath, res.ParsedPath = cmdPath, rawPath, parsedPath
+	return writeTaskArtifactsPre(*res, t)
+}
+
+func (r *runner) finalizeTask(res *taskResult, t task, execErr error) error {
+	if execErr != nil {
+		reason := "command failed"
+		if res.TimedOut {
+			reason = "timeout"
+		}
+		err := fmt.Errorf("verify/%s: %s (exit %d): %w", t.Step, reason, res.ExitCode, execErr)
+		if werr := writeParsedJSON(res.ParsedPath, res.Parsed); werr != nil {
+			fmt.Fprintf(os.Stderr, "[verify] warn: write parsed json: %v\n", werr)
+		}
+		return err
+	}
+
+	if err := parseAndPersist(res, r.cfg, t); err != nil {
+		return err
+	}
+
+	if t.FailOnFindings && len(res.Parsed.Findings) > 0 {
+		return fmt.Errorf("verify/%s: findings present", t.Step)
+	}
+	return nil
 }
 
 func writeTaskArtifactsPre(res taskResult, t task) error {
@@ -162,7 +197,13 @@ func executeTaskCmd(ctx context.Context, res *taskResult, t task) error {
 	stdout, stderr, exitCode, execErr := runCommand(ctx, t.Dir, t.Env, t.Command)
 	res.Stdout, res.Stderr, res.ExitCode, res.ExecErr = stdout, stderr, exitCode, execErr
 
-	if err := os.WriteFile(res.RawLogPath, []byte(renderRawLog(stdout, stderr)), 0o600); err != nil {
+	// Apply stdout filter (e.g., lint: strip Report key, emit JSONL) before writing raw log.
+	logStdout := stdout
+	if t.StdoutFilter != nil {
+		logStdout = t.StdoutFilter(stdout)
+	}
+
+	if err := os.WriteFile(res.RawLogPath, []byte(renderRawLog(logStdout, stderr)), 0o600); err != nil {
 		res.FatalErr = fmt.Errorf("verify/%s: write raw log: %w", t.Step, err)
 		return execErr
 	}
@@ -256,6 +297,41 @@ func writeParsedJSON(path string, parsed report.ParsedResult) error {
 	}
 	b = append(b, '\n')
 	return os.WriteFile(path, b, 0o600)
+}
+
+func isTimeout(ctx context.Context, execErr error, stdout, stderr []byte) bool {
+	if execErr == nil {
+		return false
+	}
+	if errors.Is(execErr, context.DeadlineExceeded) {
+		return true
+	}
+	// go test -timeout uses its own timer; detect common output.
+	out := strings.ToLower(string(stdout)) + "\n" + strings.ToLower(string(stderr))
+	if strings.Contains(out, "panic: test timed out after") {
+		return true
+	}
+	// golangci-lint emits "timeout exceeded".
+	if strings.Contains(out, "timeout exceeded") {
+		return true
+	}
+	// Prefer context error when available.
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	return false
+}
+
+func formatDuration(d time.Duration) string {
+	// Round to 10ms; avoid the unhelpful "0s" for short tasks.
+	if d <= 0 {
+		return "0s"
+	}
+	r := d.Round(10 * time.Millisecond)
+	if r <= 0 {
+		r = 10 * time.Millisecond
+	}
+	return r.String()
 }
 
 func shellJoin(argv []string) string {

@@ -17,4 +17,8 @@ type task struct {
 
 	// If false, findings are informational and do not fail the run.
 	Enabled bool
+
+	// If set, transforms stdout before writing the raw log file.
+	// The parser still sees the original, unfiltered stdout.
+	StdoutFilter func([]byte) []byte
 }

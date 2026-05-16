@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -29,10 +31,14 @@ func (v *verifier) run(ctx context.Context) int {
 	phases, err := buildPhases(v.cfg, v.onlySteps)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] error: %v\n", err)
-		return 2
+		return 1
 	}
 
 	findings, failed := v.runner.runPhases(ctx, phases)
+
+	// Print lint findings as JSONL to stdout and coverage total.
+	v.printLintJSONL(findings)
+	v.printCoverageTotal()
 
 	groups := report.GroupFindingsByFile(findings)
 	summaryDir := filepath.Join(v.logRoot, "summary")
@@ -61,8 +67,80 @@ func (v *verifier) run(ctx context.Context) int {
 	return 1
 }
 
+// printLintJSONL writes each lint finding to stdout as a single JSON line.
+func (v *verifier) printLintJSONL(findings []report.Finding) {
+	for _, f := range findings {
+		if f.Kind != "lint" {
+			continue
+		}
+		line, err := json.Marshal(f)
+		if err != nil {
+			continue
+		}
+		fmt.Println(string(line))
+	}
+}
+
+// printCoverageTotal reads the coverage gate task output and prints the total line.
+// Falls back to running go tool cover -func on the profile if the raw log doesn't exist.
+func (v *verifier) printCoverageTotal() {
+	rawPath := filepath.Join(v.logRoot, "raw", "coverage_root.log")
+	// #nosec G304 -- rawPath is constructed from v.logRoot (config-controlled), not user input
+	data, err := os.ReadFile(rawPath)
+	if err != nil {
+		// Coverage gate may have been skipped; extract total from profile directly.
+		v.printCoverageTotalFromProfile()
+		return
+	}
+	text := string(data)
+	lines := strings.Split(text, "\n")
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "total:") {
+			// Extract percentage from "total:\t(statements)\tXX.X%"
+			fields := strings.Fields(trimmed)
+			if len(fields) >= 3 {
+				pct := fields[len(fields)-1]
+				fmt.Printf("[verify] coverage: %s\n", pct)
+			} else {
+				fmt.Printf("[verify] coverage: %s\n", trimmed)
+			}
+			return
+		}
+	}
+}
+
+func (v *verifier) printCoverageTotalFromProfile() {
+	if v.cfg.coverageProfile == "" {
+		return
+	}
+	// #nosec G204 -- binary and args are from config, not user input
+	cmd := exec.Command("go", "tool", "cover", "-func="+v.cfg.coverageProfile)
+	out, err := cmd.Output()
+	if err != nil {
+		return
+	}
+	lines := strings.Split(string(out), "\n")
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "total:") {
+			fields := strings.Fields(trimmed)
+			if len(fields) >= 3 {
+				pct := fields[len(fields)-1]
+				fmt.Printf("[verify] coverage: %s\n", pct)
+			} else {
+				fmt.Printf("[verify] coverage: %s\n", trimmed)
+			}
+			return
+		}
+	}
+}
+
 func (v *verifier) printFailure(f taskResult, findings []report.Finding, summaryJSON string, summaryText string) {
-	fmt.Fprintf(os.Stderr, "[verify] FAILED: %s\n", f.Task.Name)
+	fmt.Fprintf(os.Stderr, "[verify] FAILED: %s (%s)\n", f.Task.Name, formatDuration(f.Duration))
+	if f.TimedOut {
+		fmt.Fprintf(os.Stderr, "[verify] reason: timeout\n")
+	}
 	fmt.Fprintf(os.Stderr, "[verify] command file: %s\n", f.CmdPath)
 	fmt.Fprintf(os.Stderr, "[verify] raw log: %s\n", f.RawLogPath)
 	fmt.Fprintf(os.Stderr, "[verify] grouped summary: %s\n", summaryText)
