@@ -331,6 +331,210 @@ func TestBuildModules(t *testing.T) {
 	}
 }
 
+func TestHasGoFiles(t *testing.T) {
+	tmp := t.TempDir()
+
+	dirWithGo := filepath.Join(tmp, "hasgo")
+	writeGoFile(t, dirWithGo, "main.go", "package main")
+	if !hasGoFiles(dirWithGo) {
+		t.Error("hasGoFiles should return true for dir with .go file")
+	}
+
+	dirNoGo := filepath.Join(tmp, "nogo")
+	if err := os.MkdirAll(dirNoGo, 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dirNoGo, "readme.md"), []byte("text"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if hasGoFiles(dirNoGo) {
+		t.Error("hasGoFiles should return false for dir without .go file")
+	}
+
+	if hasGoFiles(filepath.Join(tmp, "nonexistent")) {
+		t.Error("hasGoFiles should return false for non-existent dir")
+	}
+}
+
+// writeGoFile creates dir (0750) and writes a .go file (0600) into it. Fails the test on error.
+func writeGoFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDiscoverModules_Baseline(t *testing.T) {
+	tmp := t.TempDir()
+
+	barDir := filepath.Join(tmp, "apps", "bar")
+	writeGoFile(t, barDir, "main.go", "package main")
+	demoDir := filepath.Join(tmp, "apps", "demo")
+	writeGoFile(t, demoDir, "main.go", "package main")
+	tkDir := filepath.Join(tmp, "toolkit")
+	writeGoFile(t, tkDir, "doc.go", "package toolkit")
+
+	mods := discoverModules(tmp)
+
+	if len(mods) != 4 {
+		t.Fatalf("expected 4 modules, got %d: %+v", len(mods), mods)
+	}
+
+	expected := []module{
+		{Rel: ".", Abs: tmp},
+		{Rel: "apps/bar", Abs: barDir},
+		{Rel: "apps/demo", Abs: demoDir},
+		{Rel: "toolkit", Abs: tkDir},
+	}
+	for i, exp := range expected {
+		if mods[i].Rel != exp.Rel {
+			t.Errorf("module %d rel: got %q, want %q", i, mods[i].Rel, exp.Rel)
+		}
+		if mods[i].Abs != exp.Abs {
+			t.Errorf("module %d abs: got %q, want %q", i, mods[i].Abs, exp.Abs)
+		}
+	}
+}
+
+func TestDiscoverModules_SkipsNonGoDirs(t *testing.T) {
+	tmp := t.TempDir()
+
+	nogoDir := filepath.Join(tmp, "apps", "nogo")
+	if err := os.MkdirAll(nogoDir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	writeGoFile(t, filepath.Join(tmp, "apps", "real"), "main.go", "package main")
+
+	mods := discoverModules(tmp)
+
+	for _, m := range mods {
+		if m.Rel == "apps/nogo" {
+			t.Errorf("apps/nogo should be skipped (no .go files)")
+		}
+	}
+	found := false
+	for _, m := range mods {
+		if m.Rel == "apps/real" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("apps/real should be discovered")
+	}
+}
+
+func TestDiscoverModules_ExtraModulesEnv(t *testing.T) {
+	tmp := t.TempDir()
+
+	extraDir := filepath.Join(tmp, "lib", "shim")
+	writeGoFile(t, extraDir, "shim.go", "package shim")
+	t.Setenv("VERIFY_EXTRA_MODULES", "lib/shim")
+
+	mods := discoverModules(tmp)
+
+	found := false
+	for _, m := range mods {
+		if m.Rel == "lib/shim" && m.Abs == extraDir {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("VERIFY_EXTRA_MODULES should add lib/shim")
+	}
+}
+
+func TestDiscoverModules_NoAppsDir(t *testing.T) {
+	tmp := t.TempDir()
+
+	mods := discoverModules(tmp)
+
+	if len(mods) < 1 || mods[0].Rel != "." {
+		t.Fatalf("expected root module, got %+v", mods)
+	}
+}
+
+func TestModuleCoverageAudit_AllCovered(t *testing.T) {
+	audit := parsers.ModuleCoverageAudit{
+		Modules: []string{"/proj/apps/bar", "/proj/toolkit"},
+	}
+	stdout := []byte("/proj/apps/bar\n/proj/apps/bar/sub\n/proj/toolkit/flex\n")
+	result, err := audit.Parse(parsers.TaskInfo{Step: "audit", Dir: "/proj"}, stdout, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings, got %d: %+v", len(result.Findings), result.Findings)
+	}
+}
+
+func TestModuleCoverageAudit_RootOnly(t *testing.T) {
+	audit := parsers.ModuleCoverageAudit{
+		Modules: []string{"/proj/apps/bar", "/proj/toolkit"},
+	}
+	// verify/ is only under root, not under apps/bar or toolkit.
+	stdout := []byte("/proj/verify\n/proj/apps/bar\n/proj/toolkit/flex\n")
+	result, err := audit.Parse(parsers.TaskInfo{Step: "audit", Dir: "/proj"}, stdout, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 1 {
+		t.Fatalf("expected 1 finding, got %d", len(result.Findings))
+	}
+	if result.Findings[0].File != "/proj/verify" {
+		t.Errorf("uncovered file: got %q, want %q", result.Findings[0].File, "/proj/verify")
+	}
+}
+
+func TestModuleCoverageAudit_EmptyModules(t *testing.T) {
+	// No non-root modules: everything is root-only.
+	audit := parsers.ModuleCoverageAudit{
+		Modules: nil,
+	}
+	stdout := []byte("/proj/verify\n/proj/apps/bar\n")
+	result, err := audit.Parse(parsers.TaskInfo{Step: "audit", Dir: "/proj"}, stdout, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 2 {
+		t.Fatalf("expected 2 findings, got %d", len(result.Findings))
+	}
+}
+
+func TestModuleCoverageAudit_EmptyOutput(t *testing.T) {
+	audit := parsers.ModuleCoverageAudit{
+		Modules: []string{"/proj/apps/bar"},
+	}
+	result, err := audit.Parse(parsers.TaskInfo{Step: "audit", Dir: "/proj"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings for empty output, got %d", len(result.Findings))
+	}
+}
+
+func TestModuleCoverageAudit_StderrFallback(t *testing.T) {
+	audit := parsers.ModuleCoverageAudit{
+		Modules: []string{"/proj/apps/bar"},
+	}
+	stderr := []byte("/proj/lib/shim\n")
+	result, err := audit.Parse(parsers.TaskInfo{Step: "audit", Dir: "/proj"}, nil, stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 1 {
+		t.Fatalf("expected 1 finding from stderr, got %d", len(result.Findings))
+	}
+	if result.Findings[0].File != "/proj/lib/shim" {
+		t.Errorf("file: got %q, want %q", result.Findings[0].File, "/proj/lib/shim")
+	}
+}
+
 // --- runner.go tests ---
 
 func TestShellJoin(t *testing.T) {
@@ -756,10 +960,10 @@ func TestBuildPhases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(phases) != 7 {
-		t.Fatalf("expected 7 phases, got %d", len(phases))
+	if len(phases) != 8 {
+		t.Fatalf("expected 8 phases, got %d", len(phases))
 	}
-	expectedNames := []string{"format+boundary", "lint", "build", "clean-testcache", "unit-tests-root", "unit-tests-other", "integration"}
+	expectedNames := []string{"format+boundary", "discovery-audit", "lint", "build", "clean-testcache", "unit-tests-root", "unit-tests-other", "integration"}
 	for i, name := range expectedNames {
 		if phases[i].Name != name {
 			t.Errorf("phase %d: got %q, want %q", i, phases[i].Name, name)

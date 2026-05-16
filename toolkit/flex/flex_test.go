@@ -54,14 +54,13 @@ func TestJustifySpaceAround(t *testing.T) {
 		t.Fatalf("expected 2 rects, got %d", len(result))
 	}
 
-	spaceAround := 200 - 50*2
-	margin := spaceAround / 2
-
-	if result[0].X != margin {
-		t.Logf("item 0: expected X=%d, got X=%d (approx acceptable)", margin, result[0].X)
+	// lineSize = 50*2 + 10*1 = 110; remaining = 200 - 110 = 90; spacePerItem = 90/2 = 45
+	// item 0: half-space = 22; item 1: 22 + 50 + 10 + 45 = 127
+	if result[0].X != 22 {
+		t.Errorf("item 0: expected X=22, got X=%d", result[0].X)
 	}
-	if result[1].X != margin+50+10 {
-		t.Logf("item 1: expected X=%d, got X=%d (approx acceptable)", margin+50+10, result[1].X)
+	if result[1].X != 127 {
+		t.Errorf("item 1: expected X=127, got X=%d", result[1].X)
 	}
 }
 
@@ -83,20 +82,13 @@ func TestJustifySpaceEvenly(t *testing.T) {
 		t.Fatalf("expected 3 rects, got %d", len(result))
 	}
 
-	spaceEvenly := 200 - 50*3
-	gapCount := 2
-	spacePerGap := spaceEvenly / (gapCount + 1)
-	spacePerGapFloat := float64(spacePerGap)
-
-	expectedOffsets := []int{
-		0 + int(float64(spacePerGapFloat)/2),
-		50 + int(float64(spacePerGapFloat)/2) + int(spacePerGapFloat) + 10,
-		50 + 50 + 2*int(float64(spacePerGapFloat)/2) + 2*int(spacePerGapFloat) + 20,
-	}
-
+	// lineSize = 50*3 + 10*2 = 170; remaining = 200 - 170 = 30; spacePerGap = 30/3 = 10
+	// offsets from shiftItem: 5, 15, 25 on top of pre-positioned X: 0, 60, 120
+	// expected: 5, 75, 145
+	expectedX := []int{5, 75, 145}
 	for i, r := range result {
-		if r.X != expectedOffsets[i] {
-			t.Logf("item %d: got X=%d, expected close to %d", i, r.X, expectedOffsets[i])
+		if r.X != expectedX[i] {
+			t.Errorf("item %d: expected X=%d, got X=%d", i, expectedX[i], r.X)
 		}
 	}
 }
@@ -148,17 +140,16 @@ func TestWrapReverse(t *testing.T) {
 		t.Fatalf("expected 3 rects, got %d", len(result))
 	}
 
-	totalHeight := 30*2 + 10
-	offsetY := 100 - totalHeight
-	if offsetY < 0 {
-		offsetY = 0
+	// wrap-reverse: last line (item 2) goes to top, first line (item 0) goes to bottom.
+	// After placeItemsOnLines: Y=0,40,80; after reversal: Y=80,40,0.
+	if result[2].Y != 0 {
+		t.Errorf("item 2 (last line): expected Y=0 (top), got Y=%d", result[2].Y)
 	}
-
-	if result[2].Y != offsetY {
-		t.Logf("item 2 (first line): expected Y=%d, got Y=%d", offsetY, result[2].Y)
+	if result[0].Y != 80 {
+		t.Errorf("item 0 (first line): expected Y=80 (bottom), got Y=%d", result[0].Y)
 	}
 	if result[0].Y <= result[2].Y {
-		t.Logf("wrap-reverse: items on later lines should have higher Y than first line")
+		t.Errorf("wrap-reverse: first line (bottom) should have higher Y than last line (top)")
 	}
 }
 

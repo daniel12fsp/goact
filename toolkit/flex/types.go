@@ -547,22 +547,37 @@ func justifySpaceEvenly(dir Direction, result []Rect, lineItems []int, remaining
 	}
 }
 
-func applyWrapDirection(container Container, _ int, _ int, result []Rect, lines [][]int, _ []Item, gap int) {
+func applyWrapDirection(container Container, _ int, _ int, result []Rect, _ [][]int, _ []Item, _ int) {
 	if container.WrapDirection != WrapReverse {
 		return
 	}
 
-	currentY := 0
-	for _, lineItems := range lines {
-		lineMaxH := 0
-		for _, itemIdx := range lineItems {
-			if result[itemIdx].H > lineMaxH {
-				lineMaxH = result[itemIdx].H
-			}
+	if container.Direction == Row {
+		// Reverse cross-axis (Y) positions so the last line is at the top.
+		minY, maxY := findExtent(result, func(r Rect) int { return r.Y }, func(r Rect) int { return r.Y + r.H })
+		for i := range result {
+			result[i].Y = maxY - result[i].Y - result[i].H + minY
 		}
-		for _, itemIdx := range lineItems {
-			result[itemIdx].Y = currentY + result[itemIdx].Y
+	} else {
+		// Column direction: reverse cross-axis (X) positions.
+		minX, maxX := findExtent(result, func(r Rect) int { return r.X }, func(r Rect) int { return r.X + r.W })
+		for i := range result {
+			result[i].X = maxX - result[i].X - result[i].W + minX
 		}
-		currentY += lineMaxH + gap
 	}
+}
+
+// findExtent returns the minimum start and maximum end of the given dimension across all rects.
+func findExtent(result []Rect, start func(Rect) int, end func(Rect) int) (int, int) {
+	minStart := start(result[0])
+	maxEnd := end(result[0])
+	for i := range result {
+		if s := start(result[i]); s < minStart {
+			minStart = s
+		}
+		if e := end(result[i]); e > maxEnd {
+			maxEnd = e
+		}
+	}
+	return minStart, maxEnd
 }

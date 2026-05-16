@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -14,11 +15,12 @@ type module struct {
 }
 
 func buildPhases(cfg config, onlySteps []string) ([]phase, error) {
-	mods := buildModules(cfg.rootDir, []string{".", "./apps/bar", "./apps/demo", "./apps/search_tower", "./toolkit"})
+	mods := discoverModules(cfg.rootDir)
 	pkgs := []string{"./..."}
 
 	phases := []phase{
 		phaseFormatAndBoundary(cfg),
+		phaseDiscoveryAudit(cfg, mods),
 		phaseLint(mods, pkgs),
 		phaseBuild(mods, pkgs),
 		phaseCleanTestCache(mods),
@@ -35,6 +37,58 @@ func buildModules(rootDir string, relDirs []string) []module {
 		mods = append(mods, module{Rel: rel, Abs: filepath.Clean(filepath.Join(rootDir, rel))})
 	}
 	return mods
+}
+
+// discoverModules auto-detects project module directories from the filesystem.
+// It always includes "." (root) and "toolkit", scans "apps/*" for Go-containing
+// subdirectories, and reads VERIFY_EXTRA_MODULES (space-separated rel paths).
+func discoverModules(rootDir string) []module {
+	mods := []module{{Rel: ".", Abs: rootDir}}
+
+	// Auto-discover apps/* subdirectories that contain Go files.
+	appsDir := filepath.Join(rootDir, "apps")
+	if entries, err := os.ReadDir(appsDir); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || e.Name() == "testdata" {
+				continue
+			}
+			abs := filepath.Join(appsDir, e.Name())
+			if hasGoFiles(abs) {
+				mods = append(mods, module{
+					Rel: filepath.Join("apps", e.Name()),
+					Abs: abs,
+				})
+			}
+		}
+	}
+
+	// Always include toolkit (its Go files are in subdirectories).
+	toolkitDir := filepath.Join(rootDir, "toolkit")
+	mods = append(mods, module{Rel: "toolkit", Abs: toolkitDir})
+
+	// Manual overrides via env var (space-separated relative paths).
+	if extra := os.Getenv("VERIFY_EXTRA_MODULES"); extra != "" {
+		for _, rel := range strings.Fields(extra) {
+			abs := filepath.Join(rootDir, rel)
+			mods = append(mods, module{Rel: rel, Abs: filepath.Clean(abs)})
+		}
+	}
+
+	return mods
+}
+
+// hasGoFiles returns true if dir contains at least one .go file at its top level.
+func hasGoFiles(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
+			return true
+		}
+	}
+	return false
 }
 
 func phaseFormatAndBoundary(cfg config) phase {
@@ -59,6 +113,28 @@ func phaseFormatAndBoundary(cfg config) phase {
 			Enabled:        true,
 		},
 	)
+	return ph
+}
+
+func phaseDiscoveryAudit(cfg config, mods []module) phase {
+	// Collect non-root module abs dirs for coverage cross-check.
+	var nonRootDirs []string
+	for _, m := range mods {
+		if m.Rel != "." {
+			nonRootDirs = append(nonRootDirs, m.Abs)
+		}
+	}
+
+	ph := phase{Name: "discovery-audit"}
+	ph.Tasks = append(ph.Tasks, task{
+		Step:           "discovery_audit",
+		Name:           "module coverage audit",
+		Dir:            cfg.rootDir,
+		Command:        []string{"go", "list", "-f", "{{.Dir}}", "./..."},
+		Parser:         parsers.ModuleCoverageAudit{Modules: nonRootDirs},
+		FailOnFindings: false, // informational — root ./... still covers these packages
+		Enabled:        true,
+	})
 	return ph
 }
 
