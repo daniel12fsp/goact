@@ -1199,11 +1199,17 @@ func (b *backend) handleButtonPress(x, y, button int) {
 	region := b.clickableRegionAt(x, y, regions)
 	if region == nil {
 		log.Debug("x11: no clickable region matched", "x", x, "y", y)
+		b.releaseKeyboardFocus()
+		if err := clickHandler(ClickPoint{X: x, Y: y, Button: button}); err != nil {
+			log.Error("x11: click handler error", "error", err)
+		}
 		return
 	}
 
 	if shouldFocusKeyboardForRegion(region) {
 		b.focusWindowForKeyboard()
+	} else {
+		b.releaseKeyboardFocus()
 	}
 
 	if err := clickHandler(ClickPoint{X: x, Y: y, Button: button}); err != nil {
@@ -1319,15 +1325,24 @@ func (b *backend) releaseKeyboardFocus() {
 		return
 	}
 
+	released := false
 	if hasPrev && prev != 0 {
 		if err := conn.SetInputFocusChecked(xproto.InputFocusPointerRoot, prev, xproto.TimeCurrentTime); err == nil {
-			return
+			released = true
 		}
 	}
 
-	if err := conn.SetInputFocusChecked(xproto.InputFocusPointerRoot, screen.Root, xproto.TimeCurrentTime); err != nil {
-		log.Debug("x11: failed to release input focus", "error", err)
+	if !released {
+		if err := conn.SetInputFocusChecked(xproto.InputFocusPointerRoot, screen.Root, xproto.TimeCurrentTime); err != nil {
+			log.Debug("x11: failed to release input focus", "error", err)
+		}
 	}
+
+	// Clear saved previous focus so repeated releases don't re-attempt.
+	b.mu.Lock()
+	b.havePrevFocus = false
+	b.previousFocus = 0
+	b.mu.Unlock()
 }
 
 // safe conversion helpers for gosec G115

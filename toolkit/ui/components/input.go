@@ -6,6 +6,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	flex "toolkit/flex"
 	"toolkit/log"
 )
@@ -50,6 +52,7 @@ type InputComponent struct {
 	hovered         bool
 	dirty           bool
 	suppressEmit    bool
+	deadKeySym      uint32
 }
 
 var (
@@ -401,16 +404,35 @@ func (c *InputComponent) handleShiftKey(keySym uint32) bool {
 }
 
 func (c *InputComponent) handleCharKey(keySym uint32) bool {
-	if keySym < 32 || keySym > 126 {
+	// Dead key composition: store dead key for next keystroke.
+	if isDeadKeySym(keySym) {
+		c.deadKeySym = keySym
+		return true
+	}
+
+	if !isTextKeySym(keySym) {
 		return false
 	}
 	if c.props.ReadOnly {
 		return true
 	}
+
 	ch := string(rune(keySym))
 	if c.props.Type == inputTypeNumber && !isAllowedNumberRune(ch) {
 		return true
 	}
+
+	// Compose dead key + base character into precomposed form.
+	if c.deadKeySym != 0 {
+		composed := composeDeadKey(c.deadKeySym, rune(keySym))
+		c.deadKeySym = 0
+		if composed != 0 {
+			c.insertText(string(composed))
+			return true
+		}
+		// No valid composition for this pair — insert base char normally.
+	}
+
 	c.insertText(ch)
 	return true
 }
@@ -562,6 +584,7 @@ func (c *InputComponent) blur() {
 		return
 	}
 	c.focused = false
+	c.deadKeySym = 0
 	if c.props.OnBlur != nil {
 		c.props.OnBlur()
 	}
@@ -830,4 +853,68 @@ func anyToString(v any) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// isTextKeySym reports whether a keysym represents a printable text character.
+func isTextKeySym(ks uint32) bool {
+	if ks < 32 {
+		return false
+	}
+	if ks == 127 {
+		return false
+	}
+	if ks >= 128 && ks <= 159 {
+		return false
+	}
+	// Reject X11 special keysyms (function keys, arrows, etc.) and dead keys.
+	if ks >= 0xFE50 {
+		return false
+	}
+	return true
+}
+
+// isDeadKeySym reports whether a keysym is an X11 dead key.
+func isDeadKeySym(ks uint32) bool {
+	return ks >= 0xFE50 && ks <= 0xFE6F
+}
+
+// deadKeyToCombining maps X11 dead keysyms to Unicode combining characters.
+// See /usr/include/X11/keysymdef.h for the X11 dead key definitions.
+var deadKeyToCombining = map[uint32]rune{
+	0xFE50: 0x0300, // dead_grave → combining grave
+	0xFE51: 0x0301, // dead_acute → combining acute
+	0xFE52: 0x0302, // dead_circumflex → combining circumflex
+	0xFE53: 0x0303, // dead_tilde → combining tilde
+	0xFE54: 0x0304, // dead_macron → combining macron
+	0xFE55: 0x0306, // dead_breve → combining breve
+	0xFE56: 0x0307, // dead_abovedot → combining dot above
+	0xFE57: 0x0308, // dead_diaeresis → combining diaeresis
+	0xFE58: 0x030A, // dead_abovering → combining ring above
+	0xFE59: 0x030B, // dead_doubleacute → combining double acute
+	0xFE5A: 0x030C, // dead_caron → combining caron
+	0xFE5B: 0x0327, // dead_cedilla → combining cedilla
+	0xFE5C: 0x0328, // dead_ogonek → combining ogonek
+	0xFE5D: 0x0345, // dead_iota → combining greek ypogegrammeni
+	0xFE60: 0x0323, // dead_belowdot → combining dot below
+	0xFE61: 0x0309, // dead_hook → combining hook above
+	0xFE62: 0x031B, // dead_horn → combining horn
+}
+
+// composeDeadKey attempts to produce a precomposed character from a dead key
+// keysym and a base rune using Unicode NFC normalization.
+// Returns 0 if no precomposed form exists.
+func composeDeadKey(deadKeySym uint32, base rune) rune {
+	combining, ok := deadKeyToCombining[deadKeySym]
+	if !ok {
+		return 0
+	}
+
+	// Build a string of base + combining and normalize to NFC.
+	// NFC will produce a precomposed character if one exists in Unicode.
+	composed := norm.NFC.String(string([]rune{base, combining}))
+	runes := []rune(composed)
+	if len(runes) == 1 && runes[0] != base {
+		return runes[0]
+	}
+	return 0
 }

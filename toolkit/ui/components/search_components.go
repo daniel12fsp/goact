@@ -259,7 +259,7 @@ func (c *SearchTowerComponent) handleBackspace() bool {
 }
 
 func (c *SearchTowerComponent) handleChar(keySym uint32) bool {
-	if keySym < 32 || keySym > 126 {
+	if !isTextKeySym(keySym) {
 		return false
 	}
 	c.query += string(rune(keySym))

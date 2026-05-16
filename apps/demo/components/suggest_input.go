@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"sync"
+	"time"
 
 	"search_tower/fuzzy"
 
@@ -20,6 +22,7 @@ type CityListComponent struct {
 	matcher  *fuzzy.Matcher
 	store    *flux.Store
 	onSelect func(string)
+	cooldown *inputCooldown
 }
 
 // ID returns the component identifier.
@@ -60,6 +63,10 @@ func (c *CityListComponent) SetState(_ context.Context, _ uicomponents.Component
 
 // Render reads the query from the flux store and returns a filtered, highlighted city list.
 func (c *CityListComponent) Render(_ context.Context) (*uicomponents.RenderTree, error) {
+	// Flush any pending debounced query before reading.
+	if c.cooldown != nil {
+		c.cooldown.flushIfReady()
+	}
 	query := c.readQuery()
 
 	var results []string
@@ -212,22 +219,59 @@ func buildMultiSpanHighlight(text string, spans []fuzzy.MatchSpan) *uicomponents
 
 // SuggestInputDemo returns a DSL element with an input field and filtered city list.
 func SuggestInputDemo(items []string, store *flux.Store, onSelect func(string)) dsl.Element {
+	cooldown := &inputCooldown{
+		wait: 150 * time.Millisecond,
+		fn: func(value string) {
+			uicomponents.DispatchStateChange("demo-city-list",
+				uicomponents.ComponentStatePatch{Value: value})
+		},
+	}
 	comp := &CityListComponent{
 		id:       "demo-city-list",
 		items:    items,
 		matcher:  fuzzy.New(0.1),
 		store:    store,
 		onSelect: onSelect,
+		cooldown: cooldown,
 	}
 	return dsl.Flex(map[string]any{"direction": "column", "align": "flex-start", "gap": 0},
 		dsl.Input(map[string]any{
 			"name":        "demo-city-input",
 			"placeholder": "Search cities...",
-			"onInput": func(value string) {
-				uicomponents.DispatchStateChange("demo-city-list",
-					uicomponents.ComponentStatePatch{Value: value})
-			},
+			"onInput":     cooldown.handle,
 		}),
 		dsl.Module("demo-city-list", nil, comp),
 	)
+}
+
+// inputCooldown debounces input changes by only invoking the callback when
+// the cooldown interval has elapsed since the last handle() call.
+// flushIfReady() is called from the render cycle to apply pending updates.
+type inputCooldown struct {
+	mu        sync.Mutex
+	lastValue string
+	lastTime  time.Time
+	wait      time.Duration
+	fn        func(string)
+}
+
+func (c *inputCooldown) handle(value string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastValue = value
+	c.lastTime = time.Now()
+}
+
+// flushIfReady calls fn with the last value if the cooldown interval has elapsed.
+func (c *inputCooldown) flushIfReady() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lastTime.IsZero() {
+		return
+	}
+	if time.Since(c.lastTime) < c.wait {
+		return
+	}
+	c.lastTime = time.Time{}
+	c.fn(c.lastValue)
 }

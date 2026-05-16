@@ -594,6 +594,9 @@ func (rt *FrameworkRuntime) applyFluxActionBlur() {
 }
 
 func (rt *FrameworkRuntime) focusedFromFlux() (string, bool) {
+	if rt.store == nil {
+		return "", false
+	}
 	state := rt.store.GetState()
 	focused, ok := state.Data["focused"].(string)
 	return focused, ok
@@ -661,6 +664,9 @@ func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
 			continue
 		}
 
+		// Blur any focused input when clicking outside an input field.
+		rt.blurIfNotInput(region.EventPayload)
+
 		payload := clickPayloadForButton(region.ModuleName, region.EventPayload, button)
 		if payload == "" {
 			return nil
@@ -679,7 +685,20 @@ func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
 
 		return nil
 	}
+	// Clicked on empty space (no region hit): blur.
+	rt.blurIfNotInput("")
 	return nil
+}
+
+// blurIfNotInput blurs the currently focused component when the clicked payload
+// does not belong to an input field.
+func (rt *FrameworkRuntime) blurIfNotInput(payload string) {
+	if strings.HasPrefix(payload, "input:") {
+		return
+	}
+	if err := rt.Blur(); err != nil {
+		log.Error("ui: blur on click failed", "err", err)
+	}
 }
 
 func (rt *FrameworkRuntime) handleClickAction(action interface{}) error {

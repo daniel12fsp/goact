@@ -74,8 +74,9 @@ func TestX11Backend_HandleButtonPress_NoMatch(t *testing.T) {
 
 	backend.handleButtonPress(100, 100, 1)
 
-	if handlerCalled {
-		t.Error("expected handler NOT to be called for non-matching region")
+	// Empty-space clicks are forwarded to the framework so it can blur focus.
+	if !handlerCalled {
+		t.Error("expected handler to be called for empty-space click")
 	}
 }
 
@@ -90,8 +91,9 @@ func TestX11Backend_HandleButtonPress_NoRegions(t *testing.T) {
 
 	backend.handleButtonPress(25, 15, 1)
 
-	if handlerCalled {
-		t.Error("expected handler NOT to be called when no regions")
+	// Empty-space clicks are forwarded to the framework so it can blur focus.
+	if !handlerCalled {
+		t.Error("expected handler to be called for empty-space click")
 	}
 }
 
