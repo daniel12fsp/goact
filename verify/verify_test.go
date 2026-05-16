@@ -971,6 +971,177 @@ func TestBuildPhases(t *testing.T) {
 	}
 }
 
+func TestIsTestCommand(t *testing.T) {
+	tests := []struct {
+		name string
+		argv []string
+		want bool
+	}{
+		{"go test", []string{"go", "test", "-race", "./..."}, true},
+		{"xvfb-run go test", []string{"xvfb-run", "-a", "go", "test", "-race", "./..."}, true},
+		{"go build (not test)", []string{"go", "build", "./..."}, false},
+		{"test without go", []string{"echo", "test"}, false},
+		{"test before go", []string{"test", "go"}, false},
+		{"gofmt", []string{"gofmt", "-s", "-l", "."}, false},
+		{"golangci-lint", []string{"golangci-lint", "run", "./..."}, false},
+		{"empty", nil, false},
+		{"go only", []string{"go", "version"}, false},
+		{"test only", []string{"test"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isTestCommand(tt.argv)
+			if got != tt.want {
+				t.Errorf("isTestCommand(%v) = %v, want %v", tt.argv, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContainsFlag(t *testing.T) {
+	tests := []struct {
+		name string
+		argv []string
+		flag string
+		want bool
+	}{
+		{"has -race", []string{"go", "test", "-race"}, "-race", true},
+		{"has -race= combined form", []string{"go", "test", "-race=true"}, "-race", true},
+		{"no match", []string{"go", "test", "-v"}, "-race", false},
+		{"has -timeout", []string{"go", "test", "-timeout", "1m"}, "-timeout", true},
+		{"has -timeout= combined", []string{"go", "test", "-timeout=1m"}, "-timeout", true},
+		{"exact match only", []string{"go", "test", "-timeouts"}, "-timeout", false},
+		{"empty argv", nil, "-race", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := containsFlag(tt.argv, tt.flag)
+			if got != tt.want {
+				t.Errorf("containsFlag(%v, %q) = %v, want %v", tt.argv, tt.flag, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateTestFlags_Pass(t *testing.T) {
+	phases := []phase{
+		{
+			Name: "unit-tests-root",
+			Tasks: []task{
+				{Step: "test_root", Command: []string{"go", "test", "-race", "-json", "-timeout", "1m", "./..."}, Enabled: true},
+			},
+		},
+		{
+			Name: "unit-tests-other",
+			Tasks: []task{
+				{Step: "test_apps_bar", Command: []string{"go", "test", "-race", "-json", "-timeout", "1m", "./..."}, Enabled: true},
+			},
+		},
+		{
+			Name: "integration",
+			Tasks: []task{
+				{Step: "integration", Command: []string{"xvfb-run", "-a", "go", "test", "-race", "-json", "-timeout", "2m", "./test/integration/..."}, Enabled: true},
+			},
+		},
+		{
+			Name: "build",
+			Tasks: []task{
+				{Step: "build_root", Command: []string{"go", "build", "./..."}, Enabled: true},
+			},
+		},
+	}
+	if err := validateTestFlags(phases); err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+func TestValidateTestFlags_MissingRace(t *testing.T) {
+	phases := []phase{
+		{
+			Name: "unit-tests-root",
+			Tasks: []task{
+				{Step: "test_root", Command: []string{"go", "test", "-json", "-timeout", "1m", "./..."}, Enabled: true},
+			},
+		},
+	}
+	err := validateTestFlags(phases)
+	if err == nil {
+		t.Fatal("expected error for missing -race")
+	}
+	if !strings.Contains(err.Error(), "-race") {
+		t.Errorf("error should mention -race: %v", err)
+	}
+	if !strings.Contains(err.Error(), "test_root") {
+		t.Errorf("error should mention step: %v", err)
+	}
+}
+
+func TestValidateTestFlags_MissingTimeout(t *testing.T) {
+	phases := []phase{
+		{
+			Name: "unit-tests-other",
+			Tasks: []task{
+				{Step: "test_apps_bar", Command: []string{"go", "test", "-race", "-json", "./..."}, Enabled: true},
+			},
+		},
+	}
+	err := validateTestFlags(phases)
+	if err == nil {
+		t.Fatal("expected error for missing -timeout")
+	}
+	if !strings.Contains(err.Error(), "-timeout") {
+		t.Errorf("error should mention -timeout: %v", err)
+	}
+}
+
+func TestValidateTestFlags_DisabledTaskSkipped(t *testing.T) {
+	phases := []phase{
+		{
+			Name: "unit-tests-root",
+			Tasks: []task{
+				{Step: "test_root", Command: []string{"go", "test"}, Enabled: false},
+			},
+		},
+	}
+	if err := validateTestFlags(phases); err != nil {
+		t.Errorf("disabled task should be skipped: %v", err)
+	}
+}
+
+func TestValidateTestFlags_NonTestCommandSkipped(t *testing.T) {
+	phases := []phase{
+		{
+			Name: "build",
+			Tasks: []task{
+				{Step: "build_root", Command: []string{"go", "build", "./..."}, Enabled: true},
+			},
+		},
+		{
+			Name: "gofmt",
+			Tasks: []task{
+				{Step: "gofmt", Command: []string{"gofmt", "-s", "-l", "."}, Enabled: true},
+			},
+		},
+	}
+	if err := validateTestFlags(phases); err != nil {
+		t.Errorf("non-test commands should be skipped: %v", err)
+	}
+}
+
+func TestValidateTestFlags_CombinedTimeoutFlag(t *testing.T) {
+	phases := []phase{
+		{
+			Name: "integration",
+			Tasks: []task{
+				{Step: "integration", Command: []string{"xvfb-run", "-a", "go", "test", "-race", "-timeout=2m", "./..."}, Enabled: true},
+			},
+		},
+	}
+	if err := validateTestFlags(phases); err != nil {
+		t.Errorf("combined -timeout=2m should pass: %v", err)
+	}
+}
+
 func TestNormalizeAllowList_WhitespaceTrimming(t *testing.T) {
 	result := normalizeAllowList([]string{"  step_a  ", "", "step_b", "  "})
 	if _, ok := result["step_a"]; !ok {

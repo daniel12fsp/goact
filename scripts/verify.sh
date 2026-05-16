@@ -4,13 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-# Default: 90%. Set COVERAGE_THRESHOLD=0 to disable.
-: "${COVERAGE_THRESHOLD:=90}"
-export COVERAGE_THRESHOLD
-
-export TASK_TIMEOUT=2m
-export UNIT_TIMEOUT=2m
-export INTEGRATION_TIMEOUT=2m
+export COVERAGE_THRESHOLD="${COVERAGE_THRESHOLD:=90}"
+export TASK_TIMEOUT="${TASK_TIMEOUT:-2m}"
+export UNIT_TIMEOUT="${UNIT_TIMEOUT:-2m}"
+export INTEGRATION_TIMEOUT="${INTEGRATION_TIMEOUT:-2m}"
 
 # Thin shim: the verifier is implemented in Go under ./verify.
 VERIFY_BIN="$(mktemp /tmp/verify.XXXXXX)"

@@ -28,7 +28,62 @@ func buildPhases(cfg config, onlySteps []string) ([]phase, error) {
 		phaseUnitTestsOther(cfg, mods, pkgs),
 		phaseIntegration(cfg),
 	}
+
+	if err := validateTestFlags(phases); err != nil {
+		return nil, err
+	}
+
 	return filterPhases(cfg, phases, onlySteps)
+}
+
+// validateTestFlags ensures every go test task has -race and -timeout flags.
+func validateTestFlags(phases []phase) error {
+	for _, ph := range phases {
+		for _, t := range ph.Tasks {
+			if !t.Enabled {
+				continue
+			}
+			if !isTestCommand(t.Command) {
+				continue
+			}
+			if !containsFlag(t.Command, "-race") {
+				return fmt.Errorf("verify/phases: %s: go test command is missing -race flag", t.Step)
+			}
+			if !containsFlag(t.Command, "-timeout") {
+				return fmt.Errorf("verify/phases: %s: go test command is missing -timeout flag", t.Step)
+			}
+		}
+	}
+	return nil
+}
+
+// isTestCommand returns true if the command argv contains "go" followed by "test"
+// (possibly non-adjacent). Handles wrapped commands: xvfb-run ... go test ...
+func isTestCommand(argv []string) bool {
+	foundGo := false
+	for _, a := range argv {
+		if a == "go" {
+			foundGo = true
+			continue
+		}
+		if foundGo && a == "test" {
+			return true
+		}
+	}
+	return false
+}
+
+func containsFlag(argv []string, flag string) bool {
+	for _, a := range argv {
+		if a == flag {
+			return true
+		}
+		// Catch combined form like -timeout=1m
+		if strings.HasPrefix(a, flag+"=") {
+			return true
+		}
+	}
+	return false
 }
 
 func buildModules(rootDir string, relDirs []string) []module {
