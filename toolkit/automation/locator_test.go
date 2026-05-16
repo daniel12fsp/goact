@@ -47,3 +47,54 @@ func TestFindByID_FindsInputRegionByID(t *testing.T) {
 		t.Fatalf("pos=(%d,%d), want (50,10)", pos.X, pos.Y)
 	}
 }
+
+func TestFindByID_FindsByExactPayload(t *testing.T) {
+	loc := NewRegionLocator([]renderpkg.ClickRegion{{
+		Bounds:       image.Rect(0, 0, 50, 50),
+		EventPayload: "my-btn",
+		Interactive:  true,
+	}})
+	pos := loc.FindByID("my-btn")
+	if pos == nil {
+		t.Fatal("expected non-nil position")
+	}
+	if pos.X != 25 || pos.Y != 25 {
+		t.Fatalf("pos=(%d,%d), want (25,25)", pos.X, pos.Y)
+	}
+}
+
+func TestFindByID_NilReceiver(t *testing.T) {
+	var loc *RegionLocator
+	if pos := loc.FindByID("x"); pos != nil {
+		t.Error("expected nil")
+	}
+}
+
+func TestFindByID_EmptyID(t *testing.T) {
+	loc := NewRegionLocator([]renderpkg.ClickRegion{{
+		Bounds:       image.Rect(0, 0, 10, 10),
+		EventPayload: "test",
+		Interactive:  true,
+	}})
+	if pos := loc.FindByID(""); pos != nil {
+		t.Error("expected nil")
+	}
+}
+
+func TestFindByText_NilReceiver(t *testing.T) {
+	var loc *RegionLocator
+	if pos := loc.FindByText("x"); pos != nil {
+		t.Error("expected nil")
+	}
+}
+
+func TestFindByText_EmptyText(t *testing.T) {
+	loc := NewRegionLocator([]renderpkg.ClickRegion{{
+		Bounds:       image.Rect(0, 0, 10, 10),
+		EventPayload: "test",
+		Interactive:  true,
+	}})
+	if pos := loc.FindByText(""); pos != nil {
+		t.Error("expected nil")
+	}
+}

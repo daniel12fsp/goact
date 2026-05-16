@@ -233,3 +233,11 @@ func TestApp_RegisterComponentsFull(t *testing.T) {
 	}
 	_ = app.Stop()
 }
+
+func TestApp_ComponentNodeTree_Nil(t *testing.T) {
+	app := NewApp(ElementSpec{})
+	node := app.ComponentNodeTree()
+	if node != nil {
+		t.Error("ComponentNodeTree should return nil for new App")
+	}
+}

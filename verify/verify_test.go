@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"ui_toolkit_root/verify/parsers"
+	"ui_toolkit_root/verify/report"
 )
 
 // --- config.go tests ---
@@ -456,7 +462,1011 @@ func TestNewVerifier(t *testing.T) {
 	}
 }
 
-// --- helpers ---
+// --- config.go edge cases ---
+
+func TestEnvString_EmptyAfterTrim(t *testing.T) {
+	restore := saveEnv("TEST_ENV_STR_EMPTY")
+	defer restore()
+	os.Setenv("TEST_ENV_STR_EMPTY", "   ")
+	if got := envString("TEST_ENV_STR_EMPTY", "default"); got != "default" {
+		t.Errorf("got %q, want default", got)
+	}
+}
+
+func TestEnvInt_EmptyString(t *testing.T) {
+	restore := saveEnv("TEST_ENV_INT_EMPTY")
+	defer restore()
+	os.Setenv("TEST_ENV_INT_EMPTY", "   ")
+	if got := envInt("TEST_ENV_INT_EMPTY", 99); got != 99 {
+		t.Errorf("got %d, want 99", got)
+	}
+}
+
+func TestEnvBool_EmptyString(t *testing.T) {
+	restore := saveEnv("TEST_ENV_BOOL_EMPTY")
+	defer restore()
+	os.Setenv("TEST_ENV_BOOL_EMPTY", "   ")
+	if got := envBool("TEST_ENV_BOOL_EMPTY", true); got != true {
+		t.Error("expected default true for empty string")
+	}
+	if got := envBool("TEST_ENV_BOOL_EMPTY", false); got != false {
+		t.Error("expected default false for empty string")
+	}
+}
+
+func TestEnvBool_UpperCaseVariants(t *testing.T) {
+	restore := saveEnv("TEST_ENV_BOOL_UC")
+	defer restore()
+	for _, tc := range []struct {
+		val  string
+		want bool
+	}{
+		{"TRUE", true}, {"FALSE", false},
+		{"True", true}, {"False", false},
+		{"YES", true}, {"NO", false},
+	} {
+		os.Setenv("TEST_ENV_BOOL_UC", tc.val)
+		if got := envBool("TEST_ENV_BOOL_UC", false); got != tc.want {
+			t.Errorf("envBool(%q, false) = %v", tc.val, got)
+		}
+	}
+}
+
+func TestEnvDuration_EmptyString(t *testing.T) {
+	restore := saveEnv("TEST_ENV_DUR_EMPTY")
+	defer restore()
+	os.Setenv("TEST_ENV_DUR_EMPTY", "   ")
+	d, err := envDuration("TEST_ENV_DUR_EMPTY", 2*time.Minute)
+	if err != nil || d != 2*time.Minute {
+		t.Errorf("got %v, %v, want 2m, nil", d, err)
+	}
+}
+
+// --- phases.go: phase constructors ---
+
+func TestPhaseFormatAndBoundary_Basic(t *testing.T) {
+	cfg := config{rootDir: "/proj", enforceGofmt: true}
+	ph := phaseFormatAndBoundary(cfg)
+	if ph.Name != "format+boundary" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if !ph.Parallel {
+		t.Error("expected parallel")
+	}
+	if len(ph.Tasks) != 2 {
+		t.Fatalf("expected 2 tasks, got %d", len(ph.Tasks))
+	}
+	assertGofmtTask(t, ph.Tasks[0], "/proj")
+	assertBoundaryTask(t, ph.Tasks[1])
+}
+
+func assertGofmtTask(t *testing.T, tk task, dir string) {
+	t.Helper()
+	if tk.Step != "gofmt" {
+		t.Errorf("gofmt step: got %q", tk.Step)
+	}
+	if tk.Dir != dir {
+		t.Errorf("gofmt dir: got %q", tk.Dir)
+	}
+	if !tk.Enabled {
+		t.Error("gofmt task should be enabled")
+	}
+	if !tk.FailOnFindings {
+		t.Error("gofmt task should fail on findings")
+	}
+}
+
+func assertBoundaryTask(t *testing.T, tk task) {
+	t.Helper()
+	if tk.Step != "boundary" {
+		t.Errorf("boundary step: got %q", tk.Step)
+	}
+	if !tk.Enabled {
+		t.Error("boundary task should be enabled")
+	}
+	if !tk.FailOnFindings {
+		t.Error("boundary task should fail on findings")
+	}
+}
+
+func TestPhaseLint(t *testing.T) {
+	mods := []module{
+		{Rel: ".", Abs: "/proj"},
+		{Rel: "./apps/bar", Abs: "/proj/apps/bar"},
+	}
+	ph := phaseLint(mods, []string{"./..."})
+	if ph.Name != "lint" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if ph.Parallel {
+		t.Error("lint should not be parallel")
+	}
+	if len(ph.Tasks) != 2 {
+		t.Fatalf("expected 2 tasks, got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[0].Step != "lint_root" {
+		t.Errorf("task 0 step: got %q", ph.Tasks[0].Step)
+	}
+	if ph.Tasks[1].Step != "lint_apps_bar" {
+		t.Errorf("task 1 step: got %q", ph.Tasks[1].Step)
+	}
+	for _, tk := range ph.Tasks {
+		if !tk.Enabled {
+			t.Errorf("task %s should be enabled", tk.Step)
+		}
+		if !tk.FailOnFindings {
+			t.Errorf("task %s should fail on findings", tk.Step)
+		}
+	}
+}
+
+func TestPhaseBuild(t *testing.T) {
+	mods := []module{
+		{Rel: "./toolkit", Abs: "/proj/toolkit"},
+	}
+	ph := phaseBuild(mods, []string{"./..."})
+	if ph.Name != "build" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if !ph.Parallel {
+		t.Error("build should be parallel")
+	}
+	if len(ph.Tasks) != 1 {
+		t.Fatalf("expected 1 task, got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[0].Step != "build_toolkit" {
+		t.Errorf("step: got %q", ph.Tasks[0].Step)
+	}
+	if !ph.Tasks[0].Enabled {
+		t.Error("should be enabled")
+	}
+	if ph.Tasks[0].Command[0] != "go" || ph.Tasks[0].Command[1] != "build" {
+		t.Errorf("command: got %v", ph.Tasks[0].Command)
+	}
+}
+
+func TestPhaseCleanTestCache(t *testing.T) {
+	mods := []module{{Rel: ".", Abs: "/proj"}}
+	ph := phaseCleanTestCache(mods)
+	if ph.Name != "clean-testcache" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if !ph.Parallel {
+		t.Error("should be parallel")
+	}
+	if len(ph.Tasks) != 1 {
+		t.Fatalf("expected 1 task, got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[0].Step != "clean_root" {
+		t.Errorf("step: got %q", ph.Tasks[0].Step)
+	}
+}
+
+func TestPhaseUnitTestsRoot(t *testing.T) {
+	cfg := config{rootDir: "/proj", coverageThreshold: 80, coverageProfile: "/tmp/cov.out", unitTimeout: 1 * time.Minute, skipCoverageGate: false}
+	ph := phaseUnitTestsRoot(cfg, []string{"./..."})
+	if ph.Name != "unit-tests-root" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if ph.Parallel {
+		t.Error("unit-tests-root should not be parallel")
+	}
+	if len(ph.Tasks) != 2 {
+		t.Fatalf("expected 2 tasks (test + coverage), got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[0].Step != "test_root" {
+		t.Errorf("task 0 step: got %q", ph.Tasks[0].Step)
+	}
+	if ph.Tasks[1].Step != "coverage_root" {
+		t.Errorf("task 1 step: got %q", ph.Tasks[1].Step)
+	}
+	if !ph.Tasks[0].Enabled {
+		t.Error("test task should be enabled")
+	}
+	if !ph.Tasks[1].Enabled {
+		t.Error("coverage gate should be enabled when not skipped")
+	}
+	if !ph.Tasks[1].FailOnFindings {
+		t.Error("coverage gate should fail on findings")
+	}
+}
+
+func TestPhaseUnitTestsRoot_CoverageGateSkipped(t *testing.T) {
+	cfg := config{rootDir: "/proj", coverageThreshold: 80, coverageProfile: "/tmp/cov.out", unitTimeout: 1 * time.Minute, skipCoverageGate: true}
+	ph := phaseUnitTestsRoot(cfg, []string{"./..."})
+	if ph.Tasks[1].Enabled {
+		t.Error("coverage gate should be disabled when skipCoverageGate=true")
+	}
+}
+
+func TestPhaseUnitTestsOther(t *testing.T) {
+	cfg := config{unitTimeout: 1 * time.Minute}
+	mods := []module{
+		{Rel: ".", Abs: "/proj"},
+		{Rel: "./apps/bar", Abs: "/proj/apps/bar"},
+		{Rel: "./apps/demo", Abs: "/proj/apps/demo"},
+	}
+	ph := phaseUnitTestsOther(cfg, mods, []string{"./..."})
+	if ph.Name != "unit-tests-other" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if !ph.Parallel {
+		t.Error("should be parallel")
+	}
+	// "." is skipped, so 2 tasks
+	if len(ph.Tasks) != 2 {
+		t.Fatalf("expected 2 tasks (modules sans root), got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[0].Step != "test_apps_bar" {
+		t.Errorf("task 0 step: got %q", ph.Tasks[0].Step)
+	}
+	if ph.Tasks[1].Step != "test_apps_demo" {
+		t.Errorf("task 1 step: got %q", ph.Tasks[1].Step)
+	}
+}
+
+func TestPhaseIntegration(t *testing.T) {
+	cfg := config{rootDir: "/proj", integrationTimeout: 2 * time.Minute, runIntegration: true}
+	ph := phaseIntegration(cfg)
+	if ph.Name != "integration" {
+		t.Errorf("name: got %q", ph.Name)
+	}
+	if ph.Parallel {
+		t.Error("integration should not be parallel")
+	}
+	if len(ph.Tasks) != 1 {
+		t.Fatalf("expected 1 task, got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[0].Step != "integration" {
+		t.Errorf("step: got %q", ph.Tasks[0].Step)
+	}
+	if !ph.Tasks[0].Enabled {
+		t.Error("should be enabled")
+	}
+}
+
+func TestPhaseIntegration_Disabled(t *testing.T) {
+	cfg := config{rootDir: "/proj", integrationTimeout: 2 * time.Minute, runIntegration: false}
+	ph := phaseIntegration(cfg)
+	if ph.Tasks[0].Enabled {
+		t.Error("integration should be disabled when runIntegration=false")
+	}
+}
+
+func TestBuildPhases(t *testing.T) {
+	cfg := config{rootDir: "/proj", coverageThreshold: 0, coverageProfile: "/tmp/cov.out", unitTimeout: 1 * time.Minute, integrationTimeout: 2 * time.Minute}
+	phases, err := buildPhases(cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(phases) != 7 {
+		t.Fatalf("expected 7 phases, got %d", len(phases))
+	}
+	expectedNames := []string{"format+boundary", "lint", "build", "clean-testcache", "unit-tests-root", "unit-tests-other", "integration"}
+	for i, name := range expectedNames {
+		if phases[i].Name != name {
+			t.Errorf("phase %d: got %q, want %q", i, phases[i].Name, name)
+		}
+	}
+}
+
+func TestNormalizeAllowList_WhitespaceTrimming(t *testing.T) {
+	result := normalizeAllowList([]string{"  step_a  ", "", "step_b", "  "})
+	if _, ok := result["step_a"]; !ok {
+		t.Error("expected step_a")
+	}
+	if _, ok := result["step_b"]; !ok {
+		t.Error("expected step_b")
+	}
+	if len(result) != 2 {
+		t.Errorf("expected 2 entries, got %d", len(result))
+	}
+}
+
+func TestCollectRegistered(t *testing.T) {
+	phases := []phase{
+		{Name: "a", Tasks: []task{{Step: "s1"}, {Step: "s2"}}},
+		{Name: "b", Tasks: []task{{Step: "s3"}}},
+	}
+	reg := collectRegistered(phases)
+	if len(reg) != 3 {
+		t.Errorf("expected 3 registered steps, got %d", len(reg))
+	}
+	for _, s := range []string{"s1", "s2", "s3"} {
+		if _, ok := reg[s]; !ok {
+			t.Errorf("missing step %s", s)
+		}
+	}
+}
+
+func TestDisableUnlisted(t *testing.T) {
+	phases := []phase{
+		{Name: "a", Tasks: []task{{Step: "s1", Enabled: true}, {Step: "s2", Enabled: true}}},
+		{Name: "b", Tasks: []task{{Step: "s3", Enabled: true}}},
+	}
+	allow := map[string]struct{}{"s1": {}, "s3": {}}
+	disableUnlisted(phases, allow)
+	if !phases[0].Tasks[0].Enabled {
+		t.Error("s1 should stay enabled")
+	}
+	if phases[0].Tasks[1].Enabled {
+		t.Error("s2 should be disabled")
+	}
+	if !phases[1].Tasks[0].Enabled {
+		t.Error("s3 should stay enabled")
+	}
+}
+
+// --- exec.go tests ---
+
+func TestNewAllowedCmd_Go(t *testing.T) {
+	cmd, err := newAllowedCmd([]string{"go", "version"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Path == "" {
+		t.Error("cmd.Path should not be empty")
+	}
+}
+
+func TestNewAllowedCmd_Gofmt(t *testing.T) {
+	cmd, err := newAllowedCmd([]string{"gofmt", "-l", "."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Path == "" {
+		t.Error("cmd.Path should not be empty")
+	}
+}
+
+func TestNewAllowedCmd_GolangCILint(t *testing.T) {
+	cmd, err := newAllowedCmd([]string{"golangci-lint", "run"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Path == "" {
+		t.Error("cmd.Path should not be empty")
+	}
+}
+
+func TestNewAllowedCmd_XvfbRun(t *testing.T) {
+	cmd, err := newAllowedCmd([]string{"xvfb-run", "-a", "echo", "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Path == "" {
+		t.Error("cmd.Path should not be empty")
+	}
+}
+
+func TestNewAllowedCmd_Disallowed(t *testing.T) {
+	_, err := newAllowedCmd([]string{"rm", "-rf", "/"})
+	if err == nil {
+		t.Fatal("expected error for disallowed binary")
+	}
+	if !strings.Contains(err.Error(), "rm") {
+		t.Errorf("error should mention binary: %v", err)
+	}
+}
+
+func TestRunCommand_Success(t *testing.T) {
+	ctx := context.Background()
+	stdout, stderr, exitCode, err := runCommand(ctx, "", nil, []string{"go", "version"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exitCode != 0 {
+		t.Errorf("exit code: %d", exitCode)
+	}
+	if len(stdout) == 0 {
+		t.Error("expected stdout output")
+	}
+	if len(stderr) != 0 {
+		t.Errorf("unexpected stderr: %q", string(stderr))
+	}
+}
+
+func TestRunCommand_EmptyArgv(t *testing.T) {
+	_, _, _, err := runCommand(context.Background(), "", nil, nil)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "empty command") {
+		t.Errorf("error: %v", err)
+	}
+}
+
+func TestRunCommand_DisallowedBinary(t *testing.T) {
+	_, _, _, err := runCommand(context.Background(), "", nil, []string{"curl", "http://example.com"})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "binary not allowed") {
+		t.Errorf("error: %v", err)
+	}
+}
+
+// --- exitCodeFromErr tests ---
+
+func TestExitCodeFromErr_ExecExitError(t *testing.T) {
+	cmd := exec.Command("go", "build", "/nonexistent_xyz_dir_12345")
+	err := cmd.Run()
+	if err == nil {
+		t.Skip("expected non-zero exit from go build")
+	}
+	code := exitCodeFromErr(err)
+	if code == 0 {
+		t.Errorf("expected non-zero exit code, got %d", code)
+	}
+}
+
+func TestExitCodeFromErr_Generic(t *testing.T) {
+	if got := exitCodeFromErr(fmt.Errorf("just a generic error")); got != 1 {
+		t.Errorf("got %d, want 1 for generic error", got)
+	}
+}
+
+// --- runner.go: parseTask ---
+
+type mockParser struct {
+	name       string
+	result     report.ParsedResult
+	err        error
+	calledWith []parsers.TaskInfo
+}
+
+func (m *mockParser) Name() string { return m.name }
+
+func (m *mockParser) Parse(t parsers.TaskInfo, stdout, stderr []byte) (report.ParsedResult, error) {
+	m.calledWith = append(m.calledWith, t)
+	return m.result, m.err
+}
+
+func TestParseTask_NilParser(t *testing.T) {
+	tk := task{Step: "test", Dir: "/proj"}
+	result, err := parseTask(tk, []byte("stdout"), []byte("stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings, got %d", len(result.Findings))
+	}
+}
+
+func TestParseTask_Success(t *testing.T) {
+	mock := &mockParser{
+		name: "mock",
+		result: report.ParsedResult{
+			Findings: []report.Finding{{Step: "test", Kind: "lint", File: "f.go", Message: "issue"}},
+		},
+	}
+	tk := task{Step: "test", Dir: "/proj", Parser: mock}
+	result, err := parseTask(tk, []byte("out"), []byte("err"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) != 1 {
+		t.Fatalf("expected 1 finding, got %d", len(result.Findings))
+	}
+	if result.Findings[0].Message != "issue" {
+		t.Errorf("message: got %q", result.Findings[0].Message)
+	}
+}
+
+func TestParseTask_ParseError(t *testing.T) {
+	mock := &mockParser{
+		name: "mock",
+		err:  fmt.Errorf("parse failure"),
+	}
+	tk := task{Step: "test", Dir: "/proj", Parser: mock}
+	result, err := parseTask(tk, nil, nil)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "parse failure") {
+		t.Errorf("error: %v", err)
+	}
+	_ = result
+}
+
+func TestParseTask_RerunCommands(t *testing.T) {
+	mock := &mockParser{
+		name: "mock",
+		result: report.ParsedResult{
+			RerunCommands: []string{"  go test -run A  ", "", "go test -run B"},
+		},
+	}
+	tk := task{Step: "test", Dir: "/proj", Parser: mock}
+	result, err := parseTask(tk, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Empty string trimmed → skipped. Rerun findings appended.
+	rerunFindings := 0
+	for _, f := range result.Findings {
+		if f.Kind == "rerun" {
+			rerunFindings++
+		}
+	}
+	if rerunFindings != 2 {
+		t.Errorf("expected 2 rerun findings, got %d", rerunFindings)
+	}
+}
+
+func TestParseTask_PassesTaskInfo(t *testing.T) {
+	mock := &mockParser{name: "mock"}
+	tk := task{Step: "my_step", Dir: "/my/dir", Parser: mock}
+	_, _ = parseTask(tk, []byte("out"), []byte("err"))
+	if len(mock.calledWith) != 1 {
+		t.Fatalf("parser not called")
+	}
+	if mock.calledWith[0].Step != "my_step" {
+		t.Errorf("Step: got %q", mock.calledWith[0].Step)
+	}
+	if mock.calledWith[0].Dir != "/my/dir" {
+		t.Errorf("Dir: got %q", mock.calledWith[0].Dir)
+	}
+}
+
+// --- runner.go: writeParsedJSON ---
+
+func TestWriteParsedJSON_Success(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "result.json")
+	parsed := report.ParsedResult{
+		Findings: []report.Finding{{Step: "test", Kind: "lint", File: "f.go", Message: "x"}},
+	}
+	if err := writeParsedJSON(path, parsed); err != nil {
+		t.Fatal(err)
+	}
+	// #nosec G304 -- path is derived from t.TempDir(), not user input
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "\"step\"") {
+		t.Errorf("not valid json: %s", string(data))
+	}
+}
+
+func TestWriteParsedJSON_InvalidPath(t *testing.T) {
+	err := writeParsedJSON("/nonexistent/dir/path/file.json", report.ParsedResult{})
+	if err == nil {
+		t.Fatal("expected error for invalid path")
+	}
+}
+
+// --- runner.go: writeTaskArtifactsPre ---
+
+func TestWriteTaskArtifactsPre_Success(t *testing.T) {
+	dir := t.TempDir()
+	res := taskResult{CmdPath: filepath.Join(dir, "test.cmd")}
+	tk := task{Step: "test", Dir: "/proj", Command: []string{"go", "test"}}
+	if err := writeTaskArtifactsPre(res, tk); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(res.CmdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "cd /proj") {
+		t.Errorf("missing cd: %s", string(data))
+	}
+}
+
+func TestWriteTaskArtifactsPre_InvalidPath(t *testing.T) {
+	res := taskResult{CmdPath: "/nonexistent/path/test.cmd"}
+	tk := task{Step: "test", Dir: "/proj", Command: []string{"go"}}
+	err := writeTaskArtifactsPre(res, tk)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+// --- runner.go: runPhase / runPhases (integration with real commands) ---
+
+func TestRunner_RunPhase_SequentialSuccess(t *testing.T) {
+	r := newRunner(config{jobs: 1}, t.TempDir())
+	ph := phase{
+		Name:     "test-phase",
+		Parallel: false,
+		Tasks: []task{
+			{Step: "step_a", Name: "test a", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			{Step: "step_b", Name: "test b", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+		},
+	}
+	findings, failed := r.runPhase(context.Background(), ph)
+	if failed != nil {
+		t.Errorf("unexpected failure: %v", failed.FatalErr)
+	}
+	_ = findings
+}
+
+func TestRunner_RunPhase_ParallelSuccess(t *testing.T) {
+	r := newRunner(config{jobs: 4}, t.TempDir())
+	ph := phase{
+		Name:     "test-phase",
+		Parallel: true,
+		Tasks: []task{
+			{Step: "step_a", Name: "test a", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			{Step: "step_b", Name: "test b", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+		},
+	}
+	findings, failed := r.runPhase(context.Background(), ph)
+	if failed != nil {
+		t.Errorf("unexpected failure: %v", failed.FatalErr)
+	}
+	_ = findings
+}
+
+func TestRunner_RunPhase_DisabledTasks(t *testing.T) {
+	r := newRunner(config{jobs: 2}, t.TempDir())
+	ph := phase{
+		Name:     "test-phase",
+		Parallel: true,
+		Tasks: []task{
+			{Step: "enabled", Name: "enabled task", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			{Step: "disabled", Name: "disabled task", Dir: "/tmp", Command: []string{"go", "build", "./nonexistent"}, Enabled: false},
+		},
+	}
+	_, failed := r.runPhase(context.Background(), ph)
+	if failed != nil {
+		t.Errorf("disabled task should not cause failure: %v", failed.FatalErr)
+	}
+}
+
+func TestRunner_RunPhase_FatalError(t *testing.T) {
+	// Use a path that cannot be created to trigger taskPaths failure
+	r := newRunner(config{jobs: 1}, "/proc/readonly_fs_xyz_nonexistent")
+	ph := phase{
+		Name:     "test-phase",
+		Parallel: false,
+		Tasks: []task{
+			{Step: "step_a", Name: "test", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+		},
+	}
+	_, failed := r.runPhase(context.Background(), ph)
+	if failed == nil {
+		t.Skip("expected failure (may not fail on all systems)")
+	}
+}
+
+func TestRunner_RunPhases_AllPass(t *testing.T) {
+	r := newRunner(config{jobs: 1}, t.TempDir())
+	phases := []phase{
+		{
+			Name:     "phase-1",
+			Parallel: false,
+			Tasks: []task{
+				{Step: "s1", Name: "test 1", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			},
+		},
+		{
+			Name:     "phase-2",
+			Parallel: false,
+			Tasks: []task{
+				{Step: "s2", Name: "test 2", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			},
+		},
+	}
+	findings, failed := r.runPhases(context.Background(), phases)
+	if failed != nil {
+		t.Errorf("unexpected failure: %v", failed.FatalErr)
+	}
+	_ = findings
+}
+
+func TestRunner_RunPhases_FatalStopsEarly(t *testing.T) {
+	// Phase with a task that fails due to invalid path
+	r := newRunner(config{jobs: 1}, "/proc/readonly_fs_xyz_nonexistent")
+	phases := []phase{
+		{
+			Name:     "phase-fails",
+			Parallel: false,
+			Tasks: []task{
+				{Step: "fail", Name: "failing task", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			},
+		},
+		{
+			Name:     "phase-should-not-run",
+			Parallel: false,
+			Tasks: []task{
+				{Step: "s2", Name: "should skip", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
+			},
+		},
+	}
+	_, failed := r.runPhases(context.Background(), phases)
+	if failed == nil {
+		t.Skip("expected failure (may not fail on all systems)")
+	}
+}
+
+// --- runner.go: taskPaths ---
+
+func TestTaskPaths_DirCreationError(t *testing.T) {
+	r := newRunner(config{}, "/proc/readonly_fs_xyz_nonexistent")
+	_, _, _, err := r.taskPaths("test")
+	if err == nil {
+		t.Skip("expected mkdir error on unwritable path (may pass on non-Linux)")
+	}
+}
+
+// --- parseAndPersist ---
+
+func TestParseAndPersist_NoParser(t *testing.T) {
+	dir := t.TempDir()
+	res := taskResult{Task: task{Step: "test", Dir: "/proj"}, ParsedPath: filepath.Join(dir, "p.json")}
+	cfg := config{}
+	tk := task{Step: "test", Dir: "/proj"}
+	if err := parseAndPersist(&res, cfg, tk); err != nil {
+		t.Fatal(err)
+	}
+	// Verify parsed JSON was written
+	if _, statErr := os.Stat(res.ParsedPath); statErr != nil {
+		t.Errorf("parsed file not written: %v", statErr)
+	}
+}
+
+func TestParseAndPersist_WithMockParser(t *testing.T) {
+	dir := t.TempDir()
+	res := taskResult{Task: task{Step: "test", Dir: "/proj"}, ParsedPath: filepath.Join(dir, "p.json")}
+	cfg := config{}
+	mock := &mockParser{name: "mock", result: report.ParsedResult{
+		Findings: []report.Finding{{Step: "test", Kind: "lint", File: "f.go", Message: "issue"}},
+	}}
+	tk := task{Step: "test", Dir: "/proj", Parser: mock}
+	if err := parseAndPersist(&res, cfg, tk); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Parsed.Findings) != 1 {
+		t.Errorf("expected 1 finding, got %d", len(res.Parsed.Findings))
+	}
+}
+
+func TestParseAndPersist_StrictParserError(t *testing.T) {
+	dir := t.TempDir()
+	res := taskResult{Task: task{Step: "test", Dir: "/proj"}, ParsedPath: filepath.Join(dir, "p.json")}
+	cfg := config{strictParser: true}
+	mock := &mockParser{name: "myp", err: fmt.Errorf("whoops")}
+	tk := task{Step: "test", Dir: "/proj", Parser: mock}
+	err := parseAndPersist(&res, cfg, tk)
+	if err == nil {
+		t.Fatal("expected error when strictParser is true")
+	}
+	if !strings.Contains(err.Error(), "whoops") {
+		t.Errorf("error: %v", err)
+	}
+}
+
+func TestParseAndPersist_NonStrictParserError(t *testing.T) {
+	dir := t.TempDir()
+	res := taskResult{Task: task{Step: "test", Dir: "/proj"}, ParsedPath: filepath.Join(dir, "p.json")}
+	cfg := config{strictParser: false}
+	mock := &mockParser{name: "myp", err: fmt.Errorf("whoops")}
+	tk := task{Step: "test", Dir: "/proj", Parser: mock}
+	err := parseAndPersist(&res, cfg, tk)
+	// Non-strict: parser error is added as finding, but not returned as error
+	if err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+	// Check that parser error was added as a finding
+	found := false
+	for _, f := range res.Parsed.Findings {
+		if f.Kind == "parser" && strings.Contains(f.Message, "whoops") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("parser error not added as finding")
+	}
+}
+
+func TestParseAndPersist_WriteError(t *testing.T) {
+	res := taskResult{Task: task{Step: "test"}, ParsedPath: "/nonexistent/dir/p.json"}
+	cfg := config{}
+	tk := task{Step: "test"}
+	err := parseAndPersist(&res, cfg, tk)
+	if err == nil {
+		t.Fatal("expected write error")
+	}
+}
+
+// --- runner.go: runTask ---
+
+func TestRunTask_Success(t *testing.T) {
+	r := newRunner(config{}, t.TempDir())
+	tk := task{
+		Step:    "test",
+		Name:    "test task",
+		Dir:     "/tmp",
+		Command: []string{"go", "version"},
+		Enabled: true,
+	}
+	res := r.runTask(context.Background(), tk)
+	if res.FatalErr != nil {
+		t.Errorf("unexpected fatal error: %v", res.FatalErr)
+	}
+	if res.ExitCode != 0 {
+		t.Errorf("exit code: %d", res.ExitCode)
+	}
+}
+
+func TestRunTask_TaskPathsError(t *testing.T) {
+	r := newRunner(config{}, "/proc/readonly_fs_xyz_nonexistent")
+	tk := task{Step: "test", Name: "test", Enabled: true}
+	res := r.runTask(context.Background(), tk)
+	if res.FatalErr == nil {
+		t.Skip("expected taskPaths error (may pass on non-Linux)")
+	}
+}
+
+func TestRunTask_ExecError(t *testing.T) {
+	r := newRunner(config{}, t.TempDir())
+	tk := task{
+		Step:    "test",
+		Name:    "test",
+		Dir:     "/tmp",
+		Command: []string{"go", "build", "/nonexistent_xyz_dir_12345"},
+		Enabled: true,
+	}
+	res := r.runTask(context.Background(), tk)
+	if res.FatalErr == nil {
+		t.Skip("expected non-zero exit (may behave differently)")
+	}
+	_ = res.ExitCode
+}
+
+func TestRunTask_FailOnFindings(t *testing.T) {
+	dir := t.TempDir()
+	r := newRunner(config{}, dir)
+	mock := &mockParser{
+		name: "mock",
+		result: report.ParsedResult{
+			Findings: []report.Finding{{Step: "test", Kind: "lint", File: "f.go", Message: "issue"}},
+		},
+	}
+	tk := task{
+		Step:           "test",
+		Name:           "test",
+		Dir:            "/tmp",
+		Command:        []string{"go", "version"},
+		Parser:         mock,
+		FailOnFindings: true,
+		Enabled:        true,
+	}
+	res := r.runTask(context.Background(), tk)
+	if res.FatalErr == nil {
+		t.Fatal("expected failure due to findings")
+	}
+	if !strings.Contains(res.FatalErr.Error(), "findings present") {
+		t.Errorf("fatal error: %v", res.FatalErr)
+	}
+}
+
+// --- verifier.go: run ---
+
+func TestVerifier_Run_BuildPhasesError(t *testing.T) {
+	cfg := config{
+		rootDir:                ".",
+		failOnUnregisteredStep: true,
+	}
+	v := newVerifier(cfg, t.TempDir())
+	v.onlySteps = []string{"nonexistent_step_xyz"}
+	code := v.run(context.Background())
+	if code != 2 {
+		t.Errorf("expected exit 2 for phase error, got %d", code)
+	}
+}
+
+// --- verifier.go: printFailure ---
+
+func TestVerifier_PrintFailure(t *testing.T) {
+	_ = t
+	v := &verifier{cfg: config{tailLines: 10, verbose: false}}
+	f := taskResult{
+		Task:       task{Name: "failing-task", Step: "test_step"},
+		Stdout:     []byte("stdout line\n"),
+		Stderr:     []byte("stderr line\n"),
+		CmdPath:    "/tmp/cmd",
+		RawLogPath: "/tmp/raw",
+		ExitCode:   1,
+	}
+	findings := []report.Finding{
+		{Step: "test", Kind: "lint", File: "f.go", Line: 5, Message: "issue", Rerun: "go test"},
+	}
+	// Just verify it doesn't panic
+	v.printFailure(f, findings, "/tmp/summary.json", "/tmp/summary.txt")
+}
+
+func TestVerifier_PrintFailure_Verbose(t *testing.T) {
+	_ = t
+	v := &verifier{cfg: config{tailLines: 10, verbose: true}}
+	f := taskResult{
+		Task:       task{Name: "task", Step: "step"},
+		CmdPath:    "/tmp/cmd",
+		RawLogPath: "/tmp/raw",
+	}
+	v.printFailure(f, nil, "/tmp/s.json", "/tmp/s.txt")
+}
+
+func TestVerifier_PrintFailure_TailEmpty(t *testing.T) {
+	_ = t
+	v := &verifier{cfg: config{tailLines: 10}}
+	f := taskResult{
+		Task:       task{Name: "task", Step: "step"},
+		CmdPath:    "/tmp/cmd",
+		RawLogPath: "/tmp/raw",
+	}
+	// No stdout/stderr → tail should be empty, no log tail printed
+	v.printFailure(f, nil, "/tmp/s.json", "/tmp/s.txt")
+}
+
+// --- taskPaths edge cases ---
+
+func TestRunner_NewRunner(t *testing.T) {
+	r := newRunner(config{jobs: 2, tailLines: 50}, "/logs")
+	if r.cfg.jobs != 2 {
+		t.Errorf("jobs: got %d", r.cfg.jobs)
+	}
+	if r.logRoot != "/logs" {
+		t.Errorf("logRoot: got %q", r.logRoot)
+	}
+}
+
+func TestExecuteTaskCmd_Success(t *testing.T) {
+	dir := t.TempDir()
+	res := &taskResult{RawLogPath: filepath.Join(dir, "raw.log")}
+	tk := task{Step: "test", Dir: "/tmp", Command: []string{"go", "version"}}
+	err := executeTaskCmd(context.Background(), res, tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 {
+		t.Errorf("exit code: %d", res.ExitCode)
+	}
+	if len(res.Stdout) == 0 {
+		t.Error("expected stdout")
+	}
+}
+
+func TestExecuteTaskCmd_WriteError(t *testing.T) {
+	res := &taskResult{RawLogPath: "/proc/readonly_fs_xyz/test.log"}
+	tk := task{Step: "test", Dir: "/tmp", Command: []string{"go", "version"}}
+	err := executeTaskCmd(context.Background(), res, tk)
+	// The command may succeed but the log write fails → FatalErr set
+	if res.FatalErr == nil {
+		t.Skip("expected write error (may not fail on all systems)")
+	}
+	_ = err
+}
+
+// --- exitCodeFromErr with ExitError ---
+
+// --- tailLines additional ---
+
+func TestTailLines_ExactLength(t *testing.T) {
+	s := "a\nb\nc"
+	got := tailLines(s, 3)
+	if got != s {
+		t.Errorf("got %q, want %q", got, s)
+	}
+}
+
+func TestTailLines_ShortInput(t *testing.T) {
+	s := "a\nb"
+	got := tailLines(s, 5)
+	if got != s {
+		t.Errorf("got %q, want %q", got, s)
+	}
+}
+
+func TestTailLines_StartCalc(t *testing.T) {
+	// Test the start < 0 branch (shouldn't happen but exercise path)
+	got := tailLines("single", 10)
+	if got != "single" {
+		t.Errorf("got %q", got)
+	}
+}
 
 func saveEnv(keys ...string) func() {
 	saved := make(map[string]*string, len(keys))

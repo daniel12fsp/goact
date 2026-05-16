@@ -1954,3 +1954,35 @@ func TestTrayHost_Close_Double(t *testing.T) {
 		t.Errorf("double Close: %v", err)
 	}
 }
+
+// --- safe conversion helpers ---
+
+func TestTray_SafeInt16ToUint32(t *testing.T) {
+	if v := safeInt16ToUint32(-1); v != 4294967295 {
+		t.Errorf("negative int16: got %d", v)
+	}
+	if v := safeInt16ToUint32(42); v != 42 {
+		t.Errorf("positive: got %d", v)
+	}
+}
+
+func TestTray_SafeIntToUint32(t *testing.T) {
+	if v := safeIntToUint32(-1); v != 0 {
+		t.Errorf("negative: got %d", v)
+	}
+	if v := safeIntToUint32(42); v != 42 {
+		t.Errorf("positive: got %d", v)
+	}
+}
+
+func TestTray_SafeIntToInt16(t *testing.T) {
+	if v := safeIntToInt16(-50000); v != -32768 {
+		t.Errorf("underflow: got %d", v)
+	}
+	if v := safeIntToInt16(100); v != 100 {
+		t.Errorf("normal: got %d", v)
+	}
+	if v := safeIntToInt16(50000); v != 32767 {
+		t.Errorf("overflow: got %d", v)
+	}
+}

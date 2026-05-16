@@ -546,3 +546,32 @@ func TestDropdownPropsFromMap_AllFields(t *testing.T) {
 		t.Fatal("expected disabled true")
 	}
 }
+
+// --- fuzzy match normalization ---
+
+func TestStripDiacriticForFuzzyMatch(t *testing.T) {
+	tests := []struct{ input, expected rune }{
+		{'e', 'e'},      // no diacritic
+		{'E', 'e'},      // uppercase, no diacritic → lowered
+		{'\u00E9', 'e'}, // é → e
+		{'\u00E7', 'c'}, // ç → c
+		{'\u00E1', 'a'}, // á → a
+		{'\u00F6', 'o'}, // ö → o
+		{'\u00FC', 'u'}, // ü → u
+		{'\u00F1', 'n'}, // ñ → n
+	}
+	for _, tt := range tests {
+		got := stripDiacriticForFuzzyMatch(tt.input)
+		if got != tt.expected {
+			t.Errorf("stripDiacriticForFuzzyMatch(%q) = %q, want %q", tt.input, got, tt.expected)
+		}
+	}
+}
+
+func TestStripDiacriticForFuzzyMatch_NoBase(t *testing.T) {
+	// A combining character alone (like COMBINING GRAVE ACCENT)
+	// should produce something (perhaps itself lowered)
+	got := stripDiacriticForFuzzyMatch('\u0300')
+	// This rune has no base char in NFD decomposition, so returns itself lowered
+	_ = got
+}

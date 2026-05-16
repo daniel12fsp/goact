@@ -214,3 +214,50 @@ func TestFindingJSONFields(t *testing.T) {
 		t.Errorf("roundtrip: %+v", decoded)
 	}
 }
+
+// --- GroupFindingsByFile sort edge cases ---
+
+func TestGroupFindingsByFile_SameLineDiffColumn(t *testing.T) {
+	findings := []Finding{
+		{Step: "lint", Kind: "lint", File: "f.go", Line: 10, Column: 5, Message: "b"},
+		{Step: "lint", Kind: "lint", File: "f.go", Line: 10, Column: 2, Message: "a"},
+	}
+	groups := GroupFindingsByFile(findings)
+	if groups[0].Findings[0].Column != 2 {
+		t.Errorf("expected column 2 first, got %d", groups[0].Findings[0].Column)
+	}
+}
+
+func TestGroupFindingsByFile_SameLineColDiffStep(t *testing.T) {
+	// Insert in reverse alphabetical order; sort should order by Step ascending
+	findings := []Finding{
+		{Step: "z_step", Kind: "lint", File: "f.go", Line: 5, Message: "b"},
+		{Step: "a_step", Kind: "lint", File: "f.go", Line: 5, Message: "a"},
+	}
+	groups := GroupFindingsByFile(findings)
+	if groups[0].Findings[0].Step != "a_step" {
+		t.Errorf("expected a_step first, got %s", groups[0].Findings[0].Step)
+	}
+}
+
+func TestGroupFindingsByFile_SameLineColStepDiffMessage(t *testing.T) {
+	findings := []Finding{
+		{Step: "lint", Kind: "lint", File: "f.go", Line: 5, Message: "z-message"},
+		{Step: "lint", Kind: "lint", File: "f.go", Line: 5, Message: "a-message"},
+	}
+	groups := GroupFindingsByFile(findings)
+	if groups[0].Findings[0].Message != "a-message" {
+		t.Errorf("expected a-message first, got %s", groups[0].Findings[0].Message)
+	}
+}
+
+func TestGroupFindingsByFile_SameCountDiffFile(t *testing.T) {
+	findings := []Finding{
+		{Step: "lint", Kind: "lint", File: "b.go", Line: 1, Message: "x"},
+		{Step: "lint", Kind: "lint", File: "a.go", Line: 1, Message: "x"},
+	}
+	groups := GroupFindingsByFile(findings)
+	if groups[0].File != "a.go" {
+		t.Errorf("expected a.go first (alphabetic tiebreaker), got %s", groups[0].File)
+	}
+}

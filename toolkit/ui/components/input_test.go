@@ -1515,3 +1515,60 @@ func TestInput_InputPropsFromMapStyle(t *testing.T) {
 		t.Fatal("expected background color parsed")
 	}
 }
+
+// --- dead key composition ---
+
+func TestComposeDeadKey_AcuteAccent(t *testing.T) {
+	// dead_acute (0xFE51) + 'e' should produce é (U+00E9)
+	got := composeDeadKey(0xFE51, 'e')
+	if got != '\u00E9' {
+		t.Errorf("dead_acute + e: got %q (U+%04X), want é", got, got)
+	}
+}
+
+func TestComposeDeadKey_GraveAccent(t *testing.T) {
+	// dead_grave (0xFE50) + 'a' should produce à (U+00E0)
+	got := composeDeadKey(0xFE50, 'a')
+	if got != '\u00E0' {
+		t.Errorf("dead_grave + a: got %q (U+%04X), want à", got, got)
+	}
+}
+
+func TestComposeDeadKey_Circumflex(t *testing.T) {
+	// dead_circumflex (0xFE52) + 'a' → â
+	got := composeDeadKey(0xFE52, 'a')
+	if got != '\u00E2' {
+		t.Errorf("dead_circumflex + a: got %q (U+%04X)", got, got)
+	}
+}
+
+func TestComposeDeadKey_Tilde(t *testing.T) {
+	// dead_tilde (0xFE53) + 'n' → ñ (U+00F1)
+	got := composeDeadKey(0xFE53, 'n')
+	if got != '\u00F1' {
+		t.Errorf("dead_tilde + n: got %q (U+%04X)", got, got)
+	}
+}
+
+func TestComposeDeadKey_UnknownDeadKey(t *testing.T) {
+	got := composeDeadKey(0xFFFF, 'e')
+	if got != 0 {
+		t.Errorf("unknown dead key: got %q, want 0", got)
+	}
+}
+
+func TestComposeDeadKey_NoPrecomposed(t *testing.T) {
+	// dead_acute + 'q' — no precomposed 'q' with acute in Unicode
+	got := composeDeadKey(0xFE51, 'q')
+	if got != 0 {
+		t.Errorf("no precomposed: got %q (U+%04X), want 0", got, got)
+	}
+}
+
+func TestComposeDeadKey_Diaeresis(t *testing.T) {
+	// dead_diaeresis (0xFE57) + 'u' → ü (U+00FC)
+	got := composeDeadKey(0xFE57, 'u')
+	if got != '\u00FC' {
+		t.Errorf("dead_diaeresis + u: got %q (U+%04X), want ü", got, got)
+	}
+}

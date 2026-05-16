@@ -1,11 +1,13 @@
 package module_test
 
 import (
+	"context"
 	"io"
 	"testing"
 	"time"
 
 	module "bar/components"
+	components "toolkit/ui/components"
 )
 
 func TestMockModuleHost(t *testing.T) {
@@ -152,5 +154,34 @@ func TestMockModuleHost_WithEmptyEventsChannel(t *testing.T) {
 	ch := host.Subscribe(module.EventTypeWorkspaceChange)
 	if ch == nil {
 		t.Error("Subscribe() returned nil channel")
+	}
+}
+
+// --- AssertType / AssertRender tests ---
+
+type fakeComp struct{}
+
+func (f fakeComp) Render(_ context.Context) (*components.RenderTree, error) {
+	return &components.RenderTree{}, nil
+}
+func (f fakeComp) Start(_ context.Context, _ components.ModuleHost) error { return nil }
+func (f fakeComp) Stop() error                                            { return nil }
+func (f fakeComp) HandleEvent(_ context.Context, _ components.UIEvent) bool {
+	return false
+}
+
+var _ module.Component = fakeComp{}
+
+func TestAssertType_Success(t *testing.T) {
+	c := module.Component(fakeComp{})
+	got := AssertType[fakeComp](t, c)
+	_ = got
+}
+
+func TestAssertRender_Success(t *testing.T) {
+	c := module.Component(fakeComp{})
+	tree := AssertRender(t, c)
+	if tree == nil {
+		t.Error("expected non-nil tree")
 	}
 }
