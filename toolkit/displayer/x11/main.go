@@ -462,9 +462,9 @@ func (b *backend) Init(cfg *display.Config) error {
 
 	// Use pre-configured connection if set (for testing), otherwise create real one.
 	if b.conn == nil {
-		conn, err := xgb.NewConnDisplay("")
+		conn, err := connectX11("")
 		if err != nil {
-			return err
+			return fmt.Errorf("toolkit/displayer/x11: connect: %w", err)
 		}
 		b.conn = newRealX11Conn(conn)
 	}

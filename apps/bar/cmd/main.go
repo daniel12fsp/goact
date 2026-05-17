@@ -53,9 +53,13 @@ func main() {
 	ctx, cancel := setupSignalHandler()
 	defer cancel()
 
-	instances := createBarInstances(ctx)
+	instances, lastErr := createBarInstances(ctx)
 	if len(instances) == 0 {
-		log.Error("no bars created")
+		attrs := []any{"display", os.Getenv("DISPLAY")}
+		if lastErr != nil {
+			attrs = append(attrs, "error", lastErr)
+		}
+		log.Error("no bars created", attrs...)
 		os.Exit(1)
 	}
 
@@ -107,12 +111,13 @@ func setupSignalHandler() (context.Context, context.CancelFunc) {
 	return ctx, cancel
 }
 
-func createBarInstances(ctx context.Context) []barInstance {
+func createBarInstances(ctx context.Context) ([]barInstance, error) {
 	monitors, err := monitor.GetMonitors()
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("get monitors: %w", err)
 	}
 
+	var lastErr error
 	instances := make([]barInstance, 0, len(monitors))
 	for _, m := range monitors {
 		log.Info("bar creation",
@@ -125,12 +130,14 @@ func createBarInstances(ctx context.Context) []barInstance {
 		log.Info("render tree modules", "monitor", m.ID, "modules", moduleNames)
 
 		if err := b.Start(ctx); err != nil {
+			lastErr = fmt.Errorf("start modules (monitor=%s): %w", m.ID, err)
 			log.Error("failed to start modules", "monitor", m.ID, "error", err)
 			continue
 		}
 
 		rt, err := apputil.NewFrameworkRuntime(b, baricons.NewImageProvider(), apputil.RuntimeConfig{})
 		if err != nil {
+			lastErr = fmt.Errorf("runtime init (monitor=%s): %w", m.ID, err)
 			log.Error("framework runtime init failed", "monitor", m.ID, "error", err)
 			if stopErr := b.Stop(); stopErr != nil {
 				log.Warn("failed to stop bar", "monitor", m.ID, "error", stopErr)
@@ -140,7 +147,7 @@ func createBarInstances(ctx context.Context) []barInstance {
 
 		instances = append(instances, barInstance{bar: b, runtime: rt})
 	}
-	return instances
+	return instances, lastErr
 }
 
 func runAndStopBarInstances(ctx context.Context, instances []barInstance) {
