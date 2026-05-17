@@ -91,3 +91,14 @@ func TestCoverageGateParseInvalidNumber(t *testing.T) {
 
 // Ensure CoverageGate implements Parser.
 var _ Parser = CoverageGate{}
+
+func TestCoverageGateParse_InvalidPercent(t *testing.T) {
+	// A line that matches the regex but ParseFloat fails.
+	// Use a value that exceeds float64 precision in a way that ParseFloat may choke on.
+	// Actually, ParseFloat is lenient. Use something truly unparseable: "--"
+	input := "total:\t(statements)\t--%\n"
+	_, err := (CoverageGate{Threshold: 90}).Parse(TaskInfo{Step: "cov", Dir: "/tmp"}, []byte(input), nil)
+	if err == nil {
+		t.Fatal("expected error for unparseable percentage")
+	}
+}

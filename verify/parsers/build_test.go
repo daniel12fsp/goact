@@ -112,5 +112,63 @@ func TestParseBuildLineInvalid(t *testing.T) {
 	}
 }
 
+func TestParseBuildLine_3PartValid(t *testing.T) {
+	file, ln, col, msg, ok := parseBuildLine("main.go:42:10: syntax error")
+	if !ok {
+		t.Fatal("expected ok for 3-part format")
+	}
+	if file != "main.go" || ln != 42 || col != 10 || msg != "syntax error" {
+		t.Errorf("got file=%q ln=%d col=%d msg=%q", file, ln, col, msg)
+	}
+}
+
+func TestParseBuildLine_2PartValid(t *testing.T) {
+	file, ln, col, msg, ok := parseBuildLine("pkg/file.go:99: undefined variable")
+	if !ok {
+		t.Fatal("expected ok for 2-part format")
+	}
+	if file != "pkg/file.go" || ln != 99 || col != 0 || msg != "undefined variable" {
+		t.Errorf("got file=%q ln=%d col=%d msg=%q", file, ln, col, msg)
+	}
+}
+
+func TestParseBuildLine_3PartInvalidLine(t *testing.T) {
+	_, _, _, _, ok := parseBuildLine("file.go:abc:10: error")
+	if ok {
+		t.Error("expected false for 3-part with invalid line")
+	}
+}
+
+func TestParseBuildLine_3PartInvalidColumn(t *testing.T) {
+	// Use an overflow value that strconv.Atoi will fail on.
+	// 99999999999999999999 overflows int64.
+	_, _, _, _, ok := parseBuildLine("file.go:1:99999999999999999999: error")
+	if ok {
+		t.Error("expected false for 3-part with overflow column")
+	}
+}
+
+func TestParseBuildLine_2PartInvalidLine(t *testing.T) {
+	_, _, _, _, ok := parseBuildLine("file.go:abc: error")
+	if ok {
+		t.Error("expected false for 2-part with invalid line")
+	}
+}
+
+func TestParseBuildLine_2PartOverflowLine(t *testing.T) {
+	// Overflow value that strconv.Atoi will fail on.
+	_, _, _, _, ok := parseBuildLine("file.go:99999999999999999999: error")
+	if ok {
+		t.Error("expected false for 2-part with overflow line number")
+	}
+}
+
+func TestParseBuildLine_3PartOverflowLine(t *testing.T) {
+	_, _, _, _, ok := parseBuildLine("file.go:99999999999999999999:1: error")
+	if ok {
+		t.Error("expected false for 3-part with overflow line number")
+	}
+}
+
 // Ensure GoBuild implements Parser.
 var _ Parser = GoBuild{}

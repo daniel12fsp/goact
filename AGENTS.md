@@ -31,7 +31,9 @@
 - **Refactoring Instruction:** Extract required logic into a shared interface in `toolkit/` and use Dependency Injection instead of a direct import.
 
 ## Recovery Protocol (SoC Violations)
+
 If a Boundary Violation (e.g., Toolkit imports App) is detected:
+
 1. **Identify the Data/Logic:** What specific struct/function is actually needed?
 2. **Extract Interface:** Move the interface definition to `toolkit/` (or a dedicated `toolkit/interfaces/` package).
 3. **Invert Dependency:** The `apps/*` package implements the interface; `toolkit/*` consumes it via DI.
@@ -43,7 +45,7 @@ If a Boundary Violation (e.g., Toolkit imports App) is detected:
 - **Concise Reporting:** When editing, report only: 1) Files changed, 2) Logic changed, 3) Verify result.
 - **Verification (Hard Stop):** No task is complete until `./scripts/verify.sh` passes (exit 0).
 - **Verification Skip:** If no `*.go` or `*.mod` files changed, verify can be skipped for commit/planning.
-- **Coverage Policy:** Total coverage ≥90%. Never decrease coverage. Any drop is a regression.
+- **Coverage Policy:** Total coverage ≥95%. Never decrease coverage. Any drop is a regression.
 
 ## Go Coverage: Verifying Uncovered Lines (Pitfall Prevention)
 
@@ -51,35 +53,44 @@ When improving test coverage toward 100%, the model frequently misidentifies unc
 lines. Follow this workflow **strictly** to avoid wasted cycles.
 
 ### 1. Generate coverage profile (text-only, no HTML)
+
 ```bash
 go test -count=1 -coverprofile=/tmp/cov.out ./the/package/...
 ```
+
 Always use `-count=1` to bypass the test cache.
 
 ### 2. View per-function percentages
+
 ```bash
 go tool cover -func=/tmp/cov.out | grep -v '100.0%'
 ```
+
 This lists every function below 100% with its current line number — the single
 source of truth for what remains uncovered.
 
 ### 3. Extract the exact uncovered line spans
+
 ```bash
 grep ' 0$' /tmp/cov.out | grep -v ' 0 0$'
 ```
+
 - Lines ending in `0` (third column) are uncovered **executable statements**.
 - Lines ending in `0 0` are **non-executable** (closing braces, blank lines) — ignore them.
 - Format: `file:startLine.startCol,endLine.endCol numStmts count`
 
 ### 4. Map spans to current source BEFORE writing tests
+
 ```bash
 awk 'NR>=X && NR<=Y' path/to/file.go
 ```
+
 **Critical rule:** After ANY edit to a source file, the coverage profile line numbers
 are stale. Re-run step 1 before mapping again. Never assume line numbers from a
 previous run are still valid.
 
 ### 5. Common false assumptions when reading coverage spans
+
 - **bufio.Writer traps:** `w.Write(header)` and `w.Write(payload)` are buffered.
   Errors surface at `w.Flush()`, not at the individual `Write` calls. To test a
   `Write` error directly, shrink the buffer below the write size so the write
@@ -87,17 +98,19 @@ previous run are still valid.
 - **Error wrapping can mask paths:** `fmt.Errorf("socket not found: %w", err)`
   makes the string **contain** "socket not found". If production code branches on
   `strings.Contains(err.Error(), "socket not found")`, a test that expects to hit
-  a *different* branch must ensure the error message does NOT contain that substring.
+  a _different_ branch must ensure the error message does NOT contain that substring.
 - **Goroutine reconnect races:** If `reconnect()` is called from both `readerLoop`
   (goroutine) and `sendCommand` (caller goroutine), the two can overwrite each
   other's connections, causing deadlocks in tests. Avoid starting `readerLoop`
   when testing retry paths that also call `reconnect`.
 
 ### 6. Verify after each round of test additions
+
 ```bash
 go test -count=1 -coverprofile=/tmp/cov.out ./the/package/...
 go tool cover -func=/tmp/cov.out | grep -v '100.0%'
 ```
+
 If the list shrinks, the new tests hit their targets. If not, re-map the
 remaining spans against the **current** source (step 4).
 
@@ -109,7 +122,7 @@ Fails on first error, aborts remaining phases.
 ### Invocation
 
 ```bash
-# Full run (coverage≥90% enforced):
+# Full run (coverage≥95% enforced):
 UNIT_TIMEOUT=2m INTEGRATION_TIMEOUT=2m ./scripts/verify.sh 2>&1
 
 # Disable coverage gate for quick iteration:
@@ -122,16 +135,16 @@ COVERAGE_THRESHOLD=0 UNIT_TIMEOUT=2m INTEGRATION_TIMEOUT=2m ./scripts/verify.sh 
 
 ### Phases (execution order)
 
-| Phase | Step names | Parallel | Fail condition |
-|-------|-----------|----------|---------------|
-| **format+boundary** | `gofmt`, `boundary` | yes | gofmt findings + boundary violations |
-| **discovery-audit** | `discovery_audit` | no | informational only |
-| **lint** | `lint_`, `lint_apps_bar`, `lint_apps_demo`, `lint_apps_search_tower`, `lint_toolkit` | no (cache lock) | any lint issue |
-| **build** | `build_`, `build_apps_bar`, `build_apps_demo`, `build_apps_search_tower`, `build_toolkit` | yes | compile errors |
-| **clean-testcache** | `clean_`, `clean_apps_bar`, `clean_apps_demo`, `clean_apps_search_tower`, `clean_toolkit` | yes | — |
-| **unit-tests-root** | `test_root`, `coverage_root` | no | test failures + coverage <90% |
-| **unit-tests-other** | `test_apps_bar`, `test_apps_demo`, `test_apps_search_tower`, `test_toolkit` | yes | test failures |
-| **integration** | `integration` | no | xvfb integration test failures |
+| Phase                | Step names                                                                                | Parallel        | Fail condition                       |
+| -------------------- | ----------------------------------------------------------------------------------------- | --------------- | ------------------------------------ |
+| **format+boundary**  | `gofmt`, `boundary`                                                                       | yes             | gofmt findings + boundary violations |
+| **discovery-audit**  | `discovery_audit`                                                                         | no              | informational only                   |
+| **lint**             | `lint_`, `lint_apps_bar`, `lint_apps_demo`, `lint_apps_search_tower`, `lint_toolkit`      | no (cache lock) | any lint issue                       |
+| **build**            | `build_`, `build_apps_bar`, `build_apps_demo`, `build_apps_search_tower`, `build_toolkit` | yes             | compile errors                       |
+| **clean-testcache**  | `clean_`, `clean_apps_bar`, `clean_apps_demo`, `clean_apps_search_tower`, `clean_toolkit` | yes             | —                                    |
+| **unit-tests-root**  | `test_root`, `coverage_root`                                                              | no              | test failures + coverage <95%        |
+| **unit-tests-other** | `test_apps_bar`, `test_apps_demo`, `test_apps_search_tower`, `test_toolkit`               | yes             | test failures                        |
+| **integration**      | `integration`                                                                             | no              | xvfb integration test failures       |
 
 ### Lint Configuration (`.golangci.yml`)
 
@@ -143,13 +156,14 @@ Enabled linters: `errcheck`, `gosimple`, `govet`, `ineffassign`, `staticcheck`, 
 
 - Root module (`./...`) uses `-coverpkg ./...` for cross-package coverage.
 - Tested with `-race -json -count=1`. Profile at `/tmp/verify.cover.out`.
-- Gate enforces `total ≥ COVERAGE_THRESHOLD%` (default 90%).
-- Other modules (apps/*, toolkit) run `-race -json -count=1` without coverage gate.
+- Gate enforces `total ≥ COVERAGE_THRESHOLD%` (default 98%).
+- Other modules (apps/\*, toolkit) run `-race -json -count=1` without coverage gate.
 - Integration: `xvfb-run -a go test -race -json -count=1 -tags integration ./test/integration/...`
 
 ### Failure Output Format
 
 On failure, prints (to stderr):
+
 - Failed task name and duration
 - Inline command (ready to copy-paste)
 - Issues in `file:line:column kind message` format, one per line
@@ -161,7 +175,7 @@ All paths printed are relative to project root. No file paths to summary/log fil
 
 ## Test & Verify Policy
 
-- **Test execution flags (races/deadlocks):** For *any* unit or integration `go test` command, include `-race -count=1 -timeout 1m`.
+- **Test execution flags (races/deadlocks):** For _any_ unit or integration `go test` command, include `-race -count=1 -timeout 1m`.
 - **Validation:** `./scripts/verify.sh` (gofmt, boundary, lint, build, test, coverage gate, integration).
 - **Rerun single step:** `./scripts/verify.sh <step_name>` (step names listed in Verify Quality Gate table above).
 - **Format Enforcement Before Finish:** Run `gofmt -s -w .` before finishing work.

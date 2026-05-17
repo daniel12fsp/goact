@@ -363,6 +363,57 @@ func TestUnique(t *testing.T) {
 	}
 }
 
+func TestGoTestJSONParse_EmptyStdoutStderrFallback(t *testing.T) {
+	events := []goTestEvent{
+		{Action: "fail", Package: "example.com/pkg"},
+	}
+	stderr := makeJSONLines(events)
+	p := GoTestJSON{Kind: "test"}
+	res, err := p.Parse(TaskInfo{Step: "s", Dir: "/tmp"}, nil, stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 1 {
+		t.Errorf("expected 1 finding from stderr, got %d", len(res.Findings))
+	}
+}
+
+func TestGoTestJSONParse_EmptyLinesSkipped(t *testing.T) {
+	// Test that empty lines in JSON are skipped
+	events := []goTestEvent{
+		{Action: "pass", Package: "example.com/pkg"},
+	}
+	raw := makeJSONLines(events)
+	// Add empty lines
+	raw = append(raw, '\n')
+	p := GoTestJSON{Kind: "test"}
+	res, err := p.Parse(TaskInfo{Step: "s", Dir: "/tmp"}, raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 0 {
+		t.Errorf("expected 0 findings, got %d", len(res.Findings))
+	}
+}
+
+func TestGoTestJSONParse_FailEventNoTestName(t *testing.T) {
+	events := []goTestEvent{
+		{Action: "fail", Package: "example.com/pkg"},
+	}
+	raw := makeJSONLines(events)
+	p := GoTestJSON{Kind: "test"}
+	res, err := p.Parse(TaskInfo{Step: "s", Dir: "/tmp"}, raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 1 {
+		t.Fatalf("expected 1 finding for package fail, got %d", len(res.Findings))
+	}
+	if res.Findings[0].Message != "package failed" {
+		t.Errorf("expected 'package failed', got %q", res.Findings[0].Message)
+	}
+}
+
 func makeJSONLines(events []goTestEvent) []byte {
 	out := make([]byte, 0, len(events)*128)
 	for _, e := range events {

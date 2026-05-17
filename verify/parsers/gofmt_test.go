@@ -85,3 +85,26 @@ func TestSplitNonEmptyLines(t *testing.T) {
 
 // Ensure Gofmt implements Parser.
 var _ Parser = Gofmt{}
+
+func TestGofmtParse_AbsolutePath(t *testing.T) {
+	res, err := (Gofmt{}).Parse(TaskInfo{Step: "fmt", Dir: "/tmp"}, []byte("/absolute/path/main.go\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 1 {
+		t.Fatalf("expected 1 finding, got %d", len(res.Findings))
+	}
+	if res.Findings[0].File != "/absolute/path/main.go" {
+		t.Errorf("file: got %q", res.Findings[0].File)
+	}
+}
+
+func TestGofmtParse_WhitespaceOnlyLines(t *testing.T) {
+	res, err := (Gofmt{}).Parse(TaskInfo{Step: "fmt", Dir: "/tmp"}, []byte("  \n  \n  \n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 0 {
+		t.Errorf("expected 0 findings, got %d", len(res.Findings))
+	}
+}

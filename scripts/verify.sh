@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-export COVERAGE_THRESHOLD="${COVERAGE_THRESHOLD:=90}"
+export COVERAGE_THRESHOLD="${COVERAGE_THRESHOLD:=95}"
 export TIMEOUT="${TIMEOUT:-5m}"
 
 # Thin shim: the verifier is implemented in Go under ./verify.

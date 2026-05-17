@@ -123,3 +123,58 @@ func TestBoundaryViolationsEdge(t *testing.T) {
 
 // Ensure Boundary implements Parser interface.
 var _ Parser = Boundary{}
+
+func TestBoundaryParse_ColonAtStart(t *testing.T) {
+	res, err := (Boundary{}).Parse(TaskInfo{Step: "b", Dir: "/tmp"}, []byte(": [bar]\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 0 {
+		t.Errorf("expected 0 findings for colon at start (empty path), got %d", len(res.Findings))
+	}
+}
+
+func TestBoundaryParse_BarPrefixInList(t *testing.T) {
+	input := "pkg/x: [bar/inner/path]\n"
+	res, err := (Boundary{}).Parse(TaskInfo{Step: "b", Dir: "/tmp"}, []byte(input), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 1 {
+		t.Errorf("expected 1 finding for bar/ prefix, got %d", len(res.Findings))
+	}
+}
+
+func TestBoundaryParse_CleanWithOnlyToolkit(t *testing.T) {
+	input := "pkg/x: [fmt os toolkit/flux]\n"
+	res, err := (Boundary{}).Parse(TaskInfo{Step: "b", Dir: "/tmp"}, []byte(input), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 0 {
+		t.Errorf("expected 0 findings for toolkit imports, got %d", len(res.Findings))
+	}
+}
+
+func TestBoundaryParse_SearchTowerPrefix(t *testing.T) {
+	input := "pkg/x: [fmt search_tower/something]\n"
+	res, err := (Boundary{}).Parse(TaskInfo{Step: "b", Dir: "/tmp"}, []byte(input), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Findings) != 1 {
+		t.Errorf("expected 1 finding for search_tower/ prefix, got %d", len(res.Findings))
+	}
+}
+
+func TestContainsForbiddenImport_DemoPrefix(t *testing.T) {
+	if !containsForbiddenImport("[demo/blah]", "demo") {
+		t.Error("expected true for demo/ prefix")
+	}
+	if !containsForbiddenImport("[demo]", "demo") {
+		t.Error("expected true for exact demo match")
+	}
+	if containsForbiddenImport("[fmt]", "demo") {
+		t.Error("expected false when not present")
+	}
+}
