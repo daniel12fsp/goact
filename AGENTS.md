@@ -103,8 +103,60 @@ previous run are still valid.
   (goroutine) and `sendCommand` (caller goroutine), the two can overwrite each
   other's connections, causing deadlocks in tests. Avoid starting `readerLoop`
   when testing retry paths that also call `reconnect`.
+- **Test hits wrong error branch:** A test named `TestCoverageParseInvalidNumber`
+  may pass because the regex never matches the input, so a *different* error
+  returns ("failed to extract total coverage" instead of "parse total percent").
+  Before adding an error-path test, verify the regex/guard actually lets the
+  input reach the error you intend to trigger. Use `grep` on the regex and the
+  input string to confirm a match.
 
-### 6. Verify after each round of test additions
+### 6. Dead code, unreachable paths, and untestable functions
+
+Before spending cycles writing tests for a 0-count span, classify it:
+
+- **Dead code (stop — no test needed):**
+  - Defensive empty-line checks AFTER `splitNonEmptyLines`: the split function
+    already strips empties. Grep the source to confirm the guard is redundant, then
+    leave uncovered.
+  - Regex-precluded error paths: if a `regexp.MustCompile` only captures
+    well-formed floats (`[0-9]+\.[0-9]+`), `strconv.ParseFloat` can never fail on
+    the captured group. Check the regex character class before writing a
+    "ParseFloat error" test.
+  - Unreachable branches from hardcoded invariants: e.g. `runtime.NumCPU() >= 1`
+    is always true, so `if jobs < 1` is dead.
+
+- **Struct-impossible paths (stop — no test possible):**
+  - `json.MarshalIndent` error on structs without `map[string]any` fields: no
+    cycle possible, no marshal error possible. Only types with `Meta
+    map[string]any` (like `ParsedResult`) can trigger marshal failures via cyclic
+    maps.
+  - `json.Encoder.Encode` error on `bytes.Buffer`: the writer never fails. The
+    error branch exists for interface correctness but is unreachable without a
+    mock writer.
+
+- **Timing-dependent paths (investigate, then likely skip):**
+  - `terminateProcessGroup` warn in `runCommand` timeout handler fires only when
+    the process dies between context expiry and SIGTERM delivery — a
+    sub-millisecond race. Unreliable to test.
+  - `runTask`'s `if res.FatalErr != nil` check after `executeTaskCmd`: FatalErr
+    is set only by raw-log write failures. `taskPaths` creates writable dirs;
+    there is no reliable way to cause `WriteFile` to fail post-mkdir.
+
+- **`main()` at 0% (accept):**
+  - `main()` calls `os.Exit` and cannot be tested directly. Unless refactored
+    into `run(args []string) int`, accept 0% coverage here. It typically
+    dominates uncovered statements (~30 in this project).
+
+- **Platform-dependent paths (classify as bonus):**
+  - Tests that `t.Skip` on `/proc/...` paths don't contribute coverage. Mark
+    these in comments and accept the gap on non-Linux CI.
+
+- **Single-test coverage ≠ full-suite coverage:**
+  - A function may show 100% in `-run TestX` but <100% in the full suite if
+    other tests skip or the function is called through different callers that hit
+    different branches. Always re-check full-suite coverage after adding tests.
+
+### 7. Verify after each round of test additions
 
 ```bash
 go test -count=1 -coverprofile=/tmp/cov.out ./the/package/...
