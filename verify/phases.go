@@ -147,7 +147,7 @@ func hasGoFiles(dir string) bool {
 }
 
 func phaseFormatAndBoundary(cfg config) phase {
-	ph := phase{Name: "format+boundary", Parallel: true}
+	ph := phase{Name: "format+boundary", Parallel: true, DependsOn: nil}
 	ph.Tasks = append(ph.Tasks,
 		task{
 			Step:           "gofmt",
@@ -180,7 +180,7 @@ func phaseDiscoveryAudit(cfg config, mods []module) phase {
 		}
 	}
 
-	ph := phase{Name: "discovery-audit"}
+	ph := phase{Name: "discovery-audit", DependsOn: nil}
 	ph.Tasks = append(ph.Tasks, task{
 		Step:           "discovery_audit",
 		Name:           "module coverage audit",
@@ -196,7 +196,7 @@ func phaseDiscoveryAudit(cfg config, mods []module) phase {
 func phaseLint(mods []module, pkgs []string) phase {
 	// golangci-lint uses a global cache lock and will fail with:
 	// "parallel golangci-lint is running" when invoked concurrently.
-	ph := phase{Name: "lint", Parallel: false}
+	ph := phase{Name: "lint", Parallel: false, DependsOn: nil}
 	for _, m := range mods {
 		ph.Tasks = append(ph.Tasks, task{
 			Step:           "lint_" + slug(m.Rel),
@@ -213,7 +213,7 @@ func phaseLint(mods []module, pkgs []string) phase {
 }
 
 func phaseBuild(mods []module, pkgs []string) phase {
-	ph := phase{Name: "build", Parallel: true}
+	ph := phase{Name: "build", Parallel: true, DependsOn: nil}
 	for _, m := range mods {
 		ph.Tasks = append(ph.Tasks, task{
 			Step:    "build_" + slug(m.Rel),
@@ -228,7 +228,7 @@ func phaseBuild(mods []module, pkgs []string) phase {
 }
 
 func phaseCleanTestCache(mods []module) phase {
-	ph := phase{Name: "clean-testcache", Parallel: true}
+	ph := phase{Name: "clean-testcache", Parallel: true, DependsOn: nil}
 	for _, m := range mods {
 		ph.Tasks = append(ph.Tasks, task{
 			Step:    "clean_" + slug(m.Rel),
@@ -242,7 +242,7 @@ func phaseCleanTestCache(mods []module) phase {
 }
 
 func phaseUnitTestsRoot(cfg config, pkgs []string) phase {
-	ph := phase{Name: "unit-tests-root", Parallel: false}
+	ph := phase{Name: "unit-tests-root", Parallel: false, DependsOn: []string{"build", "clean-testcache"}}
 
 	// Keep workspace-root coverage semantics focused on the shared toolkit apputil package.
 	// Other modules are tested in their own phases.
@@ -271,7 +271,7 @@ func phaseUnitTestsRoot(cfg config, pkgs []string) phase {
 }
 
 func phaseUnitTestsOther(cfg config, mods []module, pkgs []string) phase {
-	ph := phase{Name: "unit-tests-other", Parallel: true}
+	ph := phase{Name: "unit-tests-other", Parallel: true, DependsOn: []string{"build", "clean-testcache"}}
 	for _, m := range mods {
 		if m.Rel == "." {
 			continue
@@ -289,7 +289,7 @@ func phaseUnitTestsOther(cfg config, mods []module, pkgs []string) phase {
 }
 
 func phaseIntegration(cfg config) phase {
-	ph := phase{Name: "integration", Parallel: false}
+	ph := phase{Name: "integration", Parallel: false, DependsOn: []string{"build", "clean-testcache"}}
 	timeoutVal := fmtDuration(cfg.integrationTimeout)
 	cmd := []string{"go", "test", "-race", "-json", "-count=1", "-tags", "integration", "-timeout", timeoutVal, "./test/integration/..."}
 	ph.Tasks = append(ph.Tasks, task{

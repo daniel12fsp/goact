@@ -18,12 +18,6 @@ import (
 	"ui_toolkit_root/verify/report"
 )
 
-type phase struct {
-	Name     string
-	Tasks    []task
-	Parallel bool
-}
-
 type taskResult struct {
 	Task task
 
@@ -55,15 +49,99 @@ func newRunner(cfg config, logRoot string) *runner {
 	return &runner{cfg: cfg, logRoot: logRoot}
 }
 
+type phaseState struct {
+	phase  phase
+	done   chan struct{} // closed when phase completes
+	failed *taskResult   // set before done is closed
+}
+
+type phaseOutcome struct {
+	name     string
+	findings []report.Finding
+	failed   *taskResult
+}
+
 func (r *runner) runPhases(ctx context.Context, phases []phase) (allFindings []report.Finding, failed *taskResult) {
-	for _, ph := range phases {
-		phaseFindings, phaseFailed := r.runPhase(ctx, ph)
-		allFindings = append(allFindings, phaseFindings...)
-		if phaseFailed != nil {
-			return allFindings, phaseFailed
+	phaseCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	states := buildPhaseStates(phases)
+	if f := validateDependencies(states); f != nil {
+		return nil, f
+	}
+
+	var wg sync.WaitGroup
+	resultsCh := make(chan phaseOutcome, len(phases))
+
+	for _, st := range states {
+		wg.Add(1)
+		go r.launchPhase(&wg, phaseCtx, st, states, resultsCh)
+	}
+
+	go func() {
+		wg.Wait()
+		close(resultsCh)
+	}()
+
+	for outcome := range resultsCh {
+		allFindings = append(allFindings, outcome.findings...)
+		if outcome.failed != nil && failed == nil {
+			failed = outcome.failed
+			cancel()
 		}
 	}
-	return allFindings, nil
+
+	return allFindings, failed
+}
+
+func buildPhaseStates(phases []phase) map[string]*phaseState {
+	states := make(map[string]*phaseState, len(phases))
+	for i := range phases {
+		states[phases[i].Name] = &phaseState{
+			phase: phases[i],
+			done:  make(chan struct{}),
+		}
+	}
+	return states
+}
+
+func validateDependencies(states map[string]*phaseState) *taskResult {
+	for name, st := range states {
+		for _, dep := range st.phase.DependsOn {
+			if _, ok := states[dep]; !ok {
+				return &taskResult{
+					FatalErr: fmt.Errorf("verify/runner: phase %s depends on unknown phase %s", name, dep),
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (r *runner) launchPhase(wg *sync.WaitGroup, phaseCtx context.Context, st *phaseState, states map[string]*phaseState, resultsCh chan<- phaseOutcome) {
+	defer wg.Done()
+
+	for _, depName := range st.phase.DependsOn {
+		dep := states[depName]
+		select {
+		case <-phaseCtx.Done():
+			return
+		case <-dep.done:
+		}
+		if dep.failed != nil {
+			return
+		}
+	}
+
+	findings, f := r.runPhase(phaseCtx, st.phase)
+
+	st.failed = f
+	close(st.done)
+
+	select {
+	case resultsCh <- phaseOutcome{name: st.phase.Name, findings: findings, failed: f}:
+	case <-phaseCtx.Done():
+	}
 }
 
 func phaseJobs(configJobs int, parallel bool) int {

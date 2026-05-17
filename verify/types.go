@@ -2,6 +2,13 @@ package main
 
 import "ui_toolkit_root/verify/parsers"
 
+type phase struct {
+	Name      string
+	Tasks     []task
+	Parallel  bool
+	DependsOn []string // phase names that must complete before this phase
+}
+
 type task struct {
 	Step string // stable id used for file names
 	Name string // human name

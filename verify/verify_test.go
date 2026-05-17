@@ -1548,7 +1548,8 @@ func TestRunner_RunPhases_AllPass(t *testing.T) {
 }
 
 func TestRunner_RunPhases_FatalStopsEarly(t *testing.T) {
-	// Phase with a task that fails due to invalid path
+	// Phase with a task that fails due to invalid path.
+	// Phase 2 depends on phase 1, so it should be skipped when phase 1 fails.
 	r := newRunner(config{jobs: 1}, "/proc/readonly_fs_xyz_nonexistent")
 	phases := []phase{
 		{
@@ -1559,8 +1560,9 @@ func TestRunner_RunPhases_FatalStopsEarly(t *testing.T) {
 			},
 		},
 		{
-			Name:     "phase-should-not-run",
-			Parallel: false,
+			Name:      "phase-should-not-run",
+			Parallel:  false,
+			DependsOn: []string{"phase-fails"},
 			Tasks: []task{
 				{Step: "s2", Name: "should skip", Dir: "/tmp", Command: []string{"go", "version"}, Enabled: true},
 			},
