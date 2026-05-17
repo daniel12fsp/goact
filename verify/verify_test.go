@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -17,7 +18,7 @@ import (
 // --- config.go tests ---
 
 func TestLoadConfigDefaults(t *testing.T) {
-	restore := saveEnv("COVERAGE_THRESHOLD", "TASK_TIMEOUT", "UNIT_TIMEOUT", "INTEGRATION_TIMEOUT",
+	restore := saveEnv("COVERAGE_THRESHOLD", "TIMEOUT",
 		"ENFORCE_GOFMT", "RUN_INTEGRATION", "VERIFY_VERBOSE",
 		"VERIFY_STRICT_PARSER", "VERIFY_FAIL_ON_UNREGISTERED_STEP",
 		"VERIFY_TAIL_LINES", "VERIFY_LOG_DIR", "VERIFY_JOBS", "COVERPROFILE")
@@ -32,7 +33,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 
 func clearVerifyEnv() {
 	for _, k := range []string{
-		"COVERAGE_THRESHOLD", "TASK_TIMEOUT", "UNIT_TIMEOUT", "INTEGRATION_TIMEOUT",
+		"COVERAGE_THRESHOLD", "TIMEOUT",
 		"ENFORCE_GOFMT", "RUN_INTEGRATION", "VERIFY_VERBOSE",
 		"VERIFY_STRICT_PARSER", "VERIFY_FAIL_ON_UNREGISTERED_STEP",
 		"VERIFY_TAIL_LINES", "VERIFY_LOG_DIR", "VERIFY_JOBS", "COVERPROFILE",
@@ -46,7 +47,7 @@ func assertConfigDefaults(t *testing.T, cfg config) {
 	checkCond(t, cfg.coverageThreshold != 0, "coverageThreshold: got %v, want 0", cfg.coverageThreshold)
 	checkCond(t, !cfg.skipCoverageGate, "skipCoverageGate: got %v, want true", cfg.skipCoverageGate)
 	checkCond(t, cfg.coverageProfile != "/tmp/verify.cover.out", "coverageProfile: got %q", cfg.coverageProfile)
-	checkCond(t, cfg.taskTimeout != 3*time.Minute, "taskTimeout: got %v", cfg.taskTimeout)
+	checkCond(t, cfg.taskTimeout != 3*time.Minute+taskTimeoutCushion, "taskTimeout: got %v", cfg.taskTimeout)
 	checkCond(t, cfg.unitTimeout != 3*time.Minute, "unitTimeout: got %v", cfg.unitTimeout)
 	checkCond(t, cfg.integrationTimeout != 3*time.Minute, "integrationTimeout: got %v", cfg.integrationTimeout)
 	checkCond(t, cfg.tailLines != 80, "tailLines: got %d", cfg.tailLines)
@@ -70,16 +71,14 @@ func checkCond(t *testing.T, cond bool, format string, args ...any) {
 }
 
 func TestLoadConfigEnvVars(t *testing.T) {
-	restore := saveEnv("COVERAGE_THRESHOLD", "TASK_TIMEOUT", "UNIT_TIMEOUT", "INTEGRATION_TIMEOUT",
+	restore := saveEnv("COVERAGE_THRESHOLD", "TIMEOUT",
 		"ENFORCE_GOFMT", "RUN_INTEGRATION", "VERIFY_STRICT_PARSER",
 		"VERIFY_FAIL_ON_UNREGISTERED_STEP", "VERIFY_TAIL_LINES",
 		"VERIFY_LOG_DIR", "VERIFY_JOBS")
 	defer restore()
 
 	os.Setenv("COVERAGE_THRESHOLD", "80")
-	os.Setenv("TASK_TIMEOUT", "5m")
-	os.Setenv("UNIT_TIMEOUT", "5m")
-	os.Setenv("INTEGRATION_TIMEOUT", "10m")
+	os.Setenv("TIMEOUT", "5m")
 	os.Setenv("ENFORCE_GOFMT", "0")
 	os.Setenv("RUN_INTEGRATION", "false")
 	os.Setenv("VERIFY_STRICT_PARSER", "1")
@@ -104,9 +103,9 @@ func assertConfigOverrides(t *testing.T, cfg config) {
 	}{
 		{"coverageThreshold", cfg.coverageThreshold, float64(80)},
 		{"skipCoverageGate", cfg.skipCoverageGate, false},
-		{"taskTimeout", cfg.taskTimeout, 5 * time.Minute},
+		{"taskTimeout", cfg.taskTimeout, 5*time.Minute + taskTimeoutCushion},
 		{"unitTimeout", cfg.unitTimeout, 5 * time.Minute},
-		{"integrationTimeout", cfg.integrationTimeout, 10 * time.Minute},
+		{"integrationTimeout", cfg.integrationTimeout, 5 * time.Minute},
 		{"tailLines", cfg.tailLines, 50},
 		{"logDir", cfg.logDir, "/custom/logs"},
 		{"jobs", cfg.jobs, 2},
@@ -131,9 +130,9 @@ func assertConfigOverrides(t *testing.T, cfg config) {
 }
 
 func TestConfigInvalidTimeout(t *testing.T) {
-	restore := saveEnv("UNIT_TIMEOUT")
+	restore := saveEnv("TIMEOUT")
 	defer restore()
-	os.Setenv("UNIT_TIMEOUT", "not-a-duration")
+	os.Setenv("TIMEOUT", "not-a-duration")
 	_, err := loadConfig("/tmp")
 	if err == nil {
 		t.Fatal("expected error for invalid duration")
@@ -978,7 +977,7 @@ func TestIsTestCommand(t *testing.T) {
 		want bool
 	}{
 		{"go test", []string{"go", "test", "-race", "./..."}, true},
-		{"xvfb-run go test", []string{"xvfb-run", "-a", "go", "test", "-race", "./..."}, true},
+		{"env wrapper go test", []string{"env", "DISPLAY=:99", "go", "test", "-race", "./..."}, true},
 		{"go build (not test)", []string{"go", "build", "./..."}, false},
 		{"test without go", []string{"echo", "test"}, false},
 		{"test before go", []string{"test", "go"}, false},
@@ -1040,7 +1039,7 @@ func TestValidateTestFlags_Pass(t *testing.T) {
 		{
 			Name: "integration",
 			Tasks: []task{
-				{Step: "integration", Command: []string{"xvfb-run", "-a", "go", "test", "-race", "-json", "-timeout", "2m", "./test/integration/..."}, Enabled: true},
+				{Step: "integration", Command: []string{"go", "test", "-race", "-json", "-timeout", "2m", "./test/integration/..."}, Enabled: true},
 			},
 		},
 		{
@@ -1133,7 +1132,7 @@ func TestValidateTestFlags_CombinedTimeoutFlag(t *testing.T) {
 		{
 			Name: "integration",
 			Tasks: []task{
-				{Step: "integration", Command: []string{"xvfb-run", "-a", "go", "test", "-race", "-timeout=2m", "./..."}, Enabled: true},
+				{Step: "integration", Command: []string{"go", "test", "-race", "-timeout=2m", "./test/integration/..."}, Enabled: true},
 			},
 		},
 	}
@@ -1221,13 +1220,13 @@ func TestNewAllowedCmd_GolangCILint(t *testing.T) {
 	}
 }
 
-func TestNewAllowedCmd_XvfbRun(t *testing.T) {
-	cmd, err := newAllowedCmd([]string{"xvfb-run", "-a", "echo", "hello"})
-	if err != nil {
-		t.Fatal(err)
+func TestNewAllowedCmd_XvfbRun_Disallowed(t *testing.T) {
+	_, err := newAllowedCmd([]string{"xvfb-run", "-a", "echo", "hello"})
+	if err == nil {
+		t.Fatal("expected error for disallowed binary")
 	}
-	if cmd.Path == "" {
-		t.Error("cmd.Path should not be empty")
+	if !strings.Contains(err.Error(), "xvfb-run") {
+		t.Fatalf("error should mention binary: %v", err)
 	}
 }
 
@@ -2010,15 +2009,15 @@ func TestVerifier_PrintCoverageTotal_NoTotalLine(t *testing.T) {
 	v.printCoverageTotal() // should not panic, just no output
 }
 
-// --- config.go: TASK_TIMEOUT ---
+// --- config.go: TIMEOUT ---
 
 func TestConfigInvalidTaskTimeout(t *testing.T) {
-	restore := saveEnv("TASK_TIMEOUT")
+	restore := saveEnv("TIMEOUT")
 	defer restore()
-	os.Setenv("TASK_TIMEOUT", "not-a-duration")
+	os.Setenv("TIMEOUT", "not-a-duration")
 	_, err := loadConfig("/tmp")
 	if err == nil {
-		t.Fatal("expected error for invalid TASK_TIMEOUT")
+		t.Fatal("expected error for invalid TIMEOUT")
 	}
 }
 
@@ -2169,5 +2168,148 @@ func TestRunner_RunTask_Timeout(t *testing.T) {
 	// With 1ns timeout, the task should fail.
 	if res.FatalErr == nil {
 		t.Log("timeout not triggered (command finished very quickly) - wiring is correct")
+	}
+}
+
+// --- main.go CLI parsing ---
+
+func TestParseCLIArgs_Help(t *testing.T) {
+	opts, exitCode, err := parseCLIArgs([]string{"--help"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if exitCode != 0 {
+		t.Fatalf("exitCode: got %d, want 0", exitCode)
+	}
+	if opts.listSteps {
+		t.Fatal("listSteps should be false for --help")
+	}
+	if len(opts.onlySteps) != 0 {
+		t.Fatalf("onlySteps: got %v, want empty", opts.onlySteps)
+	}
+}
+
+func TestParseCLIArgs_ListStepsAndSpecificStep(t *testing.T) {
+	opts, exitCode, err := parseCLIArgs([]string{"--list-steps", "lint_toolkit"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if exitCode != -1 {
+		t.Fatalf("exitCode: got %d, want -1", exitCode)
+	}
+	if !opts.listSteps {
+		t.Fatal("listSteps should be true")
+	}
+	if len(opts.onlySteps) != 1 || opts.onlySteps[0] != "lint_toolkit" {
+		t.Fatalf("onlySteps: got %v", opts.onlySteps)
+	}
+}
+
+func TestParseCLIArgs_UnknownFlag(t *testing.T) {
+	_, exitCode, err := parseCLIArgs([]string{"--bad-flag"})
+	if err == nil {
+		t.Fatal("expected error for unknown flag")
+	}
+	if exitCode != -1 {
+		t.Fatalf("exitCode: got %d, want -1", exitCode)
+	}
+	if !strings.Contains(err.Error(), "unknown flag") {
+		t.Fatalf("error: %v", err)
+	}
+}
+
+func TestPrintAvailableSteps(t *testing.T) {
+	cfg := config{
+		rootDir:                t.TempDir(),
+		coverageThreshold:      90,
+		skipCoverageGate:       false,
+		coverageProfile:        "/tmp/verify.cover.out",
+		unitTimeout:            time.Minute,
+		integrationTimeout:     time.Minute,
+		enforceGofmt:           true,
+		runIntegration:         true,
+		failOnUnregisteredStep: true,
+	}
+	if err := printAvailableSteps(cfg); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestPrintProgress_StopsImmediately(t *testing.T) {
+	var buf bytes.Buffer
+	stop := make(chan struct{})
+	done := make(chan int, 1)
+	go func() {
+		done <- printProgress(stop, 25*time.Millisecond, &buf)
+	}()
+	close(stop)
+	dots := <-done
+	if dots != 0 {
+		t.Fatalf("dots: got %d, want 0", dots)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("buf: got %q, want empty", buf.String())
+	}
+}
+
+func TestPrintProgress_Ticks(t *testing.T) {
+	var buf bytes.Buffer
+	stop := make(chan struct{})
+	done := make(chan int, 1)
+	go func() {
+		done <- printProgress(stop, 20*time.Millisecond, &buf)
+	}()
+
+	// Sleep long enough to reliably tick multiple times, even under -race.
+	time.Sleep(110 * time.Millisecond)
+	close(stop)
+	dots := <-done
+	if dots < 2 {
+		t.Fatalf("dots: got %d, want >=2", dots)
+	}
+	want := strings.Repeat(".", dots)
+	if buf.String() != want {
+		t.Fatalf("buf: got %q, want %q", buf.String(), want)
+	}
+}
+
+func TestPrintProgress_IntervalZero(t *testing.T) {
+	var buf bytes.Buffer
+	stop := make(chan struct{})
+	done := make(chan int, 1)
+	go func() {
+		done <- printProgress(stop, 0, &buf)
+	}()
+	close(stop)
+	dots := <-done
+	if dots != 0 {
+		t.Fatalf("dots: got %d, want 0", dots)
+	}
+	if buf.Len() != 0 {
+		t.Fatalf("buf: got %q, want empty", buf.String())
+	}
+}
+
+type errWriter struct{}
+
+func (errWriter) Write(p []byte) (int, error) {
+	return 0, fmt.Errorf("write failed")
+}
+
+func TestPrintProgress_WriteError(t *testing.T) {
+	stop := make(chan struct{})
+	done := make(chan int, 1)
+	go func() {
+		done <- printProgress(stop, 5*time.Millisecond, errWriter{})
+	}()
+
+	select {
+	case dots := <-done:
+		if dots != 0 {
+			t.Fatalf("dots: got %d, want 0", dots)
+		}
+	case <-time.After(250 * time.Millisecond):
+		close(stop)
+		t.Fatal("timeout waiting for printProgress to return")
 	}
 }

@@ -41,7 +41,6 @@ func (v *verifier) run(ctx context.Context) int {
 		fmt.Fprintf(os.Stderr, "[verify] error: %v\n", err)
 		return 1
 	}
-
 	findings, failed := v.runner.runPhases(ctx, phases)
 
 	v.printCoverageTotal()

@@ -63,9 +63,6 @@ func newAllowedCmd(argv []string) (*exec.Cmd, error) {
 	case "golangci-lint":
 		// #nosec G204 -- binary whitelisted, args are from static task definitions
 		return exec.Command("golangci-lint", args...), nil
-	case "xvfb-run":
-		// #nosec G204 -- binary whitelisted, args are from static task definitions
-		return exec.Command("xvfb-run", args...), nil
 	default:
 		return nil, fmt.Errorf("verify/exec: binary not allowed: %s", bin)
 	}

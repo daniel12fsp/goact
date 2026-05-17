@@ -346,12 +346,12 @@ func TestRerunCommandsIntegration(t *testing.T) {
 	}
 	found := false
 	for _, r := range reruns {
-		if contains(r, "xvfb-run") {
+		if contains(r, "DISPLAY=:99") {
 			found = true
 		}
 	}
 	if !found {
-		t.Error("expected xvfb-run rerun hint")
+		t.Error("expected DISPLAY=:99 rerun hint")
 	}
 }
 

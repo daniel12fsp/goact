@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,8 +41,9 @@ type taskResult struct {
 	RawLogPath string
 	ParsedPath string
 
-	Duration time.Duration
-	TimedOut bool
+	Duration     time.Duration
+	TimedOut     bool
+	ProgressDots int
 }
 
 type runner struct {
@@ -64,14 +66,22 @@ func (r *runner) runPhases(ctx context.Context, phases []phase) (allFindings []r
 	return allFindings, nil
 }
 
+func phaseJobs(configJobs int, parallel bool) int {
+	if !parallel {
+		return 1
+	}
+	return configJobs
+}
+
+func (r *runner) debugPrintPhase(ph phase) {
+}
+
 func (r *runner) runPhase(ctx context.Context, ph phase) ([]report.Finding, *taskResult) {
+	r.debugPrintPhase(ph)
 	phaseCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	jobs := r.cfg.jobs
-	if !ph.Parallel {
-		jobs = 1
-	}
+	jobs := phaseJobs(r.cfg.jobs, ph.Parallel)
 
 	sem := make(chan struct{}, jobs)
 	results := make(chan taskResult, len(ph.Tasks))
@@ -99,6 +109,7 @@ func (r *runner) runPhase(ctx context.Context, ph phase) ([]report.Finding, *tas
 	var failed *taskResult
 	for res := range results {
 		findings = append(findings, res.Parsed.Findings...)
+
 		if res.FatalErr != nil {
 			if failed == nil {
 				failed = &res
@@ -123,17 +134,30 @@ func (r *runner) runPhase(ctx context.Context, ph phase) ([]report.Finding, *tas
 func (r *runner) runTask(ctx context.Context, t task) (res taskResult) {
 	res = taskResult{Task: t}
 	start := time.Now()
-	defer func() { res.Duration = time.Since(start) }()
-
-	taskCtx, cancel := r.taskContext(ctx)
-	defer cancel()
+	defer func() {
+		res.Duration = time.Since(start)
+	}()
 
 	if err := r.prepareTask(&res, t); err != nil {
 		res.FatalErr = err
 		return res
 	}
 
+	// Reset per-task timeout right before the command runs so earlier prep work
+	// doesn't eat into the timeout budget.
+	taskCtx, cancel := r.taskContext(ctx, t)
+	defer cancel()
+
+	progressStop := make(chan struct{})
+	progressDone := make(chan int, 1)
+	go func() {
+		progressDone <- printProgress(progressStop, time.Minute, os.Stdout)
+	}()
+
 	execErr := executeTaskCmd(taskCtx, &res, t)
+	close(progressStop)
+	res.ProgressDots = <-progressDone
+
 	res.TimedOut = res.TimedOut || isTimeout(taskCtx, execErr, res.Stdout, res.Stderr)
 	if res.FatalErr != nil {
 		return res
@@ -147,7 +171,10 @@ func (r *runner) runTask(ctx context.Context, t task) (res taskResult) {
 	return res
 }
 
-func (r *runner) taskContext(ctx context.Context) (context.Context, context.CancelFunc) {
+func (r *runner) taskContext(ctx context.Context, t task) (context.Context, context.CancelFunc) {
+	if t.SkipTaskTimeout {
+		return ctx, func() {}
+	}
 	if r.cfg.taskTimeout <= 0 {
 		return ctx, func() {}
 	}
@@ -322,16 +349,56 @@ func isTimeout(ctx context.Context, execErr error, stdout, stderr []byte) bool {
 	return false
 }
 
-func formatDuration(d time.Duration) string {
-	// Round to 10ms; avoid the unhelpful "0s" for short tasks.
+// fmtDuration formats a duration cleanly, stripping Go's trailing zero units.
+// "1m0s" → "1m", "1h0m0s" → "1h", "1h30m0s" → "1h30m".
+func fmtDuration(d time.Duration) string {
 	if d <= 0 {
 		return "0s"
 	}
-	r := d.Round(10 * time.Millisecond)
-	if r <= 0 {
-		r = 10 * time.Millisecond
+	d = d.Round(time.Second)
+
+	hours := int(d.Hours())
+	minutes := int(d.Minutes()) % 60
+	seconds := int(d.Seconds()) % 60
+
+	var b strings.Builder
+	if hours > 0 {
+		fmt.Fprintf(&b, "%dh", hours)
 	}
-	return r.String()
+	if minutes > 0 {
+		fmt.Fprintf(&b, "%dm", minutes)
+	}
+	if seconds > 0 || b.Len() == 0 {
+		fmt.Fprintf(&b, "%ds", seconds)
+	}
+	return b.String()
+}
+
+func formatDuration(d time.Duration) string {
+	return fmtDuration(d)
+}
+
+func printProgress(stop <-chan struct{}, interval time.Duration, out io.Writer) int {
+	if interval <= 0 {
+		<-stop
+		return 0
+	}
+	// One dot per interval.
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	dots := 0
+	for {
+		select {
+		case <-stop:
+			return dots
+		case <-ticker.C:
+			if _, err := fmt.Fprint(out, "."); err != nil {
+				return dots
+			}
+			dots++
+		}
+	}
 }
 
 func shellJoin(argv []string) string {

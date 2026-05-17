@@ -21,4 +21,9 @@ type task struct {
 	// If set, transforms stdout before writing the raw log file.
 	// The parser still sees the original, unfiltered stdout.
 	StdoutFilter func([]byte) []byte
+
+	// SkipTaskTimeout disables the task-level context timeout for this task.
+	// Use when the command has its own timeout (e.g., go test -timeout) and the
+	// task-level wrapper would race with it and preempt cleanup.
+	SkipTaskTimeout bool
 }

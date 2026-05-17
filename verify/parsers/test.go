@@ -215,7 +215,8 @@ func rerunCommands(kind string, failedPkgs map[string]struct{}, testFails map[st
 
 	if kind == kindIntegration {
 		// Prefer rerun as integration suite.
-		out = append(out, "xvfb-run -a -s \"-screen 0 1920x1080x24\" go test -race -count=1 -tags integration -timeout 1m ./test/integration/...")
+		// verify.sh starts Xvfb (:99) for integration; rerun uses that default.
+		out = append(out, "DISPLAY=:99 go test -race -count=1 -tags integration -timeout 1m ./test/integration/...")
 		out = unique(out)
 	}
 	return out

@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const taskTimeoutCushion = 15 * time.Second
+
 type config struct {
 	rootDir string
 
@@ -39,23 +41,13 @@ func loadConfig(rootDir string) (config, error) {
 	c.skipCoverageGate = c.coverageThreshold <= 0
 	c.coverageProfile = envString("COVERPROFILE", "/tmp/verify.cover.out")
 
-	taskTimeout, err := envDuration("TASK_TIMEOUT", 3*time.Minute)
+	timeout, err := envDuration("TIMEOUT", 3*time.Minute)
 	if err != nil {
-		return config{}, fmt.Errorf("verify/config: TASK_TIMEOUT: %w", err)
+		return config{}, fmt.Errorf("verify/config: TIMEOUT: %w", err)
 	}
-	c.taskTimeout = taskTimeout
-
-	unitTimeout, err := envDuration("UNIT_TIMEOUT", 3*time.Minute)
-	if err != nil {
-		return config{}, fmt.Errorf("verify/config: UNIT_TIMEOUT: %w", err)
-	}
-	c.unitTimeout = unitTimeout
-
-	integrationTimeout, err := envDuration("INTEGRATION_TIMEOUT", 3*time.Minute)
-	if err != nil {
-		return config{}, fmt.Errorf("verify/config: INTEGRATION_TIMEOUT: %w", err)
-	}
-	c.integrationTimeout = integrationTimeout
+	c.taskTimeout = timeout + taskTimeoutCushion
+	c.unitTimeout = timeout
+	c.integrationTimeout = timeout
 
 	c.enforceGofmt = envBool("ENFORCE_GOFMT", true)
 	c.runIntegration = envBool("RUN_INTEGRATION", true)

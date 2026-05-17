@@ -58,7 +58,7 @@ func validateTestFlags(phases []phase) error {
 }
 
 // isTestCommand returns true if the command argv contains "go" followed by "test"
-// (possibly non-adjacent). Handles wrapped commands: xvfb-run ... go test ...
+// (possibly non-adjacent). Handles wrapped commands (wrappers before "go test").
 func isTestCommand(argv []string) bool {
 	foundGo := false
 	for _, a := range argv {
@@ -290,13 +290,22 @@ func phaseUnitTestsOther(cfg config, mods []module, pkgs []string) phase {
 
 func phaseIntegration(cfg config) phase {
 	ph := phase{Name: "integration", Parallel: false}
+	timeoutVal := fmtDuration(cfg.integrationTimeout)
+	cmd := []string{"go", "test", "-race", "-json", "-count=1", "-tags", "integration", "-timeout", timeoutVal, "./test/integration/..."}
 	ph.Tasks = append(ph.Tasks, task{
 		Step:    "integration",
-		Name:    "integration tests (xvfb)",
+		Name:    "integration tests",
 		Dir:     cfg.rootDir,
-		Command: []string{"xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", "go", "test", "-race", "-json", "-count=1", "-tags", "integration", "-timeout", cfg.integrationTimeout.String(), "./test/integration/..."},
+		Command: cmd,
 		Parser:  parsers.GoTestJSON{Kind: "integration"},
-		Enabled: cfg.runIntegration,
+
+		// Don't skip the verifier's task timeout.
+		// go test -timeout does NOT cover:
+		//   - time spent before "go test" starts (e.g. Xvfb startup)
+		//   - hangs during build/compile before the test binary runs
+		// Without a task timeout, verify can hang forever with no more output than a progress dot.
+		SkipTaskTimeout: false,
+		Enabled:         cfg.runIntegration,
 	})
 	return ph
 }
