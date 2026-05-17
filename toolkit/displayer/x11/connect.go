@@ -144,6 +144,10 @@ func isLocalDisplayHost(hostPart string) bool {
 	}
 	if slashIdx := strings.LastIndex(host, "/"); slashIdx >= 0 {
 		host = host[slashIdx+1:]
+		if host == "" {
+			// Handles forms like "unix/:0".
+			return true
+		}
 	}
 	return host == "unix"
 }
