@@ -113,6 +113,15 @@ func (c *DropdownComponent) Handle(_ context.Context, ev Event) bool {
 	return false
 }
 
+// Start is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *DropdownComponent) Start(_ context.Context, _ ModuleHost) error { return nil }
+
+// Stop is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *DropdownComponent) Stop() error { return nil }
+
+// HandleEvent is a no-op for old-style components; event handling goes through Handle.
+func (c *DropdownComponent) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
+
 func (c *DropdownComponent) handleButtonPress() bool {
 	c.open = !c.open
 	if c.open {

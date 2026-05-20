@@ -45,6 +45,15 @@ func (m *moduleBase) Handle(_ context.Context, _ Event) bool {
 	return false
 }
 
+// Start is a no-op for old-style components; satisfies RuntimeComponent.
+func (m *moduleBase) Start(_ context.Context, _ ModuleHost) error { return nil }
+
+// Stop is a no-op for old-style components; satisfies RuntimeComponent.
+func (m *moduleBase) Stop() error { return nil }
+
+// HandleEvent is a no-op for old-style components; event handling goes through Handle.
+func (m *moduleBase) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
+
 func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	tree := m.resolveTree(ctx)
 	if tree == nil || tree.Root == nil {

@@ -15,14 +15,24 @@ import (
 	uicomponents "toolkit/ui/components"
 )
 
-// CityListComponent renders a filtered, clickable list of cities with fuzzy highlight.
+// KeySym constants for arrow/enter keys used by suggest-input keyboard navigation.
+const (
+	keySymArrowUp   uint32 = 65362
+	keySymArrowDown uint32 = 65364
+	keySymEnter     uint32 = 65293
+)
+
+// CityListComponent renders a filtered, clickable list of cities with fuzzy highlight
+// and keyboard navigation via arrow keys and enter.
 type CityListComponent struct {
-	id       string
-	items    []string
-	matcher  *fuzzy.Matcher
-	store    *flux.Store
-	onSelect func(string)
-	cooldown *inputCooldown
+	id            string
+	items         []string
+	matcher       *fuzzy.Matcher
+	store         *flux.Store
+	onSelect      func(string)
+	cooldown      *inputCooldown
+	cachedResults []string
+	resultsMu     sync.Mutex
 }
 
 // ID returns the component identifier.
@@ -36,7 +46,8 @@ func (c *CityListComponent) Start(_ context.Context, _ uicomponents.ModuleHost) 
 // Stop is a no-op: no resources to release.
 func (c *CityListComponent) Stop() error { return nil }
 
-// HandleEvent ignores all UI events (clicks handled via global ClickHandler).
+// HandleEvent ignores all UI events (clicks handled via global ClickHandler;
+// keyboard handled via DSL onKeyPress bubbling).
 func (c *CityListComponent) HandleEvent(_ context.Context, _ uicomponents.UIEvent) bool {
 	return false
 }
@@ -67,27 +78,17 @@ func (c *CityListComponent) Render(_ context.Context) (*uicomponents.RenderTree,
 	if c.cooldown != nil {
 		c.cooldown.flushIfReady()
 	}
-	query := c.readQuery()
 
-	var results []string
-	var matchSpans [][]fuzzy.MatchSpan
+	results, matchSpans := c.getFilteredResultsWithSpans()
+	selectedIndex := c.readSelectedIndex()
 
-	if query == "" {
-		// Empty input → show all cities sorted alphabetically.
-		sorted := make([]string, len(c.items))
-		copy(sorted, c.items)
-		sort.Strings(sorted)
-		results = sorted
-		matchSpans = make([][]fuzzy.MatchSpan, len(sorted))
-	} else {
-		// Fuzzy filter.
-		searchResults := c.matcher.Search(query, c.items)
-		results = make([]string, 0, len(searchResults))
-		matchSpans = make([][]fuzzy.MatchSpan, 0, len(searchResults))
-		for _, r := range searchResults {
-			results = append(results, c.items[r.Index])
-			matchSpans = append(matchSpans, r.Matches)
-		}
+	// Clamp selectedIndex after filter change.
+	if len(results) > 0 && selectedIndex >= len(results) {
+		selectedIndex = len(results) - 1
+		c.writeSelectedIndex(selectedIndex)
+	}
+	if len(results) == 0 {
+		c.writeSelectedIndex(0)
 	}
 
 	children := make([]*uicomponents.RenderNode, 0, len(results))
@@ -114,8 +115,19 @@ func (c *CityListComponent) Render(_ context.Context) (*uicomponents.RenderTree,
 		}
 		node.Interactive = true
 		node.EventPayload = payload
+
+		// Apply selection highlight to the keyboard-selected item.
+		if i == selectedIndex {
+			applySelectionHighlight(node)
+		}
+
 		children = append(children, node)
 	}
+
+	// Cache results for keyboard navigation queries.
+	c.resultsMu.Lock()
+	c.cachedResults = results
+	c.resultsMu.Unlock()
 
 	root := &uicomponents.RenderNode{
 		Type:     uicomponents.RenderNodeContainer,
@@ -128,6 +140,99 @@ func (c *CityListComponent) Render(_ context.Context) (*uicomponents.RenderTree,
 	}
 
 	return &uicomponents.RenderTree{Root: root}, nil
+}
+
+// applySelectionHighlight sets the background, border, and color on a render node
+// to visually indicate it is the currently keyboard-selected list item.
+func applySelectionHighlight(node *uicomponents.RenderNode) {
+	if node.Type == uicomponents.RenderNodeContainer {
+		node.Style.Background = &uicomponents.RenderColor{R: 50, G: 50, B: 140, A: 255}
+		node.Style.BorderWidth = 1
+		node.Style.BorderColor = &uicomponents.RenderColor{R: 120, G: 160, B: 255, A: 255}
+		for _, child := range node.Children {
+			if child.Type == uicomponents.RenderNodeText {
+				child.Style.Color = &uicomponents.RenderColor{R: 255, G: 255, B: 255, A: 255}
+			}
+		}
+		return
+	}
+	node.Style.Background = &uicomponents.RenderColor{R: 50, G: 50, B: 140, A: 255}
+	node.Style.BorderWidth = 1
+	node.Style.BorderColor = &uicomponents.RenderColor{R: 120, G: 160, B: 255, A: 255}
+	node.Style.Color = &uicomponents.RenderColor{R: 255, G: 255, B: 255, A: 255}
+}
+
+// HandleArrowKey updates the selected index in response to arrow-up or arrow-down.
+// Cycles: arrow-up wraps to last item, arrow-down wraps to first item.
+func (c *CityListComponent) HandleArrowKey(keySym uint32) {
+	results := c.getFilteredResults()
+	n := len(results)
+	if n == 0 {
+		return
+	}
+	idx := c.readSelectedIndex()
+	switch keySym {
+	case keySymArrowDown:
+		idx++
+		if idx >= n {
+			idx = 0
+		}
+	case keySymArrowUp:
+		idx--
+		if idx < 0 {
+			idx = n - 1
+		}
+	default:
+		return
+	}
+	c.writeSelectedIndex(idx)
+}
+
+// HandleEnter selects the currently highlighted list item via the onSelect callback.
+func (c *CityListComponent) HandleEnter() {
+	results := c.getFilteredResults()
+	idx := c.readSelectedIndex()
+	if idx < 0 || idx >= len(results) {
+		return
+	}
+	if c.onSelect != nil {
+		c.onSelect(results[idx])
+	}
+}
+
+// SelectedIndex returns the current keyboard-selected index (0-based).
+func (c *CityListComponent) SelectedIndex() int {
+	return c.readSelectedIndex()
+}
+
+// ResultCount returns the number of filtered results for the current query.
+func (c *CityListComponent) ResultCount() int {
+	return len(c.getFilteredResults())
+}
+
+// getFilteredResults returns the filtered city list for the current query.
+func (c *CityListComponent) getFilteredResults() []string {
+	results, _ := c.getFilteredResultsWithSpans()
+	return results
+}
+
+// getFilteredResultsWithSpans returns the filtered city list and fuzzy match spans.
+func (c *CityListComponent) getFilteredResultsWithSpans() ([]string, [][]fuzzy.MatchSpan) {
+	query := c.readQuery()
+	if query == "" {
+		sorted := make([]string, len(c.items))
+		copy(sorted, c.items)
+		sort.Strings(sorted)
+		return sorted, make([][]fuzzy.MatchSpan, len(sorted))
+	}
+	searchResults := c.matcher.Search(query, c.items)
+	results := make([]string, 0, len(searchResults))
+	matchSpans := make([][]fuzzy.MatchSpan, 0, len(searchResults))
+	for _, r := range searchResults {
+		results = append(results, c.items[r.Index])
+		matchSpans = append(matchSpans, r.Matches)
+	}
+	return results, matchSpans
 }
 
 // readQuery extracts the query string from the flux store's component state.
@@ -146,6 +251,31 @@ func (c *CityListComponent) readQuery() string {
 		return ""
 	}
 	return val
+}
+
+// readSelectedIndex reads the keyboard-selected index from the flux store's Extra.
+func (c *CityListComponent) readSelectedIndex() int {
+	state := c.store.GetState()
+	compMap, ok := state.Data["components"].(map[string]uicomponents.ComponentState)
+	if !ok {
+		return 0
+	}
+	cs, present := compMap[c.id]
+	if !present || cs.Extra == nil {
+		return 0
+	}
+	idx, ok := cs.Extra["selectedIndex"].(int)
+	if !ok {
+		return 0
+	}
+	return idx
+}
+
+// writeSelectedIndex dispatches a state change to update the selected index in the flux store.
+func (c *CityListComponent) writeSelectedIndex(idx int) {
+	uicomponents.DispatchStateChange(c.id, uicomponents.ComponentStatePatch{
+		Extra: map[string]any{"selectedIndex": idx},
+	})
 }
 
 // buildMultiSpanHighlight creates a RenderNode with multiple highlighted (matched) spans.
@@ -218,6 +348,7 @@ func buildMultiSpanHighlight(text string, spans []fuzzy.MatchSpan) *uicomponents
 }
 
 // SuggestInputDemo returns a DSL element with an input field and filtered city list.
+// Arrow keys navigate the list; enter selects the highlighted item.
 func SuggestInputDemo(items []string, store *flux.Store, onSelect func(string)) dsl.Element {
 	cooldown := &inputCooldown{
 		wait: 150 * time.Millisecond,
@@ -234,7 +365,22 @@ func SuggestInputDemo(items []string, store *flux.Store, onSelect func(string)) 
 		onSelect: onSelect,
 		cooldown: cooldown,
 	}
-	return dsl.Flex(map[string]any{"direction": "column", "align": "flex-start", "gap": 0},
+	onKeyPress := func(ev *dsl.KeyEvent) {
+		switch ev.KeySym {
+		case keySymArrowUp, keySymArrowDown:
+			ev.StopPropagation()
+			comp.HandleArrowKey(ev.KeySym)
+		case keySymEnter:
+			ev.StopPropagation()
+			comp.HandleEnter()
+		}
+	}
+	return dsl.Flex(map[string]any{
+		"direction":  "column",
+		"align":      "flex-start",
+		"gap":        0,
+		"onKeyPress": onKeyPress,
+	},
 		dsl.Input(map[string]any{
 			"name":        "demo-city-input",
 			"placeholder": "Search cities...",

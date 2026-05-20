@@ -437,6 +437,15 @@ func (c *InputComponent) handleCharKey(keySym uint32) bool {
 	return true
 }
 
+// Start is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *InputComponent) Start(_ context.Context, _ ModuleHost) error { return nil }
+
+// Stop is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *InputComponent) Stop() error { return nil }
+
+// HandleEvent is a no-op for old-style components; event handling goes through Handle.
+func (c *InputComponent) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
+
 // HandleFocusedKey processes a key event for the focused input.
 func (c *InputComponent) HandleFocusedKey(keySym uint32) bool {
 	c.mu.Lock()

@@ -308,15 +308,15 @@ func TestToStateComponent_Button(t *testing.T) {
 }
 
 func TestToStateComponent_FocusedKeyAdapter(t *testing.T) {
-	// InputComponent is a StateComponent + HandleFocusedKey → maps to componentFocusedKeyAccessor → focusedKeyStateAdapter
+	// InputComponent now implements StateComponent directly (Start, Stop, HandleEvent added).
 	inputComp := NewInputComponent(map[string]any{"name": "field1"})
 	comp, ok := toStateComponent(inputComp)
 	if !ok {
 		t.Fatal("expected ok")
 	}
-	// It should be a focusedKeyStateAdapter wrapping the input
-	if _, ok := comp.(*focusedKeyStateAdapter); !ok {
-		t.Fatalf("expected focusedKeyStateAdapter, got %T", comp)
+	// It should be the InputComponent itself, satisfying StateComponent directly.
+	if _, ok := comp.(*InputComponent); !ok {
+		t.Fatalf("expected *InputComponent, got %T", comp)
 	}
 	// Original behavior preserved
 	if comp.ID() != "field1" {

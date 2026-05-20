@@ -97,3 +97,12 @@ func (c *ButtonComponent) GetState() ComponentState {
 func (c *ButtonComponent) SetState(_ context.Context, _ ComponentStatePatch) error {
 	return nil
 }
+
+// Start is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *ButtonComponent) Start(_ context.Context, _ ModuleHost) error { return nil }
+
+// Stop is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *ButtonComponent) Stop() error { return nil }
+
+// HandleEvent is a no-op for old-style components; event handling goes through Handle.
+func (c *ButtonComponent) HandleEvent(_ context.Context, _ UIEvent) bool { return false }

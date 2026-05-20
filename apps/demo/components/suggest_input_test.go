@@ -7,6 +7,7 @@ import (
 
 	"search_tower/fuzzy"
 
+	dsl "toolkit/dsl"
 	"toolkit/flux"
 	uicomponents "toolkit/ui/components"
 )
@@ -147,6 +148,356 @@ func TestCityListComponent_readQuery_Valid(t *testing.T) {
 	}
 	if q := c.readQuery(); q != "london" {
 		t.Errorf("got %q", q)
+	}
+}
+
+// --- CityListComponent.readSelectedIndex ---
+
+func TestCityListComponent_readSelectedIndex_NoComponentMap(t *testing.T) {
+	c := &CityListComponent{id: "test-id", store: flux.NewStore(flux.State{}, nil)}
+	if idx := c.readSelectedIndex(); idx != 0 {
+		t.Errorf("expected 0, got %d", idx)
+	}
+}
+
+func TestCityListComponent_readSelectedIndex_ComponentNotInMap(t *testing.T) {
+	c := &CityListComponent{
+		id: "test-id",
+		store: newTestStore(map[string]uicomponents.ComponentState{
+			"other": {ID: "other", Extra: map[string]any{"selectedIndex": 5}},
+		}),
+	}
+	if idx := c.readSelectedIndex(); idx != 0 {
+		t.Errorf("expected 0, got %d", idx)
+	}
+}
+
+func TestCityListComponent_readSelectedIndex_NoExtra(t *testing.T) {
+	c := &CityListComponent{
+		id: "test-id",
+		store: newTestStore(map[string]uicomponents.ComponentState{
+			"test-id": {ID: "test-id", Value: "q"},
+		}),
+	}
+	if idx := c.readSelectedIndex(); idx != 0 {
+		t.Errorf("expected 0, got %d", idx)
+	}
+}
+
+func TestCityListComponent_readSelectedIndex_Valid(t *testing.T) {
+	c := &CityListComponent{
+		id: "test-id",
+		store: newTestStore(map[string]uicomponents.ComponentState{
+			"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 3}},
+		}),
+	}
+	if idx := c.readSelectedIndex(); idx != 3 {
+		t.Errorf("expected 3, got %d", idx)
+	}
+}
+
+func TestCityListComponent_readSelectedIndex_NotInt(t *testing.T) {
+	c := &CityListComponent{
+		id: "test-id",
+		store: newTestStore(map[string]uicomponents.ComponentState{
+			"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": "abc"}},
+		}),
+	}
+	if idx := c.readSelectedIndex(); idx != 0 {
+		t.Errorf("expected 0, got %d", idx)
+	}
+}
+
+// --- CityListComponent.writeSelectedIndex ---
+
+func TestCityListComponent_writeSelectedIndex(t *testing.T) {
+	c := &CityListComponent{id: "test-id", store: flux.NewStore(flux.State{}, nil)}
+	var dispatchedID string
+	var dispatchedPatch uicomponents.ComponentStatePatch
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatchedID = id
+		dispatchedPatch = patch
+		return true
+	})
+	c.writeSelectedIndex(7)
+	if dispatchedID != "test-id" {
+		t.Errorf("dispatched id: got %q", dispatchedID)
+	}
+	if dispatchedPatch.Extra == nil {
+		t.Fatal("expected Extra to be non-nil")
+	}
+	if v, ok := dispatchedPatch.Extra["selectedIndex"]; !ok || v != 7 {
+		t.Errorf("selectedIndex: got %v", v)
+	}
+}
+
+// --- CityListComponent.HandleArrowKey ---
+
+func TestCityListComponent_HandleArrowKey_Down(t *testing.T) {
+	items := []string{"Alpha", "Beta", "Gamma"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 0}},
+	})
+	var dispatchedPatch uicomponents.ComponentStatePatch
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatchedPatch = patch
+		return true
+	})
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: store}
+	c.HandleArrowKey(keySymArrowDown)
+	if v, ok := dispatchedPatch.Extra["selectedIndex"]; !ok || v != 1 {
+		t.Errorf("expected index 1, got %v", v)
+	}
+}
+
+func TestCityListComponent_HandleArrowKey_DownWrap(t *testing.T) {
+	items := []string{"Alpha", "Beta"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 1}},
+	})
+	var dispatchedPatch uicomponents.ComponentStatePatch
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatchedPatch = patch
+		return true
+	})
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: store}
+	c.HandleArrowKey(keySymArrowDown)
+	// idx 1 + 1 = 2 >= 2 → wrap to 0
+	if v, ok := dispatchedPatch.Extra["selectedIndex"]; !ok || v != 0 {
+		t.Errorf("expected wrap to 0, got %v", v)
+	}
+}
+
+func TestCityListComponent_HandleArrowKey_Up(t *testing.T) {
+	items := []string{"Alpha", "Beta", "Gamma"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 1}},
+	})
+	var dispatchedPatch uicomponents.ComponentStatePatch
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatchedPatch = patch
+		return true
+	})
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: store}
+	c.HandleArrowKey(keySymArrowUp)
+	if v, ok := dispatchedPatch.Extra["selectedIndex"]; !ok || v != 0 {
+		t.Errorf("expected index 0, got %v", v)
+	}
+}
+
+func TestCityListComponent_HandleArrowKey_UpWrap(t *testing.T) {
+	items := []string{"Alpha", "Beta"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 0}},
+	})
+	var dispatchedPatch uicomponents.ComponentStatePatch
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatchedPatch = patch
+		return true
+	})
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: store}
+	c.HandleArrowKey(keySymArrowUp)
+	// idx 0 - 1 = -1 → wrap to 1
+	if v, ok := dispatchedPatch.Extra["selectedIndex"]; !ok || v != 1 {
+		t.Errorf("expected wrap to 1, got %v", v)
+	}
+}
+
+func TestCityListComponent_HandleArrowKey_EmptyResults(t *testing.T) {
+	items := []string{"Alpha"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Value: "zzz", Extra: map[string]any{"selectedIndex": 0}},
+	})
+	var dispatched bool
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatched = true
+		return true
+	})
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: store}
+	c.HandleArrowKey(keySymArrowDown)
+	if dispatched {
+		t.Error("should not dispatch when results are empty")
+	}
+}
+
+// --- CityListComponent.HandleEnter ---
+
+func TestCityListComponent_HandleEnter(t *testing.T) {
+	items := []string{"Alpha", "Beta", "Gamma"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 1}},
+	})
+	var selected string
+	c := &CityListComponent{
+		id:       "test-id",
+		items:    items,
+		matcher:  fuzzy.New(0.1),
+		store:    store,
+		onSelect: func(s string) { selected = s },
+	}
+	c.HandleEnter()
+	if selected != "Beta" {
+		t.Errorf("expected 'Beta', got %q", selected)
+	}
+}
+
+func TestCityListComponent_HandleEnter_OutOfRange(t *testing.T) {
+	items := []string{"Alpha"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 5}},
+	})
+	var selected string
+	c := &CityListComponent{
+		id:       "test-id",
+		items:    items,
+		matcher:  fuzzy.New(0.1),
+		store:    store,
+		onSelect: func(s string) { selected = s },
+	}
+	c.HandleEnter()
+	if selected != "" {
+		t.Errorf("expected no selection, got %q", selected)
+	}
+}
+
+func TestCityListComponent_HandleEnter_EmptyResults(t *testing.T) {
+	items := []string{"Alpha"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Value: "zzz", Extra: map[string]any{"selectedIndex": 0}},
+	})
+	var selected string
+	c := &CityListComponent{
+		id:       "test-id",
+		items:    items,
+		matcher:  fuzzy.New(0.1),
+		store:    store,
+		onSelect: func(s string) { selected = s },
+	}
+	c.HandleEnter()
+	if selected != "" {
+		t.Errorf("expected no selection, got %q", selected)
+	}
+}
+
+func TestCityListComponent_HandleEnter_NilOnSelect(t *testing.T) {
+	items := []string{"Alpha"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 0}},
+	})
+	c := &CityListComponent{
+		id:      "test-id",
+		items:   items,
+		matcher: fuzzy.New(0.1),
+		store:   store,
+	}
+	// Should not panic with nil onSelect.
+	c.HandleEnter()
+}
+
+// --- CityListComponent.SelectedIndex / ResultCount ---
+
+func TestCityListComponent_SelectedIndex(t *testing.T) {
+	c := &CityListComponent{
+		id: "test-id",
+		store: newTestStore(map[string]uicomponents.ComponentState{
+			"test-id": {ID: "test-id", Extra: map[string]any{"selectedIndex": 2}},
+		}),
+	}
+	if idx := c.SelectedIndex(); idx != 2 {
+		t.Errorf("expected 2, got %d", idx)
+	}
+}
+
+func TestCityListComponent_ResultCount(t *testing.T) {
+	items := []string{"Alpha", "Beta"}
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: flux.NewStore(flux.State{}, nil)}
+	if n := c.ResultCount(); n != 2 {
+		t.Errorf("expected 2, got %d", n)
+	}
+}
+
+// --- applySelectionHighlight ---
+
+func TestApplySelectionHighlight_TextNode(t *testing.T) {
+	node := &uicomponents.RenderNode{
+		Type: uicomponents.RenderNodeText,
+		Text: "test",
+		Style: uicomponents.RenderStyle{
+			Color: &uicomponents.RenderColor{R: 255, G: 255, B: 255, A: 255},
+		},
+	}
+	applySelectionHighlight(node)
+	if node.Style.Background == nil {
+		t.Error("expected background to be set")
+	}
+	if node.Style.BorderWidth != 1 {
+		t.Errorf("border width: got %d", node.Style.BorderWidth)
+	}
+	if node.Style.BorderColor == nil {
+		t.Error("expected border color to be set")
+	}
+	if node.Style.Color == nil {
+		t.Error("expected text color to be set")
+	}
+}
+
+func TestApplySelectionHighlight_ContainerNode(t *testing.T) {
+	child := &uicomponents.RenderNode{
+		Type: uicomponents.RenderNodeText,
+		Text: "child",
+		Style: uicomponents.RenderStyle{
+			Color: &uicomponents.RenderColor{R: 200, G: 200, B: 200, A: 255},
+		},
+	}
+	node := &uicomponents.RenderNode{
+		Type:     uicomponents.RenderNodeContainer,
+		Children: []*uicomponents.RenderNode{child},
+	}
+	applySelectionHighlight(node)
+	if node.Style.Background == nil {
+		t.Error("expected background to be set on container")
+	}
+	if node.Style.BorderWidth != 1 {
+		t.Errorf("border width: got %d", node.Style.BorderWidth)
+	}
+	if node.Style.BorderColor == nil {
+		t.Error("expected border color to be set on container")
+	}
+	if child.Style.Color == nil {
+		t.Error("expected child text color to be boosted to white")
+	}
+}
+
+// --- CityListComponent.getFilteredResultsWithSpans ---
+
+func TestCityListComponent_getFilteredResultsWithSpans_EmptyQuery(t *testing.T) {
+	items := []string{"Zurich", "Amsterdam"}
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: flux.NewStore(flux.State{}, nil)}
+	results, spans := c.getFilteredResultsWithSpans()
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(results))
+	}
+	if len(spans) != 2 {
+		t.Fatalf("expected 2 span entries, got %d", len(spans))
+	}
+	// Sorted alphabetically: Amsterdam, Zurich
+	if results[0] != "Amsterdam" {
+		t.Errorf("results[0]: got %q, want Amsterdam", results[0])
+	}
+	if results[1] != "Zurich" {
+		t.Errorf("results[1]: got %q, want Zurich", results[1])
+	}
+}
+
+func TestCityListComponent_getFilteredResultsWithSpans_QueryMatch(t *testing.T) {
+	items := []string{"London", "Lisbon"}
+	store := newTestStore(map[string]uicomponents.ComponentState{
+		"test-id": {ID: "test-id", Value: "lon"},
+	})
+	c := &CityListComponent{id: "test-id", items: items, matcher: fuzzy.New(0.1), store: store}
+	results, _ := c.getFilteredResultsWithSpans()
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(results))
 	}
 }
 
@@ -468,5 +819,56 @@ func TestSuggestInputDemo_CooldownDispatch(t *testing.T) {
 	}
 	if dispatchedPatch.Value != "Lon" {
 		t.Errorf("dispatched value: got %v", dispatchedPatch.Value)
+	}
+}
+
+// --- SuggestInputDemo onKeyPress behavior ---
+
+func TestSuggestInputDemo_OnKeyPress_ArrowDown(t *testing.T) {
+	items := []string{"Alpha", "Beta", "Gamma"}
+	store := flux.NewStore(flux.State{}, nil)
+	var dispatchedPatch uicomponents.ComponentStatePatch
+	uicomponents.SetStateChangeDispatcher(func(id string, patch uicomponents.ComponentStatePatch) bool {
+		dispatchedPatch = patch
+		return true
+	})
+	el := SuggestInputDemo(items, store, nil)
+	inst := el.Children[1].GetProp("_instance")
+	cl := inst.(*CityListComponent)
+
+	// Simulate arrow-down key event.
+	onKeyPress, ok := el.Props["onKeyPress"].(func(*dsl.KeyEvent))
+	if !ok {
+		t.Fatal("expected onKeyPress handler")
+	}
+	ev := &dsl.KeyEvent{KeySym: keySymArrowDown}
+	onKeyPress(ev)
+	if !ev.PropagationStopped() {
+		t.Error("expected propagation stopped")
+	}
+	if v, ok := dispatchedPatch.Extra["selectedIndex"]; !ok || v != 1 {
+		t.Errorf("expected selectedIndex 1, got %v", v)
+	}
+	_ = cl
+}
+
+func TestSuggestInputDemo_OnKeyPress_Enter(t *testing.T) {
+	items := []string{"Alpha", "Beta"}
+	store := flux.NewStore(flux.State{}, nil)
+	var selected string
+	el := SuggestInputDemo(items, store, func(s string) { selected = s })
+
+	onKeyPress, ok := el.Props["onKeyPress"].(func(*dsl.KeyEvent))
+	if !ok {
+		t.Fatal("expected onKeyPress handler")
+	}
+	ev := &dsl.KeyEvent{KeySym: keySymEnter}
+	onKeyPress(ev)
+	if !ev.PropagationStopped() {
+		t.Error("expected propagation stopped")
+	}
+	// Default selectedIndex is 0 → select "Alpha"
+	if selected != "Alpha" {
+		t.Errorf("expected 'Alpha', got %q", selected)
 	}
 }

@@ -192,6 +192,15 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 	return false
 }
 
+// Start is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *SearchTowerComponent) Start(_ context.Context, _ ModuleHost) error { return nil }
+
+// Stop is a no-op for old-style components; satisfies RuntimeComponent.
+func (c *SearchTowerComponent) Stop() error { return nil }
+
+// HandleEvent is a no-op for old-style components; event handling goes through Handle.
+func (c *SearchTowerComponent) HandleEvent(_ context.Context, _ UIEvent) bool { return false }
+
 func (c *SearchTowerComponent) handleKeyPress(ev Event) bool {
 	if !c.focused {
 		c.focused = true
