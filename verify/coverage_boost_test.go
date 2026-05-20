@@ -65,127 +65,23 @@ func TestVerifier_Run_WithOnlySteps(t *testing.T) {
 	}
 }
 
-func TestVerifier_PrintCoverageTotal_ShortLine(t *testing.T) {
-	dir := t.TempDir()
-	rawDir := filepath.Join(dir, "raw")
-	os.MkdirAll(rawDir, 0750)
-	rawPath := filepath.Join(rawDir, "coverage_root.log")
-	// total line with only 2 fields (no percentage)
-	os.WriteFile(rawPath, []byte("total:\t(statements)\n"), 0600)
-	v := &verifier{cfg: config{}, logRoot: dir}
-	v.printCoverageTotal() // shouldn't panic
-}
-
-func TestVerifier_PrintCoverageTotalFromProfile_NoProfile(t *testing.T) {
-	v := &verifier{cfg: config{coverageProfile: ""}, logRoot: t.TempDir()}
-	v.printCoverageTotalFromProfile() // should return immediately
-}
-
-func TestVerifier_PrintCoverageTotalFromProfile_WithData(t *testing.T) {
-	dir := t.TempDir()
-	profile := filepath.Join(dir, "cover.out")
-
-	// Create a valid cover profile that go tool cover can parse.
-	content := "mode: set\nui_toolkit_root/verify/main.go:18.13,20.16 2 1\n"
-	os.WriteFile(profile, []byte(content), 0600)
-
-	v := &verifier{cfg: config{coverageProfile: profile}, logRoot: dir}
-	v.printCoverageTotalFromProfile()
-}
-
-func TestVerifier_PrintCoverageTotal_TotalInFile(t *testing.T) {
-	dir := t.TempDir()
-	rawDir := filepath.Join(dir, "raw")
-	os.MkdirAll(rawDir, 0750)
-	rawPath := filepath.Join(rawDir, "coverage_root.log")
-	content := "[stdout]\ntotal:\t(statements)\t98.5%\n"
-	os.WriteFile(rawPath, []byte(content), 0600)
-	v := &verifier{cfg: config{}, logRoot: dir}
-	v.printCoverageTotal()
-}
-
-func TestVerifier_PrintFailure_TimedOut(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 10}}
-	f := taskResult{
-		Task:     task{Name: "slow", Step: "slow_step", Dir: "/proj"},
-		Duration: 5 * time.Second,
-		TimedOut: true,
-		Stdout:   []byte("output\n"),
-		Stderr:   []byte("error\n"),
-	}
-	v.printFailure(f, nil)
-}
-
-func TestVerifier_PrintFailure_WithCmdAndRerun(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 5}}
-	f := taskResult{
-		Task:     task{Name: "test", Step: "test_root", Dir: "/proj", Command: []string{"go", "test", "./..."}},
-		Duration: 1 * time.Second,
-		Stdout:   []byte("line1\nline2\nline3\nline4\nline5\nline6\n"),
-		Stderr:   []byte("err\n"),
-		ExitCode: 1,
-	}
-	findings := []report.Finding{
-		{Step: "test", Kind: "test", File: "f.go", Line: 1, Column: 1, Message: "fail", Rerun: "go test -run X"},
-	}
-	v.printFailure(f, findings)
-}
-
-func TestVerifier_PrintFindings_Empty(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 10}}
-	v.printFindings(nil)
-	v.printFindings([]report.Finding{})
-}
-
-func TestVerifier_PrintFindings_RelPath(t *testing.T) {
-	dir := t.TempDir()
-	v := &verifier{cfg: config{rootDir: dir, tailLines: 10}}
-	// Create file relative to root to test filepath.Rel
-	findings := []report.Finding{
-		{Step: "test", Kind: "test", File: filepath.Join(dir, "main.go"), Line: 5, Message: "issue"},
-	}
-	v.printFindings(findings)
-}
-
-func TestVerifier_PrintFindings_PreTrimmedPath(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 10}}
-	findings := []report.Finding{
-		{Step: "test", Kind: "lint", File: "/other/main.go", Line: 5, Message: "issue"},
-	}
-	v.printFindings(findings)
-}
-
-func TestVerifier_PrintFindings_MultipleSameFile(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 10}}
-	findings := []report.Finding{
-		{Step: "test", Kind: "test", File: "b.go", Line: 10, Message: "b"},
-		{Step: "test", Kind: "test", File: "a.go", Line: 5, Message: "a"},
-		{Step: "test", Kind: "test", File: "a.go", Line: 3, Message: "aa"},
-	}
-	v.printFindings(findings)
-}
-
-func TestVerifier_PrintLogTail_NonEmpty(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 3}}
-	raw := "[stdout]\nline1\nline2\nline3\nline4\nline5\n"
-	f := taskResult{Stdout: []byte(raw)}
-	v.printLogTail(f)
-}
-
-func TestVerifier_PrintLogTail_Empty(_ *testing.T) {
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 3}}
-	f := taskResult{}
-	v.printLogTail(f)
-}
-
-func TestVerifier_PrintReruns_WithAndWithout(_ *testing.T) {
+func TestVerifier_NormalizeFindingPath_RootTrim(t *testing.T) {
 	v := &verifier{cfg: config{rootDir: "/proj"}}
-	findings := []report.Finding{
-		{Step: "test", Kind: "test", Rerun: "go test -run A"},
-		{Step: "test", Kind: "test", Rerun: "go test -run B"},
+	f := v.normalizeFindingPath(report.Finding{File: "/proj/sub/file.go"})
+	if f.File != filepath.FromSlash("sub/file.go") {
+		t.Fatalf("file: got %q", f.File)
 	}
-	v.printReruns(findings, "test_root")
-	v.printReruns(nil, "empty")
+}
+
+func TestSortFindings_MissingLineLast(t *testing.T) {
+	findings := []report.Finding{
+		{File: "a.go", Line: 0, Column: 0, Kind: "k", Message: "m0"},
+		{File: "a.go", Line: 2, Column: 0, Kind: "k", Message: "m2"},
+	}
+	sortFindings(findings)
+	if findings[0].Line != 2 {
+		t.Fatalf("order: %+v", findings)
+	}
 }
 
 func TestTailLines_CRLF(t *testing.T) {
@@ -1215,14 +1111,20 @@ func TestTailLines_StartNegative(t *testing.T) {
 	}
 }
 
-// Test the printCoverageTotalFromProfile path where the total line is not found.
-func TestPrintCoverageTotalFromProfile_NoTotal(t *testing.T) {
-	dir := t.TempDir()
-	profile := filepath.Join(dir, "cover.out")
-	content := "mode: set\nui_toolkit_root/verify/main.go:1.1,2.1 1 1\n"
-	os.WriteFile(profile, []byte(content), 0600)
-	v := &verifier{cfg: config{coverageProfile: profile}, logRoot: dir}
-	v.printCoverageTotalFromProfile() // total line not found, should not print
+func TestAbsPath_Empty(t *testing.T) {
+	if absPath("") != "" {
+		t.Fatalf("expected empty")
+	}
+}
+
+func TestAbsPath_RelativeBecomesAbsolute(t *testing.T) {
+	got := absPath("relative/path")
+	if got == "relative/path" {
+		t.Fatalf("expected abs path, got %q", got)
+	}
+	if !filepath.IsAbs(got) {
+		t.Fatalf("expected abs path, got %q", got)
+	}
 }
 
 // Test finalizeTask with execErr and writeParsedJSON error for the warn path.
@@ -1604,15 +1506,16 @@ func TestWriteParsedJSON_MarshalError(t *testing.T) {
 	}
 }
 
-func TestPrintFindings_ColumnSort(_ *testing.T) {
-	// Same file, same line, different columns → triggers column sort comparison.
-	v := &verifier{cfg: config{rootDir: "/proj", tailLines: 10}}
+func TestSortFindings_ColumnSort(t *testing.T) {
 	findings := []report.Finding{
-		{Step: "test", Kind: "test", File: "/proj/f.go", Line: 10, Column: 5, Message: "col5"},
-		{Step: "test", Kind: "test", File: "/proj/f.go", Line: 10, Column: 2, Message: "col2"},
-		{Step: "test", Kind: "test", File: "/proj/f.go", Line: 10, Column: 8, Message: "col8"},
+		{Kind: "test", File: "/proj/f.go", Line: 10, Column: 5, Message: "col5"},
+		{Kind: "test", File: "/proj/f.go", Line: 10, Column: 2, Message: "col2"},
+		{Kind: "test", File: "/proj/f.go", Line: 10, Column: 8, Message: "col8"},
 	}
-	v.printFindings(findings)
+	sortFindings(findings)
+	if findings[0].Column != 2 {
+		t.Fatalf("order: %+v", findings)
+	}
 }
 
 func TestTerminateProcessGroup_SIGTERMFails(t *testing.T) {

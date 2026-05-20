@@ -44,6 +44,7 @@ If a Boundary Violation (e.g., Toolkit imports App) is detected:
 - **Feedback Loop:** If a pitfall recurs, append a 1-sentence bullet to "Coding Laws".
 - **Concise Reporting:** When editing, report only: 1) Files changed, 2) Logic changed, 3) Verify result.
 - **Verification (Hard Stop):** No task is complete until `./scripts/verify.sh` passes (exit 0).
+- **Verify implementation:** `scripts/verify.sh` is a shim; behavior/output lives in Go under `./verify/`.
 - **Verification Skip:** If no `*.go` or `*.mod` files changed, verify can be skipped for commit/planning.
 - **Coverage Policy:** Total coverage ≥95%. Never decrease coverage. Any drop is a regression.
 
@@ -212,18 +213,18 @@ Enabled linters: `errcheck`, `gosimple`, `govet`, `ineffassign`, `staticcheck`, 
 - Other modules (apps/\*, toolkit) run `-race -json -count=1` without coverage gate.
 - Integration: `xvfb-run -a go test -race -json -count=1 -tags integration ./test/integration/...`
 
-### Failure Output Format
+### Verify Output
 
-On failure, prints (to stderr):
-
-- Failed task name and duration
-- Inline command (ready to copy-paste)
-- Issues in `file:line:column kind message` format, one per line
-- Log tail
-- Rerun commands (targeted `go test -run` for specific failures)
-- Step name for targeted rerun (`./scripts/verify.sh <step>`)
-
-All paths printed are relative to project root. No file paths to summary/log files printed — output is self-contained.
+- Default (compact; `VERIFY_VERBOSE=0|unset`):
+  - Heartbeat: `[verify] RUN <step>`
+  - Success: `[verify] PASS <step>` (coverage step: `[verify] PASS coverage_root <pct>%`)
+  - Failure: `[verify] FAIL <step>` then up to 20 issue lines for the failed step (sorted file/line/col/kind/message; `... and N more issues` when truncated)
+  - Final: `[verify] PASS` or `[verify] FAIL`
+  - Failure guidance: `rerun to verify if the failing step is fixed with ./scripts/verify.sh <step>`
+- Verbose (`VERIFY_VERBOSE=1`):
+  - Status lines only, using absolute per-step raw-log path: `[verify] RUN|PASS|FAIL <abs .../raw/<step>.log>`
+  - No issue lines
+  - End includes: `[verify] logs: <abs log root>`
 
 ## Test & Verify Policy
 

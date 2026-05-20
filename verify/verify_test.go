@@ -1,9 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -631,6 +631,43 @@ func TestTaskPaths(t *testing.T) {
 	}
 	if !strings.HasSuffix(parsed, "/test_step.json") {
 		t.Errorf("parsed: %q", parsed)
+	}
+}
+
+func TestRunner_PrintStepStatus_CompactCoveragePassIncludesTotal(t *testing.T) {
+	r := &runner{cfg: config{verbose: false}}
+	tk := task{Step: "coverage_root"}
+	res := taskResult{RawLogPath: "raw.log"}
+	res.Parsed.Meta = map[string]any{"total": 97.3}
+
+	out := captureStdoutStderr(t, func() {
+		r.printStepPass(tk, res)
+	})
+	if !strings.Contains(out, "[verify] PASS coverage_root 97.3%") {
+		t.Fatalf("out: %q", out)
+	}
+}
+
+func TestRunner_PrintStepStatus_VerboseUsesAbsLogPath(t *testing.T) {
+	r := &runner{cfg: config{verbose: true}}
+	tk := task{Step: "gofmt"}
+
+	out := captureStdoutStderr(t, func() {
+		r.printStepRun(tk, "relative/path.log")
+		r.printStepPass(tk, taskResult{RawLogPath: "relative/path.log"})
+		r.printStepFail(tk, "relative/path.log")
+	})
+	if !strings.Contains(out, "[verify] RUN ") {
+		t.Fatalf("out: %q", out)
+	}
+	if !strings.Contains(out, "[verify] PASS ") {
+		t.Fatalf("out: %q", out)
+	}
+	if !strings.Contains(out, "[verify] FAIL ") {
+		t.Fatalf("out: %q", out)
+	}
+	if !strings.Contains(out, absPath("relative/path.log")) {
+		t.Fatalf("missing abs path: %q", out)
 	}
 }
 
@@ -1751,45 +1788,139 @@ func TestVerifier_Run_BuildPhasesError(t *testing.T) {
 	}
 }
 
-// --- verifier.go: printFailure ---
+// --- verifier.go: compact output ---
 
-func TestVerifier_PrintFailure(t *testing.T) {
-	_ = t
-	v := &verifier{cfg: config{tailLines: 10, verbose: false}}
-	f := taskResult{
-		Task:       task{Name: "failing-task", Step: "test_step"},
-		Stdout:     []byte("stdout line\n"),
-		Stderr:     []byte("stderr line\n"),
-		CmdPath:    "/tmp/cmd",
-		RawLogPath: "/tmp/raw",
-		ExitCode:   1,
+func TestVerifier_Run_CompactSuccess(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config{
+		rootDir:                dir,
+		enforceGofmt:           true,
+		runIntegration:         false,
+		failOnUnregisteredStep: true,
+		jobs:                   1,
+		taskTimeout:            30 * time.Second,
 	}
-	findings := []report.Finding{
-		{Step: "test", Kind: "lint", File: "f.go", Line: 5, Message: "issue", Rerun: "go test"},
+	v := newVerifier(cfg, filepath.Join(dir, "logs"))
+	v.onlySteps = []string{"gofmt"}
+
+	out := captureStdoutStderr(t, func() {
+		code := v.run(context.Background())
+		if code != 0 {
+			t.Fatalf("exit code: got %d, want 0", code)
+		}
+	})
+
+	checkCond(t, !strings.Contains(out, "[verify] RUN gofmt"), "missing RUN line: %q", out)
+	checkCond(t, !strings.Contains(out, "[verify] PASS gofmt"), "missing PASS line: %q", out)
+	checkCond(t, !strings.Contains(out, "[verify] PASS\n"), "missing final PASS: %q", out)
+	if strings.Contains(out, "modules:") {
+		t.Fatalf("should not print modules: %q", out)
 	}
-	// Just verify it doesn't panic
-	v.printFailure(f, findings)
+	if strings.Contains(out, "all checks passed") {
+		t.Fatalf("should not print legacy success line: %q", out)
+	}
 }
 
-func TestVerifier_PrintFailure_NilFindings(t *testing.T) {
-	_ = t
-	v := &verifier{cfg: config{tailLines: 10, verbose: false}}
-	f := taskResult{
-		Task:   task{Name: "task", Step: "step"},
-		Stdout: []byte("out"),
-		Stderr: []byte("err"),
+func TestVerifier_Run_CompactFailure_PrintsOnlyFailedStepFindings(t *testing.T) {
+	dir := t.TempDir()
+	// Create an unformatted file so gofmt -l reports it.
+	if err := os.WriteFile(filepath.Join(dir, "bad.go"), []byte("package main\nfunc  f(){}\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	v.printFailure(f, nil)
+	cfg := config{
+		rootDir:                dir,
+		enforceGofmt:           true,
+		runIntegration:         false,
+		failOnUnregisteredStep: true,
+		jobs:                   1,
+		taskTimeout:            30 * time.Second,
+	}
+	v := newVerifier(cfg, filepath.Join(dir, "logs"))
+	v.onlySteps = []string{"gofmt"}
+
+	out := captureStdoutStderr(t, func() {
+		code := v.run(context.Background())
+		if code != 1 {
+			t.Fatalf("exit code: got %d, want 1", code)
+		}
+	})
+
+	if !strings.Contains(out, "[verify] FAIL gofmt") {
+		t.Fatalf("missing step FAIL line: %q", out)
+	}
+	if !strings.Contains(out, "bad.go gofmt") {
+		t.Fatalf("missing gofmt finding: %q", out)
+	}
+	if !strings.Contains(out, "[verify] FAIL") {
+		t.Fatalf("missing final FAIL: %q", out)
+	}
+	if !strings.Contains(out, "./scripts/verify.sh gofmt") {
+		t.Fatalf("missing rerun guidance: %q", out)
+	}
 }
 
-func TestVerifier_PrintFailure_TailEmpty(t *testing.T) {
-	_ = t
-	v := &verifier{cfg: config{tailLines: 10}}
-	f := taskResult{
-		Task: task{Name: "task", Step: "step"},
+func TestVerifier_Run_VerboseSuccess_PrintsLogRoot(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config{
+		rootDir:                dir,
+		enforceGofmt:           true,
+		runIntegration:         false,
+		failOnUnregisteredStep: true,
+		jobs:                   1,
+		taskTimeout:            30 * time.Second,
+		verbose:                true,
 	}
-	// No stdout/stderr → tail should be empty, no log tail printed
-	v.printFailure(f, nil)
+	logRoot := filepath.Join(dir, "logs")
+	v := newVerifier(cfg, logRoot)
+	v.onlySteps = []string{"gofmt"}
+
+	out := captureStdoutStderr(t, func() {
+		code := v.run(context.Background())
+		if code != 0 {
+			t.Fatalf("exit code: got %d, want 0", code)
+		}
+	})
+	if !strings.Contains(out, "[verify] logs: ") {
+		t.Fatalf("missing log root line: %q", out)
+	}
+	if !strings.Contains(out, absPath(logRoot)) {
+		t.Fatalf("missing abs log root: %q", out)
+	}
+}
+
+func TestVerifier_Run_VerboseFailure_OmitsIssueLines(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "bad.go"), []byte("package main\nfunc  f(){}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{
+		rootDir:                dir,
+		enforceGofmt:           true,
+		runIntegration:         false,
+		failOnUnregisteredStep: true,
+		jobs:                   1,
+		taskTimeout:            30 * time.Second,
+		verbose:                true,
+	}
+	logRoot := filepath.Join(dir, "logs")
+	v := newVerifier(cfg, logRoot)
+	v.onlySteps = []string{"gofmt"}
+
+	out := captureStdoutStderr(t, func() {
+		code := v.run(context.Background())
+		if code != 1 {
+			t.Fatalf("exit code: got %d, want 1", code)
+		}
+	})
+	if strings.Contains(out, "bad.go gofmt") {
+		t.Fatalf("should not print issue lines in verbose: %q", out)
+	}
+	if !strings.Contains(out, "./scripts/verify.sh gofmt") {
+		t.Fatalf("missing rerun guidance: %q", out)
+	}
+	if !strings.Contains(out, absPath(logRoot)) {
+		t.Fatalf("missing log root: %q", out)
+	}
 }
 
 // --- taskPaths edge cases ---
@@ -1877,6 +2008,38 @@ func saveEnv(keys ...string) func() {
 			}
 		}
 	}
+}
+
+func captureStdoutStderr(t *testing.T, fn func()) string {
+	t.Helper()
+
+	oldOut := os.Stdout
+	oldErr := os.Stderr
+	defer func() {
+		os.Stdout = oldOut
+		os.Stderr = oldErr
+	}()
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	defer r.Close()
+	defer w.Close()
+
+	os.Stdout = w
+	os.Stderr = w
+
+	outCh := make(chan string, 1)
+	go func() {
+		b, _ := io.ReadAll(r)
+		outCh <- string(b)
+	}()
+
+	fn()
+
+	_ = w.Close()
+	return <-outCh
 }
 
 // --- runner.go: StdoutFilter ---
@@ -1971,44 +2134,99 @@ func TestFormatFinding(t *testing.T) {
 	}
 }
 
-// --- verifier.go: printCoverageTotal ---
+// --- verifier.go: printCompactFailure ---
 
-func TestVerifier_PrintCoverageTotal(t *testing.T) {
-	dir := t.TempDir()
-	// Create mock raw log for coverage_root task.
-	rawDir := filepath.Join(dir, "raw")
-	if err := os.MkdirAll(rawDir, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	rawPath := filepath.Join(rawDir, "coverage_root.log")
-	content := "[stdout]\ntotal:\t(statements)\t85.5%\n"
-	if err := os.WriteFile(rawPath, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+func TestVerifier_PrintCompactFailure_FallbackWhenNoFindings(t *testing.T) {
+	v := &verifier{cfg: config{rootDir: "/proj"}}
+	f := taskResult{Task: task{Step: "lint_root"}, FatalErr: fmt.Errorf("boom")}
 
-	v := &verifier{cfg: config{}, logRoot: dir}
-	v.printCoverageTotal()
+	out := captureStdoutStderr(t, func() {
+		v.printCompactFailure(f, nil)
+	})
+	if !strings.Contains(out, "lint_root error boom") {
+		t.Fatalf("out: %q", out)
+	}
 }
 
-func TestVerifier_PrintCoverageTotal_NoFile(t *testing.T) {
-	v := &verifier{cfg: config{}, logRoot: "/nonexistent/path"}
-	v.printCoverageTotal() // should not panic
-	_ = t
+func TestVerifier_PrintCompactFailure_TruncatesAndFiltersByStep(t *testing.T) {
+	v := &verifier{cfg: config{rootDir: "/proj"}}
+	f := taskResult{Task: task{Step: "lint_root"}, FatalErr: fmt.Errorf("boom")}
+
+	findings := make([]report.Finding, 0, 30)
+	for i := 0; i < 25; i++ {
+		findings = append(findings, report.Finding{Step: "lint_root", Kind: "lint", File: fmt.Sprintf("f%02d.go", i), Message: "m"})
+	}
+	findings = append(findings, report.Finding{Step: "other", Kind: "lint", File: "other.go", Message: "should not print"})
+
+	out := captureStdoutStderr(t, func() {
+		v.printCompactFailure(f, findings)
+	})
+	if strings.Contains(out, "other.go") {
+		t.Fatalf("should filter by step: %q", out)
+	}
+	if !strings.Contains(out, "... and 5 more issues") {
+		t.Fatalf("missing truncation line: %q", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	// 20 findings + truncation line
+	if len(lines) != 21 {
+		t.Fatalf("lines: got %d, want 21: %q", len(lines), out)
+	}
 }
 
-func TestVerifier_PrintCoverageTotal_NoTotalLine(t *testing.T) {
-	dir := t.TempDir()
-	rawDir := filepath.Join(dir, "raw")
-	if err := os.MkdirAll(rawDir, 0o750); err != nil {
-		t.Fatal(err)
+func TestCmpIntMissingLast_MissingLineLastBothWays(t *testing.T) {
+	in := []report.Finding{
+		{File: "a.go", Line: 0, Kind: "k", Message: "missing"},
+		{File: "a.go", Line: 2, Kind: "k", Message: "present"},
 	}
-	rawPath := filepath.Join(rawDir, "coverage_root.log")
-	if err := os.WriteFile(rawPath, []byte("no total line here"), 0o600); err != nil {
-		t.Fatal(err)
+	sortFindings(in)
+	if in[0].Line != 2 {
+		t.Fatalf("order: %+v", in)
 	}
 
-	v := &verifier{cfg: config{}, logRoot: dir}
-	v.printCoverageTotal() // should not panic, just no output
+	in = []report.Finding{
+		{File: "a.go", Line: 2, Kind: "k", Message: "present"},
+		{File: "a.go", Line: 0, Kind: "k", Message: "missing"},
+	}
+	sortFindings(in)
+	if in[0].Line != 2 {
+		t.Fatalf("order: %+v", in)
+	}
+}
+
+func TestVerifier_NormalizeFindingPath_EmptyAndRel(t *testing.T) {
+	v := &verifier{cfg: config{rootDir: "/proj"}}
+	if got := v.normalizeFindingPath(report.Finding{File: ""}).File; got != "" {
+		t.Fatalf("file: got %q", got)
+	}
+	// Not under /proj; Rel should produce a relative path.
+	f := v.normalizeFindingPath(report.Finding{File: "/other/main.go"})
+	if f.File == "/other/main.go" {
+		t.Fatalf("expected rel path, got %q", f.File)
+	}
+	if filepath.IsAbs(f.File) {
+		t.Fatalf("expected non-abs rel, got %q", f.File)
+	}
+}
+
+func TestSortFindings_TieBreaksOnKindThenMessage(t *testing.T) {
+	findings := []report.Finding{
+		{File: "a.go", Line: 1, Column: 1, Kind: "z", Message: "a"},
+		{File: "a.go", Line: 1, Column: 1, Kind: "a", Message: "z"},
+	}
+	sortFindings(findings)
+	if findings[0].Kind != "a" {
+		t.Fatalf("order: %+v", findings)
+	}
+
+	findings = []report.Finding{
+		{File: "a.go", Line: 1, Column: 1, Kind: "a", Message: "z"},
+		{File: "a.go", Line: 1, Column: 1, Kind: "a", Message: "a"},
+	}
+	sortFindings(findings)
+	if findings[0].Message != "a" {
+		t.Fatalf("order: %+v", findings)
+	}
 }
 
 // --- config.go: TIMEOUT ---
@@ -2234,84 +2452,5 @@ func TestPrintAvailableSteps(t *testing.T) {
 	}
 	if err := printAvailableSteps(cfg); err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestPrintProgress_StopsImmediately(t *testing.T) {
-	var buf bytes.Buffer
-	stop := make(chan struct{})
-	done := make(chan int, 1)
-	go func() {
-		done <- printProgress(stop, 25*time.Millisecond, &buf)
-	}()
-	close(stop)
-	dots := <-done
-	if dots != 0 {
-		t.Fatalf("dots: got %d, want 0", dots)
-	}
-	if buf.Len() != 0 {
-		t.Fatalf("buf: got %q, want empty", buf.String())
-	}
-}
-
-func TestPrintProgress_Ticks(t *testing.T) {
-	var buf bytes.Buffer
-	stop := make(chan struct{})
-	done := make(chan int, 1)
-	go func() {
-		done <- printProgress(stop, 20*time.Millisecond, &buf)
-	}()
-
-	// Sleep long enough to reliably tick multiple times, even under -race.
-	time.Sleep(110 * time.Millisecond)
-	close(stop)
-	dots := <-done
-	if dots < 2 {
-		t.Fatalf("dots: got %d, want >=2", dots)
-	}
-	want := strings.Repeat(".", dots)
-	if buf.String() != want {
-		t.Fatalf("buf: got %q, want %q", buf.String(), want)
-	}
-}
-
-func TestPrintProgress_IntervalZero(t *testing.T) {
-	var buf bytes.Buffer
-	stop := make(chan struct{})
-	done := make(chan int, 1)
-	go func() {
-		done <- printProgress(stop, 0, &buf)
-	}()
-	close(stop)
-	dots := <-done
-	if dots != 0 {
-		t.Fatalf("dots: got %d, want 0", dots)
-	}
-	if buf.Len() != 0 {
-		t.Fatalf("buf: got %q, want empty", buf.String())
-	}
-}
-
-type errWriter struct{}
-
-func (errWriter) Write(p []byte) (int, error) {
-	return 0, fmt.Errorf("write failed")
-}
-
-func TestPrintProgress_WriteError(t *testing.T) {
-	stop := make(chan struct{})
-	done := make(chan int, 1)
-	go func() {
-		done <- printProgress(stop, 5*time.Millisecond, errWriter{})
-	}()
-
-	select {
-	case dots := <-done:
-		if dots != 0 {
-			t.Fatalf("dots: got %d, want 0", dots)
-		}
-	case <-time.After(250 * time.Millisecond):
-		close(stop)
-		t.Fatal("timeout waiting for printProgress to return")
 	}
 }

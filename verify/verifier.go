@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -28,14 +27,6 @@ func newVerifier(cfg config, logRoot string) *verifier {
 }
 
 func (v *verifier) run(ctx context.Context) int {
-	// Print discovered modules at start.
-	mods := discoverModules(v.cfg.rootDir)
-	modNames := make([]string, 0, len(mods))
-	for _, m := range mods {
-		modNames = append(modNames, m.Rel)
-	}
-	fmt.Printf("[verify] modules: %s\n", strings.Join(modNames, ", "))
-
 	phases, err := buildPhases(v.cfg, v.onlySteps)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] error: %v\n", err)
@@ -43,128 +34,101 @@ func (v *verifier) run(ctx context.Context) int {
 	}
 	findings, failed := v.runner.runPhases(ctx, phases)
 
-	v.printCoverageTotal()
-
 	if failed == nil {
-		fmt.Printf("[verify] all checks passed\n")
+		fmt.Printf("[verify] PASS\n")
+		if v.cfg.verbose {
+			fmt.Printf("[verify] logs: %s\n", absPath(v.logRoot))
+		}
 		return 0
 	}
 
-	v.printFailure(*failed, findings)
+	if !v.cfg.verbose {
+		v.printCompactFailure(*failed, findings)
+	}
+
+	fmt.Printf("[verify] FAIL\n")
+	fmt.Printf("rerun to verify if the failing step is fixed with ./scripts/verify.sh %s\n", failed.Task.Step)
+	if v.cfg.verbose {
+		fmt.Printf("[verify] logs: %s\n", absPath(v.logRoot))
+	}
 	return 1
 }
 
-// printCoverageTotal reads the coverage gate task output and prints the total line.
-// Falls back to running go tool cover -func on the profile if the raw log doesn't exist.
-func (v *verifier) printCoverageTotal() {
-	rawPath := filepath.Join(v.logRoot, "raw", "coverage_root.log")
-	// #nosec G304 -- rawPath is constructed from v.logRoot (config-controlled), not user input
-	data, err := os.ReadFile(rawPath)
-	if err != nil {
-		// Coverage gate may have been skipped; extract total from profile directly.
-		v.printCoverageTotalFromProfile()
+func (v *verifier) printCompactFailure(f taskResult, findings []report.Finding) {
+	stepFindings := findingsForStep(findings, f.Task.Step)
+	if len(stepFindings) == 0 {
+		fmt.Printf("%s error %s\n", f.Task.Step, strings.TrimSpace(f.FatalErr.Error()))
 		return
 	}
-	text := string(data)
-	lines := strings.Split(text, "\n")
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "total:") {
-			// Extract percentage from "total:\t(statements)\tXX.X%"
-			fields := strings.Fields(trimmed)
-			if len(fields) >= 3 {
-				pct := fields[len(fields)-1]
-				fmt.Printf("[verify] coverage: %s\n", pct)
-			} else {
-				fmt.Printf("[verify] coverage: %s\n", trimmed)
-			}
-			return
+
+	sortFindings(stepFindings)
+	if len(stepFindings) > 20 {
+		truncated := len(stepFindings) - 20
+		stepFindings = stepFindings[:20]
+		for _, fd := range stepFindings {
+			fmt.Printf("%s\n", formatFinding(v.normalizeFindingPath(fd)))
+		}
+		fmt.Printf("... and %d more issues\n", truncated)
+		return
+	}
+	for _, fd := range stepFindings {
+		fmt.Printf("%s\n", formatFinding(v.normalizeFindingPath(fd)))
+	}
+}
+
+func findingsForStep(findings []report.Finding, step string) []report.Finding {
+	out := make([]report.Finding, 0)
+	for _, f := range findings {
+		if f.Step == step {
+			out = append(out, f)
 		}
 	}
+	return out
 }
 
-func (v *verifier) printCoverageTotalFromProfile() {
-	if v.cfg.coverageProfile == "" {
-		return
-	}
-	// #nosec G204 -- binary and args are from config, not user input
-	cmd := exec.Command("go", "tool", "cover", "-func="+v.cfg.coverageProfile)
-	out, err := cmd.Output()
-	if err != nil {
-		return
-	}
-	lines := strings.Split(string(out), "\n")
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "total:") {
-			fields := strings.Fields(trimmed)
-			if len(fields) >= 3 {
-				pct := fields[len(fields)-1]
-				fmt.Printf("[verify] coverage: %s\n", pct)
-			} else {
-				fmt.Printf("[verify] coverage: %s\n", trimmed)
-			}
-			return
-		}
-	}
-}
-
-func (v *verifier) printFailure(f taskResult, findings []report.Finding) {
-	fmt.Fprintf(os.Stderr, "[verify] FAILED: %s (%s)\n", f.Task.Name, formatDuration(f.Duration))
-	if f.TimedOut {
-		fmt.Fprintf(os.Stderr, "[verify] reason: timeout\n")
-	}
-	// Inline command — no file path.
-	fmt.Fprintf(os.Stderr, "[verify] command:\n%s\n", renderCmdFile(f.Task))
-	v.printFindings(findings)
-	v.printLogTail(f)
-	v.printReruns(findings, f.Task.Step)
-}
-
-func (v *verifier) printFindings(findings []report.Finding) {
-	if len(findings) == 0 {
-		return
-	}
-	rootPrefix := v.cfg.rootDir + string(filepath.Separator)
+func sortFindings(findings []report.Finding) {
 	sort.SliceStable(findings, func(i, j int) bool {
-		if findings[i].File != findings[j].File {
-			return findings[i].File < findings[j].File
+		a, b := findings[i], findings[j]
+		if a.File != b.File {
+			return a.File < b.File
 		}
-		if findings[i].Line != findings[j].Line {
-			return findings[i].Line < findings[j].Line
+		if a.Line != b.Line {
+			return cmpIntMissingLast(a.Line, b.Line)
 		}
-		return findings[i].Column < findings[j].Column
+		if a.Column != b.Column {
+			return cmpIntMissingLast(a.Column, b.Column)
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		return a.Message < b.Message
 	})
-	fmt.Fprintf(os.Stderr, "[verify] issues (%d):\n", len(findings))
-	for _, fd := range findings {
-		f := fd
-		f.File = strings.TrimPrefix(f.File, rootPrefix)
-		if f.File == fd.File {
-			if rel, err := filepath.Rel(v.cfg.rootDir, f.File); err == nil && !filepath.IsAbs(rel) {
-				f.File = rel
-			}
-		}
-		fmt.Fprintf(os.Stderr, "  %s\n", formatFinding(f))
-	}
 }
 
-func (v *verifier) printLogTail(f taskResult) {
-	tail := tailLines(renderRawLog(f.Stdout, f.Stderr), v.cfg.tailLines)
-	if tail != "" {
-		fmt.Fprintf(os.Stderr, "\n[verify] log tail:\n%s\n", tail)
+func cmpIntMissingLast(a, b int) bool {
+	if a == 0 && b != 0 {
+		return false
 	}
+	if a != 0 && b == 0 {
+		return true
+	}
+	return a < b
 }
 
-func (v *verifier) printReruns(findings []report.Finding, step string) {
-	reruns := report.UniqueRerunCommands(findings)
-	if len(reruns) > 0 {
-		fmt.Fprintf(os.Stderr, "\n[verify] rerun:\n")
-		for _, r := range reruns {
-			fmt.Fprintf(os.Stderr, "  %s\n", r)
-		}
+func (v *verifier) normalizeFindingPath(f report.Finding) report.Finding {
+	rootPrefix := v.cfg.rootDir + string(filepath.Separator)
+	trimmed := strings.TrimPrefix(f.File, rootPrefix)
+	if trimmed != f.File {
+		f.File = trimmed
+		return f
 	}
-	// Step name for targeted rerun.
-	fmt.Fprintf(os.Stderr, "\n[verify] rerun step: %s\n", step)
+	if f.File == "" {
+		return f
+	}
+	if rel, err := filepath.Rel(v.cfg.rootDir, f.File); err == nil && !filepath.IsAbs(rel) {
+		f.File = rel
+	}
+	return f
 }
 
 // formatFinding renders a single finding as file:line:col kind message.

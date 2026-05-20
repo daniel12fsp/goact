@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,9 +34,8 @@ type taskResult struct {
 	RawLogPath string
 	ParsedPath string
 
-	Duration     time.Duration
-	TimedOut     bool
-	ProgressDots int
+	Duration time.Duration
+	TimedOut bool
 }
 
 type runner struct {
@@ -187,20 +185,10 @@ func (r *runner) runPhase(ctx context.Context, ph phase) ([]report.Finding, *tas
 	var failed *taskResult
 	for res := range results {
 		findings = append(findings, res.Parsed.Findings...)
-
-		if res.FatalErr != nil {
-			if failed == nil {
-				failed = &res
-				cancel()
-				status := "FAIL"
-				if res.TimedOut {
-					status = "TIMEOUT"
-				}
-				fmt.Printf("[verify] %s: %s (%s)\n", res.Task.Name, status, formatDuration(res.Duration))
-			}
-			continue
+		if res.FatalErr != nil && failed == nil {
+			failed = &res
+			cancel()
 		}
-		fmt.Printf("[verify] %s: OK (%s)\n", res.Task.Name, formatDuration(res.Duration))
 	}
 
 	if failed != nil {
@@ -221,31 +209,28 @@ func (r *runner) runTask(ctx context.Context, t task) (res taskResult) {
 		return res
 	}
 
+	r.printStepRun(t, res.RawLogPath)
+
 	// Reset per-task timeout right before the command runs so earlier prep work
 	// doesn't eat into the timeout budget.
 	taskCtx, cancel := r.taskContext(ctx, t)
 	defer cancel()
 
-	progressStop := make(chan struct{})
-	progressDone := make(chan int, 1)
-	go func() {
-		progressDone <- printProgress(progressStop, time.Minute, os.Stdout)
-	}()
-
 	execErr := executeTaskCmd(taskCtx, &res, t)
-	close(progressStop)
-	res.ProgressDots = <-progressDone
 
 	res.TimedOut = res.TimedOut || isTimeout(taskCtx, execErr, res.Stdout, res.Stderr)
 	if res.FatalErr != nil {
+		r.printStepFail(t, res.RawLogPath)
 		return res
 	}
 
 	if err := r.finalizeTask(&res, t, execErr); err != nil {
 		res.FatalErr = err
+		r.printStepFail(t, res.RawLogPath)
 		return res
 	}
 
+	r.printStepPass(t, res)
 	return res
 }
 
@@ -452,31 +437,45 @@ func fmtDuration(d time.Duration) string {
 	return b.String()
 }
 
-func formatDuration(d time.Duration) string {
-	return fmtDuration(d)
+func (r *runner) printStepRun(t task, rawLogPath string) {
+	if r.cfg.verbose {
+		fmt.Printf("[verify] RUN %s\n", absPath(rawLogPath))
+		return
+	}
+	fmt.Printf("[verify] RUN %s\n", t.Step)
 }
 
-func printProgress(stop <-chan struct{}, interval time.Duration, out io.Writer) int {
-	if interval <= 0 {
-		<-stop
-		return 0
+func (r *runner) printStepPass(t task, res taskResult) {
+	if r.cfg.verbose {
+		fmt.Printf("[verify] PASS %s\n", absPath(res.RawLogPath))
+		return
 	}
-	// One dot per interval.
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	dots := 0
-	for {
-		select {
-		case <-stop:
-			return dots
-		case <-ticker.C:
-			if _, err := fmt.Fprint(out, "."); err != nil {
-				return dots
-			}
-			dots++
+	if t.Step == "coverage_root" {
+		if pct, ok := res.Parsed.Meta["total"].(float64); ok {
+			fmt.Printf("[verify] PASS %s %.1f%%\n", t.Step, pct)
+			return
 		}
 	}
+	fmt.Printf("[verify] PASS %s\n", t.Step)
+}
+
+func (r *runner) printStepFail(t task, rawLogPath string) {
+	if r.cfg.verbose {
+		fmt.Printf("[verify] FAIL %s\n", absPath(rawLogPath))
+		return
+	}
+	fmt.Printf("[verify] FAIL %s\n", t.Step)
+}
+
+func absPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
 }
 
 func shellJoin(argv []string) string {
