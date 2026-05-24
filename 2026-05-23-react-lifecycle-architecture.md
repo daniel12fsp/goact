@@ -14,6 +14,56 @@
 - Slice 3A adds a controlled `KindInput` IR primitive with pure `toolkit/input` editing, renderer-native caret/selection, framework-owned focus/blink, and direct input events.
 - Slice 3B uses the X11 counter app as the first app-level validation: count buttons plus controlled input mirrored to a label.
 
+### Fresh-start scope lock (phase 1)
+
+This repo is a fresh implementation. Old `/home/code/personal/ui_toolkit` is a reference oracle, not code to preserve.
+
+Phase 1 hard-gated apps:
+
+1. `apps/counter`
+   - count starts at `0`
+   - `+1` increments
+   - `-1` decrements
+   - controlled input mirrors to a label
+2. `apps/bar`
+   - only two modules: `Volume` and `DateTime`
+   - no workspace/cpu/ram/disk/battery/microphone/traybar in phase 1
+   - Volume render tree: root `KindRow` containing `KindImage` + `KindText`; image src depends on volume percent and mute state; text shows `N%` (success) / `--` (pending, icon hidden, red) / `ERR` (error, icon hidden, red); mute state uses muted icon, text color red; unmuted normal uses default foreground
+   - DateTime render tree: `KindText` with formatted date/time
+   - both backends are required:
+     - X11 driver: smoke only — counter creates a normal window; bar creates a dock window; each presents at least one frame; click/key paths produce app-visible state changes; each closes cleanly
+     - headless + fake driver: deterministic tests for lifecycle, layout/render, input, events, services, automation, and visual/draw-op assertions
+
+Phase 1 hard gate: these two apps must meet their listed behavior through fake adapters, headless integration tests, and X11 smoke tests. X11 smoke does **not** require pixel assertions.
+
+X11 smoke uses fake app/domain services, not real machine state:
+
+- counter root: stateless builder composes two leaf components (same pattern as bar root)
+  - `CounterButton`: renders `+1`/`-1` buttons; emits `OnClick` ActionID; root maps to `SetState` increment/decrement
+  - `CounterInput`: owns `input.State`; renders controlled input + mirrored label; handles `EventInput` via `toolkit/input.ApplyEvent`
+- bar/volume: confirmed-only UI; click volume segment records one fake `ToggleMute`; visible label does not change until fake service emits a snapshot/event; then visible volume label changes; scroll is required in headless/fake tests, not X11 smoke
+- volume snapshot: `{"percent": int, "muted": bool, "ready": bool, "err": string}`; `ready` false and `err` set on error, but `percent`/`muted` retain last known values; `ready` false without `err` means pending (not yet loaded)
+- bar/datetime: fake clock supplies deterministic text; first frame contains that text; X11 smoke does not need to test ticks
+- X11 smoke asserts window roles from explicit app config: counter `WindowRoleNormal`/non-dock, bar `WindowRoleDock`/`_NET_WM_WINDOW_TYPE_DOCK`
+- minimal monitor parity for bar placement is in phase 1: driver exposes monitor geometry, bar config can select monitor by ID, default selects primary, missing selected monitor warns and falls back to primary, no primary uses first monitor, empty monitor list fails startup; bar bottom placement uses selected monitor `{X,Y,W,H}`, default bar width is selected monitor width and height is `30`
+- no real audio backend, real clock assertions, tray, WM, strut/reserved-space, full multi-monitor runner, tray-primary behavior, or Wayland backend in phase 1
+- Wayland is deferred, but architecture must not block it: no X11 types in `toolkit/component`, `toolkit/layout`, `toolkit/render`, or `toolkit/framework`; X11 details stay under `toolkit/platform/x11`; monitor data uses generic `platform.Monitor`
+
+Out of scope for phase 1:
+
+- search_tower
+- full old bar parity
+- traybar/system tray
+- image/icon parity beyond the four volume SVGs needed for `Volume` module
+- full X11 strut/window-manager behavior beyond the minimum needed to create a normal counter window, create a dock bar window, place the bar on the selected monitor bottom edge, present, receive input, and close
+- old Flux compatibility except automation reads/actions needed by the two scoped apps
+- `toolkit/log` is kept from old repo as-is: stable, tested, no Flux dependency; structured context helpers added only if framework needs them
+- `toolkit/flex` is kept from old repo as base, extended incrementally for phase 1 needs: row direction, gap, align, justify, grow/shrink with min/max clamps
+- `toolkit/dsl` is replaced with typed `Component[P](key, token, props)`, `Window`, `Flex`; no old compatibility shims; apps are full rewrites; no old `Component(def,map)` path
+- `toolkit/render` is written fresh; only implements phase-1 DrawOps: `OpDrawText`, `OpDrawRect`, `OpDrawImage`, `OpDrawCaret`; text clipping for head (input) and tail (datetime overflow); no triangles, no powerline, no progress, no rounded rects until needed; font manager reused from old repo; all Kinds (Text, Row, Column, Button, Image, Input) dispatched through same renderer
+- `toolkit/automation` rewritten with interfaces for framework snapshot/state/click/focus/type/blur; tests inject interfaces for both headless/fake and X11 smoke paths
+- `toolkit/apputil` dropped in phase 1; launcher/signal/dependency building replaced by direct framework initialization in app `main.go`
+
 Non-goals (v1):
 
 - No incremental reconciler/diff algorithm. We do **full rebuild + key-based reuse**.
@@ -73,7 +123,7 @@ Go(ctx, func(ctx context.Context) { ... })
 
 Runtime tracks workers and waits at unmount.
 
-- `SetState` after unmount is rejected (no-op + dev log).
+- `SetState` after unmount is rejected with an error.
 
 ### Lifecycle hooks (exported)
 
@@ -188,15 +238,170 @@ ui_toolkit/
 │   │   └── headless/
 │   ├── automation/
 │   └── helper/
+│       ├── monitor.go
+│       └── safecast.go
 ├── apps/
-│   └── counter/
+│   ├── counter/
+│   │   └── main.go
+│   └── bar/
+│       └── main.go
 └── test/
     └── integration/
 ```
 
-Removed (after migration): `toolkit/flux`, `toolkit/runtime`, `toolkit/ui/components`, `toolkit/monitor`.
+Removed (after migration): `toolkit/flux`, `toolkit/runtime`, `toolkit/ui/components`, `toolkit/monitor`, `toolkit/apputil`.
 
 "Plugins" in this plan are **static** (compile-time) and extend only adapters/services (platform drivers, metrics, automation hooks). They do **not** extend IR or DrawOps kinds.
+
+---
+
+## Feature parity audit against existing `/home/code/personal/ui_toolkit`
+
+Weak point in the current spec: it covers lifecycle + input well, but it does **not** yet cover all shipped behavior in the old repo. Do not delete old packages until these parity items are either ported or explicitly cut.
+
+### Old repo features that are already covered by this spec
+
+- Typed replacement for `toolkit/runtime` + `toolkit/ui/components` lifecycle.
+- Headless render pipeline replacing the old `CanvasRenderer.Image(...)` path.
+- Controlled text input replacing `toolkit/ui/components/InputComponent` write-path behavior.
+- Automation read APIs: `GetState`, `GetAllState`, `GetFocused`, semantic click, coordinate click escape hatch.
+- X11 counter demo path as an app-level validation before large app migration.
+- First bar leaf migration: `Volume` + `DateTime` with fake service adapters.
+
+### Deferred parity outside phase 1
+
+These items are **not** phase-1 gates. They become hard gates only when their app/module is pulled into scope.
+
+
+#### Layout parity
+
+Old `toolkit/flex` supports more than the v1 layout scope:
+
+- `Wrap`, `WrapReverse`
+- `AlignBaseline`
+- `AlignContent`
+- row gap + column gap
+- item `Margin` + `Padding`
+- proportional grow/shrink with min/max clamping across row and column directions
+
+Plan update: keep the minimal v1 flex scope for early slices, but add a **Layout Parity Slice** before migrating the full bar/demo/search UI. That slice ports old flex tests and requires identical rects for existing covered cases.
+
+#### Render IR / DrawOps parity
+
+Old render supports fields and primitives not in the base IR:
+
+- node kinds: `image`, `progress`
+- image fields: `ImageSrc`, `ImageFit`, `ImageAlt`
+- interaction metadata: `Interactive`, `Tooltip`, old `ModuleName` equivalent for automation/debug only
+- style: `FontSize`, `FontWeight`, `Margin`, `BorderRadius`, `SeparatorBg`, direction/justify/align/gap aliases
+- caret drawing on text nodes
+- rounded rects, bordered rounded rects, triangles/powerline separators
+- image fallback placeholders and alpha blending
+- text clipping head/tail behavior
+- render sanitization/validation: invalid UTF-8, control chars, dangerous string patterns, style bounds, payload length
+
+Plan update: add a **Render Parity Slice** that extends the closed-set IR/DrawOps with image/progress/rounded/triangle/clip/text-fit operations. `OpDrawImage` cannot wait until a vague v2 if the bar icons are kept.
+
+#### Platform/backend parity
+
+Old `toolkit/displayer` and `toolkit/apputil` provide behavior not represented by the current `platform.Driver` contract:
+
+- backend selection: `auto`, `x11`, `png`, headless/test; env-controlled PNG output
+- X11 bar/window roles: bar/normal/dialog/utility
+- EWMH dock hints: `_NET_WM_WINDOW_TYPE_DOCK`, sticky/skip/above, `_NET_WM_STRUT_PARTIAL`
+- top/bottom/left/right bar geometry with monitor offsets
+- WM class/name/PID/normal hints
+- keyboard focus capture/restore for inputs
+- X11 key mapping details: Ctrl-letter control codes, Shift-arrow mapping, fallback keysym columns
+- XAuth/local display parsing
+- pixmap/ZPixmap row-stride/chunked `PutImage`
+- cursor changes over interactive regions
+- process event loop terminal/transient error handling
+- PNG backend action injection for automation
+
+Plan update: add a **Platform Parity Slice** before full X11 bar migration. Keep `platform.Driver` small for framework use, but adapters may expose extra static interfaces for window role, monitor geometry, screenshot, PNG action injection, tray host, and focus restore.
+
+#### System tray parity
+
+Old tray support is substantial:
+
+- XEmbed/system-tray selection ownership, optional force-take
+- tray icon lifecycle: docking, embedded, removed, reconnection
+- icon sort priority and visibility rules
+- icon size/spacing/offset calculation
+- primary/all/none/specific-monitor visibility policy
+- stale tray socket cleanup
+- tray-busy/no-tray/no-icons render states
+- X11 event hook integration
+
+Plan update: add a dedicated **Slice 5G: traybar parity**. Do not fold tray into generic bar services.
+
+#### Bar app parity
+
+The old bar is not just `Volume` + `DateTime`:
+
+- multi-monitor instance creation, primary-monitor tray only by default
+- single-instance lock + stale lock cleanup
+- module order: `workspace`, `cpu`, `ram`, `disk`, `battery`, `volume`, `microphone`, `datetime`, `traybar`
+- root style: bottom bar, 30px height, monitor width/offset, FiraCode Nerd Font, maxUpdateHz=30
+- shared segment styling, icon/text rows, error rows, nil-foreground fallback
+- SVG/PNG icon provider with per-size cache, disk/embedded assets, nearest-neighbor resize, fallback placeholders
+- audio backend detection and command execution: PipeWire/PulseAudio/ALSA; sink/source targets
+- workspace integration: i3 socket detection/reconnect, workspace events, monitor filtering, urgent/focused/active/inactive styling, click-to-switch
+- metrics modules: CPU `/proc/stat`, RAM `/proc/meminfo`, disk `statfs`, battery `/sys/class/power_supply`, error/empty states
+- RAM and battery blink warning behavior must become framework-owned visual time or service-driven state; `Render()` must not call `time.Now()`
+- microphone parity separate from volume: source target, active/muted icons and commands
+
+Plan update: expand Slice 5 into sub-slices 5A–5H below.
+
+#### Search tower parity
+
+Old search tower includes behavior beyond “migrate app”:
+
+- tabs: `drun`, `run`, `window`
+- desktop entry parsing: `Name`, `GenericName`, `Comment`, `Exec`, `Icon`, `NoDisplay`, `Hidden`, `Terminal`, categories/keywords; exec sanitization
+- fuzzy matcher: case-insensitive, diacritic normalization, symbol stripping, non-sequential scoring, stable ordering, match spans
+- history load/save/increment/sort and history boost
+- tab switching next/previous, default-tab validation
+- launcher command validation
+- UI adapter methods and existing integration automation path
+
+Plan update: add Slice 4A domain parity and Slice 4B UI/runtime parity.
+
+#### Demo/widget parity
+
+Old demo and DSL expose widgets not covered by the base spec:
+
+- `Button`, `Text`, `Input`, `Dropdown`, `SearchTower`, `Scrollable`, `Tab`, generic `El`
+- suggest-input demo with arrow navigation, enter selection, fuzzy highlighted spans
+- text highlight rendering (`BuildTextHighlightNode`)
+- key event propagation/stop behavior
+
+Plan update: add a widget/demo parity slice after controlled input and before deleting old demo code.
+
+#### Automation parity
+
+Old automation includes:
+
+- steps JSON load/validate
+- actions: click, type, typing append, focus, blur, setState, keyPress, dispatch, wait
+- asserts: textContains, componentExists, componentValueEquals, focusedEquals
+- executor settle behavior and contextual errors
+- locator by text and by ID/payload
+- PNG backend action injection path
+- env var automation runner (`PI_AUTOMATION_STEPS`-style path discovery)
+
+Plan update: extend the automation snapshot section into a full compatibility slice.
+
+#### Logging/security/helper parity
+
+Keep or replace these old utilities deliberately:
+
+- stable `toolkit/log` hash handler behavior
+- render text sanitization/validation and fuzz coverage
+- monitor discovery (`xrandr`) moved to `toolkit/helper/monitor` with the same parsed fields
+- safe cast helpers used by X11/tray code
+- `apputil.Launch`, log-level parsing, signal context, dependency cleanup order
 
 ---
 
@@ -266,7 +471,7 @@ type HasWillUnmount interface {
 }
 
 type HasOnEvent interface {
-    OnEvent(ctx context.Context, ev Event) (handled bool, stop bool)
+    OnEvent(ctx context.Context, ev Event) (handled bool, stop bool, err error)
 }
 
 type HasRenderError[T any] interface {
@@ -281,7 +486,7 @@ Goal: keep render output pure-data, but make `OnEvent` less repetitive.
 Provide small helpers in `toolkit/component` (optional; components may still write `switch`):
 
 ```go
-type Handler func(ctx context.Context, ev Event) (handled, stop bool)
+type Handler func(ctx context.Context, ev Event) (handled bool, stop bool, err error)
 
 func Chain(h ...Handler) Handler
 
@@ -439,7 +644,7 @@ type Component[T any, P any] struct {
 
 func (c *Component[T, P]) State() T
 func (c *Component[T, P]) Props() P
-func (c *Component[T, P]) SetState(fn func(prev T) T)
+func (c *Component[T, P]) SetState(fn func(prev T) T) error
 func (c *Component[T, P]) Go(ctx context.Context, fn func(ctx context.Context))
 
 // Ergonomic construction helper
@@ -503,7 +708,7 @@ type Host interface {
 }
 ```
 
-Monitor discovery/parsing lives in `toolkit/helper/monitor`.
+Monitor discovery/parsing lives in `toolkit/helper/monitor`, reused from old repo: pure parsing, no Flux dependency, already tested. X11 driver calls it internally.
 
 ---
 
@@ -535,6 +740,7 @@ const (
     KindRow    Kind = "row"
     KindColumn Kind = "column"
     KindButton Kind = "button"
+    KindImage  Kind = "image"
 
     // Slice 3A: controlled input primitive.
     KindInput Kind = "input"
@@ -544,6 +750,10 @@ type RenderNode struct {
     Kind     Kind
     Text     string
     Children []*RenderNode
+
+    // Image fields (meaningful only when Kind == KindImage).
+    ImageSrc string
+    ImageAlt string
 
     // Event/focus targets (pure data):
     OnClick   ActionID // ns=click
@@ -594,6 +804,8 @@ type Style struct {
 
     // Slice 3A: minimal leaf/input styling. WidthPx is intrinsic width;
     // final layout rect still determines input viewport columns.
+    // For KindImage: WidthPx sets display width; zero uses FontSize fallback;
+    // height scales from image natural aspect ratio.}
     WidthPx  int
     HeightPx int
 
@@ -699,18 +911,23 @@ Layout is a headless package (`toolkit/layout`) that consumes `RenderTree` + a p
 - v1 flex scope:
   - container: direction (row/col), justify-content, align-items (no baseline), gap
   - item: grow/shrink/basis(px), min/max clamps, align-self
-  - no wrap, no align-content, no margin/padding in the engine (planned v2)
+  - no wrap, no align-content, no margin/padding in the engine for early slices
+- Layout Parity Slice (before full app migration) restores old flex behavior: wrap/wrap-reverse, align-content, baseline, row/column gaps, item margin/padding, and old rect parity tests.
 
 #### Measurer contract (injected)
 
 Layout never hardcodes text metrics.
 
+The `Measurer` wraps `platform.FontManager`:
+
 ```go
 type Measurer interface {
-    MeasurerID() uint64 // stable per driver/font config
+    MeasurerID() uint64 // stable per font config fingerprint
     TextSize(text string, style component.Style) (w, h int)
 }
 ```
+
+`MeasurerID` derives from the font family/size config so the layout cache key stays stable.
 
 Layout owns a **bounded, per-runtime measurement cache** (no globals) keyed by `(measurerID, kind, content, styleFingerprint)`.
 
@@ -771,7 +988,13 @@ const (
     OpDrawRect
     OpClipRect
     OpDrawCaret // Slice 3A: renderer-owned input caret
-    // OpDrawImage (v2)
+
+    // Render Parity Slice: required before old bar/demo/search deletion.
+    // Phase 1 only: OpDrawImage. Remainder deferred.
+    OpDrawImage
+    // OpDrawRoundedRect (deferred)
+    // OpDrawTriangle (deferred)
+    // OpDrawProgress (deferred)
 )
 
 type DrawOp struct {
@@ -800,17 +1023,78 @@ Platform backends live under `toolkit/platform/*` and are injected into `framewo
 type Driver interface {
     Measurer() layout.Measurer
 
-    // Poll yields raw input (coords/buttons/keys). Framework maps coords -> HitRegion -> Event.
-    Poll(ctx context.Context) (InputEvent, error)
+    // Monitors returns generic monitor geometry. X11 may use helper/monitor internally;
+    // fake drivers provide monitors from test config.
+    Monitors(ctx context.Context) ([]Monitor, error)
 
-    // Present draws a fully-built headless frame.
-    Present(ctx context.Context, f Frame) error
+    CreateWindow(ctx context.Context, cfg WindowConfig) (Window, error)
+    QueryWindow(ctx context.Context, w Window) (WindowInfo, error)
+    CloseWindow(ctx context.Context, w Window) error
+
+    // Poll yields raw input (coords/buttons/keys). Framework maps coords -> HitRegion -> Event.
+    Poll(ctx context.Context, w Window) (InputEvent, error)
+
+    // Present draws a fully-built headless frame to the selected window.
+    Present(ctx context.Context, w Window, f Frame) error
 
     Close() error
+}
+
+type Window interface {
+    ID() string
+}
+
+type WindowRole string
+
+const (
+    WindowRoleNormal WindowRole = "normal"
+    WindowRoleDock   WindowRole = "dock"
+)
+
+type Monitor struct {
+    ID      string
+    Name    string
+    X       int
+    Y       int
+    Width   int
+    Height  int
+    Primary bool
+    Scale   float64
+}
+
+type WindowConfig struct {
+    Title string
+    Role  WindowRole
+
+    X int
+    Y int
+    W int
+    H int
+}
+
+type WindowInfo struct {
+    ID    string
+    Title string
+    Role  WindowRole
+
+    X int
+    Y int
+    W int
+    H int
 }
 ```
 
 Testing strategy: use a fake `Driver` + fake `Measurer`, drive `Poll()` events, and assert on produced `Frame{DrawOps,Hits}` (no OS deps).
+
+Fake driver behavior:
+- per-window event queues
+- `Inject(w, event)` enqueues input events
+- `Poll(ctx,w)` pops in order, blocking like real driver
+- `Present(ctx,w,frame)` stores last frame and appends to per-window `Frames() []Frame` history for multi-frame assertions
+- `QueryWindow` returns role/geometry/title
+- `SetMonitors(monitors)` configures monitor list
+- strict: rejects operations on closed/uncreated windows
+- `Reset()` clears all per-window state (frames, events, windows) and monitor config for clean test isolation
 
 #### Platform input event shape (Slice 3A)
 
@@ -870,9 +1154,28 @@ type Clipboard interface {
     Get(ctx context.Context) (string, error)
 }
 
+type ImageProvider interface {
+    GetImage(ctx context.Context, src string, size int) (image.Image, error)
+}
+
+type FontManager interface {
+    // Face returns a font face for the given pixel size.
+    Face(size int) (font.Face, error)
+    // TextSize measures text dimensions at the given size.
+    TextSize(text string, size int) (w, h int)
+}
+
 type Config struct {
     Driver    platform.Driver
     Clipboard input.Clipboard
+    Images    platform.ImageProvider
+    Fonts     platform.FontManager
+}
+
+// FrameworkConfig is construction-time only; no runtime config reload in MVP.
+type FrameworkConfig struct {
+    LogLevel string // debug, info, warn, error
+    Display  string // x11, headless
 }
 ```
 
@@ -881,6 +1184,7 @@ Default policy:
 - X11 uses system clipboard if available.
 - Fallback is in-memory clipboard.
 - Tests use memory clipboard.
+- image provider is format-agnostic: SVG required for phase 1 volume icons; PNG/WebP deferred as future formats; missing/error returns placeholder text/alt; images loaded from disk path in phase 1; image load failure renders icon alt text in red error color, text value remains unchanged
 
 ---
 
@@ -1164,6 +1468,7 @@ Goal: each slice keeps `./scripts/verify.sh` green.
 - Add metrics counters:
   - `setStateCalls`, `renderRequestsDropped`, `framesRendered`, `layoutDuration`, `renderDuration`, `presentDuration`.
 - Add stress test: high-frequency updates + slow `Present`; assert coalescing + no leak + cache bounded.
+- Logging: debug-level for lifecycle hooks, SetState, render traversal, event dispatch; info-level summary metrics (frames/sec, mounts, drops, errors). Logs include component key for traceability.
 
 ### Slice 3A: controlled input primitive
 
@@ -1265,7 +1570,95 @@ Demo event handling:
 - move caret left, type `X`: label becomes `abXc`
 - select all, paste `hi`: label becomes `hi`
 
-### Slice 4: migrate search_tower
+### Slice 3C: widget/demo parity
+
+Port enough old widget/demo behavior to prevent regressions before search/bar migration.
+
+Tasks:
+
+- Add typed renderdsl builders for `Text`, `Button`, `Dropdown`, `Scrollable`, `Tab`, generic `El` only if still needed by apps.
+- Port `BuildTextHighlightNode` as pure render helper: base/highlight spans, no closures, no mutable shared style.
+- Port suggest-input demo using typed state + pure fuzzy matcher spans.
+- Preserve key propagation semantics as explicit event bubbling data; no callback props.
+
+Tests:
+
+- dropdown renders configured items and selection state
+- scrollable clips or exposes viewport metadata deterministically
+- highlighted fuzzy spans render the same visible text and segment order
+- arrow keys move selection; enter selects highlighted item
+- key stop-propagation equivalent stops parent handling
+- demo automation: click focuses input, typing updates value, arrow/enter selects item
+
+### Slice 3D: automation compatibility
+
+Tasks:
+
+- Keep automation package independent of old Flux write-path.
+- Implement JSON steps load/validate.
+- Implement actions: `click`, `type`, `typing`, `focus`, `blur`, `setState`, `keyPress`, `dispatch`, `wait`.
+- Implement asserts: `textContains`, `componentExists`, `componentValueEquals`, `focusedEquals`.
+- Implement locators by `{InstanceKey, ActionID}`, old ID/payload compatibility shim, text, and coordinates.
+- Add PNG/headless action injection through the platform adapter.
+- Add env-driven automation runner compatible with the old integration flow.
+
+Tests:
+
+- old `toolkit/automation` unit tests pass against the new API or shims
+- executor errors include step index/action/assert context
+- settle waits for coalesced render completion
+- PNG/headless action injection drives the same framework path as real input
+
+### Slice 3E: layout/render parity
+
+Tasks:
+
+- Extend `toolkit/flex` beyond the early v1 subset: wrap, wrap-reverse, align-content, baseline, row/column gaps, item margin/padding.
+- Extend IR/renderdsl with `KindImage`, `KindProgress`, text highlight spans, tooltip metadata, border radius, margin, font size/weight, separator background.
+- Extend `DrawOp` closed set for image, rounded rect, triangle/powerline, progress, clip, and text-fit operations.
+- Port image provider abstraction with SVG/PNG decode, resize, per-size cache, disk/embedded asset lookup, nil/fallback behavior.
+- Port render sanitization and fuzz coverage.
+
+Tests:
+
+- old flex tests that define public behavior pass byte-for-byte on rects
+- image fallback placeholder appears when provider fails or src is missing
+- SVG/PNG cache is per-source and per-size; concurrent access is safe
+- rounded rect, bordered rounded rect, triangle, powerline separator, alpha blend ops are deterministic
+- text head/tail clipping and caret drawing match old covered behavior
+- sanitization rejects invalid UTF-8, dangerous patterns, oversized payloads, bad style bounds
+
+### Slice 4A: search_tower domain parity
+
+Tasks:
+
+- Port fuzzy matcher unchanged in behavior: case-insensitive, diacritic normalization, symbol stripping, non-sequential scoring, stable sorting, match spans.
+- Port tabs: `drun`, `run`, `window`.
+- Port desktop entry parsing and exec sanitization.
+- Port history load/save/increment/sort and history boost.
+- Port source factory and launcher validation.
+
+Tests:
+
+- old `apps/search_tower/fuzzy`, `tabs`, `history`, `sources`, and launcher tests pass
+- no UI runtime dependency in domain packages
+
+### Slice 4B: search_tower UI/runtime parity
+
+Tasks:
+
+- Build typed search component using domain services + controlled input.
+- Preserve tab next/previous behavior and default-tab validation.
+- Preserve UI adapter behavior used by integration tests.
+- Preserve automation flow for cross-backend search tower tests.
+
+Tests:
+
+- tab switching, empty config errors, nil source behavior
+- select updates history and executes launcher
+- typing filters results with highlighted spans
+- keyboard navigation and enter selection
+- cross-backend automation integration passes
 
 ### Slice 5+: migrate bar incrementally (one component group at a time)
 
@@ -1282,8 +1675,9 @@ Architecture rules:
 - Root bar composition uses the element tree (`dsl.Row`, `dsl.Component`, spacer/flex), not render-tree children.
 - `Volume` and `DateTime` are leaf lifecycle components.
 - Props are immutable config only:
-  - `volume.Props{Device string, Step float64}`
-  - `datetime.Props{Format string, TickInterval time.Duration}`
+  - `volume.Props{Device string, Step float64, Icons VolumeIcons}` where empty `Device` means adapter default and `Step <= 0` defaults to `5`
+- `VolumeIcons{Muted string, Low string, Medium string, High string}` with default paths relative to icon directory; absolute paths bypass icon dir and are used as-is
+  - `datetime.Props{Format string, TickInterval time.Duration}` where empty `Format` defaults to Go layout `Mon Jan 02 15:04:05 2006` (`Www Mmm dd hh:mm:ss yyyy`)
 - App/domain services live under `apps/bar/services`, not `toolkit/component`.
 - Components access services with typed host assertion:
   - `services.Host` extends `component.Host`
@@ -1345,13 +1739,13 @@ Slice 5A tests:
 - volume event updates rendered percent
 - volume event error renders `VOL ERR`
 - click on the volume segment enqueues one toggle command
-- scroll on the volume segment sends normalized delta: `-DeltaY * Step`
+- scroll on the volume segment sends normalized delta: `-DeltaY * Step`; `Step <= 0` uses default `5`
 - multiple scroll events are accumulated before one `Change` call
 - volume write errors render `VOL ERR`
 - adapter, not component, clamps volume values
 - datetime initial render uses fake clock `Now()`
 - datetime fake tick updates text after `Every` emits
-- datetime defaults to `1s` interval when `TickInterval <= 0`
+- datetime defaults to format `Mon Jan 02 15:04:05 2006` and `1s` interval when `TickInterval <= 0`
 - datetime render emits no click/scroll/action targets
 - unmount cancels volume event worker, command worker, and datetime clock worker
 - no OS volume backend or real time is required in tests
@@ -1366,6 +1760,136 @@ Slice 5A integration tests:
 - emit fake clock tick and assert next frame updates datetime label
 - force fake volume error and assert `VOL ERR`
 
+#### Slice 5B: bar platform/app shell parity
+
+Tasks:
+
+- Add multi-monitor bar runner that creates one bar per monitor from `helper/monitor` data.
+- Preserve root defaults: bottom position, height `30`, monitor width/offset, title `ui_toolkit`, FiraCode Nerd Font, `maxUpdateHz=30`.
+- Preserve primary-monitor tray default; non-primary bars omit tray unless configured.
+- Add single-instance lock with stale lock cleanup.
+- Add stale tray socket cleanup during startup.
+- Preserve signal handling and shutdown order: stop app, close runtime/backend, release lock.
+- Preserve debug render path and module counting or replace with equivalent diagnostics.
+
+Tests:
+
+- monitor-specific root gets width/x/y/id from fake monitor
+- primary monitor includes tray key; secondary monitor does not by default
+- startup creates instances for all fake monitors and continues after one init failure
+- instance lock rejects second process and removes stale locks safely
+- shutdown closes runtime after app stop and releases lock on errors
+
+#### Slice 5C: bar shared styling + icon/image parity
+
+Tasks:
+
+- Port `shared.SegmentConfig`, color hex parsing, segment defaults, metric row, interactive metric row, and error row as pure render helpers.
+- Port icon provider with embedded assets + disk fallback, SVG/PNG decode, nearest-neighbor resize, per-size cache, case-insensitive extensions, fallback placeholders.
+- Preserve tooltip metadata if kept in public automation/debug output.
+- Preserve visual regression fixtures or replace with deterministic draw-op snapshots.
+
+Tests:
+
+- old shared render/color tests pass or are mapped to new helpers
+- icon provider cache differentiates source and size and is race-safe
+- bad/missing SVG/PNG returns deterministic fallback/error
+- visual regression for bar smoke path passes with fake services
+
+#### Slice 5D: bar metric/service modules parity
+
+Port metrics as service-injected components. No direct OS reads in `Render()`.
+
+Components/services:
+
+- `CPU`: service reads `/proc/stat`; state shows `ERR` until first valid sample; text `%.0f%%`.
+- `RAM`: service reads `/proc/meminfo`; text `usedG/totalG pct`; high-usage warning/blink is framework visual state or service-derived state.
+- `Disk`: service reads `statfs` for configurable mount; text `usedG/totalG pct`; total zero renders `0%`.
+- `Battery`: service reads `/sys/class/power_supply`; states `N/A`, charging, full, low, discharging; low blink without `time.Now()` in render.
+- `Microphone`: separate source-target audio service; active/muted icons; toggle and scroll commands.
+
+Tests:
+
+- initial pending/error/normal render states for every module
+- service error flips to `ERR` or `N/A` per old behavior
+- RAM and battery warning states render deterministically with forced visual phase
+- microphone uses source target, volume uses sink target
+- unmount cancels all polling/subscription/command workers
+
+#### Slice 5E: audio backend parity
+
+Tasks:
+
+- Implement real audio adapter behind `services.Audio`/`services.Volume`:
+  - detect PipeWire/PulseAudio/ALSA command availability with cached probe
+  - sink/source toggle mute
+  - sink/source volume delta commands
+  - parse PulseAudio and ALSA output for percent/muted
+  - command runner injectable for tests
+- Adapter clamps backend-specific values; UI components never clamp stale state.
+
+Tests:
+
+- old `shared/audio` command construction and parser cases pass against adapter tests
+- no backend available returns deterministic errors
+- injected command runner captures all command calls
+- sink/source paths are distinct
+
+#### Slice 5F: workspace + WM parity
+
+Tasks:
+
+- Port `services.WindowManager` with i3 adapter and generic fallback.
+- Preserve i3 socket discovery, reconnect, reader loop, reply/event split, backoff, and close behavior.
+- Preserve workspace render semantics: focused, urgent, active-output, inactive styles; monitor filtering by id/name/output; empty/no-WM/error states.
+- Preserve click-to-switch via action IDs.
+
+Tests:
+
+- workspace filtering by monitor id/name/output
+- focused/urgent/active/inactive style selection
+- i3 command payload validation and switch command
+- reconnect on connection errors; close cancels reader loop
+- click workspace sends switch command once
+
+#### Slice 5G: traybar parity
+
+Tasks:
+
+- Add tray host adapter under `toolkit/platform/x11/tray` or equivalent platform subpackage.
+- Preserve XEmbed/system-tray selection ownership and `ForceTake` behavior.
+- Preserve icon lifecycle: docking, embedded, removed, reconnection, visibility, priority sorting.
+- Preserve icon size/spacing/offset calculations and primary/all/none/specific-monitor visibility policy.
+- Preserve no-tray/tray-busy/no-icons/has-icons render states.
+- Preserve X11 event hook integration without leaking goroutines or windows.
+
+Tests:
+
+- old tray protocol/lifecycle tests pass against adapter or compatibility shim
+- force-take and already-owned selection behavior are deterministic under fake X11
+- no-icons renders zero-width container
+- icon dock request renders icon in integration test
+- unmount closes tray host and unregisters event hook
+
+#### Slice 5H: X11/PNG backend parity
+
+Tasks:
+
+- Port backend selection: `auto`, `x11`, `png`, headless.
+- Port X11 window roles and EWMH/strut behavior for top/bottom/left/right bars and monitor offsets.
+- Port WM class/name/PID/normal hints.
+- Port XAuth/local display parsing.
+- Port ZPixmap conversion, row stride, chunked `PutImage`, and max request handling.
+- Port keyboard mapping: ctrl-letter control codes, shift arrows, fallback columns, focus capture/restore.
+- Port cursor changes over interactive regions.
+- Port event-loop transient/terminal error handling.
+- Port PNG backend env output and action injection for automation.
+
+Tests:
+
+- old `toolkit/displayer/x11` and `toolkit/displayer/png` behavior tests pass or have one-to-one adapter replacements
+- integration bar starts under X11 and renders on fake/real display as before
+- PNG backend writes deterministic output and injects actions through framework path
 
 ---
 
@@ -1378,10 +1902,16 @@ All must pass:
 3. Integration tests for affected app path PASS
 4. Automation APIs behave the same
 5. Mount/unmount leak test PASS
+6. For phase 1, `apps/counter` and `apps/bar` (`Volume`, `DateTime` only) behavior is fully checked off on both required backends: headless/fake and X11 smoke. Deferred old-repo parity does not block phase 1.
+7. For any later slice, the corresponding deferred parity section becomes a hard gate before that feature is declared done.
+8. No direct OS/time/global reads from `Render()`; old behavior that needs OS/time must move to services, lifecycle workers, or framework-owned visual state.
 
 ---
 
 ## Verification
+
+Tests use standard `testing` with table-driven patterns only; no `testify` or third-party assertion libraries.
+All tests written fresh against new architecture; old repo test files are reference oracle for behavior parity, not code to copy.
 
 ```bash
 gofmt -s -w .
