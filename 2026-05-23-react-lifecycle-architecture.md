@@ -805,7 +805,7 @@ type Style struct {
     // Slice 3A: minimal leaf/input styling. WidthPx is intrinsic width;
     // final layout rect still determines input viewport columns.
     // For KindImage: WidthPx sets display width; zero uses FontSize fallback;
-    // height scales from image natural aspect ratio.}
+    // height scales from image natural aspect ratio.
     WidthPx  int
     HeightPx int
 
@@ -1676,7 +1676,7 @@ Architecture rules:
 - `Volume` and `DateTime` are leaf lifecycle components.
 - Props are immutable config only:
   - `volume.Props{Device string, Step float64, Icons VolumeIcons}` where empty `Device` means adapter default and `Step <= 0` defaults to `5`
-- `VolumeIcons{Muted string, Low string, Medium string, High string}` with default paths relative to icon directory; absolute paths bypass icon dir and are used as-is
+- `VolumeIcons{Muted string, Low string, Medium string, High string}` with default paths relative to `IconDir` from bar root config; absolute paths bypass icon dir and are used as-is
   - `datetime.Props{Format string, TickInterval time.Duration}` where empty `Format` defaults to Go layout `Mon Jan 02 15:04:05 2006` (`Www Mmm dd hh:mm:ss yyyy`)
 - App/domain services live under `apps/bar/services`, not `toolkit/component`.
 - Components access services with typed host assertion:
@@ -1684,7 +1684,7 @@ Architecture rules:
   - `services.Host.Volume() services.Volume`
   - `services.Host.Clock() services.Clock`
 - Missing `services.Host`, missing `Volume`, or missing `Clock` is a mount failure.
-- Runtime adapter errors from `Volume` render `VOL ERR`.
+- Runtime adapter errors from `Volume` render `ERR` without icon, text red.
 - `DateTime.Render` must not call `time.Now()`; time comes from injected `Clock` and state.
 - `Volume.Render` must not read OS state; volume state comes from injected `Volume` service and state.
 - `Volume` interaction uses pure `ActionID`s:
@@ -1719,7 +1719,7 @@ Slice 5A implementation tasks:
   - event subscription worker in `DidMount`
   - command worker for toggle/scroll writes
   - scroll deltas accumulated/coalesced before service write
-  - render states: `VOL --`, `VOL ERR`, `VOL N%`, `MUTE N%`
+  - render states: `--` (pending), `ERR` (error), `N%` (success or muted); mute uses distinct icon, not text prefix
 - Add `apps/bar/components/datetime`:
   - state: formatted `Text`
   - initial update from injected clock in `DidMount`
@@ -1733,15 +1733,15 @@ Slice 5A tests:
 - mount fails when `services.Host.Volume()` is nil
 - mount fails when `services.Host.Clock()` is nil
 - root builder creates independent keyed instances for `bar/volume` and `bar/datetime`
-- initial volume snapshot renders `VOL 50%`
-- initial muted volume snapshot renders `MUTE 50%`
-- pending volume before snapshot renders `VOL --`
+- initial volume snapshot renders `50%`
+- initial muted volume snapshot renders `50%` (muted icon, text red)
+- pending volume before snapshot renders `--` without icon, text red
 - volume event updates rendered percent
-- volume event error renders `VOL ERR`
+- volume event error renders `ERR` without icon, text red
 - click on the volume segment enqueues one toggle command
 - scroll on the volume segment sends normalized delta: `-DeltaY * Step`; `Step <= 0` uses default `5`
 - multiple scroll events are accumulated before one `Change` call
-- volume write errors render `VOL ERR`
+- volume write errors render `ERR` without icon, text red
 - adapter, not component, clamps volume values
 - datetime initial render uses fake clock `Now()`
 - datetime fake tick updates text after `Every` emits
@@ -1758,7 +1758,7 @@ Slice 5A integration tests:
 - scroll volume segment and confirm fake service received expected `Change` delta
 - emit fake volume event and assert next frame updates label
 - emit fake clock tick and assert next frame updates datetime label
-- force fake volume error and assert `VOL ERR`
+- force fake volume error and assert `ERR` without icon, text red
 
 #### Slice 5B: bar platform/app shell parity
 
