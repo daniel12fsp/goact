@@ -11,3 +11,5 @@ Test through fake adapters.
 16.67 ms total frame time
 UI cost under 1–2 ms
 No unnecessary UI work every frame
+
+project in go
