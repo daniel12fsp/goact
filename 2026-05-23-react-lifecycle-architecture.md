@@ -105,8 +105,8 @@ Unmount cancel must detach listeners (no leaked channels).
 
 There are two distinct trees:
 
-1) **Element tree** (components): built by `toolkit/dsl` and drives lifecycle/mount/unmount (`InstanceKey`, tokens, props).
-2) **Render tree** (IR): produced by each component’s `Render()` and drives layout/draw/hit-test.
+1. **Element tree** (components): built by `toolkit/dsl` and drives lifecycle/mount/unmount (`InstanceKey`, tokens, props).
+2. **Render tree** (IR): produced by each component’s `Render()` and drives layout/draw/hit-test.
 
 Rule (v1): a component’s `Render()` returns its **full render subtree** (it may create `Children` render nodes freely). Render nodes have no identity across frames; only `InstanceKey` does.
 
@@ -229,6 +229,7 @@ func BoxProps[P any](p P) PropsBox
 ```
 
 `BoxProps`:
+
 - deep-freezes props (copy slices/maps)
 - computes a fingerprint once (O(size(props)))
 - enforces a dev/test size budget
@@ -341,10 +342,12 @@ type Event struct {
 ```
 
 Validation policy:
+
 - dev/test: namespace mismatch (e.g. click event targeting `scroll/...`) is an **error** (test-failing)
 - prod: ignore + rate-limited log
 
 Semantics:
+
 - Click/Scroll bubble: deepest target first; bubble up component instance parents until `stop==true`.
 - Change routes only to the focused target (no bubbling).
 - FocusChange is direct notification to the owning component.
@@ -414,6 +417,7 @@ func (a *App) SetRootBuilder(fn func() dsl.Element) error
 ```
 
 Runtime behavior:
+
 - each frame: `root := builder()`
 - traverse root, mount/reuse instances by `InstanceKey`
 - call `Scope.Sweep` to unmount removed keys
@@ -445,10 +449,10 @@ Core constraint: `Render(ctx,state)` is **pure + deterministic** (no host reads,
 
 Pipeline per frame:
 
-1) `Render()` produces `RenderTree` (pure data IR)
-2) `layout.Compute(tree, measurer)` produces positioned nodes + hit index (headless)
-3) `render.BuildDrawOps(layoutResult)` produces `[]DrawOp` (headless, closed set)
-4) injected platform `Driver.Present(frame)` displays it
+1. `Render()` produces `RenderTree` (pure data IR)
+2. `layout.Compute(tree, measurer)` produces positioned nodes + hit index (headless)
+3. `render.BuildDrawOps(layoutResult)` produces `[]DrawOp` (headless, closed set)
+4. injected platform `Driver.Present(frame)` displays it
 
 Backpressure: **at most 1 pending render request** (coalesced).
 
@@ -522,6 +526,7 @@ return ui.Tree(
 Implementation note: `renderdsl` uses **struct-based opts** (`type Opt interface{ apply(*RenderNode) }`) to avoid closure allocations.
 
 Composition helpers (pure):
+
 - `ui.Children(nodes...)` (variadic convenience)
 - `ui.If(cond, node)` (returns `nil` if false)
 - `ui.For(slice, fn)` (maps to `[]*RenderNode`)
@@ -585,9 +590,9 @@ type LayoutResult struct {
 ```
 
 Validation:
+
 - ActionID uniqueness per `(InstanceKey, frame, trigger field)` (dev/test error)
 - ActionID namespace must match trigger field (`OnClick` => `click/...`, `OnChange` => `change/...`, etc.)
-
 
 ### Headless render (DrawOps)
 
@@ -652,6 +657,7 @@ Flux is removed as a write-path, but we keep deterministic reads.
   - `GetFocused()`
 
 Automation must support both:
+
 - semantic targeting (resolve `{InstanceKey, ActionID}` to a region then click via real click path)
 - coordinate targeting (`ClickAt(x,y)`) as an escape hatch
 
@@ -686,33 +692,3 @@ Goal: each slice keeps `./scripts/verify.sh` green.
 - Add metrics counters:
   - `setStateCalls`, `renderRequestsDropped`, `framesRendered`, `layoutDuration`, `renderDuration`, `presentDuration`.
 - Add stress test: high-frequency updates + slow `Present`; assert coalescing + no leak + cache bounded.
-
-### Slice 3: migrate demo app
-
-- Port demo components to typed runtime.
-- Run harness + integration tests.
-
-### Slice 4: migrate search_tower
-
-### Slice 5+: migrate bar incrementally (one component group at a time)
-
----
-
-## Parity gates (before removing a shim)
-
-All must pass:
-
-1. `./scripts/verify.sh` PASS
-2. Old + new tests for the slice both pass (temporarily)
-3. Integration tests for affected app path PASS
-4. Automation APIs behave the same
-5. Mount/unmount leak test PASS
-
----
-
-## Verification
-
-```bash
-gofmt -s -w .
-UNIT_TIMEOUT=2m INTEGRATION_TIMEOUT=2m ./scripts/verify.sh
-```
