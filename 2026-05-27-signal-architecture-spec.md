@@ -21,6 +21,118 @@ The state model uses fine-grained reactive signals (SolidJS-style). Components o
 
 ---
 
+## Locked Architecture Decisions
+
+This section records the selected option-1 decisions and supersedes conflicting older text in this document.
+
+### Boundary Rules
+
+- Core MUST define contracts only: component/model interfaces, event types, layout constraints, render command abstractions, scheduler interfaces, adapter interfaces, plugin APIs, diagnostics, and test hooks.
+- Platform implementations MUST be injected. Core packages MUST NOT import platform, OS-window, GPU, terminal, browser, or mobile implementation packages.
+- Rendering MUST stay separate. Core emits immutable render command/draw-op data; renderers consume it. Core MUST NOT call renderer backends directly.
+- Platform behavior MUST be expressed through adapters: window/input events, timers, clipboard, accessibility bridge, font/image loading, renderer binding, DPI, cursor, IME, dialogs, lifecycle, permissions, and viewport metrics.
+- Reusable app/domain logic MUST live in headless packages. Widgets bind to headless models through typed messages/adapters.
+- Extensions MUST use typed plugins. Plugins declare capabilities, dependencies, priority/order constraints, lifecycle hooks, supported contract versions, and optional platform feature requirements.
+
+### Package Map
+
+- `toolkit/core`: contracts, lifecycle state, event routing, focus/capture, scheduler interfaces, layout contracts, render command contracts, semantic tree contracts, diagnostics, and capability types.
+- `toolkit/component`: component base, lifecycle hooks, props boxing, instance identity, signal ownership, children resolution.
+- `toolkit/signal`: reactive signals, dependency tracking, dirty marking, batching.
+- `toolkit/layout`: headless measurement/layout implementation over core contracts.
+- `toolkit/render`: pure render command/draw-op types and resource handles only.
+- `toolkit/renderer/*`: backend command consumers. Examples: `terminal`, `canvas`, `opengl`, `webgl`, `fake`.
+- `toolkit/adapter/*`: platform service providers. Examples: `terminal`, `x11`, `wayland`, `web`, `mobile`, `fake`.
+- `toolkit/plugin`: typed plugin registry and deterministic plugin graph resolver.
+- `toolkit/headless/*`: reusable domain/model/reducer/service packages with no UI or platform imports.
+- `toolkit/testkit`: fake clock, scheduler, text metrics, resource loader, clipboard, input source, renderer recorder, accessibility sink, diagnostics sink, and capability profiles.
+
+### Frame Pipeline and Performance
+
+- The UI core MUST target 60 FPS minimum and a 16.67 ms total frame budget.
+- Core UI work SHOULD stay under 1-2 ms per frame.
+- Per-stage budgets SHOULD be tracked: input/event dispatch <=0.25 ms, state/update <=0.5 ms, dirty-subtree layout <=0.5 ms average, render command generation <=0.75 ms.
+- If there is no input, scheduled task, animation tick, resource completion, or external invalidation, the core frame step MUST do zero layout, zero render command regeneration, zero hit-test rebuild, and zero accessibility rebuild.
+- Dirty state MUST be tracked separately for state, layout, paint, accessibility, and hit-test data. Paint-only changes MUST NOT force layout.
+- Hot frame paths SHOULD avoid per-frame allocations. Benchmarks MUST report allocations with `go test -bench -benchmem`.
+
+### Determinism, Scheduling, and Concurrency
+
+- Core UI state MUST run on a single-threaded event loop per window.
+- Background goroutines MAY run in adapters or headless services but MUST communicate with core through typed scheduled messages.
+- Core time MUST come from an injected clock/scheduler. Tests MUST use fake clocks and manual ticks, never sleeps.
+- Events MUST have deterministic ordering: adapter sequence number, monotonic timestamp, priority class, insertion order.
+- Event coalescing MUST preserve semantic events. Only explicitly safe classes may coalesce: pointer move, resize, scroll deltas, and animation ticks.
+- Shutdown MUST be explicit: lifecycle cancellation, adapter/plugin stop hooks, deterministic message drain, resource release, and goroutine leak checks.
+
+### Rendering, Layout, Input, and Semantics
+
+- Layout MUST use logical units, constraints, min/preferred/max sizes, measured size, final rect, baseline, and dirty propagation.
+- Render output MUST be immutable command lists for dirty layers/subtrees with stable ordering, clipping, z/layer metadata, transforms, opacity/group metadata, resource handles, and deterministic fallback rules.
+- Render commands MUST support common primitives: rectangles, rounded rectangles, borders, simple paths/shapes, text, images, clipping, translation, grouped opacity/compositing, semantic elevation/shadow intent, and icons/images by typed resource handle.
+- Hit testing MUST be core-owned and derived from layout bounds, transforms, clip stacks, z/layer order, visibility, pointer-events flags, and inverse coordinate mapping.
+- Core MUST own focus graph, tab order, pointer capture, keyboard focus, modal scopes, overlays, command routing, keybinding scopes, scroll state, virtualization contracts, and gesture recognizers.
+- Input events MUST be normalized by adapters into portable pointer, keyboard, text/IME, wheel, focus, window, drag/drop, lifecycle, and accessibility action events.
+- IME/text input MUST be separate from physical key events and include composition start/update/commit/cancel, selection ranges, and candidate-window positioning.
+- Text editing contracts MUST be Unicode/grapheme-aware and bidi/RTL-aware. Implementation MAY be delegated to injected text services.
+- Core MUST produce a semantic accessibility tree with roles, names, states, bounds, actions, relationships, value metadata, and normalized action dispatch through the command system.
+
+### Theme and Style
+
+- Styling MUST use typed semantic tokens and resolved style values. Stringly CSS-like maps MUST NOT be the primary API.
+- Theme plugins provide token sets. Widgets consume resolved styles without knowing theme source.
+- Theme resolution MUST be deterministic, cached, and invalidated only when theme inputs change.
+- Platform appearance changes such as dark mode, high contrast, reduced motion, and capability limits MUST enter through adapter events/capabilities and trigger bounded style invalidation.
+
+### Resource, Renderer, and Platform Capabilities
+
+- Resources MUST use typed handles. Adapters/plugins provide loaders for fonts, images, icons, and external assets. Results return through scheduled UI messages.
+- Renderer/resource failures MUST surface as typed diagnostics plus resource state changes. Widgets render deterministic fallbacks.
+- Renderers MUST report typed limits/capabilities. Core/widgets choose fallbacks or diagnostics without silent backend-specific behavior changes.
+- Adapters MUST expose typed capability structs and feature flags at startup and on change.
+- Native controls MAY exist only as adapter/plugin-provided widgets implementing the same core contracts and declaring platform constraints.
+
+### Required Platform Families
+
+- Terminal/TUI support is mandatory. It MUST be implemented as `adapter/terminal` plus `renderer/terminal`, with declared limits: cell grid, limited color, no subpixel layout, text-first rendering, keyboard-focused input, degraded pointer support, escape-sequence input, bracketed paste, resize/focus reports, and cell-buffer diff rendering.
+- Web/browser support MUST be modeled as adapter + renderer with async clipboard/resources, browser event loop constraints, canvas/DOM/WebGL options, focus quirks, DPI, and accessibility bridge.
+- Mobile support MUST be modeled as adapter + renderer with touch, virtual keyboard/IME, safe areas, gestures, lifecycle pause/resume, DPI, accessibility, async permissions, and viewport insets.
+- Platform-specific differences MUST be explicit capabilities, not branches in core.
+
+### Tests, Benchmarks, and Enforcement
+
+- Tests MUST use fake adapters first. Real platform E2E tests are secondary.
+- Coverage MUST include unit tests for core contracts/state/layout/render commands, fake-adapter integration tests for event-to-frame behavior, golden command-list tests, semantic tree goldens, benchmarks for hot paths, race tests for adapter/message boundaries, and import-boundary checks.
+- Golden tests MUST assert normalized render command lists and semantic trees, not pixels, as the primary strategy.
+- Core MUST expose diagnostics/test counters for events processed, dirty nodes, layout passes, render command rebuilds, hit-test rebuilds, accessibility updates, allocations, and per-stage timings.
+- Import boundaries MUST be enforced in CI: core may import only standard library plus approved internal/headless packages; adapters/renderers implement core interfaces, never the reverse.
+- Every public contract MUST have doc comments and at least one fake-adapter example test.
+
+### v0 Acceptance Gate
+
+Implementation MUST NOT start until there is a traceability table mapping each locked requirement to a package, test type, and acceptance check. v0 MUST prove: core has no platform imports, all platform services are injected, rendering is command-list based, tests use fake adapters, dirty tracking avoids no-op frame work, terminal support is represented through adapter/renderer capability limits, and benchmarks expose core UI cost.
+
+### v0 Traceability Table
+
+| Requirement area | Owning package(s) | Verification |
+| --- | --- | --- |
+| Core has contracts only | `core`, `component`, `render` | depguard/import-boundary CI: no adapter/renderer/platform imports |
+| Injected platform services | `adapter/*`, `core`, `testkit` | fake-adapter integration tests for input, clock, clipboard, resources, DPI, IME |
+| Rendering separation | `render`, `renderer/*`, `testkit` | golden command-list tests; fake renderer recorder tests |
+| Dirty/no-op frame behavior | `signal`, `component`, `core` | counters assert zero layout/render/hit/accessibility rebuild on idle frames |
+| Deterministic scheduling | `core`, `signal`, `testkit` | fake clock/manual tick tests; event ordering tests; no sleep-based tests |
+| Layout/hit/focus ownership | `layout`, `core` | unit tests for constraints, hit-test z/clip/transform order, focus/capture/modal routing |
+| Accessibility semantics | `core`, `adapter/*`, `testkit` | semantic tree goldens; accessibility action dispatch through command system |
+| Theme/style resolution | `theme`, `styles`, `plugin`, `core` | deterministic resolver tests; dark/high-contrast/reduced-motion invalidation tests |
+| Plugins | `plugin`, `core` | deterministic plugin graph tests with dependency/order conflicts |
+| Resources/capabilities | `core`, `adapter/*`, `renderer/*` | fake capability profiles; fallback/diagnostic tests for unsupported features |
+| Terminal support | `adapter/terminal`, `renderer/terminal` | fake terminal input tests; cell-buffer diff tests; 16/256/truecolor fallback goldens |
+| Web/mobile readiness | `adapter/web`, `adapter/mobile`, `core` | capability/lifecycle/async clipboard/resource fake tests even before real adapters |
+| Performance budgets | `core`, `layout`, `render`, `signal` | `go test -bench -benchmem`; per-stage timing/counter regression checks |
+| Public API docs | all public packages | `go vet`/doc checks plus fake-adapter example tests |
+
+---
+
 ## Data Contracts
 
 ### Data Contract: Signal[T]
@@ -114,7 +226,7 @@ The state model uses fine-grained reactive signals (SolidJS-style). Components o
 - Pure data: no closures, no component references, no host references.
 - `ActionID` namespace MUST match trigger field.
 - Same signal state, props, input → identical `RenderTree` (determinism).
-- `nil` return means "no visible output." Component stays mounted. `Render()` is called every frame regardless.
+- `nil` return means "no visible output." Component stays mounted. `Render()` is called only on first render, when the component is dirty, or when an explicitly tracked dependency changes.
 
 ### Data Contract: Children
 
@@ -264,7 +376,7 @@ Same as original spec. Unchanged.
 
 ### Data Contract: Theme
 
-**Purpose:** Per-kind default styles applied to all RenderNodes via scoped global during `Render()` execution. HTML "user agent stylesheet" equivalent.
+**Purpose:** Typed semantic style tokens and resolved style values. Theme plugins provide token sets. Widgets consume resolved styles without knowing the theme source.
 
 | Field  | Type        | Applies To | Description                      |
 | ------ | ----------- | ---------- | -------------------------------- |
@@ -295,7 +407,7 @@ type TextStyle struct {
 }
 
 type ButtonStyle struct {
-    TextStyle                   // embedded
+    TextStyle
     PaddingX, PaddingY int
     MinWidth           int
     Cursor             Cursor
@@ -304,14 +416,14 @@ type ButtonStyle struct {
 }
 
 type RowStyle struct {
-    Direction Direction // Horizontal
+    Direction Direction
     Align     Align
     Gap       int
     Fill      bool
 }
 
 type ColStyle struct {
-    Direction Direction // Vertical
+    Direction Direction
     Align     Align
     Gap       int
     Fill      bool
@@ -326,8 +438,25 @@ type InputStyle struct {
 }
 
 type ImageStyle struct {
-    Fit ImageFit // Cover, Contain, Fill
+    Fit ImageFit
 }
+```
+
+**Resolution:**
+
+- `ThemeResolver` is injected through the runtime/render context; no mutable package-global active theme is allowed.
+- DSL constructors attach semantic kind plus explicit `styles.Style` overrides. They MUST NOT read global theme state.
+- After `Render()`, core resolves theme tokens into concrete styles in a deterministic style-resolution pass.
+- Fake adapters provide deterministic theme/capability profiles for tests.
+- Theme plugins may provide token sets and platform/capability fallbacks.
+- Appearance changes from adapters (dark mode, high contrast, reduced motion, color depth) invalidate only affected style/paint scopes.
+
+**Invariants:**
+
+- Theme data is immutable during a frame.
+- Style resolution is deterministic and cacheable.
+- Zero-value `Style` means no explicit override; resolved defaults come from the active theme resolver.
+- Widgets do not know whether style values came from app theme, plugin theme, platform preference, or renderer fallback.
 
 ### Data Contract: styles.Color
 
@@ -348,7 +477,7 @@ func (c Color) String() string       // "#RRGGBBAA"
 
 ### Data Contract: styles.Style (Builder)
 
-**Purpose:** `styles.New()` returns a builder. Chained method calls → `Build()` returns an opaque `Style`. Replaces `render.Style{}` struct literals.
+**Purpose:** `styles.New()` returns a builder. Chained method calls -> `Build()` returns an opaque `Style`. Replaces `render.Style{}` struct literals.
 
 ```go
 func New() *Builder
@@ -367,11 +496,12 @@ func (b *Builder) Direction(d Direction) *Builder
 func (b *Builder) Build() Style
 ```
 
-`Style` is opaque. Theme types (TextStyle, ButtonStyle, etc.) remain package-internal. DSL functions accept `styles.Style`.
+`Style` is opaque. DSL functions accept `styles.Style` as explicit overrides; resolved defaults are applied after `Render()`.
 
+```go
 type Align int
 const (
-    AlignStart   Align = iota
+    AlignStart Align = iota
     AlignCenter
     AlignEnd
     AlignStretch
@@ -392,47 +522,11 @@ const (
 
 type ImageFit int
 const (
-    ImageFitFill    ImageFit = iota
+    ImageFitFill ImageFit = iota
     ImageFitContain
     ImageFitCover
 )
 ```
-
-**Scoped global access:**
-
-```go
-// toolkit/theme/theme.go
-var activeTheme atomic.Pointer[Theme]
-
-func Use(t *Theme) func() {          // returns restore function
-    prev := activeTheme.Swap(t)
-    return func() { activeTheme.Store(prev) }
-}
-func Active() *Theme { return activeTheme.Load() }
-
-var DefaultTheme = &Theme{
-    Text:   TextStyle{FontSize: 14, Color: RGB(0, 0, 0), Align: AlignStart},
-    Button: ButtonStyle{TextStyle: TextStyle{FontSize: 14, Align: AlignCenter}, PaddingX: 8, PaddingY: 4, Cursor: CursorHand},
-    Row:    RowStyle{Direction: DirectionHorizontal, Align: AlignCenter, Fill: true},
-    Col:    ColStyle{Direction: DirectionVertical, Align: AlignStart, Fill: true},
-    Input:  InputStyle{TextStyle: TextStyle{FontSize: 14}, PaddingX: 4, PaddingY: 2, Border: 1},
-    Image:  ImageStyle{Fit: ImageFitContain},
-}
-```
-
-**Injections:**
-
-- Theme obtained from `driver.Theme()` during `ComponentBase.Render()`.
-- Scoped via `theme.Use(driver.Theme())` before `Render()` executes; pop after.
-- Fake driver returns a test theme with known dimensions for deterministic layout tests.
-- Theme can be overridden per-component call in tests by wrapping with `theme.Use(customTheme)`.
-
-**Invariants:**
-
-- Theme is read-only during `Render()` execution (no mutation by DSL functions).
-- `dsl.Text("hello")` applies `Active().Text` as default style. Options override fields.
-- Zero-value `Style` fields not set by theme default to 0 — layout interprets zero as "auto" (size to content for leaves, fill parent for containers).
-- Theme identity is stable per driver; platform X11 driver returns X11-appropriate defaults.
 
 ### Data Contract: DSL Option
 
@@ -482,17 +576,17 @@ type Component[P any] interface {
 
 ```go
 func (b *ComponentBase[P]) InternalRender(ctx context.Context, ch Children) (*RenderTree, error) {
-    // 1. Push current theme via theme.Use(driver.Theme())
+    // 1. Attach injected ThemeResolver to render context
     // 2. Call b.self.Render(ctx, ch)
     // 3. On error: call RenderError fallback if available
     // 4. Wrap *RenderNode in &RenderTree{Root: node}
-    // 5. Pop theme
+    // 5. Run deterministic style-resolution pass after Render()
 }
 ```
 
 **Behavior:**
 
-- Theme is scoped globally during `Render()` execution (push/pop via `atomic.Pointer`).
+- Theme resolution is injected through render context; no package-global mutable active theme is allowed.
 - `RenderError` fallback returns `*RenderNode` (not `*RenderTree`).
 - Error from `Render()` with no `RenderError` fallback → component enters error state.
 - Panic in `Render()` is recovered, logged, and treated as error (triggers `RenderError` if available).
@@ -688,17 +782,17 @@ type ChildRender struct { Key string; Tree *RenderTree }
 
 ### Interface Contract: DSL Component / Element
 
-**Purpose:** Author-facing element tree construction. Element constructors live in `toolkit/dsl` alongside render node constructors — Go distinguishes them by argument type (`...render.Element` vs `...*render.RenderNode`). `Element` itself is defined in `toolkit/render` (the leaf package) to avoid circular imports between `dsl` and `component`.
+**Purpose:** Author-facing element tree construction. Element constructors live in `toolkit/dsl` alongside render node constructors, but names MUST be distinct because Go does not support function overloading. `Element` itself is defined in `toolkit/render` (the leaf package) to avoid circular imports between `dsl` and `component`.
 
 ```go
 // New returns an Element for a component instance. Key defaults to type name if empty.
 func New[P any](key InstanceKey, token TypeToken, props P) render.Element
 
-// Col stacks children vertically in the element tree.
-func Col(children ...render.Element) render.Element
+// MountCol stacks children vertically in the element tree.
+func MountCol(children ...render.Element) render.Element
 
-// Row arranges children horizontally in the element tree.
-func Row(children ...render.Element) render.Element
+// MountRow arranges children horizontally in the element tree.
+func MountRow(children ...render.Element) render.Element
 ```
 
 Component packages export constructor functions via `component.Define[P]()` — key is auto-derived from the type name:
@@ -1292,10 +1386,9 @@ func (c *CardComponent) Render(ctx context.Context, ch Children) (*RenderNode, e
 toolkit/dsl/
     node.go          // Text, Button, Image, InputField, Rect (render nodes)
     container.go     // Row, RowStyled, Col, ColStyled (render nodes)
-    element.go       // New, Col, Row (element tree)
+    element.go       // New, MountCol, MountRow (element tree)
     options.go       // Option type, WithStyle, OnClick, etc.
     helpers.go       // Separator, Spacer, Tree
-    theme.go         // re-exports theme.Active() for internal use
 ```
 
 ### Leaf Node Constructors
@@ -1420,7 +1513,7 @@ func (c *Counter) Render(ctx context.Context, ch Children) (*RenderNode, error) 
 
 // In rootBuilder(): Element tree for component mounting
 func rootBuilder() render.Element {
-    return dsl.Col(
+    return dsl.MountCol(
         Counter(),
     )
 }
@@ -1437,8 +1530,7 @@ type Component[P any] interface {
 
 // ComponentBase provides InternalRender() as the framework-facing method:
 func (b *ComponentBase[P]) InternalRender(ctx context.Context, ch Children) (*render.RenderTree, error) {
-    restore := theme.Use(b.host.Window().Driver().Theme())
-    defer restore()
+    ctx = theme.WithResolver(ctx, b.runtime.ThemeResolver())
     node, err := b.self.Render(ctx, ch)
     if err != nil {
         if re, ok := b.self.(HasRenderError); ok {
@@ -1480,13 +1572,13 @@ Additional imports per component needs: `toolkit/input` (for `State`, `Binding`,
 ### Package Dependency Graph
 
 ```
-toolkit/dsl → render, theme, input, component
-toolkit/theme → render, styles
-toolkit/component → render, signal, hooks, children
-toolkit/hooks → render (for Event, RenderNode)
+toolkit/dsl → render, styles, input, component
+toolkit/theme → core, render, styles
+toolkit/component → core, render, signal, hooks, children
+toolkit/hooks → core, render (for Event, RenderNode)
 toolkit/children → render
 
-No circular dependencies. render is the leaf package.
+No circular dependencies. render remains pure data and does not import adapters/renderers/platform packages.
 ```
 
 ### Requirements
@@ -1507,27 +1599,28 @@ No circular dependencies. render is the leaf package.
 
 **Level:** MUST
 
-**Statement:** `dsl.Text`, `dsl.Button`, `dsl.Image`, `dsl.InputField`, `dsl.Rect`, `dsl.Row`, `dsl.Col` MUST produce `*RenderNode` values with correct `Kind`, fields set, and theme defaults applied. `dsl.Col` (element), `dsl.Row` (element), `dsl.New` MUST produce `Element` values suitable for component mounting. Output MUST be deterministic.
+**Statement:** `dsl.Text`, `dsl.Button`, `dsl.Image`, `dsl.InputField`, `dsl.Rect`, `dsl.Row`, `dsl.Col` MUST produce `*RenderNode` values with correct `Kind`, fields set, and explicit style overrides attached. `dsl.MountCol`, `dsl.MountRow`, and `dsl.New` MUST produce `Element` values suitable for component mounting. Output MUST be deterministic.
 
 **Acceptance Criteria:**
 
-- `dsl.Text("hello")` produces `RenderNode{Kind: KindText, Text: "hello", Style: theme.Text}`.
+- `dsl.Text("hello")` produces `RenderNode{Kind: KindText, Text: "hello"}`; style defaults are resolved after `Render()`.
 - `dsl.Button("+1", action)` produces `RenderNode{Kind: KindButton, Text: "+1", OnClick: action}`.
 - `dsl.New("key", token, props)` produces a valid `Element` carrying InstanceKey, TypeToken, and PropsBox.
-- `dsl.Col(elm)` assembles valid element tree accepted by `CreateWindow`.
+- `dsl.MountCol(elm)` assembles valid element tree accepted by `CreateWindow`.
 - Same inputs → identical output (deterministic).
 
-#### REQ-DSL-003: Theme Scoped Global
+#### REQ-DSL-003: Injected Theme Resolver
 
 **Level:** MUST
 
-**Statement:** Theme MUST be a scoped global set via `theme.Use()` before `Render()` executes and restored after. DSL functions read theme via `theme.Active()`. No context parameter required on DSL calls.
+**Statement:** Theme MUST be resolved through an injected `ThemeResolver` and deterministic style-resolution pass. DSL functions MUST NOT read or mutate package-global theme state.
 
 **Acceptance Criteria:**
 
-- Nested theme scopes restore correctly.
-- Concurrent tests with different themes do not interfere.
+- Concurrent tests with different theme resolvers do not interfere.
+- Same render tree + same resolver + same capabilities -> identical resolved styles.
 - Default theme produces visible output (zero-width nodes not silently invisible).
+- Appearance changes invalidate only affected style/paint scopes.
 
 #### REQ-DSL-004: Nil Child Filtering
 
@@ -1555,13 +1648,13 @@ No circular dependencies. render is the leaf package.
 
 **Level:** MUST
 
-**Statement:** The DSL package (`toolkit/dsl`) hosts both render node constructors (`Text`, `Button`, `Row`, `Col`, etc.) and element tree constructors (`New`, `Col`, `Row`). No separate `element` package. Go distinguishes the two `Col`/`Row` signatures by argument type (`...Element` vs `...*RenderNode`). RenderNode remains a pure data struct with no construction helpers.
+**Statement:** The DSL package (`toolkit/dsl`) hosts both render node constructors (`Text`, `Button`, `Row`, `Col`, etc.) and element tree constructors (`New`, `MountCol`, `MountRow`). No separate `element` package. Constructor names MUST be distinct because Go does not support function overloading. RenderNode remains a pure data struct with no construction helpers.
 
 **Acceptance Criteria:**
 
 - `toolkit/render` contains zero constructor functions for RenderNode.
 - `toolkit/dsl` imports `toolkit/render`, not vice versa.
-- `dsl.Col(...*RenderNode)` and `dsl.Col(...Element)` coexist with distinct signatures.
+- `dsl.Col(...*RenderNode)` and `dsl.MountCol(...Element)` both compile without overload tricks.
 - No circular dependency.
 - No `toolkit/element` package exists.
 
@@ -1618,8 +1711,8 @@ No circular dependencies. render is the leaf package.
 - [ ] Builder reads signals for conditional mounting; memoized when static
 - [ ] `Render(ctx, Children)` is pure and deterministic; returns `*RenderNode` (DSL), framework wraps into `*RenderTree`
 - [ ] Render tree contains no closures; all actions are `ActionID` strings
-- [ ] DSL package (`toolkit/dsl`) provides type-safe constructors for all render node kinds AND element tree (`New`, `Col`, `Row` for Element)
-- [ ] Theme is scoped global, injected per driver, available to DSL without ctx param
+- [ ] DSL package (`toolkit/dsl`) provides type-safe constructors for all render node kinds AND element tree (`New`, `MountCol`, `MountRow` for Element)
+- [ ] Theme resolution uses injected resolver; no global mutable active theme; DSL constructors do not read theme
 - [ ] Nil children filtered automatically by container DSL functions
 - [ ] Inapplicable options logged (dev) / silently skipped (prod)
 - [ ] Lint rule forbids raw `&render.RenderNode{` in component directories
