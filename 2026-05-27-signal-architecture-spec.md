@@ -1,0 +1,1060 @@
+# Specification: Signal-Driven Component Runtime
+
+## Purpose
+
+This specification defines the observable behavior of a signal-driven component runtime for a UI toolkit in Go. The system manages component lifecycle, reactive signal state, renders pure-data render trees, performs headless layout and draw-op generation, dispatches events, and presents frames through injected platform drivers. All behavior is testable through fake adapters without OS dependencies.
+
+The state model uses fine-grained reactive signals (SolidJS-style). Components own `Signal[T]` fields created during initialization. Workers and event handlers write to signals. The framework tracks which signals each component reads during `Render()` and re-renders only dirty components. All rendering is deterministic: same signal state, props, and input always produce identical frames.
+
+---
+
+## Architecture Summary
+
+- **Signals**: Component-owned reactive values. `Get()` tracks reads. `Set()` marks dirty + schedules render.
+- **Components**: Single type parameter `[P Props]`. `Render(ctx, Children)` produces pure RenderTree. Optional hooks: `Init`, `DidMount`, `WillUnmount`, `OnEvent`, `RenderError`.
+- **Element Tree**: Built by DSL each frame. Builder reads signals for conditional mounting. Instance identity by `InstanceKey`. Children are independent component instances resolved by framework before parent renders.
+- **Render Tree**: Pure-data intermediate representation with `ActionID` string event targets. No closures, no component references.
+- **Layout & Draw**: Headless layout consuming `RenderTree` + `Measurer`. Closed-set `DrawOp` output.
+- **Events**: `PreventDefault()` flag on `Event`. Click/scroll bubble. Input/submit/paste/key are direct. Framework-owned focus, caret blink, event loop.
+- **Platform**: Injected `Driver` per window. Single goroutine per window. Fake driver for testing.
+- **Automation**: `Snapshot() map[string]any` per component + DrawOp assertions on captured frames.
+
+---
+
+## Data Contracts
+
+### Data Contract: Signal[T]
+
+**Purpose:** Reactive value container. Component-owned. Read during `Render()` creates a dependency. Write schedules re-render for all dependent components.
+
+| Method     | Description                                                                                                                                                          |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Get() T`  | Returns current value. In tracking context, registers component as dependent.                                                                                        |
+| `Set(v T)` | Writes new value. Auto-batches within same synchronous context. If value identical (==), skips invalidation. Marks dependent components dirty, schedules one render. |
+
+**Creation:**
+
+- `NewSignal[T](initial T) *Signal[T]` — called during `Init`. Returns initialized signal.
+- `ComponentBase.NewSignal[T](initial T) *Signal[T]` — shorthand for component methods.
+
+**Lifecycle:**
+
+- Created: during `Init` (before `DidMount`, before first `Render`).
+- Active: while component is `Mounted`.
+- Closed: automatically when component enters `Unmounting` state. `Set` after close is a no-op. `Get` after close returns last known value.
+
+**Invariants:**
+
+- Signal identity is stable after creation. The `*Signal[T]` pointer never changes.
+- `Get()` in a tracking context establishes a dependency for the current component. Outside tracking context (workers, service goroutines), `Get()` is a plain read.
+- `Set()` from any goroutine is safe. Writes are serialized by the event loop's apply phase.
+- Identical value writes (by `==`) are no-ops: no invalidation, no render.
+
+### Data Contract: InstanceKey
+
+**Purpose:** Stable identity for a component instance across frame rebuilds.
+
+| Field   | Type   | Required | Constraints             | Description                   |
+| ------- | ------ | -------- | ----------------------- | ----------------------------- |
+| (value) | string | yes      | Unique within its scope | Component instance identifier |
+
+**Resolution:**
+
+- Explicit key: `Component[P]("my-key", token, props)` — always takes precedence.
+- Auto-generated path key: when key is empty, framework derives from static position (`parent-key:type-name:N`).
+- Dynamic lists (builder loops) MUST use explicit keys. Dev/test: missing explicit key on a loop emits error.
+
+**Invariants:**
+
+- Each `InstanceKey` identifies at most one runtime component instance per scope.
+- Same `InstanceKey` with different `TypeToken` → error.
+- Same `(InstanceKey, TypeToken)` with different `PropsBox.Fingerprint()` → error.
+
+### Data Contract: PropsBox
+
+**Purpose:** Frozen, fingerprinted container for component props.
+
+| Field       | Type         | Description                                  |
+| ----------- | ------------ | -------------------------------------------- |
+| PropsType   | reflect.Type | Props concrete type (derived from P generic) |
+| Fingerprint | uint64       | FNV-1a hash of gob-encoded props content     |
+| Data        | P            | Deep-frozen copy of original                 |
+
+**Invariants:**
+
+- Props are immutable per `InstanceKey`. Same key with different fingerprint → error.
+- Fingerprint computed once at boxing via `gob.Encode` + `hash/fnv` 64-bit.
+- Size budget: 1024 bytes (via `gob.Encode` length). Dev/test: error on exceed. Prod: warn + freeze.
+- Deep-frozen: slices and maps are copied during `BoxProps[P]()`.
+
+### Data Contract: RenderTree / RenderNode
+
+**Purpose:** Pure-data intermediate representation produced by `Render()`, consumed by layout engine.
+
+| Field     | Type           | Required | Constraints                             | Description                 |
+| --------- | -------------- | -------- | --------------------------------------- | --------------------------- |
+| Kind      | Kind           | yes      | text, row, column, button, image, input | Node semantic kind          |
+| Text      | string         | no       | Meaningful for text, button, input      | Text content                |
+| Children  | []\*RenderNode | no       | Container children                      | Child render nodes          |
+| ImageSrc  | string         | no       | Only when KindImage                     | Image source identifier     |
+| ImageAlt  | string         | no       | Only when KindImage                     | Alt text for missing images |
+| OnClick   | ActionID       | no       | Namespace "click"                       | Click action target         |
+| OnScroll  | ActionID       | no       | Namespace "scroll"                      | Scroll action target        |
+| OnChange  | ActionID       | no       | Namespace "change"                      | Change action target        |
+| OnInput   | ActionID       | no       | Namespace "input"                       | Input action target         |
+| OnSubmit  | ActionID       | no       | Namespace "submit"                      | Submit action target        |
+| OnPaste   | ActionID       | no       | Namespace "paste"                       | Paste action target         |
+| OnKeyDown | ActionID       | no       | Namespace "key"                         | Key down target             |
+| OnKeyUp   | ActionID       | no       | Namespace "key"                         | Key up target               |
+| FocusID   | ActionID       | no       | Namespace "focus"                       | Focusable node identity     |
+| Input     | InputMeta      | no       | Only when KindInput                     | Controlled input metadata   |
+| Style     | Style          | yes      | Always present                          | Layout and visual style     |
+
+**Invariants:**
+
+- No identity across frames. Only `InstanceKey` (on the component) persists.
+- Pure data: no closures, no component references, no host references.
+- `ActionID` namespace MUST match trigger field.
+- Same signal state, props, input → identical `RenderTree` (determinism).
+- `nil` return means "no visible output." Component stays mounted. `Render()` is called every frame regardless.
+
+### Data Contract: Children
+
+**Purpose:** Pre-resolved child component RenderTrees, passed to parent `Render()`.
+
+| Method                            | Description                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------------- |
+| `ByName(name string) *RenderTree` | Returns child output by its InstanceKey or Slot name. nil if not found.                 |
+| `All() []ChildRender`             | Returns all children in element tree order. Each has `Key` string + `Tree *RenderTree`. |
+
+**Invariants:**
+
+- Children are resolved before parent `Render()` runs (depth-first post-order).
+- Framework stitches child output into a `Children` value. Parent may ignore it.
+- If a child component returns nil `RenderTree`, its entry in `Children` has nil `Tree`.
+
+### Data Contract: LayoutResult
+
+**Purpose:** Output of headless layout engine per frame.
+
+| Field | Type             | Description                                      |
+| ----- | ---------------- | ------------------------------------------------ |
+| Tree  | \*RenderTree     | Original render tree                             |
+| Nodes | []PositionedNode | Depth-first positioned nodes                     |
+| Hits  | []HitRegion      | Z-order sorted (last = topmost) hit-test regions |
+
+**PositionedNode:** (Index, Instance, Rect, Kind, Text, action IDs, FocusID, Input)
+
+**HitRegion:** (Index, Instance, Action, Rect)
+
+**Invariants:**
+
+- Hit regions only for nodes with non-empty action targets or `FocusID`.
+- `ActionID` uniqueness per (InstanceKey, frame, trigger field) enforced in dev/test (return error from validation, all collisions reported, frame continues with first-wins).
+
+### Data Contract: Frame
+
+**Purpose:** Headless draw operations and hit regions for one frame.
+
+| Field   | Type        | Description                       |
+| ------- | ----------- | --------------------------------- |
+| DrawOps | []DrawOp    | Ordered primitive draw operations |
+| Hits    | []HitRegion | Hit-test index                    |
+
+**DrawOp:** (Kind: OpDrawText / OpDrawRect / OpClipRect / OpDrawCaret / OpDrawImage, Rect, Text, Color)
+
+**Invariants:** Same input → identical Frame (deterministic).
+
+### Data Contract: Event
+
+**Purpose:** Framework-dispatched event with `PreventDefault()` support.
+
+| Field            | Type        | Description                                                              |
+| ---------------- | ----------- | ------------------------------------------------------------------------ |
+| Kind             | EventKind   | Click, Scroll, Change, FocusChange, Input, Submit, Paste, KeyDown, KeyUp |
+| Target           | Target      | Resolved {InstanceKey, ActionID}                                         |
+| Current          | InstanceKey | Current component in bubble path                                         |
+| Button           | int         | Mouse button (Click, Scroll)                                             |
+| DeltaX           | int         | Scroll horizontal delta                                                  |
+| DeltaY           | int         | Scroll vertical delta                                                    |
+| Text             | string      | General text payload                                                     |
+| Input            | InputEvent  | Controlled input payload (Input events)                                  |
+| Key              | KeyEvent    | Key event payload (KeyDown, KeyUp)                                       |
+| Focused          | bool        | Focus gained/lost (FocusChange)                                          |
+| defaultPrevented | bool        | (unexported) flag set by PreventDefault()                                |
+
+**Methods:**
+
+- `PreventDefault()` — sets flag. Checked by framework before executing built-in shortcuts for KeyDown.
+
+**Pseudo-union accessors:**
+
+- `InputEvent()` returns `InputEvent` — logs error (with component trace) if Kind != EventInput, returns zero value.
+- `KeyEvent()` — same pattern for KeyDown/KeyUp.
+- Struct fields are exported; accessors are safety wrappers for dev/test.
+
+### Data Contract: input.State
+
+**Purpose:** Controlled input state (still needed — signals hold these values).
+
+| Field           | Type   | Constraints                           | Description               |
+| --------------- | ------ | ------------------------------------- | ------------------------- |
+| Value           | string | Valid UTF-8                           | Current input text        |
+| Cursor          | int    | Rune index, 0 <= cursor <= rune_count | Caret position            |
+| ViewStart       | int    | Rune index                            | First visible rune column |
+| SelectionAnchor | int    | Rune index                            | Selection pivot           |
+| Selecting       | bool   |                                       | Selection active          |
+| Dirty           | bool   |                                       | Modified since last blur  |
+
+All indices are rune indices. Grapheme clusters count as one column.
+
+### Data Contract: InputMeta
+
+**Purpose:** Input rendering metadata in RenderNode. Same fields as original spec.
+
+(Unchanged from original spec: Name, Type, Value, Placeholder, Cursor, ViewStart, SelectionAnchor, Selecting, Dirty, Disabled, ReadOnly, Required, Invalid, Loading.)
+
+### Data Contract: Monitor, VolumeSnapshot, KeyEvent, InputEvent
+
+Same as original spec. Unchanged.
+
+---
+
+## Interface Contracts
+
+### Interface Contract: Component
+
+**Type:** API (required)
+
+**Purpose:** Every component MUST implement this interface.
+
+```go
+type Component[P any] interface {
+    Render(ctx context.Context, children Children) (*RenderTree, error)
+}
+```
+
+**Behavior Rules:**
+
+- `Render` MUST be pure: no OS reads, no time reads, no random, no global state. Only reads from signals, props, and children.
+- `Render` MUST be deterministic: same (signal state, props, children) → identical `RenderTree`.
+- Return `nil` `RenderTree` to produce no visible output. Component stays mounted.
+- On error: if component implements `HasRenderError`, its fallback is used. Otherwise component enters error state.
+
+### Interface Contract: HasInit
+
+**Type:** API (optional marker interface)
+
+```go
+type HasInit interface {
+    Init(ctx context.Context, host Host) error
+}
+```
+
+**Purpose:** Called once after instance allocation, before `DidMount` and first `Render`. Signal creation goes here.
+
+**Behavior:**
+
+- Called during `Scope.GetOrCreate` for new instances.
+- Returning error prevents mount (component not added to tree).
+- `NewSignal[T](initial)` and `ComponentBase.NewSignal[T](initial)` are valid only during `Init`. Calls outside `Init` panic in dev mode.
+
+### Interface Contract: HasDidMount
+
+```go
+type HasDidMount interface {
+    DidMount(ctx context.Context, host Host) error
+}
+```
+
+**Behavior:**
+
+- Called once, after `Init` (if present), before first `Render`.
+- Returning error triggers transactional rollback of already-mounted siblings.
+
+### Interface Contract: HasWillUnmount
+
+```go
+type HasWillUnmount interface {
+    WillUnmount(ctx context.Context) error
+}
+```
+
+**Behavior:**
+
+- Called after context is cancelled, before waiting for workers.
+- `Set` on signals after this is a no-op (signal is closed).
+- Returning error is logged, not fatal.
+
+### Interface Contract: HasOnEvent
+
+```go
+type HasOnEvent interface {
+    OnEvent(ctx context.Context, ev Event) (handled, stop bool, err error)
+}
+```
+
+**Behavior:**
+
+- `handled`: component consumed the event.
+- `stop`: stop bubbling (click/scroll only).
+- Call `ev.PreventDefault()` to block framework built-in handling (KeyDown only).
+
+### Interface Contract: HasRenderError
+
+```go
+type HasRenderError interface {
+    RenderError(ctx context.Context, err error) (*RenderTree, error)
+}
+```
+
+**Behavior:**
+
+- Called when `Render()` returns an error or panics. Receives the error/panic value.
+- Returns fallback render output.
+
+### Interface Contract: ComponentBase[P]
+
+**Type:** API (embed)
+
+```go
+type ComponentBase[P any] struct { /* unexported fields */ }
+func (b *ComponentBase[P]) Props() P
+func (b *ComponentBase[P]) Go(ctx context.Context, fn func(context.Context))
+func (b *ComponentBase[P]) NewSignal[T any](initial T) *Signal[T]
+```
+
+**Behavior:**
+
+- `Props()` returns frozen props from construction.
+- `Go(ctx, fn)` launches a tracked worker goroutine. Framework waits for all workers at unmount.
+- `NewSignal[T](initial)` creates a signal bound to this component. Valid only during `Init`.
+- Worker goroutine panics are recovered, logged, and the worker is marked done.
+
+### Interface Contract: Scope
+
+**Purpose:** Instance cache. Maps `InstanceKey` to component instances.
+
+**Methods:**
+
+- `GetOrCreate(key, token, props) (inst, created bool, err error)`
+- `Sweep(activeKeys set, unmountFn)`
+
+**Behavior:**
+
+- New key → allocate instance → call `Init` (if implements) → call `DidMount` (if implements) → return `(inst, true, nil)`.
+- Existing key + same token + same fingerprint → return `(inst, false, nil)`.
+- Existing key + different token or fingerprint → error.
+- `Sweep`: concurrent unmount of all instances not in `activeKeys`. Each instance: mark unmounted → cancel ctx → `WillUnmount` (if implements) → wait workers → close signals.
+- `Sweep` completes all unmounts before returning. Individual unmount panics are recovered; remaining unmounts continue.
+
+### Interface Contract: TypeToken
+
+**Type:** API
+
+**Purpose:** Stable component identity + props type validation + instance construction.
+
+**Behavior:**
+
+- `PropsType() reflect.Type` — props struct type.
+- `NewBoxed(propsBox)` — validates props type, constructs instance (calls `Init` if present).
+- Token identity derived from generic binding at package init.
+
+### Interface Contract: ActionID
+
+**Type:** API
+
+**Format:** `"{ns}/{part0}/{part1}/..."` where `ns` ∈ {click, scroll, change, focus, input, submit, paste, key}. Parts match `[A-Za-z0-9._-]`.
+
+**Behavior:**
+
+- `Action(ns, parts...)` constructs valid `ActionID`.
+- `Match(id, ns, head)` checks namespace and prefix. Allocation-free.
+- Dev/test: namespace mismatch vs trigger field → error.
+- Dev/test: collision per (InstanceKey, frame, trigger field) → error (layout validation).
+
+### Interface Contract: Host
+
+**Purpose:** Component-facing platform services access.
+
+**Methods:**
+
+- `Window() WindowHandle`
+- `Monitor() Monitor`
+- `Volume() *VolumeService` (bar host only, via type assertion)
+- `Clock() *ClockService` (bar host only, via type assertion)
+
+**Note:** `Host.Subscribe` is removed. Component workers poll services directly.
+
+### Interface Contract: Children (type)
+
+**Purpose:** Passed to `Render()`. Provides access to child component render output.
+
+```go
+type Children struct { ... }
+func (c Children) ByName(key string) *RenderTree
+func (c Children) All() []ChildRender
+type ChildRender struct { Key string; Tree *RenderTree }
+```
+
+### Interface Contract: DSL Component / Element
+
+**Purpose:** Author-facing element tree construction.
+
+```go
+func Component[P any](key InstanceKey, token TypeToken, props P) Element
+```
+
+Row/Column are regular components called via `Component[RowProps]("key", RowToken, props, children...)`.
+
+Auto-generated keys for static trees when key is empty. Explicit keys mandatory for builder loops.
+
+### Interface Contract: Services (bar)
+
+**Volume:**
+
+```go
+type VolumeService struct { ... }
+func (v *VolumeService) Snapshot() VolumeSnapshot
+func (v *VolumeService) ToggleMute() error
+func (v *VolumeService) Change(delta float64) error
+```
+
+**Clock:**
+
+```go
+type ClockService struct { ... }
+func (c *ClockService) Now() time.Time
+func (c *ClockService) UntilNextTick(interval time.Duration) <-chan time.Time  // or a ticker helper
+```
+
+Components poll services in worker goroutines launched via `Go()` in `DidMount`.
+
+### Interface Contract: Platform Driver
+
+Same as original spec. `CreateWindow`, `CloseWindow`, `Poll`, `Present`, `Measurer`, `Monitors`, `Close`. One driver per window. Driver methods called from single goroutine per window.
+
+### Interface Contract: Fake Driver
+
+Same as original spec. `Inject`, `Poll`, `Present`, `Frames()`, `Reset`, strict mode.
+
+### Interface Contract: Measurer, Clipboard, ImageProvider, FontManager
+
+Same as original spec. Measurement cache key is `(measurerID, content, styleFingerprint)`. Map-based bounded cache (1000 entries). Full clear on overflow. No LRU bookkeeping.
+
+---
+
+## State Machines
+
+### State Machine: Component Instance Lifecycle
+
+#### States
+
+| State        | Meaning                               |
+| ------------ | ------------------------------------- |
+| Unmounted    | Not in tree, no resources             |
+| Initializing | `Init` running, signals being created |
+| Mounting     | `DidMount` running                    |
+| Mounted      | Active, receiving renders             |
+| Unmounting   | Cleaning up                           |
+
+#### Events
+
+| Event       | Source                | Meaning                      |
+| ----------- | --------------------- | ---------------------------- |
+| Create      | Scope.GetOrCreate     | Key appeared in element tree |
+| InitDone    | Init returned nil     | Signals ready                |
+| MountDone   | DidMount returned nil | Fully mounted                |
+| RenderFrame | Framework loop        | Re-render (if dirty)         |
+| SignalWrite | Signal.Set            | Mark dirty, schedule render  |
+| Unmount     | Sweep or shutdown     | Remove from tree             |
+| Error       | Any operation         | Mount/render/init failure    |
+
+#### Transitions
+
+| Current      | Event        | Guard                | Next         | Actions                                                              |
+| ------------ | ------------ | -------------------- | ------------ | -------------------------------------------------------------------- |
+| Unmounted    | Create       | —                    | Initializing | Allocate instance, call Init                                         |
+| Initializing | InitDone     | Init returns nil     | Mounting     | Signals created, call DidMount                                       |
+| Initializing | Error        | Init returns error   | Unmounted    | Error returned to GetOrCreate                                        |
+| Mounting     | MountDone    | DidMount returns nil | Mounted      | First render scheduled                                               |
+| Mounting     | Error        | DidMount error       | Unmounting   | Rollback already-mounted siblings                                    |
+| Mounted      | SignalWrite  | Signal value changed | Mounted      | Mark dirty, schedule render                                          |
+| Mounted      | RenderFrame  | Component is dirty   | Mounted      | Call Render()                                                        |
+| Mounted      | RenderFrame  | Component not dirty  | Mounted      | Skip Render                                                          |
+| Mounted      | Unmount      | —                    | Unmounting   | Mark unmounted, cancel ctx, WillUnmount, wait workers, close signals |
+| Unmounting   | Workers done | —                    | Unmounted    | Remove from scope                                                    |
+
+**Invalid:**
+
+- Signal write in `Unmounting`/`Unmounted` → no-op (signal closed).
+- `RenderFrame` for `Unmounting`/`Unmounted` → not called.
+
+### State Machine: Input Focus
+
+Same as original spec. Unchanged.
+
+### State Machine: Caret Blink
+
+Same as original spec except: blink toggling controlled by a framework-internal virtual clock. Tests use `AdvanceTime(d Duration)` to toggle deterministically. `ForcedVisible` and `ForcedHidden` overrides available.
+
+### State Machine: Volume Component
+
+Same as original spec. Signals (`pct`, `muted`, `ready`, `err`) replace state fields. Worker polls service, writes signals, triggers re-render.
+
+---
+
+## Algorithms
+
+### Algorithm: Frame Rebuild Loop
+
+**Steps:**
+
+1. If builder's tracked signals changed (or first frame), call `rootBuilder()` to produce element tree.
+2. Traverse element tree depth-first; for each element with `InstanceKey`:
+   a. `scope.GetOrCreate(key, token, props)`
+   b. New instances: `Init` → `DidMount`. On mount error, rollback siblings.
+3. Collect active keys. `scope.Sweep(activeKeys, unmountFn)` (concurrent).
+4. Render pass (depth-first post-order):
+   a. For each dirty mounted component, enter tracking context.
+   b. Resolve children's RenderTrees into `Children`.
+   c. Call `Render(ctx, children)`. Track signal reads.
+   d. On error/panic: call `RenderError` if available; else nil RenderTree.
+   e. Stitch children's output into parent's `Children` map.
+5. Assemble root `RenderTree`.
+6. `layout.Compute(renderTree, measurer)` → `LayoutResult`.
+7. Validate `ActionID` collisions. Return error (dev/test); log + continue.
+8. `render.BuildDrawOps(layoutResult)` → `Frame`.
+9. Update focus (handle disappeared targets).
+10. `driver.Present(ctx, window, frame)`.
+11. Build automation snapshot: per-component `Snapshot()` + focus state.
+12. Record metrics.
+
+**Dirty tracking:**
+
+- A component is dirty after any of its signals were `Set` since last render.
+- After render, dirty flag is cleared for that component.
+- Components with zero signal writes since last render are skipped (no `Render()` call).
+
+### Algorithm: Signal Write Batching
+
+**Purpose:** Multiple `Set` calls within the same synchronous context produce one render.
+
+**Steps:**
+
+1. `Set(v)` marks the signal's owning component dirty.
+2. If no render is scheduled, schedule a deferred render (microtask: runs after current event handler / worker callback returns).
+3. Subsequent `Set` calls from same context: already scheduled, no new render.
+4. Cross-goroutine `Set` calls (worker goroutine → signal write) are batched per worker callback return.
+
+### Algorithm: Builder Execution
+
+**Purpose:** Rebuild element tree with signal-driven conditional mounting.
+
+**Steps:**
+
+1. Enter tracking context for builder.
+2. Call `rootBuilder()`. During execution, signal `Get()` calls are tracked.
+3. Exit tracking context. The builder is now subscribed to the signals it read.
+4. If any tracked signal changed since last builder run (or first frame), use new element tree. Otherwise, reuse previous element tree.
+5. Mount/sweep phase operates on the current element tree.
+
+**Note:** The builder is just another tracked scope. It subscribes to signals. When a signal it read changes, the builder re-executes next frame.
+
+### Algorithm: Event Dispatch (Bubbling — Click/Scroll)
+
+Same as original spec. Unchanged.
+
+### Algorithm: Event Dispatch (Direct — Input/Submit/Paste/Key)
+
+Same as original spec. Unchanged.
+
+### Algorithm: Input Keyboard Processing
+
+**Steps:**
+
+1. Emit `KeyDown` to focused component via `OnEvent`.
+2. Check `ev.PreventDefault()`:
+   - If false: run built-in shortcuts (Enter → Submit, Escape → blur, Backspace/Delete, arrows, Ctrl+A/C/V, text insertion).
+   - If true: skip built-in processing.
+3. Emit `EventInput`, `EventSubmit`, or `EventPaste` as appropriate.
+4. On key release: emit `KeyUp`.
+
+Same built-in shortcut table as original spec. Unchanged.
+
+### Algorithm: Bar Monitor Selection
+
+Same as original spec. Unchanged.
+
+### Algorithm: Volume Scroll Accumulation
+
+Same as original spec. Unchanged.
+
+---
+
+## Requirements
+
+### REQ-SIG-001: Signal Creation During Init
+
+**Level:** MUST
+
+**Statement:** `Signal[T]` MUST be created during `Init` via `NewSignal[T](initial)`. Signals created outside `Init` MUST panic in dev mode.
+
+**Rationale:** All signals must exist before `DidMount` and first `Render`. Late creation causes untracked signal reads for the current frame.
+
+**Acceptance Criteria:**
+
+- `NewSignal` called in `Init` succeeds.
+- `NewSignal` called in `Render` panics (dev mode).
+- `NewSignal` called in `DidMount` panics (dev mode).
+
+### REQ-SIG-002: Signal Get Creates Dependency
+
+**Level:** MUST
+
+**Statement:** `Get()` called inside a tracking context (during `Render` or builder execution) MUST register the calling component as dependent on that signal. Subsequent `Set()` on that signal MUST mark the component dirty.
+
+**Rationale:** Fine-grained reactivity requires automatic dependency tracking.
+
+**Acceptance Criteria:**
+
+- Component reads signal A in `Render`. Signal A is `Set` → component is dirty → re-renders.
+- Component does NOT read signal B. Signal B is `Set` → component is NOT dirty → skipped.
+- Dependency list resets each frame (clean tracking state before render pass).
+
+### REQ-SIG-003: Signal Set Auto-Batching
+
+**Level:** MUST
+
+**Statement:** Multiple `Set()` calls within the same synchronous execution context MUST produce at most one render. Batching is automatic and transparent to component authors.
+
+**Rationale:** Prevents flicker from intermediate renders and reduces frame budget waste.
+
+**Acceptance Criteria:**
+
+- 3 `Set()` calls in one event handler → 1 render.
+- `Set()` from worker goroutine + `Set()` from another worker goroutine before next frame → 1 render.
+- At most 1 pending render request exists (backpressure, REQ-APP-003 still applies).
+
+### REQ-SIG-004: Signal Close on Unmount
+
+**Level:** MUST
+
+**Statement:** Signal MUST be closed when its owning component enters `Unmounting` state. `Set()` after close is a no-op. `Get()` returns last value.
+
+**Rationale:** Prevents stale signal writes after component cleanup.
+
+**Acceptance Criteria:**
+
+- `Set` after `WillUnmount` → no-op, no state change.
+- Signal write from still-running worker after unmount started → no-op.
+- No panic, no goroutine leak from signal close.
+
+### REQ-COMP-001: Typed Component Instance Identity
+
+Same as original. Component instances identified by `InstanceKey`, not type name.
+
+### REQ-COMP-002: Instance Key Resolution
+
+Same as original. Explicit keys take precedence; auto-generated path keys for static trees; dynamic lists MUST use explicit keys.
+
+### REQ-COMP-003: Typed Props at DSL Boundary
+
+Same as original. Single type parameter `[P]`. Props stored as `PropsBox`. Compile-time type safety.
+
+### REQ-COMP-004: Props Immutability
+
+Same as original. Same key + different fingerprint → error. Remount via new key for changed props.
+
+### REQ-COMP-005: Props Size Budget
+
+Same as original. 1024 bytes via `gob.Encode` length. Dev/test error; prod warn.
+
+### REQ-COMP-008: Worker Tracking
+
+**Level:** MUST
+
+**Statement:** `Go(ctx, fn)` launches a tracked worker goroutine. Runtime awaits all workers at unmount. Component authors MUST NOT manage waitgroups directly.
+
+Modified from original: `Go()` stays. `SetState`/`State()` removed.
+
+### REQ-COMP-009: Mount Failure Rollback
+
+Same as original. Transactional depth-first mount. On error, rollback siblings in reverse order.
+
+### REQ-COMP-010: Unmount Ordering
+
+**Level:** MUST
+
+**Statement:** Unmount order: (1) mark unmounted, (2) cancel ctx, (3) close signals, (4) call `WillUnmount`, (5) wait workers. Must not deadlock.
+
+Modified from original: signal close added between ctx cancel and `WillUnmount`.
+
+### REQ-COMP-011: Lifecycle Hook Optionality
+
+Same as original. Marker interfaces via type assertions. Missing hooks silently skipped.
+
+### REQ-COMP-013: Element Tree vs Render Tree Separation
+
+Same as original. Two distinct trees. Component nesting in element tree. Render tree is pure-data output.
+
+### REQ-RENDER-001 through REQ-RENDER-006
+
+Same as original. Pure render, no closures, headless layout, headless draw ops, draw op kinds, measurement cache (modified: map+cap, full clear overflow).
+
+### REQ-EVENT-001 through REQ-EVENT-005
+
+Same as original. ActionID namespace validation, collision detection, bubbling click/scroll, direct routing, controlled input direct-only.
+
+### REQ-FOCUS-001 through REQ-FOCUS-004
+
+Same as original. Framework owns focus, click-to-focus, auto-blur on target disappearance, input focus commit guard.
+
+### REQ-INPUT-001 through REQ-INPUT-011
+
+Same as original. Controlled input ownership, rune index semantics, disabled/readonly input, number filtering, keyboard processing order, caret blink (modified: virtual clock for tests), input rendering, placeholder, viewport, blur commit.
+
+### REQ-SCOPE-001, REQ-SCOPE-002
+
+Same as original. Instance cache, sweep full cleanup (concurrent unmounts).
+
+### REQ-APP-001: Root Builder
+
+Modified: builder reads signals for conditional component mounting. If builder signals unchanged, element tree reused without re-execution. Builder returns error → keep last good tree.
+
+### REQ-APP-002: Render Pipeline Order
+
+Modified. Pipeline: (1) rebuild element tree (if builder signals changed), (2) mount/sweep, (3) render dirty components depth-first, (4) layout, (5) draw ops, (6) present.
+
+### REQ-APP-003: Backpressure
+
+Same as original. At most 1 pending render. Coalesced via signal batching.
+
+### REQ-METRICS-001: Frame Metrics
+
+Same as original. Plus: `signalsChanged` counter, `componentsRendered` counter, `componentsSkipped` counter.
+
+### REQ-LOG-001: Logging Levels
+
+Same as original.
+
+### REQ-BACKEND-001, REQ-BACKEND-002
+
+Same as original. Fake driver, no X11 types in core.
+
+### REQ-BAR-001 through REQ-BAR-008
+
+Same as original. Volume render states, confirmed-only updates, icons, scroll delta, DateTime (modified: worker polls Clock service, writes signal), bar services host (modified: services are value sources, not event emitters), bar monitor placement, window roles.
+
+### REQ-COUNTER-001
+
+Same as original. Counter app behavior (signals instead of state struct).
+
+### REQ-AUTO-001: Automation Snapshot
+
+Modified. After each render, runtime builds snapshot: `GetFocused()` + per-component `Snapshot() map[string]any`. Components implement `Snapshot()` returning current signal values. DrawOp assertions on captured frames for visual verification.
+
+### REQ-AUTO-002: Automation Click
+
+Same as original. Semantic targeting + coordinate escape hatch.
+
+---
+
+## Component Patterns
+
+### Pattern: Volume Component with Signal State
+
+```go
+type VolumeComponent struct {
+    ComponentBase[VolumeProps]
+    pct   *Signal[int]
+    muted *Signal[bool]
+    ready *Signal[bool]
+    err   *Signal[string]
+    svc   *VolumeService
+}
+
+func (c *VolumeComponent) Init(ctx context.Context, host Host) error {
+    c.pct = c.NewSignal(0)
+    c.muted = c.NewSignal(false)
+    c.ready = c.NewSignal(false)
+    c.err = c.NewSignal("")
+    return nil
+}
+
+func (c *VolumeComponent) DidMount(ctx context.Context, host Host) error {
+    c.svc = host.(services.Host).Volume()
+    c.Go(ctx, func(ctx context.Context) {
+        ticker := time.NewTicker(500 * time.Millisecond)
+        defer ticker.Stop()
+        for {
+            select {
+            case <-ctx.Done():
+                return
+            case <-ticker.C:
+                snap := c.svc.Snapshot()
+                c.pct.Set(snap.Percent)
+                c.muted.Set(snap.Muted)
+                c.ready.Set(snap.Ready)
+                c.err.Set(snap.Err)
+            }
+        }
+    })
+    return nil
+}
+
+func (c *VolumeComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+    pct := c.pct.Get()
+    muted := c.muted.Get()
+    ready := c.ready.Get()
+    errStr := c.err.Get()
+
+    if !ready {
+        if errStr != "" {
+            return buildErrorTree("ERR"), nil
+        }
+        return buildPendingTree("--"), nil
+    }
+
+    icon := iconForPercent(pct, muted)
+    return buildVolumeTree(pct, muted, icon), nil
+}
+
+func (c *VolumeComponent) OnEvent(ctx context.Context, ev Event) (bool, bool, error) {
+    if Match(ev.Action, "click", "toggle") {
+        c.Go(ctx, func(ctx context.Context) {
+            c.svc.ToggleMute()   // fire and forget
+        })
+        return true, false, nil
+    }
+    // scroll accumulation via worker
+    return false, false, nil
+}
+
+func (c *VolumeComponent) Snapshot() map[string]any {
+    return map[string]any{
+        "pct": c.pct.Get(), "muted": c.muted.Get(),
+        "ready": c.ready.Get(), "err": c.err.Get(),
+    }
+}
+```
+
+### Pattern: DateTime Component
+
+```go
+type DateTimeComponent struct {
+    ComponentBase[DateTimeProps]
+    time *Signal[string]
+    svc  *ClockService
+}
+
+func (c *DateTimeComponent) Init(ctx context.Context, host Host) error {
+    c.time = c.NewSignal("")
+    return nil
+}
+
+func (c *DateTimeComponent) DidMount(ctx context.Context, host Host) error {
+    c.svc = host.(services.Host).Clock()
+    // Initial load (avoid blank first frame)
+    c.time.Set(c.svc.Now().Format(c.Props().Format))
+    // Polling worker
+    c.Go(ctx, func(ctx context.Context) {
+        ticker := time.NewTicker(c.Props().TickInterval)
+        defer ticker.Stop()
+        for {
+            select {
+            case <-ctx.Done():
+                return
+            case <-ticker.C:
+                c.time.Set(c.svc.Now().Format(c.Props().Format))
+            }
+        }
+    })
+    return nil
+}
+
+func (c *DateTimeComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+    return &RenderTree{
+        Kind: KindText,
+        Text: c.time.Get(),
+    }, nil
+}
+```
+
+### Pattern: Counter Component
+
+```go
+type CounterComponent struct {
+    ComponentBase[CounterProps]
+    count *Signal[int]
+    input *Signal[input.State]
+    label *Signal[string]
+}
+
+func (c *CounterComponent) Init(ctx context.Context, host Host) error {
+    c.count = c.NewSignal(0)
+    c.input = c.NewSignal(input.State{})
+    c.label = c.NewSignal("")
+    return nil
+}
+
+func (c *CounterComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+    count := c.count.Get()
+    inState := c.input.Get()
+    label := c.label.Get()
+
+    return &RenderTree{
+        Kind: KindColumn,
+        Children: []*RenderNode{
+            // Counter row
+            {Kind: KindRow, Children: []*RenderNode{
+                {Kind: KindButton, Text: "+1", OnClick: Action("click", "inc")},
+                {Kind: KindText, Text: fmt.Sprintf("%d", count)},
+                {Kind: KindButton, Text: "-1", OnClick: Action("click", "dec")},
+            }},
+            // Input row
+            {Kind: KindRow, Children: []*RenderNode{
+                {Kind: KindInput, Input: input.MetaFrom(inState, inState.Value, "text"),
+                 FocusID: Action("focus", "input"), OnInput: Action("input", "text")},
+                {Kind: KindText, Text: label},
+            }},
+        },
+    }, nil
+}
+
+func (c *CounterComponent) OnEvent(ctx context.Context, ev Event) (bool, bool, error) {
+    switch {
+    case Match(ev.Action, "click", "inc"):
+        c.count.Set(c.count.Get() + 1)
+        return true, false, nil
+    case Match(ev.Action, "click", "dec"):
+        c.count.Set(c.count.Get() - 1)
+        return true, false, nil
+    case Match(ev.Action, "input", "text"):
+        st := input.ApplyEvent(c.input.Get(), ev.Input)
+        c.input.Set(st)
+        c.label.Set(st.Value)
+        return true, false, nil
+    }
+    return false, false, nil
+}
+```
+
+### Pattern: Nested Components (Card with Header and Body)
+
+```go
+// Builder
+func rootBuilder() Element {
+    return Card("main-card", CardProps{},
+        HeaderComponent("hdr", HeaderProps{Title: "Dashboard"}),
+        BodyComponent("bdy", BodyProps{Content: "Content"}),
+    )
+}
+
+// Card component — receives children resolved by framework
+type CardComponent struct {
+    ComponentBase[CardProps]
+}
+
+func (c *CardComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+    header := ch.ByName("hdr")  // InstanceKey of HeaderComponent
+    body := ch.ByName("bdy")
+
+    return &RenderTree{
+        Kind: KindColumn,
+        Children: []*RenderNode{
+            header.Root,
+            {Kind: KindRect, Style: Style{Height: 1}},  // separator
+            body.Root,
+        },
+    }, nil
+}
+
+// Header and Body are independent components with their own signals and lifecycle.
+```
+
+---
+
+## Edge Cases
+
+| Case                                                                                | Expected Behavior                                                              |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Empty element tree (no components)                                                  | Render empty frame, no errors                                                  |
+| Component with no children in element tree                                          | `Children` is empty; component renders normally                                |
+| Same component type, different keys                                                 | Independent instances, independent signals                                     |
+| Same key, different TypeToken                                                       | Error from `Scope.GetOrCreate`                                                 |
+| Same key, same token, different props fingerprint                                   | Error from `Scope.GetOrCreate`                                                 |
+| Component unmounted between frames                                                  | Signal closed, workers awaited, `WillUnmount` called                           |
+| Component mounts, errors in `Init` or `DidMount`, remounts next frame with same key | New mount attempt after sweep clears error instance                            |
+| Worker goroutine panics                                                             | Recovered, logged, worker marked done                                          |
+| Signal write after component unmount                                                | No-op (signal closed)                                                          |
+| Set signal to identical value (==)                                                  | No-op, no invalidation                                                         |
+| Render() panics                                                                     | Recovered, logged. `RenderError` called if available. Component stays mounted. |
+| Panic on consecutive frames without recovery                                        | Log suppressed after first. Error fallback rendered.                           |
+| Click on disabled input                                                             | No focus change, no caret, no event                                            |
+| Click at coordinates with no hit region                                             | Blur if dirty input focused; otherwise no-op                                   |
+| Multiple rapid signal writes                                                        | Coalesced into single render (auto-batching)                                   |
+| Builder reads signal, signal changes                                                | Builder re-executes next frame. Conditional mount/unmount occurs.              |
+| Two signal writes from different worker goroutines                                  | Both mark dirty. One render after both complete (microtask boundary).          |
+| DateTime first frame                                                                | Worker sets time synchronously in `DidMount` before first render               |
+| Volume service unavailable                                                          | Signal stays at initial zero/pending state. Component renders "--"             |
+
+---
+
+## Acceptance Criteria Summary
+
+- [ ] Signals are created in `Init`, tracked during `Render`
+- [ ] `Set` on signal marks component dirty; `Get` in `Render` subscribes
+- [ ] Auto-batching: multiple `Set` → one render
+- [ ] Signal close on unmount; `Set` after close is no-op
+- [ ] Component instances reused by `InstanceKey` across frame rebuilds
+- [ ] Props immutable and fingerprinted; mismatch with same key is error
+- [ ] `Go()` launches tracked workers, awaited at unmount
+- [ ] Mount failure rolls back already-mounted siblings
+- [ ] Unmount order: mark → cancel ctx → close signals → `WillUnmount` → wait workers
+- [ ] Builder reads signals for conditional mounting; memoized when static
+- [ ] `Render(ctx, Children)` is pure and deterministic
+- [ ] Render tree contains no closures; all actions are `ActionID` strings
+- [ ] Layout headless with injected `Measurer`; produces deterministic `LayoutResult`
+- [ ] Render produces closed-set `DrawOp`s; same input → identical `Frame`
+- [ ] `ActionID` namespace matches trigger field
+- [ ] Click events bubble; Input/Submit/Paste/Key events direct only
+- [ ] Framework owns focus; click-to-focus before click dispatch
+- [ ] Auto-blur when focused target disappears
+- [ ] Input controlled via signals; mutations through `toolkit/input` pure functions
+- [ ] Disabled input: no focus, no mutation. ReadOnly: caret ok, mutation blocked.
+- [ ] Number input filters to 0-9, -, .
+- [ ] `Event.PreventDefault()` blocks built-in shortcuts for KeyDown
+- [ ] Caret blink framework-owned with virtual clock for deterministic testing
+- [ ] Input rendering is renderer-native with selection highlight
+- [ ] Blur on dirty input emits `EventChange` before `FocusChange(false)`
+- [ ] Fake driver enables all tests without OS deps
+- [ ] No X11 types in core toolkit packages
+- [ ] Volume component: four render states, confirmed-only updates, scroll accumulation via worker
+- [ ] DateTime component: time from injected `ClockService`, worker polls
+- [ ] Bar uses `WindowRoleDock`; counter uses `WindowRoleNormal`
+- [ ] Bar monitor selection with fallback: selected → primary → first → error
+- [ ] Counter app: +1/-1 buttons, controlled input with mirrored label via signals
+- [ ] Automation: `Snapshot()` per component + `GetFocused()` + DrawOp assertions
+- [ ] Backpressure: at most 1 pending render (auto-batching)
+- [ ] `Scope.Sweep` unmounts stale instances concurrently with full cleanup
+- [ ] Measurement cache bounded (1000), per-runtime, full clear on overflow
+- [ ] Props size budget via `gob.Encode` length; 1024 byte limit
+- [ ] Fingerprint via FNV-1a of gob-encoded props
+- [ ] Children resolved depth-first post-order before parent render
+- [ ] All tests run with standard `testing` library; no `testify`
+- [ ] Import boundaries enforced by `golangci-lint` depguard
+- [ ] Render panics recovered; error fallback rendered
+
+---
+
+## Shutdown Sequence
+
+1. Receive shutdown signal (SIGTERM, window close).
+2. Cancel root context (parent of all component contexts).
+3. `Poll` returns error (ctx cancelled); event loop breaks.
+4. Iterate all scopes; `Sweep` all instances (concurrent unmounts).
+5. `CloseWindow` on each window.
+6. `driver.Close()`.
+
+Hard timeout (2 seconds) on sweep. After timeout, force-close windows and driver.
