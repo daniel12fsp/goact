@@ -619,6 +619,33 @@ func (b *ComponentBase[P]) NewSignal[T any](initial T) *Signal[T]
 - `NewBoxed(propsBox)` — validates props type, constructs instance (calls `Init` if present).
 - Token identity derived from generic binding at package init.
 
+### Interface Contract: component.Define
+
+**Type:** API
+
+**Purpose:** One-line component registration. Eliminates manual TypeToken + constructor boilerplate.
+
+```go
+func Define[P any]() func(...string) render.Element
+```
+
+**Behavior:**
+
+- Creates a TypeToken for `P` at call time (once, at package init).
+- Default key is derived from `P`'s type name: strip `Props` suffix, lowercase first letter (`SampleCountProps` → `"sampleCount"`).
+- Returns a constructor function. Call with zero args → default key. Call with one arg → custom key.
+- Props are zero-valued (`*new(P)`). For non-zero props, use a separate props-taking variant or assign after mount.
+
+**Usage:**
+
+```go
+var SampleCount = component.Define[SampleCountProps]()
+var SampleInput = component.Define[SampleInputProps]()
+// SampleCount()     → key "sampleCount"
+// SampleInput()     → key "sampleInput"
+// SampleCount("x") → key "x"
+```
+
 ### Interface Contract: ActionID
 
 **Type:** API
@@ -661,13 +688,26 @@ type ChildRender struct { Key string; Tree *RenderTree }
 
 ### Interface Contract: DSL Component / Element
 
-**Purpose:** Author-facing element tree construction.
+**Purpose:** Author-facing element tree construction. Element constructors live in `toolkit/dsl` alongside render node constructors — Go distinguishes them by argument type (`...render.Element` vs `...*render.RenderNode`). `Element` itself is defined in `toolkit/render` (the leaf package) to avoid circular imports between `dsl` and `component`.
 
 ```go
-func Component[P any](key InstanceKey, token TypeToken, props P) Element
+// New returns an Element for a component instance. Key defaults to type name if empty.
+func New[P any](key InstanceKey, token TypeToken, props P) render.Element
+
+// Col stacks children vertically in the element tree.
+func Col(children ...render.Element) render.Element
+
+// Row arranges children horizontally in the element tree.
+func Row(children ...render.Element) render.Element
 ```
 
-Row/Column are regular components called via `Component[RowProps]("key", RowToken, props, children...)`.
+Component packages export constructor functions via `component.Define[P]()` — key is auto-derived from the type name:
+
+```go
+var SampleCount = component.Define[SampleCountProps]()
+// SampleCount()     → key "sampleCount"
+// SampleCount("x") → key "x"
+```
 
 Auto-generated keys for static trees when key is empty. Explicit keys mandatory for builder loops.
 
@@ -1215,10 +1255,9 @@ func (c *CounterComponent) Render(ctx context.Context, ch Children) (*RenderNode
 
 ```go
 // Builder
-func rootBuilder() Element {
-    return Card("main-card", CardProps{},
-        HeaderComponent("hdr", HeaderProps{Title: "Dashboard"}),
-        BodyComponent("bdy", BodyProps{Content: "Content"}),
+func rootBuilder() render.Element {
+    return dsl.Col(
+        Card("main-card"),
     )
 }
 
@@ -1251,8 +1290,9 @@ func (c *CardComponent) Render(ctx context.Context, ch Children) (*RenderNode, e
 
 ```
 toolkit/dsl/
-    node.go          // Text, Button, Image, InputField, Rect
-    container.go     // Row, RowStyled, Col, ColStyled
+    node.go          // Text, Button, Image, InputField, Rect (render nodes)
+    container.go     // Row, RowStyled, Col, ColStyled (render nodes)
+    element.go       // New, Col, Row (element tree)
     options.go       // Option type, WithStyle, OnClick, etc.
     helpers.go       // Separator, Spacer, Tree
     theme.go         // re-exports theme.Active() for internal use
@@ -1379,9 +1419,9 @@ func (c *Counter) Render(ctx context.Context, ch Children) (*RenderNode, error) 
 }
 
 // In rootBuilder(): Element tree for component mounting
-func rootBuilder() Element {
-    return RowComponent("counter", RowToken, RowProps{},
-        CounterComponent("count", CounterToken, CounterProps{}),
+func rootBuilder() render.Element {
+    return dsl.Col(
+        Counter(),
     )
 }
 ```
@@ -1440,7 +1480,7 @@ Additional imports per component needs: `toolkit/input` (for `State`, `Binding`,
 ### Package Dependency Graph
 
 ```
-toolkit/dsl → render, theme, input
+toolkit/dsl → render, theme, input, component
 toolkit/theme → render, styles
 toolkit/component → render, signal, hooks, children
 toolkit/hooks → render (for Event, RenderNode)
@@ -1467,12 +1507,14 @@ No circular dependencies. render is the leaf package.
 
 **Level:** MUST
 
-**Statement:** `dsl.Text`, `dsl.Button`, `dsl.Image`, `dsl.InputField`, `dsl.Rect`, `dsl.Row`, `dsl.Col` MUST produce `*RenderNode` values with correct `Kind`, fields set, and theme defaults applied. Output MUST be deterministic.
+**Statement:** `dsl.Text`, `dsl.Button`, `dsl.Image`, `dsl.InputField`, `dsl.Rect`, `dsl.Row`, `dsl.Col` MUST produce `*RenderNode` values with correct `Kind`, fields set, and theme defaults applied. `dsl.Col` (element), `dsl.Row` (element), `dsl.New` MUST produce `Element` values suitable for component mounting. Output MUST be deterministic.
 
 **Acceptance Criteria:**
 
 - `dsl.Text("hello")` produces `RenderNode{Kind: KindText, Text: "hello", Style: theme.Text}`.
 - `dsl.Button("+1", action)` produces `RenderNode{Kind: KindButton, Text: "+1", OnClick: action}`.
+- `dsl.New("key", token, props)` produces a valid `Element` carrying InstanceKey, TypeToken, and PropsBox.
+- `dsl.Col(elm)` assembles valid element tree accepted by `CreateWindow`.
 - Same inputs → identical output (deterministic).
 
 #### REQ-DSL-003: Theme Scoped Global
@@ -1509,17 +1551,19 @@ No circular dependencies. render is the leaf package.
 - `dsl.Text("hello", dsl.OnClick(action))` → warning logged (dev), node renders normally with no OnClick.
 - Layout pass catches namespace mismatch independently.
 
-#### REQ-DSL-006: DSL Package Separate from Render
+#### REQ-DSL-006: DSL Package Hosts All Construction
 
 **Level:** MUST
 
-**Statement:** The DSL package (`toolkit/dsl`) MUST be a separate package from `toolkit/render`. RenderNode remains a pure data struct with no construction helpers.
+**Statement:** The DSL package (`toolkit/dsl`) hosts both render node constructors (`Text`, `Button`, `Row`, `Col`, etc.) and element tree constructors (`New`, `Col`, `Row`). No separate `element` package. Go distinguishes the two `Col`/`Row` signatures by argument type (`...Element` vs `...*RenderNode`). RenderNode remains a pure data struct with no construction helpers.
 
 **Acceptance Criteria:**
 
 - `toolkit/render` contains zero constructor functions for RenderNode.
 - `toolkit/dsl` imports `toolkit/render`, not vice versa.
+- `dsl.Col(...*RenderNode)` and `dsl.Col(...Element)` coexist with distinct signatures.
 - No circular dependency.
+- No `toolkit/element` package exists.
 
 #### REQ-DSL-007: Lint Gate Against Raw RenderNode Construction
 
@@ -1574,7 +1618,7 @@ No circular dependencies. render is the leaf package.
 - [ ] Builder reads signals for conditional mounting; memoized when static
 - [ ] `Render(ctx, Children)` is pure and deterministic; returns `*RenderNode` (DSL), framework wraps into `*RenderTree`
 - [ ] Render tree contains no closures; all actions are `ActionID` strings
-- [ ] DSL package (`toolkit/dsl`) provides type-safe constructors for all 7 node kinds
+- [ ] DSL package (`toolkit/dsl`) provides type-safe constructors for all render node kinds AND element tree (`New`, `Col`, `Row` for Element)
 - [ ] Theme is scoped global, injected per driver, available to DSL without ctx param
 - [ ] Nil children filtered automatically by container DSL functions
 - [ ] Inapplicable options logged (dev) / silently skipped (prod)
