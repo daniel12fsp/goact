@@ -11,7 +11,7 @@ The state model uses fine-grained reactive signals (SolidJS-style). Components o
 ## Architecture Summary
 
 - **Signals**: Component-owned reactive values. `Get()` tracks reads. `Set()` marks dirty + schedules render.
-- **Components**: Single type parameter `[P Props]`. `Render(ctx, Children)` produces pure RenderTree. Optional hooks: `Init`, `DidMount`, `WillUnmount`, `OnEvent`, `RenderError`.
+- **Components**: Single type parameter `[P Props]`. `View(ctx, Children)` returns `*RenderNode` via DSL. `ComponentBase.Render()` wraps into `*RenderTree`. Optional hooks: `Init`, `DidMount`, `WillUnmount`, `OnEvent`, `RenderError`.
 - **Element Tree**: Built by DSL each frame. Builder reads signals for conditional mounting. Instance identity by `InstanceKey`. Children are independent component instances resolved by framework before parent renders.
 - **Render Tree**: Pure-data intermediate representation with `ActionID` string event targets. No closures, no component references.
 - **Layout & Draw**: Headless layout consuming `RenderTree` + `Measurer`. Closed-set `DrawOp` output.
@@ -218,6 +218,166 @@ All indices are rune indices. Grapheme clusters count as one column.
 
 Same as original spec. Unchanged.
 
+### Data Contract: Theme
+
+**Purpose:** Per-kind default styles applied to all RenderNodes via scoped global during `View()` execution. HTML "user agent stylesheet" equivalent.
+
+| Field  | Type        | Applies To | Description                      |
+| ------ | ----------- | ---------- | -------------------------------- |
+| Text   | TextStyle   | KindText   | Default text styling             |
+| Button | ButtonStyle | KindButton | Default button appearance        |
+| Row    | RowStyle    | KindRow    | Default row layout               |
+| Col    | ColStyle    | KindColumn | Default column layout            |
+| Input  | InputStyle  | KindInput  | Default input field appearance   |
+| Image  | ImageStyle  | KindImage  | Default image sizing             |
+
+**Type definitions:**
+
+```go
+type Theme struct {
+    Text   TextStyle
+    Button ButtonStyle
+    Row    RowStyle
+    Col    ColStyle
+    Input  InputStyle
+    Image  ImageStyle
+}
+
+type TextStyle struct {
+    FontSize   int
+    FontFamily string
+    Color      Color
+    Align      Align
+}
+
+type ButtonStyle struct {
+    TextStyle                   // embedded
+    PaddingX, PaddingY int
+    MinWidth           int
+    Cursor             Cursor
+    Background         Color
+    HoverBackground    Color
+}
+
+type RowStyle struct {
+    Direction Direction // Horizontal
+    Align     Align
+    Gap       int
+    Fill      bool
+}
+
+type ColStyle struct {
+    Direction Direction // Vertical
+    Align     Align
+    Gap       int
+    Fill      bool
+}
+
+type InputStyle struct {
+    TextStyle
+    PaddingX, PaddingY int
+    Border             int
+    Background         Color
+    FocusBorderColor   Color
+}
+
+type ImageStyle struct {
+    Fit ImageFit // Cover, Contain, Fill
+}
+
+type Color struct {
+    Red, Green, Blue, Alpha uint8
+}
+
+type Align int
+const (
+    AlignStart   Align = iota
+    AlignCenter
+    AlignEnd
+    AlignStretch
+)
+
+type Direction int
+const (
+    DirectionHorizontal Direction = iota
+    DirectionVertical
+)
+
+type Cursor int
+const (
+    CursorDefault Cursor = iota
+    CursorHand
+    CursorText
+)
+
+type ImageFit int
+const (
+    ImageFitFill    ImageFit = iota
+    ImageFitContain
+    ImageFitCover
+)
+```
+
+**Scoped global access:**
+
+```go
+// toolkit/theme/theme.go
+var activeTheme atomic.Pointer[Theme]
+
+func Use(t *Theme) func() {          // returns restore function
+    prev := activeTheme.Swap(t)
+    return func() { activeTheme.Store(prev) }
+}
+func Active() *Theme { return activeTheme.Load() }
+
+var DefaultTheme = &Theme{
+    Text:   TextStyle{FontSize: 14, Color: Color{0, 0, 0, 255}, Align: AlignStart},
+    Button: ButtonStyle{TextStyle: TextStyle{FontSize: 14, Align: AlignCenter}, PaddingX: 8, PaddingY: 4, Cursor: CursorHand},
+    Row:    RowStyle{Direction: DirectionHorizontal, Align: AlignCenter, Fill: true},
+    Col:    ColStyle{Direction: DirectionVertical, Align: AlignStart, Fill: true},
+    Input:  InputStyle{TextStyle: TextStyle{FontSize: 14}, PaddingX: 4, PaddingY: 2, Border: 1},
+    Image:  ImageStyle{Fit: ImageFitContain},
+}
+```
+
+**Injections:**
+
+- Theme obtained from `driver.Theme()` during `ComponentBase.Render()`.
+- Scoped via `theme.Use(driver.Theme())` before `View()` executes; pop after.
+- Fake driver returns a test theme with known dimensions for deterministic layout tests.
+- Theme can be overridden per-component call in tests by wrapping with `theme.Use(customTheme)`.
+
+**Invariants:**
+
+- Theme is read-only during `View()` execution (no mutation by DSL functions).
+- `dsl.Text("hello")` applies `Active().Text` as default style. Options override fields.
+- Zero-value `Style` fields not set by theme default to 0 — layout interprets zero as "auto" (size to content for leaves, fill parent for containers).
+- Theme identity is stable per driver; platform X11 driver returns X11-appropriate defaults.
+
+### Data Contract: DSL Option
+
+**Purpose:** Functional option pattern for overriding per-node style and behavior. Single type shared across all DSL node functions.
+
+```go
+type Option func(*RenderNode)
+
+func WithStyle(s Style) Option         // overrides all style fields
+func OnClick(a ActionID) Option        // sets OnClick (for Image nodes)
+func WithFontSize(n int) Option        // overrides theme font size
+func WithColor(c Color) Option         // overrides theme color
+func WithBackground(c Color) Option    // overrides theme background
+func WithPadding(x, y int) Option      // overrides padding
+func WithGap(n int) Option             // overrides gap (Row/Col only)
+func WithFill(b bool) Option           // overrides fill (Row/Col only)
+```
+
+**Invariants:**
+
+- Options are applied left-to-right; later options override earlier ones for the same field.
+- `WithStyle` sets all style fields at once (override theme entirely). Individual field options (`WithFontSize`, etc.) override specific fields after theme defaults are applied.
+- Inapplicable options (e.g., `OnClick` on `dsl.Text`) are logged as warnings in dev mode, silently skipped in prod.
+- Options do not allocate — they are static function pointers. The `...Option` variadic is a slice allocation only when args > 0.
+
 ---
 
 ## Interface Contracts
@@ -226,20 +386,42 @@ Same as original spec. Unchanged.
 
 **Type:** API (required)
 
-**Purpose:** Every component MUST implement this interface.
+**Purpose:** Every component MUST implement this interface. `View()` returns a `*RenderNode` tree using the DSL. The framework's `ComponentBase.Render()` wraps it into `*RenderTree`.
 
 ```go
 type Component[P any] interface {
-    Render(ctx context.Context, children Children) (*RenderTree, error)
+    View(ctx context.Context, children Children) (*RenderNode, error)
 }
 ```
 
 **Behavior Rules:**
 
-- `Render` MUST be pure: no OS reads, no time reads, no random, no global state. Only reads from signals, props, and children.
-- `Render` MUST be deterministic: same (signal state, props, children) → identical `RenderTree`.
-- Return `nil` `RenderTree` to produce no visible output. Component stays mounted.
-- On error: if component implements `HasRenderError`, its fallback is used. Otherwise component enters error state.
+- `View` MUST be pure: no OS reads, no time reads, no random, no global state. Only reads from signals, props, and children.
+- `View` MUST be deterministic: same (signal state, props, children) → identical `*RenderNode` tree.
+- Return `nil` `*RenderNode` to produce no visible output. Component stays mounted.
+- On error: `ComponentBase.Render()` checks for `RenderError()` fallback. If present, fallback renders. Otherwise component enters error state.
+- Component MUST NOT return `*RenderTree` directly — the framework owns the wrapping.
+
+### Interface Contract: ComponentBase.Render (framework)
+
+**Type:** Framework-provided (do not override)
+
+```go
+func (b *ComponentBase[P]) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+    // 1. Push current theme via theme.Use(driver.Theme())
+    // 2. Call b.self.View(ctx, ch)
+    // 3. On error: call RenderError fallback if available
+    // 4. Wrap *RenderNode in &RenderTree{Root: node}
+    // 5. Pop theme
+}
+```
+
+**Behavior:**
+
+- Theme is scoped globally during `View()` execution (push/pop via `atomic.Pointer`).
+- `RenderError` fallback returns `*RenderNode` (not `*RenderTree`).
+- Error from `View()` with no `RenderError` fallback → component enters error state.
+- Panic in `View()` is recovered, logged, and treated as error (triggers `RenderError` if available).
 
 ### Interface Contract: HasInit
 
@@ -304,14 +486,15 @@ type HasOnEvent interface {
 
 ```go
 type HasRenderError interface {
-    RenderError(ctx context.Context, err error) (*RenderTree, error)
+    RenderError(ctx context.Context, err error) (*RenderNode, error)
 }
 ```
 
 **Behavior:**
 
-- Called when `Render()` returns an error or panics. Receives the error/panic value.
-- Returns fallback render output.
+- Called by `ComponentBase.Render()` when `View()` returns an error or panics.
+- Returns `*RenderNode` fallback output (framework wraps into `*RenderTree`).
+- Return `nil` `*RenderNode` for "no fallback visible output."
 
 ### Interface Contract: ComponentBase[P]
 
@@ -518,8 +701,8 @@ Same as original spec. Signals (`pct`, `muted`, `ready`, `err`) replace state fi
 4. Render pass (depth-first post-order):
    a. For each dirty mounted component, enter tracking context.
    b. Resolve children's RenderTrees into `Children`.
-   c. Call `Render(ctx, children)`. Track signal reads.
-   d. On error/panic: call `RenderError` if available; else nil RenderTree.
+   c. Call `ComponentBase.Render()` → pushes theme → calls `View(ctx, children)` → wraps → pops theme. Track signal reads.
+   d. On error/panic in `View()`: call `RenderError` if available; else nil RenderTree.
    e. Stitch children's output into parent's `Children` map.
 5. Assemble root `RenderTree`.
 6. `layout.Compute(renderTree, measurer)` → `LayoutResult`.
@@ -803,7 +986,7 @@ func (c *VolumeComponent) DidMount(ctx context.Context, host Host) error {
     return nil
 }
 
-func (c *VolumeComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+func (c *VolumeComponent) View(ctx context.Context, ch Children) (*RenderNode, error) {
     pct := c.pct.Get()
     muted := c.muted.Get()
     ready := c.ready.Get()
@@ -811,13 +994,17 @@ func (c *VolumeComponent) Render(ctx context.Context, ch Children) (*RenderTree,
 
     if !ready {
         if errStr != "" {
-            return buildErrorTree("ERR"), nil
+            return dsl.Text("ERR", dsl.WithStyle(render.Style{Color: render.Color{Red: 255}})), nil
         }
-        return buildPendingTree("--"), nil
+        return dsl.Text("--"), nil
     }
 
     icon := iconForPercent(pct, muted)
-    return buildVolumeTree(pct, muted, icon), nil
+    return dsl.Row(
+        dsl.Text(icon),
+        dsl.Text(fmt.Sprintf("%d%%", pct)),
+        dsl.Button(muteLabel(muted), Action("click", "toggle")),
+    ), nil
 }
 
 func (c *VolumeComponent) OnEvent(ctx context.Context, ev Event) (bool, bool, error) {
@@ -873,53 +1060,46 @@ func (c *DateTimeComponent) DidMount(ctx context.Context, host Host) error {
     return nil
 }
 
-func (c *DateTimeComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
-    return &RenderTree{
-        Kind: KindText,
-        Text: c.time.Get(),
-    }, nil
+func (c *DateTimeComponent) View(ctx context.Context, ch Children) (*RenderNode, error) {
+    return dsl.Text(c.time.Get()), nil
 }
 ```
 
-### Pattern: Counter Component
+### Pattern: Counter Component (with DSL)
 
 ```go
 type CounterComponent struct {
     ComponentBase[CounterProps]
     count *Signal[int]
-    input *Signal[input.State]
+    in    *Signal[input.State]
     label *Signal[string]
 }
 
 func (c *CounterComponent) Init(ctx context.Context, host Host) error {
     c.count = c.NewSignal(0)
-    c.input = c.NewSignal(input.State{})
+    c.in = c.NewSignal(input.State{})
     c.label = c.NewSignal("")
     return nil
 }
 
-func (c *CounterComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+func (c *CounterComponent) View(ctx context.Context, ch Children) (*RenderNode, error) {
     count := c.count.Get()
-    inState := c.input.Get()
+    inState := c.in.Get()
     label := c.label.Get()
 
-    return &RenderTree{
-        Kind: KindColumn,
-        Children: []*RenderNode{
-            // Counter row
-            {Kind: KindRow, Children: []*RenderNode{
-                {Kind: KindButton, Text: "+1", OnClick: Action("click", "inc")},
-                {Kind: KindText, Text: fmt.Sprintf("%d", count)},
-                {Kind: KindButton, Text: "-1", OnClick: Action("click", "dec")},
-            }},
-            // Input row
-            {Kind: KindRow, Children: []*RenderNode{
-                {Kind: KindInput, Input: input.MetaFrom(inState, inState.Value, "text"),
-                 FocusID: Action("focus", "input"), OnInput: Action("input", "text")},
-                {Kind: KindText, Text: label},
-            }},
-        },
-    }, nil
+    return dsl.Col(
+        dsl.Row(
+            dsl.Button("+1", Action("click", "inc")),
+            dsl.Text(fmt.Sprintf("%d", count)),
+            dsl.Button("-1", Action("click", "dec")),
+        ),
+        dsl.Row(
+            dsl.InputField(input.MetaFrom(inState, "text", "text"),
+                Action("focus", "input"),
+                Action("input", "text")),
+            dsl.Text(label),
+        ),
+    ), nil
 }
 
 func (c *CounterComponent) OnEvent(ctx context.Context, ev Event) (bool, bool, error) {
@@ -931,12 +1111,33 @@ func (c *CounterComponent) OnEvent(ctx context.Context, ev Event) (bool, bool, e
         c.count.Set(c.count.Get() - 1)
         return true, false, nil
     case Match(ev.Action, "input", "text"):
-        st := input.ApplyEvent(c.input.Get(), ev.Input)
-        c.input.Set(st)
+        st := input.ApplyEvent(c.in.Get(), ev.Input)
+        c.in.Set(st)
         c.label.Set(st.Value)
         return true, false, nil
     }
     return false, false, nil
+}
+```
+
+**Conditional children via inline func + nil gating:**
+
+```go
+func (c *CounterComponent) View(ctx context.Context, ch Children) (*RenderNode, error) {
+    count := c.count.Get()
+    return dsl.Col(
+        dsl.Row(
+            dsl.Button("+1", Action("click", "inc")),
+            dsl.Text(fmt.Sprintf("%d", count)),
+            dsl.Button("-1", Action("click", "dec")),
+            func() *RenderNode {
+                if count != 0 {
+                    return dsl.Button("Reset", Action("click", "reset"))
+                }
+                return nil  // nil children are filtered automatically
+            }(),
+        ),
+    ), nil
 }
 ```
 
@@ -956,22 +1157,314 @@ type CardComponent struct {
     ComponentBase[CardProps]
 }
 
-func (c *CardComponent) Render(ctx context.Context, ch Children) (*RenderTree, error) {
+func (c *CardComponent) View(ctx context.Context, ch Children) (*RenderNode, error) {
     header := ch.ByName("hdr")  // InstanceKey of HeaderComponent
     body := ch.ByName("bdy")
 
-    return &RenderTree{
-        Kind: KindColumn,
-        Children: []*RenderNode{
-            header.Root,
-            {Kind: KindRect, Style: Style{Height: 1}},  // separator
-            body.Root,
-        },
-    }, nil
+    return dsl.Col(
+        header.Root,
+        dsl.Separator(),
+        body.Root,
+    ), nil
 }
 
 // Header and Body are independent components with their own signals and lifecycle.
 ```
+
+---
+
+## DSL Syntax Sugar
+
+**Purpose:** Terse, type-safe constructor functions for building `*RenderNode` trees inside `View()`. Separated from `render.RenderNode` (pure data) via `toolkit/dsl` package.
+
+### Package: `toolkit/dsl`
+
+```
+toolkit/dsl/
+    node.go          // Text, Button, Image, InputField, Rect
+    container.go     // Row, RowStyled, Col, ColStyled
+    options.go       // Option type, WithStyle, OnClick, etc.
+    helpers.go       // Separator, Spacer, Tree
+    theme.go         // re-exports theme.Active() for internal use
+```
+
+### Leaf Node Constructors
+
+Required args are positional. Optional extras via `...Option`.
+
+```go
+// Text returns a KindText node with content.
+func Text(content string, opts ...Option) *RenderNode
+
+// Button returns a KindButton node with label and click action.
+func Button(label string, action render.ActionID, opts ...Option) *RenderNode
+
+// Image returns a KindImage node with source and alt text.
+// Use OnClick option for clickable images.
+func Image(src, alt string, opts ...Option) *RenderNode
+
+// InputField returns a KindInput node with metadata, focus target, and input target.
+// Name avoids collision with toolkit/input package.
+func InputField(meta render.InputMeta, focusID, onInput render.ActionID, opts ...Option) *RenderNode
+
+// Rect returns a KindRect node (backgrounds, separators).
+func Rect(opts ...Option) *RenderNode
+```
+
+**Usage:**
+
+```go
+dsl.Text("hello")
+dsl.Text("hello", dsl.WithColor(red))
+dsl.Button("+1", render.Action("click", "inc"))
+dsl.Button("+1", render.Action("click", "inc"), dsl.WithPadding(8, 4))
+dsl.Image("icon.png", "alt text")
+dsl.Image("icon.png", "alt text", dsl.OnClick(render.Action("click", "open")))
+dsl.InputField(meta, render.Action("focus", "f1"), render.Action("input", "text"))
+dsl.Rect(dsl.WithBackground(gray))
+```
+
+### Container Constructors
+
+Variadic children. Two variants: plain (theme default style) and styled (explicit Style).
+
+```go
+// Row returns a KindRow node with children. Uses theme.Row for default layout.
+func Row(children ...*RenderNode) *RenderNode
+
+// RowStyled returns a KindRow node with explicit style + children.
+func RowStyled(style render.Style, children ...*RenderNode) *RenderNode
+
+// Col returns a KindColumn node with children. Uses theme.Col for default layout.
+func Col(children ...*RenderNode) *RenderNode
+
+// ColStyled returns a KindColumn node with explicit style + children.
+func ColStyled(style render.Style, children ...*RenderNode) *RenderNode
+
+// Separator returns a 1px full-width horizontal line.
+func Separator(opts ...Option) *RenderNode
+
+// Spacer returns an empty rect node with given width and height.
+func Spacer(w, h int) *RenderNode
+
+// Tree wraps a root *RenderNode into *RenderTree. Used at return points.
+func Tree(root *RenderNode) *render.RenderTree
+```
+
+**Usage:**
+
+```go
+dsl.Row(
+    dsl.Text("left"),
+    dsl.Text("right"),
+)
+
+dsl.RowStyled(myStyle,
+    dsl.Text("left"),
+    dsl.Text("right"),
+)
+
+dsl.Col(
+    dsl.Row(dsl.Text("header")),
+    dsl.Separator(),
+    dsl.Row(dsl.Text("body")),
+)
+```
+
+**Nil child filtering:** `Row`/`Col`/`RowStyled`/`ColStyled` automatically filter `nil` children. This enables conditional inclusion via inline func:
+
+```go
+dsl.Row(
+    dsl.Button("+1", render.Action("click", "inc")),
+    func() *render.RenderNode {
+        if count != 0 {
+            return dsl.Button("Reset", render.Action("click", "reset"))
+        }
+        return nil
+    }(),
+)
+```
+
+### Options
+
+```go
+type Option func(*render.RenderNode)
+
+func WithStyle(s render.Style) Option
+func OnClick(a render.ActionID) Option
+func WithFontSize(n int) Option
+func WithColor(c render.Color) Option
+func WithBackground(c render.Color) Option
+func WithPadding(x, y int) Option
+func WithGap(n int) Option
+func WithFill(b bool) Option
+```
+
+**Application order:** Theme default → `...Option` left-to-right → final `RenderNode`.
+
+**Nonsense options:** `OnClick` on `Text`/`InputField` is logged as warning (dev), silently ignored (prod). Layout validation confirms `ActionID` namespace vs trigger field match.
+
+### DSL Return vs Element Tree
+
+The DSL constructs `*RenderNode` trees for `View()`. The element tree (component mounting) uses a separate builder API returning `Element`. These are distinct concerns — DSL is pure data construction; element tree carries component lifecycle (mount/unmount/sweep).
+
+```go
+// In View(): DSL constructs RenderNodes
+func (c *Counter) View(ctx context.Context, ch Children) (*RenderNode, error) {
+    return dsl.Col(dsl.Row(...)), nil
+}
+
+// In rootBuilder(): Element tree for component mounting
+func rootBuilder() Element {
+    return RowComponent("counter", RowToken, RowProps{},
+        CounterComponent("count", CounterToken, CounterProps{}),
+    )
+}
+```
+
+### Component Interface (View)
+
+The `Component` interface uses `View()` returning `*RenderNode`. `ComponentBase.Render()` wraps into `*RenderTree`:
+
+```go
+type Component[P any] interface {
+    View(ctx context.Context, children Children) (*RenderNode, error)
+}
+
+// ComponentBase provides Render() as the framework-facing method:
+func (b *ComponentBase[P]) Render(ctx context.Context, ch Children) (*render.RenderTree, error) {
+    restore := theme.Use(b.host.Window().Driver().Theme())
+    defer restore()
+    node, err := b.self.View(ctx, ch)
+    if err != nil {
+        if re, ok := b.self.(HasRenderError); ok {
+            fallback, fbErr := re.RenderError(ctx, err)
+            if fbErr != nil { return nil, fbErr }
+            if fallback == nil { return nil, nil }
+            return &render.RenderTree{Root: fallback}, nil
+        }
+        return nil, err
+    }
+    if node == nil { return nil, nil }
+    return &render.RenderTree{Root: node}, nil
+}
+```
+
+**Enforcement:** Components implement `View()`, not `Render()`. `ComponentBase.Render()` is unexported logic. This prevents components from constructing `*RenderTree` directly — they can only produce `*RenderNode` via DSL.
+
+### Import Convention
+
+A typical component `View()` file imports:
+
+```go
+import (
+    "toolkit/dsl"
+    "toolkit/render"    // ActionID, Style, Color, InputMeta
+    "toolkit/component" // Children (passed to View)
+)
+```
+
+Additional imports per component needs: `toolkit/input` (for `State`, `MetaFrom`, `ApplyEvent`), `toolkit/hooks` (for lifecycle marker interfaces).
+
+### Lint Enforcement
+
+- Custom `golangci-lint` rule: forbid `&render.RenderNode{` in component directories.
+- CI gate ensures all component render output goes through DSL.
+
+### Package Dependency Graph
+
+```
+toolkit/dsl → render, theme, input
+toolkit/theme → render (for Style, Color)
+toolkit/component → render, signal, hooks, children
+toolkit/hooks → render (for Event, RenderNode)
+toolkit/children → render
+
+No circular dependencies. render is the leaf package.
+```
+
+### Requirements
+
+#### REQ-DSL-001: Component Interface Uses View()
+
+**Level:** MUST
+
+**Statement:** The `Component[P]` interface MUST define `View(ctx, children) (*RenderNode, error)`, not `Render(ctx, children) (*RenderTree, error)`. `ComponentBase.Render()` wraps the result.
+
+**Acceptance Criteria:**
+
+- Component implements `View()` — compiles as `Component[P]`.
+- Component author cannot return `*RenderTree` — type system prevents it.
+- `ComponentBase.Render()` is not overridable.
+
+#### REQ-DSL-002: DSL Constructors Produce Valid RenderNodes
+
+**Level:** MUST
+
+**Statement:** `dsl.Text`, `dsl.Button`, `dsl.Image`, `dsl.InputField`, `dsl.Rect`, `dsl.Row`, `dsl.Col` MUST produce `*RenderNode` values with correct `Kind`, fields set, and theme defaults applied. Output MUST be deterministic.
+
+**Acceptance Criteria:**
+
+- `dsl.Text("hello")` produces `RenderNode{Kind: KindText, Text: "hello", Style: theme.Text}`.
+- `dsl.Button("+1", action)` produces `RenderNode{Kind: KindButton, Text: "+1", OnClick: action}`.
+- Same inputs → identical output (deterministic).
+
+#### REQ-DSL-003: Theme Scoped Global
+
+**Level:** MUST
+
+**Statement:** Theme MUST be a scoped global set via `theme.Use()` before `View()` executes and restored after. DSL functions read theme via `theme.Active()`. No context parameter required on DSL calls.
+
+**Acceptance Criteria:**
+
+- Nested theme scopes restore correctly.
+- Concurrent tests with different themes do not interfere.
+- Default theme produces visible output (zero-width nodes not silently invisible).
+
+#### REQ-DSL-004: Nil Child Filtering
+
+**Level:** MUST
+
+**Statement:** `Row`, `Col`, `RowStyled`, `ColStyled` MUST filter nil children. Conditional children expressed via inline func returning nil are skipped.
+
+**Acceptance Criteria:**
+
+- `dsl.Row(dsl.Text("a"), nil, dsl.Text("b"))` → 2 children.
+- Inline func returning nil → child excluded, no panic.
+
+#### REQ-DSL-005: Inapplicable Options Logged
+
+**Level:** MUST
+
+**Statement:** Options inapplicable to a node kind (e.g., `OnClick` on `Text`) MUST log a warning in dev mode and be silently skipped in prod. Must not panic, must not corrupt RenderNode.
+
+**Acceptance Criteria:**
+
+- `dsl.Text("hello", dsl.OnClick(action))` → warning logged (dev), node renders normally with no OnClick.
+- Layout pass catches namespace mismatch independently.
+
+#### REQ-DSL-006: DSL Package Separate from Render
+
+**Level:** MUST
+
+**Statement:** The DSL package (`toolkit/dsl`) MUST be a separate package from `toolkit/render`. RenderNode remains a pure data struct with no construction helpers.
+
+**Acceptance Criteria:**
+
+- `toolkit/render` contains zero constructor functions for RenderNode.
+- `toolkit/dsl` imports `toolkit/render`, not vice versa.
+- No circular dependency.
+
+#### REQ-DSL-007: Lint Gate Against Raw RenderNode Construction
+
+**Level:** SHOULD
+
+**Statement:** A `golangci-lint` custom rule SHOULD forbid `&render.RenderNode{` in component package directories. Enforcement is at CI level, not compile-time.
+
+**Acceptance Criteria:**
+
+- Lint rule catches `&render.RenderNode{Kind: ...}`.
+- `//nolint:dsl-raw` escape hatch for test helpers and layout engine internals.
 
 ---
 
@@ -989,7 +1482,7 @@ func (c *CardComponent) Render(ctx context.Context, ch Children) (*RenderTree, e
 | Worker goroutine panics                                                             | Recovered, logged, worker marked done                                          |
 | Signal write after component unmount                                                | No-op (signal closed)                                                          |
 | Set signal to identical value (==)                                                  | No-op, no invalidation                                                         |
-| Render() panics                                                                     | Recovered, logged. `RenderError` called if available. Component stays mounted. |
+| View() panics                                                                       | Recovered, logged. `RenderError` called if available. Component stays mounted. |
 | Panic on consecutive frames without recovery                                        | Log suppressed after first. Error fallback rendered.                           |
 | Click on disabled input                                                             | No focus change, no caret, no event                                            |
 | Click at coordinates with no hit region                                             | Blur if dirty input focused; otherwise no-op                                   |
@@ -1013,8 +1506,13 @@ func (c *CardComponent) Render(ctx context.Context, ch Children) (*RenderTree, e
 - [ ] Mount failure rolls back already-mounted siblings
 - [ ] Unmount order: mark → cancel ctx → close signals → `WillUnmount` → wait workers
 - [ ] Builder reads signals for conditional mounting; memoized when static
-- [ ] `Render(ctx, Children)` is pure and deterministic
+- [ ] `View(ctx, Children)` is pure and deterministic; returns `*RenderNode` (DSL), framework wraps into `*RenderTree`
 - [ ] Render tree contains no closures; all actions are `ActionID` strings
+- [ ] DSL package (`toolkit/dsl`) provides type-safe constructors for all 7 node kinds
+- [ ] Theme is scoped global, injected per driver, available to DSL without ctx param
+- [ ] Nil children filtered automatically by container DSL functions
+- [ ] Inapplicable options logged (dev) / silently skipped (prod)
+- [ ] Lint rule forbids raw `&render.RenderNode{` in component directories
 - [ ] Layout headless with injected `Measurer`; produces deterministic `LayoutResult`
 - [ ] Render produces closed-set `DrawOp`s; same input → identical `Frame`
 - [ ] `ActionID` namespace matches trigger field
