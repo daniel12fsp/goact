@@ -433,7 +433,7 @@ ${freshPrompt}`;
 function runPi(prompt, tid, attempt) {
   const tag = `${tid}/${attempt}`;
   return new Promise((resolve) => {
-    const child = spawn("pi", ["--model", model, "-p", "--no-session"], {
+    const child = spawn("pi", ["--model", model, "--mode", "json", "--no-session"], {
       cwd: PROJECT_ROOT,
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -442,14 +442,131 @@ function runPi(prompt, tid, attempt) {
     child.stdin.end();
 
     let out = "";
+    let lineBuf = "";
+    let textAcc = ""; // accumulate text_delta chunks
+
+    function flushText() {
+      if (textAcc.trim()) {
+        logStream.write(`[${tag}] ${textAcc.trim()}\n`);
+        textAcc = "";
+      }
+    }
+
+    function fmtResult(content) {
+      if (!content) return "(empty)";
+      if (Array.isArray(content)) {
+        const texts = content
+          .filter((c) => c.type === "text")
+          .map((c) => c.text);
+        return texts.join("\n").slice(0, 500);
+      }
+      return String(content).slice(0, 500);
+    }
+
+    function handleJSONLine(line) {
+      let ev;
+      try { ev = JSON.parse(line); } catch { return; }
+
+      switch (ev.type) {
+        case "session":
+          logStream.write(`[${tag}] [session] id=${ev.id} cwd=${ev.cwd}\n`);
+          break;
+
+        case "tool_execution_start":
+          flushText();
+          logStream.write(`[${tag}] [tool:${ev.toolName}] ${JSON.stringify(ev.args)}\n`);
+          break;
+
+        case "tool_execution_end":
+          flushText();
+          logStream.write(
+            `[${tag}] [tool:${ev.toolName}] => ${ev.isError ? "ERROR" : "OK"}: ${fmtResult(ev.result?.content).slice(0, 300)}\n`,
+          );
+          break;
+
+        case "message_update": {
+          const delta = ev.assistantMessageEvent;
+          if (!delta) break;
+          if (delta.type === "text_delta") {
+            textAcc += delta.delta;
+            // flush on newlines to keep log live
+            if (textAcc.includes("\n")) {
+              const lines = textAcc.split("\n");
+              for (let i = 0; i < lines.length - 1; i++) {
+                if (lines[i].trim()) logStream.write(`[${tag}] ${lines[i].trim()}\n`);
+              }
+              textAcc = lines[lines.length - 1];
+            }
+          } else if (delta.type === "toolcall_start") {
+            flushText();
+            logStream.write(`[${tag}] [toolcall:${delta.toolName}] ${JSON.stringify(delta.args)}\n`);
+          } else if (delta.type === "thinking_delta") {
+            // skip verbose thinking output, just note it
+          }
+          break;
+        }
+
+        case "turn_start":
+          flushText();
+          logStream.write(`[${tag}] [turn_start]\n`);
+          break;
+
+        case "turn_end":
+          flushText();
+          logStream.write(`[${tag}] [turn_end]\n`);
+          break;
+
+        case "agent_start":
+          logStream.write(`[${tag}] [agent_start]\n`);
+          break;
+
+        case "agent_end":
+          flushText();
+          logStream.write(`[${tag}] [agent_end]\n`);
+          break;
+
+        case "auto_retry_start":
+          logStream.write(`[${tag}] [auto_retry] attempt=${ev.attempt}/${ev.maxAttempts} delay=${ev.delayMs}ms: ${ev.errorMessage}\n`);
+          break;
+
+        case "auto_retry_end":
+          logStream.write(`[${tag}] [auto_retry] ${ev.success ? "recovered" : "FAILED"} attempt=${ev.attempt}${ev.finalError ? ": " + ev.finalError : ""}\n`);
+          break;
+
+        case "compaction_start":
+          logStream.write(`[${tag}] [compaction] reason=${ev.reason}\n`);
+          break;
+
+        case "compaction_end":
+          logStream.write(`[${tag}] [compaction] ${ev.aborted ? "aborted" : "done"} willRetry=${ev.willRetry}\n`);
+          break;
+
+        case "queue_update":
+          // skip queue updates (noisy)
+          break;
+
+        default:
+          // catch-all for unexpected events
+          if (ev.type !== "message_start" && ev.type !== "message_end") {
+            logStream.write(`[${tag}] [${ev.type}]\n`);
+          }
+      }
+    }
+
     child.stdout.on("data", (d) => {
       const text = d.toString();
       out += text;
-      // Stream to log in real-time with task/attempt tag.
-      text.split("\n").filter((l) => l.trim()).forEach((line) => {
-        logStream.write(`[${tag}] ${line}\n`);
-      });
+      lineBuf += text;
+      // Process complete JSONL lines
+      while (true) {
+        const nl = lineBuf.indexOf("\n");
+        if (nl === -1) break;
+        const line = lineBuf.slice(0, nl);
+        lineBuf = lineBuf.slice(nl + 1);
+        if (line.trim()) handleJSONLine(line);
+      }
     });
+
     child.stderr.on("data", (d) => {
       const text = d.toString();
       out += text;
@@ -459,6 +576,9 @@ function runPi(prompt, tid, attempt) {
     });
 
     child.on("close", (code) => {
+      flushText();
+      // Process any remaining buffer
+      if (lineBuf.trim()) handleJSONLine(lineBuf);
       log(`pi exited code=${code} output_len=${out.length}`);
       resolve(code);
     });
