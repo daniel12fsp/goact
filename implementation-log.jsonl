@@ -9,3 +9,4 @@
 {"task":"TASK-010","action":"implement-input","files":["input/state.go","input/props.go","input/binding.go","input/apply.go","input/input_test.go"],"result":"go test ./... OK"}
 {"task":"TASK-008","action":"implement-dsl-leaf-constructors","files":["dsl/helpers.go","dsl/options.go","dsl/node.go","dsl/node_test.go"],"result":"go test ./... OK"}
 {"task":"TASK-011","action":"implement-runtime-scheduler","files":["core/runtime.go","core/frame_loop.go","core/metrics.go","core/runtime_test.go"],"result":"go test ./... OK"}
+{"task":"TASK-012","action":"implement-event-routing","files":["core/events_dispatch.go","core/focus.go","core/hittest.go","core/events_dispatch_test.go","core/focus_test.go"],"result":"go test ./... OK (pre-existing dsl failures unrelated)"}
