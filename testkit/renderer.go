@@ -1,0 +1,63 @@
+package testkit
+
+import (
+	"fmt"
+	"toolkit/render"
+)
+
+// Renderer records frames for deterministic testing.
+type Renderer struct {
+	frames []render.Frame
+}
+
+// NewRenderer creates a Renderer with no recorded frames.
+func NewRenderer() *Renderer {
+	return &Renderer{}
+}
+
+// RecordFrame appends a render frame to the internal store.
+func (r *Renderer) RecordFrame(frame render.Frame) {
+	r.frames = append(r.frames, frame)
+}
+
+// Frames returns all recorded frames.
+func (r *Renderer) Frames() []render.Frame { return r.frames }
+
+// LastFrame returns the most recent frame, or zero value if none recorded.
+func (r *Renderer) LastFrame() render.Frame {
+	if len(r.frames) == 0 {
+		return render.Frame{}
+	}
+	return r.frames[len(r.frames)-1]
+}
+
+// FrameCount returns the number of recorded frames.
+func (r *Renderer) FrameCount() int { return len(r.frames) }
+
+// Reset clears all recorded frames.
+func (r *Renderer) Reset() { r.frames = nil }
+
+// FrameDrawOps returns the draw ops from a specific frame as strings.
+// Returns nil if the frame index is out of range.
+func (r *Renderer) FrameDrawOps(frameIdx int) []string {
+	if frameIdx < 0 || frameIdx >= len(r.frames) {
+		return nil
+	}
+	f := r.frames[frameIdx]
+	ops := make([]string, len(f.DrawOps))
+	for i, op := range f.DrawOps {
+		ops[i] = fmt.Sprintf("DrawOp{Kind:%d,Z:%d}", op.Kind, op.Z)
+	}
+	return ops
+}
+
+// AllDrawOps returns all draw ops across all frames as strings.
+func (r *Renderer) AllDrawOps() []string {
+	var all []string
+	for _, f := range r.frames {
+		for _, op := range f.DrawOps {
+			all = append(all, fmt.Sprintf("DrawOp{Kind:%d,Z:%d}", op.Kind, op.Z))
+		}
+	}
+	return all
+}
