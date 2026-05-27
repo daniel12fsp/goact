@@ -1,0 +1,51 @@
+{
+  "architecture_validation": {
+    "adapters_used_for_platform_behavior": true,
+    "core_contracts_defined_before_adapters": true,
+    "fake_adapters_used_for_tests": true,
+    "headless_packages_used_for_reusable_logic": true,
+    "platform_implementations_injected": true,
+    "plugins_used_for_extension": true,
+    "rendering_separate": true
+  },
+  "coverage_summary": {
+    "requirements_mapped_to_graph": 46,
+    "requirements_mapped_to_tasks": 46,
+    "requirements_with_verification": 46,
+    "total_requirements": 46
+  },
+  "dag_validation": {
+    "all_nodes_have_stable_ids": true,
+    "all_task_dependencies_valid": true,
+    "first_task_has_no_dependencies": true,
+    "has_cycles": false
+  },
+  "git_validation": {
+    "clean_after_commit": false,
+    "commit_hash": "",
+    "files_changed": [
+      "spec/dag-review.md",
+      "spec/requirements.jsonl",
+      "spec/graph.jsonl",
+      "spec/tasks.jsonl",
+      "spec/validation.json"
+    ],
+    "files_committed": [],
+    "final_git_status": "",
+    "start_git_status": "?? spec/dag-review.md"
+  },
+  "missing_requirement_mappings": [],
+  "missing_tests": [],
+  "performance_validation": {
+    "fps_minimum": 60,
+    "frame_time_total_ms": 16.67,
+    "no_unnecessary_ui_work_every_frame": true,
+    "ui_cost_budget_ms": "1-2"
+  },
+  "test_validation": {
+    "deterministic_tests_required": true,
+    "every_task_has_acceptance_criteria": true,
+    "every_task_has_verification_commands": true
+  },
+  "unresolved_ambiguities": []
+}
