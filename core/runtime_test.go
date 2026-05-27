@@ -1,0 +1,244 @@
+package core
+
+import (
+	"testing"
+	"time"
+)
+
+// fakeClock implements Clock for deterministic testing.
+type fakeClock struct {
+	now time.Time
+}
+
+func (f *fakeClock) Now() time.Time { return f.now }
+
+func (f *fakeClock) Since(t time.Time) time.Duration { return f.now.Sub(t) }
+
+func (f *fakeClock) Advance(d time.Duration) { f.now = f.now.Add(d) }
+
+func TestRuntimeFreshCountersZero(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&fakeClock{}, 0)
+	// No work → counters all zero.
+	if !rt.Counters().Zero() {
+		t.Errorf("expected zero counters on fresh Runtime, got %+v", rt.Counters())
+	}
+}
+
+func TestRuntimeMarkDirtyReturnsPendingOnce(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&fakeClock{}, 0)
+
+	// First MarkDirty should return true (triggers pending).
+	if !rt.MarkDirty() {
+		t.Error("expected first MarkDirty to return true")
+	}
+	if !rt.IsPending() {
+		t.Error("expected IsPending after first MarkDirty")
+	}
+	if !rt.IsDirty() {
+		t.Error("expected IsDirty after MarkDirty")
+	}
+
+	// Subsequent MarkDirty calls should return false (already pending).
+	if rt.MarkDirty() {
+		t.Error("expected second MarkDirty to return false (backpressure)")
+	}
+	if rt.MarkDirty() {
+		t.Error("expected third MarkDirty to return false (backpressure)")
+	}
+
+	// Still pending.
+	if !rt.IsPending() {
+		t.Error("expected still pending")
+	}
+	if !rt.IsDirty() {
+		t.Error("expected still dirty")
+	}
+}
+
+func TestRuntimeBeginFrameClearsPending(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	rt.MarkDirty()
+	if !rt.BeginFrame() {
+		t.Fatal("expected BeginFrame to return true when dirty")
+	}
+
+	// Pending should be cleared, but dirty still set until EndFrame.
+	if rt.IsPending() {
+		t.Error("expected pending cleared after BeginFrame")
+	}
+	if !rt.IsDirty() {
+		t.Error("expected still dirty until EndFrame")
+	}
+
+	rt.EndFrame()
+
+	if rt.IsPending() {
+		t.Error("expected pending cleared after EndFrame")
+	}
+	if rt.IsDirty() {
+		t.Error("expected dirty cleared after EndFrame")
+	}
+
+	// Should have recorded one frame.
+	if rt.Counters().TotalFrames != 1 {
+		t.Errorf("expected 1 frame, got %d", rt.Counters().TotalFrames)
+	}
+}
+
+func TestRuntimeIdleFrameNoWork(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// No dirty set → BeginFrame returns false.
+	if rt.BeginFrame() {
+		t.Error("expected BeginFrame to return false when not dirty")
+	}
+
+	// No frames should be recorded (idle is tracked separately).
+	if rt.Counters().TotalFrames != 0 {
+		t.Errorf("expected 0 total frames, got %d", rt.Counters().TotalFrames)
+	}
+	if rt.Counters().IdleFrames == 0 {
+		t.Error("expected idle frame counted")
+	}
+}
+
+func TestRuntime30HzCapSuppressesExcessRedraws(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	// 30 Hz → ~33.33 ms minimum period.
+	rt := NewRuntime(fc, 30)
+
+	// Step at 8ms intervals for 100ms (13 steps).
+	// At 30 Hz, ~3 frames should be allowed (at t=0ms, t=33ms, t=67ms, t=100ms).
+	const step = 8 * time.Millisecond
+	const steps = 13 // 104 ms total
+	for i := 0; i < steps; i++ {
+		rt.MarkDirty()
+		if rt.BeginFrame() {
+			rt.EndFrame()
+		}
+		fc.Advance(step)
+	}
+
+	c := rt.Counters()
+	// At 30 Hz over 104ms: allowed frames at 0ms, 33ms, 67ms, 100ms → ~4 max.
+	if c.TotalFrames > 5 {
+		t.Errorf("expected ≤5 frames at 30 Hz over 104ms, got %d", c.TotalFrames)
+	}
+	if c.TotalFrames < 2 {
+		t.Errorf("expected at least 2 frames at 30 Hz over 104ms, got %d", c.TotalFrames)
+	}
+}
+
+func TestRuntimeUncappedEveryMarkDirtyFrames(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0) // uncapped
+
+	for i := 0; i < 10; i++ {
+		rt.MarkDirty()
+		if rt.BeginFrame() {
+			rt.EndFrame()
+		}
+		fc.Advance(time.Millisecond)
+	}
+
+	c := rt.Counters()
+	// Uncapped → every MarkDirty+BeginFrame should produce a frame.
+	if c.TotalFrames != 10 {
+		t.Errorf("expected 10 frames (uncapped), got %d", c.TotalFrames)
+	}
+	if c.IdleFrames != 0 {
+		t.Errorf("expected 0 idle frames (uncapped), got %d", c.IdleFrames)
+	}
+}
+
+func TestRuntimeSetMaxHzAtRuntime(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 1000) // practically uncapped
+
+	// Switch to 10 Hz cap.
+	rt.SetMaxHz(10)
+
+	for i := 0; i < 10; i++ {
+		rt.MarkDirty()
+		if rt.BeginFrame() {
+			rt.EndFrame()
+		}
+		fc.Advance(10 * time.Millisecond)
+	}
+
+	c := rt.Counters()
+	// 10 Hz = 100ms period. Over 100ms (10 steps × 10ms), at most 2 frames.
+	if c.TotalFrames > 3 {
+		t.Errorf("expected ≤3 frames at 10 Hz, got %d", c.TotalFrames)
+	}
+}
+
+func TestRuntimeReset(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 60)
+
+	rt.MarkDirty()
+	rt.BeginFrame()
+	rt.EndFrame()
+	rt.MarkDirty()
+	rt.BeginFrame()
+	rt.EndFrame()
+
+	if rt.Counters().TotalFrames != 2 {
+		t.Fatalf("expected 2 frames before reset, got %d", rt.Counters().TotalFrames)
+	}
+
+	rt.Reset()
+
+	if !rt.Counters().Zero() {
+		t.Errorf("expected zero counters after Reset, got %+v", rt.Counters())
+	}
+	if rt.IsDirty() {
+		t.Error("expected not dirty after Reset")
+	}
+	if rt.IsPending() {
+		t.Error("expected not pending after Reset")
+	}
+}
+
+// Test that MetricsFromFrames handles empty input.
+func TestMetricsFromFramesEmpty(t *testing.T) {
+	t.Parallel()
+	m := MetricsFromFrames(nil)
+	if len(m.Frames) != 0 {
+		t.Error("expected empty frames slice")
+	}
+	if m.MinFrameTime != 0 || m.MaxFrameTime != 0 || m.AvgFrameTime != 0 {
+		t.Error("expected zero timings for empty input")
+	}
+}
+
+func TestMetricsFromFramesAggregates(t *testing.T) {
+	t.Parallel()
+	frames := []FrameInfo{
+		{Total: 10 * time.Millisecond},
+		{Total: 20 * time.Millisecond},
+		{Total: 30 * time.Millisecond},
+	}
+	m := MetricsFromFrames(frames)
+	if m.MinFrameTime != 10*time.Millisecond {
+		t.Errorf("min: want 10ms, got %v", m.MinFrameTime)
+	}
+	if m.MaxFrameTime != 30*time.Millisecond {
+		t.Errorf("max: want 30ms, got %v", m.MaxFrameTime)
+	}
+	if m.AvgFrameTime != 20*time.Millisecond {
+		t.Errorf("avg: want 20ms, got %v", m.AvgFrameTime)
+	}
+}
