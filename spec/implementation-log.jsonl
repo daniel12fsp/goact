@@ -5,3 +5,4 @@
 {"task_id":"TASK-018","status":"implemented","files":["apps/sample/sample_count.go","apps/sample/sample_count_test.go"]}
 {"task_id":"TASK-019","status":"implemented","files":["apps/sample/sample_input.go","apps/sample/screen.go","apps/sample/sample_input_test.go","apps/sample/integration_test.go"]}
 {"task_id":"TASK-020","status":"implemented","files":["headless/bar/config.go","headless/bar/services.go","headless/bar/fakes.go","headless/bar/services_test.go"]}
+{"task_id":"TASK-022","status":"implemented","files":["apps/bar/cpu.go","apps/bar/cpu_test.go"]}
