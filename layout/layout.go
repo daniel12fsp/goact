@@ -1,0 +1,99 @@
+// Package layout provides headless layout computation, hit regions,
+// measurement caching, and draw-op building from a render tree.
+package layout
+
+import (
+	"toolkit/flex"
+	"toolkit/render"
+)
+
+// PositionedNode is a render node with its computed absolute layout rect.
+type PositionedNode struct {
+	Node render.RenderNode
+	Rect flex.Rect
+	Z    int
+}
+
+// HitRegion defines an interactive area in screen coordinates.
+type HitRegion struct {
+	Rect   flex.Rect
+	Action render.ActionID
+	Z      int
+}
+
+const (
+	// DefaultCanvasWidth is the default viewport width when no size is specified.
+	DefaultCanvasWidth float64 = 800
+	// DefaultCanvasHeight is the default viewport height when no size is specified.
+	DefaultCanvasHeight float64 = 600
+)
+
+// LayoutNode walks a render node tree (by pointer to preserve flex metadata)
+// and returns flat lists of positioned nodes and hit regions.
+func LayoutNode(root *render.RenderNode, viewport flex.Rect) ([]PositionedNode, []HitRegion) {
+	if root == nil {
+		return nil, nil
+	}
+	return layoutNode(root, viewport, 0)
+}
+
+// Layout is a convenience wrapper over LayoutNode using the tree's root
+// and the default viewport. NOTE: because flex stores metadata by node pointer,
+// calling Layout with a tree value that was copied will lose flex metadata.
+// Prefer LayoutNode when possible.
+func Layout(tree render.RenderTree) ([]PositionedNode, []HitRegion) {
+	return LayoutNode(&tree.Root, flex.Rect{Width: DefaultCanvasWidth, Height: DefaultCanvasHeight})
+}
+
+func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {
+	isFlex := n.Kind == flex.KindRow || n.Kind == flex.KindCol
+
+	var nodes []PositionedNode
+	var regions []HitRegion
+
+	// Self node positioned at container rect (its allocated space).
+	myRect := containerRect
+	nodes = append(nodes, PositionedNode{Node: *n, Rect: myRect, Z: z})
+
+	for _, action := range n.Actions {
+		regions = append(regions, HitRegion{Rect: myRect, Action: action, Z: z})
+	}
+
+	if len(n.Children) == 0 {
+		return nodes, regions
+	}
+
+	if isFlex {
+		c := flex.ContainerFor(n)
+		if c.Width == 0 {
+			c.Width = myRect.Width
+		}
+		if c.Height == 0 {
+			c.Height = myRect.Height
+		}
+
+		items := make([]flex.Item, len(n.Children))
+		for i := range n.Children {
+			items[i] = flex.ItemFor(&n.Children[i])
+		}
+
+		childRects := flex.Compute(c, items)
+		for i := range n.Children {
+			childRect := childRects[i]
+			childRect.X += myRect.X
+			childRect.Y += myRect.Y
+			cn, cr := layoutNode(&n.Children[i], childRect, z+1)
+			nodes = append(nodes, cn...)
+			regions = append(regions, cr...)
+		}
+	} else {
+		// Non-flex container: children share the parent rect (stack layout).
+		for i := range n.Children {
+			cn, cr := layoutNode(&n.Children[i], myRect, z+1)
+			nodes = append(nodes, cn...)
+			regions = append(regions, cr...)
+		}
+	}
+
+	return nodes, regions
+}

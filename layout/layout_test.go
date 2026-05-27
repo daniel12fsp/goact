@@ -1,0 +1,340 @@
+package layout
+
+import (
+	"math"
+	"testing"
+
+	"toolkit/flex"
+	"toolkit/render"
+)
+
+func almostEqual(a, b float64) bool {
+	return math.Abs(a-b) < 1e-9
+}
+
+func rectEqual(a, b flex.Rect) bool {
+	return almostEqual(a.X, b.X) && almostEqual(a.Y, b.Y) &&
+		almostEqual(a.Width, b.Width) && almostEqual(a.Height, b.Height)
+}
+
+// --- Layout tests: flex-backed rect positions ---
+
+func TestLayout_EmptyTree(t *testing.T) {
+	tree := render.RenderTree{Root: render.RenderNode{Kind: flex.KindRow}}
+	nodes, regions := Layout(tree)
+	if len(nodes) != 1 {
+		t.Errorf("expected 1 node, got %d", len(nodes))
+	}
+	if len(regions) != 0 {
+		t.Errorf("expected 0 regions, got %d", len(regions))
+	}
+}
+
+func TestLayout_ChildrenPositionedByFlex(t *testing.T) {
+	// A row container with two fixed-width children.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2)
+
+	flex.WithContainer(root, flex.WithSize(200, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(80))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(80))
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 200, Height: 100})
+
+	// 3 nodes: root + c1 + c2
+	if len(nodes) != 3 {
+		t.Fatalf("expected 3 nodes, got %d", len(nodes))
+	}
+
+	// Root occupies the full 200x100.
+	if !rectEqual(nodes[0].Rect, flex.Rect{X: 0, Y: 0, Width: 200, Height: 100}) {
+		t.Errorf("root rect = %+v, want %+v", nodes[0].Rect, flex.Rect{Width: 200, Height: 100})
+	}
+
+	// Flex row: each child is 80 wide, aligned to left (flex-start), cross = 100 (stretch).
+	want0 := flex.Rect{X: 0, Y: 0, Width: 80, Height: 100}
+	want1 := flex.Rect{X: 80, Y: 0, Width: 80, Height: 100}
+
+	if !rectEqual(nodes[1].Rect, want0) {
+		t.Errorf("child 0 rect = %+v, want %+v", nodes[1].Rect, want0)
+	}
+	if !rectEqual(nodes[2].Rect, want1) {
+		t.Errorf("child 1 rect = %+v, want %+v", nodes[2].Rect, want1)
+	}
+}
+
+func TestLayout_ColumnChildren(t *testing.T) {
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := flex.Col(&c1, &c2)
+
+	flex.WithContainer(root, flex.WithSize(100, 200), flex.WithDirection(flex.DirectionColumn))
+	flex.WithItem(&root.Children[0], flex.WithItemHeight(80))
+	flex.WithItem(&root.Children[1], flex.WithItemHeight(80))
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 100, Height: 200})
+
+	if len(nodes) != 3 {
+		t.Fatalf("expected 3 nodes, got %d", len(nodes))
+	}
+
+	// Column: items stack vertically.
+	want0 := flex.Rect{X: 0, Y: 0, Width: 100, Height: 80}
+	want1 := flex.Rect{X: 0, Y: 80, Width: 100, Height: 80}
+
+	if !rectEqual(nodes[1].Rect, want0) {
+		t.Errorf("child 0 rect = %+v, want %+v", nodes[1].Rect, want0)
+	}
+	if !rectEqual(nodes[2].Rect, want1) {
+		t.Errorf("child 1 rect = %+v, want %+v", nodes[2].Rect, want1)
+	}
+}
+
+func TestLayout_NestedFlex(t *testing.T) {
+	// Row containing a column. Flex metadata must be registered
+	// on the actual slice elements, not on separate variables that
+	// get copied into slices (which changes their addresses, breaking
+	// the pointer-based flex metadata maps).
+	grandchild := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(flex.Col(&grandchild))
+	flex.WithContainer(root, flex.WithSize(300, 100))
+	// Register container on the actual slice element, not on a detached variable.
+	flex.WithContainer(&root.Children[0],
+		flex.WithDirection(flex.DirectionColumn),
+		flex.WithSize(150, 100),
+	)
+	// Row item config for the column child: width 150.
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(150))
+	// Column item config for the grandchild: height 50.
+	flex.WithItem(&root.Children[0].Children[0], flex.WithItemHeight(50))
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 300, Height: 100})
+
+	// 3 nodes: root, child col, grandchild
+	if len(nodes) != 3 {
+		t.Fatalf("expected 3 nodes, got %d", len(nodes))
+	}
+
+	// Child col is at root's allocated position.
+	if !rectEqual(nodes[1].Rect, flex.Rect{X: 0, Y: 0, Width: 150, Height: 100}) {
+		t.Errorf("child col rect = %+v", nodes[1].Rect)
+	}
+	// Grandchild is at col's internal position.
+	if !rectEqual(nodes[2].Rect, flex.Rect{X: 0, Y: 0, Width: 150, Height: 50}) {
+		t.Errorf("grandchild rect = %+v", nodes[2].Rect)
+	}
+}
+
+// --- Hit region tests ---
+
+func TestHitRegion_Collected(t *testing.T) {
+	action := render.ActionID("nav:back")
+	c1 := render.RenderNode{
+		Kind:    render.KindView,
+		Actions: map[string]render.ActionID{"click": action},
+	}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2)
+
+	flex.WithContainer(root, flex.WithSize(200, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(100))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(100))
+
+	_, regions := LayoutNode(root, flex.Rect{Width: 200, Height: 100})
+
+	if len(regions) != 1 {
+		t.Fatalf("expected 1 hit region, got %d", len(regions))
+	}
+	if regions[0].Action != action {
+		t.Errorf("region action = %q, want %q", regions[0].Action, action)
+	}
+}
+
+func TestHitRegion_MultipleNodes(t *testing.T) {
+	action1 := render.ActionID("a:first")
+	action2 := render.ActionID("b:second")
+	c1 := render.RenderNode{
+		Kind:    render.KindView,
+		Actions: map[string]render.ActionID{"a": action1},
+	}
+	c2 := render.RenderNode{
+		Kind:    render.KindView,
+		Actions: map[string]render.ActionID{"b": action2},
+	}
+	root := flex.Row(&c1, &c2)
+
+	flex.WithContainer(root, flex.WithSize(200, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(100))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(100))
+
+	_, regions := LayoutNode(root, flex.Rect{Width: 200, Height: 100})
+
+	if len(regions) != 2 {
+		t.Fatalf("expected 2 hit regions, got %d", len(regions))
+	}
+
+	// Regions should be in tree-walk order: child 0 then child 1.
+	if regions[0].Action != action1 {
+		t.Errorf("region[0].Action = %q, want %q", regions[0].Action, action1)
+	}
+	if regions[1].Action != action2 {
+		t.Errorf("region[1].Action = %q, want %q", regions[1].Action, action2)
+	}
+
+	// Regions should have correct positions.
+	if !rectEqual(regions[0].Rect, flex.Rect{X: 0, Y: 0, Width: 100, Height: 100}) {
+		t.Errorf("region[0] rect = %+v", regions[0].Rect)
+	}
+	if !rectEqual(regions[1].Rect, flex.Rect{X: 100, Y: 0, Width: 100, Height: 100}) {
+		t.Errorf("region[1] rect = %+v", regions[1].Rect)
+	}
+}
+
+func TestHitRegion_ZOrder(t *testing.T) {
+	action1 := render.ActionID("a:parent")
+	c1 := render.RenderNode{
+		Kind:    render.KindView,
+		Actions: map[string]render.ActionID{"a": action1},
+	}
+	root := flex.Row(&c1)
+	flex.WithContainer(root, flex.WithSize(100, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(100))
+
+	_, regions := LayoutNode(root, flex.Rect{Width: 100, Height: 100})
+
+	if len(regions) < 1 {
+		t.Fatalf("expected at least 1 hit region, got %d", len(regions))
+	}
+	// Z increases with depth. Root is z=0, row child c1 is z=1.
+	for _, r := range regions {
+		if r.Z == 0 {
+			t.Errorf("hit region with action %q has Z=0, expected >0 for tree depth", r.Action)
+		}
+	}
+}
+
+// --- Measurement cache tests ---
+
+func TestMeasureCache_GetSet(t *testing.T) {
+	c := NewMeasureCache(10)
+	c.Put("key1", 42)
+	v, ok := c.Get("key1")
+	if !ok {
+		t.Fatal("expected key1 to be found")
+	}
+	if v.(int) != 42 {
+		t.Errorf("got %v, want 42", v)
+	}
+}
+
+func TestMeasureCache_Miss(t *testing.T) {
+	c := NewMeasureCache(10)
+	_, ok := c.Get("nonexistent")
+	if ok {
+		t.Error("expected miss for nonexistent key")
+	}
+}
+
+func TestMeasureCache_Len(t *testing.T) {
+	c := NewMeasureCache(5)
+	if c.Len() != 0 {
+		t.Errorf("initial Len = %d, want 0", c.Len())
+	}
+	c.Put("a", 1)
+	c.Put("b", 2)
+	if c.Len() != 2 {
+		t.Errorf("Len = %d, want 2", c.Len())
+	}
+}
+
+func TestMeasureCache_OverflowClears(t *testing.T) {
+	max := 3
+	c := NewMeasureCache(max)
+
+	c.Put("a", 1)
+	c.Put("b", 2)
+	c.Put("c", 3) // at capacity
+	if c.Len() != 3 {
+		t.Fatalf("before overflow: Len = %d, want 3", c.Len())
+	}
+
+	// Insert one more to trigger overflow
+	c.Put("d", 4)
+
+	// After overflow, all old entries should be gone, only "d" remains.
+	if c.Len() != 1 {
+		t.Errorf("after overflow: Len = %d, want 1", c.Len())
+	}
+
+	_, ok := c.Get("a")
+	if ok {
+		t.Error("expected 'a' to be cleared on overflow")
+	}
+	v, ok := c.Get("d")
+	if !ok {
+		t.Fatal("expected 'd' to survive overflow")
+	}
+	if v.(int) != 4 {
+		t.Errorf("d value = %v, want 4", v)
+	}
+}
+
+func TestMeasureCache_OverflowMultipleTimes(t *testing.T) {
+	c := NewMeasureCache(2)
+
+	c.Put("a", 1) // {a}
+	c.Put("b", 2) // {a, b} — at capacity
+	c.Put("c", 3) // overflow: clears, only c remains
+
+	if c.Len() != 1 {
+		t.Fatalf("after first overflow: Len = %d, want 1", c.Len())
+	}
+	_, ok := c.Get("a")
+	if ok {
+		t.Error("expected 'a' to be cleared on overflow")
+	}
+
+	// Adding "d" makes 2 entries (equals max) — no overflow.
+	c.Put("d", 4)
+	if c.Len() != 2 {
+		t.Errorf("after second Put: Len = %d, want 2 (within capacity)", c.Len())
+	}
+	v, ok := c.Get("d")
+	if !ok || v.(int) != 4 {
+		t.Errorf("expected d=4, got ok=%v v=%v", ok, v)
+	}
+	v, ok = c.Get("c")
+	if !ok || v.(int) != 3 {
+		t.Errorf("expected c=3 to survive, got ok=%v v=%v", ok, v)
+	}
+
+	// Adding one more triggers overflow again.
+	c.Put("e", 5)
+	if c.Len() != 1 {
+		t.Errorf("after overflow: Len = %d, want 1", c.Len())
+	}
+}
+
+func TestMeasureCache_Clear(t *testing.T) {
+	c := NewMeasureCache(10)
+	c.Put("a", "x")
+	c.Put("b", "y")
+	c.Clear()
+	if c.Len() != 0 {
+		t.Errorf("after Clear: Len = %d, want 0", c.Len())
+	}
+	_, ok := c.Get("a")
+	if ok {
+		t.Error("expected miss after Clear")
+	}
+}
+
+func TestMeasureCache_ZeroMax(t *testing.T) {
+	c := NewMeasureCache(0) // should clamp to 1
+	c.Put("a", 1)
+	c.Put("b", 2) // overflow
+	if c.Len() != 1 {
+		t.Errorf("Len = %d, want 1", c.Len())
+	}
+}
