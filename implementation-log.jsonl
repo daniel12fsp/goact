@@ -7,3 +7,4 @@
 {"task":"TASK-009","action":"implement-layout","files":["layout/layout.go","layout/measure.go","layout/draw.go","layout/layout_test.go","layout/draw_test.go"],"result":"go test ./... OK"}
 {"task":"TASK-010","files":["input/state.go","input/props.go","input/binding.go","input/apply.go","input/input_test.go"],"timestamp":"2026-05-26T18:45:00Z"}
 {"task":"TASK-010","action":"implement-input","files":["input/state.go","input/props.go","input/binding.go","input/apply.go","input/input_test.go"],"result":"go test ./... OK"}
+{"task":"TASK-008","action":"implement-dsl-leaf-constructors","files":["dsl/helpers.go","dsl/options.go","dsl/node.go","dsl/node_test.go"],"result":"go test ./... OK"}
