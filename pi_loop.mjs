@@ -17,6 +17,7 @@ let graphFile = "./spec/graph.jsonl";
 let stateFile = "./spec/task_state.jsonl";
 let model = "deepseek/deepseek-v4-flash";
 let logFile = "/tmp/pi_loop.log";
+let taskTimeoutMs = 0; // 0 disables outer pi task timeout
 
 // ── parse args ────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -37,21 +38,39 @@ for (let i = 0; i < args.length; i++) {
     case "--log-file":
       logFile = args[++i];
       break;
+    case "--task-timeout-ms":
+      taskTimeoutMs = Number(args[++i]);
+      if (!Number.isFinite(taskTimeoutMs) || taskTimeoutMs < 0) {
+        die("--task-timeout-ms must be a non-negative number");
+      }
+      break;
+    case "--task-timeout-minutes":
+      {
+        const minutes = Number(args[++i]);
+        if (!Number.isFinite(minutes) || minutes < 0) {
+          die("--task-timeout-minutes must be a non-negative number");
+        }
+        taskTimeoutMs = Math.round(minutes * 60_000);
+      }
+      break;
     case "-h":
     case "--help":
       console.log(`Usage: ${path.basename(process.argv[1])} [OPTIONS]
 
 Options:
-  --tasks-file FILE        Task definitions (default: tasks.jsonl)
-  --requirements-file FILE  Requirements (default: requirements.jsonl)
-  --graph-file FILE         DAG graph (default: graph.jsonl)
+  --tasks-file FILE        Task definitions (default: ./spec/tasks.jsonl)
+  --requirements-file FILE  Requirements (default: ./spec/requirements.jsonl)
+  --graph-file FILE         DAG graph (default: ./spec/graph.jsonl)
   --model MODEL             Model for pi agent (default: deepseek/deepseek-v4-flash)
   --log-file FILE           Log output (default: /tmp/pi_loop.log)
+  --task-timeout-ms N       Outer pi task timeout in ms (default: 0 = disabled)
+  --task-timeout-minutes N  Outer pi task timeout in minutes (default: 0 = disabled)
 
 Executes tasks sequentially following DAG dependency order.
-Each task starts a fresh 'pi --model MODEL -p --no-session' session.
-On success: appends task_state.jsonl, continues.
-On failure: exits. Human reviews, fixes, marks verified in task_state.jsonl, re-runs.`);
+Each task starts a fresh 'pi --model MODEL --mode json --no-session' session.
+Success requires: pi exit 0, agent_end event, clean git status, HEAD changed, committed file scope valid, and a new implementation-log.jsonl record for the task.
+On success: appends and commits task_state.jsonl, then continues.
+On failure: exits without auto-retry or auto-committing partial work.`);
       process.exit(0);
     default:
       die(`unknown flag: ${args[i]}`);
@@ -96,9 +115,13 @@ function appendJSONL(filePath, obj) {
   fs.appendFileSync(filePath, JSON.stringify(obj) + "\n");
 }
 
+function toGitPath(filePath) {
+  return path.normalize(filePath).replace(/\\/g, "/").replace(/^\.\//, "");
+}
+
 // ── pre-flight ────────────────────────────────────────────────────────────
 log(
-  `pi_loop starting: tasks=${tasksFile} reqs=${reqsFile} graph=${graphFile} model=${model}`,
+  `pi_loop starting: tasks=${tasksFile} reqs=${reqsFile} graph=${graphFile} model=${model} taskTimeoutMs=${taskTimeoutMs}`,
 );
 
 // check tools
@@ -120,33 +143,17 @@ if (!fs.existsSync("go.mod")) {
   );
 }
 
-// git hygiene
+// git hygiene: task agents require a clean start, including no untracked files.
 try {
-  const trackedDiff = execSync("git diff --stat", { encoding: "utf8" }).trim();
-  if (trackedDiff)
+  const status = execSync("git status --short", { encoding: "utf8" }).trim();
+  if (status) {
     die(
-      "git working tree has uncommitted tracked changes — commit or stash before running",
+      `git working tree is not clean — commit, remove, or stash before running:\n${status}`,
     );
-  const stagedDiff = execSync("git diff --cached --stat", {
-    encoding: "utf8",
-  }).trim();
-  if (stagedDiff)
-    die("git index has staged changes — commit or unstage before running");
+  }
 } catch (e) {
   if (e.status !== 0 && e.stderr) die(`git check failed: ${e.stderr.trim()}`);
-}
-
-// warn untracked
-try {
-  const untracked = execSync("git ls-files --others --exclude-standard", {
-    encoding: "utf8",
-  }).trim();
-  if (untracked) {
-    warn("untracked files present — task agents may reject dirty state:");
-    untracked.split("\n").forEach((f) => process.stderr.write(`  ${f}\n`));
-  }
-} catch {
-  /* ok */
+  throw e;
 }
 
 // ── load data ─────────────────────────────────────────────────────────────
@@ -222,15 +229,13 @@ log(`DAG validation passed: ${totalDAGNodes} nodes, no cycles`);
 
 // ── load task state ───────────────────────────────────────────────────────
 const verified = new Set();
-const failed = new Set();
 
 if (fs.existsSync(stateFile)) {
   const stateEntries = readJSONL(stateFile);
   for (const s of stateEntries) {
     if (s.status === "verified") verified.add(s.task_id);
-    if (s.status === "failed") failed.add(s.task_id);
   }
-  log(`resumed state: ${verified.size} verified, ${failed.size} failed`);
+  log(`resumed state: ${verified.size} verified`);
 }
 
 // ── log helpers for candidate ─────────────────────────────────────────────
@@ -252,45 +257,103 @@ info("════════════════════════�
 info(
   `  pi_loop: ${tasks.length} tasks  |  model: ${model}  |  log: ${logFile}`,
 );
+info(
+  `  task timeout: ${taskTimeoutMs > 0 ? `${taskTimeoutMs}ms` : "disabled"}`,
+);
 info("══════════════════════════════════════════════════════════════");
 
-const MAX_RETRIES = 3;
-const retries = new Map();
-let completed = 0;
-let givenUp = 0;
+let completed = verified.size;
 
 function isReady(task) {
   const deps = task.depends_on || [];
-  return deps.every((d) => verified.has(d) || retries.get(d) >= MAX_RETRIES);
-}
-
-function isRetryable(task) {
-  return !verified.has(task.id) && (retries.get(task.id) || 0) < MAX_RETRIES;
+  return deps.every((d) => verified.has(d));
 }
 
 function getRemaining() {
-  return tasks.filter((t) => isRetryable(t)).length;
+  return tasks.filter((t) => !verified.has(t.id)).length;
+}
+
+function gitStatusShort() {
+  return execSync("git status --short", { encoding: "utf8" }).trim();
+}
+
+function gitHead() {
+  return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+}
+
+function gitHeadShort(ref = "HEAD") {
+  return execSync(`git rev-parse --short ${ref}`, { encoding: "utf8" }).trim();
+}
+
+function changedFilesBetween(fromRef, toRef = "HEAD") {
+  const out = execSync(`git diff --name-only ${fromRef}..${toRef}`, {
+    encoding: "utf8",
+  }).trim();
+  return out ? out.split("\n").filter(Boolean) : [];
+}
+
+function implementationLogCount(taskID) {
+  const file = "implementation-log.jsonl";
+  if (!fs.existsSync(file)) return 0;
+  let count = 0;
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj.task_id === taskID) count++;
+    } catch {
+      die(`invalid JSON in ${file}: ${trimmed.slice(0, 80)}...`);
+    }
+  }
+  return count;
+}
+
+function commitTaskState(taskID, taskCommitHash) {
+  const stateGitPath = toGitPath(stateFile);
+  appendJSONL(stateFile, {
+    task_id: taskID,
+    status: "verified",
+    commit_hash: taskCommitHash,
+    timestamp: new Date().toISOString(),
+  });
+
+  const status = gitStatusShort();
+  const changed = status ? status.split("\n").map((l) => l.slice(3)) : [];
+  if (changed.length !== 1 || changed[0] !== stateGitPath) {
+    die(
+      `unexpected dirty files after appending ${stateFile}:\n${status || "(none)"}`,
+    );
+  }
+
+  execSync(`git add ${JSON.stringify(stateGitPath)}`, { stdio: "ignore" });
+  execSync(
+    `git commit -m ${JSON.stringify(`chore: mark ${taskID} verified`)}`,
+    {
+      stdio: "ignore",
+    },
+  );
+
+  const finalStatus = gitStatusShort();
+  if (finalStatus) {
+    die(`git dirty after committing ${stateFile}:\n${finalStatus}`);
+  }
 }
 
 while (true) {
-  // find first ready task (topological order by JSONL position)
-  const candidate = tasks.find(
-    (t) => isRetryable(t) && isReady(t),
-  );
+  const candidate = tasks.find((t) => !verified.has(t.id) && isReady(t));
 
   if (!candidate) {
-    const pending = tasks.filter((t) => isRetryable(t));
+    const pending = tasks.filter((t) => !verified.has(t.id));
     if (pending.length === 0) {
-      info(
-        `\n✓ All tasks complete (${completed} verified, ${givenUp} given up)`,
-      );
-      log(`loop complete: ${completed} verified, ${givenUp} given up`);
+      info(`\n✓ All tasks complete (${completed} verified)`);
+      log(`loop complete: ${completed} verified`);
       break;
     }
     const blocked = pending.filter((t) => !isReady(t));
     if (blocked.length === pending.length) {
       die(
-        `all ${pending.length} pending tasks are blocked — check failed deps or circular dependencies`,
+        `all ${pending.length} pending tasks are blocked — dependencies must be verified before dependents run`,
       );
     }
     die(
@@ -305,6 +368,10 @@ while (true) {
     ...(candidate.expected_files?.create || []),
     ...(candidate.expected_files?.modify || []),
   ];
+  const allowedFiles = new Set([
+    ...expectedFiles.map(toGitPath),
+    "implementation-log.jsonl",
+  ]);
   const remaining = getRemaining();
   const reqText = taskReqs(candidate);
 
@@ -312,12 +379,20 @@ while (true) {
   info("──────────────────────────────────────────────────────────");
   info(`  TASK:  ${tid} — ${title}`);
   info(`  FILES: ${expectedFiles.join(", ") || "(none)"}`);
-  info(`  STATUS: ${remaining} remaining, ${completed} done, ${givenUp} given up`);
+  info(`  STATUS: ${remaining} remaining, ${completed} verified`);
   info("──────────────────────────────────────────────────────────");
 
   log(`=== ${tid}: ${title} ===`);
   log(`expected files: ${expectedFiles.join(", ") || "(none)"}`);
   if (reqText) log(`requirements:\n${reqText}`);
+
+  const startStatus = gitStatusShort();
+  if (startStatus) {
+    die(`git dirty before ${tid}; refusing to start:\n${startStatus}`);
+  }
+
+  const beforeHead = gitHead();
+  const beforeLogCount = implementationLogCount(tid);
 
   // ── construct prompt ──────────────────────────────────────────────────
   const prompt = `You are executing a single task from a DAG of implementation tasks.
@@ -326,144 +401,101 @@ RULES:
 - Read AGENTS.md for project conventions.
 - Do NOT read dag-review.md, requirements.jsonl, graph.jsonl, tasks.jsonl, validation.json, or any *.md spec files. All necessary context is in this prompt.
 - Implement the task below using ONLY the context provided here.
-- All shell commands must complete within 3 minutes. If a command exceeds this timeout, report the failing command, inspect the code for the root cause, fix it, and retry.
+- Every shell command you run must use an explicit 3-minute timeout. If your shell tool has a timeout parameter, set it to 180 seconds. If you use a shell-level wrapper, use 3 minutes.
+- Final validation is mandatory and must be exactly: go test -race -timeout 3m ./...
+- If any command times out, report the command, inspect the code for the root cause, fix it, and retry only when justified.
 - If files from a prior attempt already exist on disk, read them, identify what is correct, fix only what is broken, run tests, and commit. Do not rewrite from scratch.
+- On validation failure, do not commit. Leave the repo for human review.
 
-${freshPrompt}`;
+${freshPrompt}
+
+OVERRIDE:
+- Regardless of any verification command embedded in the task text, final validation for this loop run must be: go test -race -timeout 3m ./...
+- Do not mark the task done or commit unless that command passes.`;
 
   // ── invoke pi ─────────────────────────────────────────────────────────
-  const attempt = (retries.get(tid) || 0) + 1;
-  const exitCode = await runPi(prompt, tid, attempt);
+  const result = await runPi(prompt, tid, 1);
 
-  if (exitCode !== 0) {
-    info(`  ✗ FAILED (pi exit code: ${exitCode})`);
-    log(`${tid}: pi exited with code ${exitCode}`);
-
-    // Auto-commit any partial work so the next retry starts from a clean repo.
-    try {
-      const dirty = execSync("git status --porcelain", {
-        encoding: "utf8",
-      }).trim();
-      if (dirty) {
-        log(`${tid}: auto-committing partial work`);
-        execSync("git add -A", { stdio: "ignore" });
-        execSync(`git commit -m "WIP: partial ${tid} — timeout or failure"`, {
-          stdio: "ignore",
-        });
-        info("  (partial work auto-committed as WIP — squash later)");
-      }
-    } catch (e) {
-      log(`${tid}: WIP commit failed: ${e.stderr || e.message}`);
-    }
-
-    retries.set(tid, attempt);
-    if (attempt >= MAX_RETRIES) {
-      givenUp++;
-      failed.add(tid);
-      log(`${tid}: given up after ${MAX_RETRIES} retries`);
-    } else {
-      log(`${tid}: retry ${attempt}/${MAX_RETRIES}`);
-    }
-    appendJSONL(stateFile, {
-      task_id: tid,
-      status: "failed",
-      attempt,
-      timestamp: new Date().toISOString(),
-    });
-    if (attempt >= MAX_RETRIES) {
-      info("");
-      info(`  ✗ GIVEN UP after ${MAX_RETRIES} retries`);
-      info(`  Mark as verified manually in ${stateFile} when fixed:`);
-      info(`     echo '{"task_id":"${tid}","status":"verified","commit_hash":"<hash>","timestamp":"${new Date().toISOString()}"}' >> ${stateFile}`);
-    } else {
-      info(`  (auto-retrying, attempt ${attempt}/${MAX_RETRIES})`);
-      // Loop continues — task will be picked up again as first ready candidate.
-    }
+  if (result.code !== 0) {
+    info(`  ✗ FAILED (pi exit code: ${result.code})`);
+    log(`${tid}: pi exited with code ${result.code}`);
+    info("  No auto-commit was made. Inspect the working tree and logs.");
+    info(`  If you intentionally want to preserve partial work, run manually:`);
+    info(`     git add -A && git commit -m "WIP: ${tid} failed"`);
+    process.exit(1);
   }
 
-  // ── post-task git check ───────────────────────────────────────────────
-  let gitDirty = false;
-  try {
-    const tdiff = execSync("git diff --stat", { encoding: "utf8" }).trim();
-    const sdiff = execSync("git diff --cached --stat", {
-      encoding: "utf8",
-    }).trim();
-    gitDirty = !!(tdiff || sdiff);
-  } catch {
-    gitDirty = true;
+  if (!result.sawAgentEnd) {
+    info("  ✗ FAILED (pi exited 0 but no agent_end event was observed)");
+    log(`${tid}: missing agent_end event`);
+    process.exit(1);
   }
 
-  if (gitDirty) {
+  const postStatus = gitStatusShort();
+  if (postStatus) {
     info("  ✗ FAILED (git dirty after pi exit 0)");
-    log(`${tid}: git dirty after pi claimed success`);
-    try {
-      log(execSync("git status --short", { encoding: "utf8" }).trim());
-    } catch {}
-
-    // Auto-commit dirty files so next retry starts clean.
-    try {
-      log(`${tid}: auto-committing dirty state`);
-      execSync("git add -A", { stdio: "ignore" });
-      execSync(`git commit -m "WIP: dirty fixup ${tid}"`, { stdio: "ignore" });
-    } catch (e) {
-      log(`${tid}: dirty commit failed: ${e.stderr || e.message}`);
-    }
-
-    retries.set(tid, attempt);
-    if (attempt >= MAX_RETRIES) {
-      givenUp++;
-      failed.add(tid);
-      log(`${tid}: given up after ${MAX_RETRIES} retries (dirty)`);
-      info("");
-      info(`  ✗ GIVEN UP after ${MAX_RETRIES} retries`);
-      info(`  Mark as verified manually in ${stateFile} when fixed:`);
-      info(`     echo '{"task_id":"${tid}","status":"verified","commit_hash":"<hash>","timestamp":"${new Date().toISOString()}"}' >> ${stateFile}`);
-    } else {
-      log(`${tid}: retry ${attempt}/${MAX_RETRIES} (dirty)`);
-      info(`  (auto-retrying, attempt ${attempt}/${MAX_RETRIES})`);
-      // Loop continues.
-    }
-    appendJSONL(stateFile, {
-      task_id: tid,
-      status: "failed",
-      attempt,
-      timestamp: new Date().toISOString(),
-    });
+    info(postStatus);
+    log(`${tid}: git dirty after pi exit 0:\n${postStatus}`);
+    info("  No auto-commit was made. Fix or commit manually after review.");
+    process.exit(1);
   }
 
-  // skip success path if dirty (handled above)
-  if (!gitDirty) {
+  const afterHead = gitHead();
+  if (afterHead === beforeHead) {
+    info("  ✗ FAILED (pi exited 0 but HEAD did not change)");
+    log(`${tid}: HEAD unchanged after pi exit 0`);
+    process.exit(1);
+  }
 
-  // ── success ───────────────────────────────────────────────────────────
-  let commitHash = "unknown";
-  try {
-    commitHash = execSync("git rev-parse --short HEAD", {
-      encoding: "utf8",
-    }).trim();
-  } catch {}
+  const changedFiles = changedFilesBetween(beforeHead, afterHead);
+  const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
+  if (forbidden.length > 0) {
+    info("  ✗ FAILED (committed files outside task scope)");
+    forbidden.forEach((f) => info(`    ${f}`));
+    log(`${tid}: forbidden committed files: ${forbidden.join(", ")}`);
+    process.exit(1);
+  }
+
+  const afterLogCount = implementationLogCount(tid);
+  if (afterLogCount <= beforeLogCount) {
+    info("  ✗ FAILED (implementation-log.jsonl has no new record for task)");
+    log(`${tid}: missing implementation log record`);
+    process.exit(1);
+  }
+
+  const taskCommitHash = gitHeadShort(afterHead);
+  commitTaskState(tid, taskCommitHash);
 
   completed++;
   verified.add(tid);
-  appendJSONL(stateFile, {
-    task_id: tid,
-    status: "verified",
-    commit_hash: commitHash,
-    timestamp: new Date().toISOString(),
-  });
 
-  info(`  ✓ VERIFIED  (${commitHash})  [${completed}/${tasks.length}]`);
-  log(`${tid}: verified, commit=${commitHash}`);
-  }
+  info(`  ✓ VERIFIED  (${taskCommitHash})  [${completed}/${tasks.length}]`);
+  log(`${tid}: verified, commit=${taskCommitHash}`);
 }
 
 // ── run pi as child process ───────────────────────────────────────────────
 function runPi(prompt, tid, attempt) {
   const tag = `${tid}/${attempt}`;
   return new Promise((resolve) => {
-    const child = spawn("pi", ["--model", model, "--mode", "json", "--no-session"], {
-      cwd: PROJECT_ROOT,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    let settled = false;
+    let timeoutID = null;
+    let sawAgentEnd = false;
+
+    function finish(code) {
+      if (settled) return;
+      settled = true;
+      if (timeoutID) clearTimeout(timeoutID);
+      resolve({ code, sawAgentEnd });
+    }
+
+    const child = spawn(
+      "pi",
+      ["--model", model, "--mode", "json", "--no-session"],
+      {
+        cwd: PROJECT_ROOT,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
 
     child.stdin.write(prompt);
     child.stdin.end();
@@ -492,7 +524,11 @@ function runPi(prompt, tid, attempt) {
 
     function handleJSONLine(line) {
       let ev;
-      try { ev = JSON.parse(line); } catch { return; }
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        return;
+      }
 
       switch (ev.type) {
         case "session":
@@ -501,7 +537,9 @@ function runPi(prompt, tid, attempt) {
 
         case "tool_execution_start":
           flushText();
-          logStream.write(`[${tag}] [tool:${ev.toolName}] ${JSON.stringify(ev.args)}\n`);
+          logStream.write(
+            `[${tag}] [tool:${ev.toolName}] ${JSON.stringify(ev.args)}\n`,
+          );
           break;
 
         case "tool_execution_end":
@@ -524,14 +562,20 @@ function runPi(prompt, tid, attempt) {
             if (textAcc.includes("\n")) {
               const lines = textAcc.split("\n");
               for (let i = 0; i < lines.length - 1; i++) {
-                if (lines[i].trim()) logStream.write(`[${tag}] ${lines[i].trim()}\n`);
+                if (lines[i].trim())
+                  logStream.write(`[${tag}] ${lines[i].trim()}\n`);
               }
               textAcc = lines[lines.length - 1];
             }
           } else if (delta.type === "toolcall_start") {
             flushText();
-            logStream.write(`[${tag}] [toolcall:${delta.toolName}] ${JSON.stringify(delta.args)}\n`);
-          } else if (delta.type === "toolcall_delta" || delta.type === "thinking_delta") {
+            logStream.write(
+              `[${tag}] [toolcall:${delta.toolName}] ${JSON.stringify(delta.args)}\n`,
+            );
+          } else if (
+            delta.type === "toolcall_delta" ||
+            delta.type === "thinking_delta"
+          ) {
             // skip verbose streaming deltas
           }
           break;
@@ -552,16 +596,21 @@ function runPi(prompt, tid, attempt) {
           break;
 
         case "agent_end":
+          sawAgentEnd = true;
           flushText();
           logStream.write(`[${tag}] [agent_end]\n`);
           break;
 
         case "auto_retry_start":
-          logStream.write(`[${tag}] [auto_retry] attempt=${ev.attempt}/${ev.maxAttempts} delay=${ev.delayMs}ms: ${ev.errorMessage}\n`);
+          logStream.write(
+            `[${tag}] [auto_retry] attempt=${ev.attempt}/${ev.maxAttempts} delay=${ev.delayMs}ms: ${ev.errorMessage}\n`,
+          );
           break;
 
         case "auto_retry_end":
-          logStream.write(`[${tag}] [auto_retry] ${ev.success ? "recovered" : "FAILED"} attempt=${ev.attempt}${ev.finalError ? ": " + ev.finalError : ""}\n`);
+          logStream.write(
+            `[${tag}] [auto_retry] ${ev.success ? "recovered" : "FAILED"} attempt=${ev.attempt}${ev.finalError ? ": " + ev.finalError : ""}\n`,
+          );
           break;
 
         case "compaction_start":
@@ -569,7 +618,9 @@ function runPi(prompt, tid, attempt) {
           break;
 
         case "compaction_end":
-          logStream.write(`[${tag}] [compaction] ${ev.aborted ? "aborted" : "done"} willRetry=${ev.willRetry}\n`);
+          logStream.write(
+            `[${tag}] [compaction] ${ev.aborted ? "aborted" : "done"} willRetry=${ev.willRetry}\n`,
+          );
           break;
 
         case "queue_update":
@@ -601,29 +652,35 @@ function runPi(prompt, tid, attempt) {
     child.stderr.on("data", (d) => {
       const text = d.toString();
       outLen += Buffer.byteLength(text);
-      text.split("\n").filter((l) => l.trim()).forEach((line) => {
-        logStream.write(`[${tag}] [stderr] ${line}\n`);
-      });
+      text
+        .split("\n")
+        .filter((l) => l.trim())
+        .forEach((line) => {
+          logStream.write(`[${tag}] [stderr] ${line}\n`);
+        });
     });
 
     child.on("close", (code) => {
       flushText();
       // Process any remaining buffer
       if (lineBuf.trim()) handleJSONLine(lineBuf);
-      log(`pi exited code=${code} output_len=${outLen}`);
-      resolve(code);
+      log(
+        `pi exited code=${code} output_len=${outLen} agent_end=${sawAgentEnd}`,
+      );
+      finish(code ?? -1);
     });
 
     child.on("error", (err) => {
       log(`pi spawn error: ${err.message}`);
-      resolve(-1);
+      finish(-1);
     });
 
-    // safety timeout: 10 minutes per task
-    setTimeout(() => {
-      log("pi task timeout (10min) — killing");
-      child.kill("SIGTERM");
-      resolve(-1);
-    }, 600_000);
+    if (taskTimeoutMs > 0) {
+      timeoutID = setTimeout(() => {
+        log(`pi task timeout (${taskTimeoutMs}ms) — killing`);
+        child.kill("SIGTERM");
+        finish(-1);
+      }, taskTimeoutMs);
+    }
   });
 }
