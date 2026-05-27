@@ -399,14 +399,40 @@ ${freshPrompt}`;
     try {
       log(execSync("git status --short", { encoding: "utf8" }).trim());
     } catch {}
-    failed.add(tid);
+
+    // Auto-commit dirty files so next retry starts clean.
+    try {
+      log(`${tid}: auto-committing dirty state`);
+      execSync("git add -A", { stdio: "ignore" });
+      execSync(`git commit -m "WIP: dirty fixup ${tid}"`, { stdio: "ignore" });
+    } catch (e) {
+      log(`${tid}: dirty commit failed: ${e.stderr || e.message}`);
+    }
+
+    retries.set(tid, attempt);
+    if (attempt >= MAX_RETRIES) {
+      givenUp++;
+      failed.add(tid);
+      log(`${tid}: given up after ${MAX_RETRIES} retries (dirty)`);
+      info("");
+      info(`  ✗ GIVEN UP after ${MAX_RETRIES} retries`);
+      info(`  Mark as verified manually in ${stateFile} when fixed:`);
+      info(`     echo '{"task_id":"${tid}","status":"verified","commit_hash":"<hash>","timestamp":"${new Date().toISOString()}"}' >> ${stateFile}`);
+    } else {
+      log(`${tid}: retry ${attempt}/${MAX_RETRIES} (dirty)`);
+      info(`  (auto-retrying, attempt ${attempt}/${MAX_RETRIES})`);
+      // Loop continues.
+    }
     appendJSONL(stateFile, {
       task_id: tid,
       status: "failed",
+      attempt,
       timestamp: new Date().toISOString(),
     });
-    process.exit(1);
   }
+
+  // skip success path if dirty (handled above)
+  if (!gitDirty) {
 
   // ── success ───────────────────────────────────────────────────────────
   let commitHash = "unknown";
@@ -427,6 +453,7 @@ ${freshPrompt}`;
 
   info(`  ✓ VERIFIED  (${commitHash})  [${completed}/${tasks.length}]`);
   log(`${tid}: verified, commit=${commitHash}`);
+  }
 }
 
 // ── run pi as child process ───────────────────────────────────────────────
@@ -441,7 +468,7 @@ function runPi(prompt, tid, attempt) {
     child.stdin.write(prompt);
     child.stdin.end();
 
-    let out = "";
+    let outLen = 0;
     let lineBuf = "";
     let textAcc = ""; // accumulate text_delta chunks
 
@@ -484,6 +511,10 @@ function runPi(prompt, tid, attempt) {
           );
           break;
 
+        case "tool_execution_update":
+          // skip streaming partial results (final result is in tool_execution_end)
+          break;
+
         case "message_update": {
           const delta = ev.assistantMessageEvent;
           if (!delta) break;
@@ -500,8 +531,8 @@ function runPi(prompt, tid, attempt) {
           } else if (delta.type === "toolcall_start") {
             flushText();
             logStream.write(`[${tag}] [toolcall:${delta.toolName}] ${JSON.stringify(delta.args)}\n`);
-          } else if (delta.type === "thinking_delta") {
-            // skip verbose thinking output, just note it
+          } else if (delta.type === "toolcall_delta" || delta.type === "thinking_delta") {
+            // skip verbose streaming deltas
           }
           break;
         }
@@ -555,7 +586,7 @@ function runPi(prompt, tid, attempt) {
 
     child.stdout.on("data", (d) => {
       const text = d.toString();
-      out += text;
+      outLen += Buffer.byteLength(text);
       lineBuf += text;
       // Process complete JSONL lines
       while (true) {
@@ -569,7 +600,7 @@ function runPi(prompt, tid, attempt) {
 
     child.stderr.on("data", (d) => {
       const text = d.toString();
-      out += text;
+      outLen += Buffer.byteLength(text);
       text.split("\n").filter((l) => l.trim()).forEach((line) => {
         logStream.write(`[${tag}] [stderr] ${line}\n`);
       });
@@ -579,7 +610,7 @@ function runPi(prompt, tid, attempt) {
       flushText();
       // Process any remaining buffer
       if (lineBuf.trim()) handleJSONLine(lineBuf);
-      log(`pi exited code=${code} output_len=${out.length}`);
+      log(`pi exited code=${code} output_len=${outLen}`);
       resolve(code);
     });
 
