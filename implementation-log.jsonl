@@ -1,0 +1,1 @@
+{"task":"TASK-001","action":"init","files":["go.mod","core/doc.go","render/doc.go","styles/doc.go","image/doc.go","theme/doc.go","signal/doc.go","component/doc.go","flex/doc.go","layout/doc.go","input/doc.go","testkit/doc.go","adapter/fake/doc.go","renderer/fake/doc.go","apps/sample/doc.go","apps/bar/doc.go"],"result":"go test ./... OK"}
