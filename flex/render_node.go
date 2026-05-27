@@ -1,0 +1,138 @@
+package flex
+
+import (
+	"sync"
+
+	"toolkit/render"
+)
+
+// Flex container/item kind constants. These extend render.Kind with flex-specific
+// node types so consumers can distinguish Row from Col without inspecting metadata.
+const (
+	KindRow render.Kind = 100 + iota
+	KindCol
+)
+
+var (
+	mu        sync.RWMutex
+	container = make(map[*render.RenderNode]Container)
+	itemStore = make(map[*render.RenderNode]Item)
+)
+
+// ContainerFor returns the flex Container metadata stored for n, or the zero value.
+func ContainerFor(n *render.RenderNode) Container {
+	mu.RLock()
+	defer mu.RUnlock()
+	return container[n]
+}
+
+// ItemFor returns the flex Item metadata stored for n, or the zero value.
+func ItemFor(n *render.RenderNode) Item {
+	mu.RLock()
+	defer mu.RUnlock()
+	return itemStore[n]
+}
+
+// WithContainer records a flex Container configuration on the given render node.
+// opts are applied to a default Container (DirectionRow / stretch / flex-start).
+func WithContainer(n *render.RenderNode, opts ...ContainerOption) {
+	c := NewContainer(opts...)
+	mu.Lock()
+	container[n] = c
+	mu.Unlock()
+}
+
+// WithItem records a flex Item configuration on the given render node.
+func WithItem(n *render.RenderNode, opts ...ItemOption) {
+	it := NewItem(opts...)
+	mu.Lock()
+	itemStore[n] = it
+	mu.Unlock()
+}
+
+// Row creates a flex row container render node.
+// Nil entries in children are silently filtered out.
+func Row(children ...*render.RenderNode) *render.RenderNode {
+	return newNode(KindRow, children...)
+}
+
+// Col creates a flex column container render node.
+// Nil entries in children are silently filtered out.
+func Col(children ...*render.RenderNode) *render.RenderNode {
+	return newNode(KindCol, children...)
+}
+
+func newNode(kind render.Kind, children ...*render.RenderNode) *render.RenderNode {
+	filtered := make([]render.RenderNode, 0, len(children))
+	for _, c := range children {
+		if c != nil {
+			filtered = append(filtered, *c)
+		}
+	}
+	if len(filtered) == 0 {
+		filtered = nil
+	}
+	return &render.RenderNode{
+		Kind:     kind,
+		Children: filtered,
+	}
+}
+
+// --- ItemOption ---
+
+// ItemOption is a functional option for configuring an Item.
+type ItemOption func(*Item)
+
+// NewItem creates an Item with the given options and zero defaults.
+func NewItem(opts ...ItemOption) Item {
+	it := Item{}
+	for _, o := range opts {
+		o(&it)
+	}
+	return it
+}
+
+// WithItemWidth sets the preferred width of a flex item.
+func WithItemWidth(w float64) ItemOption {
+	return func(it *Item) { it.Width = w }
+}
+
+// WithItemHeight sets the preferred height of a flex item.
+func WithItemHeight(h float64) ItemOption {
+	return func(it *Item) { it.Height = h }
+}
+
+// WithItemMinWidth sets the minimum width of a flex item.
+func WithItemMinWidth(w float64) ItemOption {
+	return func(it *Item) { it.MinWidth = w }
+}
+
+// WithItemMaxWidth sets the maximum width of a flex item.
+func WithItemMaxWidth(w float64) ItemOption {
+	return func(it *Item) { it.MaxWidth = w }
+}
+
+// WithItemMinHeight sets the minimum height of a flex item.
+func WithItemMinHeight(h float64) ItemOption {
+	return func(it *Item) { it.MinHeight = h }
+}
+
+// WithItemMaxHeight sets the maximum height of a flex item.
+func WithItemMaxHeight(h float64) ItemOption {
+	return func(it *Item) { it.MaxHeight = h }
+}
+
+// WithItemGrow sets the flex grow factor of a flex item.
+func WithItemGrow(g float64) ItemOption {
+	return func(it *Item) { it.Grow = g }
+}
+
+// WithItemShrink sets the flex shrink factor of a flex item.
+func WithItemShrink(s float64) ItemOption {
+	return func(it *Item) { it.Shrink = s }
+}
+
+// WithItemAlignSelf sets the align-self override of a flex item.
+func WithItemAlignSelf(a AlignSelf) ItemOption {
+	return func(it *Item) { it.AlignSelf = &a }
+}
