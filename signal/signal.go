@@ -26,9 +26,12 @@ func (s *Signal[T]) Named() string {
 // Get returns the current value and registers a dependency if a tracker is active.
 func (s *Signal[T]) Get() T {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	v := s.value
+	// Release lock before trackDep to avoid deadlock:
+	// trackDep -> notifyOnChange acquires s.mu.
+	s.mu.Unlock()
 	trackDep(s)
-	return s.value
+	return v
 }
 
 // Set updates the value. No-op if closed or the new value equals the current value.

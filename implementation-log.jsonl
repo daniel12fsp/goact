@@ -1,2 +1,3 @@
 {"task":"TASK-001","action":"init","files":["go.mod","core/doc.go","render/doc.go","styles/doc.go","image/doc.go","theme/doc.go","signal/doc.go","component/doc.go","flex/doc.go","layout/doc.go","input/doc.go","testkit/doc.go","adapter/fake/doc.go","renderer/fake/doc.go","apps/sample/doc.go","apps/bar/doc.go"],"result":"go test ./... OK"}
 {"task":"TASK-003","action":"define-core-contracts","files":["core/events.go","core/scheduler.go","core/driver.go","core/diagnostics.go","core/capabilities.go","core/core_test.go"],"result":"go test ./... OK"}
+{"task":"TASK-004","action":"implement-signal","files":["signal/signal.go","signal/tracker.go","signal/signal_test.go"],"result":"go test ./... OK"}
