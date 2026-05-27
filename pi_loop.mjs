@@ -254,32 +254,37 @@ info(
 );
 info("══════════════════════════════════════════════════════════════");
 
+const MAX_RETRIES = 3;
+const retries = new Map();
 let completed = 0;
+let givenUp = 0;
 
 function isReady(task) {
   const deps = task.depends_on || [];
-  return deps.every((d) => verified.has(d));
+  return deps.every((d) => verified.has(d) || retries.get(d) >= MAX_RETRIES);
+}
+
+function isRetryable(task) {
+  return !verified.has(task.id) && (retries.get(task.id) || 0) < MAX_RETRIES;
 }
 
 function getRemaining() {
-  return tasks.filter((t) => !verified.has(t.id) && !failed.has(t.id)).length;
+  return tasks.filter((t) => isRetryable(t)).length;
 }
 
 while (true) {
   // find first ready task (topological order by JSONL position)
   const candidate = tasks.find(
-    (t) => !verified.has(t.id) && !failed.has(t.id) && isReady(t),
+    (t) => isRetryable(t) && isReady(t),
   );
 
   if (!candidate) {
-    const pending = tasks.filter(
-      (t) => !verified.has(t.id) && !failed.has(t.id),
-    );
+    const pending = tasks.filter((t) => isRetryable(t));
     if (pending.length === 0) {
       info(
-        `\n✓ All tasks complete (${completed} verified, ${failed.size} failed)`,
+        `\n✓ All tasks complete (${completed} verified, ${givenUp} given up)`,
       );
-      log(`loop complete: ${completed} verified, ${failed.size} failed`);
+      log(`loop complete: ${completed} verified, ${givenUp} given up`);
       break;
     }
     const blocked = pending.filter((t) => !isReady(t));
@@ -307,7 +312,7 @@ while (true) {
   info("──────────────────────────────────────────────────────────");
   info(`  TASK:  ${tid} — ${title}`);
   info(`  FILES: ${expectedFiles.join(", ") || "(none)"}`);
-  info(`  STATUS: ${remaining} remaining, ${completed} done`);
+  info(`  STATUS: ${remaining} remaining, ${completed} done, ${givenUp} given up`);
   info("──────────────────────────────────────────────────────────");
 
   log(`=== ${tid}: ${title} ===`);
@@ -321,31 +326,59 @@ RULES:
 - Read AGENTS.md for project conventions.
 - Do NOT read dag-review.md, requirements.jsonl, graph.jsonl, tasks.jsonl, validation.json, or any *.md spec files. All necessary context is in this prompt.
 - Implement the task below using ONLY the context provided here.
+- All shell commands must complete within 3 minutes. If a command exceeds this timeout, report the failing command, inspect the code for the root cause, fix it, and retry.
+- If files from a prior attempt already exist on disk, read them, identify what is correct, fix only what is broken, run tests, and commit. Do not rewrite from scratch.
 
 ${freshPrompt}`;
 
   // ── invoke pi ─────────────────────────────────────────────────────────
-  const exitCode = await runPi(prompt);
+  const attempt = (retries.get(tid) || 0) + 1;
+  const exitCode = await runPi(prompt, tid, attempt);
 
   if (exitCode !== 0) {
     info(`  ✗ FAILED (pi exit code: ${exitCode})`);
     log(`${tid}: pi exited with code ${exitCode}`);
-    failed.add(tid);
+
+    // Auto-commit any partial work so the next retry starts from a clean repo.
+    try {
+      const dirty = execSync("git status --porcelain", {
+        encoding: "utf8",
+      }).trim();
+      if (dirty) {
+        log(`${tid}: auto-committing partial work`);
+        execSync("git add -A", { stdio: "ignore" });
+        execSync(`git commit -m "WIP: partial ${tid} — timeout or failure"`, {
+          stdio: "ignore",
+        });
+        info("  (partial work auto-committed as WIP — squash later)");
+      }
+    } catch (e) {
+      log(`${tid}: WIP commit failed: ${e.stderr || e.message}`);
+    }
+
+    retries.set(tid, attempt);
+    if (attempt >= MAX_RETRIES) {
+      givenUp++;
+      failed.add(tid);
+      log(`${tid}: given up after ${MAX_RETRIES} retries`);
+    } else {
+      log(`${tid}: retry ${attempt}/${MAX_RETRIES}`);
+    }
     appendJSONL(stateFile, {
       task_id: tid,
       status: "failed",
+      attempt,
       timestamp: new Date().toISOString(),
     });
-    info("");
-    info("Loop stopped. Fix the issue, then:");
-    info("  1. Manually resolve the failure");
-    info("  2. Commit the fix");
-    info(`  3. Mark task as verified in ${stateFile}:`);
-    info(
-      `     echo '{"task_id":"${tid}","status":"verified","commit_hash":"<hash>","timestamp":"${new Date().toISOString()}"}' >> ${stateFile}`,
-    );
-    info(`  4. Re-run: ${process.argv[1]}`);
-    process.exit(1);
+    if (attempt >= MAX_RETRIES) {
+      info("");
+      info(`  ✗ GIVEN UP after ${MAX_RETRIES} retries`);
+      info(`  Mark as verified manually in ${stateFile} when fixed:`);
+      info(`     echo '{"task_id":"${tid}","status":"verified","commit_hash":"<hash>","timestamp":"${new Date().toISOString()}"}' >> ${stateFile}`);
+    } else {
+      info(`  (auto-retrying, attempt ${attempt}/${MAX_RETRIES})`);
+      // Loop continues — task will be picked up again as first ready candidate.
+    }
   }
 
   // ── post-task git check ───────────────────────────────────────────────
@@ -397,7 +430,8 @@ ${freshPrompt}`;
 }
 
 // ── run pi as child process ───────────────────────────────────────────────
-function runPi(prompt) {
+function runPi(prompt, tid, attempt) {
+  const tag = `${tid}/${attempt}`;
   return new Promise((resolve) => {
     const child = spawn("pi", ["--model", model, "-p", "--no-session"], {
       cwd: PROJECT_ROOT,
@@ -409,17 +443,23 @@ function runPi(prompt) {
 
     let out = "";
     child.stdout.on("data", (d) => {
-      out += d.toString();
+      const text = d.toString();
+      out += text;
+      // Stream to log in real-time with task/attempt tag.
+      text.split("\n").filter((l) => l.trim()).forEach((line) => {
+        logStream.write(`[${tag}] ${line}\n`);
+      });
     });
     child.stderr.on("data", (d) => {
-      out += d.toString();
+      const text = d.toString();
+      out += text;
+      text.split("\n").filter((l) => l.trim()).forEach((line) => {
+        logStream.write(`[${tag}] [stderr] ${line}\n`);
+      });
     });
 
     child.on("close", (code) => {
       log(`pi exited code=${code} output_len=${out.length}`);
-      try {
-        fs.appendFileSync(logFile, out);
-      } catch {}
       resolve(code);
     });
 
