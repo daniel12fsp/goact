@@ -21,3 +21,4 @@
 {"task_id":"TASK-023","status":"verified","files":["apps/bar/volume.go","apps/bar/volume_test.go"],"timestamp":"2026-05-26T19:32:00Z","result":"go test ./... OK"}
 {"task_id":"TASK-024","status":"implemented","files":["apps/bar/datetime.go","apps/bar/datetime_test.go"],"timestamp":"2026-05-26T23:35:00Z","result":"go test ./... OK"}
 {"task_id":"TASK-025","status":"implemented","files":["apps/bar/app.go","apps/bar/render.go","apps/bar/integration_test.go"],"timestamp":"2026-05-26T23:35:00Z","result":"go test ./... OK"}
+{"task":"TASK-026","action":"add-final-app-visual-golden-tests","files":["apps/sample/golden_test.go","apps/bar/golden_test.go","traceability_test.go"],"result":"go test ./... OK"}
