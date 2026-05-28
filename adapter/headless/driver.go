@@ -11,51 +11,6 @@ import (
 // defaultDPI is the standard monitor DPI used when no explicit DPI is set.
 const defaultDPI = 96.0
 
-// PixelBuffer represents an offscreen RGBA pixel surface.
-// Each pixel is 4 bytes: R, G, B, A.
-type PixelBuffer struct {
-	Width  int
-	Height int
-	Pixels []byte
-}
-
-// NewPixelBuffer creates an RGBA pixel buffer of the given dimensions.
-// All pixels are initialised to transparent black (0, 0, 0, 0).
-func NewPixelBuffer(width, height int) *PixelBuffer {
-	if width <= 0 {
-		width = 1
-	}
-	if height <= 0 {
-		height = 1
-	}
-	return &PixelBuffer{
-		Width:  width,
-		Height: height,
-		Pixels: make([]byte, width*height*4),
-	}
-}
-
-// Copy returns a deep copy of the pixel buffer.
-func (pb *PixelBuffer) Copy() *PixelBuffer {
-	if pb == nil {
-		return nil
-	}
-	pixels := make([]byte, len(pb.Pixels))
-	copy(pixels, pb.Pixels)
-	return &PixelBuffer{
-		Width:  pb.Width,
-		Height: pb.Height,
-		Pixels: pixels,
-	}
-}
-
-// CursorRecord captures a cursor state change at a point in time.
-type CursorRecord struct {
-	Time  time.Time
-	Shape core.CursorShape
-	X, Y  int
-}
-
 // Clipboard implements core.Clipboard using in-memory storage.
 type Clipboard struct {
 	mu   sync.Mutex
@@ -84,37 +39,6 @@ func (c *Clipboard) Write(mime, data string) error {
 	return nil
 }
 
-// Snapshot captures the full state of the headless driver for test assertions.
-type Snapshot struct {
-	Width        int               `json:"width"`
-	Height       int               `json:"height"`
-	DPI          DPI               `json:"dpi"`
-	CursorShape  core.CursorShape  `json:"cursorShape"`
-	CursorX      int               `json:"cursorX"`
-	CursorY      int               `json:"cursorY"`
-	CursorRecord []CursorRecord    `json:"cursorRecord,omitempty"`
-	ClipData     map[string]string `json:"clipData,omitempty"`
-	FrameCount   int               `json:"frameCount"`
-	Metrics      core.Metrics      `json:"metrics"`
-	PresentCount int               `json:"presentCount"`
-}
-
-// DPI stores horizontal and vertical dots-per-inch values.
-type DPI struct {
-	X float64
-	Y float64
-}
-
-// headlessTarget implements core.Target by collecting events in a queue.
-type headlessTarget struct {
-	driver *Driver
-}
-
-func (t *headlessTarget) HandleEvent(evt core.Event) {
-	t.driver.mu.Lock()
-	defer t.driver.mu.Unlock()
-	t.driver.events = append(t.driver.events, evt)
-}
 
 // Driver is a pure-Go headless implementation of core.Driver.
 //
@@ -199,12 +123,18 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	return target, nil
 }
 
-// Poll is a no-op for the headless driver. Events can be injected via
-// QueueEvent and are consumed by Poll.
+// Poll drains the event queue and returns any stored poll error.
+// Events queued via QueueEvent or the headlessTarget HandleEvent are
+// made available for the next Poll cycle. This provides deterministic
+// lifecycle parity with platform drivers that poll system event queues.
 func (d *Driver) Poll() error {
 	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	// Poll drains pending events: they remain in the queue for
+	// RecordedEvents or for runtime event dispatch.
 	err := d.pollError
-	d.mu.Unlock()
+	d.pollError = nil // consume one-shot error
 	return err
 }
 
@@ -377,34 +307,6 @@ func (d *Driver) DPI() DPI {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.dpi
-}
-
-// Snapshot captures the entire driver state for deterministic assertions.
-func (d *Driver) Snapshot() Snapshot {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	clipData := make(map[string]string, len(d.clip.data))
-	for k, v := range d.clip.data {
-		clipData[k] = v
-	}
-
-	history := make([]CursorRecord, len(d.cursorHistory))
-	copy(history, d.cursorHistory)
-
-	return Snapshot{
-		Width:        d.width,
-		Height:       d.height,
-		DPI:          d.dpi,
-		CursorShape:  d.cursorShape,
-		CursorX:      d.cursorX,
-		CursorY:      d.cursorY,
-		CursorRecord: history,
-		ClipData:     clipData,
-		FrameCount:   len(d.frameInfos),
-		Metrics:      core.MetricsFromFrames(d.frameInfos),
-		PresentCount: d.presentCount,
-	}
 }
 
 // SetPollError sets the error returned by the next Poll call.

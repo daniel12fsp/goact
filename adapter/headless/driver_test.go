@@ -627,3 +627,113 @@ func TestDriverImageAfterClose(t *testing.T) {
 		t.Errorf("after Close: Image() = (%d,%d,%v), want (0,0,nil)", w, h, pixels)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Event polling lifecycle tests
+// ---------------------------------------------------------------------------
+
+func TestPollConsumesOneShotError(t *testing.T) {
+	d := NewDriver(100, 100)
+
+	// Set a one-shot poll error.
+	sentinel := errors.New("poll transient error")
+	d.SetPollError(sentinel)
+
+	// First call returns the error.
+	if err := d.Poll(); err != sentinel {
+		t.Errorf("first Poll returned %v, want %v", err, sentinel)
+	}
+
+	// Second call should return nil (error consumed).
+	if err := d.Poll(); err != nil {
+		t.Errorf("second Poll returned %v, want nil", err)
+	}
+}
+
+func TestPollNilByDefault(t *testing.T) {
+	d := NewDriver(100, 100)
+	if err := d.Poll(); err != nil {
+		t.Errorf("default Poll returned %v, want nil", err)
+	}
+}
+
+func TestPollEventsAvailableAfterDrain(t *testing.T) {
+	d := NewDriver(100, 100)
+
+	// Queue events directly.
+	d.QueueEvent(core.Event{Type: core.EventClick})
+	d.QueueEvent(core.Event{Type: core.EventKeyDown})
+
+	// Poll drains (makes events available in queue).
+	if err := d.Poll(); err != nil {
+		t.Fatalf("Poll error: %v", err)
+	}
+
+	// Events should still be in the queue.
+	events := d.RecordedEvents()
+	if len(events) != 2 {
+		t.Fatalf("RecordedEvents returned %d events, want 2", len(events))
+	}
+}
+
+func TestPollAfterCloseReturnsNoError(t *testing.T) {
+	d := NewDriver(100, 100)
+	d.Init(core.WindowConfig{Width: 100, Height: 100})
+	d.Close()
+
+	// Poll after close should still work (no error).
+	if err := d.Poll(); err != nil {
+		t.Errorf("Poll after Close returned error: %v", err)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Close lifecycle tests
+// ---------------------------------------------------------------------------
+
+func TestCloseMultipleTimes(t *testing.T) {
+	d := NewDriver(100, 100)
+	if err := d.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Errorf("second Close should succeed (idempotent): %v", err)
+	}
+	if err := d.Close(); err != nil {
+		t.Errorf("third Close should succeed (idempotent): %v", err)
+	}
+}
+
+func TestCloseAfterInit(t *testing.T) {
+	d := NewDriver(100, 100)
+	d.Init(core.WindowConfig{Width: 200, Height: 150})
+
+	// Close should clear state regardless of Init.
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close after Init: %v", err)
+	}
+
+	// After close, buffers are nil.
+	if fb := d.FrontBuffer(); fb != nil {
+		t.Error("FrontBuffer should be nil after Close")
+	}
+}
+
+func TestInitAfterClose(t *testing.T) {
+	d := NewDriver(100, 100)
+	d.Close()
+
+	// Should be able to re-init after close.
+	target, err := d.Init(core.WindowConfig{Width: 300, Height: 200})
+	if err != nil {
+		t.Fatalf("Init after Close: %v", err)
+	}
+	if target == nil {
+		t.Fatal("Init after Close returned nil target")
+	}
+
+	w, h := d.Size()
+	if w != 300 || h != 200 {
+		t.Errorf("size after Init = (%d,%d), want (300,200)", w, h)
+	}
+}

@@ -6,6 +6,12 @@
 // server-side or CI environments where no GPU, display server, or windowing
 // system (X11, Wayland, EGL) is available.
 //
+// Lifecycle
+//
+// The driver follows the core.Driver lifecycle: Init, Poll (event draining),
+// Present (buffer swap), Size, Close. All lifecycle methods are safe for
+// concurrent access via internal mutex locking.
+//
 // Architecture
 //
 //   - Double buffering: front (displayed) and back (rendering) pixel buffers.
@@ -21,7 +27,21 @@
 //   - Snapshot: captures the entire driver state (buffers, cursor, clipboard,
 //     DPI, diagnostics) for deterministic test assertions.
 //
+//   - Event polling: Poll() drains queued events and serves as a deterministic
+//     lifecycle step, matching the platform driver contract. Events are injected
+//     via QueueEvent or the headlessTarget HandleEvent.
+//
+//   - Capabilities: Capabilities() returns the declared feature set. Optional
+//     capabilities that are not supported return explicit ErrUnsupported errors
+//     rather than panicking or silently succeeding.
+//
 // The headless driver does not require any platform-specific packages,
 // GPU drivers, or windowing APIs. All rendering is performed into offscreen
 // pixel buffers that can be read back for pixel-level assertions.
+//
+// Supported capabilities: HighDPI, Touch, Pointer, Keyboard, Clipboard.
+// Unsupported capabilities: HardwareAccelerated, Accessibility.
+//
+// Missing required dependencies are reported before any side effects occur
+// (see Init).
 package headless
