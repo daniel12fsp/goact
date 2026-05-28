@@ -6,6 +6,8 @@ import (
 )
 
 // Renderer records frames for deterministic testing.
+//
+// This replaces the deprecated renderer/fake package.
 type Renderer struct {
 	frames []render.Frame
 }

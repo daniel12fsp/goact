@@ -13,6 +13,8 @@ import (
 // forbiddenPrefixes lists import paths that core must never depend on.
 // These represent architectural layers that must sit below or beside core.
 var forbiddenPrefixes = []string{
+	"toolkit/adapter/fake",
+	"toolkit/renderer/fake",
 	"toolkit/adapter",
 	"toolkit/renderer",
 	"toolkit/platform",
