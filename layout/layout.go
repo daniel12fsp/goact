@@ -65,6 +65,13 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 
 	if isFlex {
 		c := flex.ContainerFor(n)
+		if c == (flex.Container{}) {
+			if n.Kind == flex.KindCol {
+				c = flex.NewContainer(flex.WithDirection(flex.DirectionColumn))
+			} else {
+				c = flex.NewContainer()
+			}
+		}
 		if c.Width == 0 {
 			c.Width = myRect.Width
 		}

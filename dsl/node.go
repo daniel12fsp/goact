@@ -1,6 +1,10 @@
 package dsl
 
 import (
+	"fmt"
+	"hash/fnv"
+
+	"toolkit/flex"
 	"toolkit/image"
 	"toolkit/input"
 	"toolkit/render"
@@ -32,6 +36,7 @@ func Text(content string, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	flex.WithItem(n, flex.WithItemWidth(float64(max(1, len(content))*8)), flex.WithItemHeight(14))
 	return n
 }
 
@@ -57,6 +62,7 @@ func Button(label string, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	flex.WithItem(n, flex.WithItemWidth(float64(max(1, len(label))*8+16)), flex.WithItemHeight(24))
 	return n
 }
 
@@ -82,6 +88,7 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	flex.WithItem(n, flex.WithItemWidth(16), flex.WithItemHeight(16))
 	return n
 }
 
@@ -108,6 +115,7 @@ func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	flex.WithItem(n, flex.WithItemWidth(160), flex.WithItemHeight(24))
 	return n
 }
 
@@ -180,9 +188,20 @@ func Spacer(opts ...Option) *render.RenderNode {
 	return n
 }
 
-// setStyle stores a style descriptor for the given node.
+// setStyle stores a style descriptor for the given node and assigns a stable
+// style ID so copied render nodes can still be rasterized.
 func setStyle(n *render.RenderNode, s styles.Descriptor) {
+	id := stableStyleID(s)
+	n.Style = id
+	styles.DefaultRegistry().RegisterDescriptor(id, s)
+
 	styleMu.Lock()
 	styleStore[n] = s
 	styleMu.Unlock()
+}
+
+func stableStyleID(s styles.Descriptor) styles.ID {
+	h := fnv.New64a()
+	_, _ = fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v", s.Background, s.Foreground, s.Opacity, s.Width, s.Height, s.Padding, s.Margin)
+	return styles.ID(fmt.Sprintf("dsl-%x", h.Sum64()))
 }

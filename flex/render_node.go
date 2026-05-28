@@ -64,17 +64,53 @@ func Col(children ...*render.RenderNode) *render.RenderNode {
 
 func newNode(kind render.Kind, children ...*render.RenderNode) *render.RenderNode {
 	filtered := make([]render.RenderNode, 0, len(children))
+	sources := make([]*render.RenderNode, 0, len(children))
 	for _, c := range children {
 		if c != nil {
-			filtered = append(filtered, *c)
+			filtered = append(filtered, cloneNode(c))
+			sources = append(sources, c)
 		}
 	}
 	if len(filtered) == 0 {
 		filtered = nil
 	}
+	for i, src := range sources {
+		cloneFlexMetadataTree(src, &filtered[i])
+	}
 	return &render.RenderNode{
 		Kind:     kind,
 		Children: filtered,
+	}
+}
+
+func cloneNode(src *render.RenderNode) render.RenderNode {
+	cp := *src
+	if len(src.Children) > 0 {
+		cp.Children = make([]render.RenderNode, len(src.Children))
+		for i := range src.Children {
+			cp.Children[i] = cloneNode(&src.Children[i])
+		}
+	}
+	return cp
+}
+
+func cloneFlexMetadataTree(src, dst *render.RenderNode) {
+	mu.RLock()
+	c, hasContainer := container[src]
+	it, hasItem := itemStore[src]
+	mu.RUnlock()
+
+	mu.Lock()
+	if hasContainer {
+		container[dst] = c
+	}
+	if hasItem {
+		itemStore[dst] = it
+	}
+	mu.Unlock()
+
+	for i := range src.Children {
+		cloneFlexMetadataTree(&src.Children[i], &dst.Children[i])
 	}
 }
 

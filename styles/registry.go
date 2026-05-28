@@ -19,9 +19,15 @@ func NewRegistry() *Registry {
 // Register registers a style descriptor under the given ID and returns the ID.
 // If the ID already exists it is overwritten.
 func (r *Registry) Register(id ID, opts ...Option) ID {
+	return r.RegisterDescriptor(id, New(opts...))
+}
+
+// RegisterDescriptor registers an already-built descriptor under the given ID.
+// If the ID already exists it is overwritten.
+func (r *Registry) RegisterDescriptor(id ID, d Descriptor) ID {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.styles[id] = New(opts...)
+	r.styles[id] = d
 	return id
 }
 
@@ -45,3 +51,8 @@ func (r *Registry) MustResolve(id ID) ResolvedStyle {
 	}
 	return rs
 }
+
+var defaultRegistry = NewRegistry()
+
+// DefaultRegistry returns the process-wide registry used by DSL-created nodes.
+func DefaultRegistry() *Registry { return defaultRegistry }

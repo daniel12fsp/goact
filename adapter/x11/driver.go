@@ -11,8 +11,8 @@ import (
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/core"
 	adapter "toolkit/adapter/headless"
+	"toolkit/core"
 	"toolkit/layout"
 )
 
@@ -190,6 +190,71 @@ func (d *Driver) Poll() error {
 	return nil
 }
 
+// DrawPixelBuffer writes an RGBA pixel buffer into the visible X11 window.
+func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if !d.initialized || d.closed || d.window == nil {
+		return fmt.Errorf("x11: driver not initialised or closed")
+	}
+	if buf == nil {
+		return fmt.Errorf("x11: nil pixel buffer")
+	}
+	w, h := d.window.Size()
+	if buf.Width != w || buf.Height != h {
+		return fmt.Errorf("x11: pixel buffer size %dx%d does not match window %dx%d", buf.Width, buf.Height, w, h)
+	}
+
+	const maxChunkBytes = 240 * 1024
+	rowBytes := w * 4
+	rowsPerChunk := maxChunkBytes / rowBytes
+	if rowsPerChunk < 1 {
+		rowsPerChunk = 1
+	}
+
+	conn := d.window.Conn()
+	drawable := xproto.Drawable(d.window.Window())
+	gc := d.window.GC()
+	depth := d.window.Screen().RootDepth
+
+	for y := 0; y < h; y += rowsPerChunk {
+		chunkH := rowsPerChunk
+		if y+chunkH > h {
+			chunkH = h - y
+		}
+		start := y * rowBytes
+		end := start + chunkH*rowBytes
+		data := rgbaToX11ZPixmap(buf.Pixels[start:end])
+		if err := xproto.PutImageChecked(
+			conn,
+			xproto.ImageFormatZPixmap,
+			drawable,
+			gc,
+			uint16(w), uint16(chunkH),
+			0, int16(y),
+			0,
+			depth,
+			data,
+		).Check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rgbaToX11ZPixmap(rgba []byte) []byte {
+	out := make([]byte, len(rgba))
+	for i := 0; i+3 < len(rgba); i += 4 {
+		a := uint16(rgba[i+3])
+		out[i+0] = uint8(uint16(rgba[i+2]) * a / 255) // B
+		out[i+1] = uint8(uint16(rgba[i+1]) * a / 255) // G
+		out[i+2] = uint8(uint16(rgba[i+0]) * a / 255) // R
+		out[i+3] = 0
+	}
+	return out
+}
+
 // Present implements core.Driver.Present.
 //
 // For the X11 backend, Present ensures any pending drawing requests
@@ -228,21 +293,23 @@ func (d *Driver) Size() (width, height int) {
 // Close implements core.Driver.Close.
 func (d *Driver) Close() error {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-
 	if d.closed {
+		d.mu.Unlock()
 		return nil
 	}
 	d.closed = true
 	d.initialized = false
-
 	close(d.stopCh)
-	d.pollWg.Wait()
+	w := d.window
+	d.window = nil
+	d.mu.Unlock()
 
-	if d.window != nil {
-		return d.window.Close()
+	var err error
+	if w != nil {
+		err = w.Close()
 	}
-	return nil
+	d.pollWg.Wait()
+	return err
 }
 
 // SetCursor implements core.Driver.SetCursor.
@@ -562,39 +629,39 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 
 	case xproto.ButtonPressEvent:
 		return &X11Event{
-			Type:    ButtonPress,
-			Window:  uint(e.Event),
-			Detail:  int(e.Detail),
-			RootX:   int16(e.RootX),
-			RootY:   int16(e.RootY),
-			EventX:  int16(e.EventX),
-			EventY:  int16(e.EventY),
-			State:   e.State,
-			Button:  uint8(e.Detail),
+			Type:   ButtonPress,
+			Window: uint(e.Event),
+			Detail: int(e.Detail),
+			RootX:  int16(e.RootX),
+			RootY:  int16(e.RootY),
+			EventX: int16(e.EventX),
+			EventY: int16(e.EventY),
+			State:  e.State,
+			Button: uint8(e.Detail),
 		}
 
 	case xproto.ButtonReleaseEvent:
 		return &X11Event{
-			Type:    ButtonRelease,
-			Window:  uint(e.Event),
-			Detail:  int(e.Detail),
-			RootX:   int16(e.RootX),
-			RootY:   int16(e.RootY),
-			EventX:  int16(e.EventX),
-			EventY:  int16(e.EventY),
-			State:   e.State,
-			Button:  uint8(e.Detail),
+			Type:   ButtonRelease,
+			Window: uint(e.Event),
+			Detail: int(e.Detail),
+			RootX:  int16(e.RootX),
+			RootY:  int16(e.RootY),
+			EventX: int16(e.EventX),
+			EventY: int16(e.EventY),
+			State:  e.State,
+			Button: uint8(e.Detail),
 		}
 
 	case xproto.MotionNotifyEvent:
 		return &X11Event{
-			Type:    MotionNotify,
-			Window:  uint(e.Event),
-			RootX:   int16(e.RootX),
-			RootY:   int16(e.RootY),
-			EventX:  int16(e.EventX),
-			EventY:  int16(e.EventY),
-			State:   e.State,
+			Type:   MotionNotify,
+			Window: uint(e.Event),
+			RootX:  int16(e.RootX),
+			RootY:  int16(e.RootY),
+			EventX: int16(e.EventX),
+			EventY: int16(e.EventY),
+			State:  e.State,
 		}
 
 	case xproto.EnterNotifyEvent:

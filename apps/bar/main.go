@@ -10,8 +10,11 @@ import (
 	barapp "toolkit/apps/bar/app"
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/font"
+	toolkitimage "toolkit/image"
 	"toolkit/layout"
 	renderhless "toolkit/renderer/headless"
+	"toolkit/styles"
 )
 
 // Default launch configuration for the bar command.
@@ -132,8 +135,7 @@ func main() {
 		switch cfg.Mode {
 		case core.ModeHeadless:
 			// Headless snapshot path: render into PixelBuffer via headless rasterizer.
-			rast := renderhless.NewRasterizer(nil, nil)
-			buf = rast.Snapshot(wPx, hPx, ops, nil)
+			buf = renderBuffer(wPx, hPx, ops, barImageProviders())
 
 			hdrv, ok := driver.(*headless.Driver)
 			if !ok {
@@ -153,20 +155,10 @@ func main() {
 			}
 
 		default:
-			// X11 snapshot path: render draw ops into the X11 window and
-			// capture back via GetImage.
-			x11drv, ok := driver.(*x11driver.Driver)
-			if !ok {
-				fmt.Fprintf(os.Stderr, "error: snapshot requires X11 driver\n")
-				_ = driver.Close()
-				os.Exit(1)
-			}
-			var err error
-			buf, err = x11drv.RenderAndCapture(ops)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "error: snapshot render/capture: %v\n", err)
-				_ = driver.Close()
-				os.Exit(1)
+			buf = renderBuffer(wPx, hPx, ops, barImageProviders())
+			if x11drv, ok := driver.(*x11driver.Driver); ok {
+				_ = x11drv.DrawPixelBuffer(buf)
+				_ = driver.Present()
 			}
 		}
 
@@ -189,7 +181,66 @@ func main() {
 
 // run drives the bar lifecycle: poll services each tick, present output.
 // When diagnosticsEnabled is true, JSON Lines diagnostics are written to stdout.
+type pixelBufferDrawer interface {
+	DrawPixelBuffer(*headless.PixelBuffer) error
+}
+
+func renderBuffer(width, height int, ops []layout.DrawOp, imageProviders map[string]core.PixelImageProvider) *headless.PixelBuffer {
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	return rast.Snapshot(width, height, ops, imageProviders)
+}
+
+func drawFrame(driver core.Driver, width, height int, ops []layout.DrawOp, imageProviders map[string]core.PixelImageProvider) error {
+	buf := renderBuffer(width, height, ops, imageProviders)
+	if d, ok := driver.(*headless.Driver); ok {
+		return d.WriteBackBuffer(buf.Pixels)
+	}
+	if d, ok := driver.(pixelBufferDrawer); ok {
+		return d.DrawPixelBuffer(buf)
+	}
+	return nil
+}
+
+func driverWidth(driver core.Driver, fallback int) int {
+	w, _ := driver.Size()
+	if w <= 0 {
+		return fallback
+	}
+	return w
+}
+
+func driverHeight(driver core.Driver, fallback int) int {
+	_, h := driver.Size()
+	if h <= 0 {
+		return fallback
+	}
+	return h
+}
+
+func barImageProviders() map[string]core.PixelImageProvider {
+	paths := []string{barapp.IconCPUSource, barapp.IconVolumeMutedSource, barapp.IconVolumeLowSource, barapp.IconVolumeMediumSource, barapp.IconVolumeHighSource}
+	provider := toolkitimage.NewSVGProvider()
+	out := make(map[string]core.PixelImageProvider, len(paths))
+	for _, src := range paths {
+		path := "apps/bar/" + src
+		if err := provider.Warm(path); err != nil {
+			continue
+		}
+		h, err := provider.Load(path)
+		if err != nil {
+			continue
+		}
+		px, err := provider.Get(h)
+		if err == nil {
+			out[src] = px
+		}
+	}
+	return out
+}
+
 func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
+	imageProviders := barImageProviders()
+
 	var diagWriter *core.DiagnosticsWriter
 	if diagnosticsEnabled {
 		diagWriter = core.NewDiagnosticsWriter(os.Stdout)
@@ -212,6 +263,13 @@ func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int, diagnos
 
 		if rt.BeginFrame() {
 			frameStart := time.Now()
+
+			w, h := driverWidth(driver, 1920), driverHeight(driver, 32)
+			ops := bar.DrawOps(flex.Rect{Width: float64(w), Height: float64(h)})
+			if err := drawFrame(driver, w, h, ops, imageProviders); err != nil {
+				fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
+				return 1
+			}
 
 			if err := driver.Present(); err != nil {
 				fmt.Fprintf(os.Stderr, "error: driver present: %v\n", err)

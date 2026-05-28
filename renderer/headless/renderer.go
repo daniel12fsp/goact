@@ -3,6 +3,7 @@ package headless
 import (
 	"image"
 	"math"
+	"reflect"
 
 	adapter "toolkit/adapter/headless"
 	"toolkit/core"
@@ -157,8 +158,8 @@ func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProvi
 // --- bitmap text ---
 
 func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
-	text, ok := op.Data.(string)
-	if !ok || text == "" {
+	text := textFromDrawOpData(op.Data)
+	if text == "" {
 		return
 	}
 
@@ -197,6 +198,27 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 		x += g.Advance + face.Kerning(0, rn)
 	}
+}
+
+func textFromDrawOpData(data any) string {
+	if text, ok := data.(string); ok {
+		return text
+	}
+	v := reflect.ValueOf(data)
+	if v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return ""
+		}
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return ""
+	}
+	field := v.FieldByName("Placeholder")
+	if !field.IsValid() || field.Kind() != reflect.String {
+		return ""
+	}
+	return field.String()
 }
 
 func rasterizeGlyph(buf *adapter.PixelBuffer, g *font.Glyph, originX, originY int, color *styles.Color, clip image.Rectangle) {

@@ -123,8 +123,9 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 		}
 	}
 
-	// Text nodes: carry text content in Data and InstanceKey/Payload.
-	if n.Kind == render.KindText {
+	// Text-bearing nodes carry text content in Data. This includes plain text
+	// nodes and custom leaves such as buttons.
+	if n.Kind == render.KindText || n.Text != "" {
 		b.ops = append(b.ops, DrawOp{
 			Kind:        DrawOpText,
 			Rect:        pn.Rect,
@@ -149,10 +150,9 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 		})
 	}
 
-	// Input field nodes (identified by non-nil InputProps): carry input props in Data
-	// and InstanceKey/Payload. An InputField typically also carries text content
-	// in the Text field for rendering.
-	if n.InputProps != nil {
+	// Input field nodes carry input props for renderers that need placeholder,
+	// validation, or platform-native input details.
+	if n.InputProps != nil && n.Text == "" {
 		b.ops = append(b.ops, DrawOp{
 			Kind:        DrawOpText,
 			Rect:        pn.Rect,

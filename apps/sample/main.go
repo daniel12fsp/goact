@@ -10,8 +10,10 @@ import (
 	sampleapp "toolkit/apps/sample/app"
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/font"
 	"toolkit/layout"
 	renderhless "toolkit/renderer/headless"
+	"toolkit/styles"
 )
 
 // Default launch configuration for the sample command.
@@ -112,8 +114,7 @@ func main() {
 		switch cfg.Mode {
 		case core.ModeHeadless:
 			// Headless snapshot path: render into PixelBuffer via headless rasterizer.
-			rast := renderhless.NewRasterizer(nil, nil)
-			buf = rast.Snapshot(wPx, hPx, ops, nil)
+			buf = renderBuffer(wPx, hPx, ops)
 
 			hdrv, ok := driver.(*headless.Driver)
 			if !ok {
@@ -133,20 +134,10 @@ func main() {
 			}
 
 		default:
-			// X11 snapshot path: render draw ops into the X11 window and
-			// capture back via GetImage.
-			x11drv, ok := driver.(*x11driver.Driver)
-			if !ok {
-				fmt.Fprintf(os.Stderr, "error: snapshot requires X11 driver\n")
-				_ = driver.Close()
-				os.Exit(1)
-			}
-			var err error
-			buf, err = x11drv.RenderAndCapture(ops)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "error: snapshot render/capture: %v\n", err)
-				_ = driver.Close()
-				os.Exit(1)
+			buf = renderBuffer(wPx, hPx, ops)
+			if x11drv, ok := driver.(*x11driver.Driver); ok {
+				_ = x11drv.DrawPixelBuffer(buf)
+				_ = driver.Present()
 			}
 		}
 
@@ -168,6 +159,26 @@ func main() {
 
 // run drives the sample app lifecycle: mark dirty, present each frame.
 // When diagnosticsEnabled is true, JSON Lines diagnostics are written to stdout.
+type pixelBufferDrawer interface {
+	DrawPixelBuffer(*headless.PixelBuffer) error
+}
+
+func renderBuffer(width, height int, ops []layout.DrawOp) *headless.PixelBuffer {
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	return rast.Snapshot(width, height, ops, nil)
+}
+
+func drawFrame(driver core.Driver, width, height int, ops []layout.DrawOp) error {
+	buf := renderBuffer(width, height, ops)
+	if d, ok := driver.(*headless.Driver); ok {
+		return d.WriteBackBuffer(buf.Pixels)
+	}
+	if d, ok := driver.(pixelBufferDrawer); ok {
+		return d.DrawPixelBuffer(buf)
+	}
+	return nil
+}
+
 func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
 	// Mark dirty at the start so the first frame renders.
 	rt.MarkDirty()
@@ -192,7 +203,18 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 
 		if rt.BeginFrame() {
 			frameStart := time.Now()
-			_ = screen.Render()
+			w, h := driver.Size()
+			if w <= 0 {
+				w = 640
+			}
+			if h <= 0 {
+				h = 480
+			}
+			ops := screen.DrawOps(flex.Rect{Width: float64(w), Height: float64(h)})
+			if err := drawFrame(driver, w, h, ops); err != nil {
+				fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
+				return 1
+			}
 
 			if err := driver.Present(); err != nil {
 				fmt.Fprintf(os.Stderr, "error: driver present: %v\n", err)
