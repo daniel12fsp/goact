@@ -145,3 +145,314 @@ func TestSkippedDrawsAndDroppedFrames(t *testing.T) {
 		t.Fatalf("expected DroppedFrames=1, got %d", c.DroppedFrames)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// FrameLoop no-unnecessary-frame-work tests
+// ---------------------------------------------------------------------------
+
+// mockScheduler implements Scheduler for FrameLoop testing.
+type mockScheduler struct {
+	running bool
+	cb      func(now time.Time)
+}
+
+func (s *mockScheduler) RequestFrame(fn func(now time.Time)) { s.cb = fn }
+func (s *mockScheduler) CancelFrame(fn func(now time.Time)) {
+	if s.cb != nil && &s.cb != &fn {
+	}
+}
+func (s *mockScheduler) Run() error {
+	s.running = true
+	return nil
+}
+func (s *mockScheduler) Stop() { s.running = false }
+
+// mockFrameDriver implements Driver for FrameLoop testing.
+type mockFrameDriver struct {
+	pollCalled    int
+	presentCalled int
+	lastImageW    int
+	lastImageH    int
+	lastImagePix  []byte
+}
+
+func (d *mockFrameDriver) Init(config WindowConfig) (Target, error) { return nil, nil }
+func (d *mockFrameDriver) Poll() error {
+	d.pollCalled++
+	return nil
+}
+func (d *mockFrameDriver) Present() error {
+	d.presentCalled++
+	return nil
+}
+func (d *mockFrameDriver) Size() (int, int)                             { return 100, 100 }
+func (d *mockFrameDriver) Close() error                                 { return nil }
+func (d *mockFrameDriver) SetCursor(shape CursorShape) error            { return nil }
+func (d *mockFrameDriver) Clipboard() Clipboard                         { return nil }
+func (d *mockFrameDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
+func (d *mockFrameDriver) Diagnostics() Metrics                         { return Metrics{} }
+func (d *mockFrameDriver) SetDPI(x, y float64)                          {}
+func (d *mockFrameDriver) SetCursorPosition(x, y int)                   {}
+func (d *mockFrameDriver) Image() (width, height int, pixels []byte) {
+	return d.lastImageW, d.lastImageH, d.lastImagePix
+}
+
+func TestFrameLoopNoWorkWhenNotDirty(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	onFrameCalled := false
+	fl.OnFrame(func(now time.Time) {
+		onFrameCalled = true
+	})
+
+	// Tick without any MarkDirty → BeginFrame returns false → onFrame skipped.
+	fl.Tick(fc.Now())
+
+	if onFrameCalled {
+		t.Error("onFrame was called for an idle frame — should be skipped")
+	}
+	if drv.presentCalled > 0 {
+		t.Error("Present called for idle frame — should be skipped")
+	}
+	// Poll is always called regardless of dirty state.
+	if drv.pollCalled != 1 {
+		t.Errorf("Poll called %d times, want 1", drv.pollCalled)
+	}
+
+	// Idle frame should be recorded.
+	c := rt.Counters()
+	if c.IdleFrames != 1 {
+		t.Errorf("IdleFrames = %d, want 1", c.IdleFrames)
+	}
+}
+
+func TestFrameLoopWorkWhenDirty(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	onFrameCalled := false
+	fl.OnFrame(func(now time.Time) {
+		onFrameCalled = true
+	})
+
+	// Mark dirty and tick → should do work.
+	rt.MarkDirty()
+	fl.Tick(fc.Now())
+
+	if !onFrameCalled {
+		t.Error("onFrame not called when dirty — should process frame")
+	}
+	if drv.presentCalled != 1 {
+		t.Errorf("Present called %d times, want 1", drv.presentCalled)
+	}
+
+	c := rt.Counters()
+	if c.TotalFrames != 1 {
+		t.Errorf("TotalFrames = %d, want 1", c.TotalFrames)
+	}
+	if c.IdleFrames != 0 {
+		t.Errorf("IdleFrames = %d, want 0", c.IdleFrames)
+	}
+}
+
+func TestFrameLoopIdleAfterWorkCompletes(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	workCount := 0
+	fl.OnFrame(func(now time.Time) {
+		workCount++
+	})
+
+	// Work frame.
+	rt.MarkDirty()
+	fl.Tick(fc.Now())
+
+	// Idle frame (no MarkDirty between ticks).
+	fl.Tick(fc.Now())
+
+	if workCount != 1 {
+		t.Errorf("onFrame called %d times, want 1", workCount)
+	}
+
+	c := rt.Counters()
+	if c.TotalFrames != 1 {
+		t.Errorf("TotalFrames = %d, want 1", c.TotalFrames)
+	}
+	if c.IdleFrames != 1 {
+		t.Errorf("IdleFrames = %d, want 1", c.IdleFrames)
+	}
+}
+
+func TestFrameLoopMultipleDirtyTicks(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	workCount := 0
+	fl.OnFrame(func(now time.Time) {
+		workCount++
+	})
+
+	// Three work frames, each with MarkDirty.
+	for i := 0; i < 3; i++ {
+		rt.MarkDirty()
+		fl.Tick(fc.Now())
+		fc.Advance(time.Millisecond)
+	}
+
+	if workCount != 3 {
+		t.Errorf("onFrame called %d times, want 3", workCount)
+	}
+	if drv.presentCalled != 3 {
+		t.Errorf("Present called %d times, want 3", drv.presentCalled)
+	}
+
+	c := rt.Counters()
+	if c.TotalFrames != 3 {
+		t.Errorf("TotalFrames = %d, want 3", c.TotalFrames)
+	}
+}
+
+func TestFrameLoopOnFrameNotSet(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+	// No OnFrame set — should not panic.
+
+	rt.MarkDirty()
+	fl.Tick(fc.Now())
+
+	if drv.presentCalled != 1 {
+		t.Errorf("Present called %d times, want 1", drv.presentCalled)
+	}
+}
+
+func TestFrameLoopPollAlwaysCalled(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	// Multiple ticks, some dirty, some not.
+	fl.Tick(fc.Now()) // idle
+	fc.Advance(time.Millisecond)
+	rt.MarkDirty()
+	fl.Tick(fc.Now()) // work
+	fc.Advance(time.Millisecond)
+	fl.Tick(fc.Now()) // idle
+
+	// Poll called on every tick.
+	if drv.pollCalled != 3 {
+		t.Errorf("Poll called %d times, want 3 (every tick)", drv.pollCalled)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Budget / Metrics guard tests
+// ---------------------------------------------------------------------------
+
+func TestMetricsDroppedFramesOverBudget(t *testing.T) {
+	t.Parallel()
+	frames := []FrameInfo{
+		{Total: FrameBudget - time.Millisecond},   // within budget
+		{Total: FrameBudget + time.Millisecond},   // over budget → dropped
+		{Total: FrameBudget + 2*time.Millisecond}, // over budget → dropped
+		{Total: FrameBudget - 2*time.Millisecond}, // within budget
+	}
+	m := MetricsFromFrames(frames)
+	if m.DroppedFrames != 2 {
+		t.Errorf("DroppedFrames = %d, want 2", m.DroppedFrames)
+	}
+}
+
+func TestMetricsAllOnBudget(t *testing.T) {
+	t.Parallel()
+	frames := []FrameInfo{
+		{Total: FrameBudget - 5*time.Millisecond},
+		{Total: FrameBudget - 3*time.Millisecond},
+		{Total: FrameBudget},
+	}
+	m := MetricsFromFrames(frames)
+	if m.DroppedFrames != 0 {
+		t.Errorf("DroppedFrames = %d, want 0 (all within budget)", m.DroppedFrames)
+	}
+}
+
+func TestMetricsAllOverBudget(t *testing.T) {
+	t.Parallel()
+	frames := []FrameInfo{
+		{Total: FrameBudget + 10*time.Millisecond},
+		{Total: FrameBudget + 20*time.Millisecond},
+		{Total: FrameBudget + 30*time.Millisecond},
+	}
+	m := MetricsFromFrames(frames)
+	if m.DroppedFrames != 3 {
+		t.Errorf("DroppedFrames = %d, want 3 (all over budget)", m.DroppedFrames)
+	}
+	// Also verify min/max/avg are set.
+	if m.MinFrameTime != FrameBudget+10*time.Millisecond {
+		t.Errorf("MinFrameTime = %v, want %v", m.MinFrameTime, FrameBudget+10*time.Millisecond)
+	}
+	if m.MaxFrameTime != FrameBudget+30*time.Millisecond {
+		t.Errorf("MaxFrameTime = %v, want %v", m.MaxFrameTime, FrameBudget+30*time.Millisecond)
+	}
+}
+
+func TestMetricsFrameTimesBoundaries(t *testing.T) {
+	t.Parallel()
+	// Test boundary conditions: exactly at budget and exactly 1ns over.
+	frames := []FrameInfo{
+		{Total: FrameBudget},                   // exactly at budget → not dropped
+		{Total: FrameBudget + time.Nanosecond}, // 1ns over → dropped
+	}
+	m := MetricsFromFrames(frames)
+	if m.DroppedFrames != 1 {
+		t.Errorf("DroppedFrames = %d, want 1 (one frame 1ns over budget)", m.DroppedFrames)
+	}
+	if m.MinFrameTime != FrameBudget {
+		t.Errorf("MinFrameTime = %v, want %v", m.MinFrameTime, FrameBudget)
+	}
+	if m.MaxFrameTime != FrameBudget+time.Nanosecond {
+		t.Errorf("MaxFrameTime = %v, want %v", m.MaxFrameTime, FrameBudget+time.Nanosecond)
+	}
+}
+
+func TestFrameBudgetConstantBounds(t *testing.T) {
+	t.Parallel()
+	// FrameBudget must be 16.666...ms (100ms / 6).
+	if FrameBudget != 16*time.Millisecond+time.Millisecond*2/3 {
+		t.Errorf("FrameBudget = %v, want ~16.666ms", FrameBudget)
+	}
+	// Verify the exact value: 100ms / 6.
+	if FrameBudget != 100*time.Millisecond/6 {
+		t.Errorf("FrameBudget = %v, want 100ms/6", FrameBudget)
+	}
+}

@@ -21,3 +21,4 @@
 {"task_id":"TASK-019","status":"passed","files":["renderer/x11/renderer_seams.go","renderer/x11/renderer_seams_test.go","adapter/x11/image_seams.go","adapter/x11/image_seams_test.go"]}
 {"task_id":"TASK-020","status":"passed","files":["core/extensions.go","core/extensions_test.go","adapter/x11/extensions.go","adapter/x11/extensions_test.go"]}
 {"task_id":"TASK-021","status":"passed","files":["internaltest/imports_test.go","traceability_test.go","adapter/capabilities_test.go","core/core_test.go"]}
+{"task_id":"TASK-022","status":"passed","files":["renderer/headless/golden_test.go","renderer/headless/benchmark_test.go","adapter/headless/driver_test.go","core/performance_test.go"]}
