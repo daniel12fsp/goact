@@ -25,6 +25,8 @@ import (
 	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/styles"
+
+	adapter "toolkit/adapter/headless"
 )
 
 // RasterizeFunc is the seam function type for rasterizing layout draw
@@ -131,6 +133,69 @@ func (r *Renderer) Rasterize(ops []layout.DrawOp) error {
 		return fmt.Errorf("x11: renderer is closed")
 	}
 	return r.rasterizeFunc(ops)
+}
+
+// CaptureWindow reads back the X11 window's rendered pixels via GetImage
+// and returns them as an RGBA PixelBuffer. The returned buffer can be
+// saved as PNG via renderer/headless.SavePNG.
+//
+// This is used by --snapshot mode: after rendering one frame through the
+// real X11 pipeline, the window contents are captured and saved to a PNG
+// file.
+//
+// Returns an error if the renderer is closed or the GetImage request fails.
+func (r *Renderer) CaptureWindow() (*adapter.PixelBuffer, error) {
+	if r.closed {
+		return nil, fmt.Errorf("x11: renderer is closed")
+	}
+
+	reply, err := xproto.GetImage(
+		r.conn,
+		xproto.ImageFormatZPixmap,
+		xproto.Drawable(r.window),
+		0, 0,
+		uint16(r.width), uint16(r.height),
+		0xFFFFFFFF,
+	).Reply()
+	if err != nil {
+		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+	}
+
+	buf := adapter.NewPixelBuffer(r.width, r.height)
+	getImageDataToRGBA(buf.Pixels, reply.Data, r.width, r.height, reply.Depth)
+	return buf, nil
+}
+
+// getImageDataToRGBA converts raw X11 GetImage pixel data (BGR/BGRA,
+// little-endian TrueColor format) into RGBA. The output buffer must be
+// exactly width * height * 4 bytes.
+//
+// X11 ZPixmap format on little-endian TrueColor stores each pixel as a
+// 32-bit word where:
+//   - byte 0 = Blue
+//   - byte 1 = Green
+//   - byte 2 = Red
+//   - byte 3 = Alpha (depth 32) or unused/padding (depth 24)
+//
+// For depth 24, alpha is set to 255.
+func getImageDataToRGBA(out, raw []byte, width, height int, depth byte) {
+	stride := width * 4
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			srcIdx := y*stride + x*4
+			dstIdx := (y*width + x) * 4
+
+			out[dstIdx+0] = raw[srcIdx+2] // R
+			out[dstIdx+1] = raw[srcIdx+1] // G
+			out[dstIdx+2] = raw[srcIdx+0] // B
+
+			if depth >= 32 {
+				out[dstIdx+3] = raw[srcIdx+3] // A
+			} else {
+				out[dstIdx+3] = 255 // fully opaque
+			}
+		}
+	}
 }
 
 // Close marks the renderer as closed. It does not own the X11

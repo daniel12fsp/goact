@@ -5,8 +5,8 @@ import (
 	"os"
 	"time"
 
-	"toolkit/adapter/headless"
-	"toolkit/adapter/x11"
+	headless "toolkit/adapter/headless"
+	x11driver "toolkit/adapter/x11"
 	barapp "toolkit/apps/bar/app"
 	"toolkit/core"
 	"toolkit/flex"
@@ -109,7 +109,7 @@ func main() {
 	case core.ModeHeadless:
 		driver = headless.NewDriver(wPx, hPx)
 	default:
-		driver = x11.NewDriver()
+		driver = x11driver.NewDriver()
 	}
 
 	wc := core.WindowConfig{Width: wPx, Height: hPx, Title: "Bar"}
@@ -127,27 +127,47 @@ func main() {
 		positionedNodes, _ := layout.LayoutNode(node, viewport)
 		ops := layout.BuildDrawOps(positionedNodes)
 
-		// Rasterize into a standalone PixelBuffer.
-		rast := renderhless.NewRasterizer(nil, nil)
-		buf := rast.Snapshot(wPx, hPx, ops, nil)
+		var buf *headless.PixelBuffer
 
-		// Write the rendered pixels into the headless driver's back buffer
-		// so Present/Image() work with actual content.
-		hdrv, ok := driver.(*headless.Driver)
-		if !ok {
-			fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
-			_ = driver.Close()
-			os.Exit(1)
-		}
-		if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
-			fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
-			_ = driver.Close()
-			os.Exit(1)
-		}
-		if err := driver.Present(); err != nil {
-			fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
-			_ = driver.Close()
-			os.Exit(1)
+		switch cfg.Mode {
+		case core.ModeHeadless:
+			// Headless snapshot path: render into PixelBuffer via headless rasterizer.
+			rast := renderhless.NewRasterizer(nil, nil)
+			buf = rast.Snapshot(wPx, hPx, ops, nil)
+
+			hdrv, ok := driver.(*headless.Driver)
+			if !ok {
+				fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
+				_ = driver.Close()
+				os.Exit(1)
+			}
+			if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
+				fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
+				_ = driver.Close()
+				os.Exit(1)
+			}
+			if err := driver.Present(); err != nil {
+				fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+				_ = driver.Close()
+				os.Exit(1)
+			}
+
+		default:
+			// X11 snapshot path: render draw ops into the X11 window and
+			// capture back via GetImage.
+			x11drv, ok := driver.(*x11driver.Driver)
+			if !ok {
+				fmt.Fprintf(os.Stderr, "error: snapshot requires X11 driver\n")
+				_ = driver.Close()
+				os.Exit(1)
+			}
+			var err error
+			buf, err = x11drv.RenderAndCapture(ops)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error: snapshot render/capture: %v\n", err)
+				_ = driver.Close()
+				os.Exit(1)
+			}
 		}
 
 		// Save final snapshot PNG, overwriting any existing file.

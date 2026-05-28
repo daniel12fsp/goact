@@ -157,6 +157,13 @@ func (w *X11Window) Screen() *xproto.ScreenInfo {
 	return w.screen
 }
 
+// GC returns the window's graphics context.
+func (w *X11Window) GC() xproto.Gcontext {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.gc
+}
+
 // Size returns the window dimensions.
 func (w *X11Window) Size() (width, height int) {
 	w.mu.Lock()

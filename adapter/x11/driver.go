@@ -4,6 +4,7 @@ package x11
 
 import (
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/BurntSushi/xgb/xproto"
 
 	"toolkit/core"
+	adapter "toolkit/adapter/headless"
+	"toolkit/layout"
 )
 
 // driverEventBufferSize is the maximum number of queued events in the
@@ -272,6 +275,182 @@ func (d *Driver) Clipboard() core.Clipboard {
 // CreateImage implements core.Driver.CreateImage.
 func (d *Driver) CreateImage(_ core.ImageData) (core.ImageRef, error) {
 	return nil, fmt.Errorf("x11: CreateImage not supported without XRender")
+}
+
+// CaptureWindow reads back the rendered pixels of the X11 window via
+// GetImage and returns them as an RGBA PixelBuffer. The returned buffer
+// can be saved as PNG via renderer/headless.SavePNG.
+//
+// This is used by --snapshot mode to capture the X11 window contents
+// after rendering one frame through the real X11 pipeline.
+//
+// Returns an error if the driver is not initialised, the window is nil,
+// or the GetImage X11 request fails.
+func (d *Driver) CaptureWindow() (*adapter.PixelBuffer, error) {
+	d.mu.Lock()
+
+	if !d.initialized || d.closed || d.window == nil {
+		d.mu.Unlock()
+		return nil, fmt.Errorf("x11: driver not ready for snapshot")
+	}
+
+	conn := d.window.Conn()
+	screen := d.window.Screen()
+	w, h := d.window.Size()
+	gc := d.window.GC()
+
+	d.mu.Unlock()
+
+	// Create a temporary pixmap and copy the window contents into it,
+	// then use GetImage on the pixmap (avoids BadMatch on Xvfb).
+	pid, err := xproto.NewPixmapId(conn)
+	if err != nil {
+		return nil, fmt.Errorf("x11: snapshot NewPixmapId: %w", err)
+	}
+	if err := xproto.CreatePixmapChecked(conn, screen.RootDepth, pid, xproto.Drawable(screen.Root), uint16(w), uint16(h)).Check(); err != nil {
+		return nil, fmt.Errorf("x11: snapshot CreatePixmap: %w", err)
+	}
+	defer xproto.FreePixmap(conn, pid)
+
+	// Copy window contents to pixmap (X11 CopyArea).
+	if err := xproto.CopyAreaChecked(conn, xproto.Drawable(d.window.Window()), xproto.Drawable(pid), gc, 0, 0, 0, 0, uint16(w), uint16(h)).Check(); err != nil {
+		return nil, fmt.Errorf("x11: snapshot CopyArea: %w", err)
+	}
+
+	// Sync.
+	if _, err := xproto.GetInputFocus(conn).Reply(); err != nil {
+		return nil, fmt.Errorf("x11: snapshot sync: %w", err)
+	}
+
+	// Read from pixmap.
+	reply, err := xproto.GetImage(
+		conn,
+		xproto.ImageFormatZPixmap,
+		xproto.Drawable(pid),
+		0, 0,
+		uint16(w), uint16(h),
+		0xFFFFFFFF,
+	).Reply()
+	if err != nil {
+		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+	}
+
+	buf := adapter.NewPixelBuffer(w, h)
+	getImageDataToRGBA(buf.Pixels, reply.Data, w, h, reply.Depth)
+	return buf, nil
+}
+
+// RenderAndCapture renders layout.DrawOps into an offscreen pixmap and
+// captures the result as an RGBA PixelBuffer. This is the core of the X11
+// --snapshot path: ops are drawn via xproto primitives (PolyFillRectangle)
+// into a temporary pixmap, then pixels are read back via GetImage.
+//
+// Using a pixmap avoids BadMatch issues with Xvfb (which does not expose
+// mapped windows) and keeps the rendering offscreen.
+//
+// The returned PixelBuffer can be saved as PNG via renderer/headless.SavePNG.
+//
+// Returns an error if the driver is not ready, rendering fails, or the
+// GetImage request fails.
+func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, error) {
+	d.mu.Lock()
+
+	if !d.initialized || d.closed || d.window == nil {
+		d.mu.Unlock()
+		return nil, fmt.Errorf("x11: driver not ready for snapshot")
+	}
+
+	conn := d.window.Conn()
+	screen := d.window.Screen()
+	gc := d.window.GC()
+	w, h := d.window.Size()
+
+	d.mu.Unlock()
+
+	// Create an offscreen pixmap with the same depth as the root window.
+	pid, err := xproto.NewPixmapId(conn)
+	if err != nil {
+		return nil, fmt.Errorf("x11: snapshot NewPixmapId: %w", err)
+	}
+	if err := xproto.CreatePixmapChecked(conn, screen.RootDepth, pid, xproto.Drawable(screen.Root), uint16(w), uint16(h)).Check(); err != nil {
+		return nil, fmt.Errorf("x11: snapshot CreatePixmap: %w", err)
+	}
+	defer xproto.FreePixmap(conn, pid)
+
+	// Render each draw op as a filled rectangle into the pixmap.
+	for _, op := range ops {
+		switch op.Kind {
+		case layout.DrawOpRect, layout.DrawOpBorder:
+			x := int16(math.Round(op.Rect.X))
+			y := int16(math.Round(op.Rect.Y))
+			ww := uint16(math.Round(op.Rect.Width))
+			hh := uint16(math.Round(op.Rect.Height))
+			if ww == 0 || hh == 0 {
+				continue
+			}
+			xproto.ChangeGC(conn, gc, xproto.GcForeground, []uint32{0x808080})
+			if err := xproto.PolyFillRectangleChecked(conn, xproto.Drawable(pid), gc, []xproto.Rectangle{
+				{X: x, Y: y, Width: ww, Height: hh},
+			}).Check(); err != nil {
+				return nil, fmt.Errorf("x11: snapshot render: %w", err)
+			}
+		}
+	}
+
+	// Sync to ensure X server has processed all drawing commands.
+	if _, err := xproto.GetInputFocus(conn).Reply(); err != nil {
+		return nil, fmt.Errorf("x11: snapshot sync: %w", err)
+	}
+
+	// Capture pixmap pixels via GetImage. Pixmaps always work with
+	// GetImage (no BadMatch as with unmapped windows).
+	reply, err := xproto.GetImage(
+		conn,
+		xproto.ImageFormatZPixmap,
+		xproto.Drawable(pid),
+		0, 0,
+		uint16(w), uint16(h),
+		0xFFFFFFFF,
+	).Reply()
+	if err != nil {
+		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+	}
+
+	buf := adapter.NewPixelBuffer(w, h)
+	getImageDataToRGBA(buf.Pixels, reply.Data, w, h, reply.Depth)
+	return buf, nil
+}
+
+// getImageDataToRGBA converts raw X11 GetImage pixel data (BGR/BGRA,
+// little-endian TrueColor format) into RGBA. The output buffer must be
+// exactly width * height * 4 bytes.
+//
+// X11 ZPixmap format on little-endian TrueColor stores each pixel as a
+// 32-bit word where:
+//   - byte 0 = Blue
+//   - byte 1 = Green
+//   - byte 2 = Red
+//   - byte 3 = Alpha (depth 32) or unused/padding (depth 24)
+//
+// For depth 24, alpha is set to 255.
+func getImageDataToRGBA(out, raw []byte, width, height int, depth byte) {
+	stride := width * 4
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			srcIdx := y*stride + x*4
+			dstIdx := (y*width + x) * 4
+
+			out[dstIdx+0] = raw[srcIdx+2] // R
+			out[dstIdx+1] = raw[srcIdx+1] // G
+			out[dstIdx+2] = raw[srcIdx+0] // B
+
+			if depth >= 32 {
+				out[dstIdx+3] = raw[srcIdx+3] // A
+			} else {
+				out[dstIdx+3] = 255 // fully opaque
+			}
+		}
+	}
 }
 
 // Diagnostics implements core.Driver.Diagnostics.

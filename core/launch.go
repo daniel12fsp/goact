@@ -59,11 +59,8 @@ type LaunchConfig struct {
 }
 
 // ValidateSnapshot validates snapshot mode preconditions.
-// --snapshot requires --headless; returns ErrInvalidConfig otherwise.
+// --snapshot is valid in both headless and X11 modes.
 func (c LaunchConfig) ValidateSnapshot() error {
-	if c.Snapshot && c.Mode != ModeHeadless {
-		return ErrInvalidConfig("launch: --snapshot requires --headless")
-	}
 	return nil
 }
 
