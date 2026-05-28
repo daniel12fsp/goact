@@ -1,6 +1,6 @@
 ---
 name: to-task
-description: Transforms a product spec into a DAG of implementation tasks with JSONL artifacts for the pi_loop orchestrator. Use after make-spec — invoke with the spec path as argument: /skill:to-task ./spec/2026-05-27-my-spec.md
+description: "Transforms a product spec into a DAG of implementation tasks with JSONL artifacts for the pi_loop orchestrator. Use after make-spec — invoke with the spec path as argument: /skill:to-task ./spec/2026-05-27-my-spec.md"
 ---
 
 # Spec-to-Tasks DAG Planner Prompt
