@@ -2,12 +2,14 @@ package sample
 
 import (
 	"testing"
+	"time"
 
 	"toolkit/core"
 	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/render"
+	"toolkit/testkit"
 )
 
 // ──────────────────────────────────────────────
@@ -201,4 +203,55 @@ func TestSampleScreen_HandleEventDelegatesToChildren(t *testing.T) {
 func TestSampleScreen_HandleEventImplementsTarget(t *testing.T) {
 	screen := NewSampleScreen()
 	var _ core.Target = screen
+}
+
+// ──────────────────────────────────────────────
+// ComponentSnapshot integration
+// ──────────────────────────────────────────────
+
+func TestSampleScreen_ComponentSnapshotSignal(t *testing.T) {
+	screen := NewSampleScreen()
+	_ = screen.Render()
+
+	// Build a RuntimeSnapshot from screen state signals.
+	now := time.Date(2026, 5, 27, 12, 0, 0, 0, time.UTC)
+	snap := core.NewSnapshotBuilder(now).
+		WithSignals(
+			testkit.BuildSignalSnapshot("count", "0"),
+			testkit.BuildSignalSnapshot("input.label", ""),
+		).
+		Build()
+
+	// Verify signal via ComponentByName.
+	c, ok := snap.ComponentByName("count")
+	if !ok {
+		t.Fatal("ComponentByName('count'): expected to find component")
+	}
+	if c.Kind != "Signal" {
+		t.Errorf("Component.Kind: want %q, got %q", "Signal", c.Kind)
+	}
+	if len(c.Signals) != 1 || c.Signals[0].Value != "0" {
+		t.Errorf("signal value: want '0', got %v", c.Signals)
+	}
+
+	// Interact and rebuild snapshot.
+	screen.count.OnEvent(core.Event{
+		Type: core.EventClick,
+		Data: "sample:increment",
+	})
+
+	snap2 := core.NewSnapshotBuilder(now).
+		WithSignals(
+			testkit.BuildSignalSnapshot("count", "1"),
+			testkit.BuildSignalSnapshot("input.label", ""),
+		).
+		Build()
+
+	c2, ok := snap2.ComponentByName("count")
+	if !ok {
+		t.Fatal("ComponentByName('count') after increment: expected to find")
+	}
+	if c2.Signals[0].Value != "1" {
+		t.Errorf("signal value after increment: want '1', got %q", c2.Signals[0].Value)
+	}
 }

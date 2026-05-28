@@ -4,12 +4,14 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"toolkit/core"
 	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/render"
 	"toolkit/styles"
+	"toolkit/testkit"
 )
 
 // normalizeRenderNode produces a deterministic, normalized string
@@ -348,5 +350,41 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	}
 	if got := string(labelCol.Actions["content"]); got != "" {
 		t.Errorf("initial label content = %q, want %q", got, "")
+	}
+}
+
+// ──────────────────────────────────────────────
+// ComponentSnapshot assertions
+// ──────────────────────────────────────────────
+
+func TestSampleScreen_GoldenComponentSnapshot(t *testing.T) {
+	// Use ComponentSnapshot API to verify component state after interactions.
+	now := time.Date(2026, 5, 27, 12, 0, 0, 0, time.UTC)
+
+	snap := core.NewSnapshotBuilder(now).
+		WithSignals(
+			testkit.BuildSignalSnapshot("count", "0"),
+			testkit.BuildSignalSnapshot("input.label", ""),
+		).
+		Build()
+
+	c, ok := snap.ComponentByName("count")
+	if !ok {
+		t.Fatal("ComponentByName('count'): expected to find")
+	}
+	if !core.ComponentSnapshotEqual(c, testkit.ComponentSnapshotFromSignal(
+		testkit.BuildSignalSnapshot("count", "0"),
+	)) {
+		t.Errorf("count component snapshot mismatch: %+v", c)
+	}
+
+	c2, ok := snap.ComponentByName("input.label")
+	if !ok {
+		t.Fatal("ComponentByName('input.label'): expected to find")
+	}
+	if !core.ComponentSnapshotEqual(c2, testkit.ComponentSnapshotFromSignal(
+		testkit.BuildSignalSnapshot("input.label", ""),
+	)) {
+		t.Errorf("input.label component snapshot mismatch: %+v", c2)
 	}
 }

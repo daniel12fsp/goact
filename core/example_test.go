@@ -106,3 +106,16 @@ func ExampleSnapshotBuilder() {
 	fmt.Println(snap.Texts.String())
 	// Output: hello
 }
+
+func ExampleRuntimeSnapshot_ComponentByName() {
+	now := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	snap := core.NewSnapshotBuilder(now).
+		WithSignals(core.SignalSnapshot{Name: "count", Value: "42"}).
+		Build()
+
+	c, ok := snap.ComponentByName("count")
+	if ok {
+		fmt.Println(c.Kind, c.Signals[0].Value)
+	}
+	// Output: Signal 42
+}

@@ -391,3 +391,39 @@ func TestBar_GoldenAssertions(t *testing.T) {
 		t.Errorf("inner child[2] kind = %v, want View", inner.Children[2].Kind)
 	}
 }
+
+// ──────────────────────────────────────────────
+// ComponentSnapshot assertions
+// ──────────────────────────────────────────────
+
+func TestBar_ComponentSnapshotDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	clk := testkit.NewClockAt(time.Date(2026, 5, 26, 12, 0, 0, 0, time.UTC))
+	rt := core.NewRuntime(clk, 60)
+
+	// Run a frame to record diagnostics.
+	rt.MarkDirty()
+	rt.BeginFrame()
+	rt.EndFrame()
+
+	// Build a RuntimeSnapshot and verify diagnostics via component API.
+	snap := core.NewSnapshotBuilder(clk.Now()).
+		WithDiagnostics(rt).
+		Build()
+
+	// Verify ComponentSnapshot-derived diagnostics.
+	comps := snap.Components()
+	// No signals or inputs → no component snapshots.
+	if len(comps) != 0 {
+		t.Errorf("expected 0 component snapshots, got %d", len(comps))
+	}
+
+	// Direct snapshot diagnostics check.
+	if snap.Diagnostics.TotalFrames != 1 {
+		t.Errorf("TotalFrames via snapshot: want 1, got %d", snap.Diagnostics.TotalFrames)
+	}
+	if snap.Diagnostics.FrameBudget != core.FrameBudget {
+		t.Errorf("FrameBudget via snapshot: want %v, got %v", core.FrameBudget, snap.Diagnostics.FrameBudget)
+	}
+}

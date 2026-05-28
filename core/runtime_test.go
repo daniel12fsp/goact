@@ -84,9 +84,10 @@ func TestRuntimeBeginFrameClearsPending(t *testing.T) {
 		t.Error("expected dirty cleared after EndFrame")
 	}
 
-	// Should have recorded one frame.
-	if rt.Counters().TotalFrames != 1 {
-		t.Errorf("expected 1 frame, got %d", rt.Counters().TotalFrames)
+	// Should have recorded one frame — verify via RuntimeSnapshot diagnostics.
+	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
+	if snap.Diagnostics.TotalFrames != 1 {
+		t.Errorf("expected 1 frame via snapshot, got %d", snap.Diagnostics.TotalFrames)
 	}
 }
 
@@ -100,12 +101,13 @@ func TestRuntimeIdleFrameNoWork(t *testing.T) {
 		t.Error("expected BeginFrame to return false when not dirty")
 	}
 
-	// No frames should be recorded (idle is tracked separately).
-	if rt.Counters().TotalFrames != 0 {
-		t.Errorf("expected 0 total frames, got %d", rt.Counters().TotalFrames)
+	// No frames should be recorded (idle is tracked separately) — verify via snapshot.
+	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
+	if snap.Diagnostics.TotalFrames != 0 {
+		t.Errorf("expected 0 total frames via snapshot, got %d", snap.Diagnostics.TotalFrames)
 	}
-	if rt.Counters().IdleFrames == 0 {
-		t.Error("expected idle frame counted")
+	if snap.Diagnostics.IdleFrames == 0 {
+		t.Error("expected idle frame counted via snapshot")
 	}
 }
 
@@ -127,13 +129,14 @@ func TestRuntime30HzCapSuppressesExcessRedraws(t *testing.T) {
 		fc.Advance(step)
 	}
 
-	c := rt.Counters()
+	// Verify frame count via RuntimeSnapshot diagnostics.
+	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
 	// At 30 Hz over 104ms: allowed frames at 0ms, 33ms, 67ms, 100ms → ~4 max.
-	if c.TotalFrames > 5 {
-		t.Errorf("expected ≤5 frames at 30 Hz over 104ms, got %d", c.TotalFrames)
+	if snap.Diagnostics.TotalFrames > 5 {
+		t.Errorf("expected ≤5 frames at 30 Hz over 104ms, got %d", snap.Diagnostics.TotalFrames)
 	}
-	if c.TotalFrames < 2 {
-		t.Errorf("expected at least 2 frames at 30 Hz over 104ms, got %d", c.TotalFrames)
+	if snap.Diagnostics.TotalFrames < 2 {
+		t.Errorf("expected at least 2 frames at 30 Hz over 104ms, got %d", snap.Diagnostics.TotalFrames)
 	}
 }
 
@@ -150,13 +153,14 @@ func TestRuntimeUncappedEveryMarkDirtyFrames(t *testing.T) {
 		fc.Advance(time.Millisecond)
 	}
 
-	c := rt.Counters()
+	// Verify via RuntimeSnapshot diagnostics.
+	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
 	// Uncapped → every MarkDirty+BeginFrame should produce a frame.
-	if c.TotalFrames != 10 {
-		t.Errorf("expected 10 frames (uncapped), got %d", c.TotalFrames)
+	if snap.Diagnostics.TotalFrames != 10 {
+		t.Errorf("expected 10 frames via snapshot (uncapped), got %d", snap.Diagnostics.TotalFrames)
 	}
-	if c.IdleFrames != 0 {
-		t.Errorf("expected 0 idle frames (uncapped), got %d", c.IdleFrames)
+	if snap.Diagnostics.IdleFrames != 0 {
+		t.Errorf("expected 0 idle frames via snapshot (uncapped), got %d", snap.Diagnostics.IdleFrames)
 	}
 }
 
@@ -176,10 +180,11 @@ func TestRuntimeSetMaxHzAtRuntime(t *testing.T) {
 		fc.Advance(10 * time.Millisecond)
 	}
 
-	c := rt.Counters()
+	// Verify via RuntimeSnapshot diagnostics.
+	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
 	// 10 Hz = 100ms period. Over 100ms (10 steps × 10ms), at most 2 frames.
-	if c.TotalFrames > 3 {
-		t.Errorf("expected ≤3 frames at 10 Hz, got %d", c.TotalFrames)
+	if snap.Diagnostics.TotalFrames > 3 {
+		t.Errorf("expected ≤3 frames via snapshot at 10 Hz, got %d", snap.Diagnostics.TotalFrames)
 	}
 }
 
@@ -195,8 +200,9 @@ func TestRuntimeReset(t *testing.T) {
 	rt.BeginFrame()
 	rt.EndFrame()
 
-	if rt.Counters().TotalFrames != 2 {
-		t.Fatalf("expected 2 frames before reset, got %d", rt.Counters().TotalFrames)
+	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
+	if snap.Diagnostics.TotalFrames != 2 {
+		t.Fatalf("expected 2 frames before reset, got %d", snap.Diagnostics.TotalFrames)
 	}
 
 	rt.Reset()

@@ -7,3 +7,4 @@
 {"task_id":"TASK-005","status":"passed","files":["render/types.go","layout/draw.go","layout/draw_test.go","input/props.go","input/input_test.go","dsl/helpers.go","dsl/node_test.go"]}
 {"task_id":"TASK-006","status":"passed","files":["component/signal.go","component/scope.go","component/scope_test.go","component/component_test.go"]}
 {"task_id":"TASK-007","status":"passed","files":["core/snapshot.go","core/snapshot_test.go","testkit/snapshot.go","testkit/testkit_test.go"]}
+{"task_id":"TASK-008","status":"passed","files":["testkit/testkit_test.go","core/runtime_test.go","core/example_test.go","apps/sample/integration_test.go","apps/sample/golden_test.go","apps/bar/golden_test.go"]}

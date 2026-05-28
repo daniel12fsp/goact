@@ -311,12 +311,12 @@ func TestRendererAllDrawOps(t *testing.T) {
 
 func TestSnapshotTextSnapshot(t *testing.T) {
 	t.Parallel()
-	ts := core.TextSnapshot{Lines: []string{"hello", "world"}}
+	ts := BuildTextSnapshot("hello", "world")
 	if ts.String() != "hello\nworld" {
 		t.Errorf("TextSnapshot.String: want %q, got %q", "hello\nworld", ts.String())
 	}
 
-	empty := core.TextSnapshot{}
+	empty := BuildTextSnapshot()
 	if empty.String() != "" {
 		t.Errorf("empty TextSnapshot.String: want empty, got %q", empty.String())
 	}
@@ -346,12 +346,6 @@ func TestSnapshotBuilder(t *testing.T) {
 	if snap.Focus.Focused != "<nil>" {
 		t.Errorf("Focus: want %q, got %q", "<nil>", snap.Focus.Focused)
 	}
-	if len(snap.Signals) != 1 || snap.Signals[0].Name != "test" {
-		t.Errorf("Signals: want [test], got %v", snap.Signals)
-	}
-	if snap.Inputs[0].Text != "hi" {
-		t.Errorf("Inputs[0].Text: want %q, got %q", "hi", snap.Inputs[0].Text)
-	}
 	if snap.Texts.String() != "visible" {
 		t.Errorf("Texts: want %q, got %q", "visible", snap.Texts.String())
 	}
@@ -360,6 +354,30 @@ func TestSnapshotBuilder(t *testing.T) {
 	}
 	if snap.Diagnostics.TotalFrames != 1 {
 		t.Errorf("Diagnostics.TotalFrames: want 1, got %d", snap.Diagnostics.TotalFrames)
+	}
+
+	// Use ComponentSnapshot methods to verify signals and inputs.
+	comp, ok := snap.ComponentByName("test")
+	if !ok {
+		t.Error("ComponentByName('test'): expected to find component")
+	} else {
+		if comp.Kind != "Signal" {
+			t.Errorf("Component.Kind: want %q, got %q", "Signal", comp.Kind)
+		}
+		if len(comp.Signals) != 1 || comp.Signals[0].Value != "val" {
+			t.Errorf("Component.Signals: want [{test val}], got %v", comp.Signals)
+		}
+	}
+
+	comps := snap.Components()
+	var inputFound bool
+	for _, c := range comps {
+		if c.Kind == "Input" && c.Input != nil && c.Input.Text == "hi" && c.Input.Cursor == 2 {
+			inputFound = true
+		}
+	}
+	if !inputFound {
+		t.Error("Components: expected Input component with Text 'hi' and Cursor 2")
 	}
 }
 
@@ -392,9 +410,21 @@ func TestSnapshotEqual(t *testing.T) {
 		t.Error("expected Snapshots to be equal")
 	}
 
+	// Component-level equality via ComponentSnapshotEqual.
+	aComps := a.Components()
+	bComps := b.Components()
+	if len(aComps) != len(bComps) {
+		t.Errorf("Components length mismatch: %d vs %d", len(aComps), len(bComps))
+	}
+	for i := range aComps {
+		if !core.ComponentSnapshotEqual(aComps[i], bComps[i]) {
+			t.Errorf("Component %d not equal via ComponentSnapshotEqual", i)
+		}
+	}
+
 	// Different text should be detected.
 	c := a
-	c.Texts = core.TextSnapshot{Lines: []string{"world"}}
+	c.Texts = BuildTextSnapshot("world")
 	if core.SnapshotEqual(a, c) {
 		t.Error("expected different text to make snapshots unequal")
 	}
@@ -641,6 +671,11 @@ func TestDiagnosticsSnapshot(t *testing.T) {
 
 	diag := NewDiagnostics(rt)
 	snap := diag.Snapshot()
+	// Use RuntimeSnapshot builder to verify diagnostics through snapshot API.
+	rtSnap := core.NewSnapshotBuilder(clk.Now()).WithDiagnostics(rt).Build()
+	if rtSnap.Diagnostics.TotalFrames != 1 {
+		t.Errorf("TotalFrames via snapshot: want 1, got %d", rtSnap.Diagnostics.TotalFrames)
+	}
 	if snap.TotalFrames != 1 {
 		t.Errorf("TotalFrames: want 1, got %d", snap.TotalFrames)
 	}
