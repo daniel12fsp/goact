@@ -95,13 +95,13 @@ var finalGoals = []goal{
 	},
 	{
 		Name:     "Sample application (counter + input)",
-		Packages: []string{"apps/sample"},
-		Tests:    []string{"apps/sample/sample_count_test.go", "apps/sample/sample_input_test.go", "apps/sample/integration_test.go", "apps/sample/golden_test.go"},
+		Packages: []string{"apps/sample/app"},
+		Tests:    []string{"apps/sample/app/sample_count_test.go", "apps/sample/app/sample_input_test.go", "apps/sample/app/golden_test.go"},
 	},
 	{
 		Name:     "Bar application (CPU, volume, datetime segments)",
-		Packages: []string{"apps/bar", "headless/bar"},
-		Tests:    []string{"apps/bar/cpu_test.go", "apps/bar/volume_test.go", "apps/bar/datetime_test.go", "apps/bar/icons_test.go", "apps/bar/integration_test.go", "apps/bar/golden_test.go"},
+		Packages: []string{"apps/bar/app", "headless/bar"},
+		Tests:    []string{"apps/bar/app/cpu_test.go", "apps/bar/app/volume_test.go", "apps/bar/app/datetime_test.go", "apps/bar/app/icons_test.go", "apps/bar/app/golden_test.go"},
 	},
 	{
 		Name:     "Headless bar service contracts",
