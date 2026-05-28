@@ -1,51 +1,50 @@
 {
-  "architecture_validation": {
-    "adapters_used_for_platform_behavior": true,
-    "core_contracts_defined_before_adapters": true,
-    "fake_adapters_used_for_tests": true,
-    "headless_packages_used_for_reusable_logic": true,
-    "platform_implementations_injected": true,
-    "plugins_used_for_extension": true,
-    "rendering_separate": true
-  },
   "coverage_summary": {
-    "requirements_mapped_to_graph": 46,
-    "requirements_mapped_to_tasks": 46,
-    "requirements_with_verification": 46,
-    "total_requirements": 46
+    "total_requirements": 27,
+    "requirements_mapped_to_graph": 27,
+    "requirements_mapped_to_tasks": 27,
+    "requirements_with_verification": 27
   },
   "dag_validation": {
-    "all_nodes_have_stable_ids": true,
-    "all_task_dependencies_valid": true,
+    "has_cycles": false,
     "first_task_has_no_dependencies": true,
-    "has_cycles": false
+    "all_task_dependencies_valid": true,
+    "all_nodes_have_stable_ids": true
   },
-  "git_validation": {
-    "clean_after_commit": false,
-    "commit_hash": "",
-    "files_changed": [
-      "spec/dag-review.md",
-      "spec/requirements.jsonl",
-      "spec/graph.jsonl",
-      "spec/tasks.jsonl",
-      "spec/validation.json"
-    ],
-    "files_committed": [],
-    "final_git_status": "",
-    "start_git_status": "?? spec/dag-review.md"
-  },
-  "missing_requirement_mappings": [],
-  "missing_tests": [],
-  "performance_validation": {
-    "fps_minimum": 60,
-    "frame_time_total_ms": 16.67,
-    "no_unnecessary_ui_work_every_frame": true,
-    "ui_cost_budget_ms": "1-2"
+  "architecture_validation": {
+    "core_contracts_defined_before_adapters": true,
+    "platform_implementations_injected": true,
+    "rendering_separate": true,
+    "plugins_used_for_extension": true,
+    "adapters_used_for_platform_behavior": true,
+    "headless_packages_used_for_reusable_logic": true,
+    "fake_adapters_used_for_tests": true
   },
   "test_validation": {
     "deterministic_tests_required": true,
-    "every_task_has_acceptance_criteria": true,
-    "every_task_has_verification_commands": true
+    "every_task_has_verification_commands": true,
+    "every_task_has_acceptance_criteria": true
   },
-  "unresolved_ambiguities": []
+  "performance_validation": {
+    "fps_minimum": 60,
+    "frame_time_total_ms": 16.67,
+    "ui_cost_budget_ms": "1-2",
+    "no_unnecessary_ui_work_every_frame": true
+  },
+  "missing_requirement_mappings": [],
+  "missing_tests": [],
+  "unresolved_ambiguities": [],
+  "git_validation": {
+    "start_git_status": "",
+    "files_changed": [
+      "spec/current/requirements.jsonl",
+      "spec/current/graph.jsonl",
+      "spec/current/tasks.jsonl",
+      "spec/current/validation.json"
+    ],
+    "files_committed": [],
+    "commit_hash": "",
+    "final_git_status": "",
+    "clean_after_commit": false
+  }
 }

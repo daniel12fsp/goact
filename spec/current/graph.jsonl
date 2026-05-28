@@ -1,265 +1,215 @@
-{"label": "Use the existing top-level Go package layout for all new platform, renderer, fon", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-001", "node_type": "requirement", "record_type": "node", "refs": ["REQ-001"]}
-{"label": "core.Driver.Init must take core.WindowConfig and be the only driver initializati", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-002", "node_type": "requirement", "record_type": "node", "refs": ["REQ-002"]}
-{"label": "core.WindowConfig must define Width, Height, Title, DPI, Decorated, Resizable, a", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-003", "node_type": "requirement", "record_type": "node", "refs": ["REQ-003"]}
-{"label": "core.Cursor must define all cursor enum values from Default through ResizeSW.", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-004", "node_type": "requirement", "record_type": "node", "refs": ["REQ-004"]}
-{"label": "core.Clipboard must expose Read(mime) and Write(mime,data).", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-005", "node_type": "requirement", "record_type": "node", "refs": ["REQ-005"]}
-{"label": "core.ImageProvider must expose Load(src,sizeHint) returning TextureHandle, Size,", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-006", "node_type": "requirement", "record_type": "node", "refs": ["REQ-006"]}
-{"label": "core.RasterTarget must expose headless framebuffer access without forcing all dr", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-007", "node_type": "requirement", "record_type": "node", "refs": ["REQ-007"]}
-{"label": "core.Diagnostic and core.DiagnosticSink must support kind, source, message, and ", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-008", "node_type": "requirement", "record_type": "node", "refs": ["REQ-008"]}
-{"label": "core.Capabilities must be the canonical capabilities type and include renderer c", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-009", "node_type": "requirement", "record_type": "node", "refs": ["REQ-009"]}
-{"label": "platform.Capabilities must be deleted and platform.Profile must use core.Capabil", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-010", "node_type": "requirement", "record_type": "node", "refs": ["REQ-010"]}
-{"label": "Add toolkit/font package with Provider, Face, metrics, glyph, weight, and style ", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-011", "node_type": "requirement", "record_type": "node", "refs": ["REQ-011"]}
-{"label": "Provide a deterministic built-in bitmap font provider for headless tests.", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-012", "node_type": "requirement", "record_type": "node", "refs": ["REQ-012"]}
-{"label": "Add a small style registry/resolver mapping styles.ID to styles.Descriptor.", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-013", "node_type": "requirement", "record_type": "node", "refs": ["REQ-013"]}
-{"label": "Render/input/layout contracts must carry component identity, text, image source,", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-014", "node_type": "requirement", "record_type": "node", "refs": ["REQ-014"]}
-{"label": "Add core.InstanceKey and component snapshots keyed by InstanceKey.", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-015", "node_type": "requirement", "record_type": "node", "refs": ["REQ-015"]}
-{"label": "input.Props must add Name, Type, and Value while retaining current fields during", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-016", "node_type": "requirement", "record_type": "node", "refs": ["REQ-016"]}
-{"label": "component.NewSignal(scope,name,initial) must create a signal and register a snap", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-017", "node_type": "requirement", "record_type": "node", "refs": ["REQ-017"]}
-{"label": "RuntimeSnapshot and ComponentSnapshot must expose GetFocused, Component, Signal,", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-018", "node_type": "requirement", "record_type": "node", "refs": ["REQ-018"]}
-{"label": "Automation snapshot migration must be staged so go test ./... passes after every", "metadata": {"category": "quality", "priority": "must"}, "node_id": "REQ-019", "node_type": "requirement", "record_type": "node", "refs": ["REQ-019"]}
-{"label": "Old exported RuntimeSnapshot field API must be removed after repo tests/users mi", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-020", "node_type": "requirement", "record_type": "node", "refs": ["REQ-020"]}
-{"label": "RuntimeSnapshot.Image returns headless front buffer after Present and nil for no", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-021", "node_type": "requirement", "record_type": "node", "refs": ["REQ-021"]}
-{"label": "Add optional PixelImageProvider access so raster renderers can resolve opaque ha", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-022", "node_type": "requirement", "record_type": "node", "refs": ["REQ-022"]}
-{"label": "PNG/JPEG image provider must return synchronously for pre-cached resources and E", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-023", "node_type": "requirement", "record_type": "node", "refs": ["REQ-023"]}
-{"label": "adapter/headless.Driver must implement core.Driver and core.RasterTarget with do", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-024", "node_type": "requirement", "record_type": "node", "refs": ["REQ-024"]}
-{"label": "Headless driver must default DPI to 96, honor DPI override, no-op record cursor,", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-025", "node_type": "requirement", "record_type": "node", "refs": ["REQ-025"]}
-{"label": "renderer/headless must rasterize deterministic rectangles, borders, clips, text ", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-026", "node_type": "requirement", "record_type": "node", "refs": ["REQ-026"]}
-{"label": "Headless renderer must be pure Go and build with CGO_ENABLED=0.", "metadata": {"category": "quality", "priority": "must"}, "node_id": "REQ-027", "node_type": "requirement", "record_type": "node", "refs": ["REQ-027"]}
-{"label": "Public adapter/fake and renderer/fake packages must be removed or replaced by he", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-028", "node_type": "requirement", "record_type": "node", "refs": ["REQ-028"]}
-{"label": "SVG rasterization must be added as a separate pure-Go task using github.com/srwi", "metadata": {"category": "functional", "priority": "should"}, "node_id": "REQ-029", "node_type": "requirement", "record_type": "node", "refs": ["REQ-029"]}
-{"label": "X11 packages must be build-tagged/contracts-first and portable without real X11/", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-030", "node_type": "requirement", "record_type": "node", "refs": ["REQ-030"]}
-{"label": "X11 Init seam must model config, no software fallback, and explicit unavailable/", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-031", "node_type": "requirement", "record_type": "node", "refs": ["REQ-031"]}
-{"label": "X11 seams must cover DPI override/default, cursor mapping, and normalized event ", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-032", "node_type": "requirement", "record_type": "node", "refs": ["REQ-032"]}
-{"label": "X11 clipboard seam must model CLIPBOARD selection read/write, timeout, and reque", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-033", "node_type": "requirement", "record_type": "node", "refs": ["REQ-033"]}
-{"label": "X11 renderer/font/image stubs must expose GL texture/font/image seams, capabilit", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-034", "node_type": "requirement", "record_type": "node", "refs": ["REQ-034"]}
-{"label": "TBD areas must be explicit extension seams/docs only: IME, XDND, AT-SPI, macOS, ", "metadata": {"category": "architecture", "priority": "should"}, "node_id": "REQ-035", "node_type": "requirement", "record_type": "node", "refs": ["REQ-035"]}
-{"label": "Core must not import adapters, renderers, platform implementations, or X11/headl", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-036", "node_type": "requirement", "record_type": "node", "refs": ["REQ-036"]}
-{"label": "Platform behavior must be injected through adapters and tested via fake adapters", "metadata": {"category": "architecture", "priority": "must"}, "node_id": "REQ-037", "node_type": "requirement", "record_type": "node", "refs": ["REQ-037"]}
-{"label": "All touched frame/render paths must preserve 60 FPS, 16.67ms frame budget, 1-2ms", "metadata": {"category": "performance", "priority": "must"}, "node_id": "REQ-038", "node_type": "requirement", "record_type": "node", "refs": ["REQ-038"]}
-{"label": "Every task must include deterministic tests and `go test ./...` verification.", "metadata": {"category": "test", "priority": "must"}, "node_id": "REQ-039", "node_type": "requirement", "record_type": "node", "refs": ["REQ-039"]}
-{"label": "Final validation must map every requirement to graph nodes, tasks, and verificat", "metadata": {"category": "test", "priority": "must"}, "node_id": "REQ-040", "node_type": "requirement", "record_type": "node", "refs": ["REQ-040"]}
-{"label": "Planning artifacts for this plan must live under spec/.", "metadata": {"category": "quality", "priority": "must"}, "node_id": "REQ-041", "node_type": "requirement", "record_type": "node", "refs": ["REQ-041"]}
-{"label": "Headless integration tests must tick frames, present, snapshot structure, and as", "metadata": {"category": "test", "priority": "must"}, "node_id": "REQ-042", "node_type": "requirement", "record_type": "node", "refs": ["REQ-042"]}
-{"label": "Non-raster X11 stubs must produce automation snapshots without pixels.", "metadata": {"category": "test", "priority": "must"}, "node_id": "REQ-043", "node_type": "requirement", "record_type": "node", "refs": ["REQ-043"]}
-{"label": "Headless and X11 capability constructors must populate specified renderer/input ", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-044", "node_type": "requirement", "record_type": "node", "refs": ["REQ-044"]}
-{"label": "Resource loading and unsupported/unavailable operations must report diagnostics ", "metadata": {"category": "test", "priority": "must"}, "node_id": "REQ-045", "node_type": "requirement", "record_type": "node", "refs": ["REQ-045"]}
-{"label": "Drivers with constructor config must treat Init(config) as authoritative overrid", "metadata": {"category": "functional", "priority": "must"}, "node_id": "REQ-046", "node_type": "requirement", "record_type": "node", "refs": ["REQ-046"]}
-{"label": "adapter", "metadata": {"package": "adapter"}, "node_id": "PKG-001", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "adapter/headless", "metadata": {"package": "adapter/headless"}, "node_id": "PKG-002", "node_type": "adapter", "record_type": "node", "refs": []}
-{"label": "adapter/x11", "metadata": {"package": "adapter/x11"}, "node_id": "PKG-003", "node_type": "adapter", "record_type": "node", "refs": []}
-{"label": "apps", "metadata": {"package": "apps"}, "node_id": "PKG-004", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "component", "metadata": {"package": "component"}, "node_id": "PKG-005", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "core", "metadata": {"package": "core"}, "node_id": "PKG-006", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "dsl", "metadata": {"package": "dsl"}, "node_id": "PKG-007", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "font", "metadata": {"package": "font"}, "node_id": "PKG-008", "node_type": "headless_package", "record_type": "node", "refs": []}
-{"label": "image", "metadata": {"package": "image"}, "node_id": "PKG-009", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "input", "metadata": {"package": "input"}, "node_id": "PKG-010", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "internaltest", "metadata": {"package": "internaltest"}, "node_id": "PKG-011", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "layout", "metadata": {"package": "layout"}, "node_id": "PKG-012", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "platform", "metadata": {"package": "platform"}, "node_id": "PKG-013", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "render", "metadata": {"package": "render"}, "node_id": "PKG-014", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "renderer", "metadata": {"package": "renderer"}, "node_id": "PKG-015", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "renderer/headless", "metadata": {"package": "renderer/headless"}, "node_id": "PKG-016", "node_type": "rendering_layer", "record_type": "node", "refs": []}
-{"label": "renderer/x11", "metadata": {"package": "renderer/x11"}, "node_id": "PKG-017", "node_type": "rendering_layer", "record_type": "node", "refs": []}
-{"label": "resource", "metadata": {"package": "resource"}, "node_id": "PKG-018", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "root", "metadata": {"package": "root"}, "node_id": "PKG-019", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "styles", "metadata": {"package": "styles"}, "node_id": "PKG-020", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "testkit", "metadata": {"package": "testkit"}, "node_id": "PKG-021", "node_type": "module", "record_type": "node", "refs": []}
-{"label": "Extend core platform contracts", "metadata": {"expected_files": ["core/driver.go", "core/window.go", "core/cursor.go", "core/clipboard.go", "core/image.go", "core/diagnostics.go", "testkit/driver.go", "testkit/testkit_test.go", "core/platform_contracts_test.go"]}, "node_id": "TASK-001", "node_type": "task", "record_type": "node", "refs": ["REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005", "REQ-006", "REQ-007", "REQ-008", "REQ-046"]}
-{"label": "Canonicalize capabilities through core", "metadata": {"expected_files": ["core/capabilities.go", "platform/capabilities.go", "adapter/capabilities_test.go", "core/example_test.go"]}, "node_id": "TASK-002", "node_type": "task", "record_type": "node", "refs": ["REQ-009", "REQ-010", "REQ-044"]}
-{"label": "Add font package contracts and deterministic bitmap provider", "metadata": {"expected_files": ["font/font.go", "font/bitmap.go", "font/font_test.go", "internaltest/imports_test.go"]}, "node_id": "TASK-003", "node_type": "task", "record_type": "node", "refs": ["REQ-011", "REQ-012"]}
-{"label": "Add style registry and resolver", "metadata": {"expected_files": ["styles/registry.go", "styles/registry_test.go", "styles/style.go"]}, "node_id": "TASK-004", "node_type": "task", "record_type": "node", "refs": ["REQ-013"]}
-{"label": "Extend render/input/layout metadata contracts", "metadata": {"expected_files": ["render/types.go", "layout/draw.go", "layout/draw_test.go", "input/props.go", "input/input_test.go", "dsl/helpers.go", "dsl/node_test.go"]}, "node_id": "TASK-005", "node_type": "task", "record_type": "node", "refs": ["REQ-014", "REQ-015", "REQ-016"]}
-{"label": "Add component signal snapshot registration", "metadata": {"expected_files": ["component/signal.go", "component/scope.go", "component/scope_test.go", "component/component_test.go"]}, "node_id": "TASK-006", "node_type": "task", "record_type": "node", "refs": ["REQ-017"]}
-{"label": "Add new automation snapshot API alongside old fields", "metadata": {"expected_files": ["core/snapshot.go", "core/snapshot_test.go", "testkit/snapshot.go", "testkit/testkit_test.go"]}, "node_id": "TASK-007", "node_type": "task", "record_type": "node", "refs": ["REQ-018", "REQ-019", "REQ-021", "REQ-043"]}
-{"label": "Migrate repo tests/users to component snapshot API", "metadata": {"expected_files": ["testkit/testkit_test.go", "core/runtime_test.go", "core/example_test.go", "apps/sample/integration_test.go", "apps/sample/golden_test.go", "apps/bar/golden_test.go"]}, "node_id": "TASK-008", "node_type": "task", "record_type": "node", "refs": ["REQ-018", "REQ-019"]}
-{"label": "Remove old RuntimeSnapshot exported field API", "metadata": {"expected_files": ["core/snapshot.go", "core/snapshot_test.go", "testkit/snapshot.go", "testkit/testkit_test.go"]}, "node_id": "TASK-009", "node_type": "task", "record_type": "node", "refs": ["REQ-020"]}
-{"label": "Implement cached PNG/JPEG image provider and pixel access", "metadata": {"expected_files": ["image/provider.go", "image/provider_test.go", "core/image.go", "resource/resource_test.go"]}, "node_id": "TASK-010", "node_type": "task", "record_type": "node", "refs": ["REQ-022", "REQ-023"]}
-{"label": "Implement adapter/headless driver", "metadata": {"expected_files": ["adapter/headless/doc.go", "adapter/headless/driver.go", "adapter/headless/driver_test.go"]}, "node_id": "TASK-011", "node_type": "task", "record_type": "node", "refs": ["REQ-024", "REQ-025", "REQ-046"]}
-{"label": "Implement renderer/headless MVP rasterizer", "metadata": {"expected_files": ["renderer/headless/doc.go", "renderer/headless/renderer.go", "renderer/headless/renderer_test.go", "renderer/headless/golden_test.go"]}, "node_id": "TASK-012", "node_type": "task", "record_type": "node", "refs": ["REQ-026", "REQ-027", "REQ-045"]}
-{"label": "Integrate headless frame loop and pixel snapshots", "metadata": {"expected_files": ["core/frame_loop.go", "core/snapshot.go", "adapter/headless/driver_test.go", "testkit/snapshot.go", "testkit/testkit_test.go"]}, "node_id": "TASK-013", "node_type": "task", "record_type": "node", "refs": ["REQ-021", "REQ-024", "REQ-026", "REQ-042"]}
-{"label": "Replace public fake adapter/renderer packages", "metadata": {"expected_files": ["adapter/fake/doc.go", "renderer/fake/doc.go", "internaltest/imports_test.go", "testkit/driver.go", "testkit/renderer.go", "testkit/testkit_test.go"]}, "node_id": "TASK-014", "node_type": "task", "record_type": "node", "refs": ["REQ-028"]}
-{"label": "Add SVG rasterization via oksvg/rasterx", "metadata": {"expected_files": ["go.mod", "go.sum", "image/svg.go", "image/svg_test.go", "image/testdata/icon.svg"]}, "node_id": "TASK-015", "node_type": "task", "record_type": "node", "refs": ["REQ-029"]}
-{"label": "Add X11 build-tagged package contracts and unavailable errors", "metadata": {"expected_files": ["adapter/x11/doc.go", "adapter/x11/driver_stub.go", "adapter/x11/driver_stub_test.go", "renderer/x11/doc.go", "renderer/x11/renderer_stub.go", "renderer/x11/renderer_stub_test.go"]}, "node_id": "TASK-016", "node_type": "task", "record_type": "node", "refs": ["REQ-030", "REQ-031"]}
-{"label": "Add X11 driver seam, config, DPI, cursor, and event mapping tests", "metadata": {"expected_files": ["adapter/x11/driver_seams.go", "adapter/x11/driver_seams_test.go", "adapter/x11/events.go", "adapter/x11/events_test.go"]}, "node_id": "TASK-017", "node_type": "task", "record_type": "node", "refs": ["REQ-032"]}
-{"label": "Add X11 clipboard selection seam tests", "metadata": {"expected_files": ["adapter/x11/clipboard.go", "adapter/x11/clipboard_test.go"]}, "node_id": "TASK-018", "node_type": "task", "record_type": "node", "refs": ["REQ-033"]}
-{"label": "Add X11 renderer/font/image stub seams and diagnostics", "metadata": {"expected_files": ["renderer/x11/renderer_seams.go", "renderer/x11/renderer_seams_test.go", "adapter/x11/image_seams.go", "adapter/x11/image_seams_test.go"]}, "node_id": "TASK-019", "node_type": "task", "record_type": "node", "refs": ["REQ-034", "REQ-045"]}
-{"label": "Add TBD extension seams and deferral docs/tests", "metadata": {"expected_files": ["core/extensions.go", "core/extensions_test.go", "adapter/x11/extensions.go", "adapter/x11/extensions_test.go"]}, "node_id": "TASK-020", "node_type": "task", "record_type": "node", "refs": ["REQ-035"]}
-{"label": "Add integration, boundary, and traceability validation", "metadata": {"expected_files": ["internaltest/imports_test.go", "traceability_test.go", "adapter/capabilities_test.go", "core/core_test.go"]}, "node_id": "TASK-021", "node_type": "task", "record_type": "node", "refs": ["REQ-036", "REQ-037", "REQ-039", "REQ-040", "REQ-041", "REQ-044", "REQ-045"]}
-{"label": "Add performance and deterministic golden-pixel tests", "metadata": {"expected_files": ["renderer/headless/golden_test.go", "renderer/headless/benchmark_test.go", "core/performance_test.go", "adapter/headless/driver_test.go"]}, "node_id": "TASK-022", "node_type": "task", "record_type": "node", "refs": ["REQ-038", "REQ-039", "REQ-042"]}
-{"edge_id": "EDGE-001", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-002.", "record_type": "edge", "to": "REQ-002"}
-{"edge_id": "EDGE-002", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-003.", "record_type": "edge", "to": "REQ-003"}
-{"edge_id": "EDGE-003", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-004.", "record_type": "edge", "to": "REQ-004"}
-{"edge_id": "EDGE-004", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-005.", "record_type": "edge", "to": "REQ-005"}
-{"edge_id": "EDGE-005", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-006.", "record_type": "edge", "to": "REQ-006"}
-{"edge_id": "EDGE-006", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-007.", "record_type": "edge", "to": "REQ-007"}
-{"edge_id": "EDGE-007", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-008.", "record_type": "edge", "to": "REQ-008"}
-{"edge_id": "EDGE-008", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 implements or validates REQ-046.", "record_type": "edge", "to": "REQ-046"}
-{"edge_id": "EDGE-009", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-010", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 creates or modifies package testkit.", "record_type": "edge", "to": "PKG-021"}
-{"edge_id": "EDGE-011", "edge_type": "unblocks", "from": "TASK-001", "reason": "TASK-002 depends on verified output from TASK-001.", "record_type": "edge", "to": "TASK-002"}
-{"edge_id": "EDGE-012", "edge_type": "implements", "from": "TASK-002", "reason": "TASK-002 implements or validates REQ-009.", "record_type": "edge", "to": "REQ-009"}
-{"edge_id": "EDGE-013", "edge_type": "implements", "from": "TASK-002", "reason": "TASK-002 implements or validates REQ-010.", "record_type": "edge", "to": "REQ-010"}
-{"edge_id": "EDGE-014", "edge_type": "implements", "from": "TASK-002", "reason": "TASK-002 implements or validates REQ-044.", "record_type": "edge", "to": "REQ-044"}
-{"edge_id": "EDGE-015", "edge_type": "implements", "from": "TASK-002", "reason": "TASK-002 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-016", "edge_type": "implements", "from": "TASK-002", "reason": "TASK-002 creates or modifies package platform.", "record_type": "edge", "to": "PKG-013"}
-{"edge_id": "EDGE-017", "edge_type": "implements", "from": "TASK-002", "reason": "TASK-002 creates or modifies package adapter.", "record_type": "edge", "to": "PKG-001"}
-{"edge_id": "EDGE-018", "edge_type": "implements", "from": "TASK-003", "reason": "TASK-003 implements or validates REQ-011.", "record_type": "edge", "to": "REQ-011"}
-{"edge_id": "EDGE-019", "edge_type": "implements", "from": "TASK-003", "reason": "TASK-003 implements or validates REQ-012.", "record_type": "edge", "to": "REQ-012"}
-{"edge_id": "EDGE-020", "edge_type": "implements", "from": "TASK-003", "reason": "TASK-003 creates or modifies package font.", "record_type": "edge", "to": "PKG-008"}
-{"edge_id": "EDGE-021", "edge_type": "implements", "from": "TASK-004", "reason": "TASK-004 implements or validates REQ-013.", "record_type": "edge", "to": "REQ-013"}
-{"edge_id": "EDGE-022", "edge_type": "implements", "from": "TASK-004", "reason": "TASK-004 creates or modifies package styles.", "record_type": "edge", "to": "PKG-020"}
-{"edge_id": "EDGE-023", "edge_type": "unblocks", "from": "TASK-001", "reason": "TASK-005 depends on verified output from TASK-001.", "record_type": "edge", "to": "TASK-005"}
-{"edge_id": "EDGE-024", "edge_type": "unblocks", "from": "TASK-004", "reason": "TASK-005 depends on verified output from TASK-004.", "record_type": "edge", "to": "TASK-005"}
-{"edge_id": "EDGE-025", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 implements or validates REQ-014.", "record_type": "edge", "to": "REQ-014"}
-{"edge_id": "EDGE-026", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 implements or validates REQ-015.", "record_type": "edge", "to": "REQ-015"}
-{"edge_id": "EDGE-027", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 implements or validates REQ-016.", "record_type": "edge", "to": "REQ-016"}
-{"edge_id": "EDGE-028", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 creates or modifies package render.", "record_type": "edge", "to": "PKG-014"}
-{"edge_id": "EDGE-029", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 creates or modifies package layout.", "record_type": "edge", "to": "PKG-012"}
-{"edge_id": "EDGE-030", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 creates or modifies package input.", "record_type": "edge", "to": "PKG-010"}
-{"edge_id": "EDGE-031", "edge_type": "implements", "from": "TASK-005", "reason": "TASK-005 creates or modifies package dsl.", "record_type": "edge", "to": "PKG-007"}
-{"edge_id": "EDGE-032", "edge_type": "implements", "from": "TASK-006", "reason": "TASK-006 implements or validates REQ-017.", "record_type": "edge", "to": "REQ-017"}
-{"edge_id": "EDGE-033", "edge_type": "implements", "from": "TASK-006", "reason": "TASK-006 creates or modifies package component.", "record_type": "edge", "to": "PKG-005"}
-{"edge_id": "EDGE-034", "edge_type": "unblocks", "from": "TASK-001", "reason": "TASK-007 depends on verified output from TASK-001.", "record_type": "edge", "to": "TASK-007"}
-{"edge_id": "EDGE-035", "edge_type": "unblocks", "from": "TASK-005", "reason": "TASK-007 depends on verified output from TASK-005.", "record_type": "edge", "to": "TASK-007"}
-{"edge_id": "EDGE-036", "edge_type": "unblocks", "from": "TASK-006", "reason": "TASK-007 depends on verified output from TASK-006.", "record_type": "edge", "to": "TASK-007"}
-{"edge_id": "EDGE-037", "edge_type": "implements", "from": "TASK-007", "reason": "TASK-007 implements or validates REQ-018.", "record_type": "edge", "to": "REQ-018"}
-{"edge_id": "EDGE-038", "edge_type": "implements", "from": "TASK-007", "reason": "TASK-007 implements or validates REQ-019.", "record_type": "edge", "to": "REQ-019"}
-{"edge_id": "EDGE-039", "edge_type": "implements", "from": "TASK-007", "reason": "TASK-007 implements or validates REQ-021.", "record_type": "edge", "to": "REQ-021"}
-{"edge_id": "EDGE-040", "edge_type": "implements", "from": "TASK-007", "reason": "TASK-007 implements or validates REQ-043.", "record_type": "edge", "to": "REQ-043"}
-{"edge_id": "EDGE-041", "edge_type": "implements", "from": "TASK-007", "reason": "TASK-007 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-042", "edge_type": "implements", "from": "TASK-007", "reason": "TASK-007 creates or modifies package testkit.", "record_type": "edge", "to": "PKG-021"}
-{"edge_id": "EDGE-043", "edge_type": "unblocks", "from": "TASK-007", "reason": "TASK-008 depends on verified output from TASK-007.", "record_type": "edge", "to": "TASK-008"}
-{"edge_id": "EDGE-044", "edge_type": "implements", "from": "TASK-008", "reason": "TASK-008 implements or validates REQ-018.", "record_type": "edge", "to": "REQ-018"}
-{"edge_id": "EDGE-045", "edge_type": "implements", "from": "TASK-008", "reason": "TASK-008 implements or validates REQ-019.", "record_type": "edge", "to": "REQ-019"}
-{"edge_id": "EDGE-046", "edge_type": "implements", "from": "TASK-008", "reason": "TASK-008 creates or modifies package testkit.", "record_type": "edge", "to": "PKG-021"}
-{"edge_id": "EDGE-047", "edge_type": "implements", "from": "TASK-008", "reason": "TASK-008 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-048", "edge_type": "implements", "from": "TASK-008", "reason": "TASK-008 creates or modifies package apps.", "record_type": "edge", "to": "PKG-004"}
-{"edge_id": "EDGE-049", "edge_type": "unblocks", "from": "TASK-008", "reason": "TASK-009 depends on verified output from TASK-008.", "record_type": "edge", "to": "TASK-009"}
-{"edge_id": "EDGE-050", "edge_type": "implements", "from": "TASK-009", "reason": "TASK-009 implements or validates REQ-020.", "record_type": "edge", "to": "REQ-020"}
-{"edge_id": "EDGE-051", "edge_type": "implements", "from": "TASK-009", "reason": "TASK-009 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-052", "edge_type": "implements", "from": "TASK-009", "reason": "TASK-009 creates or modifies package testkit.", "record_type": "edge", "to": "PKG-021"}
-{"edge_id": "EDGE-053", "edge_type": "unblocks", "from": "TASK-001", "reason": "TASK-010 depends on verified output from TASK-001.", "record_type": "edge", "to": "TASK-010"}
-{"edge_id": "EDGE-054", "edge_type": "implements", "from": "TASK-010", "reason": "TASK-010 implements or validates REQ-022.", "record_type": "edge", "to": "REQ-022"}
-{"edge_id": "EDGE-055", "edge_type": "implements", "from": "TASK-010", "reason": "TASK-010 implements or validates REQ-023.", "record_type": "edge", "to": "REQ-023"}
-{"edge_id": "EDGE-056", "edge_type": "implements", "from": "TASK-010", "reason": "TASK-010 creates or modifies package image.", "record_type": "edge", "to": "PKG-009"}
-{"edge_id": "EDGE-057", "edge_type": "implements", "from": "TASK-010", "reason": "TASK-010 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-058", "edge_type": "implements", "from": "TASK-010", "reason": "TASK-010 creates or modifies package resource.", "record_type": "edge", "to": "PKG-018"}
-{"edge_id": "EDGE-059", "edge_type": "unblocks", "from": "TASK-001", "reason": "TASK-011 depends on verified output from TASK-001.", "record_type": "edge", "to": "TASK-011"}
-{"edge_id": "EDGE-060", "edge_type": "implements", "from": "TASK-011", "reason": "TASK-011 implements or validates REQ-024.", "record_type": "edge", "to": "REQ-024"}
-{"edge_id": "EDGE-061", "edge_type": "implements", "from": "TASK-011", "reason": "TASK-011 implements or validates REQ-025.", "record_type": "edge", "to": "REQ-025"}
-{"edge_id": "EDGE-062", "edge_type": "implements", "from": "TASK-011", "reason": "TASK-011 implements or validates REQ-046.", "record_type": "edge", "to": "REQ-046"}
-{"edge_id": "EDGE-063", "edge_type": "implements", "from": "TASK-011", "reason": "TASK-011 creates or modifies package adapter/headless.", "record_type": "edge", "to": "PKG-002"}
-{"edge_id": "EDGE-064", "edge_type": "unblocks", "from": "TASK-003", "reason": "TASK-012 depends on verified output from TASK-003.", "record_type": "edge", "to": "TASK-012"}
-{"edge_id": "EDGE-065", "edge_type": "unblocks", "from": "TASK-004", "reason": "TASK-012 depends on verified output from TASK-004.", "record_type": "edge", "to": "TASK-012"}
-{"edge_id": "EDGE-066", "edge_type": "unblocks", "from": "TASK-005", "reason": "TASK-012 depends on verified output from TASK-005.", "record_type": "edge", "to": "TASK-012"}
-{"edge_id": "EDGE-067", "edge_type": "unblocks", "from": "TASK-010", "reason": "TASK-012 depends on verified output from TASK-010.", "record_type": "edge", "to": "TASK-012"}
-{"edge_id": "EDGE-068", "edge_type": "implements", "from": "TASK-012", "reason": "TASK-012 implements or validates REQ-026.", "record_type": "edge", "to": "REQ-026"}
-{"edge_id": "EDGE-069", "edge_type": "implements", "from": "TASK-012", "reason": "TASK-012 implements or validates REQ-027.", "record_type": "edge", "to": "REQ-027"}
-{"edge_id": "EDGE-070", "edge_type": "implements", "from": "TASK-012", "reason": "TASK-012 implements or validates REQ-045.", "record_type": "edge", "to": "REQ-045"}
-{"edge_id": "EDGE-071", "edge_type": "implements", "from": "TASK-012", "reason": "TASK-012 creates or modifies package renderer/headless.", "record_type": "edge", "to": "PKG-016"}
-{"edge_id": "EDGE-072", "edge_type": "unblocks", "from": "TASK-011", "reason": "TASK-013 depends on verified output from TASK-011.", "record_type": "edge", "to": "TASK-013"}
-{"edge_id": "EDGE-073", "edge_type": "unblocks", "from": "TASK-012", "reason": "TASK-013 depends on verified output from TASK-012.", "record_type": "edge", "to": "TASK-013"}
-{"edge_id": "EDGE-074", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 implements or validates REQ-021.", "record_type": "edge", "to": "REQ-021"}
-{"edge_id": "EDGE-075", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 implements or validates REQ-024.", "record_type": "edge", "to": "REQ-024"}
-{"edge_id": "EDGE-076", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 implements or validates REQ-026.", "record_type": "edge", "to": "REQ-026"}
-{"edge_id": "EDGE-077", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 implements or validates REQ-042.", "record_type": "edge", "to": "REQ-042"}
-{"edge_id": "EDGE-078", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-079", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 creates or modifies package adapter/headless.", "record_type": "edge", "to": "PKG-002"}
-{"edge_id": "EDGE-080", "edge_type": "implements", "from": "TASK-013", "reason": "TASK-013 creates or modifies package testkit.", "record_type": "edge", "to": "PKG-021"}
-{"edge_id": "EDGE-081", "edge_type": "unblocks", "from": "TASK-013", "reason": "TASK-014 depends on verified output from TASK-013.", "record_type": "edge", "to": "TASK-014"}
-{"edge_id": "EDGE-082", "edge_type": "implements", "from": "TASK-014", "reason": "TASK-014 implements or validates REQ-028.", "record_type": "edge", "to": "REQ-028"}
-{"edge_id": "EDGE-083", "edge_type": "implements", "from": "TASK-014", "reason": "TASK-014 creates or modifies package adapter.", "record_type": "edge", "to": "PKG-001"}
-{"edge_id": "EDGE-084", "edge_type": "implements", "from": "TASK-014", "reason": "TASK-014 creates or modifies package renderer.", "record_type": "edge", "to": "PKG-015"}
-{"edge_id": "EDGE-085", "edge_type": "implements", "from": "TASK-014", "reason": "TASK-014 creates or modifies package testkit.", "record_type": "edge", "to": "PKG-021"}
-{"edge_id": "EDGE-086", "edge_type": "implements", "from": "TASK-014", "reason": "TASK-014 creates or modifies package internaltest.", "record_type": "edge", "to": "PKG-011"}
-{"edge_id": "EDGE-087", "edge_type": "unblocks", "from": "TASK-010", "reason": "TASK-015 depends on verified output from TASK-010.", "record_type": "edge", "to": "TASK-015"}
-{"edge_id": "EDGE-088", "edge_type": "implements", "from": "TASK-015", "reason": "TASK-015 implements or validates REQ-029.", "record_type": "edge", "to": "REQ-029"}
-{"edge_id": "EDGE-089", "edge_type": "implements", "from": "TASK-015", "reason": "TASK-015 creates or modifies package image.", "record_type": "edge", "to": "PKG-009"}
-{"edge_id": "EDGE-090", "edge_type": "unblocks", "from": "TASK-001", "reason": "TASK-016 depends on verified output from TASK-001.", "record_type": "edge", "to": "TASK-016"}
-{"edge_id": "EDGE-091", "edge_type": "unblocks", "from": "TASK-002", "reason": "TASK-016 depends on verified output from TASK-002.", "record_type": "edge", "to": "TASK-016"}
-{"edge_id": "EDGE-092", "edge_type": "implements", "from": "TASK-016", "reason": "TASK-016 implements or validates REQ-030.", "record_type": "edge", "to": "REQ-030"}
-{"edge_id": "EDGE-093", "edge_type": "implements", "from": "TASK-016", "reason": "TASK-016 implements or validates REQ-031.", "record_type": "edge", "to": "REQ-031"}
-{"edge_id": "EDGE-094", "edge_type": "implements", "from": "TASK-016", "reason": "TASK-016 creates or modifies package adapter/x11.", "record_type": "edge", "to": "PKG-003"}
-{"edge_id": "EDGE-095", "edge_type": "implements", "from": "TASK-016", "reason": "TASK-016 creates or modifies package renderer/x11.", "record_type": "edge", "to": "PKG-017"}
-{"edge_id": "EDGE-096", "edge_type": "unblocks", "from": "TASK-016", "reason": "TASK-017 depends on verified output from TASK-016.", "record_type": "edge", "to": "TASK-017"}
-{"edge_id": "EDGE-097", "edge_type": "implements", "from": "TASK-017", "reason": "TASK-017 implements or validates REQ-032.", "record_type": "edge", "to": "REQ-032"}
-{"edge_id": "EDGE-098", "edge_type": "implements", "from": "TASK-017", "reason": "TASK-017 creates or modifies package adapter/x11.", "record_type": "edge", "to": "PKG-003"}
-{"edge_id": "EDGE-099", "edge_type": "unblocks", "from": "TASK-016", "reason": "TASK-018 depends on verified output from TASK-016.", "record_type": "edge", "to": "TASK-018"}
-{"edge_id": "EDGE-100", "edge_type": "implements", "from": "TASK-018", "reason": "TASK-018 implements or validates REQ-033.", "record_type": "edge", "to": "REQ-033"}
-{"edge_id": "EDGE-101", "edge_type": "implements", "from": "TASK-018", "reason": "TASK-018 creates or modifies package adapter/x11.", "record_type": "edge", "to": "PKG-003"}
-{"edge_id": "EDGE-102", "edge_type": "unblocks", "from": "TASK-003", "reason": "TASK-019 depends on verified output from TASK-003.", "record_type": "edge", "to": "TASK-019"}
-{"edge_id": "EDGE-103", "edge_type": "unblocks", "from": "TASK-010", "reason": "TASK-019 depends on verified output from TASK-010.", "record_type": "edge", "to": "TASK-019"}
-{"edge_id": "EDGE-104", "edge_type": "unblocks", "from": "TASK-016", "reason": "TASK-019 depends on verified output from TASK-016.", "record_type": "edge", "to": "TASK-019"}
-{"edge_id": "EDGE-105", "edge_type": "implements", "from": "TASK-019", "reason": "TASK-019 implements or validates REQ-034.", "record_type": "edge", "to": "REQ-034"}
-{"edge_id": "EDGE-106", "edge_type": "implements", "from": "TASK-019", "reason": "TASK-019 implements or validates REQ-045.", "record_type": "edge", "to": "REQ-045"}
-{"edge_id": "EDGE-107", "edge_type": "implements", "from": "TASK-019", "reason": "TASK-019 creates or modifies package renderer/x11.", "record_type": "edge", "to": "PKG-017"}
-{"edge_id": "EDGE-108", "edge_type": "implements", "from": "TASK-019", "reason": "TASK-019 creates or modifies package adapter/x11.", "record_type": "edge", "to": "PKG-003"}
-{"edge_id": "EDGE-109", "edge_type": "implements", "from": "TASK-020", "reason": "TASK-020 implements or validates REQ-035.", "record_type": "edge", "to": "REQ-035"}
-{"edge_id": "EDGE-110", "edge_type": "implements", "from": "TASK-020", "reason": "TASK-020 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-111", "edge_type": "implements", "from": "TASK-020", "reason": "TASK-020 creates or modifies package adapter/x11.", "record_type": "edge", "to": "PKG-003"}
-{"edge_id": "EDGE-112", "edge_type": "unblocks", "from": "TASK-014", "reason": "TASK-021 depends on verified output from TASK-014.", "record_type": "edge", "to": "TASK-021"}
-{"edge_id": "EDGE-113", "edge_type": "unblocks", "from": "TASK-015", "reason": "TASK-021 depends on verified output from TASK-015.", "record_type": "edge", "to": "TASK-021"}
-{"edge_id": "EDGE-114", "edge_type": "unblocks", "from": "TASK-017", "reason": "TASK-021 depends on verified output from TASK-017.", "record_type": "edge", "to": "TASK-021"}
-{"edge_id": "EDGE-115", "edge_type": "unblocks", "from": "TASK-018", "reason": "TASK-021 depends on verified output from TASK-018.", "record_type": "edge", "to": "TASK-021"}
-{"edge_id": "EDGE-116", "edge_type": "unblocks", "from": "TASK-019", "reason": "TASK-021 depends on verified output from TASK-019.", "record_type": "edge", "to": "TASK-021"}
-{"edge_id": "EDGE-117", "edge_type": "unblocks", "from": "TASK-020", "reason": "TASK-021 depends on verified output from TASK-020.", "record_type": "edge", "to": "TASK-021"}
-{"edge_id": "EDGE-118", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-036.", "record_type": "edge", "to": "REQ-036"}
-{"edge_id": "EDGE-119", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-037.", "record_type": "edge", "to": "REQ-037"}
-{"edge_id": "EDGE-120", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-039.", "record_type": "edge", "to": "REQ-039"}
-{"edge_id": "EDGE-121", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-040.", "record_type": "edge", "to": "REQ-040"}
-{"edge_id": "EDGE-122", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-041.", "record_type": "edge", "to": "REQ-041"}
-{"edge_id": "EDGE-123", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-044.", "record_type": "edge", "to": "REQ-044"}
-{"edge_id": "EDGE-124", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 implements or validates REQ-045.", "record_type": "edge", "to": "REQ-045"}
-{"edge_id": "EDGE-125", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 creates or modifies package internaltest.", "record_type": "edge", "to": "PKG-011"}
-{"edge_id": "EDGE-126", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 creates or modifies package root.", "record_type": "edge", "to": "PKG-019"}
-{"edge_id": "EDGE-127", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 creates or modifies package adapter.", "record_type": "edge", "to": "PKG-001"}
-{"edge_id": "EDGE-128", "edge_type": "implements", "from": "TASK-021", "reason": "TASK-021 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-129", "edge_type": "unblocks", "from": "TASK-013", "reason": "TASK-022 depends on verified output from TASK-013.", "record_type": "edge", "to": "TASK-022"}
-{"edge_id": "EDGE-130", "edge_type": "unblocks", "from": "TASK-021", "reason": "TASK-022 depends on verified output from TASK-021.", "record_type": "edge", "to": "TASK-022"}
-{"edge_id": "EDGE-131", "edge_type": "implements", "from": "TASK-022", "reason": "TASK-022 implements or validates REQ-038.", "record_type": "edge", "to": "REQ-038"}
-{"edge_id": "EDGE-132", "edge_type": "implements", "from": "TASK-022", "reason": "TASK-022 implements or validates REQ-039.", "record_type": "edge", "to": "REQ-039"}
-{"edge_id": "EDGE-133", "edge_type": "implements", "from": "TASK-022", "reason": "TASK-022 implements or validates REQ-042.", "record_type": "edge", "to": "REQ-042"}
-{"edge_id": "EDGE-134", "edge_type": "implements", "from": "TASK-022", "reason": "TASK-022 creates or modifies package renderer/headless.", "record_type": "edge", "to": "PKG-016"}
-{"edge_id": "EDGE-135", "edge_type": "implements", "from": "TASK-022", "reason": "TASK-022 creates or modifies package core.", "record_type": "edge", "to": "PKG-006"}
-{"edge_id": "EDGE-136", "edge_type": "implements", "from": "TASK-022", "reason": "TASK-022 creates or modifies package adapter/headless.", "record_type": "edge", "to": "PKG-002"}
-{"edge_id": "EDGE-137", "edge_type": "depends_on", "from": "REQ-009", "reason": "REQ-010 depends on REQ-009.", "record_type": "edge", "to": "REQ-010"}
-{"edge_id": "EDGE-138", "edge_type": "depends_on", "from": "REQ-011", "reason": "REQ-012 depends on REQ-011.", "record_type": "edge", "to": "REQ-012"}
-{"edge_id": "EDGE-139", "edge_type": "depends_on", "from": "REQ-018", "reason": "REQ-020 depends on REQ-018.", "record_type": "edge", "to": "REQ-020"}
-{"edge_id": "EDGE-140", "edge_type": "depends_on", "from": "REQ-019", "reason": "REQ-020 depends on REQ-019.", "record_type": "edge", "to": "REQ-020"}
-{"edge_id": "EDGE-141", "edge_type": "depends_on", "from": "REQ-007", "reason": "REQ-021 depends on REQ-007.", "record_type": "edge", "to": "REQ-021"}
-{"edge_id": "EDGE-142", "edge_type": "depends_on", "from": "REQ-018", "reason": "REQ-021 depends on REQ-018.", "record_type": "edge", "to": "REQ-021"}
-{"edge_id": "EDGE-143", "edge_type": "depends_on", "from": "REQ-006", "reason": "REQ-022 depends on REQ-006.", "record_type": "edge", "to": "REQ-022"}
-{"edge_id": "EDGE-144", "edge_type": "depends_on", "from": "REQ-006", "reason": "REQ-023 depends on REQ-006.", "record_type": "edge", "to": "REQ-023"}
-{"edge_id": "EDGE-145", "edge_type": "depends_on", "from": "REQ-022", "reason": "REQ-023 depends on REQ-022.", "record_type": "edge", "to": "REQ-023"}
-{"edge_id": "EDGE-146", "edge_type": "depends_on", "from": "REQ-002", "reason": "REQ-024 depends on REQ-002.", "record_type": "edge", "to": "REQ-024"}
-{"edge_id": "EDGE-147", "edge_type": "depends_on", "from": "REQ-003", "reason": "REQ-024 depends on REQ-003.", "record_type": "edge", "to": "REQ-024"}
-{"edge_id": "EDGE-148", "edge_type": "depends_on", "from": "REQ-007", "reason": "REQ-024 depends on REQ-007.", "record_type": "edge", "to": "REQ-024"}
-{"edge_id": "EDGE-149", "edge_type": "depends_on", "from": "REQ-004", "reason": "REQ-025 depends on REQ-004.", "record_type": "edge", "to": "REQ-025"}
-{"edge_id": "EDGE-150", "edge_type": "depends_on", "from": "REQ-005", "reason": "REQ-025 depends on REQ-005.", "record_type": "edge", "to": "REQ-025"}
-{"edge_id": "EDGE-151", "edge_type": "depends_on", "from": "REQ-024", "reason": "REQ-025 depends on REQ-024.", "record_type": "edge", "to": "REQ-025"}
-{"edge_id": "EDGE-152", "edge_type": "depends_on", "from": "REQ-012", "reason": "REQ-026 depends on REQ-012.", "record_type": "edge", "to": "REQ-026"}
-{"edge_id": "EDGE-153", "edge_type": "depends_on", "from": "REQ-013", "reason": "REQ-026 depends on REQ-013.", "record_type": "edge", "to": "REQ-026"}
-{"edge_id": "EDGE-154", "edge_type": "depends_on", "from": "REQ-014", "reason": "REQ-026 depends on REQ-014.", "record_type": "edge", "to": "REQ-026"}
-{"edge_id": "EDGE-155", "edge_type": "depends_on", "from": "REQ-022", "reason": "REQ-026 depends on REQ-022.", "record_type": "edge", "to": "REQ-026"}
-{"edge_id": "EDGE-156", "edge_type": "depends_on", "from": "REQ-026", "reason": "REQ-027 depends on REQ-026.", "record_type": "edge", "to": "REQ-027"}
-{"edge_id": "EDGE-157", "edge_type": "depends_on", "from": "REQ-023", "reason": "REQ-029 depends on REQ-023.", "record_type": "edge", "to": "REQ-029"}
-{"edge_id": "EDGE-158", "edge_type": "depends_on", "from": "REQ-030", "reason": "REQ-031 depends on REQ-030.", "record_type": "edge", "to": "REQ-031"}
-{"edge_id": "EDGE-159", "edge_type": "depends_on", "from": "REQ-002", "reason": "REQ-031 depends on REQ-002.", "record_type": "edge", "to": "REQ-031"}
-{"edge_id": "EDGE-160", "edge_type": "depends_on", "from": "REQ-003", "reason": "REQ-031 depends on REQ-003.", "record_type": "edge", "to": "REQ-031"}
-{"edge_id": "EDGE-161", "edge_type": "depends_on", "from": "REQ-030", "reason": "REQ-032 depends on REQ-030.", "record_type": "edge", "to": "REQ-032"}
-{"edge_id": "EDGE-162", "edge_type": "depends_on", "from": "REQ-004", "reason": "REQ-032 depends on REQ-004.", "record_type": "edge", "to": "REQ-032"}
-{"edge_id": "EDGE-163", "edge_type": "depends_on", "from": "REQ-005", "reason": "REQ-033 depends on REQ-005.", "record_type": "edge", "to": "REQ-033"}
-{"edge_id": "EDGE-164", "edge_type": "depends_on", "from": "REQ-030", "reason": "REQ-033 depends on REQ-030.", "record_type": "edge", "to": "REQ-033"}
-{"edge_id": "EDGE-165", "edge_type": "depends_on", "from": "REQ-008", "reason": "REQ-034 depends on REQ-008.", "record_type": "edge", "to": "REQ-034"}
-{"edge_id": "EDGE-166", "edge_type": "depends_on", "from": "REQ-011", "reason": "REQ-034 depends on REQ-011.", "record_type": "edge", "to": "REQ-034"}
-{"edge_id": "EDGE-167", "edge_type": "depends_on", "from": "REQ-030", "reason": "REQ-034 depends on REQ-030.", "record_type": "edge", "to": "REQ-034"}
-{"edge_id": "EDGE-168", "edge_type": "depends_on", "from": "REQ-021", "reason": "REQ-042 depends on REQ-021.", "record_type": "edge", "to": "REQ-042"}
-{"edge_id": "EDGE-169", "edge_type": "depends_on", "from": "REQ-024", "reason": "REQ-042 depends on REQ-024.", "record_type": "edge", "to": "REQ-042"}
-{"edge_id": "EDGE-170", "edge_type": "depends_on", "from": "REQ-026", "reason": "REQ-042 depends on REQ-026.", "record_type": "edge", "to": "REQ-042"}
-{"edge_id": "EDGE-171", "edge_type": "depends_on", "from": "REQ-018", "reason": "REQ-043 depends on REQ-018.", "record_type": "edge", "to": "REQ-043"}
-{"edge_id": "EDGE-172", "edge_type": "depends_on", "from": "REQ-030", "reason": "REQ-043 depends on REQ-030.", "record_type": "edge", "to": "REQ-043"}
-{"edge_id": "EDGE-173", "edge_type": "depends_on", "from": "REQ-009", "reason": "REQ-044 depends on REQ-009.", "record_type": "edge", "to": "REQ-044"}
-{"edge_id": "EDGE-174", "edge_type": "depends_on", "from": "REQ-008", "reason": "REQ-045 depends on REQ-008.", "record_type": "edge", "to": "REQ-045"}
-{"edge_id": "EDGE-175", "edge_type": "depends_on", "from": "REQ-003", "reason": "REQ-046 depends on REQ-003.", "record_type": "edge", "to": "REQ-046"}
-{"edge_id": "EDGE-176", "edge_type": "implements", "from": "TASK-001", "reason": "TASK-001 establishes the selected top-level package layout constraint for subsequent tasks.", "record_type": "edge", "to": "REQ-001"}
+{"record_type": "node", "node_id": "NODE-REQ-001", "node_type": "requirement", "label": "REQ-001: apps/bar and apps/sample must be valid Go command directories with included file", "refs": ["REQ-001"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-001"}}
+{"record_type": "node", "node_id": "NODE-REQ-002", "node_type": "requirement", "label": "REQ-002: Reusable bar and sample app logic must live outside command package roots, under", "refs": ["REQ-002"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-002; D001; D019"}}
+{"record_type": "node", "node_id": "NODE-REQ-003", "node_type": "requirement", "label": "REQ-003: Command main files must contain wiring only: launch configuration, service const", "refs": ["REQ-003"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-003"}}
+{"record_type": "node", "node_id": "NODE-REQ-004", "node_type": "requirement", "label": "REQ-004: Core contracts must define lifecycle, driver-facing behavior, renderer-facing be", "refs": ["REQ-004"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-004"}}
+{"record_type": "node", "node_id": "NODE-REQ-005", "node_type": "requirement", "label": "REQ-005: A single app runner contract must launch both bar and sample apps with injected ", "refs": ["REQ-005"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-005"}}
+{"record_type": "node", "node_id": "NODE-REQ-006", "node_type": "requirement", "label": "REQ-006: Headless execution for bar and sample must be deterministic for identical app in", "refs": ["REQ-006"], "metadata": {"category": "test", "priority": "must", "source_ref": "Spec Requirements REQ-006"}}
+{"record_type": "node", "node_id": "NODE-REQ-007", "node_type": "requirement", "label": "REQ-007: The headless driver must support lifecycle parity with X11 for init, poll, prese", "refs": ["REQ-007"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-007"}}
+{"record_type": "node", "node_id": "NODE-REQ-008", "node_type": "requirement", "label": "REQ-008: The headless renderer must produce deterministic PNG snapshot output at ./snapsh", "refs": ["REQ-008"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-008; D005; D006; D009"}}
+{"record_type": "node", "node_id": "NODE-REQ-009", "node_type": "requirement", "label": "REQ-009: Normal runnable builds must select the X11 driver and X11 renderer by default fo", "refs": ["REQ-009"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-009"}}
+{"record_type": "node", "node_id": "NODE-REQ-010", "node_type": "requirement", "label": "REQ-010: The X11 driver must not behave as a permanent unavailable stub when a usable X11", "refs": ["REQ-010"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-010"}}
+{"record_type": "node", "node_id": "NODE-REQ-011", "node_type": "requirement", "label": "REQ-011: The X11 runtime path must support init, event polling, render, present, and clos", "refs": ["REQ-011"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-011; D003; D004"}}
+{"record_type": "node", "node_id": "NODE-REQ-012", "node_type": "requirement", "label": "REQ-012: The render pipeline must let the same app render output feed headless and X11 re", "refs": ["REQ-012"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-012; D020"}}
+{"record_type": "node", "node_id": "NODE-REQ-013", "node_type": "requirement", "label": "REQ-013: When state is clean and no forced presentation is required, the frame loop must ", "refs": ["REQ-013"], "metadata": {"category": "performance", "priority": "must", "source_ref": "Spec Requirements REQ-013"}}
+{"record_type": "node", "node_id": "NODE-REQ-014", "node_type": "requirement", "label": "REQ-014: Dirty app, runtime, platform, size, animation, or explicit invalidation state mu", "refs": ["REQ-014"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-014"}}
+{"record_type": "node", "node_id": "NODE-REQ-015", "node_type": "requirement", "label": "REQ-015: When diagnostics are enabled, runtime should expose JSON Lines diagnostics inclu", "refs": ["REQ-015"], "metadata": {"category": "performance", "priority": "should", "source_ref": "Spec Requirements REQ-015; D012"}}
+{"record_type": "node", "node_id": "NODE-REQ-016", "node_type": "requirement", "label": "REQ-016: go test ./... must pass after implementation, with headless tests independent of", "refs": ["REQ-016"], "metadata": {"category": "test", "priority": "must", "source_ref": "Spec Requirements REQ-016; D002"}}
+{"record_type": "node", "node_id": "NODE-REQ-017", "node_type": "requirement", "label": "REQ-017: Drivers and renderers must return explicit unsupported-capability behavior for o", "refs": ["REQ-017"], "metadata": {"category": "quality", "priority": "must", "source_ref": "Spec Requirements REQ-017"}}
+{"record_type": "node", "node_id": "NODE-REQ-018", "node_type": "requirement", "label": "REQ-018: Runtime launch with missing app, launch configuration, driver, renderer, schedul", "refs": ["REQ-018"], "metadata": {"category": "quality", "priority": "must", "source_ref": "Spec Requirements REQ-018"}}
+{"record_type": "node", "node_id": "NODE-REQ-019", "node_type": "requirement", "label": "REQ-019: Every app launch must include explicit width and height before runtime startup; ", "refs": ["REQ-019"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-019; D013"}}
+{"record_type": "node", "node_id": "NODE-REQ-020", "node_type": "requirement", "label": "REQ-020: Launch size expressions must support positive integer pixels and percentages in ", "refs": ["REQ-020"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-020; D007"}}
+{"record_type": "node", "node_id": "NODE-REQ-021", "node_type": "requirement", "label": "REQ-021: Headless percentage sizes must resolve against an explicit virtual display size.", "refs": ["REQ-021"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-021"}}
+{"record_type": "node", "node_id": "NODE-REQ-022", "node_type": "requirement", "label": "REQ-022: Commands must support only --headless, --snapshot, --diagnostics, --width, --hei", "refs": ["REQ-022"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-022; D010; D011"}}
+{"record_type": "node", "node_id": "NODE-REQ-023", "node_type": "requirement", "label": "REQ-023: Window close icon, Alt+F4/WM_DELETE_WINDOW, Esc, Ctrl+C, app RequestClose, and s", "refs": ["REQ-023"], "metadata": {"category": "functional", "priority": "must", "source_ref": "Spec Requirements REQ-023"}}
+{"record_type": "node", "node_id": "NODE-REQ-024", "node_type": "requirement", "label": "REQ-024: X11 integration tests must use harness-managed Xvfb when no usable DISPLAY is pr", "refs": ["REQ-024"], "metadata": {"category": "test", "priority": "must", "source_ref": "Spec Requirements REQ-024; D002"}}
+{"record_type": "node", "node_id": "NODE-REQ-025", "node_type": "requirement", "label": "REQ-025: The normal X11 adapter must use github.com/BurntSushi/xgb as the pure Go XCB-sty", "refs": ["REQ-025"], "metadata": {"category": "architecture", "priority": "must", "source_ref": "Spec Requirements REQ-025; D008"}}
+{"record_type": "node", "node_id": "NODE-REQ-026", "node_type": "requirement", "label": "REQ-026: Headless smoke and snapshot tests for bar and sample must render the real app tr", "refs": ["REQ-026"], "metadata": {"category": "test", "priority": "must", "source_ref": "Spec Requirements REQ-026"}}
+{"record_type": "node", "node_id": "NODE-REQ-027", "node_type": "requirement", "label": "REQ-027: The first X11 lifecycle milestone may present a visible placeholder frame, but X", "refs": ["REQ-027"], "metadata": {"category": "functional", "priority": "could", "source_ref": "Spec Requirements REQ-027; D004; D017"}}
+{"record_type": "node", "node_id": "NODE-MOD-CORE", "node_type": "module", "label": "core contracts and runtime", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-RENDER", "node_type": "rendering_layer", "label": "render contracts", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-TESTKIT", "node_type": "test", "label": "deterministic testkit", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-APPBAR", "node_type": "module", "label": "bar app subpackage and command", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-APPSAMPLE", "node_type": "module", "label": "sample app subpackage and command", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-HEADLESS-ADAPTER", "node_type": "adapter", "label": "headless adapter", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-HEADLESS-RENDERER", "node_type": "rendering_layer", "label": "headless renderer", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-X11-ADAPTER", "node_type": "adapter", "label": "X11 xgb adapter", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-MOD-X11-RENDERER", "node_type": "rendering_layer", "label": "X11 renderer", "refs": [], "metadata": {}}
+{"record_type": "node", "node_id": "NODE-TASK-001", "node_type": "task", "label": "TASK-001: Define launch, lifecycle, size, and diagnostics contracts", "refs": ["REQ-005", "REQ-014", "REQ-019", "REQ-020", "REQ-021", "REQ-023", "REQ-004", "REQ-018", "REQ-013", "REQ-015"], "metadata": {"depends_on": []}}
+{"record_type": "node", "node_id": "NODE-TASK-002", "node_type": "task", "label": "TASK-002: Define render frame and draw operation contracts", "refs": ["REQ-008", "REQ-027", "REQ-012", "REQ-026"], "metadata": {"depends_on": []}}
+{"record_type": "node", "node_id": "NODE-TASK-003", "node_type": "task", "label": "TASK-003: Add deterministic testkit fakes and harness primitives", "refs": ["REQ-007", "REQ-017", "REQ-006", "REQ-016", "REQ-024"], "metadata": {"depends_on": []}}
+{"record_type": "node", "node_id": "NODE-TASK-004", "node_type": "task", "label": "TASK-004: Implement size expression resolution and CLI validation", "refs": ["REQ-019", "REQ-020", "REQ-021", "REQ-022"], "metadata": {"depends_on": ["TASK-001"]}}
+{"record_type": "node", "node_id": "NODE-TASK-005", "node_type": "task", "label": "TASK-005: Extract reusable bar and sample app subpackages", "refs": ["REQ-001", "REQ-002", "REQ-003", "REQ-026"], "metadata": {"depends_on": ["TASK-002"]}}
+{"record_type": "node", "node_id": "NODE-TASK-006", "node_type": "task", "label": "TASK-006: Implement shared runner lifecycle and dirty frame loop", "refs": ["REQ-005", "REQ-014", "REQ-023", "REQ-004", "REQ-018", "REQ-013", "REQ-015"], "metadata": {"depends_on": ["TASK-001", "TASK-003"]}}
+{"record_type": "node", "node_id": "NODE-TASK-007", "node_type": "task", "label": "TASK-007: Implement headless driver lifecycle parity", "refs": ["REQ-007", "REQ-017", "REQ-006"], "metadata": {"depends_on": ["TASK-001", "TASK-003"]}}
+{"record_type": "node", "node_id": "NODE-TASK-008", "node_type": "task", "label": "TASK-008: Implement headless renderer real app-tree PNG snapshots", "refs": ["REQ-008", "REQ-012", "REQ-006", "REQ-026"], "metadata": {"depends_on": ["TASK-002", "TASK-003", "TASK-005"]}}
+{"record_type": "node", "node_id": "NODE-TASK-009", "node_type": "task", "label": "TASK-009: Convert app command directories to main-only wiring", "refs": ["REQ-009", "REQ-022", "REQ-001", "REQ-002", "REQ-003"], "metadata": {"depends_on": ["TASK-004", "TASK-005"]}}
+{"record_type": "node", "node_id": "NODE-TASK-010", "node_type": "task", "label": "TASK-010: Wire headless command snapshot PNG behavior", "refs": ["REQ-008", "REQ-022", "REQ-006", "REQ-016", "REQ-026"], "metadata": {"depends_on": ["TASK-006", "TASK-007", "TASK-008", "TASK-009"]}}
+{"record_type": "node", "node_id": "NODE-TASK-011", "node_type": "task", "label": "TASK-011: Add diagnostics JSONL output and frame budget signals", "refs": ["REQ-014", "REQ-022", "REQ-013", "REQ-015"], "metadata": {"depends_on": ["TASK-006", "TASK-010"]}}
+{"record_type": "node", "node_id": "NODE-TASK-012", "node_type": "task", "label": "TASK-012: Add Xvfb harness and X11 environment policy", "refs": ["REQ-016", "REQ-024"], "metadata": {"depends_on": ["TASK-001", "TASK-003"]}}
+{"record_type": "node", "node_id": "NODE-TASK-013", "node_type": "task", "label": "TASK-013: Implement xgb X11 driver window lifecycle and geometry", "refs": ["REQ-009", "REQ-010", "REQ-011", "REQ-019", "REQ-020", "REQ-023", "REQ-025"], "metadata": {"depends_on": ["TASK-001", "TASK-004", "TASK-012"]}}
+{"record_type": "node", "node_id": "NODE-TASK-014", "node_type": "task", "label": "TASK-014: Implement X11 placeholder renderer and lifecycle smoke", "refs": ["REQ-011", "REQ-027", "REQ-012"], "metadata": {"depends_on": ["TASK-002", "TASK-013"]}}
+{"record_type": "node", "node_id": "NODE-TASK-015", "node_type": "task", "label": "TASK-015: Wire default X11 interactive commands", "refs": ["REQ-009", "REQ-011", "REQ-022", "REQ-023", "REQ-003"], "metadata": {"depends_on": ["TASK-006", "TASK-009", "TASK-014"]}}
+{"record_type": "node", "node_id": "NODE-TASK-016", "node_type": "task", "label": "TASK-016: Implement minimal X11 real app-tree raster path", "refs": ["REQ-011", "REQ-027", "REQ-012", "REQ-026"], "metadata": {"depends_on": ["TASK-005", "TASK-015"]}}
+{"record_type": "node", "node_id": "NODE-TASK-017", "node_type": "task", "label": "TASK-017: Implement X11 snapshot PNG capture", "refs": ["REQ-022", "REQ-027", "REQ-012", "REQ-026"], "metadata": {"depends_on": ["TASK-016"]}}
+{"record_type": "node", "node_id": "NODE-TASK-018", "node_type": "task", "label": "TASK-018: Add final integration, boundary, and performance validation", "refs": ["REQ-005", "REQ-008", "REQ-009", "REQ-010", "REQ-011", "REQ-014", "REQ-019", "REQ-020", "REQ-021", "REQ-022", "REQ-023", "REQ-027", "REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-007", "REQ-012", "REQ-025", "REQ-017", "REQ-018", "REQ-013", "REQ-015", "REQ-006", "REQ-016", "REQ-024", "REQ-026"], "metadata": {"depends_on": ["TASK-011", "TASK-017"]}}
+{"record_type": "edge", "edge_id": "EDGE-001", "from": "NODE-TASK-001", "to": "NODE-REQ-005", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-005"}
+{"record_type": "edge", "edge_id": "EDGE-002", "from": "NODE-TASK-001", "to": "NODE-REQ-014", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-014"}
+{"record_type": "edge", "edge_id": "EDGE-003", "from": "NODE-TASK-001", "to": "NODE-REQ-019", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-019"}
+{"record_type": "edge", "edge_id": "EDGE-004", "from": "NODE-TASK-001", "to": "NODE-REQ-020", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-020"}
+{"record_type": "edge", "edge_id": "EDGE-005", "from": "NODE-TASK-001", "to": "NODE-REQ-021", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-021"}
+{"record_type": "edge", "edge_id": "EDGE-006", "from": "NODE-TASK-001", "to": "NODE-REQ-023", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-023"}
+{"record_type": "edge", "edge_id": "EDGE-007", "from": "NODE-TASK-001", "to": "NODE-REQ-004", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-004"}
+{"record_type": "edge", "edge_id": "EDGE-008", "from": "NODE-TASK-001", "to": "NODE-REQ-018", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-018"}
+{"record_type": "edge", "edge_id": "EDGE-009", "from": "NODE-TASK-001", "to": "NODE-REQ-013", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-013"}
+{"record_type": "edge", "edge_id": "EDGE-010", "from": "NODE-TASK-001", "to": "NODE-REQ-015", "edge_type": "implements", "reason": "TASK-001 implements or validates REQ-015"}
+{"record_type": "edge", "edge_id": "EDGE-011", "from": "NODE-TASK-002", "to": "NODE-REQ-008", "edge_type": "implements", "reason": "TASK-002 implements or validates REQ-008"}
+{"record_type": "edge", "edge_id": "EDGE-012", "from": "NODE-TASK-002", "to": "NODE-REQ-027", "edge_type": "implements", "reason": "TASK-002 implements or validates REQ-027"}
+{"record_type": "edge", "edge_id": "EDGE-013", "from": "NODE-TASK-002", "to": "NODE-REQ-012", "edge_type": "implements", "reason": "TASK-002 implements or validates REQ-012"}
+{"record_type": "edge", "edge_id": "EDGE-014", "from": "NODE-TASK-002", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-002 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-015", "from": "NODE-TASK-003", "to": "NODE-REQ-007", "edge_type": "implements", "reason": "TASK-003 implements or validates REQ-007"}
+{"record_type": "edge", "edge_id": "EDGE-016", "from": "NODE-TASK-003", "to": "NODE-REQ-017", "edge_type": "implements", "reason": "TASK-003 implements or validates REQ-017"}
+{"record_type": "edge", "edge_id": "EDGE-017", "from": "NODE-TASK-003", "to": "NODE-REQ-006", "edge_type": "implements", "reason": "TASK-003 implements or validates REQ-006"}
+{"record_type": "edge", "edge_id": "EDGE-018", "from": "NODE-TASK-003", "to": "NODE-REQ-016", "edge_type": "implements", "reason": "TASK-003 implements or validates REQ-016"}
+{"record_type": "edge", "edge_id": "EDGE-019", "from": "NODE-TASK-003", "to": "NODE-REQ-024", "edge_type": "implements", "reason": "TASK-003 implements or validates REQ-024"}
+{"record_type": "edge", "edge_id": "EDGE-020", "from": "NODE-TASK-001", "to": "NODE-TASK-004", "edge_type": "unblocks", "reason": "TASK-001 must be verified before TASK-004"}
+{"record_type": "edge", "edge_id": "EDGE-021", "from": "NODE-TASK-004", "to": "NODE-REQ-019", "edge_type": "implements", "reason": "TASK-004 implements or validates REQ-019"}
+{"record_type": "edge", "edge_id": "EDGE-022", "from": "NODE-TASK-004", "to": "NODE-REQ-020", "edge_type": "implements", "reason": "TASK-004 implements or validates REQ-020"}
+{"record_type": "edge", "edge_id": "EDGE-023", "from": "NODE-TASK-004", "to": "NODE-REQ-021", "edge_type": "implements", "reason": "TASK-004 implements or validates REQ-021"}
+{"record_type": "edge", "edge_id": "EDGE-024", "from": "NODE-TASK-004", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-004 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-025", "from": "NODE-TASK-002", "to": "NODE-TASK-005", "edge_type": "unblocks", "reason": "TASK-002 must be verified before TASK-005"}
+{"record_type": "edge", "edge_id": "EDGE-026", "from": "NODE-TASK-005", "to": "NODE-REQ-001", "edge_type": "implements", "reason": "TASK-005 implements or validates REQ-001"}
+{"record_type": "edge", "edge_id": "EDGE-027", "from": "NODE-TASK-005", "to": "NODE-REQ-002", "edge_type": "implements", "reason": "TASK-005 implements or validates REQ-002"}
+{"record_type": "edge", "edge_id": "EDGE-028", "from": "NODE-TASK-005", "to": "NODE-REQ-003", "edge_type": "implements", "reason": "TASK-005 implements or validates REQ-003"}
+{"record_type": "edge", "edge_id": "EDGE-029", "from": "NODE-TASK-005", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-005 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-030", "from": "NODE-TASK-001", "to": "NODE-TASK-006", "edge_type": "unblocks", "reason": "TASK-001 must be verified before TASK-006"}
+{"record_type": "edge", "edge_id": "EDGE-031", "from": "NODE-TASK-003", "to": "NODE-TASK-006", "edge_type": "unblocks", "reason": "TASK-003 must be verified before TASK-006"}
+{"record_type": "edge", "edge_id": "EDGE-032", "from": "NODE-TASK-006", "to": "NODE-REQ-005", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-005"}
+{"record_type": "edge", "edge_id": "EDGE-033", "from": "NODE-TASK-006", "to": "NODE-REQ-014", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-014"}
+{"record_type": "edge", "edge_id": "EDGE-034", "from": "NODE-TASK-006", "to": "NODE-REQ-023", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-023"}
+{"record_type": "edge", "edge_id": "EDGE-035", "from": "NODE-TASK-006", "to": "NODE-REQ-004", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-004"}
+{"record_type": "edge", "edge_id": "EDGE-036", "from": "NODE-TASK-006", "to": "NODE-REQ-018", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-018"}
+{"record_type": "edge", "edge_id": "EDGE-037", "from": "NODE-TASK-006", "to": "NODE-REQ-013", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-013"}
+{"record_type": "edge", "edge_id": "EDGE-038", "from": "NODE-TASK-006", "to": "NODE-REQ-015", "edge_type": "implements", "reason": "TASK-006 implements or validates REQ-015"}
+{"record_type": "edge", "edge_id": "EDGE-039", "from": "NODE-TASK-001", "to": "NODE-TASK-007", "edge_type": "unblocks", "reason": "TASK-001 must be verified before TASK-007"}
+{"record_type": "edge", "edge_id": "EDGE-040", "from": "NODE-TASK-003", "to": "NODE-TASK-007", "edge_type": "unblocks", "reason": "TASK-003 must be verified before TASK-007"}
+{"record_type": "edge", "edge_id": "EDGE-041", "from": "NODE-TASK-007", "to": "NODE-REQ-007", "edge_type": "implements", "reason": "TASK-007 implements or validates REQ-007"}
+{"record_type": "edge", "edge_id": "EDGE-042", "from": "NODE-TASK-007", "to": "NODE-REQ-017", "edge_type": "implements", "reason": "TASK-007 implements or validates REQ-017"}
+{"record_type": "edge", "edge_id": "EDGE-043", "from": "NODE-TASK-007", "to": "NODE-REQ-006", "edge_type": "implements", "reason": "TASK-007 implements or validates REQ-006"}
+{"record_type": "edge", "edge_id": "EDGE-044", "from": "NODE-TASK-002", "to": "NODE-TASK-008", "edge_type": "unblocks", "reason": "TASK-002 must be verified before TASK-008"}
+{"record_type": "edge", "edge_id": "EDGE-045", "from": "NODE-TASK-003", "to": "NODE-TASK-008", "edge_type": "unblocks", "reason": "TASK-003 must be verified before TASK-008"}
+{"record_type": "edge", "edge_id": "EDGE-046", "from": "NODE-TASK-005", "to": "NODE-TASK-008", "edge_type": "unblocks", "reason": "TASK-005 must be verified before TASK-008"}
+{"record_type": "edge", "edge_id": "EDGE-047", "from": "NODE-TASK-008", "to": "NODE-REQ-008", "edge_type": "implements", "reason": "TASK-008 implements or validates REQ-008"}
+{"record_type": "edge", "edge_id": "EDGE-048", "from": "NODE-TASK-008", "to": "NODE-REQ-012", "edge_type": "implements", "reason": "TASK-008 implements or validates REQ-012"}
+{"record_type": "edge", "edge_id": "EDGE-049", "from": "NODE-TASK-008", "to": "NODE-REQ-006", "edge_type": "implements", "reason": "TASK-008 implements or validates REQ-006"}
+{"record_type": "edge", "edge_id": "EDGE-050", "from": "NODE-TASK-008", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-008 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-051", "from": "NODE-TASK-004", "to": "NODE-TASK-009", "edge_type": "unblocks", "reason": "TASK-004 must be verified before TASK-009"}
+{"record_type": "edge", "edge_id": "EDGE-052", "from": "NODE-TASK-005", "to": "NODE-TASK-009", "edge_type": "unblocks", "reason": "TASK-005 must be verified before TASK-009"}
+{"record_type": "edge", "edge_id": "EDGE-053", "from": "NODE-TASK-009", "to": "NODE-REQ-009", "edge_type": "implements", "reason": "TASK-009 implements or validates REQ-009"}
+{"record_type": "edge", "edge_id": "EDGE-054", "from": "NODE-TASK-009", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-009 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-055", "from": "NODE-TASK-009", "to": "NODE-REQ-001", "edge_type": "implements", "reason": "TASK-009 implements or validates REQ-001"}
+{"record_type": "edge", "edge_id": "EDGE-056", "from": "NODE-TASK-009", "to": "NODE-REQ-002", "edge_type": "implements", "reason": "TASK-009 implements or validates REQ-002"}
+{"record_type": "edge", "edge_id": "EDGE-057", "from": "NODE-TASK-009", "to": "NODE-REQ-003", "edge_type": "implements", "reason": "TASK-009 implements or validates REQ-003"}
+{"record_type": "edge", "edge_id": "EDGE-058", "from": "NODE-TASK-006", "to": "NODE-TASK-010", "edge_type": "unblocks", "reason": "TASK-006 must be verified before TASK-010"}
+{"record_type": "edge", "edge_id": "EDGE-059", "from": "NODE-TASK-007", "to": "NODE-TASK-010", "edge_type": "unblocks", "reason": "TASK-007 must be verified before TASK-010"}
+{"record_type": "edge", "edge_id": "EDGE-060", "from": "NODE-TASK-008", "to": "NODE-TASK-010", "edge_type": "unblocks", "reason": "TASK-008 must be verified before TASK-010"}
+{"record_type": "edge", "edge_id": "EDGE-061", "from": "NODE-TASK-009", "to": "NODE-TASK-010", "edge_type": "unblocks", "reason": "TASK-009 must be verified before TASK-010"}
+{"record_type": "edge", "edge_id": "EDGE-062", "from": "NODE-TASK-010", "to": "NODE-REQ-008", "edge_type": "implements", "reason": "TASK-010 implements or validates REQ-008"}
+{"record_type": "edge", "edge_id": "EDGE-063", "from": "NODE-TASK-010", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-010 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-064", "from": "NODE-TASK-010", "to": "NODE-REQ-006", "edge_type": "implements", "reason": "TASK-010 implements or validates REQ-006"}
+{"record_type": "edge", "edge_id": "EDGE-065", "from": "NODE-TASK-010", "to": "NODE-REQ-016", "edge_type": "implements", "reason": "TASK-010 implements or validates REQ-016"}
+{"record_type": "edge", "edge_id": "EDGE-066", "from": "NODE-TASK-010", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-010 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-067", "from": "NODE-TASK-006", "to": "NODE-TASK-011", "edge_type": "unblocks", "reason": "TASK-006 must be verified before TASK-011"}
+{"record_type": "edge", "edge_id": "EDGE-068", "from": "NODE-TASK-010", "to": "NODE-TASK-011", "edge_type": "unblocks", "reason": "TASK-010 must be verified before TASK-011"}
+{"record_type": "edge", "edge_id": "EDGE-069", "from": "NODE-TASK-011", "to": "NODE-REQ-014", "edge_type": "implements", "reason": "TASK-011 implements or validates REQ-014"}
+{"record_type": "edge", "edge_id": "EDGE-070", "from": "NODE-TASK-011", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-011 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-071", "from": "NODE-TASK-011", "to": "NODE-REQ-013", "edge_type": "implements", "reason": "TASK-011 implements or validates REQ-013"}
+{"record_type": "edge", "edge_id": "EDGE-072", "from": "NODE-TASK-011", "to": "NODE-REQ-015", "edge_type": "implements", "reason": "TASK-011 implements or validates REQ-015"}
+{"record_type": "edge", "edge_id": "EDGE-073", "from": "NODE-TASK-001", "to": "NODE-TASK-012", "edge_type": "unblocks", "reason": "TASK-001 must be verified before TASK-012"}
+{"record_type": "edge", "edge_id": "EDGE-074", "from": "NODE-TASK-003", "to": "NODE-TASK-012", "edge_type": "unblocks", "reason": "TASK-003 must be verified before TASK-012"}
+{"record_type": "edge", "edge_id": "EDGE-075", "from": "NODE-TASK-012", "to": "NODE-REQ-016", "edge_type": "implements", "reason": "TASK-012 implements or validates REQ-016"}
+{"record_type": "edge", "edge_id": "EDGE-076", "from": "NODE-TASK-012", "to": "NODE-REQ-024", "edge_type": "implements", "reason": "TASK-012 implements or validates REQ-024"}
+{"record_type": "edge", "edge_id": "EDGE-077", "from": "NODE-TASK-001", "to": "NODE-TASK-013", "edge_type": "unblocks", "reason": "TASK-001 must be verified before TASK-013"}
+{"record_type": "edge", "edge_id": "EDGE-078", "from": "NODE-TASK-004", "to": "NODE-TASK-013", "edge_type": "unblocks", "reason": "TASK-004 must be verified before TASK-013"}
+{"record_type": "edge", "edge_id": "EDGE-079", "from": "NODE-TASK-012", "to": "NODE-TASK-013", "edge_type": "unblocks", "reason": "TASK-012 must be verified before TASK-013"}
+{"record_type": "edge", "edge_id": "EDGE-080", "from": "NODE-TASK-013", "to": "NODE-REQ-009", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-009"}
+{"record_type": "edge", "edge_id": "EDGE-081", "from": "NODE-TASK-013", "to": "NODE-REQ-010", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-010"}
+{"record_type": "edge", "edge_id": "EDGE-082", "from": "NODE-TASK-013", "to": "NODE-REQ-011", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-011"}
+{"record_type": "edge", "edge_id": "EDGE-083", "from": "NODE-TASK-013", "to": "NODE-REQ-019", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-019"}
+{"record_type": "edge", "edge_id": "EDGE-084", "from": "NODE-TASK-013", "to": "NODE-REQ-020", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-020"}
+{"record_type": "edge", "edge_id": "EDGE-085", "from": "NODE-TASK-013", "to": "NODE-REQ-023", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-023"}
+{"record_type": "edge", "edge_id": "EDGE-086", "from": "NODE-TASK-013", "to": "NODE-REQ-025", "edge_type": "implements", "reason": "TASK-013 implements or validates REQ-025"}
+{"record_type": "edge", "edge_id": "EDGE-087", "from": "NODE-TASK-002", "to": "NODE-TASK-014", "edge_type": "unblocks", "reason": "TASK-002 must be verified before TASK-014"}
+{"record_type": "edge", "edge_id": "EDGE-088", "from": "NODE-TASK-013", "to": "NODE-TASK-014", "edge_type": "unblocks", "reason": "TASK-013 must be verified before TASK-014"}
+{"record_type": "edge", "edge_id": "EDGE-089", "from": "NODE-TASK-014", "to": "NODE-REQ-011", "edge_type": "implements", "reason": "TASK-014 implements or validates REQ-011"}
+{"record_type": "edge", "edge_id": "EDGE-090", "from": "NODE-TASK-014", "to": "NODE-REQ-027", "edge_type": "implements", "reason": "TASK-014 implements or validates REQ-027"}
+{"record_type": "edge", "edge_id": "EDGE-091", "from": "NODE-TASK-014", "to": "NODE-REQ-012", "edge_type": "implements", "reason": "TASK-014 implements or validates REQ-012"}
+{"record_type": "edge", "edge_id": "EDGE-092", "from": "NODE-TASK-006", "to": "NODE-TASK-015", "edge_type": "unblocks", "reason": "TASK-006 must be verified before TASK-015"}
+{"record_type": "edge", "edge_id": "EDGE-093", "from": "NODE-TASK-009", "to": "NODE-TASK-015", "edge_type": "unblocks", "reason": "TASK-009 must be verified before TASK-015"}
+{"record_type": "edge", "edge_id": "EDGE-094", "from": "NODE-TASK-014", "to": "NODE-TASK-015", "edge_type": "unblocks", "reason": "TASK-014 must be verified before TASK-015"}
+{"record_type": "edge", "edge_id": "EDGE-095", "from": "NODE-TASK-015", "to": "NODE-REQ-009", "edge_type": "implements", "reason": "TASK-015 implements or validates REQ-009"}
+{"record_type": "edge", "edge_id": "EDGE-096", "from": "NODE-TASK-015", "to": "NODE-REQ-011", "edge_type": "implements", "reason": "TASK-015 implements or validates REQ-011"}
+{"record_type": "edge", "edge_id": "EDGE-097", "from": "NODE-TASK-015", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-015 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-098", "from": "NODE-TASK-015", "to": "NODE-REQ-023", "edge_type": "implements", "reason": "TASK-015 implements or validates REQ-023"}
+{"record_type": "edge", "edge_id": "EDGE-099", "from": "NODE-TASK-015", "to": "NODE-REQ-003", "edge_type": "implements", "reason": "TASK-015 implements or validates REQ-003"}
+{"record_type": "edge", "edge_id": "EDGE-100", "from": "NODE-TASK-005", "to": "NODE-TASK-016", "edge_type": "unblocks", "reason": "TASK-005 must be verified before TASK-016"}
+{"record_type": "edge", "edge_id": "EDGE-101", "from": "NODE-TASK-015", "to": "NODE-TASK-016", "edge_type": "unblocks", "reason": "TASK-015 must be verified before TASK-016"}
+{"record_type": "edge", "edge_id": "EDGE-102", "from": "NODE-TASK-016", "to": "NODE-REQ-011", "edge_type": "implements", "reason": "TASK-016 implements or validates REQ-011"}
+{"record_type": "edge", "edge_id": "EDGE-103", "from": "NODE-TASK-016", "to": "NODE-REQ-027", "edge_type": "implements", "reason": "TASK-016 implements or validates REQ-027"}
+{"record_type": "edge", "edge_id": "EDGE-104", "from": "NODE-TASK-016", "to": "NODE-REQ-012", "edge_type": "implements", "reason": "TASK-016 implements or validates REQ-012"}
+{"record_type": "edge", "edge_id": "EDGE-105", "from": "NODE-TASK-016", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-016 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-106", "from": "NODE-TASK-016", "to": "NODE-TASK-017", "edge_type": "unblocks", "reason": "TASK-016 must be verified before TASK-017"}
+{"record_type": "edge", "edge_id": "EDGE-107", "from": "NODE-TASK-017", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-017 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-108", "from": "NODE-TASK-017", "to": "NODE-REQ-027", "edge_type": "implements", "reason": "TASK-017 implements or validates REQ-027"}
+{"record_type": "edge", "edge_id": "EDGE-109", "from": "NODE-TASK-017", "to": "NODE-REQ-012", "edge_type": "implements", "reason": "TASK-017 implements or validates REQ-012"}
+{"record_type": "edge", "edge_id": "EDGE-110", "from": "NODE-TASK-017", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-017 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-111", "from": "NODE-TASK-011", "to": "NODE-TASK-018", "edge_type": "unblocks", "reason": "TASK-011 must be verified before TASK-018"}
+{"record_type": "edge", "edge_id": "EDGE-112", "from": "NODE-TASK-017", "to": "NODE-TASK-018", "edge_type": "unblocks", "reason": "TASK-017 must be verified before TASK-018"}
+{"record_type": "edge", "edge_id": "EDGE-113", "from": "NODE-TASK-018", "to": "NODE-REQ-005", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-005"}
+{"record_type": "edge", "edge_id": "EDGE-114", "from": "NODE-TASK-018", "to": "NODE-REQ-008", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-008"}
+{"record_type": "edge", "edge_id": "EDGE-115", "from": "NODE-TASK-018", "to": "NODE-REQ-009", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-009"}
+{"record_type": "edge", "edge_id": "EDGE-116", "from": "NODE-TASK-018", "to": "NODE-REQ-010", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-010"}
+{"record_type": "edge", "edge_id": "EDGE-117", "from": "NODE-TASK-018", "to": "NODE-REQ-011", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-011"}
+{"record_type": "edge", "edge_id": "EDGE-118", "from": "NODE-TASK-018", "to": "NODE-REQ-014", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-014"}
+{"record_type": "edge", "edge_id": "EDGE-119", "from": "NODE-TASK-018", "to": "NODE-REQ-019", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-019"}
+{"record_type": "edge", "edge_id": "EDGE-120", "from": "NODE-TASK-018", "to": "NODE-REQ-020", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-020"}
+{"record_type": "edge", "edge_id": "EDGE-121", "from": "NODE-TASK-018", "to": "NODE-REQ-021", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-021"}
+{"record_type": "edge", "edge_id": "EDGE-122", "from": "NODE-TASK-018", "to": "NODE-REQ-022", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-022"}
+{"record_type": "edge", "edge_id": "EDGE-123", "from": "NODE-TASK-018", "to": "NODE-REQ-023", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-023"}
+{"record_type": "edge", "edge_id": "EDGE-124", "from": "NODE-TASK-018", "to": "NODE-REQ-027", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-027"}
+{"record_type": "edge", "edge_id": "EDGE-125", "from": "NODE-TASK-018", "to": "NODE-REQ-001", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-001"}
+{"record_type": "edge", "edge_id": "EDGE-126", "from": "NODE-TASK-018", "to": "NODE-REQ-002", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-002"}
+{"record_type": "edge", "edge_id": "EDGE-127", "from": "NODE-TASK-018", "to": "NODE-REQ-003", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-003"}
+{"record_type": "edge", "edge_id": "EDGE-128", "from": "NODE-TASK-018", "to": "NODE-REQ-004", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-004"}
+{"record_type": "edge", "edge_id": "EDGE-129", "from": "NODE-TASK-018", "to": "NODE-REQ-007", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-007"}
+{"record_type": "edge", "edge_id": "EDGE-130", "from": "NODE-TASK-018", "to": "NODE-REQ-012", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-012"}
+{"record_type": "edge", "edge_id": "EDGE-131", "from": "NODE-TASK-018", "to": "NODE-REQ-025", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-025"}
+{"record_type": "edge", "edge_id": "EDGE-132", "from": "NODE-TASK-018", "to": "NODE-REQ-017", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-017"}
+{"record_type": "edge", "edge_id": "EDGE-133", "from": "NODE-TASK-018", "to": "NODE-REQ-018", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-018"}
+{"record_type": "edge", "edge_id": "EDGE-134", "from": "NODE-TASK-018", "to": "NODE-REQ-013", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-013"}
+{"record_type": "edge", "edge_id": "EDGE-135", "from": "NODE-TASK-018", "to": "NODE-REQ-015", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-015"}
+{"record_type": "edge", "edge_id": "EDGE-136", "from": "NODE-TASK-018", "to": "NODE-REQ-006", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-006"}
+{"record_type": "edge", "edge_id": "EDGE-137", "from": "NODE-TASK-018", "to": "NODE-REQ-016", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-016"}
+{"record_type": "edge", "edge_id": "EDGE-138", "from": "NODE-TASK-018", "to": "NODE-REQ-024", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-024"}
+{"record_type": "edge", "edge_id": "EDGE-139", "from": "NODE-TASK-018", "to": "NODE-REQ-026", "edge_type": "implements", "reason": "TASK-018 implements or validates REQ-026"}
+{"record_type": "edge", "edge_id": "EDGE-140", "from": "NODE-TASK-001", "to": "NODE-MOD-CORE", "edge_type": "provides_contract_for", "reason": "TASK-001 changes NODE-MOD-CORE"}
+{"record_type": "edge", "edge_id": "EDGE-141", "from": "NODE-TASK-002", "to": "NODE-MOD-RENDER", "edge_type": "implements", "reason": "TASK-002 changes NODE-MOD-RENDER"}
+{"record_type": "edge", "edge_id": "EDGE-142", "from": "NODE-TASK-003", "to": "NODE-MOD-TESTKIT", "edge_type": "implements", "reason": "TASK-003 changes NODE-MOD-TESTKIT"}
+{"record_type": "edge", "edge_id": "EDGE-143", "from": "NODE-TASK-004", "to": "NODE-MOD-CORE", "edge_type": "provides_contract_for", "reason": "TASK-004 changes NODE-MOD-CORE"}
+{"record_type": "edge", "edge_id": "EDGE-144", "from": "NODE-TASK-005", "to": "NODE-MOD-APPBAR", "edge_type": "implements", "reason": "TASK-005 changes NODE-MOD-APPBAR"}
+{"record_type": "edge", "edge_id": "EDGE-145", "from": "NODE-TASK-006", "to": "NODE-MOD-CORE", "edge_type": "provides_contract_for", "reason": "TASK-006 changes NODE-MOD-CORE"}
+{"record_type": "edge", "edge_id": "EDGE-146", "from": "NODE-TASK-007", "to": "NODE-MOD-HEADLESS-ADAPTER", "edge_type": "implements", "reason": "TASK-007 changes NODE-MOD-HEADLESS-ADAPTER"}
+{"record_type": "edge", "edge_id": "EDGE-147", "from": "NODE-TASK-008", "to": "NODE-MOD-HEADLESS-RENDERER", "edge_type": "implements", "reason": "TASK-008 changes NODE-MOD-HEADLESS-RENDERER"}
+{"record_type": "edge", "edge_id": "EDGE-148", "from": "NODE-TASK-009", "to": "NODE-MOD-APPBAR", "edge_type": "implements", "reason": "TASK-009 changes NODE-MOD-APPBAR"}
+{"record_type": "edge", "edge_id": "EDGE-149", "from": "NODE-TASK-010", "to": "NODE-MOD-HEADLESS-RENDERER", "edge_type": "implements", "reason": "TASK-010 changes NODE-MOD-HEADLESS-RENDERER"}
+{"record_type": "edge", "edge_id": "EDGE-150", "from": "NODE-TASK-011", "to": "NODE-MOD-CORE", "edge_type": "provides_contract_for", "reason": "TASK-011 changes NODE-MOD-CORE"}
+{"record_type": "edge", "edge_id": "EDGE-151", "from": "NODE-TASK-012", "to": "NODE-MOD-TESTKIT", "edge_type": "implements", "reason": "TASK-012 changes NODE-MOD-TESTKIT"}
+{"record_type": "edge", "edge_id": "EDGE-152", "from": "NODE-TASK-013", "to": "NODE-MOD-X11-ADAPTER", "edge_type": "implements", "reason": "TASK-013 changes NODE-MOD-X11-ADAPTER"}
+{"record_type": "edge", "edge_id": "EDGE-153", "from": "NODE-TASK-014", "to": "NODE-MOD-X11-RENDERER", "edge_type": "implements", "reason": "TASK-014 changes NODE-MOD-X11-RENDERER"}
+{"record_type": "edge", "edge_id": "EDGE-154", "from": "NODE-TASK-015", "to": "NODE-MOD-X11-ADAPTER", "edge_type": "implements", "reason": "TASK-015 changes NODE-MOD-X11-ADAPTER"}
+{"record_type": "edge", "edge_id": "EDGE-155", "from": "NODE-TASK-016", "to": "NODE-MOD-X11-RENDERER", "edge_type": "implements", "reason": "TASK-016 changes NODE-MOD-X11-RENDERER"}
+{"record_type": "edge", "edge_id": "EDGE-156", "from": "NODE-TASK-017", "to": "NODE-MOD-X11-RENDERER", "edge_type": "implements", "reason": "TASK-017 changes NODE-MOD-X11-RENDERER"}
+{"record_type": "edge", "edge_id": "EDGE-157", "from": "NODE-TASK-018", "to": "NODE-MOD-TESTKIT", "edge_type": "implements", "reason": "TASK-018 changes NODE-MOD-TESTKIT"}
+{"record_type": "edge", "edge_id": "EDGE-158", "from": "NODE-MOD-X11-ADAPTER", "to": "NODE-MOD-CORE", "edge_type": "uses_adapter", "reason": "X11 platform behavior is injected through core contracts"}
+{"record_type": "edge", "edge_id": "EDGE-159", "from": "NODE-MOD-HEADLESS-ADAPTER", "to": "NODE-MOD-CORE", "edge_type": "uses_adapter", "reason": "Headless platform behavior is injected through core contracts"}
+{"record_type": "edge", "edge_id": "EDGE-160", "from": "NODE-MOD-HEADLESS-RENDERER", "to": "NODE-MOD-RENDER", "edge_type": "depends_on", "reason": "Headless renderer consumes render contracts"}
+{"record_type": "edge", "edge_id": "EDGE-161", "from": "NODE-MOD-X11-RENDERER", "to": "NODE-MOD-RENDER", "edge_type": "depends_on", "reason": "X11 renderer consumes render contracts"}
