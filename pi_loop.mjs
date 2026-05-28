@@ -11,10 +11,10 @@ const __dirname = path.dirname(__filename);
 
 // ── defaults ──────────────────────────────────────────────────────────────
 const PROJECT_ROOT = process.cwd();
-let tasksFile = "./spec/tasks.jsonl";
-let reqsFile = "./spec/requirements.jsonl";
-let graphFile = "./spec/graph.jsonl";
-let stateFile = "./spec/task_state.jsonl";
+let tasksFile = "./spec/current/tasks.jsonl";
+let reqsFile = "./spec/current/requirements.jsonl";
+let graphFile = "./spec/current/graph.jsonl";
+let stateFile = "./spec/current/task_state.jsonl";
 let model = "deepseek/deepseek-v4-flash";
 let logFile = "/tmp/pi_loop.log";
 let taskTimeoutMs = 0; // 0 disables outer pi task timeout
@@ -58,9 +58,9 @@ for (let i = 0; i < args.length; i++) {
       console.log(`Usage: ${path.basename(process.argv[1])} [OPTIONS]
 
 Options:
-  --tasks-file FILE        Task definitions (default: ./spec/tasks.jsonl)
-  --requirements-file FILE  Requirements (default: ./spec/requirements.jsonl)
-  --graph-file FILE         DAG graph (default: ./spec/graph.jsonl)
+  --tasks-file FILE        Task definitions (default: ./spec/current/tasks.jsonl)
+  --requirements-file FILE  Requirements (default: ./spec/current/requirements.jsonl)
+  --graph-file FILE         DAG graph (default: ./spec/current/graph.jsonl)
   --model MODEL             Model for pi agent (default: deepseek/deepseek-v4-flash)
   --log-file FILE           Log output (default: /tmp/pi_loop.log)
   --task-timeout-ms N       Outer pi task timeout in ms (default: 0 = disabled)
@@ -69,8 +69,8 @@ Options:
 Executes tasks sequentially following DAG dependency order.
 Each task starts a fresh 'pi --model MODEL --mode json --no-session' session.
 Success requires: pi exit 0, agent_end event, clean git status, HEAD changed, committed file scope valid, and a new implementation-log.jsonl record for the task.
-On success: appends and commits task_state.jsonl, then continues.
-On failure: exits without auto-retry or auto-committing partial work.`);
+On success: appends local spec/current/task_state.jsonl checkpoint, then continues.
+On failure: auto-commits dirty partial work as an explicit WIP checkpoint when possible, retries up to 3 attempts, then gives up.`);
       process.exit(0);
     default:
       die(`unknown flag: ${args[i]}`);
@@ -192,7 +192,7 @@ if (!fs.existsSync("go.mod")) {
 }
 
 // git hygiene: task agents require a clean start, including no untracked files.
-// spec/task_state.jsonl is excluded (untracked checkpoint managed by pi_loop).
+// spec/current/task_state.jsonl is excluded (untracked checkpoint managed by pi_loop).
 try {
   const status = gitStatusShort();
   if (status) {
@@ -227,6 +227,9 @@ for (const t of tasks) {
   if (!t.id) validationErrors.push(`tasks.jsonl: entry missing "id"`);
   if (!t.title) validationErrors.push(`${t.id || "?"}: missing "title"`);
   if (!t.fresh_session_prompt) validationErrors.push(`${t.id || "?"}: missing "fresh_session_prompt"`);
+  if (t.context?.reference_files !== undefined && !Array.isArray(t.context.reference_files)) {
+    validationErrors.push(`${t.id || "?"}: context.reference_files is not an array`);
+  }
   if (!t.expected_files) {
     validationErrors.push(`${t.id || "?"}: missing "expected_files"`);
   } else {
@@ -234,6 +237,9 @@ for (const t of tasks) {
     if (!Array.isArray(t.expected_files.modify)) validationErrors.push(`${t.id || "?"}: expected_files.modify is not an array`);
     if (!Array.isArray(t.expected_files.do_not_touch)) {
       // okay if missing — optional field
+    }
+    if (t.expected_files.allowed_extra_files !== undefined && !Array.isArray(t.expected_files.allowed_extra_files)) {
+      validationErrors.push(`${t.id || "?"}: expected_files.allowed_extra_files is not an array`);
     }
   }
   if (t.depends_on && !Array.isArray(t.depends_on)) {
@@ -488,8 +494,10 @@ while (true) {
     ...(candidate.expected_files?.create || []),
     ...(candidate.expected_files?.modify || []),
   ];
+  const allowedExtraFiles = candidate.expected_files?.allowed_extra_files || [];
   const allowedFiles = new Set([
     ...expectedFiles.map(toGitPath),
+    ...allowedExtraFiles.map(toGitPath),
     "implementation-log.jsonl",
   ]);
   const remaining = getRemaining();
@@ -500,7 +508,7 @@ while (true) {
   info(`│  Task ${String(taskNumber()).padStart(2,"0")}/${tasks.length}   ${tid}                       │`);
   info(`│  ${title.padEnd(55).slice(0,55)}│`);
   info("├─────────────────────────────────────────────────────────┤");
-  info(`│  Files   ${(expectedFiles.join(", ") || "(none)").padEnd(50).slice(0,50)}│`);
+  info(`│  Files   ${(([...expectedFiles, ...allowedExtraFiles].join(", ") || "(none)").padEnd(50).slice(0,50))}│`);
   info(`│  Verified ${completed}/${tasks.length}   remaining ${remaining}                      │`);
   info("└─────────────────────────────────────────────────────────┘");
 
@@ -519,12 +527,18 @@ while (true) {
   try {
 
   // ── construct prompt ──────────────────────────────────────────────────
+  const taskObjectJSON = JSON.stringify(candidate, null, 2);
   const prompt = `You are executing a single task from a DAG of implementation tasks.
 
 RULES:
 - Read AGENTS.md for project conventions.
-- Do NOT read dag-review.md, requirements.jsonl, graph.jsonl, tasks.jsonl, validation.json, or any *.md spec files. All necessary context is in this prompt.
-- Implement the task below using ONLY the context provided here.
+- You MAY read task-relevant spec, DAG, and planning files when the task prompt names them or when needed to understand intent.
+- Treat spec, DAG, and planning files as reference-only context. They do not authorize extra implementation work.
+- The current task object and this loop prompt are authoritative for scope, allowed files, validation, commit policy, and done definition.
+- If reference files conflict with the current task object or this loop prompt, follow the current task object and this loop prompt.
+- Do NOT implement behavior outside the current task, even if reference files mention later tasks.
+- Do NOT modify planning artifacts unless they are explicitly listed in allowed task files.
+- The authoritative current task object is included below as JSON.
 - Every shell command you run must use an explicit 3-minute timeout. If your shell tool has a timeout parameter, set it to 180 seconds. If you use a shell-level wrapper, use 3 minutes.
 - Final validation is mandatory and must be exactly: go test -race -timeout 3m ./...
 - If any command times out, report the command, inspect the code for the root cause, fix it, and retry only when justified.
@@ -533,6 +547,10 @@ RULES:
 - When appending to implementation-log.jsonl, the JSON record MUST use the field "task_id" (not "task"). Example: {"task_id":"TASK-001","status":"passed",...}
 - NEVER run git rebase, git reset --hard, git push --force, git commit --amend, or any command that rewrites commit history. Only create new commits with git commit.
 
+CURRENT TASK OBJECT (authoritative JSON):
+${taskObjectJSON}
+
+TASK-SUPPLIED FRESH SESSION PROMPT:
 ${freshPrompt}
 
 OVERRIDE:
@@ -544,9 +562,7 @@ OVERRIDE:
 
   if (result.code !== 0) {
     log(`${tid}: pi exited with code ${result.code}`);
-    info("  No auto-commit was made. Inspect the working tree and logs.");
-    info(`  If you intentionally want to preserve partial work, run manually:`);
-    info(`     git add -A && git commit -m "WIP: ${tid} failed"`);
+    info("  Validation/session failed. The loop may checkpoint dirty partial work as a WIP commit before retrying.");
     failTask(tid, taskNumber(), tasks.length, `pi exit code ${result.code}`);
   }
 
@@ -559,7 +575,7 @@ OVERRIDE:
   if (postStatus) {
     log(`${tid}: git dirty after pi exit 0:\n${postStatus}`);
     info(postStatus);
-    info("  No auto-commit was made. Fix or commit manually after review.");
+    info("  Dirty tree after agent exit. The loop may checkpoint dirty partial work as a WIP commit before retrying.");
     failTask(tid, taskNumber(), tasks.length, "git dirty after pi exit 0");
   }
 
@@ -580,9 +596,10 @@ OVERRIDE:
   const changedFiles = changedFilesBetween(beforeHead, afterHead);
   const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
   if (forbidden.length > 0) {
-    log(`${tid}: WARN — ${forbidden.length} file(s) outside expected scope: ${forbidden.join(", ")}`);
-    info(`  ⚠ ${forbidden.length} file(s) outside expected scope (allowed, not blocking):`);
+    log(`${tid}: verified commit touched ${forbidden.length} forbidden file(s): ${forbidden.join(", ")}`);
+    info(`  ✗ verified commit touched ${forbidden.length} file(s) outside expected scope:`);
     forbidden.forEach((f) => info(`    ${f}`));
+    die(`forbidden file changes in verified commit for ${tid}; manual review required`, 2);
   }
 
   const afterLogCount = implementationLogCount(tid);
