@@ -1,0 +1,336 @@
+//go:build !nox11
+
+package x11
+
+import (
+	"encoding/binary"
+	"fmt"
+	"sync"
+
+	xgb "github.com/BurntSushi/xgb"
+	"github.com/BurntSushi/xgb/xproto"
+)
+
+// X11Window wraps an XGB display connection and an X11 window.
+//
+// It owns the lifecycle of the X11 connection: connect, create window,
+// map, poll events, and disconnect.
+type X11Window struct {
+	mu sync.Mutex
+
+	conn   *xgb.Conn
+	screen *xproto.ScreenInfo
+	window xproto.Window
+	gc     xproto.Gcontext
+
+	width  int
+	height int
+	title  string
+	closed bool
+}
+
+// OpenX11Display connects to the X11 display server via XGB.
+//
+// displayName may be empty to use the DISPLAY environment variable.
+// Returns the connection and primary screen info, or an error.
+func OpenX11Display(displayName string) (*xgb.Conn, *xproto.ScreenInfo, error) {
+	conn, err := xgb.NewConnDisplay(displayName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("x11: cannot connect to display %q: %w", displayName, err)
+	}
+
+	setup := xproto.Setup(conn)
+	screen := setup.DefaultScreen(conn)
+	if screen == nil {
+		conn.Close()
+		return nil, nil, fmt.Errorf("x11: no default screen on display %q", displayName)
+	}
+
+	return conn, screen, nil
+}
+
+// NewX11Window creates a new X11 window on the given display connection.
+//
+// The window is NOT mapped by default; call Map() to make it visible.
+// The WM_DELETE_WINDOW protocol is set up so close events are received
+// as ClientMessage events.
+//
+// Call Destroy() to free the window. The connection is owned by the
+// caller; call conn.Close() separately.
+func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height int, title string) (*X11Window, error) {
+	if conn == nil {
+		return nil, fmt.Errorf("x11: nil connection")
+	}
+	if screen == nil {
+		return nil, fmt.Errorf("x11: nil screen")
+	}
+	if width <= 0 || height <= 0 {
+		return nil, fmt.Errorf("x11: invalid window dimensions %dx%d", width, height)
+	}
+
+	win, err := xproto.NewWindowId(conn)
+	if err != nil {
+		return nil, fmt.Errorf("x11: NewWindowId: %w", err)
+	}
+
+	bgPixel := screen.BlackPixel
+	cursorNone := xproto.CursorNone
+
+	eventMask := uint32(
+		xproto.EventMaskStructureNotify |
+			xproto.EventMaskKeyPress |
+			xproto.EventMaskKeyRelease |
+			xproto.EventMaskButtonPress |
+			xproto.EventMaskButtonRelease |
+			xproto.EventMaskPointerMotion |
+			xproto.EventMaskEnterWindow |
+			xproto.EventMaskLeaveWindow |
+			xproto.EventMaskFocusChange |
+			xproto.EventMaskExposure,
+	)
+
+	mask := uint32(xproto.CwBackPixel | xproto.CwEventMask | xproto.CwCursor)
+	values := []uint32{bgPixel, eventMask, uint32(cursorNone)}
+
+	err = xproto.CreateWindowChecked(
+		conn,
+		xproto.WindowClassCopyFromParent, // depth
+		win,
+		screen.Root,
+		int16(x), int16(y),
+		uint16(width), uint16(height),
+		0, // border width
+		xproto.WindowClassInputOutput,
+		screen.RootVisual,
+		mask,
+		values,
+	).Check()
+	if err != nil {
+		return nil, fmt.Errorf("x11: CreateWindow: %w", err)
+	}
+
+	// Graphics context for drawing.
+	gc, err := xproto.NewGcontextId(conn)
+	if err != nil {
+		xproto.DestroyWindow(conn, win)
+		return nil, fmt.Errorf("x11: NewGcontextId: %w", err)
+	}
+	err = xproto.CreateGCChecked(conn, gc, xproto.Drawable(win), 0, nil).Check()
+	if err != nil {
+		xproto.DestroyWindow(conn, win)
+		return nil, fmt.Errorf("x11: CreateGC: %w", err)
+	}
+
+	w := &X11Window{
+		conn:   conn,
+		screen: screen,
+		window: win,
+		gc:     gc,
+		width:  width,
+		height: height,
+		title:  title,
+	}
+
+	// Set WM_NAME (title).
+	if title != "" {
+		w.SetTitle(title)
+	}
+
+	// Set WM_PROTOCOLS for WM_DELETE_WINDOW.
+	w.SetCloseProtocol()
+
+	return w, nil
+}
+
+// Window returns the X11 window ID.
+func (w *X11Window) Window() xproto.Window {
+	return w.window
+}
+
+// Conn returns the XGB connection.
+func (w *X11Window) Conn() *xgb.Conn {
+	return w.conn
+}
+
+// Screen returns the primary screen info.
+func (w *X11Window) Screen() *xproto.ScreenInfo {
+	return w.screen
+}
+
+// Size returns the window dimensions.
+func (w *X11Window) Size() (width, height int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.width, w.height
+}
+
+// SetTitle updates the window title (WM_NAME).
+func (w *X11Window) SetTitle(title string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.title = title
+	_ = xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		xproto.AtomWmName,
+		xproto.AtomString,
+		8,
+		uint32(len(title)),
+		[]byte(title),
+	).Check()
+}
+
+// SetCloseProtocol sets the WM_DELETE_WINDOW protocol on the window.
+//
+// After this call, closing the window via the window manager sends a
+// ClientMessage event with the WM_DELETE_WINDOW atom set in the data.
+func (w *X11Window) SetCloseProtocol() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	wmProtoReply, err := xproto.InternAtom(w.conn, false, 12, "WM_PROTOCOLS").Reply()
+	if err != nil || wmProtoReply == nil {
+		return
+	}
+	delWinReply, err := xproto.InternAtom(w.conn, false, 16, "WM_DELETE_WINDOW").Reply()
+	if err != nil || delWinReply == nil {
+		return
+	}
+
+	wmProto := wmProtoReply.Atom
+	delWin := delWinReply.Atom
+
+	// 32-bit format: one uint32 value.
+	// xgb expects the property data as a byte slice.
+	propData := make([]byte, 4)
+	binary.LittleEndian.PutUint32(propData, uint32(delWin))
+
+	_ = xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		wmProto,
+		xproto.AtomAtom,
+		32,
+		1,
+		propData,
+	).Check()
+}
+
+// Map makes the window visible on screen.
+func (w *X11Window) Map() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.closed {
+		return fmt.Errorf("x11: window is closed")
+	}
+	return xproto.MapWindowChecked(w.conn, w.window).Check()
+}
+
+// Unmap hides the window without destroying it.
+func (w *X11Window) Unmap() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return xproto.UnmapWindowChecked(w.conn, w.window).Check()
+}
+
+// IsClosed reports whether the window has been destroyed.
+func (w *X11Window) IsClosed() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed
+}
+
+// Destroy destroys the X11 window and frees the graphics context.
+// It does not close the XGB connection. Call Close() for full cleanup.
+func (w *X11Window) Destroy() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.closed {
+		return nil
+	}
+	w.closed = true
+
+	err := xproto.DestroyWindowChecked(w.conn, w.window).Check()
+	xproto.FreeGC(w.conn, w.gc)
+	return err
+}
+
+// Close destroys the window and disconnects from the X11 display server.
+// After Close, the window handle is no longer valid.
+func (w *X11Window) Close() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.conn == nil {
+		return nil
+	}
+
+	if !w.closed {
+		_ = xproto.DestroyWindowChecked(w.conn, w.window).Check()
+		xproto.FreeGC(w.conn, w.gc)
+		w.closed = true
+	}
+
+	w.conn.Close()
+	w.conn = nil
+	return nil
+}
+
+// Sync sends a round-trip request to synchronise with the X server.
+// This ensures all previous requests have been processed.
+func (w *X11Window) Sync() error {
+	_, err := xproto.GetInputFocus(w.conn).Reply()
+	return err
+}
+
+// ---------------------------------------------------------------------------
+// Atom helpers for close event detection
+// ---------------------------------------------------------------------------
+
+// AtomDeleteWindow is the X11 atom for WM_DELETE_WINDOW protocol.
+// Initialised by InitCloseAtoms during driver initialisation.
+var AtomDeleteWindow xproto.Atom
+
+// InitCloseAtoms looks up the WM_DELETE_WINDOW atom and stores it in
+// AtomDeleteWindow. Called once during driver initialisation.
+func InitCloseAtoms(conn *xgb.Conn) error {
+	delWinReply, err := xproto.InternAtom(conn, false, 16, "WM_DELETE_WINDOW").Reply()
+	if err != nil {
+		return fmt.Errorf("x11: InternAtom(WM_DELETE_WINDOW): %w", err)
+	}
+	AtomDeleteWindow = delWinReply.Atom
+	return nil
+}
+
+// GetPrimaryScreenGeometry returns the width and height of the primary
+// screen's usable area.
+//
+// When the _NET_WORKAREA hint is available on the root window, the
+// work area (excluding panels/docks) is returned. Otherwise, the full
+// screen size from ScreenInfo is returned.
+func GetPrimaryScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo) (width, height int, err error) {
+	if conn == nil || screen == nil {
+		return 0, 0, fmt.Errorf("x11: nil connection or screen")
+	}
+
+	// Try _NET_WORKAREA from root window.
+	netWA, _ := xproto.InternAtom(conn, false, 13, "_NET_WORKAREA").Reply()
+	if netWA != nil {
+		reply, _ := xproto.GetProperty(conn, false, screen.Root,
+			netWA.Atom, xproto.GetPropertyTypeAny, 0, 4).Reply()
+		if reply != nil && reply.Format == 32 && reply.BytesAfter == 0 && len(reply.Value) >= 16 {
+			w := binary.LittleEndian.Uint32(reply.Value[8:12])
+			h := binary.LittleEndian.Uint32(reply.Value[12:16])
+			if w > 0 && h > 0 {
+				return int(w), int(h), nil
+			}
+		}
+	}
+
+	// Fall back to full screen dimensions.
+	return int(screen.WidthInPixels), int(screen.HeightInPixels), nil
+}

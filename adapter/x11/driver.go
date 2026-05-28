@@ -1,0 +1,491 @@
+//go:build !nox11
+
+package x11
+
+import (
+	"fmt"
+	"sync"
+	"time"
+
+	xgb "github.com/BurntSushi/xgb"
+	"github.com/BurntSushi/xgb/xproto"
+
+	"toolkit/core"
+)
+
+// driverEventBufferSize is the maximum number of queued events in the
+// driver's event ring buffer.
+const driverEventBufferSize = 256
+
+// Driver implements core.Driver using an X11 connection via XGB.
+//
+// The driver manages the full X11 lifecycle: display connection,
+// window creation, event polling, presentation flush, and cleanup.
+//
+// Bar windows are positioned at the bottom-left of the primary screen.
+// Sample windows are centred on the primary screen.
+//
+// This is the normal runnable build path. Compile with -tags nox11 to
+// use the stub driver instead.
+type Driver struct {
+	mu sync.Mutex
+
+	window *X11Window
+
+	// Configuration.
+	cfg       core.WindowConfig
+	placement WindowPlacement
+
+	// Injected seams for testability.
+	seams Seams
+
+	// Clipboard adapter using X11 selection protocol.
+	clipboard core.Clipboard
+
+	// Event buffer for poll-then-dispatch pattern.
+	events []core.Event
+
+	// Lifecycle state.
+	initialized bool
+	closed      bool
+
+	// Event polling.
+	eventCh chan xgb.Event
+	stopCh  chan struct{}
+	pollWg  sync.WaitGroup
+
+	// Diagnostics counters.
+	frameCount    int
+	presentCount  int
+	lastFrameTime time.Time
+}
+
+// NewDriver creates a new X11 driver.
+func NewDriver() *Driver {
+	return &Driver{
+		seams:     DefaultSeams(),
+		eventCh:   make(chan xgb.Event, driverEventBufferSize),
+		stopCh:    make(chan struct{}),
+		events:    make([]core.Event, 0, 32),
+		clipboard: NewClipboard(DefaultClipboardSeams(), defaultClipboardTimeout),
+	}
+}
+
+// NewDriverWithSeams creates a driver with injectable seams for testing.
+func NewDriverWithSeams(s Seams) *Driver {
+	d := NewDriver()
+	d.seams = s
+	return d
+}
+
+// Init implements core.Driver.Init.
+//
+// It connects to the X11 display, resolves the screen geometry, positions
+// the window according to placement strategy, creates the window, and
+// starts the event polling goroutine.
+func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.initialized {
+		return nil, fmt.Errorf("x11: driver already initialised")
+	}
+
+	d.seams.NormalizeConfig(&config)
+	d.cfg = config
+
+	conn, screen, err := OpenX11Display("")
+	if err != nil {
+		return nil, fmt.Errorf("x11: init: %w", err)
+	}
+
+	// Look up WM_DELETE_WINDOW atom for close event detection.
+	if err := InitCloseAtoms(conn); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("x11: init: atom lookup: %w", err)
+	}
+
+	// Determine screen geometry and window position.
+	screenW, screenH, err := GetPrimaryScreenGeometry(conn, screen)
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("x11: init: cannot determine screen geometry: %w", err)
+	}
+
+	placement := d.placement
+	pos := ComputePosition(screenW, screenH, config.Width, config.Height, placement)
+
+	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title)
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("x11: init: window creation: %w", err)
+	}
+
+	d.window = w
+
+	// Map (show) the window.
+	if err := w.Map(); err != nil {
+		w.Close()
+		return nil, fmt.Errorf("x11: init: map: %w", err)
+	}
+
+	// Sync to ensure window creation and mapping are complete.
+	if err := w.Sync(); err != nil {
+		w.Close()
+		return nil, fmt.Errorf("x11: init: sync: %w", err)
+	}
+
+	d.initialized = true
+
+	// Start the event polling goroutine.
+	d.startPolling()
+
+	return &x11Target{driver: d}, nil
+}
+
+// Poll implements core.Driver.Poll.
+//
+// It drains the internal event buffer, converts X11 events to
+// NormalizedEvent, and pushes them into the runtime for dispatch.
+func (d *Driver) Poll() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if !d.initialized || d.closed {
+		return nil
+	}
+
+	// Drain pending events (non-blocking).
+	drainDone := false
+	for {
+		select {
+		case xev, ok := <-d.eventCh:
+			if !ok {
+				return nil
+			}
+			d.processX11Event(xev)
+		default:
+			drainDone = true
+		}
+		if drainDone {
+			break
+		}
+	}
+
+	return nil
+}
+
+// Present implements core.Driver.Present.
+//
+// For the X11 backend, Present ensures any pending drawing requests
+// have been sent to the server. XGB sends requests immediately, so
+// Present acts as a sync point.
+func (d *Driver) Present() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if !d.initialized || d.closed {
+		return fmt.Errorf("x11: driver not initialised or closed")
+	}
+
+	// Request an input focus query as a round-trip sync.
+	_, err := xproto.GetInputFocus(d.window.Conn()).Reply()
+	if err != nil {
+		return fmt.Errorf("x11: present sync: %w", err)
+	}
+
+	d.presentCount++
+	d.lastFrameTime = time.Now()
+	return nil
+}
+
+// Size implements core.Driver.Size.
+func (d *Driver) Size() (width, height int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.window != nil {
+		return d.window.Size()
+	}
+	return d.cfg.Width, d.cfg.Height
+}
+
+// Close implements core.Driver.Close.
+func (d *Driver) Close() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.closed {
+		return nil
+	}
+	d.closed = true
+	d.initialized = false
+
+	close(d.stopCh)
+	d.pollWg.Wait()
+
+	if d.window != nil {
+		return d.window.Close()
+	}
+	return nil
+}
+
+// SetCursor implements core.Driver.SetCursor.
+func (d *Driver) SetCursor(shape core.CursorShape) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if !d.initialized || d.closed {
+		return fmt.Errorf("x11: driver not initialised or closed")
+	}
+
+	if d.window == nil {
+		return fmt.Errorf("x11: no window")
+	}
+
+	_ = d.seams.MapCursor(shape)
+
+	// Full implementation would create an X11 cursor and set it
+	// via xproto.ChangeWindowAttributes with CwCursor. For this
+	// milestone, the cursor is mapped via the seam only.
+
+	return nil
+}
+
+// Clipboard implements core.Driver.Clipboard.
+func (d *Driver) Clipboard() core.Clipboard {
+	return d.clipboard
+}
+
+// CreateImage implements core.Driver.CreateImage.
+func (d *Driver) CreateImage(_ core.ImageData) (core.ImageRef, error) {
+	return nil, fmt.Errorf("x11: CreateImage not supported without XRender")
+}
+
+// Diagnostics implements core.Driver.Diagnostics.
+func (d *Driver) Diagnostics() core.Metrics {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return core.Metrics{}
+}
+
+// startPolling launches a goroutine that reads X11 events from the
+// connection and pushes them into the event channel.
+func (d *Driver) startPolling() {
+	d.pollWg.Add(1)
+	go func() {
+		defer d.pollWg.Done()
+		for {
+			select {
+			case <-d.stopCh:
+				return
+			default:
+			}
+
+			ev, err := d.window.Conn().WaitForEvent()
+			if err != nil {
+				return
+			}
+			if ev == nil {
+				continue
+			}
+
+			select {
+			case d.eventCh <- ev:
+			default:
+			}
+		}
+	}()
+}
+
+// processX11Event converts an X11 event to a NormalizedEvent and adds
+// it to the event queue. Handles close events (WM_DELETE_WINDOW) by
+// emitting a core.EventClose.
+//
+// Must be called with d.mu held.
+func (d *Driver) processX11Event(xev xgb.Event) {
+	if cm, ok := xev.(xproto.ClientMessageEvent); ok {
+		if isDeleteWindowEvent(cm) {
+			d.events = append(d.events, core.Event{
+				Type: core.EventClose,
+			})
+			return
+		}
+		return
+	}
+
+	x11Ev := xgbEventToX11Event(xev)
+	if x11Ev == nil {
+		return
+	}
+
+	ne := d.seams.NormalizeEvent(*x11Ev)
+	e := core.Event{
+		Type: ne.EventType,
+		Data: ne,
+	}
+	d.events = append(d.events, e)
+}
+
+// isDeleteWindowEvent checks whether a ClientMessage event is a
+// WM_DELETE_WINDOW close request.
+func isDeleteWindowEvent(ev xproto.ClientMessageEvent) bool {
+	delWin := AtomDeleteWindow
+	if delWin == 0 {
+		return false
+	}
+	if ev.Type == delWin {
+		return true
+	}
+	if len(ev.Data.Data32) > 0 && ev.Data.Data32[0] == uint32(delWin) {
+		return true
+	}
+	return false
+}
+
+// xgbEventToX11Event converts an xgb.Event to an X11Event for
+// normalisation. Returns nil for unknown/unhandled event types.
+func xgbEventToX11Event(ev xgb.Event) *X11Event {
+	switch e := ev.(type) {
+	case xproto.KeyPressEvent:
+		return &X11Event{
+			Type:    KeyPress,
+			Window:  uint(e.Event),
+			Detail:  int(e.Detail),
+			Keycode: uint(e.Detail),
+			State:   e.State,
+			EventX:  int16(e.EventX),
+			EventY:  int16(e.EventY),
+		}
+
+	case xproto.KeyReleaseEvent:
+		return &X11Event{
+			Type:    KeyRelease,
+			Window:  uint(e.Event),
+			Detail:  int(e.Detail),
+			Keycode: uint(e.Detail),
+			State:   e.State,
+			EventX:  int16(e.EventX),
+			EventY:  int16(e.EventY),
+		}
+
+	case xproto.ButtonPressEvent:
+		return &X11Event{
+			Type:    ButtonPress,
+			Window:  uint(e.Event),
+			Detail:  int(e.Detail),
+			RootX:   int16(e.RootX),
+			RootY:   int16(e.RootY),
+			EventX:  int16(e.EventX),
+			EventY:  int16(e.EventY),
+			State:   e.State,
+			Button:  uint8(e.Detail),
+		}
+
+	case xproto.ButtonReleaseEvent:
+		return &X11Event{
+			Type:    ButtonRelease,
+			Window:  uint(e.Event),
+			Detail:  int(e.Detail),
+			RootX:   int16(e.RootX),
+			RootY:   int16(e.RootY),
+			EventX:  int16(e.EventX),
+			EventY:  int16(e.EventY),
+			State:   e.State,
+			Button:  uint8(e.Detail),
+		}
+
+	case xproto.MotionNotifyEvent:
+		return &X11Event{
+			Type:    MotionNotify,
+			Window:  uint(e.Event),
+			RootX:   int16(e.RootX),
+			RootY:   int16(e.RootY),
+			EventX:  int16(e.EventX),
+			EventY:  int16(e.EventY),
+			State:   e.State,
+		}
+
+	case xproto.EnterNotifyEvent:
+		return &X11Event{
+			Type:   EnterNotify,
+			Window: uint(e.Event),
+			Detail: int(e.Detail),
+			EventX: int16(e.EventX),
+			EventY: int16(e.EventY),
+		}
+
+	case xproto.LeaveNotifyEvent:
+		return &X11Event{
+			Type:   LeaveNotify,
+			Window: uint(e.Event),
+			Detail: int(e.Detail),
+			EventX: int16(e.EventX),
+			EventY: int16(e.EventY),
+		}
+
+	case xproto.FocusInEvent:
+		return &X11Event{
+			Type:   FocusIn,
+			Window: uint(e.Event),
+			Detail: int(e.Detail),
+		}
+
+	case xproto.FocusOutEvent:
+		return &X11Event{
+			Type:   FocusOut,
+			Window: uint(e.Event),
+			Detail: int(e.Detail),
+		}
+
+	case xproto.ExposeEvent:
+		return &X11Event{
+			Type:   Expose,
+			Window: uint(e.Window),
+			Width:  int(e.Width),
+			Height: int(e.Height),
+		}
+
+	case xproto.DestroyNotifyEvent:
+		return &X11Event{
+			Type:   DestroyNotify,
+			Window: uint(e.Window),
+		}
+
+	case xproto.ConfigureNotifyEvent:
+		return &X11Event{
+			Type:   ConfigureNotify,
+			Window: uint(e.Window),
+			Width:  int(e.Width),
+			Height: int(e.Height),
+			EventX: int16(e.X),
+			EventY: int16(e.Y),
+		}
+
+	case xproto.MapNotifyEvent:
+		return &X11Event{
+			Type:   MapNotify,
+			Window: uint(e.Window),
+		}
+
+	case xproto.UnmapNotifyEvent:
+		return &X11Event{
+			Type:   UnmapNotify,
+			Window: uint(e.Window),
+		}
+
+	default:
+		return nil
+	}
+}
+
+// x11Target implements core.Target for X11 driver events.
+type x11Target struct {
+	driver *Driver
+}
+
+func (t *x11Target) HandleEvent(ev core.Event) {
+	t.driver.mu.Lock()
+	defer t.driver.mu.Unlock()
+	t.driver.events = append(t.driver.events, ev)
+}

@@ -1,13 +1,10 @@
+//go:build nox11
+
 package x11
 
 import (
-	"errors"
 	"toolkit/core"
 )
-
-// ErrX11Unavailable is returned by all stub methods to indicate that the
-// X11 platform driver is not available in this build.
-var ErrX11Unavailable = errors.New("x11: platform driver not available")
 
 // Driver is a stub implementation of core.Driver that returns
 // ErrX11Unavailable for every operation. It exists so that code
