@@ -103,6 +103,7 @@ func main() {
 	}
 
 	// 10. Select and initialise platform driver.
+	// Default (empty/zero Mode) selects X11. --headless overrides.
 	var driver core.Driver
 	switch cfg.Mode {
 	case core.ModeHeadless:
@@ -181,13 +182,17 @@ func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int, diagnos
 	for range ticker.C {
 		bar.Poll()
 
+		// Always poll platform events every tick for interactive
+		// responsiveness. Even on clean frames the event queue
+		// must be drained so close and input events are not lost.
+		if err := driver.Poll(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
+			return 1
+		}
+
 		if rt.BeginFrame() {
 			frameStart := time.Now()
 
-			if err := driver.Poll(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
-				return 1
-			}
 			if err := driver.Present(); err != nil {
 				fmt.Fprintf(os.Stderr, "error: driver present: %v\n", err)
 				return 1

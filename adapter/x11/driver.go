@@ -17,6 +17,11 @@ import (
 // driver's event ring buffer.
 const driverEventBufferSize = 256
 
+// DefaultPlatformName is the interactive platform selected when no
+// alternate launch mode (--headless) is supplied. Command wiring
+// uses this as the default driver path.
+const DefaultPlatformName = "x11"
+
 // Driver implements core.Driver using an X11 connection via XGB.
 //
 // The driver manages the full X11 lifecycle: display connection,
@@ -60,7 +65,14 @@ type Driver struct {
 	lastFrameTime time.Time
 }
 
-// NewDriver creates a new X11 driver.
+// NewDriver creates a new X11 driver (default interactive platform).
+//
+// Command wiring selects this driver when LaunchConfig.Mode is empty
+// (i.e. no --headless flag). The driver connects to the X display
+// server, creates a window, polls input events, and manages the
+// window lifecycle.
+//
+// Compile with -tags nox11 to select the stub driver instead.
 func NewDriver() *Driver {
 	return &Driver{
 		seams:     DefaultSeams(),

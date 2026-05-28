@@ -6,6 +6,10 @@
 // It provides a Renderer that fills an X11 window with a solid
 // placeholder colour using xgb/xproto primitives.
 //
+// This is the default interactive renderer path. Command wiring
+// selects X11 by default; real app-tree rasterization (TASK-016)
+// will replace or extend the placeholder paint.
+//
 // Seams are injectable: tests replace the Paint function to verify
 // the renderer behaviour without connecting to an X display.
 
