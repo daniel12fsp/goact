@@ -1,0 +1,168 @@
+package x11
+
+import (
+	"errors"
+	"toolkit/core"
+	"toolkit/font"
+)
+
+// Sentinel errors for the X11 renderer seam layer.
+var (
+	ErrGLTextureCreate   = errors.New("x11: GL texture create not available")
+	ErrGLFontAtlasCreate = errors.New("x11: GL font atlas create not available")
+	ErrGLImageUpload     = errors.New("x11: GL image upload not available")
+)
+
+// TextureID is an opaque handle to an OpenGL texture object.
+type TextureID uint32
+
+// FontAtlasID is an opaque handle to a cached font atlas texture.
+type FontAtlasID uint32
+
+// ---------------------------------------------------------------------------
+// Seam function types for the X11 renderer GL layer.
+// ---------------------------------------------------------------------------
+
+// TextureCreateFunc creates a GL texture from raw RGBA pixel data.
+// Returns the texture handle or an error if the operation is not available.
+type TextureCreateFunc func(data core.ImageData) (TextureID, error)
+
+// TextureDeleteFunc releases a previously created GL texture.
+type TextureDeleteFunc func(id TextureID)
+
+// FontAtlasCreateFunc builds a GL font atlas texture from a font face.
+// Returns the atlas handle or an error if the operation is not available.
+type FontAtlasCreateFunc func(face font.Face) (FontAtlasID, error)
+
+// FontAtlasDeleteFunc releases a previously created font atlas texture.
+type FontAtlasDeleteFunc func(id FontAtlasID)
+
+// ImageUploadFunc uploads a decoded image's pixel data to a GL texture.
+// Returns the texture handle or an error if the operation is not available.
+type ImageUploadFunc func(prov core.PixelImageProvider) (TextureID, error)
+
+// ImageDeleteFunc releases a GL texture previously uploaded from an image.
+type ImageDeleteFunc func(id TextureID)
+
+// TextureSeams groups injectable function pointers for GL texture operations.
+// Each field can be replaced in tests with a fake to enable deterministic,
+// GPU-independent verification.
+type TextureSeams struct {
+	CreateTexture TextureCreateFunc
+	DeleteTexture TextureDeleteFunc
+}
+
+// FontSeams groups injectable function pointers for GL font atlas operations.
+type FontSeams struct {
+	CreateAtlas FontAtlasCreateFunc
+	DeleteAtlas FontAtlasDeleteFunc
+}
+
+// ImageSeams groups injectable function pointers for GL image upload operations.
+type ImageSeams struct {
+	UploadImage ImageUploadFunc
+	DeleteImage ImageDeleteFunc
+}
+
+// RendererSeams aggregates all injectable function pointers for the X11
+// renderer GL layer. Each subgroup can be independently replaced in tests.
+type RendererSeams struct {
+	Texture TextureSeams
+	Font    FontSeams
+	Image   ImageSeams
+}
+
+// DefaultRendererSeams returns a RendererSeams value wired to stub
+// implementations that return the appropriate ErrGL* sentinel errors.
+//
+// Use in production driver code that compiles against the stub package.
+// Tests replace individual fields with fakes.
+func DefaultRendererSeams() RendererSeams {
+	return RendererSeams{
+		Texture: TextureSeams{
+			CreateTexture: func(data core.ImageData) (TextureID, error) {
+				return 0, ErrGLTextureCreate
+			},
+			DeleteTexture: func(id TextureID) {},
+		},
+		Font: FontSeams{
+			CreateAtlas: func(face font.Face) (FontAtlasID, error) {
+				return 0, ErrGLFontAtlasCreate
+			},
+			DeleteAtlas: func(id FontAtlasID) {},
+		},
+		Image: ImageSeams{
+			UploadImage: func(prov core.PixelImageProvider) (TextureID, error) {
+				return 0, ErrGLImageUpload
+			},
+			DeleteImage: func(id TextureID) {},
+		},
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Capability values for the X11 renderer seam layer.
+// ---------------------------------------------------------------------------
+
+// RendererCapabilities describes which GL renderer capabilities are available.
+type RendererCapabilities struct {
+	// GLTextures indicates whether GL texture operations are available.
+	GLTextures bool
+	// GLFontAtlases indicates whether GL font atlas operations are available.
+	GLFontAtlases bool
+	// GLImageUpload indicates whether GL image upload operations are available.
+	GLImageUpload bool
+	// MaxTextureSize is the maximum supported GL texture dimension (0 = unknown).
+	MaxTextureSize int
+	// MaxAtlasSize is the maximum supported font atlas dimension (0 = unknown).
+	MaxAtlasSize int
+}
+
+// DefaultRendererCapabilities returns the baseline capability set for the
+// stub X11 renderer. All GL operations are reported as unavailable.
+func DefaultRendererCapabilities() RendererCapabilities {
+	return RendererCapabilities{
+		GLTextures:     false,
+		GLFontAtlases:  false,
+		GLImageUpload:  false,
+		MaxTextureSize: 0,
+		MaxAtlasSize:   0,
+	}
+}
+
+// DiagnosticSink receives diagnostic reports from the renderer seam layer.
+// Implementations must not block or allocate in hot paths.
+type DiagnosticSink interface {
+	// Report receives a diagnostic message with an associated severity.
+	Report(severity DiagnosticSeverity, message string)
+}
+
+// DiagnosticSeverity indicates the level of a diagnostic report.
+type DiagnosticSeverity int
+
+const (
+	// SevDebug is a low-level debug diagnostic.
+	SevDebug DiagnosticSeverity = iota
+	// SevInfo is an informational diagnostic.
+	SevInfo
+	// SevWarn is a warning diagnostic.
+	SevWarn
+	// SevError is an error diagnostic.
+	SevError
+)
+
+// String returns the human-readable name of the diagnostic severity.
+func (s DiagnosticSeverity) String() string {
+	switch s {
+	case SevDebug:
+		return "DEBUG"
+	case SevInfo:
+		return "INFO"
+	case SevWarn:
+		return "WARN"
+	case SevError:
+		return "ERROR"
+	default:
+		return "UNKNOWN"
+	}
+}
