@@ -65,3 +65,26 @@ func StyleFor(n *render.RenderNode) styles.Descriptor {
 	defer styleMu.RUnlock()
 	return styleStore[n]
 }
+
+// InstanceKeyFor returns the InstanceKey for the node.
+func InstanceKeyFor(n *render.RenderNode) render.InstanceKey {
+	return n.InstanceKey
+}
+
+// PayloadFor returns the payload data for the node, or nil.
+func PayloadFor(n *render.RenderNode) any {
+	return n.Payload
+}
+
+// SetInstanceKey sets the InstanceKey on a render node and returns the node.
+// This is a convenience for setting the key during node construction.
+func SetInstanceKey(n *render.RenderNode, key render.InstanceKey) *render.RenderNode {
+	n.InstanceKey = key
+	return n
+}
+
+// SetPayload sets the payload data on a render node and returns the node.
+func SetPayload(n *render.RenderNode, data any) *render.RenderNode {
+	n.Payload = data
+	return n
+}

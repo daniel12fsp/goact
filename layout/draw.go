@@ -10,21 +10,23 @@ import (
 type DrawOpKind uint8
 
 const (
-	DrawOpRect  DrawOpKind = iota // filled rectangle (background)
-	DrawOpBorder                  // border lines
-	DrawOpText                    // text rendering
-	DrawOpImage                   // image rendering
-	DrawOpClip                    // push clip region
-	DrawOpClipPop                 // pop clip region
+	DrawOpRect    DrawOpKind = iota // filled rectangle (background)
+	DrawOpBorder                    // border lines
+	DrawOpText                      // text rendering
+	DrawOpImage                     // image rendering
+	DrawOpClip                      // push clip region
+	DrawOpClipPop                   // pop clip region
 )
 
 // DrawOp is a positioned draw operation built from a laid-out node.
 type DrawOp struct {
-	Kind  DrawOpKind
-	Rect  flex.Rect
-	Style styles.ID
-	Z     int
-	Data  any // extra data (text content, image ref, border widths, etc.)
+	Kind        DrawOpKind
+	Rect        flex.Rect
+	Style       styles.ID
+	InstanceKey render.InstanceKey
+	Z           int
+	Data        any // extra data (text content, image ref, border widths, input props, etc.)
+	Payload     any // arbitrary payload data
 }
 
 // BorderDesc describes border widths for a node.
@@ -58,10 +60,12 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// make it a background rectangle.
 	if n.Style != "" {
 		b.ops = append(b.ops, DrawOp{
-			Kind:  DrawOpRect,
-			Rect:  pn.Rect,
-			Style: n.Style,
-			Z:     pn.Z,
+			Kind:        DrawOpRect,
+			Rect:        pn.Rect,
+			Style:       n.Style,
+			InstanceKey: n.InstanceKey,
+			Z:           pn.Z,
+			Payload:     n.Payload,
 		})
 	}
 
@@ -80,63 +84,94 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			r := pn.Rect
 			b.ops = append(b.ops,
 				DrawOp{
-					Kind:  DrawOpBorder,
-					Rect:  flex.Rect{X: r.X, Y: r.Y, Width: r.Width, Height: borderWidth},
-					Style: n.Style,
-					Z:     pn.Z + 1,
-					Data:  BorderDesc{Top: borderWidth},
+					Kind:        DrawOpBorder,
+					Rect:        flex.Rect{X: r.X, Y: r.Y, Width: r.Width, Height: borderWidth},
+					Style:       n.Style,
+					InstanceKey: n.InstanceKey,
+					Z:           pn.Z + 1,
+					Data:        BorderDesc{Top: borderWidth},
+					Payload:     n.Payload,
 				},
 				DrawOp{
-					Kind:  DrawOpBorder,
-					Rect:  flex.Rect{X: r.X, Y: r.Y + r.Height - borderWidth, Width: r.Width, Height: borderWidth},
-					Style: n.Style,
-					Z:     pn.Z + 1,
-					Data:  BorderDesc{Bottom: borderWidth},
+					Kind:        DrawOpBorder,
+					Rect:        flex.Rect{X: r.X, Y: r.Y + r.Height - borderWidth, Width: r.Width, Height: borderWidth},
+					Style:       n.Style,
+					InstanceKey: n.InstanceKey,
+					Z:           pn.Z + 1,
+					Data:        BorderDesc{Bottom: borderWidth},
+					Payload:     n.Payload,
 				},
 				DrawOp{
-					Kind:  DrawOpBorder,
-					Rect:  flex.Rect{X: r.X, Y: r.Y, Width: borderWidth, Height: r.Height},
-					Style: n.Style,
-					Z:     pn.Z + 1,
-					Data:  BorderDesc{Left: borderWidth},
+					Kind:        DrawOpBorder,
+					Rect:        flex.Rect{X: r.X, Y: r.Y, Width: borderWidth, Height: r.Height},
+					Style:       n.Style,
+					InstanceKey: n.InstanceKey,
+					Z:           pn.Z + 1,
+					Data:        BorderDesc{Left: borderWidth},
+					Payload:     n.Payload,
 				},
 				DrawOp{
-					Kind:  DrawOpBorder,
-					Rect:  flex.Rect{X: r.X + r.Width - borderWidth, Y: r.Y, Width: borderWidth, Height: r.Height},
-					Style: n.Style,
-					Z:     pn.Z + 1,
-					Data:  BorderDesc{Right: borderWidth},
+					Kind:        DrawOpBorder,
+					Rect:        flex.Rect{X: r.X + r.Width - borderWidth, Y: r.Y, Width: borderWidth, Height: r.Height},
+					Style:       n.Style,
+					InstanceKey: n.InstanceKey,
+					Z:           pn.Z + 1,
+					Data:        BorderDesc{Right: borderWidth},
+					Payload:     n.Payload,
 				},
 			)
 		}
 	}
 
-	// Text nodes
+	// Text nodes: carry text content in Data and InstanceKey/Payload.
 	if n.Kind == render.KindText {
 		b.ops = append(b.ops, DrawOp{
-			Kind:  DrawOpText,
-			Rect:  pn.Rect,
-			Style: n.Style,
-			Z:     pn.Z,
+			Kind:        DrawOpText,
+			Rect:        pn.Rect,
+			Style:       n.Style,
+			InstanceKey: n.InstanceKey,
+			Z:           pn.Z,
+			Data:        n.Text,
+			Payload:     n.Payload,
 		})
 	}
 
-	// Image nodes
+	// Image nodes: carry image source in Data and InstanceKey/Payload.
 	if n.Kind == render.KindImage {
 		b.ops = append(b.ops, DrawOp{
-			Kind:  DrawOpImage,
-			Rect:  pn.Rect,
-			Style: n.Style,
-			Z:     pn.Z,
+			Kind:        DrawOpImage,
+			Rect:        pn.Rect,
+			Style:       n.Style,
+			InstanceKey: n.InstanceKey,
+			Z:           pn.Z,
+			Data:        n.ImageSource,
+			Payload:     n.Payload,
+		})
+	}
+
+	// Input field nodes (identified by non-nil InputProps): carry input props in Data
+	// and InstanceKey/Payload. An InputField typically also carries text content
+	// in the Text field for rendering.
+	if n.InputProps != nil {
+		b.ops = append(b.ops, DrawOp{
+			Kind:        DrawOpText,
+			Rect:        pn.Rect,
+			Style:       n.Style,
+			InstanceKey: n.InstanceKey,
+			Z:           pn.Z,
+			Data:        n.InputProps,
+			Payload:     n.Payload,
 		})
 	}
 
 	// Clip for stack containers
 	if n.Kind == render.KindStack {
 		b.ops = append(b.ops, DrawOp{
-			Kind: DrawOpClip,
-			Rect: pn.Rect,
-			Z:    pn.Z,
+			Kind:        DrawOpClip,
+			Rect:        pn.Rect,
+			InstanceKey: n.InstanceKey,
+			Z:           pn.Z,
+			Payload:     n.Payload,
 		})
 	}
 }

@@ -268,3 +268,56 @@ func TestInsertionAtCursorPosition(t *testing.T) {
 		t.Errorf("cursor = %d, want 2", s.Cursor())
 	}
 }
+
+func TestPropsExtendedFields(t *testing.T) {
+	t.Parallel()
+	p := Props{
+		Placeholder: "Enter name",
+		MaxLength:   50,
+		Value:       "default",
+		Name:        "username",
+		Required:    true,
+	}
+	if p.Placeholder != "Enter name" {
+		t.Errorf("Placeholder = %q, want %q", p.Placeholder, "Enter name")
+	}
+	if p.MaxLength != 50 {
+		t.Errorf("MaxLength = %d, want 50", p.MaxLength)
+	}
+	if p.Value != "default" {
+		t.Errorf("Value = %q, want %q", p.Value, "default")
+	}
+	if p.Name != "username" {
+		t.Errorf("Name = %q, want %q", p.Name, "username")
+	}
+	if !p.Required {
+		t.Error("Required = false, want true")
+	}
+
+	// Zero values should be acceptable for all fields.
+	p2 := Props{}
+	if p2.Value != "" {
+		t.Errorf("zero Value = %q, want %q", p2.Value, "")
+	}
+	if p2.Required {
+		t.Error("zero Required = true, want false")
+	}
+}
+
+func TestPropsValueInBinding(t *testing.T) {
+	t.Parallel()
+	s := NewState()
+	p := Props{Value: "initial"}
+	b := NewBinding(p, s)
+
+	// Value is a config property; the text state is initially empty.
+	if got := s.Snapshot(); got != "" {
+		t.Errorf("initial state text = %q, want empty", got)
+	}
+
+	// Verify the Props are stored on the binding.
+	if b.Props.Value != "initial" {
+		t.Errorf("b.Props.Value = %q, want %q", b.Props.Value, "initial")
+	}
+	_ = b // use binding
+}

@@ -3,3 +3,4 @@
 {"task_id":"TASK-002","status":"passed","files":["core/capabilities.go","platform/capabilities.go","adapter/capabilities_test.go","core/example_test.go"]}
 {"task_id":"TASK-003","status":"passed","files":["font/font.go","font/bitmap.go","font/font_test.go","internaltest/imports_test.go"]}
 {"task_id":"TASK-004","status":"passed","files":["styles/registry.go","styles/registry_test.go","styles/style.go"]}
+{"task_id":"TASK-005","status":"passed","files":["render/types.go","layout/draw.go","layout/draw_test.go","input/props.go","input/input_test.go","dsl/helpers.go","dsl/node_test.go","dsl/node.go","dsl/options.go"]}

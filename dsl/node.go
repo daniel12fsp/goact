@@ -12,6 +12,7 @@ func Text(content string, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(render.KindText, opts)
 	n := &render.RenderNode{
 		Kind: render.KindText,
+		Text: content,
 		Actions: map[string]render.ActionID{
 			"content": render.ActionID(content),
 		},
@@ -25,6 +26,12 @@ func Text(content string, opts ...Option) *render.RenderNode {
 		}
 		n.Actions["click"] = render.ActionID(cfg.onClick)
 	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
+	}
 	return n
 }
 
@@ -33,6 +40,7 @@ func Button(label string, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindButton, opts)
 	n := &render.RenderNode{
 		Kind: KindButton,
+		Text: label,
 		Actions: map[string]render.ActionID{
 			"label": render.ActionID(label),
 		},
@@ -43,6 +51,12 @@ func Button(label string, opts ...Option) *render.RenderNode {
 	if cfg.onClick != "" {
 		n.Actions["click"] = render.ActionID(cfg.onClick)
 	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
+	}
 	return n
 }
 
@@ -50,7 +64,8 @@ func Button(label string, opts ...Option) *render.RenderNode {
 func Image(props image.Props, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(render.KindImage, opts)
 	n := &render.RenderNode{
-		Kind: render.KindImage,
+		Kind:        render.KindImage,
+		ImageSource: props.Source,
 		Actions: map[string]render.ActionID{
 			"source": render.ActionID(props.Source),
 		},
@@ -61,6 +76,12 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 	if cfg.onClick != "" {
 		n.Actions["click"] = render.ActionID(cfg.onClick)
 	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
+	}
 	return n
 }
 
@@ -68,7 +89,9 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindInputField, opts)
 	n := &render.RenderNode{
-		Kind: KindInputField,
+		Kind:       KindInputField,
+		Text:       binding.State.Snapshot(),
+		InputProps: &binding.Props,
 		Actions: map[string]render.ActionID{
 			"placeholder": render.ActionID(binding.Props.Placeholder),
 		},
@@ -78,6 +101,12 @@ func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	}
 	if cfg.onClick != "" {
 		n.Actions["click"] = render.ActionID(cfg.onClick)
+	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
 	}
 	return n
 }
@@ -96,6 +125,12 @@ func Rect(opts ...Option) *render.RenderNode {
 			"click": render.ActionID(cfg.onClick),
 		}
 	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
+	}
 	return n
 }
 
@@ -113,6 +148,12 @@ func Separator(opts ...Option) *render.RenderNode {
 			"click": render.ActionID(cfg.onClick),
 		}
 	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
+	}
 	return n
 }
 
@@ -129,6 +170,12 @@ func Spacer(opts ...Option) *render.RenderNode {
 		n.Actions = map[string]render.ActionID{
 			"click": render.ActionID(cfg.onClick),
 		}
+	}
+	if cfg.instanceKey != "" {
+		n.InstanceKey = cfg.instanceKey
+	}
+	if cfg.payload != nil {
+		n.Payload = cfg.payload
 	}
 	return n
 }

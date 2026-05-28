@@ -6,6 +6,9 @@ import (
 	"toolkit/theme"
 )
 
+// InstanceKey uniquely identifies a render node across frames.
+type InstanceKey string
+
 // Kind classifies a render node's function.
 type Kind uint8
 
@@ -58,10 +61,15 @@ func isIDRune(r rune) bool {
 
 // RenderNode is a single node in the render tree.
 type RenderNode struct {
-	Kind     Kind
-	Actions  map[string]ActionID
-	Style    styles.ID
-	Children []RenderNode
+	Kind        Kind
+	InstanceKey InstanceKey
+	Text        string // text content (for KindText nodes)
+	ImageSource string // image source URL/path (for KindImage nodes)
+	InputProps  any    // input props (for KindInputField nodes)
+	Payload     any    // arbitrary payload data
+	Actions     map[string]ActionID
+	Style       styles.ID
+	Children    []RenderNode
 }
 
 // RenderTree is the full render tree for a frame.
@@ -72,9 +80,11 @@ type RenderTree struct {
 
 // DrawOp represents a single drawing operation.
 type DrawOp struct {
-	Kind  Kind
-	Style styles.ID
-	Z     int // draw order, higher is on top
+	Kind        Kind
+	InstanceKey InstanceKey
+	Style       styles.ID
+	Z           int // draw order, higher is on top
+	Payload     any // arbitrary payload data
 }
 
 // Frame describes a render frame with timing metadata.

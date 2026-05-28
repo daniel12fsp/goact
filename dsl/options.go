@@ -11,9 +11,11 @@ import (
 // Options are applied in order; style replacement semantics mean the last
 // WithStyle call fully replaces any previous style descriptor.
 type nodeConfig struct {
-	style   styles.Descriptor
-	hasStyle bool
-	onClick string // "namespace:action" or empty
+	style       styles.Descriptor
+	hasStyle    bool
+	onClick     string // "namespace:action" or empty
+	instanceKey render.InstanceKey
+	payload     any
 }
 
 // Option configures a DSL leaf node.
@@ -37,6 +39,20 @@ func OnClick(namespace, action string) Option {
 	id := namespace + ":" + action
 	return func(c *nodeConfig) {
 		c.onClick = id
+	}
+}
+
+// WithInstanceKey sets the InstanceKey for the node.
+func WithInstanceKey(key render.InstanceKey) Option {
+	return func(c *nodeConfig) {
+		c.instanceKey = key
+	}
+}
+
+// WithPayload sets the payload data for the node.
+func WithPayload(data any) Option {
+	return func(c *nodeConfig) {
+		c.payload = data
 	}
 }
 
@@ -91,7 +107,7 @@ func applyOptions(kind render.Kind, opts []Option) nodeConfig {
 
 // DSL custom kind constants for leaf nodes that extend render.Kind.
 const (
-	KindButton    render.Kind = 200 + iota
+	KindButton render.Kind = 200 + iota
 	KindInputField
 	KindRect
 	KindSeparator

@@ -248,3 +248,166 @@ func TestNoDiagnosticsWithoutHook(t *testing.T) {
 	_ = Text("test", OnClick("app", "nope"))
 	_ = Button("ok", OnClick("app", "go"))
 }
+
+func TestTextWithInstanceKey(t *testing.T) {
+	t.Parallel()
+	n := Text("hello", WithInstanceKey("greeting"))
+	if n.InstanceKey != "greeting" {
+		t.Errorf("InstanceKey = %q, want %q", n.InstanceKey, "greeting")
+	}
+	// Verify the Text field is set directly.
+	if n.Text != "hello" {
+		t.Errorf("Text = %q, want %q", n.Text, "hello")
+	}
+	// Check backward compatibility via Actions.
+	if got := string(n.Actions["content"]); got != "hello" {
+		t.Errorf("Actions[content] = %q, want %q", got, "hello")
+	}
+}
+
+func TestImageWithInstanceKeyAndSource(t *testing.T) {
+	t.Parallel()
+	p := image.Props{Source: "icon.svg", Width: 24, Height: 24}
+	n := Image(p, WithInstanceKey("my-icon"))
+	if n.InstanceKey != "my-icon" {
+		t.Errorf("InstanceKey = %q, want %q", n.InstanceKey, "my-icon")
+	}
+	if n.ImageSource != "icon.svg" {
+		t.Errorf("ImageSource = %q, want %q", n.ImageSource, "icon.svg")
+	}
+	// Check backward compatibility via Actions.
+	if got := string(n.Actions["source"]); got != "icon.svg" {
+		t.Errorf("Actions[source] = %q, want %q", got, "icon.svg")
+	}
+}
+
+func TestInputFieldWithInputProps(t *testing.T) {
+	t.Parallel()
+	props := input.Props{Placeholder: "Type here", MaxLength: 100, Value: "", Name: "search", Required: false}
+	b := input.NewBinding(props, input.NewState())
+	n := InputField(b, WithInstanceKey("search-box"))
+
+	if n.InstanceKey != "search-box" {
+		t.Errorf("InstanceKey = %q, want %q", n.InstanceKey, "search-box")
+	}
+	if n.InputProps == nil {
+		t.Fatal("InputProps should not be nil")
+	}
+	if got, ok := n.InputProps.(*input.Props); ok {
+		if got.Placeholder != "Type here" {
+			t.Errorf("InputProps.Placeholder = %q, want %q", got.Placeholder, "Type here")
+		}
+		if got.MaxLength != 100 {
+			t.Errorf("InputProps.MaxLength = %d, want 100", got.MaxLength)
+		}
+		if got.Name != "search" {
+			t.Errorf("InputProps.Name = %q, want %q", got.Name, "search")
+		}
+	} else {
+		t.Errorf("InputProps type = %T, want *input.Props", n.InputProps)
+	}
+	// Check backward compatibility via Actions.
+	if got := string(n.Actions["placeholder"]); got != "Type here" {
+		t.Errorf("Actions[placeholder] = %q, want %q", got, "Type here")
+	}
+}
+
+func TestNodeWithPayload(t *testing.T) {
+	t.Parallel()
+	type customPayload struct {
+		ID   int
+		Data string
+	}
+	pl := customPayload{ID: 1, Data: "test"}
+
+	n := Text("payload-test", WithPayload(pl))
+	if n.Payload == nil {
+		t.Fatal("Payload should not be nil")
+	}
+	got, ok := n.Payload.(customPayload)
+	if !ok {
+		t.Fatalf("Payload type = %T, want customPayload", n.Payload)
+	}
+	if got.ID != 1 || got.Data != "test" {
+		t.Errorf("Payload = %+v, want {1 test}", got)
+	}
+
+	// Also test on Button.
+	n2 := Button("go", WithPayload("button-payload"))
+	if got, ok := n2.Payload.(string); !ok || got != "button-payload" {
+		t.Errorf("Button Payload = %v, want 'button-payload'", n2.Payload)
+	}
+}
+
+func TestRectWithInstanceKeyAndPayload(t *testing.T) {
+	t.Parallel()
+	n := Rect(
+		WithInstanceKey("tap-area"),
+		WithPayload(map[string]int{"index": 3}),
+	)
+	if n.InstanceKey != "tap-area" {
+		t.Errorf("InstanceKey = %q, want %q", n.InstanceKey, "tap-area")
+	}
+	if n.Payload == nil {
+		t.Fatal("Payload should not be nil")
+	}
+	m, ok := n.Payload.(map[string]int)
+	if !ok {
+		t.Fatalf("Payload type = %T, want map[string]int", n.Payload)
+	}
+	if m["index"] != 3 {
+		t.Errorf("Payload[index] = %d, want 3", m["index"])
+	}
+}
+
+func TestInstanceKeyForHelper(t *testing.T) {
+	t.Parallel()
+	n := Text("key-test", WithInstanceKey("my-key"))
+	if got := InstanceKeyFor(n); got != "my-key" {
+		t.Errorf("InstanceKeyFor = %q, want %q", got, "my-key")
+	}
+
+	// Zero value when not set.
+	n2 := Text("no-key")
+	if got := InstanceKeyFor(n2); got != "" {
+		t.Errorf("InstanceKeyFor without key = %q, want empty", got)
+	}
+}
+
+func TestPayloadForHelper(t *testing.T) {
+	t.Parallel()
+	n := Text("payload-test", WithPayload(42))
+	if got := PayloadFor(n); got != 42 {
+		t.Errorf("PayloadFor = %v, want 42", got)
+	}
+
+	// Nil when not set.
+	n2 := Text("no-payload")
+	if got := PayloadFor(n2); got != nil {
+		t.Errorf("PayloadFor without payload = %v, want nil", got)
+	}
+}
+
+func TestSetInstanceKeyHelper(t *testing.T) {
+	t.Parallel()
+	n := Text("helper")
+	result := SetInstanceKey(n, "set-by-helper")
+	if result != n {
+		t.Error("SetInstanceKey should return the same node")
+	}
+	if n.InstanceKey != "set-by-helper" {
+		t.Errorf("InstanceKey = %q, want %q", n.InstanceKey, "set-by-helper")
+	}
+}
+
+func TestSetPayloadHelper(t *testing.T) {
+	t.Parallel()
+	n := Text("helper")
+	result := SetPayload(n, "payload-data")
+	if result != n {
+		t.Error("SetPayload should return the same node")
+	}
+	if n.Payload != "payload-data" {
+		t.Errorf("Payload = %v, want 'payload-data'", n.Payload)
+	}
+}

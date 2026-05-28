@@ -6,4 +6,10 @@ type Props struct {
 	Placeholder string
 	// MaxLength limits the number of characters. Zero means unlimited.
 	MaxLength int
+	// Value is the initial/default value of the input.
+	Value string
+	// Name is a field identifier for form submission or reference.
+	Name string
+	// Required marks the field as required.
+	Required bool
 }
