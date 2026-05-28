@@ -8,6 +8,18 @@ type Closer interface {
 	Close()
 }
 
+// snapshotSignal is an internal pair of a signal name and its current-value getter.
+type snapshotSignal struct {
+	name   string
+	getter func() string
+}
+
+// SignalSnapshot represents a named signal's value for test assertions.
+type SignalSnapshot struct {
+	Name  string
+	Value string
+}
+
 // Scope manages component lifecycle: mount/unmount hooks, signal cleanup,
 // child scope ordering, and worker goroutine tracking.
 type Scope struct {
@@ -19,6 +31,7 @@ type Scope struct {
 	onMount      func()
 	onUnmount    func()
 	wg           sync.WaitGroup
+	namedSignals []snapshotSignal
 }
 
 // NewScope creates a new lifecycle scope.
@@ -34,6 +47,28 @@ func (s *Scope) AddSignal(c Closer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.signals = append(s.signals, c)
+}
+
+// registerNamedSignal stores a name/value-getter pair for snapshotting.
+func (s *Scope) registerNamedSignal(name string, getter func() string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.namedSignals = append(s.namedSignals, snapshotSignal{name: name, getter: getter})
+}
+
+// SnapshotSignals returns the current values of all registered named signals.
+// Each call evaluates getters, so the returned slice reflects the latest values.
+func (s *Scope) SnapshotSignals() []SignalSnapshot {
+	s.mu.Lock()
+	entries := make([]snapshotSignal, len(s.namedSignals))
+	copy(entries, s.namedSignals)
+	s.mu.Unlock()
+
+	snaps := make([]SignalSnapshot, len(entries))
+	for i, e := range entries {
+		snaps[i] = SignalSnapshot{Name: e.name, Value: e.getter()}
+	}
+	return snaps
 }
 
 // AddChild registers a child scope. During unmount, children are unmounted

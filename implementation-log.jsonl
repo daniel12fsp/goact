@@ -5,3 +5,4 @@
 {"task_id":"TASK-004","status":"passed","files":["styles/registry.go","styles/registry_test.go","styles/style.go"]}
 {"task_id":"TASK-005","status":"passed","files":["render/types.go","layout/draw.go","layout/draw_test.go","input/props.go","input/input_test.go","dsl/helpers.go","dsl/node_test.go","dsl/node.go","dsl/options.go"]}
 {"task_id":"TASK-005","status":"passed","files":["render/types.go","layout/draw.go","layout/draw_test.go","input/props.go","input/input_test.go","dsl/helpers.go","dsl/node_test.go"]}
+{"task_id":"TASK-006","status":"passed","files":["component/signal.go","component/scope.go","component/scope_test.go","component/component_test.go"]}
