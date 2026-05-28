@@ -11,6 +11,7 @@ package x11
 import (
 	"testing"
 
+	"toolkit/layout"
 	"toolkit/render"
 )
 
@@ -167,10 +168,12 @@ func TestRendererZeroSizeDoesNotPanic(t *testing.T) {
 	}
 }
 
-// TestRendererRenderFrameIgnored verifies the placeholder renderer
-// does not inspect the frame content (draw ops, app identity).
-func TestRendererRenderFrameIgnored(t *testing.T) {
+// TestRendererRenderFrameWithDrawOps verifies the renderer
+// processes draw ops through the rasterizer instead of the
+// paint seam when a populated RenderFrame is provided.
+func TestRendererRenderFrameWithDrawOps(t *testing.T) {
 	paintCalled := false
+	rasterizeCalled := false
 	seams := DefaultRendererSeams()
 	seams.Paint = func(width, height int, color [4]uint8) error {
 		paintCalled = true
@@ -178,6 +181,10 @@ func TestRendererRenderFrameIgnored(t *testing.T) {
 	}
 
 	r := NewRendererWithSeams(seams, 200, 100)
+	r.rasterizeFunc = func(ops []layout.DrawOp) error {
+		rasterizeCalled = true
+		return nil
+	}
 
 	// Render with a fully populated frame.
 	err := r.Render(render.RenderFrame{
@@ -185,15 +192,18 @@ func TestRendererRenderFrameIgnored(t *testing.T) {
 		LogicalSize: render.Size{Width: 200, Height: 100},
 		DrawOps: []render.DrawOp{
 			{Type: render.DrawOpFill, Z: 1},
-			{Type: render.DrawOpText, Z: 2},
+			{Type: render.DrawOpText, Z: 2, Payload: render.DrawTextPayload{Text: "test"}},
 		},
 		Dirty: true,
 	})
 	if err != nil {
 		t.Fatalf("Render error: %v", err)
 	}
-	if !paintCalled {
-		t.Error("Paint was not called")
+	if !rasterizeCalled {
+		t.Error("Rasterize was not called for frame with draw ops")
+	}
+	if paintCalled {
+		t.Error("Paint should not be called when draw ops are provided")
 	}
 }
 

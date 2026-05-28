@@ -1,3 +1,5 @@
+//go:build nox11
+
 package x11
 
 import (

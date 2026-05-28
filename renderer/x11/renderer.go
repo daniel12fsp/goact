@@ -1,16 +1,16 @@
 //go:build !nox11
 
-// Package x11 — real X11 renderer with placeholder paint.
+// Package x11 — real X11 renderer with app-tree rasterization.
 //
 // This file is only compiled when the nox11 build tag is absent.
-// It provides a Renderer that fills an X11 window with a solid
-// placeholder colour using xgb/xproto primitives.
+// It provides a Renderer that processes layout draw operations and
+// renders them into an X11 window using xgb/xproto primitives.
 //
 // This is the default interactive renderer path. Command wiring
-// selects X11 by default; real app-tree rasterization (TASK-016)
-// will replace or extend the placeholder paint.
+// selects X11 by default; the rasterizer (raster.go) handles the
+// actual drawing, replacing the earlier placeholder-only paint.
 //
-// Seams are injectable: tests replace the Paint function to verify
+// Seams are injectable: tests replace the rasterizer to verify
 // the renderer behaviour without connecting to an X display.
 
 package x11
@@ -21,14 +21,22 @@ import (
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
 
+	"toolkit/flex"
+	"toolkit/layout"
 	"toolkit/render"
+	"toolkit/styles"
 )
 
-// Renderer fills an X11 window with a solid placeholder colour.
+// RasterizeFunc is the seam function type for rasterizing layout draw
+// ops into the X11 window. Tests replace this to verify behaviour
+// without an X display.
+type RasterizeFunc func(ops []layout.DrawOp) error
+
+// Renderer fills an X11 window with rasterized app-tree content.
 //
-// It is a minimal renderer sufficient for lifecycle smoke tests
-// (init → render → present → close). Real app-tree rasterization
-// (TASK-016) will replace or extend this renderer.
+// The renderer owns a Rasterizer that converts layout.DrawOp slices
+// into xproto drawing commands. In production the rasterizer uses
+// the real connection; in tests the seam is replaced.
 type Renderer struct {
 	conn   *xgb.Conn
 	window xproto.Window
@@ -37,94 +45,92 @@ type Renderer struct {
 	height int
 	seams  RendererSeams
 	closed bool
+
+	// rasterizer is the real xgb-based rasterizer used in production.
+	rasterizer *Rasterizer
+
+	// rasterizeFunc is the seam function. When nil, NewRendererWithSeams
+	// sets a no-op seam; NewRenderer sets it to call r.rasterizer.Rasterize.
+	rasterizeFunc RasterizeFunc
 }
 
-// NewRenderer creates a Renderer that paints into the given X11 window.
+// NewRenderer creates a Renderer that draws into the given X11 window
+// using a real Rasterizer.
 //
 // The connection and window must already be initialised by the X11
 // driver. The GC is used for fill operations. The renderer does not
 // own the connection or window lifecycle.
 //
-// If gc is 0, a temporary GC is created for the lifetime of the
-// renderer. Call Close to release it.
+// If gc is 0, a temporary GC is created for each render call.
 func NewRenderer(conn *xgb.Conn, window xproto.Window, gc xproto.Gcontext, width, height int) *Renderer {
-	seams := DefaultRendererSeams()
-	seams.Paint = func(w, h int, color [4]uint8) error {
-		if conn == nil {
-			return fmt.Errorf("x11: nil connection in paint")
-		}
-		// Fill the entire window with the placeholder colour.
-		// Use the window's existing GC or a new one.
-		paintGC := gc
-		if paintGC == 0 {
-			newGC, err := xproto.NewGcontextId(conn)
-			if err != nil {
-				return fmt.Errorf("x11: NewGcontextId: %w", err)
-			}
-			err = xproto.CreateGCChecked(conn, newGC, xproto.Drawable(window), 0, nil).Check()
-			if err != nil {
-				return fmt.Errorf("x11: CreateGC: %w", err)
-			}
-			paintGC = newGC
+	rast := NewRasterizer(conn, window, width, height, nil)
 
-			// Free the temporary GC after the paint.
-			defer xproto.FreeGC(conn, paintGC)
-		}
-
-		// Set the GC foreground to the placeholder colour.
-		pixel := uint32(color[2])<<16 | uint32(color[1])<<8 | uint32(color[0])
-		xproto.ChangeGC(conn, paintGC, xproto.GcForeground, []uint32{pixel})
-
-		// Fill the whole window rectangle.
-		err := xproto.PolyFillRectangleChecked(conn, xproto.Drawable(window), paintGC, []xproto.Rectangle{
-			{X: 0, Y: 0, Width: uint16(w), Height: uint16(h)},
-		}).Check()
-		if err != nil {
-			return fmt.Errorf("x11: PolyFillRectangle: %w", err)
-		}
-
-		return nil
+	r := &Renderer{
+		conn:       conn,
+		window:     window,
+		gc:         gc,
+		width:      width,
+		height:     height,
+		seams:      DefaultRendererSeams(),
+		rasterizer: rast,
 	}
 
-	return &Renderer{
-		conn:   conn,
-		window: window,
-		gc:     gc,
-		width:  width,
-		height: height,
-		seams:  seams,
+	// Wire the real rasterize seam.
+	r.rasterizeFunc = func(ops []layout.DrawOp) error {
+		return rast.Rasterize(ops, gc)
 	}
+
+	return r
 }
 
 // NewRendererWithSeams creates a Renderer with injectable seams for
 // testing. The connection and window may be nil when testing through
-// the seam layer.
+// the seam layer. The rasterizeFunc seam defaults to a no-op.
 func NewRendererWithSeams(seams RendererSeams, width, height int) *Renderer {
 	return &Renderer{
-		seams:  seams,
-		width:  width,
-		height: height,
+		seams:         seams,
+		width:         width,
+		height:        height,
+		rasterizeFunc: func(ops []layout.DrawOp) error { return nil },
 	}
 }
 
-// Render fills the X11 window with the placeholder colour.
+// Render processes a RenderFrame and draws the app tree into the X11
+// window. It converts the frame's DrawOps to layout.DrawOps and passes
+// them to the rasterizer (or the injected seam in tests).
 //
-// The RenderFrame is accepted for API compatibility; the placeholder
-// renderer ignores the frame content and always paints the entire
-// window with PlaceholderColor. Real rendering (TASK-016) will
-// process the draw ops.
+// When the frame has no draw ops, the renderer falls back to the
+// placeholder paint seam for backward compatibility.
 func (r *Renderer) Render(frame render.RenderFrame) error {
 	if r.closed {
 		return fmt.Errorf("x11: renderer is closed")
 	}
 
-	if r.conn == nil {
-		// When no connection is available (e.g. in test with
-		// a fake paint seam), just invoke the seam directly.
-		return r.seams.Paint(r.width, r.height, PlaceholderColor)
+	if len(frame.DrawOps) == 0 {
+		// Fall back to placeholder paint when no draw ops are provided.
+		if r.seams.Paint != nil {
+			return r.seams.Paint(r.width, r.height, PlaceholderColor)
+		}
+		return nil
 	}
 
-	return r.seams.Paint(r.width, r.height, PlaceholderColor)
+	ldo := make([]layout.DrawOp, 0, len(frame.DrawOps)*3)
+	for _, op := range frame.DrawOps {
+		ldo = append(ldo, convertToLayoutDrawOps(op)...)
+	}
+
+	return r.rasterizeFunc(ldo)
+}
+
+// Rasterize is a convenience method that passes layout.DrawOps directly
+// to the rasterizer. This is used by apps that already build layout
+// draw ops (via layout.BuildDrawOps) and want to render them without
+// the RenderFrame conversion step.
+func (r *Renderer) Rasterize(ops []layout.DrawOp) error {
+	if r.closed {
+		return fmt.Errorf("x11: renderer is closed")
+	}
+	return r.rasterizeFunc(ops)
 }
 
 // Close marks the renderer as closed. It does not own the X11
@@ -139,3 +145,105 @@ func (r *Renderer) Close() error {
 func (r *Renderer) Seams() RendererSeams {
 	return r.seams
 }
+
+// ---------------------------------------------------------------------------
+// Conversion helpers
+// ---------------------------------------------------------------------------
+
+// convertToLayoutDrawOps converts a single render.DrawOp into one or more
+// layout.DrawOps by extracting position and kind from the typed payload.
+func convertToLayoutDrawOps(op render.DrawOp) []layout.DrawOp {
+	switch op.Type {
+	case render.DrawOpFill:
+		return convertFillToLayout(op)
+	case render.DrawOpText:
+		return convertTextToLayout(op)
+	case render.DrawOpRect:
+		return convertRectToLayout(op)
+	case render.DrawOpClear:
+		return convertFillToLayout(op)
+	default:
+		return nil
+	}
+}
+
+// convertFillToLayout converts a fill op to a layout rect op.
+func convertFillToLayout(op render.DrawOp) []layout.DrawOp {
+	var x, y, w, h int
+	if p, ok := op.Payload.(render.DrawFillPayload); ok {
+		x, y, w, h = p.X, p.Y, p.Width, p.Height
+	}
+
+	return []layout.DrawOp{
+		{
+			Kind:        layout.DrawOpRect,
+			Rect:        flex.Rect{X: float64(x), Y: float64(y), Width: float64(w), Height: float64(h)},
+			Style:       op.Style,
+			InstanceKey: op.InstanceKey,
+			Z:           op.Z,
+			Payload:     op.Payload,
+		},
+	}
+}
+
+// convertTextToLayout converts a text op to a layout text op.
+func convertTextToLayout(op render.DrawOp) []layout.DrawOp {
+	var x, y, size int
+	var text string
+
+	if p, ok := op.Payload.(render.DrawTextPayload); ok {
+		x, y = p.X, p.Y
+		text = p.Text
+		size = p.Size
+	}
+	if text == "" {
+		return nil
+	}
+
+	return []layout.DrawOp{
+		{
+			Kind:        layout.DrawOpText,
+			Rect:        flex.Rect{X: float64(x), Y: float64(y), Width: 100, Height: float64(size)},
+			Style:       op.Style,
+			InstanceKey: op.InstanceKey,
+			Z:           op.Z,
+			Data:        text,
+			Payload:     op.Payload,
+		},
+	}
+}
+
+// convertRectToLayout converts a rect outline to four border ops.
+func convertRectToLayout(op render.DrawOp) []layout.DrawOp {
+	var x, y, w, h, sw int
+	if p, ok := op.Payload.(render.DrawRectPayload); ok {
+		x, y, w, h = p.X, p.Y, p.Width, p.Height
+		sw = p.StrokeWidth
+	}
+	if sw <= 0 {
+		sw = 1
+	}
+	bw := float64(sw)
+
+	r := flex.Rect{X: float64(x), Y: float64(y), Width: float64(w), Height: float64(h)}
+	return []layout.DrawOp{
+		{Kind: layout.DrawOpBorder, Rect: flexRect(r.X, r.Y, r.Width, bw), Style: op.Style, InstanceKey: op.InstanceKey, Z: op.Z, Data: layout.BorderDesc{Top: bw}},
+		{Kind: layout.DrawOpBorder, Rect: flexRect(r.X, r.Y+r.Height-bw, r.Width, bw), Style: op.Style, InstanceKey: op.InstanceKey, Z: op.Z, Data: layout.BorderDesc{Bottom: bw}},
+		{Kind: layout.DrawOpBorder, Rect: flexRect(r.X, r.Y, bw, r.Height), Style: op.Style, InstanceKey: op.InstanceKey, Z: op.Z, Data: layout.BorderDesc{Left: bw}},
+		{Kind: layout.DrawOpBorder, Rect: flexRect(r.X+r.Width-bw, r.Y, bw, r.Height), Style: op.Style, InstanceKey: op.InstanceKey, Z: op.Z, Data: layout.BorderDesc{Right: bw}},
+	}
+}
+
+// flexRect constructs a flex.Rect value.
+func flexRect(x, y, w, h float64) flex.Rect {
+	return flex.Rect{X: x, Y: y, Width: w, Height: h}
+}
+
+// RasterizerFromRenderer returns the Rasterizer used by the renderer,
+// or nil if the renderer was created with seams and no concrete rasterizer.
+func RasterizerFromRenderer(r *Renderer) *Rasterizer {
+	return r.rasterizer
+}
+
+// compile-time check: ensure styles is imported.
+var _ = styles.ID("")

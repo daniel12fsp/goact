@@ -2,6 +2,7 @@ package app
 
 import (
 	"toolkit/flex"
+	"toolkit/layout"
 	"toolkit/render"
 )
 
@@ -19,4 +20,13 @@ func (b *Bar) Render() *render.RenderNode {
 	flex.WithContainer(outerRow, flex.WithJustifyContent(flex.JustifySpaceBetween))
 
 	return outerRow
+}
+
+// DrawOps builds a slice of layout.DrawOp from the bar's render tree
+// positioned within the given viewport. This is the same pipeline used
+// by the snapshot path and feeds the X11 rasterizer.
+func (b *Bar) DrawOps(viewport flex.Rect) []layout.DrawOp {
+	node := b.Render()
+	positioned, _ := layout.LayoutNode(node, viewport)
+	return layout.BuildDrawOps(positioned)
 }

@@ -4,6 +4,7 @@ import (
 	"toolkit/component"
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/layout"
 	"toolkit/render"
 )
 
@@ -39,6 +40,15 @@ func (s *SampleScreen) Render() render.RenderNode {
 	inputNode := s.input.Render()
 	col := flex.Col(&countNode, &inputNode)
 	return *col
+}
+
+// DrawOps builds a slice of layout.DrawOp from the sample screen's
+// render tree positioned within the given viewport. This is the same
+// pipeline used by the snapshot path and feeds the X11 rasterizer.
+func (s *SampleScreen) DrawOps(viewport flex.Rect) []layout.DrawOp {
+	node := s.Render()
+	positioned, _ := layout.LayoutNode(&node, viewport)
+	return layout.BuildDrawOps(positioned)
 }
 
 // OnEvent delegates events to child components.
