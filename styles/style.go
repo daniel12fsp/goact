@@ -3,6 +3,12 @@ package styles
 // ID is a reference to a resolved style set.
 type ID string
 
+// ResolvedStyle is a fully computed style ready for rendering.
+// Renderers consume resolved styles; they do not build them.
+type ResolvedStyle struct {
+	Descriptor
+}
+
 // Option is a functional style builder option.
 type Option func(*Descriptor)
 
