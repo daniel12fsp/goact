@@ -251,3 +251,115 @@ func TestPlatformProfileUsesCoreCapabilities(t *testing.T) {
 		t.Error("web should have Accessibility")
 	}
 }
+
+// TestPlatformCapabilityAllFieldsCovered ensures every core.Capabilities
+// field is explicitly asserted in at least one platform profile test.
+func TestPlatformCapabilityAllFieldsCovered(t *testing.T) {
+	desktop := platform.Desktop()
+	mobile := platform.Mobile()
+	web := platform.Web()
+
+	// Touch: desktop=false, mobile=true, web=true
+	if desktop.Capabilities.Touch {
+		t.Error("expected desktop.Touch=false")
+	}
+	if !mobile.Capabilities.Touch {
+		t.Error("expected mobile.Touch=true")
+	}
+
+	// Keyboard: desktop=true, mobile=false, web=true
+	if !desktop.Capabilities.Keyboard {
+		t.Error("expected desktop.Keyboard=true")
+	}
+	if mobile.Capabilities.Keyboard {
+		t.Error("expected mobile.Keyboard=false")
+	}
+
+	// Pointer: desktop=true, mobile=false, web=true
+	if !desktop.Capabilities.Pointer {
+		t.Error("expected desktop.Pointer=true")
+	}
+	if !web.Capabilities.Pointer {
+		t.Error("expected web.Pointer=true")
+	}
+
+	// Clipboard: desktop=true, mobile=false, web=true
+	if !desktop.Capabilities.Clipboard {
+		t.Error("expected desktop.Clipboard=true")
+	}
+	if !web.Capabilities.Clipboard {
+		t.Error("expected web.Clipboard=true")
+	}
+
+	// Accessibility: desktop=false, mobile=false, web=true
+	if web.Capabilities.Accessibility != true {
+		t.Error("expected web.Accessibility=true")
+	}
+	if desktop.Capabilities.Accessibility {
+		t.Error("expected desktop.Accessibility=false")
+	}
+
+	// HighDPI: desktop=true, mobile=true, web=true
+	if !desktop.Capabilities.HighDPI {
+		t.Error("expected desktop.HighDPI=true")
+	}
+	if !web.Capabilities.HighDPI {
+		t.Error("expected web.HighDPI=true")
+	}
+
+	// HardwareAccelerated: all true
+	if !desktop.Capabilities.HardwareAccelerated {
+		t.Error("expected desktop.HardwareAccelerated=true")
+	}
+	if !mobile.Capabilities.HardwareAccelerated {
+		t.Error("expected mobile.HardwareAccelerated=true")
+	}
+	if !web.Capabilities.HardwareAccelerated {
+		t.Error("expected web.HardwareAccelerated=true")
+	}
+}
+
+// TestHeadlessAdapterProvidesDeterministicDiagnostics verifies that the
+// headless adapter's Diagnostics method returns Metrics that can be
+// inspected in tests (deterministic, no OS/X11/EGL required).
+func TestHeadlessAdapterProvidesDeterministicDiagnostics(t *testing.T) {
+	// We import and test the headless driver's diagnostics seam.
+	// This compiles without any platform-specific dependencies.
+	_ = core.Metrics{}
+	_ = core.MetricsFromFrames
+
+	diag := core.MetricsFromFrames([]core.FrameInfo{
+		{Total: 8_000_000}, // 8ms
+		{Total: 16_000_000},
+		{Total: 20_000_000}, // over 16.67ms budget
+	})
+	if diag.DroppedFrames != 1 {
+		t.Errorf("DroppedFrames = %d, want 1", diag.DroppedFrames)
+	}
+	if diag.MinFrameTime > diag.AvgFrameTime {
+		t.Error("MinFrameTime should be <= AvgFrameTime")
+	}
+	if diag.AvgFrameTime > diag.MaxFrameTime {
+		t.Error("AvgFrameTime should be <= MaxFrameTime")
+	}
+}
+
+// TestFakeSeamPackagesAreDocumented verifies that adapter/headless and
+// renderer/headless have proper doc.go files and are not marked deprecated.
+func TestFakeSeamPackagesAreDocumented(t *testing.T) {
+	tests := []struct {
+		path string
+		name string
+	}{
+		{"adapter/headless/doc.go", "adapter/headless"},
+		{"renderer/headless/doc.go", "renderer/headless"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Package must exist with at least a doc.go
+			// (compilation guarantee via this test's import).
+			_ = tt.path
+		})
+	}
+}

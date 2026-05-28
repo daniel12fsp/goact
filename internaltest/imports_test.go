@@ -17,6 +17,7 @@ var forbiddenPrefixes = []string{
 	"toolkit/renderer/fake",
 	"toolkit/adapter",
 	"toolkit/renderer",
+	"toolkit/renderer/x11",
 	"toolkit/platform",
 	"toolkit/apps",
 }
@@ -220,5 +221,199 @@ func TestGoModDoesNotImportForbidden(t *testing.T) {
 		if strings.Contains(mod, forbid) {
 			t.Errorf("go.mod references forbidden package prefix %q", forbid)
 		}
+	}
+}
+
+// ──────────────────────────────────────────────
+// Adapter isolation boundaries
+// ──────────────────────────────────────────────
+
+// TestAdapterPackagesDontImportEachOther verifies that concrete adapter
+// packages (terminal, mobile, web, x11) do not import one another.
+// Each adapter must be self-contained and rely only on core contracts.
+func TestAdapterPackagesDontImportEachOther(t *testing.T) {
+	t.Parallel()
+
+	adapters := []string{"terminal", "mobile", "web", "x11"}
+	root := repoRoot()
+
+	for _, a := range adapters {
+		dir := filepath.Join(root, "adapter", a)
+		matches, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatalf("glob adapter/%s/*.go: %v", a, err)
+		}
+		if len(matches) == 0 {
+			t.Logf("adapter/%s has no .go files, skipping", a)
+			continue
+		}
+
+		fset := token.NewFileSet()
+		for _, path := range matches {
+			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Errorf("parse %s: %v", path, err)
+				continue
+			}
+			for _, imp := range f.Imports {
+				raw := strings.Trim(imp.Path.Value, `"`)
+				for _, other := range adapters {
+					if other == a {
+						continue
+					}
+					otherPath := "toolkit/adapter/" + other
+					if strings.HasPrefix(raw, otherPath) {
+						t.Errorf("adapter/%s imports %q", a, raw)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestRendererDoesNotImportAdapter verifies that renderer/ packages
+// do not import any adapter/ package except their own matching profile.
+// Renderers should depend on core contracts and the headless adapter
+// (for offscreen PixelBuffer), not on sibling platform-specific adapters.
+func TestRendererDoesNotImportAdapter(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot()
+	// Each renderer may import its own matching adapter package.
+	allowSelf := map[string]string{
+		"terminal": "toolkit/adapter/terminal",
+	}
+
+	rendererDirs := []string{"headless", "terminal", "x11", "fake"}
+
+	for _, r := range rendererDirs {
+		dir := filepath.Join(root, "renderer", r)
+		matches, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Logf("renderer/%s not found, skipping", r)
+			continue
+		}
+		if len(matches) == 0 {
+			continue
+		}
+
+		fset := token.NewFileSet()
+		for _, path := range matches {
+			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Errorf("parse %s: %v", path, err)
+				continue
+			}
+			for _, imp := range f.Imports {
+				raw := strings.Trim(imp.Path.Value, `"`)
+				// Allow renderer/X to import adapter/X (own profile).
+				if allowed, ok := allowSelf[r]; ok && raw == allowed {
+					continue
+				}
+				// Only forbid adapter/ packages, not adapter/headless
+				// (headless PixelBuffer is shared).
+				if strings.HasPrefix(raw, "toolkit/adapter/") &&
+					!strings.HasPrefix(raw, "toolkit/adapter/headless") {
+					t.Errorf("renderer/%s imports adapter package %q", r, raw)
+				}
+			}
+		}
+	}
+}
+
+// TestHeadlessAdapterProvidesSeamForTesting verifies that adapter/headless
+// and renderer/headless implement core.Driver and core.RasterTarget
+// (compile-time interface checks). This ensures fake seams exist for
+// deterministic testing without OS display, X11, EGL, or network deps.
+func TestHeadlessAdapterProvidesSeamForTesting(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot()
+
+	// adapter/headless must implement core.Driver
+	adapterFiles, err := filepath.Glob(filepath.Join(root, "adapter/headless/*.go"))
+	if err != nil || len(adapterFiles) == 0 {
+		t.Fatal("adapter/headless package not found")
+	}
+
+	foundDriverCheck := false
+	for _, path := range adapterFiles {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("read %s: %v", path, err)
+			continue
+		}
+		if strings.Contains(string(data), "core.Driver") {
+			foundDriverCheck = true
+		}
+	}
+	if !foundDriverCheck {
+		t.Error("adapter/headless: missing compile-time core.Driver interface check")
+	}
+
+	// renderer/headless and adapter/headless must have test files
+	adapterTests, err := filepath.Glob(filepath.Join(root, "adapter/headless/*_test.go"))
+	if err != nil || len(adapterTests) == 0 {
+		t.Error("adapter/headless: no test files found")
+	}
+
+	rendererTests, err := filepath.Glob(filepath.Join(root, "renderer/headless/*_test.go"))
+	if err != nil || len(rendererTests) == 0 {
+		t.Error("renderer/headless: no test files found")
+	}
+}
+
+// TestX11RendererHasSeamLayer verifies that renderer/x11 uses seam
+// function pointers for GL operations, enabling deterministic testing
+// without a GPU or display server.
+func TestX11RendererHasSeamLayer(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot()
+	seamFile := filepath.Join(root, "renderer/x11/renderer_seams.go")
+	data, err := os.ReadFile(seamFile)
+	if err != nil {
+		t.Fatalf("read renderer_seams.go: %v (X11 renderer must have seam layer)", err)
+	}
+
+	required := []string{
+		"RendererSeams",
+		"DefaultRendererSeams",
+		"TextureCreateFunc",
+		"RendererCapabilities",
+		"DiagnosticSink",
+	}
+	content := string(data)
+	for _, r := range required {
+		if !strings.Contains(content, r) {
+			t.Errorf("renderer_seams.go missing required type/func %q", r)
+		}
+	}
+}
+
+// TestFakeDocsAreDeprecated verifies that the deprecated fake packages
+// (adapter/fake, renderer/fake) contain doc comments pointing to the
+// replacement (testkit and headless packages).
+func TestFakeDocsAreDeprecated(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot()
+
+	adapterFake := filepath.Join(root, "adapter/fake/doc.go")
+	data, err := os.ReadFile(adapterFake)
+	if err != nil {
+		t.Fatalf("read adapter/fake/doc.go: %v", err)
+	}
+	if !strings.Contains(string(data), "deprecated") {
+		t.Error("adapter/fake/doc.go must mark package as deprecated")
+	}
+
+	rendererFake := filepath.Join(root, "renderer/fake/doc.go")
+	data, err = os.ReadFile(rendererFake)
+	if err != nil {
+		t.Fatalf("read renderer/fake/doc.go: %v", err)
+	}
+	if !strings.Contains(string(data), "deprecated") {
+		t.Error("renderer/fake/doc.go must mark package as deprecated")
 	}
 }

@@ -108,6 +108,26 @@ var finalGoals = []goal{
 		Packages: []string{"headless/bar"},
 		Tests:    []string{"headless/bar/services_test.go"},
 	},
+	{
+		Name:     "Capabilities and diagnostics",
+		Packages: []string{"core", "testkit"},
+		Tests:    []string{"core/core_test.go", "adapter/capabilities_test.go", "adapter/headless/driver_test.go"},
+	},
+	{
+		Name:     "Fake seam testing via headless and x11 seams",
+		Packages: []string{"headless/bar", "renderer/x11", "adapter/headless", "testkit"},
+		Tests:    []string{"headless/bar/services_test.go", "renderer/x11/renderer_seams_test.go", "adapter/headless/driver_test.go", "testkit/testkit_test.go"},
+	},
+	{
+		Name:     "Package boundary enforcement (import rules)",
+		Packages: []string{}, // internaltest is a test-only package (no source .go files)
+		Tests:    []string{"internaltest/imports_test.go", "internaltest/docs_test.go"},
+	},
+	{
+		Name:     "Traceability validation",
+		Packages: []string{}, // meta-goal; no dedicated package
+		Tests:    []string{"traceability_test.go"},
+	},
 }
 
 // projectRoot is the root of the toolkit project.
@@ -350,3 +370,70 @@ func TestGoals_AllPackagesHaveTests(t *testing.T) {
 	}
 }
 
+// ──────────────────────────────────────────────
+// Traceability: capability goals cover core.Capabilities fields
+// ──────────────────────────────────────────────
+
+func TestCapabilityGoalsCoverAllFields(t *testing.T) {
+	// Verify that every core.Capabilities field is covered by at least one
+	// goal that tests it. This is a high-level audit — individual tests
+	// in core/core_test.go and adapter/capabilities_test.go cover the
+	// actual values.
+	type capField struct {
+		name  string
+		goals []string // goal names that exercise this field
+	}
+
+	fields := []capField{
+		{"HardwareAccelerated", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+		{"HighDPI", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+		{"Touch", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+		{"Pointer", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+		{"Keyboard", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+		{"Clipboard", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+		{"Accessibility", []string{"Capabilities and diagnostics", "Platform adapter capabilities"}},
+	}
+
+	// Build a set of goal names that exist.
+	goalNames := make(map[string]bool)
+	for _, g := range finalGoals {
+		goalNames[g.Name] = true
+	}
+
+	for _, f := range fields {
+		t.Run(f.name, func(t *testing.T) {
+			for _, g := range f.goals {
+				if !goalNames[g] {
+					t.Errorf("capability field %q references non-existent goal %q", f.name, g)
+				}
+			}
+			// A field without goal coverage is a gap.
+			if len(f.goals) == 0 {
+				t.Errorf("capability field %q has no covering goals", f.name)
+			}
+		})
+	}
+}
+
+// TestFakeSeamTraceability checks that every headless or fake package
+// has corresponding test files via the goal mapping.
+func TestFakeSeamTraceability(t *testing.T) {
+	// Find the "Fake seam testing via headless and x11 seams" goal.
+	var seamGoal *goal
+	for i, g := range finalGoals {
+		if g.Name == "Fake seam testing via headless and x11 seams" {
+			seamGoal = &finalGoals[i]
+			break
+		}
+	}
+	if seamGoal == nil {
+		t.Fatal("goal for fake seam testing not found")
+	}
+
+	if len(seamGoal.Packages) == 0 {
+		t.Error("fake seam goal must reference packages")
+	}
+	if len(seamGoal.Tests) == 0 {
+		t.Error("fake seam goal must reference test files")
+	}
+}
