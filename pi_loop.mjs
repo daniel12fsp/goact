@@ -78,21 +78,36 @@ On failure: exits without auto-retry or auto-committing partial work.`);
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────
-function die(msg) {
-  process.stderr.write(`ERROR: ${msg}\n`);
-  process.exit(1);
+const logStream = fs.createWriteStream(logFile, { flags: "a" });
+
+function log(msg) {
+  const ts = new Date().toISOString();
+  logStream.write(`[${ts}] ${msg}\n`);
 }
+
+function die(msg, exitCode = 1) {
+  const reason = `FATAL: ${msg}`;
+  log(reason);
+  process.stderr.write(`${reason}\n`);
+  log("loop terminated: " + msg.split("\n")[0]);
+  process.exit(exitCode);
+}
+
 function warn(msg) {
+  log(`WARN: ${msg}`);
   process.stderr.write(`WARN:  ${msg}\n`);
 }
+
 function info(msg) {
   process.stdout.write(`${msg}\n`);
 }
 
-const logStream = fs.createWriteStream(logFile, { flags: "a" });
-function log(msg) {
-  const ts = new Date().toISOString();
-  logStream.write(`[${ts}] ${msg}\n`);
+// ── exit wrappers for loop failure gates ────────────────────────────────
+function failTask(taskID, taskNum, total, reason, exitCode = 1) {
+  const summary = `loop broken at Task ${taskNum}/${total} (${taskID}): ${reason}`;
+  info(`  ✗ ${summary}`);
+  log(summary);
+  die(reason, exitCode);
 }
 
 // ── JSONL helpers ─────────────────────────────────────────────────────────
@@ -171,6 +186,83 @@ for (const r of requirements) {
   reqMap.set(r.requirement_id, r.requirement_text);
 }
 
+// ── input validation ─────────────────────────────────────────────────────
+const validationErrors = [];
+
+for (const t of tasks) {
+  if (!t.id) validationErrors.push(`tasks.jsonl: entry missing "id"`);
+  if (!t.title) validationErrors.push(`${t.id || "?"}: missing "title"`);
+  if (!t.fresh_session_prompt) validationErrors.push(`${t.id || "?"}: missing "fresh_session_prompt"`);
+  if (!t.expected_files) {
+    validationErrors.push(`${t.id || "?"}: missing "expected_files"`);
+  } else {
+    if (!Array.isArray(t.expected_files.create)) validationErrors.push(`${t.id || "?"}: expected_files.create is not an array`);
+    if (!Array.isArray(t.expected_files.modify)) validationErrors.push(`${t.id || "?"}: expected_files.modify is not an array`);
+    if (!Array.isArray(t.expected_files.do_not_touch)) {
+      // okay if missing — optional field
+    }
+  }
+  if (t.depends_on && !Array.isArray(t.depends_on)) {
+    validationErrors.push(`${t.id || "?"}: depends_on is not an array`);
+  }
+}
+
+// validate requirements
+for (const r of requirements) {
+  if (!r.requirement_id) validationErrors.push(`requirements.jsonl: entry missing "requirement_id"`);
+  if (!r.requirement_text) validationErrors.push(`${r.requirement_id || "?"}: missing "requirement_text"`);
+}
+
+// validate graph structure
+const nodeIds = new Set();
+for (const g of graph) {
+  if (!g.record_type) {
+    validationErrors.push(`graph.jsonl: entry missing "record_type"`);
+    continue;
+  }
+  if (g.record_type === "node") {
+    if (!g.node_id) validationErrors.push(`graph.jsonl: node missing "node_id"`);
+    else nodeIds.add(g.node_id);
+  } else if (g.record_type === "edge") {
+    if (!g.from) validationErrors.push(`graph.jsonl: edge missing "from" (edge_id=${g.edge_id || "?"})`);
+    if (!g.to) validationErrors.push(`graph.jsonl: edge missing "to" (edge_id=${g.edge_id || "?"})`);
+    if (!g.edge_type) validationErrors.push(`graph.jsonl: edge missing "edge_type" (edge_id=${g.edge_id || "?"})`);
+  } else {
+    validationErrors.push(`graph.jsonl: unknown record_type "${g.record_type}"`);
+  }
+}
+
+// graph edge references
+for (const g of graph) {
+  if (g.record_type !== "edge") continue;
+  if (g.from && !nodeIds.has(g.from)) validationErrors.push(`graph.jsonl: edge ${g.from} → ${g.to} references unknown source "${g.from}"`);
+  if (g.to && !nodeIds.has(g.to)) validationErrors.push(`graph.jsonl: edge ${g.from} → ${g.to} references unknown target "${g.to}"`);
+}
+
+// task dependency references
+const taskIds = new Set(tasks.map(t => t.id));
+for (const t of tasks) {
+  if (!t.depends_on) continue;
+  for (const d of t.depends_on) {
+    if (typeof d !== "string") {
+      validationErrors.push(`${t.id}: depends_on contains non-string value "${d}"`);
+    } else if (!taskIds.has(d)) {
+      validationErrors.push(`${t.id}: depends on unknown task "${d}"`);
+    }
+  }
+}
+
+if (validationErrors.length > 0) {
+  die(
+    `input validation failed with ${validationErrors.length} error(s):\n` +
+    validationErrors.map((e, i) => `  [${i + 1}] ${e}`).join("\n"),
+  );
+}
+
+log(
+  `input validation passed: ${tasks.length} tasks, ${requirements.length} requirements, ${graph.length} graph records`,
+);
+
 // ── DAG validation ────────────────────────────────────────────────────────
 // separate nodes and edges
 const nodes = graph.filter((r) => r.record_type === "node");
@@ -178,14 +270,6 @@ const edges = graph.filter((r) => r.record_type === "edge");
 
 // build node set for edge validation
 const nodeSet = new Set(nodes.map((n) => n.node_id));
-
-// validate edge references
-for (const e of edges) {
-  if (!nodeSet.has(e.from))
-    die(`graph edge ${e.from} -> ${e.to} references unknown node: ${e.from}`);
-  if (!nodeSet.has(e.to))
-    die(`graph edge ${e.from} -> ${e.to} references unknown node: ${e.to}`);
-}
 
 // cycle detection: Kahn's algorithm on "unblocks" edges
 const unblocksEdges = edges.filter((e) => e.edge_type === "unblocks");
@@ -253,16 +337,14 @@ function taskReqs(candidate) {
 }
 
 // ── main loop ─────────────────────────────────────────────────────────────
-info("══════════════════════════════════════════════════════════════");
-info(
-  `  pi_loop: ${tasks.length} tasks  |  model: ${model}  |  log: ${logFile}`,
-);
-info(
-  `  task timeout: ${taskTimeoutMs > 0 ? `${taskTimeoutMs}ms` : "disabled"}`,
-);
-info("══════════════════════════════════════════════════════════════");
+info(`  pi_loop ── ${tasks.length} tasks │ model ${model} │ timeout ${taskTimeoutMs > 0 ? `${taskTimeoutMs}ms` : "off"}`);
+info(`  log  ${logFile}`);
 
 let completed = verified.size;
+
+function taskNumber() {
+  return completed + 1;
+}
 
 function isReady(task) {
   const deps = task.depends_on || [];
@@ -290,6 +372,17 @@ function changedFilesBetween(fromRef, toRef = "HEAD") {
     encoding: "utf8",
   }).trim();
   return out ? out.split("\n").filter(Boolean) : [];
+}
+
+function isAncestor(maybeAncestor, ref) {
+  try {
+    execSync(`git merge-base --is-ancestor ${maybeAncestor} ${ref}`, {
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function implementationLogCount(taskID) {
@@ -346,7 +439,7 @@ while (true) {
   if (!candidate) {
     const pending = tasks.filter((t) => !verified.has(t.id));
     if (pending.length === 0) {
-      info(`\n✓ All tasks complete (${completed} verified)`);
+      info(`\n✓ All ${tasks.length} tasks verified`);
       log(`loop complete: ${completed} verified`);
       break;
     }
@@ -376,11 +469,13 @@ while (true) {
   const reqText = taskReqs(candidate);
 
   info("");
-  info("──────────────────────────────────────────────────────────");
-  info(`  TASK:  ${tid} — ${title}`);
-  info(`  FILES: ${expectedFiles.join(", ") || "(none)"}`);
-  info(`  STATUS: ${remaining} remaining, ${completed} verified`);
-  info("──────────────────────────────────────────────────────────");
+  info("┌─────────────────────────────────────────────────────────┐");
+  info(`│  Task ${String(taskNumber()).padStart(2,"0")}/${tasks.length}   ${tid}                       │`);
+  info(`│  ${title.padEnd(55).slice(0,55)}│`);
+  info("├─────────────────────────────────────────────────────────┤");
+  info(`│  Files   ${(expectedFiles.join(", ") || "(none)").padEnd(50).slice(0,50)}│`);
+  info(`│  Verified ${completed}/${tasks.length}   remaining ${remaining}                      │`);
+  info("└─────────────────────────────────────────────────────────┘");
 
   log(`=== ${tid}: ${title} ===`);
   log(`expected files: ${expectedFiles.join(", ") || "(none)"}`);
@@ -394,6 +489,8 @@ while (true) {
   const beforeHead = gitHead();
   const beforeLogCount = implementationLogCount(tid);
 
+  try {
+
   // ── construct prompt ──────────────────────────────────────────────────
   const prompt = `You are executing a single task from a DAG of implementation tasks.
 
@@ -406,6 +503,7 @@ RULES:
 - If any command times out, report the command, inspect the code for the root cause, fix it, and retry only when justified.
 - If files from a prior attempt already exist on disk, read them, identify what is correct, fix only what is broken, run tests, and commit. Do not rewrite from scratch.
 - On validation failure, do not commit. Leave the repo for human review.
+- NEVER run git rebase, git reset --hard, git push --force, git commit --amend, or any command that rewrites commit history. Only create new commits with git commit.
 
 ${freshPrompt}
 
@@ -417,50 +515,50 @@ OVERRIDE:
   const result = await runPi(prompt, tid, 1);
 
   if (result.code !== 0) {
-    info(`  ✗ FAILED (pi exit code: ${result.code})`);
     log(`${tid}: pi exited with code ${result.code}`);
     info("  No auto-commit was made. Inspect the working tree and logs.");
     info(`  If you intentionally want to preserve partial work, run manually:`);
     info(`     git add -A && git commit -m "WIP: ${tid} failed"`);
-    process.exit(1);
+    failTask(tid, taskNumber(), tasks.length, `pi exit code ${result.code}`);
   }
 
   if (!result.sawAgentEnd) {
-    info("  ✗ FAILED (pi exited 0 but no agent_end event was observed)");
-    log(`${tid}: missing agent_end event`);
-    process.exit(1);
+    log(`${tid}: pi exited 0 but no agent_end event`);
+    failTask(tid, taskNumber(), tasks.length, "no agent_end event");
   }
 
   const postStatus = gitStatusShort();
   if (postStatus) {
-    info("  ✗ FAILED (git dirty after pi exit 0)");
-    info(postStatus);
     log(`${tid}: git dirty after pi exit 0:\n${postStatus}`);
+    info(postStatus);
     info("  No auto-commit was made. Fix or commit manually after review.");
-    process.exit(1);
+    failTask(tid, taskNumber(), tasks.length, "git dirty after pi exit 0");
   }
 
   const afterHead = gitHead();
   if (afterHead === beforeHead) {
-    info("  ✗ FAILED (pi exited 0 but HEAD did not change)");
-    log(`${tid}: HEAD unchanged after pi exit 0`);
-    process.exit(1);
+    log(`${tid}: HEAD unchanged after pi exit 0 (before=${gitHeadShort(beforeHead)})`);
+    failTask(tid, taskNumber(), tasks.length, "HEAD unchanged after pi exit 0");
+  }
+
+  // detect history rewrite (rebase, amend, reset)
+  if (!isAncestor(beforeHead, afterHead)) {
+    log(`${tid}: history rewritten — ${gitHeadShort(beforeHead)} is not ancestor of ${gitHeadShort(afterHead)}`);
+    failTask(tid, taskNumber(), tasks.length, "history rewritten (rebase/amend)", 2);
   }
 
   const changedFiles = changedFilesBetween(beforeHead, afterHead);
   const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
   if (forbidden.length > 0) {
-    info("  ✗ FAILED (committed files outside task scope)");
-    forbidden.forEach((f) => info(`    ${f}`));
     log(`${tid}: forbidden committed files: ${forbidden.join(", ")}`);
-    process.exit(1);
+    forbidden.forEach((f) => info(`    ${f}`));
+    failTask(tid, taskNumber(), tasks.length, `committed ${forbidden.length} file(s) outside scope`);
   }
 
   const afterLogCount = implementationLogCount(tid);
   if (afterLogCount <= beforeLogCount) {
-    info("  ✗ FAILED (implementation-log.jsonl has no new record for task)");
-    log(`${tid}: missing implementation log record`);
-    process.exit(1);
+    log(`${tid}: implementation-log.jsonl count ${afterLogCount} (was ${beforeLogCount})`);
+    failTask(tid, taskNumber(), tasks.length, "no new implementation-log record");
   }
 
   const taskCommitHash = gitHeadShort(afterHead);
@@ -469,8 +567,13 @@ OVERRIDE:
   completed++;
   verified.add(tid);
 
-  info(`  ✓ VERIFIED  (${taskCommitHash})  [${completed}/${tasks.length}]`);
+  info(`  ✓ Task ${String(completed).padStart(2,"0")}/${tasks.length} VERIFIED  (${taskCommitHash})  —  ${title}`);
   log(`${tid}: verified, commit=${taskCommitHash}`);
+
+  } catch (e) {
+    log(`${tid}: unexpected exception: ${e.message}\n${e.stack || "(no stack)"}`);
+    failTask(tid, taskNumber(), tasks.length, `unexpected exception: ${e.message}`);
+  }
 }
 
 // ── run pi as child process ───────────────────────────────────────────────
@@ -511,15 +614,29 @@ function runPi(prompt, tid, attempt) {
       }
     }
 
-    function fmtResult(content) {
+    function fmtResultFull(content) {
       if (!content) return "(empty)";
       if (Array.isArray(content)) {
         const texts = content
           .filter((c) => c.type === "text")
           .map((c) => c.text);
-        return texts.join("\n").slice(0, 500);
+        return texts.join("\n");
       }
-      return String(content).slice(0, 500);
+      return String(content);
+    }
+
+    function logToolResult(toolName, isError, content) {
+      const body = fmtResultFull(content);
+      const prefix = `[${tag}] [tool:${toolName}]`;
+      const status = isError ? "ERROR" : "OK";
+      if (!body || body === "(empty)") {
+        logStream.write(`${prefix} => ${status} (empty)\n`);
+        return;
+      }
+      logStream.write(`${prefix} => ${status}:\n`);
+      for (const line of body.split("\n")) {
+        logStream.write(`${prefix} │ ${line}\n`);
+      }
     }
 
     function handleJSONLine(line) {
@@ -544,9 +661,7 @@ function runPi(prompt, tid, attempt) {
 
         case "tool_execution_end":
           flushText();
-          logStream.write(
-            `[${tag}] [tool:${ev.toolName}] => ${ev.isError ? "ERROR" : "OK"}: ${fmtResult(ev.result?.content).slice(0, 300)}\n`,
-          );
+          logToolResult(ev.toolName, ev.isError, ev.result?.content);
           break;
 
         case "tool_execution_update":
@@ -582,8 +697,11 @@ function runPi(prompt, tid, attempt) {
         }
 
         case "turn_start":
-          flushText();
           logStream.write(`[${tag}] [turn_start]\n`);
+          break;
+
+        case "message_end":
+          flushText();
           break;
 
         case "turn_end":
