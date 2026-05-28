@@ -1,0 +1,170 @@
+package x11
+
+import "toolkit/core"
+
+// X11 event type constants. These mirror the values defined in
+// <X11/X.h>.
+const (
+	ButtonPress     = 4
+	ButtonRelease   = 5
+	KeyPress        = 2
+	KeyRelease      = 3
+	MotionNotify    = 6
+	EnterNotify     = 7
+	LeaveNotify     = 8
+	FocusIn         = 9
+	FocusOut        = 10
+	Expose          = 12
+	DestroyNotify   = 17
+	MapNotify       = 19
+	UnmapNotify     = 20
+	ConfigureNotify = 22
+	ClientMessage   = 33
+)
+
+// X11Button identifies an X11 pointer button.
+type X11Button int
+
+// X11 pointer button constants.
+const (
+	Button1 X11Button = 1 // left
+	Button2 X11Button = 2 // middle
+	Button3 X11Button = 3 // right
+	Button4 X11Button = 4 // scroll up
+	Button5 X11Button = 5 // scroll down
+	Button6 X11Button = 6 // scroll left
+	Button7 X11Button = 7 // scroll right
+)
+
+// X11Event holds the flattened fields of a generic X11 event suitable for
+// seam injection. Production code would decode a native XEvent; tests
+// construct X11Event values directly.
+type X11Event struct {
+	Type    int
+	Window  uint
+	Detail  int
+	RootX   int16
+	RootY   int16
+	EventX  int16
+	EventY  int16
+	State   uint16
+	Button  uint8
+	Keycode uint
+	Width   int
+	Height  int
+}
+
+// NormalizedEvent holds the result of converting an X11 platform event
+// into a toolkit-core event type plus the relevant data fields.
+type NormalizedEvent struct {
+	EventType core.EventType
+
+	// Pointer/click coordinates relative to the event window.
+	X int
+	Y int
+
+	// Button is set for mouse-button and scroll events.
+	Button X11Button
+
+	// Keycode is set for keyboard events.
+	Keycode uint
+
+	// Width/Height are set for resize events.
+	Width  int
+	Height int
+
+	// SourceX11 is always true for events produced by NormalizeEvent.
+	SourceX11 bool
+}
+
+// NormalizeEvent converts a raw X11 event to a NormalizedEvent.
+//
+// Scroll-wheel events (buttons 4–7) map to EventScroll.
+// All other button events map to EventClick.
+// Key press/release maps to EventKeyDown/EventKeyUp.
+// Motion, enter, leave, and unknown event types map to EventPointer.
+// Focus events map to EventFocus/EventBlur.
+// ConfigureNotify maps to EventResize.
+func NormalizeEvent(xev X11Event) NormalizedEvent {
+	switch xev.Type {
+	case ButtonPress:
+		btn := X11Button(xev.Button)
+		if btn >= Button4 && btn <= Button7 {
+			return NormalizedEvent{
+				EventType: core.EventScroll,
+				Button:    btn,
+				X:         int(xev.EventX),
+				Y:         int(xev.EventY),
+				SourceX11: true,
+			}
+		}
+		return NormalizedEvent{
+			EventType: core.EventClick,
+			X:         int(xev.EventX),
+			Y:         int(xev.EventY),
+			Button:    btn,
+			SourceX11: true,
+		}
+
+	case ButtonRelease:
+		return NormalizedEvent{
+			EventType: core.EventPointer,
+			X:         int(xev.EventX),
+			Y:         int(xev.EventY),
+			Button:    X11Button(xev.Button),
+			SourceX11: true,
+		}
+
+	case MotionNotify, EnterNotify, LeaveNotify:
+		return NormalizedEvent{
+			EventType: core.EventPointer,
+			X:         int(xev.EventX),
+			Y:         int(xev.EventY),
+			SourceX11: true,
+		}
+
+	case KeyPress:
+		return NormalizedEvent{
+			EventType: core.EventKeyDown,
+			Keycode:   xev.Keycode,
+			SourceX11: true,
+		}
+
+	case KeyRelease:
+		return NormalizedEvent{
+			EventType: core.EventKeyUp,
+			Keycode:   xev.Keycode,
+			SourceX11: true,
+		}
+
+	case FocusIn:
+		return NormalizedEvent{
+			EventType: core.EventFocus,
+			SourceX11: true,
+		}
+
+	case FocusOut:
+		return NormalizedEvent{
+			EventType: core.EventBlur,
+			SourceX11: true,
+		}
+
+	case ConfigureNotify:
+		return NormalizedEvent{
+			EventType: core.EventResize,
+			Width:     xev.Width,
+			Height:    xev.Height,
+			X:         int(xev.EventX),
+			Y:         int(xev.EventY),
+			SourceX11: true,
+		}
+
+	default:
+		return NormalizedEvent{
+			EventType: core.EventPointer,
+			X:         int(xev.EventX),
+			Y:         int(xev.EventY),
+			SourceX11: true,
+		}
+	}
+}
