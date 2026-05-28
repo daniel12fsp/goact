@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -69,53 +68,32 @@ func (s ComponentSnapshot) Snapshot() ComponentSnapshot {
 // RuntimeSnapshot is a complete snapshot of runtime state for test assertions.
 type RuntimeSnapshot struct {
 	Time        time.Time
-	Focus       FocusSnapshot
-	Signals     []SignalSnapshot
-	Inputs      []InputSnapshot
 	Texts       TextSnapshot
 	DrawOps     DrawOpSnapshot
 	Diagnostics DiagnosticsSnapshot
+	components  []ComponentSnapshot
 }
 
 // Snapshot returns a deep copy of the RuntimeSnapshot for safe access.
 func (s RuntimeSnapshot) Snapshot() RuntimeSnapshot {
 	cp := s
-	cp.Signals = append([]SignalSnapshot(nil), s.Signals...)
-	cp.Inputs = append([]InputSnapshot(nil), s.Inputs...)
 	cp.DrawOps.Ops = append([]string(nil), s.DrawOps.Ops...)
 	cp.Texts.Lines = append([]string(nil), s.Texts.Lines...)
 	cp.Diagnostics.Metrics.Frames = append([]FrameInfo(nil), s.Diagnostics.Metrics.Frames...)
+	cp.components = make([]ComponentSnapshot, len(s.components))
+	for i, c := range s.components {
+		cp.components[i] = c.Snapshot()
+	}
 	return cp
 }
 
 // Components returns component-level snapshots derived from this runtime snapshot.
-// Each signal is wrapped as a component snapshot; each input is wrapped as a
-// component snapshot of kind "Input".
 func (s RuntimeSnapshot) Components() []ComponentSnapshot {
-	var comps []ComponentSnapshot
-	for _, sig := range s.Signals {
-		comps = append(comps, ComponentSnapshot{
-			Name:    sig.Name,
-			Kind:    "Signal",
-			Signals: []SignalSnapshot{sig},
-		})
+	cp := make([]ComponentSnapshot, len(s.components))
+	for i, c := range s.components {
+		cp[i] = c.Snapshot()
 	}
-	for _, inp := range s.Inputs {
-		in := inp
-		comps = append(comps, ComponentSnapshot{
-			Name:  in.Text,
-			Kind:  "Input",
-			Input: &in,
-		})
-	}
-	if s.Focus.Focused != "" && s.Focus.Focused != "<nil>" {
-		comps = append(comps, ComponentSnapshot{
-			Name:    "focus",
-			Kind:    "Focus",
-			Focused: true,
-		})
-	}
-	return comps
+	return cp
 }
 
 // ComponentByName returns the first component snapshot matching the given name.
@@ -180,23 +158,38 @@ func NewSnapshotBuilder(now time.Time) *SnapshotBuilder {
 
 // WithFocus sets the focus snapshot.
 func (b *SnapshotBuilder) WithFocus(focused Target) *SnapshotBuilder {
-	id := "<nil>"
 	if focused != nil {
-		id = fmt.Sprintf("%T", focused)
+		b.snap.components = append(b.snap.components, ComponentSnapshot{
+			Name:    "focus",
+			Kind:    "Focus",
+			Focused: true,
+		})
 	}
-	b.snap.Focus = FocusSnapshot{Focused: id}
 	return b
 }
 
-// WithSignals adds signal snapshots.
+// WithSignals adds signal snapshots as component snapshots.
 func (b *SnapshotBuilder) WithSignals(signals ...SignalSnapshot) *SnapshotBuilder {
-	b.snap.Signals = append(b.snap.Signals, signals...)
+	for _, sig := range signals {
+		b.snap.components = append(b.snap.components, ComponentSnapshot{
+			Name:    sig.Name,
+			Kind:    "Signal",
+			Signals: []SignalSnapshot{sig},
+		})
+	}
 	return b
 }
 
-// WithInputs adds input snapshots.
+// WithInputs adds input snapshots as component snapshots.
 func (b *SnapshotBuilder) WithInputs(inputs ...InputSnapshot) *SnapshotBuilder {
-	b.snap.Inputs = append(b.snap.Inputs, inputs...)
+	for _, inp := range inputs {
+		in := inp
+		b.snap.components = append(b.snap.components, ComponentSnapshot{
+			Name:  in.Text,
+			Kind:  "Input",
+			Input: &in,
+		})
+	}
 	return b
 }
 
@@ -239,27 +232,8 @@ func SnapshotEqual(a, b RuntimeSnapshot) bool {
 	if a.Time != b.Time {
 		return false
 	}
-	if a.Focus != b.Focus {
-		return false
-	}
 	if a.Texts.String() != b.Texts.String() {
 		return false
-	}
-	if len(a.Signals) != len(b.Signals) {
-		return false
-	}
-	for i := range a.Signals {
-		if a.Signals[i] != b.Signals[i] {
-			return false
-		}
-	}
-	if len(a.Inputs) != len(b.Inputs) {
-		return false
-	}
-	for i := range a.Inputs {
-		if a.Inputs[i] != b.Inputs[i] {
-			return false
-		}
 	}
 	if len(a.DrawOps.Ops) != len(b.DrawOps.Ops) {
 		return false
@@ -283,6 +257,27 @@ func SnapshotEqual(a, b RuntimeSnapshot) bool {
 	}
 	for i := range am.Frames {
 		if am.Frames[i] != bm.Frames[i] {
+			return false
+		}
+	}
+	// Compare components by matching names.
+	aComps := make(map[string]ComponentSnapshot)
+	for _, c := range a.Components() {
+		aComps[c.Name] = c
+	}
+	bComps := make(map[string]ComponentSnapshot)
+	for _, c := range b.Components() {
+		bComps[c.Name] = c
+	}
+	if len(aComps) != len(bComps) {
+		return false
+	}
+	for name, ac := range aComps {
+		bc, ok := bComps[name]
+		if !ok {
+			return false
+		}
+		if !ComponentSnapshotEqual(ac, bc) {
 			return false
 		}
 	}

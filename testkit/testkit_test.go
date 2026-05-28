@@ -343,8 +343,9 @@ func TestSnapshotBuilder(t *testing.T) {
 	if snap.Time != now {
 		t.Errorf("Time: want %v, got %v", now, snap.Time)
 	}
-	if snap.Focus.Focused != "<nil>" {
-		t.Errorf("Focus: want %q, got %q", "<nil>", snap.Focus.Focused)
+	_, focusOK := snap.ComponentByName("focus")
+	if focusOK {
+		t.Error("expected no Focus component when WithFocus(nil)")
 	}
 	if snap.Texts.String() != "visible" {
 		t.Errorf("Texts: want %q, got %q", "visible", snap.Texts.String())
@@ -356,7 +357,7 @@ func TestSnapshotBuilder(t *testing.T) {
 		t.Errorf("Diagnostics.TotalFrames: want 1, got %d", snap.Diagnostics.TotalFrames)
 	}
 
-	// Use ComponentSnapshot methods to verify signals and inputs.
+	// Verify signals via ComponentByName.
 	comp, ok := snap.ComponentByName("test")
 	if !ok {
 		t.Error("ComponentByName('test'): expected to find component")

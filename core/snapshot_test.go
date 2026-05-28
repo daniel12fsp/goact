@@ -8,20 +8,13 @@ import (
 func TestRuntimeSnapshotSnapshotCopy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	original := RuntimeSnapshot{
-		Time:    now,
-		Focus:   FocusSnapshot{Focused: "button"},
-		Signals: []SignalSnapshot{{Name: "count", Value: "42"}},
-		Inputs:  []InputSnapshot{{Text: "hello", Cursor: 5}},
-		Texts:   TextSnapshot{Lines: []string{"line1", "line2"}},
-		DrawOps: DrawOpSnapshot{Ops: []string{"View", "Text"}},
-		Diagnostics: DiagnosticsSnapshot{
-			TotalFrames:   10,
-			IdleFrames:    2,
-			DroppedFrames: 0,
-			FrameBudget:   FrameBudget,
-		},
-	}
+	original := NewSnapshotBuilder(now).
+		WithFocus(mockTarget{}).
+		WithSignals(SignalSnapshot{Name: "count", Value: "42"}).
+		WithInputs(InputSnapshot{Text: "hello", Cursor: 5}).
+		WithTexts([]string{"line1", "line2"}).
+		WithDrawOps([]string{"View", "Text"}).
+		Build()
 
 	cp := original.Snapshot()
 
@@ -30,13 +23,7 @@ func TestRuntimeSnapshotSnapshotCopy(t *testing.T) {
 		t.Error("SnapshotEqual(original, copy) should be true")
 	}
 
-	// Mutating the copy should not affect the original.
-	cp.Signals[0].Value = "99"
-	if original.Signals[0].Value != "42" {
-		t.Error("mutating copy should not affect original")
-	}
-
-	// Same for DrawOps.
+	// Mutating the copy's exported slices should not affect the original.
 	cp.DrawOps.Ops[0] = "Changed"
 	if original.DrawOps.Ops[0] != "View" {
 		t.Error("mutating copy DrawOps should not affect original")
@@ -54,12 +41,14 @@ func TestRuntimeSnapshotSnapshotZeroValue(t *testing.T) {
 
 func TestRuntimeSnapshotComponentsFromSignals(t *testing.T) {
 	t.Parallel()
-	rs := RuntimeSnapshot{
-		Signals: []SignalSnapshot{
-			{Name: "counter", Value: "10"},
-			{Name: "toggle", Value: "true"},
-		},
-	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rs := NewSnapshotBuilder(now).
+		WithSignals(
+			SignalSnapshot{Name: "counter", Value: "10"},
+			SignalSnapshot{Name: "toggle", Value: "true"},
+		).
+		Build()
+
 	comps := rs.Components()
 	if len(comps) != 2 {
 		t.Fatalf("expected 2 component snapshots, got %d", len(comps))
@@ -80,13 +69,12 @@ func TestRuntimeSnapshotComponentsFromSignals(t *testing.T) {
 
 func TestRuntimeSnapshotComponentsFromInputs(t *testing.T) {
 	t.Parallel()
-	rs := RuntimeSnapshot{
-		Inputs: []InputSnapshot{
-			{Text: "email", Cursor: 3},
-		},
-	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rs := NewSnapshotBuilder(now).
+		WithInputs(InputSnapshot{Text: "email", Cursor: 3}).
+		Build()
+
 	comps := rs.Components()
-	// Find the input component.
 	var found bool
 	for _, c := range comps {
 		if c.Kind == "Input" && c.Input != nil && c.Input.Text == "email" {
@@ -103,9 +91,11 @@ func TestRuntimeSnapshotComponentsFromInputs(t *testing.T) {
 
 func TestRuntimeSnapshotComponentsFromFocus(t *testing.T) {
 	t.Parallel()
-	rs := RuntimeSnapshot{
-		Focus: FocusSnapshot{Focused: "mybutton"},
-	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rs := NewSnapshotBuilder(now).
+		WithFocus(mockTarget{}).
+		Build()
+
 	comps := rs.Components()
 	var found bool
 	for _, c := range comps {
@@ -114,31 +104,35 @@ func TestRuntimeSnapshotComponentsFromFocus(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Error("expected Focus component snapshot when Focus.Focused is set")
+		t.Error("expected Focus component snapshot when focused is non-nil")
 	}
 }
 
 func TestRuntimeSnapshotComponentsNilFocus(t *testing.T) {
 	t.Parallel()
-	rs := RuntimeSnapshot{
-		Focus: FocusSnapshot{Focused: "<nil>"},
-	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rs := NewSnapshotBuilder(now).
+		WithFocus(nil).
+		Build()
+
 	comps := rs.Components()
 	for _, c := range comps {
 		if c.Kind == "Focus" {
-			t.Error("expected no Focus component when Focus.Focused is <nil>")
+			t.Error("expected no Focus component when focused is nil")
 		}
 	}
 }
 
 func TestRuntimeSnapshotComponentByName(t *testing.T) {
 	t.Parallel()
-	rs := RuntimeSnapshot{
-		Signals: []SignalSnapshot{
-			{Name: "alpha", Value: "1"},
-			{Name: "beta", Value: "2"},
-		},
-	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rs := NewSnapshotBuilder(now).
+		WithSignals(
+			SignalSnapshot{Name: "alpha", Value: "1"},
+			SignalSnapshot{Name: "beta", Value: "2"},
+		).
+		Build()
+
 	c, ok := rs.ComponentByName("alpha")
 	if !ok {
 		t.Fatal("ComponentByName(\"alpha\") should be found")
@@ -190,7 +184,7 @@ func TestComponentSnapshotSnapshot(t *testing.T) {
 	}
 
 	// Signals slice should be a copy.
-	if len(cp.Signals) != 1 && cp.Signals[0].Value != "x" {
+	if len(cp.Signals) != 1 || cp.Signals[0].Value != "x" {
 		t.Errorf("Signals copy mismatch: %+v", cp.Signals)
 	}
 
@@ -311,9 +305,11 @@ func TestRuntimeSnapshotComponentsEmpty(t *testing.T) {
 
 func TestRuntimeSnapshotComponentByNameNotFoundReturnsFalse(t *testing.T) {
 	t.Parallel()
-	rs := RuntimeSnapshot{
-		Signals: []SignalSnapshot{{Name: "count", Value: "1"}},
-	}
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rs := NewSnapshotBuilder(now).
+		WithSignals(SignalSnapshot{Name: "count", Value: "1"}).
+		Build()
+
 	_, ok := rs.ComponentByName("missing")
 	if ok {
 		t.Error("expected ComponentByName to return false for missing name")
