@@ -1,0 +1,1 @@
+{"task":"TASK-001","action":"Extend core platform contracts","status":"passed","files":["core/window.go","core/cursor.go","core/clipboard.go","core/image.go","core/platform_contracts_test.go","core/driver.go","core/diagnostics.go","testkit/driver.go","testkit/testkit_test.go"]}

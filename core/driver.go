@@ -4,8 +4,9 @@ package core
 // Implementations bridge the toolkit to a specific platform
 // (e.g. GLFW, Ebitengine, browser DOM).
 type Driver interface {
-	// Init initialises the platform and returns the root target.
-	Init() (Target, error)
+	// Init initialises the platform with the given window config
+	// and returns the root target.
+	Init(config WindowConfig) (Target, error)
 
 	// Poll polls platform events and dispatches them into the tree.
 	Poll() error
@@ -18,4 +19,16 @@ type Driver interface {
 
 	// Close tears down the platform and releases resources.
 	Close() error
+
+	// SetCursor changes the platform cursor shape.
+	SetCursor(shape CursorShape) error
+
+	// Clipboard returns the platform clipboard adapter.
+	Clipboard() Clipboard
+
+	// CreateImage uploads pixel data to the GPU and returns an ImageRef.
+	CreateImage(data ImageData) (ImageRef, error)
+
+	// Diagnostics returns cumulative frame performance metrics.
+	Diagnostics() Metrics
 }

@@ -1,6 +1,8 @@
 package testkit
 
-import "toolkit/core"
+import (
+	"toolkit/core"
+)
 
 // Driver implements core.Driver for deterministic testing.
 // All calls are recorded for later inspection.
@@ -12,13 +14,23 @@ type Driver struct {
 	pollCalled    bool
 	presentCalled bool
 	closeCalled   bool
+	cursorSet     bool
+	clipRead      bool
+	clipWrite     bool
+	imageCreated  bool
 
 	pollError    error
 	presentError error
 	initError    error
+	cursorError  error
+	clipError    error
 
 	// Recorded events
-	events []core.Event
+	events   []core.Event
+	cursor   core.CursorShape
+	clipData string
+	images   []core.ImageRef
+	metrics  core.Metrics
 }
 
 // NewDriver creates a fake driver with the given surface dimensions.
@@ -26,17 +38,26 @@ func NewDriver(width, height int) *Driver {
 	return &Driver{
 		width:  width,
 		height: height,
+		metrics: core.Metrics{
+			Frames:        []core.FrameInfo{},
+			MinFrameTime:  0,
+			MaxFrameTime:  0,
+			AvgFrameTime:  0,
+			DroppedFrames: 0,
+		},
 	}
 }
 
 // Init records the call and returns a no-op target.
-func (d *Driver) Init() (core.Target, error) {
+func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	d.initCalled = true
+	config.Normalize()
+	d.width = config.Width
+	d.height = config.Height
 	return &noopTarget{}, d.initError
 }
 
 // Poll records the call and dispatches any queued events.
-// In the basic fake, Poll simply records the call.
 func (d *Driver) Poll() error {
 	d.pollCalled = true
 	return d.pollError
@@ -59,6 +80,31 @@ func (d *Driver) Close() error {
 	return nil
 }
 
+// SetCursor records the call and sets the active cursor shape.
+func (d *Driver) SetCursor(shape core.CursorShape) error {
+	d.cursorSet = true
+	d.cursor = shape
+	return d.cursorError
+}
+
+// Clipboard returns a fake clipboard that stores data in memory.
+func (d *Driver) Clipboard() core.Clipboard {
+	return &fakeClipboard{driver: d}
+}
+
+// CreateImage creates a fake ImageRef from the given pixel data.
+func (d *Driver) CreateImage(data core.ImageData) (core.ImageRef, error) {
+	d.imageCreated = true
+	ref := &fakeImage{width: data.Width, height: data.Height}
+	d.images = append(d.images, ref)
+	return ref, nil
+}
+
+// Diagnostics returns cumulative frame performance metrics.
+func (d *Driver) Diagnostics() core.Metrics {
+	return d.metrics
+}
+
 // QueueEvent adds an event to the driver's event queue for Poll to dispatch.
 func (d *Driver) QueueEvent(evt core.Event) {
 	d.events = append(d.events, evt)
@@ -73,15 +119,19 @@ func (d *Driver) RecordedEvents() []core.Event {
 
 // Called returns a record of which methods were called.
 func (d *Driver) Called() struct {
-	Init, Poll, Present, Close bool
+	Init, Poll, Present, Close, SetCursor, ClipboardRead, ClipboardWrite, CreateImage bool
 } {
 	return struct {
-		Init, Poll, Present, Close bool
+		Init, Poll, Present, Close, SetCursor, ClipboardRead, ClipboardWrite, CreateImage bool
 	}{
-		Init:    d.initCalled,
-		Poll:    d.pollCalled,
-		Present: d.presentCalled,
-		Close:   d.closeCalled,
+		Init:           d.initCalled,
+		Poll:           d.pollCalled,
+		Present:        d.presentCalled,
+		Close:          d.closeCalled,
+		SetCursor:      d.cursorSet,
+		ClipboardRead:  d.clipRead,
+		ClipboardWrite: d.clipWrite,
+		CreateImage:    d.imageCreated,
 	}
 }
 
@@ -91,10 +141,26 @@ func (d *Driver) Reset() {
 	d.pollCalled = false
 	d.presentCalled = false
 	d.closeCalled = false
+	d.cursorSet = false
+	d.clipRead = false
+	d.clipWrite = false
+	d.imageCreated = false
 	d.events = nil
 	d.pollError = nil
 	d.presentError = nil
 	d.initError = nil
+	d.cursorError = nil
+	d.clipError = nil
+	d.cursor = 0
+	d.clipData = ""
+	d.images = nil
+	d.metrics = core.Metrics{
+		Frames:        []core.FrameInfo{},
+		MinFrameTime:  0,
+		MaxFrameTime:  0,
+		AvgFrameTime:  0,
+		DroppedFrames: 0,
+	}
 }
 
 // SetPollError sets the error returned by Poll.
@@ -106,7 +172,52 @@ func (d *Driver) SetPresentError(err error) { d.presentError = err }
 // SetInitError sets the error returned by Init.
 func (d *Driver) SetInitError(err error) { d.initError = err }
 
+// SetCursorError sets the error returned by SetCursor.
+func (d *Driver) SetCursorError(err error) { d.cursorError = err }
+
+// SetClipError sets the error returned by clipboard operations.
+func (d *Driver) SetClipError(err error) { d.clipError = err }
+
+// SetMetrics sets the metrics returned by Diagnostics.
+func (d *Driver) SetMetrics(m core.Metrics) { d.metrics = m }
+
+// LastCursor returns the last cursor shape set via SetCursor.
+func (d *Driver) LastCursor() core.CursorShape { return d.cursor }
+
+// ClipData returns the last clipboard data written.
+func (d *Driver) ClipData() string { return d.clipData }
+
+// ImageCount returns the number of images created.
+func (d *Driver) ImageCount() int { return len(d.images) }
+
 // noopTarget is a Target that does nothing.
 type noopTarget struct{}
 
 func (noopTarget) HandleEvent(core.Event) {}
+
+// fakeClipboard implements core.Clipboard using in-memory storage.
+type fakeClipboard struct {
+	driver *Driver
+}
+
+func (fc *fakeClipboard) Read(mime string) (string, error) {
+	fc.driver.clipRead = true
+	return fc.driver.clipData, fc.driver.clipError
+}
+
+func (fc *fakeClipboard) Write(mime, data string) error {
+	fc.driver.clipWrite = true
+	fc.driver.clipData = data
+	return fc.driver.clipError
+}
+
+// fakeImage implements core.ImageRef.
+type fakeImage struct {
+	width    int
+	height   int
+	released bool
+}
+
+func (fi *fakeImage) Size() (width, height int) { return fi.width, fi.height }
+
+func (fi *fakeImage) Release() { fi.released = true }

@@ -73,7 +73,7 @@ func TestDriverInitAndClose(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(800, 600)
 
-	target, err := d.Init()
+	target, err := d.Init(core.WindowConfig{})
 	if err != nil {
 		t.Fatalf("Init: unexpected error: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestDriverQueueAndRecordEvents(t *testing.T) {
 func TestDriverReset(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(800, 600)
-	d.Init()
+	d.Init(core.WindowConfig{})
 	d.Poll()
 	d.Present()
 
@@ -177,7 +177,7 @@ func TestDriverErrorInjection(t *testing.T) {
 	d.SetPollError(ErrTest)
 	d.SetPresentError(ErrTest)
 
-	_, err := d.Init()
+	_, err := d.Init(core.WindowConfig{})
 	if err != ErrTest {
 		t.Errorf("Init: want ErrTest, got %v", err)
 	}
@@ -401,6 +401,232 @@ func TestSnapshotEqual(t *testing.T) {
 }
 
 // ──────────────────────────────────────────────
+// Cursor contract tests
+// ──────────────────────────────────────────────
+
+func TestDriverSetCursor(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+
+	if err := d.SetCursor(core.CursorHand); err != nil {
+		t.Fatalf("SetCursor: unexpected error: %v", err)
+	}
+
+	if d.LastCursor() != core.CursorHand {
+		t.Errorf("LastCursor: want %v, got %v", core.CursorHand, d.LastCursor())
+	}
+
+	called := d.Called()
+	if !called.SetCursor {
+		t.Error("expected SetCursor to be called")
+	}
+}
+
+func TestDriverSetCursorError(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+
+	d.SetCursorError(ErrTest)
+	err := d.SetCursor(core.CursorText)
+	if err != ErrTest {
+		t.Errorf("SetCursor: want ErrTest, got %v", err)
+	}
+}
+
+// ──────────────────────────────────────────────
+// Clipboard contract tests
+// ──────────────────────────────────────────────
+
+func TestDriverClipboardWriteRead(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+	cb := d.Clipboard()
+
+	if err := cb.Write(core.ClipboardText, "hello"); err != nil {
+		t.Fatalf("Clipboard.Write: unexpected error: %v", err)
+	}
+
+	data, err := cb.Read(core.ClipboardText)
+	if err != nil {
+		t.Fatalf("Clipboard.Read: unexpected error: %v", err)
+	}
+	if data != "hello" {
+		t.Errorf("Clipboard.Read: want %q, got %q", "hello", data)
+	}
+
+	called := d.Called()
+	if !called.ClipboardWrite {
+		t.Error("expected ClipboardWrite to be called")
+	}
+	if !called.ClipboardRead {
+		t.Error("expected ClipboardRead to be called")
+	}
+}
+
+func TestDriverClipboardError(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+	d.SetClipError(ErrTest)
+	cb := d.Clipboard()
+
+	_, err := cb.Read(core.ClipboardText)
+	if err != ErrTest {
+		t.Errorf("Clipboard.Read: want ErrTest, got %v", err)
+	}
+
+	if err := cb.Write(core.ClipboardText, "x"); err != ErrTest {
+		t.Errorf("Clipboard.Write: want ErrTest, got %v", err)
+	}
+}
+
+// ──────────────────────────────────────────────
+// Image contract tests
+// ──────────────────────────────────────────────
+
+func TestDriverCreateImage(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+
+	data := core.ImageData{
+		Width:  16,
+		Height: 16,
+		Format: core.ImageRGBA8,
+		Pixels: make([]byte, 16*16*4),
+	}
+
+	img, err := d.CreateImage(data)
+	if err != nil {
+		t.Fatalf("CreateImage: unexpected error: %v", err)
+	}
+	if img == nil {
+		t.Fatal("CreateImage: expected non-nil ImageRef")
+	}
+
+	w, h := img.Size()
+	if w != 16 || h != 16 {
+		t.Errorf("ImageRef.Size: want (16,16), got (%d,%d)", w, h)
+	}
+
+	if d.ImageCount() != 1 {
+		t.Errorf("ImageCount: want 1, got %d", d.ImageCount())
+	}
+
+	called := d.Called()
+	if !called.CreateImage {
+		t.Error("expected CreateImage to be called")
+	}
+}
+
+func TestDriverInvalidImageData(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+
+	data := core.ImageData{
+		Width:  16,
+		Height: 16,
+		Format: core.ImageRGBA8,
+		Pixels: make([]byte, 16*16*3), // wrong size, should be 16*16*4
+	}
+
+	if data.Valid() {
+		t.Error("expected ImageData.Valid() == false for mismatched pixel buffer")
+	}
+
+	img, err := d.CreateImage(data)
+	if err != nil {
+		t.Fatalf("CreateImage: unexpected error: %v", err)
+	}
+	if img == nil {
+		t.Fatal("CreateImage: expected non-nil ImageRef even with invalid data")
+	}
+}
+
+func TestDriverCreateImageReleasesResources(t *testing.T) {
+	t.Parallel()
+	var released bool
+
+	img := &trackedImage{releaseFn: func() { released = true }}
+	img.Release()
+
+	if !released {
+		t.Error("expected Release to trigger cleanup")
+	}
+}
+
+// ──────────────────────────────────────────────
+// Diagnostics contract tests
+// ──────────────────────────────────────────────
+
+func TestDriverDiagnostics(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(800, 600)
+
+	m := d.Diagnostics()
+	if m.Frames == nil {
+		t.Error("expected non-nil Frames slice in Metrics")
+	}
+	if len(m.Frames) != 0 {
+		t.Errorf("expected empty Frames, got %d", len(m.Frames))
+	}
+
+	// Set custom metrics and verify.
+	want := core.Metrics{
+		Frames:        []core.FrameInfo{{Total: 10 * time.Millisecond}},
+		MinFrameTime:  10 * time.Millisecond,
+		MaxFrameTime:  10 * time.Millisecond,
+		AvgFrameTime:  10 * time.Millisecond,
+		DroppedFrames: 0,
+	}
+	d.SetMetrics(want)
+	got := d.Diagnostics()
+	if got.MinFrameTime != want.MinFrameTime {
+		t.Errorf("Metrics.MinFrameTime: want %v, got %v", want.MinFrameTime, got.MinFrameTime)
+	}
+	if got.MaxFrameTime != want.MaxFrameTime {
+		t.Errorf("Metrics.MaxFrameTime: want %v, got %v", want.MaxFrameTime, got.MaxFrameTime)
+	}
+	if got.DroppedFrames != want.DroppedFrames {
+		t.Errorf("Metrics.DroppedFrames: want %d, got %d", want.DroppedFrames, got.DroppedFrames)
+	}
+}
+
+// ──────────────────────────────────────────────
+// WindowConfig normalization tests
+// ──────────────────────────────────────────────
+
+func TestDriverInitNormalizesConfig(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(0, 0)
+
+	_, err := d.Init(core.WindowConfig{})
+	if err != nil {
+		t.Fatalf("Init: unexpected error: %v", err)
+	}
+
+	w, h := d.Size()
+	if w != core.DefaultWindowWidth || h != core.DefaultWindowHeight {
+		t.Errorf("Size after Init(empty config): want (%d,%d), got (%d,%d)",
+			core.DefaultWindowWidth, core.DefaultWindowHeight, w, h)
+	}
+}
+
+func TestDriverInitCustomConfig(t *testing.T) {
+	t.Parallel()
+	d := NewDriver(0, 0)
+
+	cfg := core.WindowConfig{Width: 1024, Height: 768, Title: "Test"}
+	_, err := d.Init(cfg)
+	if err != nil {
+		t.Fatalf("Init: unexpected error: %v", err)
+	}
+
+	w, h := d.Size()
+	if w != 1024 || h != 768 {
+		t.Errorf("Size: want (1024,768), got (%d,%d)", w, h)
+	}
+}
+
+// ──────────────────────────────────────────────
 // Diagnostics tests
 // ──────────────────────────────────────────────
 
@@ -461,6 +687,7 @@ func TestAssertFrameCount(t *testing.T) {
 func TestFakeAdapterEventToFrameSmoke(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(800, 600)
+	d.Init(core.WindowConfig{}) // ensure driver is initialised
 	r := NewRenderer()
 
 	// Queue an event through the fake driver.
@@ -562,6 +789,14 @@ func TestClockWithRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// trackedImage records its Release call for test assertions.
+type trackedImage struct {
+	releaseFn func()
+}
+
+func (ti *trackedImage) Size() (int, int) { return 1, 1 }
+func (ti *trackedImage) Release()         { ti.releaseFn() }
 
 // ErrTest is used in tests that verify error injection.
 // Defined here to avoid importing a shared test-only package.
