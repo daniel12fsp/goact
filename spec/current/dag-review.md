@@ -1,143 +1,147 @@
-# DAG Review — Headless, X11, and Automation Platforms
+# DAG Review — Go Run Apps Runtime
 
 ## Context
 
-Generated from `spec/2026-05-26-headless-x11-automation-spec.md` after auditing the current repo.
+This file contains the proposed implementation DAG generated from `./spec/2026-05-27-go-run-apps-spec.md` and the confirmed decision log.
 
-Baseline before task planning:
+Baseline and planning constraints:
 
-- `go test ./...` passes.
-- Working tree was clean before writing this file.
-- Previous `spec/*.jsonl` planning artifacts were deleted by the latest spec commit and are not being reused.
-- Existing v0 toolkit work is present: core runtime/events, signals, component/flex/layout/testkit, apps/sample, apps/bar.
-- New spec work is mostly not implemented yet: no `font`, no `adapter/headless`, no `renderer/headless`, no `adapter/x11`, no `renderer/x11`; `core.Driver` still has `Init()` not `Init(WindowConfig)`; `platform.Capabilities` still exists; automation pixel image API is absent.
+- Source spec: `./spec/2026-05-27-go-run-apps-spec.md`.
+- Current planning artifacts remain under `./spec/current/`.
+- This phase generates only `./spec/current/dag-review.md`; JSONL artifacts are not regenerated until approval.
+- Go package layout must keep contracts in `core`, platform behavior in `adapter`, rendering contracts in `render`, rendering implementations in `renderer`, reusable headless logic in `headless`, and deterministic fixtures in `testkit`.
+- `apps/bar` and `apps/sample` must become `package main` command directories.
+- App-specific reusable code stays below app subpackages such as `apps/bar/app` and `apps/sample/app`; shared non-UI code goes to responsibility-specific toolkit packages, not `apps/shared`.
+- `go test ./...`, `go run ./apps/bar`, and `go run ./apps/sample` are final validation targets.
 
 Decision log applied:
 
-- D001: Keep current top-level package layout.
-- D002: Split X11 into build-tagged contracts/stubs first; real XCB/EGL/OpenGL later.
-- D003: Make `core.Driver.Init(core.WindowConfig)` the only API.
-- D004: Constructor config is default; `Init(config)` is authoritative override.
-- D005: Delete `platform.Capabilities`; use `core.Capabilities` canonically.
-- D006: Headless renderer MVP first; deterministic pixels, defer high-fidelity rounded rect AA refinements.
-- D007: Use tiny deterministic bitmap font provider first.
-- D008: Put planning artifacts under `spec/`, not project root.
-- D009: Replace `RuntimeSnapshot` with new component snapshot API, via compatibility migration steps.
-- D010: Extend render/layout contracts with text/image/input/component metadata.
-- D011: Add typed `core.InstanceKey`.
-- D012: Extend `input.Props` with `Name`, `Type`, `Value` while keeping existing fields during migration.
-- D013: Add `core.ErrNotCached`.
-- D014: Replace/delete public `adapter/fake` and `renderer/fake`; keep `testkit`.
-- D015: X11 scope is build-tagged API, capability wiring, fake-tested seams, and explicit TODO/unavailable errors only.
-- D016: Add minimal `core.Diagnostic` and `core.DiagnosticSink`.
-- D017: Add small style registry/resolver.
-- D018: Add pure-Go SVG rasterization as a separate task.
-- D019: Migrate automation snapshots in compatibility steps; tests pass after every task.
-- D020: Add `WindowConfig.Normalize()` defaults.
-- D021: TBD areas get typed extension seams only: X11 IME, XDND, AT-SPI, macOS, multi-window shared X11, async dynamic image API.
-- D022: Add optional `core.RasterTarget` framebuffer contract.
-- D023: Add `component.NewSignal(scope, name, initial)` with snapshot registration.
-- D024: Add optional `core.PixelImageProvider` / pixel texture access for raster renderers.
-- D025: SVG support uses a full external library, not a deterministic subset.
-- D026: Use `github.com/srwiley/oksvg` + `github.com/srwiley/rasterx` for SVG.
+- D001: App-specific reusable code stays under app subpackages such as `apps/bar/app`; shared code goes outside `apps/*`.
+- D002: X11 integration tests fail when neither usable `DISPLAY` nor Xvfb is available.
+- D003: Default app commands run interactively until a normalized close source occurs.
+- D004: X11 first milestone may present a placeholder visible frame; headless must render the real app tree.
+- D005: `--headless --snapshot` generates PNG file output.
+- D006: `--headless --snapshot` writes deterministic PNG to `./snapshot-<app>.png`.
+- D007: Percentage sizes use integer floor division, then clamp final minimum to `1px`.
+- D008: Use `github.com/BurntSushi/xgb` as the pure Go X11 backend.
+- D009: Snapshot PNG overwrites existing `./snapshot-<app>.png`.
+- D010: Include a later DAG task that makes `--snapshot` work in X11 mode after X11 rendering is capable.
+- D011: In X11 mode, `--snapshot` captures one PNG to `./snapshot-<app>.png`, overwrites existing file, then exits after cleanup.
+- D012: `--diagnostics` writes stable JSON Lines to stdout; errors go to stderr.
+- D013: Default sizes are bar `100% × 32px`, sample `640px × 480px`, and sample should be centered on the display.
+- D014: Sample centering applies only to X11 window placement; headless snapshots use size only.
+- D015: Bar X11 placement is bottom-left of selected display/work-area with width `100%` and height `32px`.
+- D016: Use primary/default X11 screen/work-area only; no multi-monitor selection.
+- D017: X11 real app-tree rendering must land before X11 snapshot; X11 snapshot captures the rendered app frame, not placeholder.
+- D018: X11 percentage sizes and placement use primary/default screen size, not EWMH work-area.
+- D019: Shared non-UI app support goes into responsibility-specific packages, not `apps/shared`.
+- D020: X11 real app-tree rendering uses the same draw operations as headless with a minimal X11 raster path for current bar/sample primitives.
+- D021: Snapshot tests must run commands from a temporary working directory and assert `snapshot-<app>.png` there.
+- D022: Existing `./spec/current/dag-review.md` may be overwritten for this active planning run; JSONL files remain untouched until DAG approval.
 
-## Proposed Implementation DAG
+## Mermaid DAG
 
 ```mermaid
 graph TD
-  TASK-001["TASK-001: Extend core platform contracts"]
-  TASK-002["TASK-002: Canonicalize capabilities through core"]
-  TASK-003["TASK-003: Add font package contracts and deterministic bitmap provider"]
-  TASK-004["TASK-004: Add style registry and resolver"]
-  TASK-005["TASK-005: Extend render/input/layout metadata contracts"]
-  TASK-006["TASK-006: Add component signal snapshot registration"]
-  TASK-007["TASK-007: Add new automation snapshot API alongside old fields"]
-  TASK-008["TASK-008: Migrate repo tests/users to component snapshot API"]
-  TASK-009["TASK-009: Remove old RuntimeSnapshot exported field API"]
-  TASK-010["TASK-010: Implement cached PNG/JPEG image provider and pixel access"]
-  TASK-011["TASK-011: Implement adapter/headless driver"]
-  TASK-012["TASK-012: Implement renderer/headless MVP rasterizer"]
-  TASK-013["TASK-013: Integrate headless frame loop and pixel snapshots"]
-  TASK-014["TASK-014: Replace public fake adapter/renderer packages"]
-  TASK-015["TASK-015: Add SVG rasterization via oksvg/rasterx"]
-  TASK-016["TASK-016: Add X11 build-tagged package contracts and unavailable errors"]
-  TASK-017["TASK-017: Add X11 driver seam, config, DPI, cursor, and event mapping tests"]
-  TASK-018["TASK-018: Add X11 clipboard selection seam tests"]
-  TASK-019["TASK-019: Add X11 renderer/font/image stub seams and diagnostics"]
-  TASK-020["TASK-020: Add TBD extension seams and deferral docs/tests"]
-  TASK-021["TASK-021: Add integration, boundary, and traceability validation"]
-  TASK-022["TASK-022: Add performance and deterministic golden-pixel tests"]
+  TASK-001["TASK-001: Define launch, lifecycle, size, and diagnostics contracts"]
+  TASK-002["TASK-002: Define render frame and draw operation contracts"]
+  TASK-003["TASK-003: Add deterministic testkit fakes and harness primitives"]
+  TASK-004["TASK-004: Implement size expression resolution and CLI validation"]
+  TASK-005["TASK-005: Extract reusable bar and sample app subpackages"]
+  TASK-006["TASK-006: Implement shared runner lifecycle and dirty frame loop"]
+  TASK-007["TASK-007: Implement headless driver lifecycle parity"]
+  TASK-008["TASK-008: Implement headless renderer real app-tree PNG snapshots"]
+  TASK-009["TASK-009: Convert app command directories to main-only wiring"]
+  TASK-010["TASK-010: Wire headless command snapshot PNG behavior"]
+  TASK-011["TASK-011: Add diagnostics JSONL output and frame budget signals"]
+  TASK-012["TASK-012: Add Xvfb harness and X11 environment policy"]
+  TASK-013["TASK-013: Implement xgb X11 driver window lifecycle and geometry"]
+  TASK-014["TASK-014: Implement X11 placeholder renderer and lifecycle smoke"]
+  TASK-015["TASK-015: Wire default X11 interactive commands"]
+  TASK-016["TASK-016: Implement minimal X11 real app-tree raster path"]
+  TASK-017["TASK-017: Implement X11 snapshot PNG capture"]
+  TASK-018["TASK-018: Add final integration, boundary, and performance validation"]
 
-  TASK-001 --> TASK-002
-  TASK-001 --> TASK-005
+  TASK-001 --> TASK-004
+  TASK-001 --> TASK-006
   TASK-001 --> TASK-007
-  TASK-001 --> TASK-010
-  TASK-001 --> TASK-011
-  TASK-001 --> TASK-016
+  TASK-001 --> TASK-012
+  TASK-001 --> TASK-013
 
+  TASK-002 --> TASK-005
+  TASK-002 --> TASK-008
+  TASK-002 --> TASK-014
+
+  TASK-003 --> TASK-006
+  TASK-003 --> TASK-007
+  TASK-003 --> TASK-008
   TASK-003 --> TASK-012
-  TASK-004 --> TASK-005
-  TASK-004 --> TASK-012
-  TASK-005 --> TASK-007
-  TASK-005 --> TASK-012
-  TASK-006 --> TASK-007
-  TASK-007 --> TASK-008
-  TASK-008 --> TASK-009
 
-  TASK-010 --> TASK-012
-  TASK-010 --> TASK-015
-  TASK-011 --> TASK-013
+  TASK-004 --> TASK-009
+  TASK-004 --> TASK-013
+
+  TASK-005 --> TASK-008
+  TASK-005 --> TASK-009
+  TASK-005 --> TASK-016
+
+  TASK-006 --> TASK-010
+  TASK-006 --> TASK-011
+  TASK-006 --> TASK-015
+
+  TASK-007 --> TASK-010
+  TASK-008 --> TASK-010
+  TASK-009 --> TASK-010
+  TASK-009 --> TASK-015
+  TASK-010 --> TASK-011
+
   TASK-012 --> TASK-013
   TASK-013 --> TASK-014
-  TASK-013 --> TASK-022
-  TASK-014 --> TASK-021
-  TASK-015 --> TASK-021
-
-  TASK-002 --> TASK-016
-  TASK-003 --> TASK-019
-  TASK-010 --> TASK-019
+  TASK-014 --> TASK-015
+  TASK-015 --> TASK-016
   TASK-016 --> TASK-017
-  TASK-016 --> TASK-018
-  TASK-016 --> TASK-019
-  TASK-017 --> TASK-021
-  TASK-018 --> TASK-021
-  TASK-019 --> TASK-021
-  TASK-020 --> TASK-021
-  TASK-021 --> TASK-022
+
+  TASK-011 --> TASK-018
+  TASK-017 --> TASK-018
 ```
 
 ## Task Coverage Summary
 
-| Task | Requirement coverage |
+| Task | Primary requirement coverage |
 |---|---|
-| TASK-001 | `core.Driver.Init(WindowConfig)`, `WindowConfig.Normalize`, `Cursor`, `Clipboard`, `ImageProvider`, `ErrNotCached`, `TextureHandle`, `RasterTarget`, diagnostics, driver config defaults. |
-| TASK-002 | `core.Capabilities` is canonical; `platform.Capabilities` removed; renderer capability fields added. |
-| TASK-003 | Separate `toolkit/font` package; no platform imports; deterministic default bitmap provider. |
-| TASK-004 | Style registry/resolver for renderer access to colors/opacity/size. |
-| TASK-005 | Render/layout/input metadata needed for text, images, inputs, component identity, and draw-op capture. |
-| TASK-006 | `component.NewSignal(scope, name, initial)` and signal snapshot registry. |
-| TASK-007 | New `RuntimeSnapshot` / `ComponentSnapshot` methods, compatibility bridge, image method placeholders. |
-| TASK-008 | Existing tests/apps migrated to new snapshot access while old fields still exist. |
-| TASK-009 | Old exported snapshot fields removed after migration. |
-| TASK-010 | Cached PNG/JPEG image provider, `ErrNotCached`, `PixelImageProvider`. |
-| TASK-011 | `adapter/headless.Driver`: double buffers, DPI, cursor record, in-memory clipboard, snapshot. |
-| TASK-012 | `renderer/headless.Renderer`: deterministic rectangles/borders/clips/text/images. |
-| TASK-013 | Frame loop/headless integration; `RuntimeSnapshot.Image()` and `HasImage()`. |
-| TASK-014 | Delete/replace public fake adapter/renderer packages; preserve `testkit`. |
-| TASK-015 | SVG support through `oksvg`/`rasterx` as separate dependency task. |
-| TASK-016 | `adapter/x11` and `renderer/x11` API surfaces behind build tags/stubs with unavailable errors. |
-| TASK-017 | X11 config/DPI/cursor/event mapping seams with fake sources. |
-| TASK-018 | X11 clipboard XCB-selection seam and timeout tests using fakes. |
-| TASK-019 | X11 renderer/font/image stubs, capabilities, diagnostics, texture-handle seams. |
-| TASK-020 | Explicit seams/docs/tests for deferred TBD areas. |
-| TASK-021 | Import-boundary, grep, traceability, and API coverage validation. |
-| TASK-022 | Performance guard tests and deterministic golden-pixel tests. |
+| TASK-001 | REQ-004, REQ-005, REQ-013, REQ-014, REQ-015, REQ-018, REQ-019, REQ-020, REQ-021, REQ-023 |
+| TASK-002 | REQ-008, REQ-012, REQ-026, REQ-027 |
+| TASK-003 | REQ-006, REQ-007, REQ-016, REQ-017, REQ-024 |
+| TASK-004 | REQ-019, REQ-020, REQ-021, REQ-022; D007 |
+| TASK-005 | REQ-001, REQ-002, REQ-003, REQ-026; D001, D019 |
+| TASK-006 | REQ-004, REQ-005, REQ-013, REQ-014, REQ-015, REQ-018, REQ-023 |
+| TASK-007 | REQ-006, REQ-007, REQ-017 |
+| TASK-008 | REQ-006, REQ-008, REQ-012, REQ-026; D005, D006, D009 |
+| TASK-009 | REQ-001, REQ-002, REQ-003, REQ-009, REQ-022; D013 |
+| TASK-010 | REQ-006, REQ-008, REQ-016, REQ-022, REQ-026; D005, D006, D009, D021 |
+| TASK-011 | REQ-013, REQ-014, REQ-015, REQ-022; D012 |
+| TASK-012 | REQ-016, REQ-024; D002 |
+| TASK-013 | REQ-009, REQ-010, REQ-011, REQ-019, REQ-020, REQ-023, REQ-025; D008, D013-D018 |
+| TASK-014 | REQ-011, REQ-012, REQ-027; D004 |
+| TASK-015 | REQ-003, REQ-009, REQ-011, REQ-022, REQ-023; D003 |
+| TASK-016 | REQ-011, REQ-012, REQ-026; D017, D020 |
+| TASK-017 | REQ-012, REQ-022, REQ-026; D010, D011, D017 |
+| TASK-018 | REQ-001 through REQ-027 final coverage, import boundaries, command smoke tests, deterministic tests, X11/Xvfb policy, performance diagnostics |
+
+## Architecture Validation Notes
+
+- Core contracts are introduced before adapters and renderers.
+- Rendering contracts are separated into `render`; implementations land under `renderer/headless` and `renderer/x11`.
+- Platform behavior is injected through `adapter/headless` and `adapter/x11`.
+- Headless tests use deterministic testkit clocks, schedulers, drivers, and renderers.
+- Command packages are migrated after contracts and reusable app packages exist, reducing package-mix breakage.
+- X11 snapshot is intentionally after real X11 app-tree rendering, so it cannot bless placeholder output.
+- Snapshot command tests use temporary working directories to avoid dirtying the repository root.
 
 ## Validation Checklist
 
 - [ ] No circular dependencies.
 - [ ] First task has no dependencies.
-- [ ] Every node has a stable ID.
+- [ ] Every Mermaid node has a stable task ID.
 - [ ] Every requirement maps to at least one task.
 - [ ] Every task has at least one verification path.
 - [ ] Architecture boundaries are respected.
@@ -145,9 +149,11 @@ graph TD
 - [ ] Platform behavior uses adapters.
 - [ ] Tests use fake adapters where applicable.
 - [ ] Performance constraints are represented.
-- [ ] X11 tasks are portable and do not require real X11/EGL/OpenGL to run `go test ./...`.
-- [ ] SVG dependency task is isolated from the initial image-provider task.
-- [ ] Snapshot migration preserves passing tests after every task.
+- [ ] `apps/bar` and `apps/sample` end as `package main` command directories only.
+- [ ] App-specific reusable code is below app subpackages, not mixed into command package roots.
+- [ ] X11 uses `github.com/BurntSushi/xgb` in the normal runnable path.
+- [ ] Headless snapshots write deterministic PNG files under a temporary working directory during tests.
+- [ ] X11 snapshot depends on real X11 app-tree rendering, not placeholder rendering.
 
 ## Open Questions
 
