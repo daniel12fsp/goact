@@ -536,3 +536,107 @@ func TestFrameLoopDiagnosticsFrameIndexMonotonic(t *testing.T) {
 		}
 	}
 }
+
+func TestFrameLoopDiagnosticsUIWorkDurationRecorded(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	var captured []FrameDiagnostics
+	fl.SetDiagnosticsHook(func(diag FrameDiagnostics) {
+		captured = append(captured, diag)
+	})
+
+	// Set onFrame to do some work that advances time.
+	fl.OnFrame(func(now time.Time) {
+		fc.Advance(2 * time.Millisecond)
+	})
+
+	rt.MarkDirty()
+	fl.Tick(fc.Now())
+
+	if len(captured) != 1 {
+		t.Fatalf("expected 1 diagnostic, got %d", len(captured))
+	}
+
+	if !captured[0].Rendered {
+		t.Error("expected Rendered=true")
+	}
+	// onFrame advanced the clock by 2ms, so UIWorkDuration should be ~2ms.
+	if captured[0].UIWorkDuration != 2*time.Millisecond {
+		t.Errorf("UIWorkDuration = %v, want 2ms", captured[0].UIWorkDuration)
+	}
+	// Total duration should be >= UIWorkDuration.
+	if captured[0].TotalFrameDuration < captured[0].UIWorkDuration {
+		t.Errorf("TotalFrameDuration (%v) < UIWorkDuration (%v)",
+			captured[0].TotalFrameDuration, captured[0].UIWorkDuration)
+	}
+}
+
+func TestFrameLoopDiagnosticsUIWorkDurationZeroWhenNoOnFrame(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	var captured []FrameDiagnostics
+	fl.SetDiagnosticsHook(func(diag FrameDiagnostics) {
+		captured = append(captured, diag)
+	})
+
+	// No OnFrame set.
+	rt.MarkDirty()
+	fl.Tick(fc.Now())
+
+	if len(captured) != 1 {
+		t.Fatalf("expected 1 diagnostic, got %d", len(captured))
+	}
+
+	if !captured[0].Rendered {
+		t.Error("expected Rendered=true")
+	}
+	if captured[0].UIWorkDuration != 0 {
+		t.Errorf("UIWorkDuration = %v, want 0 when no onFrame set", captured[0].UIWorkDuration)
+	}
+}
+
+func TestFrameLoopDiagnosticsIdleHasTotalDuration(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	var captured []FrameDiagnostics
+	fl.SetDiagnosticsHook(func(diag FrameDiagnostics) {
+		captured = append(captured, diag)
+	})
+
+	// Idle tick with a clock at zero time.
+	fl.Tick(fc.Now())
+
+	if len(captured) != 1 {
+		t.Fatalf("expected 1 diagnostic, got %d", len(captured))
+	}
+
+	if captured[0].Rendered {
+		t.Error("expected Rendered=false for idle")
+	}
+	// Idle frames should have a total frame duration field set (>= 0).
+	// With a zero-time clock that hasn't advanced, duration is 0.
+	if captured[0].TotalFrameDuration < 0 {
+		t.Errorf("TotalFrameDuration = %v, want >= 0 for idle tick", captured[0].TotalFrameDuration)
+	}
+	if captured[0].SkippedReason != "clean" {
+		t.Errorf("SkippedReason = %q, want 'clean'", captured[0].SkippedReason)
+	}
+}

@@ -161,13 +161,19 @@ func main() {
 	}
 
 	// 12. Run: poll services, present frames, clean up on exit.
-	exitCode := run(bar, rt, driver, fps)
+	exitCode := run(bar, rt, driver, fps, cfg.DiagnosticsEnabled)
 	_ = driver.Close()
 	os.Exit(exitCode)
 }
 
 // run drives the bar lifecycle: poll services each tick, present output.
-func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int) int {
+// When diagnosticsEnabled is true, JSON Lines diagnostics are written to stdout.
+func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
+	var diagWriter *core.DiagnosticsWriter
+	if diagnosticsEnabled {
+		diagWriter = core.NewDiagnosticsWriter(os.Stdout)
+	}
+
 	period := time.Second / time.Duration(fps)
 	ticker := time.NewTicker(period)
 	defer ticker.Stop()
@@ -176,6 +182,8 @@ func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int) int {
 		bar.Poll()
 
 		if rt.BeginFrame() {
+			frameStart := time.Now()
+
 			if err := driver.Poll(); err != nil {
 				fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
 				return 1
@@ -185,6 +193,24 @@ func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int) int {
 				return 1
 			}
 			rt.EndFrame()
+
+			if diagWriter != nil {
+				cs := rt.Counters()
+				diag := core.FrameDiagnostics{
+					FrameIndex:         cs.TotalFrames + cs.IdleFrames - 1,
+					TotalFrameDuration: time.Since(frameStart),
+					Rendered:           true,
+				}
+				_ = diagWriter.WriteFrame(diag)
+			}
+		} else if diagWriter != nil {
+			cs := rt.Counters()
+			diag := core.FrameDiagnostics{
+				FrameIndex:    cs.TotalFrames + cs.IdleFrames - 1,
+				Rendered:      false,
+				SkippedReason: "clean",
+			}
+			_ = diagWriter.WriteFrame(diag)
 		}
 	}
 	return 0

@@ -137,15 +137,21 @@ func main() {
 	}
 
 	// 12. Run: render the screen, present frames, clean up on exit.
-	exitCode := run(screen, rt, driver, fps)
+	exitCode := run(screen, rt, driver, fps, cfg.DiagnosticsEnabled)
 	_ = driver.Close()
 	os.Exit(exitCode)
 }
 
 // run drives the sample app lifecycle: mark dirty, present each frame.
-func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, fps int) int {
+// When diagnosticsEnabled is true, JSON Lines diagnostics are written to stdout.
+func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
 	// Mark dirty at the start so the first frame renders.
 	rt.MarkDirty()
+
+	var diagWriter *core.DiagnosticsWriter
+	if diagnosticsEnabled {
+		diagWriter = core.NewDiagnosticsWriter(os.Stdout)
+	}
 
 	period := time.Second / time.Duration(fps)
 	ticker := time.NewTicker(period)
@@ -153,6 +159,7 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 
 	for range ticker.C {
 		if rt.BeginFrame() {
+			frameStart := time.Now()
 			_ = screen.Render()
 
 			if err := driver.Poll(); err != nil {
@@ -164,6 +171,24 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 				return 1
 			}
 			rt.EndFrame()
+
+			if diagWriter != nil {
+				cs := rt.Counters()
+				diag := core.FrameDiagnostics{
+					FrameIndex:         cs.TotalFrames + cs.IdleFrames - 1,
+					TotalFrameDuration: time.Since(frameStart),
+					Rendered:           true,
+				}
+				_ = diagWriter.WriteFrame(diag)
+			}
+		} else if diagWriter != nil {
+			cs := rt.Counters()
+			diag := core.FrameDiagnostics{
+				FrameIndex:    cs.TotalFrames + cs.IdleFrames - 1,
+				Rendered:      false,
+				SkippedReason: "clean",
+			}
+			_ = diagWriter.WriteFrame(diag)
 		}
 	}
 	return 0

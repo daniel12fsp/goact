@@ -72,10 +72,12 @@ func (fl *FrameLoop) Tick(now time.Time) {
 		// No work needed this tick (idle frame).
 		// Record diagnostics for skipped frame.
 		if fl.diagnosticsHook != nil {
+			totalDur := fl.runtime.clock.Since(tickStart)
 			diag := FrameDiagnostics{
-				FrameIndex:    preCounters.TotalFrames + preCounters.IdleFrames,
-				Rendered:      false,
-				SkippedReason: "clean",
+				FrameIndex:         preCounters.TotalFrames + preCounters.IdleFrames,
+				TotalFrameDuration: totalDur,
+				Rendered:           false,
+				SkippedReason:      "clean",
 			}
 			fl.diagnosticsHook(diag)
 		}
@@ -83,7 +85,10 @@ func (fl *FrameLoop) Tick(now time.Time) {
 	}
 
 	// Invoke the onFrame hook for layout/render/hit-test/accessibility.
+	// Time the UI work separately from total frame duration.
+	var uiWorkStart time.Time
 	if fl.onFrame != nil {
+		uiWorkStart = fl.runtime.clock.Now()
 		fl.onFrame(now)
 	}
 
@@ -106,10 +111,18 @@ func (fl *FrameLoop) Tick(now time.Time) {
 
 	if fl.diagnosticsHook != nil {
 		totalDur := fl.runtime.clock.Since(tickStart)
+		var uiDur time.Duration
+		if fl.onFrame != nil {
+			// onFrame was called, so uiWorkStart is valid even if the
+			// clock started at zero time (IsZero is not a reliable check
+			// because a zero time.Time is a valid start).
+			uiDur = fl.runtime.clock.Since(uiWorkStart)
+		}
 		diag := FrameDiagnostics{
-			FrameIndex:        preCounters.TotalFrames + preCounters.IdleFrames,
+			FrameIndex:         preCounters.TotalFrames + preCounters.IdleFrames,
 			TotalFrameDuration: totalDur,
-			Rendered:          true,
+			UIWorkDuration:     uiDur,
+			Rendered:           true,
 		}
 		fl.diagnosticsHook(diag)
 	}
