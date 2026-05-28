@@ -171,6 +171,37 @@ func TestFlexDoesNotImportForbiddenPackages(t *testing.T) {
 	}
 }
 
+// TestFontDoesNotImportForbiddenPackages verifies that font/
+// TestFontDoesNotImportForbiddenPackages verifies that font/
+// does not import adapter, renderer, platform, or apps.
+func TestFontDoesNotImportForbiddenPackages(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot()
+	matches, err := filepath.Glob(filepath.Join(root, "font/*.go"))
+	if err != nil {
+		t.Fatalf("glob font/*.go: %v", err)
+	}
+
+	fset := token.NewFileSet()
+	for _, path := range matches {
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("parse %s: %v", path, err)
+			continue
+		}
+		for _, imp := range f.Imports {
+			raw := strings.Trim(imp.Path.Value, "\"")
+			for _, forbid := range forbiddenPrefixes {
+				if strings.HasPrefix(raw, forbid) {
+					t.Errorf("%s imports forbidden package %q",
+						filepath.Base(path), raw)
+				}
+			}
+		}
+	}
+}
+
 // TestGoModDoesNotImportForbidden verifies that go.mod does not list any
 // forbidden packages as direct or indirect dependencies. This is an extra
 // guard at the module level.
