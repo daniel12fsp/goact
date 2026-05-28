@@ -4,14 +4,16 @@ package core
 type EventType string
 
 const (
-	EventClick    EventType = "click"
-	EventKeyDown  EventType = "keydown"
-	EventKeyUp    EventType = "keyup"
-	EventPointer  EventType = "pointer"
-	EventFocus    EventType = "focus"
-	EventBlur     EventType = "blur"
-	EventResize   EventType = "resize"
-	EventScroll   EventType = "scroll"
+	EventClick       EventType = "click"
+	EventKeyDown     EventType = "keydown"
+	EventKeyUp       EventType = "keyup"
+	EventPointer     EventType = "pointer"
+	EventFocus       EventType = "focus"
+	EventBlur        EventType = "blur"
+	EventResize      EventType = "resize"
+	EventScroll      EventType = "scroll"
+	EventClose       EventType = "close"
+	EventAppQuit     EventType = "app-quit"
 )
 
 // Target is an interface for anything that can receive and handle events.

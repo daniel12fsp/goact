@@ -14,6 +14,9 @@ type Runtime struct {
 	clock     Clock         // time source for deterministic testing
 	counters  FrameCounters
 
+	// Lifecycle state machine for runtime lifecycle tracking.
+	lifecycle LifecycleStateMachine
+
 	// Last presented frame pixel data, set by FrameLoop after Present
 	// when the driver implements RasterTarget.
 	lastImageWidth  int
@@ -109,12 +112,18 @@ func (r *Runtime) SetMaxHz(hz float64) {
 	}
 }
 
+// Lifecycle returns the lifecycle state machine for this runtime.
+func (r *Runtime) Lifecycle() *LifecycleStateMachine {
+	return &r.lifecycle
+}
+
 // Reset clears all runtime state including counters and last image.
 func (r *Runtime) Reset() {
 	r.dirty = false
 	r.pending = false
 	r.lastFrame = time.Time{}
 	r.counters = FrameCounters{}
+	r.lifecycle = LifecycleStateMachine{}
 	r.lastImageWidth = 0
 	r.lastImageHeight = 0
 	r.lastImagePixels = nil
