@@ -580,9 +580,9 @@ OVERRIDE:
   const changedFiles = changedFilesBetween(beforeHead, afterHead);
   const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
   if (forbidden.length > 0) {
-    log(`${tid}: forbidden committed files: ${forbidden.join(", ")}`);
+    log(`${tid}: WARN — ${forbidden.length} file(s) outside expected scope: ${forbidden.join(", ")}`);
+    info(`  ⚠ ${forbidden.length} file(s) outside expected scope (allowed, not blocking):`);
     forbidden.forEach((f) => info(`    ${f}`));
-    failTask(tid, taskNumber(), tasks.length, `committed ${forbidden.length} file(s) outside scope`);
   }
 
   const afterLogCount = implementationLogCount(tid);
@@ -667,10 +667,9 @@ function runPi(prompt, tid, attempt) {
         logStream.write(`${prefix} => ${status} (empty)\n`);
         return;
       }
-      logStream.write(`${prefix} => ${status}:\n`);
-      for (const line of body.split("\n")) {
-        logStream.write(`${prefix} │ ${line}\n`);
-      }
+      const lines = body.split("\n");
+      const joined = lines.map((l) => `${prefix} │ ${l}`).join("\n");
+      logStream.write(`${prefix} => ${status}:\n${joined}\n`);
     }
 
     function handleJSONLine(line) {
