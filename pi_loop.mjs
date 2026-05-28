@@ -103,6 +103,7 @@ function info(msg) {
 }
 
 // ── retry logic ─────────────────────────────────────────────────────────
+const stateGitPath = toGitPath(stateFile);
 const MAX_RETRIES = 3;
 const retries = new Map();
 class RetrySignal {}
@@ -112,7 +113,7 @@ function autoCommitWIP(tid, label) {
     const dirty = gitStatusShort();
     if (!dirty) return;
     log(`${tid}: auto-committing partial work (${label})`);
-    execSync("git add -A", { stdio: "ignore" });
+    execSync(`git add -A && git reset -q -- ${JSON.stringify(stateGitPath)}`, { stdio: "ignore" });
     execSync(`git commit -m ${JSON.stringify(`WIP: ${tid} — ${label}`)}`, {
       stdio: "ignore",
     });
@@ -191,8 +192,9 @@ if (!fs.existsSync("go.mod")) {
 }
 
 // git hygiene: task agents require a clean start, including no untracked files.
+// spec/task_state.jsonl is excluded (untracked checkpoint managed by pi_loop).
 try {
-  const status = execSync("git status --short", { encoding: "utf8" }).trim();
+  const status = gitStatusShort();
   if (status) {
     die(
       `git working tree is not clean — commit, remove, or stash before running:\n${status}`,
@@ -388,7 +390,16 @@ function getRemaining() {
 }
 
 function gitStatusShort() {
-  return execSync("git status --short", { encoding: "utf8" }).trim();
+  const raw = execSync("git status --short", { encoding: "utf8" }).trim();
+  if (!raw) return "";
+  return raw
+    .split("\n")
+    .filter((l) => {
+      // exclude untracked state file (managed outside git)
+      if (l.startsWith("??") && l.includes(stateGitPath)) return false;
+      return true;
+    })
+    .join("\n");
 }
 
 function gitHead() {
@@ -440,34 +451,13 @@ function implementationLogCount(taskID) {
 }
 
 function commitTaskState(taskID, taskCommitHash) {
-  const stateGitPath = toGitPath(stateFile);
   appendJSONL(stateFile, {
     task_id: taskID,
     status: "verified",
     commit_hash: taskCommitHash,
     timestamp: new Date().toISOString(),
   });
-
-  const status = gitStatusShort();
-  const changed = status ? status.split("\n").map((l) => l.slice(3)) : [];
-  if (changed.length !== 1 || changed[0] !== stateGitPath) {
-    die(
-      `unexpected dirty files after appending ${stateFile}:\n${status || "(none)"}`,
-    );
-  }
-
-  execSync(`git add ${JSON.stringify(stateGitPath)}`, { stdio: "ignore" });
-  execSync(
-    `git commit -m ${JSON.stringify(`chore: mark ${taskID} verified`)}`,
-    {
-      stdio: "ignore",
-    },
-  );
-
-  const finalStatus = gitStatusShort();
-  if (finalStatus) {
-    die(`git dirty after committing ${stateFile}:\n${finalStatus}`);
-  }
+  log(`${taskID}: state recorded (commit=${taskCommitHash})`);
 }
 
 while (true) {
