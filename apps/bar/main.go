@@ -9,6 +9,9 @@ import (
 	"toolkit/adapter/x11"
 	barapp "toolkit/apps/bar/app"
 	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/layout"
+	renderhless "toolkit/renderer/headless"
 )
 
 // Default launch configuration for the bar command.
@@ -69,23 +72,29 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 5. Select target FPS.
+	// 5. Validate snapshot preconditions before any side effects.
+	if err := cfg.ValidateSnapshot(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
+	// 6. Select target FPS.
 	fps := cfg.TargetFPS
 	if fps <= 0 {
 		fps = 60
 	}
 
-	// 6. Create system clock and service implementations.
+	// 7. Create system clock and service implementations.
 	clk := &sysClock{}
 	cpuSvc := &sysCPUService{}
 	volSvc := &sysVolumeService{}
 	clkSvc := &sysClockService{clock: clk, layout: time.Kitchen}
 
-	// 7. Create runtime and bar app.
+	// 8. Create runtime and bar app.
 	rt := core.NewRuntime(clk, float64(fps))
 	bar := barapp.NewBar(cpuSvc, volSvc, clkSvc, rt)
 
-	// 8. Resolve size expressions before driver init.
+	// 9. Resolve size expressions before driver init.
 	baseW, baseH := 1920, 1080
 	wPx, hPx, err := cfg.ResolveLaunchSizes(baseW, baseH)
 	if err != nil {
@@ -93,7 +102,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 9. Select and initialise platform driver.
+	// 10. Select and initialise platform driver.
 	var driver core.Driver
 	switch cfg.Mode {
 	case core.ModeHeadless:
@@ -108,7 +117,50 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 10. Run: poll services, present frames, clean up on exit.
+	// 11. Snapshot mode: render one frame, capture PNG, exit.
+	if cfg.Snapshot {
+		bar.Poll()
+
+		node := bar.Render()
+		viewport := flex.Rect{Width: float64(wPx), Height: float64(hPx)}
+		positionedNodes, _ := layout.LayoutNode(node, viewport)
+		ops := layout.BuildDrawOps(positionedNodes)
+
+		// Rasterize into a standalone PixelBuffer.
+		rast := renderhless.NewRasterizer(nil, nil)
+		buf := rast.Snapshot(wPx, hPx, ops, nil)
+
+		// Write the rendered pixels into the headless driver's back buffer
+		// so Present/Image() work with actual content.
+		hdrv, ok := driver.(*headless.Driver)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
+			_ = driver.Close()
+			os.Exit(1)
+		}
+		if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
+			_ = driver.Close()
+			os.Exit(1)
+		}
+		if err := driver.Present(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+			_ = driver.Close()
+			os.Exit(1)
+		}
+
+		// Save final snapshot PNG, overwriting any existing file.
+		if err := renderhless.SavePNG(buf, "snapshot-bar.png"); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot: %v\n", err)
+			_ = driver.Close()
+			os.Exit(1)
+		}
+
+		_ = driver.Close()
+		os.Exit(0)
+	}
+
+	// 12. Run: poll services, present frames, clean up on exit.
 	exitCode := run(bar, rt, driver, fps)
 	_ = driver.Close()
 	os.Exit(exitCode)

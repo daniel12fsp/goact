@@ -344,6 +344,24 @@ func (d *Driver) SetClipError(err error) {
 	d.clipError = err
 }
 
+// WriteBackBuffer writes the given RGBA pixel data into the back buffer.
+// The pixel slice must be exactly width * height * 4 bytes.
+// This lets external code fill the back buffer before Present, enabling
+// snapshot capture through the standard driver lifecycle.
+func (d *Driver) WriteBackBuffer(pixels []byte) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	expected := d.width * d.height * 4
+	if len(pixels) != expected {
+		return fmt.Errorf("headless: WriteBackBuffer: expected %d bytes, got %d", expected, len(pixels))
+	}
+
+	d.backBuf = NewPixelBuffer(d.width, d.height)
+	copy(d.backBuf.Pixels, pixels)
+	return nil
+}
+
 // Reset clears all driver state back to defaults.
 func (d *Driver) Reset() {
 	d.mu.Lock()

@@ -9,6 +9,9 @@ import (
 	"toolkit/adapter/x11"
 	sampleapp "toolkit/apps/sample/app"
 	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/layout"
+	renderhless "toolkit/renderer/headless"
 )
 
 // Default launch configuration for the sample command.
@@ -54,20 +57,26 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 5. Select target FPS.
+	// 5. Validate snapshot preconditions before any side effects.
+	if err := cfg.ValidateSnapshot(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
+	// 6. Select target FPS.
 	fps := cfg.TargetFPS
 	if fps <= 0 {
 		fps = 60
 	}
 
-	// 6. Create system clock and runtime.
+	// 7. Create system clock and runtime.
 	clk := &sysClock{}
 	rt := core.NewRuntime(clk, float64(fps))
 
-	// 7. Create sample screen (no external services required).
+	// 8. Create sample screen (no external services required).
 	screen := sampleapp.NewSampleScreen()
 
-	// 8. Resolve size expressions before driver init.
+	// 9. Resolve size expressions before driver init.
 	baseW, baseH := 1920, 1080
 	wPx, hPx, err := cfg.ResolveLaunchSizes(baseW, baseH)
 	if err != nil {
@@ -75,7 +84,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 9. Select and initialise platform driver.
+	// 10. Select and initialise platform driver.
 	var driver core.Driver
 	switch cfg.Mode {
 	case core.ModeHeadless:
@@ -90,7 +99,44 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 10. Run: render the screen, present frames, clean up on exit.
+	// 11. Snapshot mode: render one frame, capture PNG, exit.
+	if cfg.Snapshot {
+		node := screen.Render()
+		viewport := flex.Rect{Width: float64(wPx), Height: float64(hPx)}
+		positionedNodes, _ := layout.LayoutNode(&node, viewport)
+		ops := layout.BuildDrawOps(positionedNodes)
+
+		rast := renderhless.NewRasterizer(nil, nil)
+		buf := rast.Snapshot(wPx, hPx, ops, nil)
+
+		hdrv, ok := driver.(*headless.Driver)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
+			_ = driver.Close()
+			os.Exit(1)
+		}
+		if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
+			_ = driver.Close()
+			os.Exit(1)
+		}
+		if err := driver.Present(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+			_ = driver.Close()
+			os.Exit(1)
+		}
+
+		if err := renderhless.SavePNG(buf, "snapshot-sample.png"); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot: %v\n", err)
+			_ = driver.Close()
+			os.Exit(1)
+		}
+
+		_ = driver.Close()
+		os.Exit(0)
+	}
+
+	// 12. Run: render the screen, present frames, clean up on exit.
 	exitCode := run(screen, rt, driver, fps)
 	_ = driver.Close()
 	os.Exit(exitCode)
