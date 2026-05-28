@@ -1,0 +1,405 @@
+package headless
+
+import (
+	"image"
+	"math"
+
+	adapter "toolkit/adapter/headless"
+	"toolkit/core"
+	"toolkit/font"
+	"toolkit/layout"
+	"toolkit/styles"
+)
+
+// Rasterizer renders layout.DrawOp slices into RGBA PixelBuffers.
+//
+// Dependencies (style registry, font provider) are injected at construction.
+// Image pixel providers are supplied per Rasterize call because images
+// are resource handles resolved per frame.
+type Rasterizer struct {
+	registry     *styles.Registry
+	fontProvider font.Provider
+}
+
+// NewRasterizer creates a Rasterizer that resolves styles via registry and
+// loads glyphs via fontProvider. Both may be nil (styles default to zero,
+// text ops render nothing).
+func NewRasterizer(registry *styles.Registry, fontProvider font.Provider) *Rasterizer {
+	return &Rasterizer{
+		registry:     registry,
+		fontProvider: fontProvider,
+	}
+}
+
+// Rasterize renders ops into buf in order. imageProviders maps an image
+// source path (the value carried in layout.DrawOp.Data) to a
+// core.PixelImageProvider for sampled rendering.
+//
+// The clip stack is local to this call — subsequent calls start with an
+// empty clip stack (i.e. no clipping).
+func (r *Rasterizer) Rasterize(buf *adapter.PixelBuffer, ops []layout.DrawOp, imageProviders map[string]core.PixelImageProvider) {
+	if buf == nil || len(ops) == 0 {
+		return
+	}
+
+	clipStack := newClipStack(buf.Width, buf.Height)
+
+	for _, op := range ops {
+		switch op.Kind {
+		case layout.DrawOpRect:
+			r.rasterizeRect(buf, &op, clipStack)
+		case layout.DrawOpBorder:
+			r.rasterizeBorder(buf, &op, clipStack)
+		case layout.DrawOpText:
+			r.rasterizeText(buf, &op, clipStack)
+		case layout.DrawOpImage:
+			r.rasterizeImage(buf, &op, clipStack, imageProviders)
+		case layout.DrawOpClip:
+			clipStack.push(rectFromDrawOp(&op))
+		case layout.DrawOpClipPop:
+			clipStack.pop()
+		}
+	}
+}
+
+// --- rect fill ---
+
+func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
+	fill := r.resolveFillColor(op.Style)
+	if fill == nil {
+		return
+	}
+
+	rr := rectFromDrawOp(op)
+	cr := cs.current()
+	rr = intersectRect(rr, cr)
+	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+		return
+	}
+
+	fillRect(buf, rr, *fill)
+}
+
+func (r *Rasterizer) resolveFillColor(sid styles.ID) *styles.Color {
+	if r.registry == nil || sid == "" {
+		return nil
+	}
+	rs, ok := r.registry.Resolve(sid)
+	if !ok {
+		return nil
+	}
+	c := rs.Background
+	_, _, _, a := c.RGBA()
+	if a == 0 {
+		return nil
+	}
+	return &c
+}
+
+func (r *Rasterizer) resolveFGColor(sid styles.ID) *styles.Color {
+	if r.registry == nil || sid == "" {
+		return nil
+	}
+	rs, ok := r.registry.Resolve(sid)
+	if !ok {
+		return nil
+	}
+	c := rs.Foreground
+	return &c
+}
+
+// --- borders ---
+
+func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
+	var bd layout.BorderDesc
+	if op.Data != nil {
+		if d, ok := op.Data.(layout.BorderDesc); ok {
+			bd = d
+		}
+	}
+
+	fill := r.resolveFillColor(op.Style)
+	if fill == nil {
+		// Fall back to foreground if background not set.
+		fill = r.resolveFGColor(op.Style)
+	}
+	if fill == nil {
+		// If neither, use a default medium gray so borders are visible.
+		dflt := styles.NewColor(128, 128, 128, 255)
+		fill = &dflt
+	}
+
+	rr := rectFromDrawOp(op)
+	cr := cs.current()
+	rr = intersectRect(rr, cr)
+	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+		return
+	}
+
+	// Border segments: the op rect already represents the border segment
+	// (e.g. a thin strip for each side). Just fill it.
+	fillRect(buf, rr, *fill)
+	_ = bd // border desc carried for side info but rendering is uniform fill.
+}
+
+// --- bitmap text ---
+
+func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
+	text, ok := op.Data.(string)
+	if !ok || text == "" {
+		return
+	}
+
+	fg := r.resolveFGColor(op.Style)
+	if fg == nil {
+		// Default foreground: white.
+		dflt := styles.NewColor(255, 255, 255, 255)
+		fg = &dflt
+	}
+
+	cr := cs.current()
+
+	// Load the bitmap font face at a default size of 12px.
+	if r.fontProvider == nil {
+		return
+	}
+	face, err := r.fontProvider.Face("bitmap", 12)
+	if err != nil {
+		return
+	}
+
+	x := int(math.Round(op.Rect.X))
+	y := int(math.Round(op.Rect.Y))
+	baseline := y + face.Metrics().Ascent
+
+	for _, rn := range text {
+		g := face.Glyph(rn)
+		if g == nil {
+			continue
+		}
+		drawX := x + g.BearingX
+		drawY := baseline - g.BearingY
+
+		// Blit the glyph's 1-bit bitmap onto the buffer.
+		rasterizeGlyph(buf, g, drawX, drawY, fg, cr)
+
+		x += g.Advance + face.Kerning(0, rn)
+	}
+}
+
+func rasterizeGlyph(buf *adapter.PixelBuffer, g *font.Glyph, originX, originY int, color *styles.Color, clip image.Rectangle) {
+	r, gComp, b, a := color.RGBA()
+	for row := 0; row < g.Height; row++ {
+		for col := 0; col < g.Width; col++ {
+			px := originX + col
+			py := originY + row
+			if px < 0 || px >= buf.Width || py < 0 || py >= buf.Height {
+				continue
+			}
+			if !clipRectContains(clip, px, py) {
+				continue
+			}
+			// Check the 1-bit glyph bitmap.
+			byteIdx := row*((g.Width+7)/8) + col/8
+			bitIdx := uint(col % 8)
+			if byteIdx >= len(g.Pixels) {
+				continue
+			}
+			if g.Pixels[byteIdx]&(0x80>>bitIdx) == 0 {
+				continue
+			}
+			idx := (py*buf.Width + px) * 4
+			// Alpha-blend the glyph colour onto the buffer.
+			blendPixel(buf.Pixels, idx, r, gComp, b, a)
+		}
+	}
+}
+
+// --- images ---
+
+func (r *Rasterizer) rasterizeImage(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack, providers map[string]core.PixelImageProvider) {
+	source, ok := op.Data.(string)
+	if !ok || source == "" {
+		return
+	}
+	if providers == nil {
+		return
+	}
+	prov, ok := providers[source]
+	if !ok {
+		return
+	}
+
+	imgW, imgH := prov.Size()
+	if imgW <= 0 || imgH <= 0 {
+		return
+	}
+	imgPixels := prov.Pixels()
+
+	rr := rectFromDrawOp(op)
+	cr := cs.current()
+	rr = intersectRect(rr, cr)
+	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+		return
+	}
+
+	// Nearest-neighbour bilinear-ish scale — for MVP simplicity use
+	// point sampling (nearest neighbour).
+	drawScaledImage(buf, rr, imgW, imgH, imgPixels)
+}
+
+func drawScaledImage(buf *adapter.PixelBuffer, dst image.Rectangle, srcW, srcH int, srcPixels []byte) {
+	dxMin := max(0, dst.Min.X)
+	dyMin := max(0, dst.Min.Y)
+	dxMax := min(buf.Width, dst.Max.X)
+	dyMax := min(buf.Height, dst.Max.Y)
+
+	scaleX := float64(srcW) / float64(dst.Dx())
+	scaleY := float64(srcH) / float64(dst.Dy())
+
+	for dy := dyMin; dy < dyMax; dy++ {
+		sy := int(float64(dy-dst.Min.Y) * scaleY)
+		sy = clamp(sy, 0, srcH-1)
+		for dx := dxMin; dx < dxMax; dx++ {
+			sx := int(float64(dx-dst.Min.X) * scaleX)
+			sx = clamp(sx, 0, srcW-1)
+
+			srcIdx := (sy*srcW + sx) * 4
+			if srcIdx+3 >= len(srcPixels) {
+				continue
+			}
+			dstIdx := (dy*buf.Width + dx) * 4
+			buf.Pixels[dstIdx+0] = srcPixels[srcIdx+0]
+			buf.Pixels[dstIdx+1] = srcPixels[srcIdx+1]
+			buf.Pixels[dstIdx+2] = srcPixels[srcIdx+2]
+			buf.Pixels[dstIdx+3] = srcPixels[srcIdx+3]
+		}
+	}
+}
+
+// --- helpers ---
+
+// fillRect fills rr with the given color, clipped by buf bounds.
+func fillRect(buf *adapter.PixelBuffer, rr image.Rectangle, c styles.Color) {
+	r, g, b, a := c.RGBA()
+	if a == 255 {
+		// Fully opaque — direct fill (fast path).
+		x0 := max(0, rr.Min.X)
+		y0 := max(0, rr.Min.Y)
+		x1 := min(buf.Width, rr.Max.X)
+		y1 := min(buf.Height, rr.Max.Y)
+		rowStride := buf.Width * 4
+		for y := y0; y < y1; y++ {
+			base := y*rowStride + x0*4
+			for x := x0; x < x1; x++ {
+				idx := base + (x-x0)*4
+				buf.Pixels[idx+0] = r
+				buf.Pixels[idx+1] = g
+				buf.Pixels[idx+2] = b
+				buf.Pixels[idx+3] = 255
+			}
+		}
+		return
+	}
+	if a == 0 {
+		return
+	}
+	// Alpha blending path for semi-transparent fills.
+	x0 := max(0, rr.Min.X)
+	y0 := max(0, rr.Min.Y)
+	x1 := min(buf.Width, rr.Max.X)
+	y1 := min(buf.Height, rr.Max.Y)
+	rowStride := buf.Width * 4
+	sa := uint32(a)
+	for y := y0; y < y1; y++ {
+		base := y*rowStride + x0*4
+		for x := x0; x < x1; x++ {
+			idx := base + (x-x0)*4
+			da := uint32(buf.Pixels[idx+3])
+			oa := sa + da*(255-sa)/255
+			if oa == 0 {
+				continue
+			}
+			buf.Pixels[idx+0] = uint8((uint32(r)*sa + uint32(buf.Pixels[idx+0])*da*(255-sa)/255) / oa)
+			buf.Pixels[idx+1] = uint8((uint32(g)*sa + uint32(buf.Pixels[idx+1])*da*(255-sa)/255) / oa)
+			buf.Pixels[idx+2] = uint8((uint32(b)*sa + uint32(buf.Pixels[idx+2])*da*(255-sa)/255) / oa)
+			buf.Pixels[idx+3] = uint8(oa)
+		}
+	}
+}
+
+func blendPixel(pixels []byte, idx int, r, g, b, a uint8) {
+	sa := uint32(a)
+	da := uint32(pixels[idx+3])
+	oa := sa + da*(255-sa)/255
+	if oa == 0 {
+		return
+	}
+	pixels[idx+0] = uint8((uint32(r)*sa + uint32(pixels[idx+0])*da*(255-sa)/255) / oa)
+	pixels[idx+1] = uint8((uint32(g)*sa + uint32(pixels[idx+1])*da*(255-sa)/255) / oa)
+	pixels[idx+2] = uint8((uint32(b)*sa + uint32(pixels[idx+2])*da*(255-sa)/255) / oa)
+	pixels[idx+3] = uint8(oa)
+}
+
+// rectFromDrawOp converts a layout.DrawOp rect (flex.Rect with X,Y,Width,Height)
+// into an image.Rectangle for clipping math.
+func rectFromDrawOp(op *layout.DrawOp) image.Rectangle {
+	x := int(math.Round(op.Rect.X))
+	y := int(math.Round(op.Rect.Y))
+	w := int(math.Round(op.Rect.Width))
+	h := int(math.Round(op.Rect.Height))
+	return image.Rect(x, y, x+w, y+h)
+}
+
+// intersectRect returns the intersection of a and b.
+func intersectRect(a, b image.Rectangle) image.Rectangle {
+	return a.Intersect(b)
+}
+
+func clipRectContains(r image.Rectangle, x, y int) bool {
+	return x >= r.Min.X && x < r.Max.X && y >= r.Min.Y && y < r.Max.Y
+}
+
+func clamp(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// --- clip stack ---
+
+type clipStack struct {
+	stack []image.Rectangle
+	// defaultClip is the full-buffer rectangle used when stack is empty.
+	defaultClip image.Rectangle
+}
+
+func newClipStack(bufW, bufH int) *clipStack {
+	return &clipStack{
+		stack:       nil,
+		defaultClip: image.Rect(0, 0, bufW, bufH),
+	}
+}
+
+func (cs *clipStack) push(r image.Rectangle) {
+	cr := cs.current()
+	r = cr.Intersect(r)
+	cs.stack = append(cs.stack, r)
+}
+
+func (cs *clipStack) pop() {
+	if len(cs.stack) > 0 {
+		cs.stack = cs.stack[:len(cs.stack)-1]
+	}
+}
+
+func (cs *clipStack) current() image.Rectangle {
+	if len(cs.stack) == 0 {
+		return cs.defaultClip
+	}
+	return cs.stack[len(cs.stack)-1]
+}

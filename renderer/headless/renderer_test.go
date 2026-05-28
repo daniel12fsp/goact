@@ -1,0 +1,766 @@
+package headless
+
+import (
+	"testing"
+
+	adapter "toolkit/adapter/headless"
+	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/font"
+	"toolkit/layout"
+	"toolkit/styles"
+)
+
+// ---------------------------------------------------------------------------
+// Rect fill tests
+// ---------------------------------------------------------------------------
+
+func TestRasterize_FillRect(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("red-box", styles.WithBackground(styles.NewColor(255, 0, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "red-box",
+			Rect:  rectF(0, 0, 10, 10),
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Every pixel should be fully red opaque.
+	for y := 0; y < 10; y++ {
+		for x := 0; x < 10; x++ {
+			idx := (y*10 + x) * 4
+			if buf.Pixels[idx+0] != 255 || buf.Pixels[idx+1] != 0 || buf.Pixels[idx+2] != 0 || buf.Pixels[idx+3] != 255 {
+				t.Errorf("pixel (%d,%d) = [%d,%d,%d,%d], want [255,0,0,255]",
+					x, y, buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+				return
+			}
+		}
+	}
+}
+
+func TestRasterize_PartialFillRect(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("blue", styles.WithBackground(styles.NewColor(0, 0, 255, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "blue",
+			Rect:  rectF(5, 5, 10, 10),
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Center (10,10) should be blue.
+	idx := (10*20 + 10) * 4
+	if buf.Pixels[idx+0] != 0 || buf.Pixels[idx+1] != 0 || buf.Pixels[idx+2] != 255 || buf.Pixels[idx+3] != 255 {
+		t.Errorf("center pixel = [%d,%d,%d,%d], want [0,0,255,255]",
+			buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+	}
+	// Corner (0,0) should be transparent (unchanged).
+	if buf.Pixels[0] != 0 || buf.Pixels[1] != 0 || buf.Pixels[2] != 0 || buf.Pixels[3] != 0 {
+		t.Errorf("corner pixel should be transparent, got [%d,%d,%d,%d]",
+			buf.Pixels[0], buf.Pixels[1], buf.Pixels[2], buf.Pixels[3])
+	}
+}
+
+func TestRasterize_FillRectNoStyle(t *testing.T) {
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(10, 10)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpRect,
+			Rect: rectF(0, 0, 10, 10),
+			Z:    0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// No style — rect should not be drawn (all transparent).
+	for i := 0; i < len(buf.Pixels); i++ {
+		if buf.Pixels[i] != 0 {
+			t.Errorf("pixel[%d] = %d, want 0 (transparent)", i, buf.Pixels[i])
+			return
+		}
+	}
+}
+
+func TestRasterize_FillRectClipsToBuffer(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("green", styles.WithBackground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(5, 5)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "green",
+			Rect:  rectF(-5, -5, 20, 20), // extends beyond buffer
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// All pixels should be green (filled because clip to buffer).
+	for y := 0; y < 5; y++ {
+		for x := 0; x < 5; x++ {
+			idx := (y*5 + x) * 4
+			if buf.Pixels[idx+0] != 0 || buf.Pixels[idx+1] != 255 || buf.Pixels[idx+2] != 0 || buf.Pixels[idx+3] != 255 {
+				t.Errorf("pixel (%d,%d) = [%d,%d,%d,%d], want [0,255,0,255]",
+					x, y, buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+				return
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Border tests
+// ---------------------------------------------------------------------------
+
+func TestRasterize_Border(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("bordered", styles.WithBackground(styles.NewColor(100, 100, 100, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	// Simulate a top border: a 1px tall strip at y=0, width 10.
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpBorder,
+			Style: "bordered",
+			Rect:  rectF(0, 0, 10, 1),
+			Z:     0,
+			Data:  layout.BorderDesc{Top: 1},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// The 1px top border should be filled with the style's background.
+	for x := 0; x < 10; x++ {
+		idx := x * 4 // row 0, col x
+		if buf.Pixels[idx+0] != 100 || buf.Pixels[idx+1] != 100 || buf.Pixels[idx+2] != 100 || buf.Pixels[idx+3] != 255 {
+			t.Errorf("border pixel at x=%d = [%d,%d,%d,%d], want [100,100,100,255]",
+				x, buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+			return
+		}
+	}
+}
+
+func TestRasterize_BorderFallsBackToFG(t *testing.T) {
+	reg := styles.NewRegistry()
+	// Register a style with foreground but no background.
+	reg.Register("fg-border", styles.WithForeground(styles.NewColor(200, 200, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(5, 5)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpBorder,
+			Style: "fg-border",
+			Rect:  rectF(0, 0, 5, 1),
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	idx := 0 // first pixel
+	if buf.Pixels[idx+0] != 200 || buf.Pixels[idx+1] != 200 || buf.Pixels[idx+2] != 0 || buf.Pixels[idx+3] != 255 {
+		t.Errorf("border pixel = [%d,%d,%d,%d], want [200,200,0,255]",
+			buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+	}
+}
+
+func TestRasterize_BorderDefaultColor(t *testing.T) {
+	// No style registry at all — border should use default gray.
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(4, 4)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpBorder,
+			Rect: rectF(0, 0, 4, 1),
+			Z:    0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	idx := 0
+	if buf.Pixels[idx+0] != 128 || buf.Pixels[idx+1] != 128 || buf.Pixels[idx+2] != 128 || buf.Pixels[idx+3] != 255 {
+		t.Errorf("border pixel = [%d,%d,%d,%d], want [128,128,128,255]",
+			buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Clip tests
+// ---------------------------------------------------------------------------
+
+func TestRasterize_ClipRect(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("red", styles.WithBackground(styles.NewColor(255, 0, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	ops := []layout.DrawOp{
+		// Push clip to top-left 5x5 quadrant.
+		{Kind: layout.DrawOpClip, Rect: rectF(0, 0, 5, 5), Z: 0},
+		// Fill entire buffer red — should only paint inside clip.
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "red",
+			Rect:  rectF(0, 0, 10, 10),
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// (3,3) inside clip: should be red.
+	idxIn := (3*10 + 3) * 4
+	if buf.Pixels[idxIn+0] != 255 || buf.Pixels[idxIn+3] != 255 {
+		t.Errorf("inside clip pixel = [%d,%d,%d,%d], want red opaque",
+			buf.Pixels[idxIn+0], buf.Pixels[idxIn+1], buf.Pixels[idxIn+2], buf.Pixels[idxIn+3])
+	}
+	// (7,7) outside clip: should be transparent.
+	idxOut := (7*10 + 7) * 4
+	if buf.Pixels[idxOut+0] != 0 || buf.Pixels[idxOut+1] != 0 || buf.Pixels[idxOut+2] != 0 || buf.Pixels[idxOut+3] != 0 {
+		t.Errorf("outside clip pixel = [%d,%d,%d,%d], want transparent",
+			buf.Pixels[idxOut+0], buf.Pixels[idxOut+1], buf.Pixels[idxOut+2], buf.Pixels[idxOut+3])
+	}
+}
+
+func TestRasterize_ClipNested(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("blue", styles.WithBackground(styles.NewColor(0, 0, 255, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpClip, Rect: rectF(0, 0, 15, 15), Z: 0},
+		{Kind: layout.DrawOpClip, Rect: rectF(5, 5, 10, 10), Z: 0},
+		// Fill whole buffer blue — should only fill intersection of clips.
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "blue",
+			Rect:  rectF(0, 0, 20, 20),
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// (10,10) inside both clips: should be blue.
+	idxIn := (10*20 + 10) * 4
+	if buf.Pixels[idxIn+0] != 0 || buf.Pixels[idxIn+1] != 0 || buf.Pixels[idxIn+2] != 255 || buf.Pixels[idxIn+3] != 255 {
+		t.Errorf("inside nested clip pixel = [%d,%d,%d,%d], want blue opaque",
+			buf.Pixels[idxIn+0], buf.Pixels[idxIn+1], buf.Pixels[idxIn+2], buf.Pixels[idxIn+3])
+	}
+	// (2,2) inside outer clip but outside inner: should be transparent.
+	idxOut := (2*20 + 2) * 4
+	if buf.Pixels[idxOut+0] != 0 || buf.Pixels[idxOut+1] != 0 || buf.Pixels[idxOut+2] != 0 || buf.Pixels[idxOut+3] != 0 {
+		t.Errorf("outside inner clip pixel = [%d,%d,%d,%d], want transparent",
+			buf.Pixels[idxOut+0], buf.Pixels[idxOut+1], buf.Pixels[idxOut+2], buf.Pixels[idxOut+3])
+	}
+}
+
+func TestRasterize_ClipPop(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("green", styles.WithBackground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpClip, Rect: rectF(0, 0, 3, 3), Z: 0},
+		// Fill inside clip
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "green",
+			Rect:  rectF(0, 0, 10, 10),
+			Z:     0,
+		},
+		{Kind: layout.DrawOpClipPop, Z: 0},
+		// Fill entire buffer — should fill everything after clip is popped.
+		{
+			Kind:  layout.DrawOpRect,
+			Style: "green",
+			Rect:  rectF(0, 0, 10, 10),
+			Z:     0,
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// All pixels should now be green.
+	for y := 0; y < 10; y++ {
+		for x := 0; x < 10; x++ {
+			idx := (y*10 + x) * 4
+			if buf.Pixels[idx+0] != 0 || buf.Pixels[idx+1] != 255 || buf.Pixels[idx+2] != 0 || buf.Pixels[idx+3] != 255 {
+				t.Errorf("pixel (%d,%d) after clip pop = [%d,%d,%d,%d], want green opaque",
+					x, y, buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+				return
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Bitmap text tests
+// ---------------------------------------------------------------------------
+
+func TestRasterize_Text(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("text", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "text",
+			Rect:  rectF(2, 4, 50, 12),
+			Z:     0,
+			Data:  "A", // capital A should have non-zero pixels
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Capital A has a filled pixel pattern. Check that at least some
+	// pixels in the glyph area are green.
+	found := false
+	for y := 4; y < 4+8 && y < buf.Height; y++ {
+		for x := 2; x < 2+8 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 { // green channel
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Error("no green text pixels found — glyph 'A' should have filled pixels")
+	}
+}
+
+func TestRasterize_TextEmptyString(t *testing.T) {
+	r := NewRasterizer(nil, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(10, 10)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "",
+			Rect:  rectF(0, 0, 10, 10),
+			Z:     0,
+			Data:  "",
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Should not panic, buffer should remain transparent.
+	for _, v := range buf.Pixels {
+		if v != 0 {
+			t.Errorf("pixel = %d, want 0", v)
+			return
+		}
+	}
+}
+
+func TestRasterize_TextDefaultFG(t *testing.T) {
+	// No style registry — text should use default white foreground.
+	r := NewRasterizer(nil, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(20, 10)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "",
+			Rect:  rectF(0, 0, 20, 10),
+			Z:     0,
+			Data:  "A",
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Capital A has some filled pixels.
+	found := false
+	for _, v := range buf.Pixels {
+		if v == 255 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("no white text pixels found")
+	}
+}
+
+func TestRasterize_TextWithAlphaFG(t *testing.T) {
+	reg := styles.NewRegistry()
+	// Semi-transparent blue foreground.
+	reg.Register("alpha-text", styles.WithForeground(styles.NewColor(0, 0, 255, 128)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(20, 10)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "alpha-text",
+			Rect:  rectF(0, 0, 20, 10),
+			Z:     0,
+			Data:  "A",
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Check that some pixels have alpha blend (not fully opaque).
+	foundNonOpaque := false
+	for y := 0; y < buf.Height; y++ {
+		for x := 0; x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] != 0 && buf.Pixels[idx+3] != 255 {
+				foundNonOpaque = true
+				break
+			}
+		}
+	}
+	if !foundNonOpaque {
+		t.Error("expected some alpha-blended pixels for semi-transparent text")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Image tests
+// ---------------------------------------------------------------------------
+
+func TestRasterize_Image(t *testing.T) {
+	// Create a 4x4 checkerboard image via a test provider.
+	prov := &testPixelProvider{width: 4, height: 4}
+	// Fill with pattern: red at (0,0), blue at (2,2)
+	prov.pixels = make([]byte, 4*4*4)
+	// (0,0) = red
+	prov.pixels[0] = 255
+	prov.pixels[1] = 0
+	prov.pixels[2] = 0
+	prov.pixels[3] = 255
+	// (2,2) = blue
+	idx := (2*4 + 2) * 4
+	prov.pixels[idx+0] = 0
+	prov.pixels[idx+1] = 0
+	prov.pixels[idx+2] = 255
+	prov.pixels[idx+3] = 255
+
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(8, 8)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpImage,
+			Rect: rectF(0, 0, 8, 8),
+			Z:    0,
+			Data: "test-img",
+		},
+	}
+	r.Rasterize(buf, ops, map[string]core.PixelImageProvider{"test-img": prov})
+
+	// (0,0) should be red (from source).
+	idx00 := 0
+	if buf.Pixels[idx00+0] != 255 || buf.Pixels[idx00+1] != 0 || buf.Pixels[idx00+2] != 0 || buf.Pixels[idx00+3] != 255 {
+		t.Errorf("pixel (0,0) = [%d,%d,%d,%d], want [255,0,0,255]",
+			buf.Pixels[idx00+0], buf.Pixels[idx00+1], buf.Pixels[idx00+2], buf.Pixels[idx00+3])
+	}
+	// Center pixel should be blue (from source (2,2) mapped to (4,4) in 8x8).
+	idxCenter := (4*8 + 4) * 4
+	if buf.Pixels[idxCenter+0] != 0 || buf.Pixels[idxCenter+1] != 0 || buf.Pixels[idxCenter+2] != 255 || buf.Pixels[idxCenter+3] != 255 {
+		t.Errorf("pixel (4,4) = [%d,%d,%d,%d], want [0,0,255,255]",
+			buf.Pixels[idxCenter+0], buf.Pixels[idxCenter+1], buf.Pixels[idxCenter+2], buf.Pixels[idxCenter+3])
+	}
+}
+
+func TestRasterize_ImageMissingProvider(t *testing.T) {
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(4, 4)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpImage,
+			Rect: rectF(0, 0, 4, 4),
+			Z:    0,
+			Data: "missing-img",
+		},
+	}
+	// No image providers — should be no-op.
+	r.Rasterize(buf, ops, nil)
+
+	for _, v := range buf.Pixels {
+		if v != 0 {
+			t.Errorf("pixel = %d, want 0 (transparent)", v)
+			return
+		}
+	}
+}
+
+func TestRasterize_ImageEmptySource(t *testing.T) {
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(4, 4)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpImage,
+			Rect: rectF(0, 0, 4, 4),
+			Z:    0,
+			Data: "",
+		},
+	}
+	r.Rasterize(buf, ops, map[string]core.PixelImageProvider{})
+	// Should not panic.
+}
+
+func TestRasterize_ImageScaledClipped(t *testing.T) {
+	prov := &testPixelProvider{width: 2, height: 2, pixels: make([]byte, 2*2*4)}
+	// All white
+	for i := range prov.pixels {
+		prov.pixels[i] = 255
+	}
+
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(4, 4)
+	// Draw image beyond buffer bounds — should clip.
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpImage,
+			Rect: rectF(-2, -2, 8, 8),
+			Z:    0,
+			Data: "big",
+		},
+	}
+	r.Rasterize(buf, ops, map[string]core.PixelImageProvider{"big": prov})
+
+	// All pixels should be white.
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 4; x++ {
+			idx := (y*4 + x) * 4
+			if buf.Pixels[idx+0] != 255 || buf.Pixels[idx+1] != 255 || buf.Pixels[idx+2] != 255 || buf.Pixels[idx+3] != 255 {
+				t.Errorf("pixel (%d,%d) = [%d,%d,%d,%d], want [255,255,255,255]",
+					x, y, buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+				return
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Integration test: composite scene
+// ---------------------------------------------------------------------------
+
+func TestRasterize_CompositeScene(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("bg", styles.WithBackground(styles.NewColor(40, 40, 40, 255)))
+	reg.Register("panel", styles.WithBackground(styles.NewColor(200, 200, 200, 255)))
+	reg.Register("title", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	reg.Register("button", styles.WithBackground(styles.NewColor(0, 120, 200, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(100, 60)
+
+	ops := []layout.DrawOp{
+		// Background fill
+		{Kind: layout.DrawOpRect, Style: "bg", Rect: rectF(0, 0, 100, 60), Z: 0},
+
+		// Panel fill
+		{Kind: layout.DrawOpRect, Style: "panel", Rect: rectF(10, 10, 80, 40), Z: 1},
+
+		// Title text "Hello"
+		{Kind: layout.DrawOpText, Style: "title", Rect: rectF(15, 15, 70, 12), Z: 2, Data: "Hello"},
+
+		// Button fill
+		{Kind: layout.DrawOpRect, Style: "button", Rect: rectF(30, 35, 40, 12), Z: 3},
+
+		// Button border top
+		{Kind: layout.DrawOpBorder, Style: "button", Rect: rectF(30, 35, 40, 1), Z: 4, Data: layout.BorderDesc{Top: 1}},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// (50,30) is inside the panel area, should be panel-colored (200,200,200).
+	idxPanel := (30*100 + 50) * 4
+	if buf.Pixels[idxPanel+0] != 200 || buf.Pixels[idxPanel+1] != 200 || buf.Pixels[idxPanel+2] != 200 || buf.Pixels[idxPanel+3] != 255 {
+		t.Errorf("panel pixel = [%d,%d,%d,%d], want [200,200,200,255]",
+			buf.Pixels[idxPanel+0], buf.Pixels[idxPanel+1], buf.Pixels[idxPanel+2], buf.Pixels[idxPanel+3])
+	}
+
+	// (50,40) is inside the button area, should be blue-ish (0,120,200).
+	idxBtn := (40*100 + 50) * 4
+	if buf.Pixels[idxBtn+0] != 0 || buf.Pixels[idxBtn+1] != 120 || buf.Pixels[idxBtn+2] != 200 || buf.Pixels[idxBtn+3] != 255 {
+		t.Errorf("button pixel = [%d,%d,%d,%d], want [0,120,200,255]",
+			buf.Pixels[idxBtn+0], buf.Pixels[idxBtn+1], buf.Pixels[idxBtn+2], buf.Pixels[idxBtn+3])
+	}
+
+	// (0,0) is corner, should be background (40,40,40).
+	idxBg := 0
+	if buf.Pixels[idxBg+0] != 40 || buf.Pixels[idxBg+1] != 40 || buf.Pixels[idxBg+2] != 40 || buf.Pixels[idxBg+3] != 255 {
+		t.Errorf("background pixel = [%d,%d,%d,%d], want [40,40,40,255]",
+			buf.Pixels[idxBg+0], buf.Pixels[idxBg+1], buf.Pixels[idxBg+2], buf.Pixels[idxBg+3])
+	}
+
+	// Text should have rendered some white pixels.
+	textFound := false
+	for y := 15; y < 30 && y < buf.Height; y++ {
+		for x := 15; x < 85 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 255 && buf.Pixels[idx+1] == 255 && buf.Pixels[idx+2] == 255 {
+				textFound = true
+				break
+			}
+		}
+	}
+	if !textFound {
+		t.Error("no white text pixels found in composite scene")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Determinism test
+// ---------------------------------------------------------------------------
+
+func TestRasterize_Deterministic(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("fill", styles.WithBackground(styles.NewColor(100, 100, 100, 200)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "fill", Rect: rectF(0, 0, 10, 10), Z: 0},
+		{Kind: layout.DrawOpText, Style: "", Rect: rectF(1, 1, 8, 8), Z: 1, Data: "X"},
+	}
+
+	// Rasterize twice and compare.
+	buf1 := adapter.NewPixelBuffer(10, 10)
+	r.Rasterize(buf1, ops, nil)
+
+	buf2 := adapter.NewPixelBuffer(10, 10)
+	r.Rasterize(buf2, ops, nil)
+
+	if len(buf1.Pixels) != len(buf2.Pixels) {
+		t.Fatalf("pixel lengths differ: %d vs %d", len(buf1.Pixels), len(buf2.Pixels))
+	}
+	for i := range buf1.Pixels {
+		if buf1.Pixels[i] != buf2.Pixels[i] {
+			t.Errorf("pixel[%d] differs: %d vs %d", i, buf1.Pixels[i], buf2.Pixels[i])
+			return
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Nil/edge cases
+// ---------------------------------------------------------------------------
+
+func TestRasterize_NilBuffer(t *testing.T) {
+	r := NewRasterizer(nil, nil)
+	// Should not panic.
+	r.Rasterize(nil, nil, nil)
+}
+
+func TestRasterize_EmptyOps(t *testing.T) {
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(5, 5)
+	r.Rasterize(buf, nil, nil)
+	r.Rasterize(buf, []layout.DrawOp{}, nil)
+	// Buffer should remain untouched.
+	for _, v := range buf.Pixels {
+		if v != 0 {
+			t.Errorf("pixel = %d, want 0 after empty ops", v)
+			return
+		}
+	}
+}
+
+func TestRasterize_OverlappingRects(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("a", styles.WithBackground(styles.NewColor(255, 0, 0, 255))) // red
+	reg.Register("b", styles.WithBackground(styles.NewColor(0, 0, 255, 128))) // semi-transparent blue
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "a", Rect: rectF(0, 0, 10, 10), Z: 0},
+		{Kind: layout.DrawOpRect, Style: "b", Rect: rectF(0, 0, 10, 10), Z: 1},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Blue drawn over red. Since blue is semi-transparent, pixel should
+	// be a blend: (255*128 + 255*127)/255 = 255, g=0, b=(0*128+255*127)/255 = 127
+	// Actually let's check: alpha blend:
+	// src=(0,0,255,128), dst=(255,0,0,255)
+	// sa=128, da=255
+	// oa = 255 - (255-sa)*(255-da)/255 = 255 - 127*0/255 = 255
+	// R = (0*128 + 255*127)/255 = 127
+	// G = (0*128 + 0*127)/255 = 0
+	// B = (255*128 + 0*127)/255 = 128
+	idx := 0
+	if buf.Pixels[idx+0] != 127 || buf.Pixels[idx+1] != 0 || buf.Pixels[idx+2] != 128 || buf.Pixels[idx+3] != 255 {
+		t.Errorf("overlap pixel = [%d,%d,%d,%d], want [127,0,128,255]",
+			buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+	}
+}
+
+func TestRasterize_ClipOnlyNoDraw(t *testing.T) {
+	// Clip ops without any draw ops should not panic.
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(5, 5)
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpClip, Rect: rectF(0, 0, 2, 2), Z: 0},
+		{Kind: layout.DrawOpClipPop, Z: 0},
+	}
+	r.Rasterize(buf, ops, nil)
+	// All transparent.
+	for _, v := range buf.Pixels {
+		if v != 0 {
+			t.Errorf("pixel = %d, want 0", v)
+			return
+		}
+	}
+}
+
+func TestRasterize_ClipPopOnEmptyStack(t *testing.T) {
+	// Pop when clip stack is empty should be a no-op.
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(5, 5)
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpClipPop, Z: 0},
+	}
+	r.Rasterize(buf, ops, nil)
+	// Should not panic.
+}
+
+func TestRasterize_NonStringData(t *testing.T) {
+	// Text op with non-string Data should not panic.
+	r := NewRasterizer(nil, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(5, 5)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpText,
+			Rect: rectF(0, 0, 5, 5),
+			Z:    0,
+			Data: 42, // int, not string
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+}
+
+// ---------------------------------------------------------------------------
+// test helpers
+// ---------------------------------------------------------------------------
+
+// testPixelProvider implements core.PixelImageProvider for testing.
+type testPixelProvider struct {
+	width, height int
+	pixels        []byte
+}
+
+func (p *testPixelProvider) Size() (int, int) { return p.width, p.height }
+func (p *testPixelProvider) Pixels() []byte   { return p.pixels }
+
+// rectF is a convenience to create a flex.Rect from x,y,w,h.
+func rectF(x, y, w, h float64) flex.Rect {
+	return flex.Rect{X: x, Y: y, Width: w, Height: h}
+}
