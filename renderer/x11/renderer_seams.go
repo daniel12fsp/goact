@@ -11,6 +11,7 @@ var (
 	ErrGLTextureCreate   = errors.New("x11: GL texture create not available")
 	ErrGLFontAtlasCreate = errors.New("x11: GL font atlas create not available")
 	ErrGLImageUpload     = errors.New("x11: GL image upload not available")
+	ErrX11Paint          = errors.New("x11: paint not available")
 )
 
 // TextureID is an opaque handle to an OpenGL texture object.
@@ -44,6 +45,12 @@ type ImageUploadFunc func(prov core.PixelImageProvider) (TextureID, error)
 // ImageDeleteFunc releases a GL texture previously uploaded from an image.
 type ImageDeleteFunc func(id TextureID)
 
+// PaintFunc fills an X11 window with a solid RGBA color.
+// width and height are the window dimensions in pixels.
+// color is an RGBA quad with each component in [0, 255].
+// Returns an error when the paint operation is not available.
+type PaintFunc func(width, height int, color [4]uint8) error
+
 // TextureSeams groups injectable function pointers for GL texture operations.
 // Each field can be replaced in tests with a fake to enable deterministic,
 // GPU-independent verification.
@@ -65,15 +72,17 @@ type ImageSeams struct {
 }
 
 // RendererSeams aggregates all injectable function pointers for the X11
-// renderer GL layer. Each subgroup can be independently replaced in tests.
+// renderer GL layer and placeholder paint. Each subgroup can be
+// independently replaced in tests.
 type RendererSeams struct {
 	Texture TextureSeams
 	Font    FontSeams
 	Image   ImageSeams
+	Paint   PaintFunc
 }
 
 // DefaultRendererSeams returns a RendererSeams value wired to stub
-// implementations that return the appropriate ErrGL* sentinel errors.
+// implementations that return the appropriate Err* sentinel errors.
 //
 // Use in production driver code that compiles against the stub package.
 // Tests replace individual fields with fakes.
@@ -96,6 +105,9 @@ func DefaultRendererSeams() RendererSeams {
 				return 0, ErrGLImageUpload
 			},
 			DeleteImage: func(id TextureID) {},
+		},
+		Paint: func(width, height int, color [4]uint8) error {
+			return ErrX11Paint
 		},
 	}
 }

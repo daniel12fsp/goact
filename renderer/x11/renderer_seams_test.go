@@ -305,7 +305,7 @@ func TestDiagnosticSinkUsageInSeam(t *testing.T) {
 		return 1, nil
 	})
 
-	// Call with invalid data (nil pixels, zero width) → should report warn.
+	// Call with invalid data (nil pixels, zero width) -> should report warn.
 	_, _ = seam(core.ImageData{})
 	if len(sink.reports) != 1 {
 		t.Fatalf("expected 1 diagnostic report, got %d", len(sink.reports))
@@ -317,7 +317,7 @@ func TestDiagnosticSinkUsageInSeam(t *testing.T) {
 		t.Errorf("message = %q, want %q", sink.reports[0].message, "invalid image data for texture creation")
 	}
 
-	// Call with valid data → should report info.
+	// Call with valid data -> should report info.
 	_, _ = seam(core.ImageData{
 		Width:  1,
 		Height: 1,
@@ -332,5 +332,64 @@ func TestDiagnosticSinkUsageInSeam(t *testing.T) {
 	}
 	if sink.reports[1].message != "texture created" {
 		t.Errorf("message = %q, want %q", sink.reports[1].message, "texture created")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// PaintFunc and ErrX11Paint
+// ---------------------------------------------------------------------------
+
+func TestDefaultPaintReturnsErrX11Paint(t *testing.T) {
+	seams := DefaultRendererSeams()
+	err := seams.Paint(100, 50, [4]uint8{0x2E, 0x3B, 0x4E, 0xFF})
+	if err != ErrX11Paint {
+		t.Errorf("default Paint error = %v, want %v", err, ErrX11Paint)
+	}
+}
+
+func TestPaintReplacesSeam(t *testing.T) {
+	called := false
+	s := DefaultRendererSeams()
+	s.Paint = func(width, height int, color [4]uint8) error {
+		called = true
+		return nil
+	}
+	err := s.Paint(100, 50, [4]uint8{0, 0, 0, 255})
+	if err != nil {
+		t.Errorf("Paint error = %v, want nil", err)
+	}
+	if !called {
+		t.Error("Paint seam was not called")
+	}
+}
+
+func TestPaintAcceptsPlaceholderColor(t *testing.T) {
+	var captured [4]uint8
+	s := DefaultRendererSeams()
+	s.Paint = func(width, height int, color [4]uint8) error {
+		captured = color
+		return nil
+	}
+
+	_ = s.Paint(640, 480, PlaceholderColor)
+	if captured != PlaceholderColor {
+		t.Errorf("captured color = %v, want %v", captured, PlaceholderColor)
+	}
+}
+
+func TestPaintPassesDimensions(t *testing.T) {
+	var capW, capH int
+	s := DefaultRendererSeams()
+	s.Paint = func(width, height int, color [4]uint8) error {
+		capW, capH = width, height
+		return nil
+	}
+
+	_ = s.Paint(1024, 768, [4]uint8{255, 255, 255, 255})
+	if capW != 1024 {
+		t.Errorf("width = %d, want 1024", capW)
+	}
+	if capH != 768 {
+		t.Errorf("height = %d, want 768", capH)
 	}
 }
