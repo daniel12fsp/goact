@@ -790,6 +790,76 @@ func TestClockWithRuntime(t *testing.T) {
 	}
 }
 
+// ──────────────────────────────────────────────
+// ComponentSnapshot testkit helper tests
+// ──────────────────────────────────────────────
+
+func TestBuildComponentSnapshot(t *testing.T) {
+	t.Parallel()
+	cs := BuildComponentSnapshot("mybutton", "Button")
+	if cs.Name != "mybutton" {
+		t.Errorf("Name: want %q, got %q", "mybutton", cs.Name)
+	}
+	if cs.Kind != "Button" {
+		t.Errorf("Kind: want %q, got %q", "Button", cs.Kind)
+	}
+	if cs.Input != nil {
+		t.Error("Input should be nil for a plain component snapshot")
+	}
+	if len(cs.Signals) != 0 {
+		t.Errorf("Signals should be empty, got %d", len(cs.Signals))
+	}
+}
+
+func TestComponentSnapshotFromSignal(t *testing.T) {
+	t.Parallel()
+	sig := core.SignalSnapshot{Name: "count", Value: "10"}
+	cs := ComponentSnapshotFromSignal(sig)
+	if cs.Name != "count" {
+		t.Errorf("Name: want %q, got %q", "count", cs.Name)
+	}
+	if cs.Kind != "Signal" {
+		t.Errorf("Kind: want %q, got %q", "Signal", cs.Kind)
+	}
+	if len(cs.Signals) != 1 || cs.Signals[0].Value != "10" {
+		t.Errorf("Signals: want [count=10], got %v", cs.Signals)
+	}
+	if cs.Input != nil {
+		t.Error("Input should be nil for a signal component snapshot")
+	}
+}
+
+func TestComponentSnapshotFromInput(t *testing.T) {
+	t.Parallel()
+	cs := ComponentSnapshotFromInput("hello", 3)
+	if cs.Name != "hello" {
+		t.Errorf("Name: want %q, got %q", "hello", cs.Name)
+	}
+	if cs.Kind != "Input" {
+		t.Errorf("Kind: want %q, got %q", "Input", cs.Kind)
+	}
+	if cs.Input == nil {
+		t.Fatal("Input should be non-nil for an input component snapshot")
+	}
+	if cs.Input.Text != "hello" || cs.Input.Cursor != 3 {
+		t.Errorf("Input: want {Text:hello Cursor:3}, got %+v", cs.Input)
+	}
+}
+
+func TestComponentSnapshotFromInputZeroCursor(t *testing.T) {
+	t.Parallel()
+	cs := ComponentSnapshotFromInput("", 0)
+	if cs.Name != "" {
+		t.Errorf("Name: want empty, got %q", cs.Name)
+	}
+	if cs.Input == nil {
+		t.Fatal("Input should be non-nil")
+	}
+	if cs.Input.Text != "" || cs.Input.Cursor != 0 {
+		t.Errorf("Input: want {Text: Cursor:0}, got %+v", cs.Input)
+	}
+}
+
 // trackedImage records its Release call for test assertions.
 type trackedImage struct {
 	releaseFn func()

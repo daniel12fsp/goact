@@ -91,3 +91,27 @@ func DrawOpKinds(frame render.Frame) []string {
 	}
 	return kinds
 }
+
+// BuildComponentSnapshot creates a ComponentSnapshot with the given name and kind.
+func BuildComponentSnapshot(name, kind string) core.ComponentSnapshot {
+	return core.ComponentSnapshot{Name: name, Kind: kind}
+}
+
+// ComponentSnapshotFromSignal builds a ComponentSnapshot wrapping a single signal.
+func ComponentSnapshotFromSignal(sig core.SignalSnapshot) core.ComponentSnapshot {
+	return core.ComponentSnapshot{
+		Name:    sig.Name,
+		Kind:    "Signal",
+		Signals: []core.SignalSnapshot{sig},
+	}
+}
+
+// ComponentSnapshotFromInput builds a ComponentSnapshot wrapping an input state.
+func ComponentSnapshotFromInput(text string, cursor int) core.ComponentSnapshot {
+	in := &core.InputSnapshot{Text: text, Cursor: cursor}
+	return core.ComponentSnapshot{
+		Name:  text,
+		Kind:  "Input",
+		Input: in,
+	}
+}
