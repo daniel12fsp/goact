@@ -124,6 +124,36 @@ var finalGoals = []goal{
 		Tests:    []string{"internaltest/imports_test.go", "internaltest/docs_test.go"},
 	},
 	{
+		Name:     "Import boundary enforcement",
+		Packages: []string{"core"},
+		Tests:    []string{"boundary_test.go", "internaltest/imports_test.go"},
+	},
+	{
+		Name:     "CLI command behavior and error handling",
+		Packages: []string{"core"},
+		Tests:    []string{"command_integration_test.go"},
+	},
+	{
+		Name:     "Headless runtime determinism and lifecycle",
+		Packages: []string{"testkit", "core"},
+		Tests:    []string{"runtime_integration_test.go"},
+	},
+	{
+		Name:     "Performance budgets and frame loop efficiency",
+		Packages: []string{"core"},
+		Tests:    []string{"performance_budget_test.go", "core/performance_test.go"},
+	},
+	{
+		Name:     "Bar integration test suite",
+		Packages: []string{"apps/bar/app", "headless/bar"},
+		Tests:    []string{"apps/bar/integration_test.go"},
+	},
+	{
+		Name:     "Sample integration test suite",
+		Packages: []string{"apps/sample/app"},
+		Tests:    []string{"apps/sample/integration_test.go"},
+	},
+	{
 		Name:     "Traceability validation",
 		Packages: []string{}, // meta-goal; no dedicated package
 		Tests:    []string{"traceability_test.go"},

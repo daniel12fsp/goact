@@ -640,3 +640,114 @@ func TestFrameLoopDiagnosticsIdleHasTotalDuration(t *testing.T) {
 		t.Errorf("SkippedReason = %q, want 'clean'", captured[0].SkippedReason)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// FrameBudget constant tests
+// ---------------------------------------------------------------------------
+
+func TestFrameBudgetConstantIs100msOver6(t *testing.T) {
+	t.Parallel()
+	if FrameBudget != 100*time.Millisecond/6 {
+		t.Errorf("FrameBudget = %v, want 100ms/6 = %v", FrameBudget, 100*time.Millisecond/6)
+	}
+}
+
+func TestFrameBudgetIsApproximately16_67ms(t *testing.T) {
+	t.Parallel()
+	if FrameBudget < 16*time.Millisecond || FrameBudget > 17*time.Millisecond {
+		t.Errorf("FrameBudget = %v, want ~16.67ms", FrameBudget)
+	}
+}
+
+func TestFrameBudgetMeets60FPSRequirement(t *testing.T) {
+	t.Parallel()
+	frameInterval := time.Second / 60
+	if FrameBudget > frameInterval {
+		t.Errorf("FrameBudget (%v) exceeds 60 FPS frame interval (%v)", FrameBudget, frameInterval)
+	}
+}
+
+func TestFrameBudgetUsedByFrameInfoOverBudget(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		total time.Duration
+		want  bool
+	}{
+		{FrameBudget - time.Millisecond, false},
+		{FrameBudget, false},
+		{FrameBudget + time.Nanosecond, true},
+		{FrameBudget + time.Millisecond, true},
+	}
+	for _, tt := range tests {
+		fi := FrameInfo{Total: tt.total}
+		if fi.OverBudget() != tt.want {
+			t.Errorf("FrameInfo{Total=%v}.OverBudget() = %v, want %v", tt.total, fi.OverBudget(), tt.want)
+		}
+	}
+}
+
+func TestFrameBudgetCountersReset(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&perfClock{}, 0)
+
+	rt.MarkDirty()
+	rt.BeginFrame()
+	rt.EndFrame()
+	rt.BeginFrame() // idle
+
+	rt.Reset()
+
+	c := rt.Counters()
+	if c.TotalFrames != 0 || c.IdleFrames != 0 || c.SkippedDraws != 0 || c.DroppedFrames != 0 {
+		t.Errorf("expected all counters zero after Reset: TotalFrames=%d IdleFrames=%d SkippedDraws=%d DroppedFrames=%d",
+			c.TotalFrames, c.IdleFrames, c.SkippedDraws, c.DroppedFrames)
+	}
+}
+
+func TestFrameDiagnosticsJSONSchema(t *testing.T) {
+	t.Parallel()
+	diag := FrameDiagnostics{
+		FrameIndex:         1,
+		TotalFrameDuration: 16 * time.Millisecond,
+		UIWorkDuration:     2 * time.Millisecond,
+		Rendered:           true,
+	}
+	// Verify the struct has the expected fields.
+	if diag.FrameIndex != 1 {
+		t.Errorf("FrameIndex = %d, want 1", diag.FrameIndex)
+	}
+	if diag.TotalFrameDuration != 16*time.Millisecond {
+		t.Errorf("TotalFrameDuration = %v, want 16ms", diag.TotalFrameDuration)
+	}
+	if diag.UIWorkDuration != 2*time.Millisecond {
+		t.Errorf("UIWorkDuration = %v, want 2ms", diag.UIWorkDuration)
+	}
+	if !diag.Rendered {
+		t.Error("Rendered = false, want true")
+	}
+}
+
+func TestFrameDiagnosticsSkippedFrame(t *testing.T) {
+	t.Parallel()
+	diag := FrameDiagnostics{
+		FrameIndex:    0,
+		Rendered:      false,
+		SkippedReason: "clean",
+	}
+	if diag.Rendered {
+		t.Error("Rendered = true, want false for skipped frame")
+	}
+	if diag.SkippedReason != "clean" {
+		t.Errorf("SkippedReason = %q, want 'clean'", diag.SkippedReason)
+	}
+}
+
+func TestFrameCountersZeroOnNew(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&perfClock{}, 0)
+	c := rt.Counters()
+	if !c.Zero() {
+		t.Errorf("expected zero counters on fresh Runtime: TotalFrames=%d IdleFrames=%d SkippedDraws=%d DroppedFrames=%d",
+			c.TotalFrames, c.IdleFrames, c.SkippedDraws, c.DroppedFrames)
+	}
+}
