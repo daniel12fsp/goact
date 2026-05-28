@@ -102,12 +102,44 @@ function info(msg) {
   process.stdout.write(`${msg}\n`);
 }
 
-// ── exit wrappers for loop failure gates ────────────────────────────────
-function failTask(taskID, taskNum, total, reason, exitCode = 1) {
-  const summary = `loop broken at Task ${taskNum}/${total} (${taskID}): ${reason}`;
+// ── retry logic ─────────────────────────────────────────────────────────
+const MAX_RETRIES = 3;
+const retries = new Map();
+class RetrySignal {}
+
+function autoCommitWIP(tid, label) {
+  try {
+    const dirty = gitStatusShort();
+    if (!dirty) return;
+    log(`${tid}: auto-committing partial work (${label})`);
+    execSync("git add -A", { stdio: "ignore" });
+    execSync(`git commit -m ${JSON.stringify(`WIP: ${tid} — ${label}`)}`, {
+      stdio: "ignore",
+    });
+    info(`  (partial work auto-committed as WIP — ${label})`);
+  } catch (e) {
+    log(`${tid}: WIP commit failed: ${e.stderr || e.message}`);
+  }
+}
+
+function failTask(taskID, taskNum, total, reason) {
+  const attempt = (retries.get(taskID) || 0) + 1;
+  retries.set(taskID, attempt);
+
+  const summary = `Task ${String(taskNum).padStart(2,"0")}/${total} (${taskID}) attempt ${attempt}/${MAX_RETRIES}: ${reason}`;
   info(`  ✗ ${summary}`);
-  log(summary);
-  die(reason, exitCode);
+  log(`retry ${attempt}/${MAX_RETRIES} ${taskID}: ${reason}`);
+
+  autoCommitWIP(taskID, reason);
+
+  if (attempt >= MAX_RETRIES) {
+    info(`  ✗ GIVEN UP after ${MAX_RETRIES} attempts`);
+    log(`loop broken at ${taskID}: exhausted ${MAX_RETRIES} retries — ${reason}`);
+    process.exit(3);
+  }
+
+  info(`  (retrying, attempt ${attempt + 1}/${MAX_RETRIES})`);
+  throw new RetrySignal();
 }
 
 // ── JSONL helpers ─────────────────────────────────────────────────────────
@@ -518,7 +550,7 @@ OVERRIDE:
 - Do not mark the task done or commit unless that command passes.`;
 
   // ── invoke pi ─────────────────────────────────────────────────────────
-  const result = await runPi(prompt, tid, 1);
+  const result = await runPi(prompt, tid, (retries.get(tid) || 0) + 1);
 
   if (result.code !== 0) {
     log(`${tid}: pi exited with code ${result.code}`);
@@ -550,7 +582,9 @@ OVERRIDE:
   // detect history rewrite (rebase, amend, reset)
   if (!isAncestor(beforeHead, afterHead)) {
     log(`${tid}: history rewritten — ${gitHeadShort(beforeHead)} is not ancestor of ${gitHeadShort(afterHead)}`);
-    failTask(tid, taskNumber(), tasks.length, "history rewritten (rebase/amend)", 2);
+    // rebase is permanent — don't retry, exit 2 directly
+    log(`${tid}: loop broken — history rewritten (rebase/amend), unrecoverable`);
+    die(`history rewritten (rebase/amend) at ${tid}`, 2);
   }
 
   const changedFiles = changedFilesBetween(beforeHead, afterHead);
@@ -570,6 +604,7 @@ OVERRIDE:
   const taskCommitHash = gitHeadShort(afterHead);
   commitTaskState(tid, taskCommitHash);
 
+  retries.delete(tid); // clear retry counter on success
   completed++;
   verified.add(tid);
 
@@ -577,6 +612,9 @@ OVERRIDE:
   log(`${tid}: verified, commit=${taskCommitHash}`);
 
   } catch (e) {
+    if (e instanceof RetrySignal) {
+      continue; // retry same task next loop iteration
+    }
     log(`${tid}: unexpected exception: ${e.message}\n${e.stack || "(no stack)"}`);
     failTask(tid, taskNumber(), tasks.length, `unexpected exception: ${e.message}`);
   }
