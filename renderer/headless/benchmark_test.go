@@ -256,3 +256,78 @@ func BenchmarkDeterministicSameOps(b *testing.B) {
 		r.Rasterize(buf, ops, nil)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// PNG encoding benchmarks
+// ---------------------------------------------------------------------------
+
+func BenchmarkPNGEncodeSmall(b *testing.B) {
+	buf := adapter.NewPixelBuffer(32, 32)
+	for i := 0; i < len(buf.Pixels); i++ {
+		buf.Pixels[i] = byte(i * 7)
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = EncodePNG(buf)
+	}
+}
+
+func BenchmarkPNGEncodeLarge(b *testing.B) {
+	buf := adapter.NewPixelBuffer(800, 600)
+	for i := 0; i < len(buf.Pixels); i++ {
+		buf.Pixels[i] = byte(i * 13)
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = EncodePNG(buf)
+	}
+}
+
+func BenchmarkPNGDecodeSmall(b *testing.B) {
+	buf := adapter.NewPixelBuffer(32, 32)
+	data, _ := EncodePNG(buf)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = DecodePNG(data)
+	}
+}
+
+func BenchmarkPNGDecodeLarge(b *testing.B) {
+	buf := adapter.NewPixelBuffer(800, 600)
+	data, _ := EncodePNG(buf)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_, _ = DecodePNG(data)
+	}
+}
+
+func BenchmarkDigestSmall(b *testing.B) {
+	buf := adapter.NewPixelBuffer(32, 32)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = Digest(buf)
+	}
+}
+
+func BenchmarkDigestLarge(b *testing.B) {
+	buf := adapter.NewPixelBuffer(800, 600)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = Digest(buf)
+	}
+}
+
+func BenchmarkPNGSaveSmall(b *testing.B) {
+	buf := adapter.NewPixelBuffer(32, 32)
+	dir := b.TempDir()
+	path := dir + "/bench_save.png"
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = SavePNG(buf, path)
+	}
+}

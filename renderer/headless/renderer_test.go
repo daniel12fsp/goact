@@ -748,6 +748,78 @@ func TestRasterize_NonStringData(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
+// Snapshot convenience test
+// ---------------------------------------------------------------------------
+
+func TestSnapshot_ReturnsFilledBuffer(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("green", styles.WithBackground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "green", Rect: rectF(0, 0, 5, 5), Z: 0},
+	}
+	buf := r.Snapshot(5, 5, ops, nil)
+	if buf == nil {
+		t.Fatal("Snapshot returned nil")
+	}
+	if buf.Width != 5 || buf.Height != 5 {
+		t.Fatalf("Snapshot size: got %dx%d, want 5x5", buf.Width, buf.Height)
+	}
+	for y := 0; y < 5; y++ {
+		for x := 0; x < 5; x++ {
+			idx := (y*5 + x) * 4
+			if buf.Pixels[idx+0] != 0 || buf.Pixels[idx+1] != 255 || buf.Pixels[idx+2] != 0 || buf.Pixels[idx+3] != 255 {
+				t.Errorf("Snapshot pixel (%d,%d) = [%d,%d,%d,%d], want [0,255,0,255]",
+					x, y, buf.Pixels[idx+0], buf.Pixels[idx+1], buf.Pixels[idx+2], buf.Pixels[idx+3])
+				return
+			}
+		}
+	}
+}
+
+func TestSnapshot_CanEncodeToPNG(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("blue", styles.WithBackground(styles.NewColor(0, 0, 255, 255)))
+	r := NewRasterizer(reg, nil)
+
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "blue", Rect: rectF(0, 0, 10, 10), Z: 0},
+	}
+	buf := r.Snapshot(10, 10, ops, nil)
+
+	data, err := EncodePNG(buf)
+	if err != nil {
+		t.Fatalf("EncodePNG from Snapshot: %v", err)
+	}
+	if len(data) == 0 {
+		t.Fatal("EncodePNG returned empty data")
+	}
+
+	decoded, err := DecodePNG(data)
+	if err != nil {
+		t.Fatalf("DecodePNG: %v", err)
+	}
+	if !Equal(buf, decoded) {
+		t.Error("Snapshot -> EncodePNG -> DecodePNG round-trip differs")
+	}
+}
+
+func TestSnapshot_EmptyOps(t *testing.T) {
+	r := NewRasterizer(nil, nil)
+	buf := r.Snapshot(5, 5, nil, nil)
+	if buf == nil {
+		t.Fatal("Snapshot with nil ops returned nil")
+	}
+	for _, v := range buf.Pixels {
+		if v != 0 {
+			t.Errorf("pixel = %d, want 0 (transparent)", v)
+			return
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
 // test helpers
 // ---------------------------------------------------------------------------
 

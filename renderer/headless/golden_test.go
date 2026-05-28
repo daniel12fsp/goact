@@ -235,6 +235,136 @@ func TestGolden_MultipleClips(t *testing.T) {
 		})
 }
 
+// ---------------------------------------------------------------------------
+// PNG snapshot golden tests — render, encode to PNG, decode back, and
+// compare pixel digests for deterministic consistency.
+// ---------------------------------------------------------------------------
+
+func TestGolden_PNGSnapshotSimple(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("red", styles.WithBackground(styles.NewColor(255, 0, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "red", Rect: rectF(0, 0, 8, 8), Z: 0},
+	}
+	buf := r.Snapshot(8, 8, ops, nil)
+
+	pngData, err := EncodePNG(buf)
+	if err != nil {
+		t.Fatalf("EncodePNG: %v", err)
+	}
+
+	decoded, err := DecodePNG(pngData)
+	if err != nil {
+		t.Fatalf("DecodePNG: %v", err)
+	}
+
+	digest := Digest(decoded)
+	if digest == "" || digest == "nil" {
+		t.Fatalf("unexpected digest: %s", digest)
+	}
+
+	// Round-trip through PNG must produce identical pixels.
+	if !Equal(buf, decoded) {
+		t.Error("PNG round-trip produces different pixels")
+	}
+
+	// Determinism: second encode gives same digest.
+	pngData2, _ := EncodePNG(buf)
+	decoded2, _ := DecodePNG(pngData2)
+	digest2 := Digest(decoded2)
+	if digest != digest2 {
+		t.Error("PNG golden digest is not deterministic")
+	}
+}
+
+func TestGolden_PNGSnapshotComposite(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("bg", styles.WithBackground(styles.NewColor(30, 30, 30, 255)))
+	reg.Register("fg", styles.WithForeground(styles.NewColor(0, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	ops := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "bg", Rect: rectF(0, 0, 16, 16), Z: 0},
+		{Kind: layout.DrawOpText, Style: "fg", Rect: rectF(4, 4, 10, 10), Z: 1, Data: "A"},
+	}
+	buf := r.Snapshot(16, 16, ops, nil)
+
+	pngData, err := EncodePNG(buf)
+	if err != nil {
+		t.Fatalf("EncodePNG: %v", err)
+	}
+
+	decoded, err := DecodePNG(pngData)
+	if err != nil {
+		t.Fatalf("DecodePNG: %v", err)
+	}
+
+	if !Equal(buf, decoded) {
+		t.Error("composite PNG round-trip produces different pixels")
+	}
+
+	// Save to temp file and re-load for file-based golden path.
+	dir := t.TempDir()
+	path := dir + "/golden_composite.png"
+	if err := SavePNG(buf, path); err != nil {
+		t.Fatalf("SavePNG: %v", err)
+	}
+
+	loaded, err := LoadPNG(path)
+	if err != nil {
+		t.Fatalf("LoadPNG: %v", err)
+	}
+
+	if !Equal(buf, loaded) {
+		t.Error("save/load golden file produces different pixels")
+	}
+}
+
+func TestGolden_PNGSnapshotOverwrites(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("a", styles.WithBackground(styles.NewColor(100, 0, 0, 255)))
+	r := NewRasterizer(reg, nil)
+
+	opsA := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "a", Rect: rectF(0, 0, 4, 4), Z: 0},
+	}
+	bufA := r.Snapshot(4, 4, opsA, nil)
+
+	dir := t.TempDir()
+	path := dir + "/golden_overwrite.png"
+
+	// Write first snapshot.
+	if err := SavePNG(bufA, path); err != nil {
+		t.Fatalf("SavePNG first: %v", err)
+	}
+
+	// Write different snapshot over same path.
+	reg2 := styles.NewRegistry()
+	reg2.Register("b", styles.WithBackground(styles.NewColor(0, 100, 0, 255)))
+	r2 := NewRasterizer(reg2, nil)
+	opsB := []layout.DrawOp{
+		{Kind: layout.DrawOpRect, Style: "b", Rect: rectF(0, 0, 4, 4), Z: 0},
+	}
+	bufB := r2.Snapshot(4, 4, opsB, nil)
+	if err := SavePNG(bufB, path); err != nil {
+		t.Fatalf("SavePNG second: %v", err)
+	}
+
+	loaded, err := LoadPNG(path)
+	if err != nil {
+		t.Fatalf("LoadPNG: %v", err)
+	}
+
+	if !Equal(bufB, loaded) {
+		t.Error("after overwrite, loaded file contains second snapshot pixels")
+	}
+	if Equal(bufA, loaded) {
+		t.Error("after overwrite, loaded file should NOT match first snapshot")
+	}
+}
+
 func runGolden(t *testing.T, gt goldenTest) {
 	t.Helper()
 	t.Run(gt.name, func(t *testing.T) {

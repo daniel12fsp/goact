@@ -142,6 +142,18 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 	_ = bd // border desc carried for side info but rendering is uniform fill.
 }
 
+// Snapshot renders ops into a new PixelBuffer of the given dimensions
+// and returns the buffer. This is a convenience for snapshot capture and
+// PNG encoding — the caller can immediately pass the result to EncodePNG
+// or SavePNG without creating an intermediate buffer.
+//
+// imageProviders may be nil when no DrawOpImage ops use custom providers.
+func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProviders map[string]core.PixelImageProvider) *adapter.PixelBuffer {
+	buf := adapter.NewPixelBuffer(width, height)
+	r.Rasterize(buf, ops, imageProviders)
+	return buf
+}
+
 // --- bitmap text ---
 
 func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
