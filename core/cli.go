@@ -1,0 +1,164 @@
+package core
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// SupportedCLIFlag names (without "--" prefix) that the command contract accepts.
+var SupportedCLIFlags = map[string]bool{
+	"headless":    true,
+	"snapshot":    true,
+	"diagnostics": true,
+	"width":       true,
+	"height":      true,
+	"fps":         true,
+}
+
+// CLIOverrides holds parsed CLI flag values that may be applied to a LaunchConfig.
+// Zero values mean "not supplied" — the caller should keep the existing config.
+type CLIOverrides struct {
+	Headless    bool
+	Snapshot    bool
+	Diagnostics bool
+	Width       string // empty means no override; must be parsable as size expr
+	Height      string // empty means no override; must be parsable as size expr
+	FPS         int    // 0 means no override; must be > 0 when supplied
+}
+
+// ParseCLIArgs validates and parses supported CLI flags from a slice of
+// raw argument strings (e.g. os.Args[1:]). It rejects unknown flags and
+// the explicitly unsupported --duration flag.
+//
+// Supported flags: --headless, --snapshot, --diagnostics,
+// --width=<expr>, --height=<expr>, --fps=<n>.
+func ParseCLIArgs(args []string) (CLIOverrides, error) {
+	var o CLIOverrides
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !strings.HasPrefix(arg, "--") {
+			return o, fmt.Errorf("cli: unsupported argument %q", arg)
+		}
+		name, val, hasExplicitVal := strings.Cut(arg, "=")
+
+		// Remove "--" prefix for flag name lookup.
+		flagName := strings.TrimPrefix(name, "--")
+
+		if !SupportedCLIFlags[flagName] {
+			return o, fmt.Errorf("cli: unsupported flag %q", name)
+		}
+
+		switch flagName {
+		case "headless":
+			if hasExplicitVal {
+				return o, fmt.Errorf("cli: --headless does not take a value")
+			}
+			o.Headless = true
+
+		case "snapshot":
+			if hasExplicitVal {
+				return o, fmt.Errorf("cli: --snapshot does not take a value")
+			}
+			o.Snapshot = true
+
+		case "diagnostics":
+			if hasExplicitVal {
+				return o, fmt.Errorf("cli: --diagnostics does not take a value")
+			}
+			o.Diagnostics = true
+
+		case "width":
+			if !hasExplicitVal {
+				// Next arg is the value.
+				if i+1 >= len(args) {
+					return o, fmt.Errorf("cli: --width requires a value")
+				}
+				i++
+				val = args[i]
+			}
+			// Validate expression is parsable.
+			if strings.TrimSpace(val) == "" {
+				return o, fmt.Errorf("cli: --width value cannot be empty")
+			}
+			o.Width = val
+
+		case "height":
+			if !hasExplicitVal {
+				if i+1 >= len(args) {
+					return o, fmt.Errorf("cli: --height requires a value")
+				}
+				i++
+				val = args[i]
+			}
+			if strings.TrimSpace(val) == "" {
+				return o, fmt.Errorf("cli: --height value cannot be empty")
+			}
+			o.Height = val
+
+		case "fps":
+			if !hasExplicitVal {
+				if i+1 >= len(args) {
+					return o, fmt.Errorf("cli: --fps requires a value")
+				}
+				i++
+				val = args[i]
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(val))
+			if err != nil {
+				return o, fmt.Errorf("cli: --fps value %q is not a valid integer", val)
+			}
+			if n <= 0 {
+				return o, fmt.Errorf("cli: --fps value %d must be positive", n)
+			}
+			o.FPS = n
+		}
+	}
+	return o, nil
+}
+
+// ApplyCLIOverrides returns a LaunchConfig with CLI overrides applied.
+// The original config is not modified. Width and height overrides are
+// set as size expressions for the correct axis.
+func (c LaunchConfig) ApplyCLIOverrides(o CLIOverrides) LaunchConfig {
+	out := c
+
+	if o.Headless {
+		out.Mode = ModeHeadless
+	}
+	if o.Snapshot {
+		out.Snapshot = true
+	}
+	if o.Diagnostics {
+		out.DiagnosticsEnabled = true
+	}
+	if o.FPS > 0 {
+		out.TargetFPS = o.FPS
+	}
+	if o.Width != "" {
+		out.Width = ParseSizeExpr(o.Width, AxisWidth)
+	}
+	if o.Height != "" {
+		out.Height = ParseSizeExpr(o.Height, AxisHeight)
+	}
+	return out
+}
+
+// ResolveLaunchSizes is a convenience function for resolving both width and
+// height of a LaunchConfig in one call. It returns the resolved pixel values
+// for width and height, or an error if either expression cannot resolve.
+//
+// baseWidth and baseHeight are used as the base size for percentage expressions.
+// Pass the display/work-area size for X11 mode or the virtual display size for
+// headless mode.
+func (c LaunchConfig) ResolveLaunchSizes(baseWidth, baseHeight int) (widthPx, heightPx int, err error) {
+	w, err := c.Width.Resolve(baseWidth)
+	if err != nil {
+		return 0, 0, fmt.Errorf("launch: %w", err)
+	}
+	h, err := c.Height.Resolve(baseHeight)
+	if err != nil {
+		return 0, 0, fmt.Errorf("launch: %w", err)
+	}
+	return w, h, nil
+}
