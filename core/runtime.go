@@ -13,6 +13,12 @@ type Runtime struct {
 	lastFrame time.Time     // timestamp of the last completed frame
 	clock     Clock         // time source for deterministic testing
 	counters  FrameCounters
+
+	// Last presented frame pixel data, set by FrameLoop after Present
+	// when the driver implements RasterTarget.
+	lastImageWidth  int
+	lastImageHeight int
+	lastImagePixels []byte
 }
 
 // NewRuntime creates a Runtime with the given clock and max redraw Hz cap.
@@ -103,10 +109,29 @@ func (r *Runtime) SetMaxHz(hz float64) {
 	}
 }
 
-// Reset clears all runtime state including counters.
+// Reset clears all runtime state including counters and last image.
 func (r *Runtime) Reset() {
 	r.dirty = false
 	r.pending = false
 	r.lastFrame = time.Time{}
 	r.counters = FrameCounters{}
+	r.lastImageWidth = 0
+	r.lastImageHeight = 0
+	r.lastImagePixels = nil
+}
+
+// SetLastImage stores the pixel data of the most recently presented frame.
+// Called by the FrameLoop after driver.Present() when the driver implements
+// RasterTarget.
+func (r *Runtime) SetLastImage(width, height int, pixels []byte) {
+	r.lastImageWidth = width
+	r.lastImageHeight = height
+	r.lastImagePixels = append([]byte(nil), pixels...)
+}
+
+// LastImage returns the pixel data of the most recently presented frame.
+// Returns zero values when no frame has been presented or no RasterTarget
+// is wired.
+func (r *Runtime) LastImage() (width, height int, pixels []byte) {
+	return r.lastImageWidth, r.lastImageHeight, r.lastImagePixels
 }

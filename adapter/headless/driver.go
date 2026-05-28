@@ -484,10 +484,24 @@ func (img *headlessImage) Release() {
 	img.pixels = nil
 }
 
+// Image returns a copy of the front (presented) buffer pixel data.
+// This implements core.RasterTarget.
+func (d *Driver) Image() (width, height int, pixels []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.frontBuf == nil {
+		return 0, 0, nil
+	}
+	cp := make([]byte, len(d.frontBuf.Pixels))
+	copy(cp, d.frontBuf.Pixels)
+	return d.frontBuf.Width, d.frontBuf.Height, cp
+}
+
 // compile-time interface checks.
 var (
-	_ core.Driver    = (*Driver)(nil)
-	_ core.Clipboard = (*Clipboard)(nil)
-	_ core.ImageRef  = (*headlessImage)(nil)
-	_ core.Target    = (*headlessTarget)(nil)
+	_ core.Driver       = (*Driver)(nil)
+	_ core.RasterTarget = (*Driver)(nil)
+	_ core.Clipboard    = (*Clipboard)(nil)
+	_ core.ImageRef     = (*headlessImage)(nil)
+	_ core.Target       = (*headlessTarget)(nil)
 )

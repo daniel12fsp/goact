@@ -537,3 +537,93 @@ func TestCreateImagePreservesPixelData(t *testing.T) {
 	pixels[0] = 0xFF
 	img.Release()
 }
+
+// ──────────────────────────────────────────────
+// RasterTarget contract tests
+// ──────────────────────────────────────────────
+
+func TestDriverImplementsRasterTarget(t *testing.T) {
+	d := NewDriver(10, 10)
+	var rt core.RasterTarget = d
+	_ = rt
+}
+
+func TestDriverImageReturnsPresentedPixels(t *testing.T) {
+	d := NewDriver(4, 4)
+
+	// Before any Present, Image() returns the initial (empty) front buffer.
+	w, h, pixels := d.Image()
+	if w != 4 || h != 4 {
+		t.Fatalf("Image size = %dx%d, want 4x4", w, h)
+	}
+	if len(pixels) != 4*4*4 {
+		t.Fatalf("pixel slice length = %d, want 64", len(pixels))
+	}
+	// Initial buffer is transparent black.
+	for _, p := range pixels {
+		if p != 0 {
+			t.Errorf("initial pixel = %d, want 0", p)
+			break
+		}
+	}
+
+	// After Present, the buffer pointer swaps but data is unchanged.
+	_ = d.Present()
+	w2, h2, pixels2 := d.Image()
+	if w2 != 4 || h2 != 4 {
+		t.Fatalf("after Present Image size = %dx%d, want 4x4", w2, h2)
+	}
+	if len(pixels2) != 4*4*4 {
+		t.Fatalf("after Present pixel slice length = %d, want 64", len(pixels2))
+	}
+}
+
+func TestDriverImageIsCopy(t *testing.T) {
+	d := NewDriver(2, 2)
+
+	w, h, pixels := d.Image()
+	// Mutate the returned slice — original buffer should not change.
+	pixels[0] = 0xFF
+
+	d.mu.Lock()
+	if d.frontBuf.Pixels[0] == 0xFF {
+		t.Error("mutating Image() copy should not affect driver front buffer")
+	}
+	d.mu.Unlock()
+	_ = w
+	_ = h
+}
+
+func TestDriverImageAfterFrontBufferWrite(t *testing.T) {
+	d := NewDriver(3, 3)
+
+	// Directly write to front buffer via bytes (simulate rasterizer).
+	d.mu.Lock()
+	d.frontBuf.Pixels[0] = 255 // red R
+	d.frontBuf.Pixels[1] = 0   // red G
+	d.frontBuf.Pixels[2] = 0   // red B
+	d.frontBuf.Pixels[3] = 255 // red A
+	d.mu.Unlock()
+
+	// Image should reflect the written pixel (via FrontBuffer copy).
+	w, h, pixels := d.Image()
+	if w != 3 || h != 3 {
+		t.Fatalf("Image size = %dx%d, want 3x3", w, h)
+	}
+	if pixels[0] != 255 || pixels[1] != 0 || pixels[2] != 0 || pixels[3] != 255 {
+		t.Errorf("pixel(0,0) = [%d,%d,%d,%d], want [255,0,0,255]",
+			pixels[0], pixels[1], pixels[2], pixels[3])
+	}
+}
+
+func TestDriverImageAfterClose(t *testing.T) {
+	d := NewDriver(4, 4)
+	_ = d.Present()
+	d.Close()
+
+	// After Close, buffers are nil so Image should return zeros/nil.
+	w, h, pixels := d.Image()
+	if w != 0 || h != 0 || pixels != nil {
+		t.Errorf("after Close: Image() = (%d,%d,%v), want (0,0,nil)", w, h, pixels)
+	}
+}

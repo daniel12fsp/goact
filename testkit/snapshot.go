@@ -1,6 +1,9 @@
 package testkit
 
 import (
+	"fmt"
+	"time"
+
 	"toolkit/core"
 	"toolkit/render"
 )
@@ -114,4 +117,32 @@ func ComponentSnapshotFromInput(text string, cursor int) core.ComponentSnapshot 
 		Kind:  "Input",
 		Input: in,
 	}
+}
+
+// BuildImageSnapshot creates a populated Image snapshot from width, height,
+// and RGBA pixel data. The pixel data is deep-copied.
+func BuildImageSnapshot(width, height int, pixels []byte) core.RuntimeSnapshot {
+	return core.NewSnapshotBuilder(time.Time{}).
+		WithImage(width, height, pixels).
+		Build()
+}
+
+// AssertImagePixel asserts that a specific (x,y) coordinate in a snapshot's
+// image data matches the expected RGBA values. Returns an error on mismatch
+// or if the snapshot has no image data.
+func AssertImagePixel(snap core.RuntimeSnapshot, x, y, r, g, b, a int) error {
+	if !snap.HasImage() {
+		return fmt.Errorf("snapshot has no image data")
+	}
+	w, h, pixels := snap.Image()
+	if x < 0 || x >= w || y < 0 || y >= h {
+		return fmt.Errorf("pixel (%d,%d) out of bounds for %dx%d image", x, y, w, h)
+	}
+	idx := (y*w + x) * 4
+	gotR, gotG, gotB, gotA := int(pixels[idx+0]), int(pixels[idx+1]), int(pixels[idx+2]), int(pixels[idx+3])
+	if gotR != r || gotG != g || gotB != b || gotA != a {
+		return fmt.Errorf("pixel (%d,%d) = [%d,%d,%d,%d], want [%d,%d,%d,%d]",
+			x, y, gotR, gotG, gotB, gotA, r, g, b, a)
+	}
+	return nil
 }

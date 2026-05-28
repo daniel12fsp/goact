@@ -72,6 +72,27 @@ type RuntimeSnapshot struct {
 	DrawOps     DrawOpSnapshot
 	Diagnostics DiagnosticsSnapshot
 	components  []ComponentSnapshot
+	// ImageWidth, ImageHeight, ImagePixels carry the pixel data of the
+	// most recently presented frame when a RasterTarget is wired in.
+	ImageWidth  int
+	ImageHeight int
+	ImagePixels []byte
+}
+
+// HasImage returns true when the snapshot carries presented pixel data
+// (i.e. a RasterTarget was wired into the frame loop and captured pixels
+// after Present).
+func (s RuntimeSnapshot) HasImage() bool {
+	return s.ImageWidth > 0 && s.ImageHeight > 0 && len(s.ImagePixels) > 0
+}
+
+// Image returns the pixel data of the presented frame as width, height,
+// and RGBA pixel slice. Returns zero values when HasImage() is false.
+func (s RuntimeSnapshot) Image() (width, height int, pixels []byte) {
+	if !s.HasImage() {
+		return 0, 0, nil
+	}
+	return s.ImageWidth, s.ImageHeight, s.ImagePixels
 }
 
 // Snapshot returns a deep copy of the RuntimeSnapshot for safe access.
@@ -80,6 +101,7 @@ func (s RuntimeSnapshot) Snapshot() RuntimeSnapshot {
 	cp.DrawOps.Ops = append([]string(nil), s.DrawOps.Ops...)
 	cp.Texts.Lines = append([]string(nil), s.Texts.Lines...)
 	cp.Diagnostics.Metrics.Frames = append([]FrameInfo(nil), s.Diagnostics.Metrics.Frames...)
+	cp.ImagePixels = append([]byte(nil), s.ImagePixels...)
 	cp.components = make([]ComponentSnapshot, len(s.components))
 	for i, c := range s.components {
 		cp.components[i] = c.Snapshot()
@@ -214,12 +236,28 @@ func (b *SnapshotBuilder) WithDiagnostics(rt *Runtime) *SnapshotBuilder {
 		DroppedFrames: cs.DroppedFrames,
 		FrameBudget:   FrameBudget,
 	}
+	// Also capture last presented image data if available.
+	w, h, pixels := rt.LastImage()
+	if w > 0 && h > 0 && len(pixels) > 0 {
+		b.snap.ImageWidth = w
+		b.snap.ImageHeight = h
+		b.snap.ImagePixels = append([]byte(nil), pixels...)
+	}
 	return b
 }
 
 // WithMetrics sets the metrics in diagnostics.
 func (b *SnapshotBuilder) WithMetrics(m Metrics) *SnapshotBuilder {
 	b.snap.Diagnostics.Metrics = m
+	return b
+}
+
+// WithImage sets the presented pixel data directly on the snapshot.
+// Useful for tests that build snapshots without a live RasterTarget.
+func (b *SnapshotBuilder) WithImage(width, height int, pixels []byte) *SnapshotBuilder {
+	b.snap.ImageWidth = width
+	b.snap.ImageHeight = height
+	b.snap.ImagePixels = append([]byte(nil), pixels...)
 	return b
 }
 

@@ -51,3 +51,13 @@ type PixelImageProvider interface {
 	// Each pixel is 4 bytes: R, G, B, A.
 	Pixels() []byte
 }
+
+// RasterTarget provides access to the pixel buffer of the most recently
+// presented frame. Platform adapters (e.g. headless) implement this to
+// expose the rasterised output for test assertions and snapshot capture.
+type RasterTarget interface {
+	// Image returns the width, height, and RGBA pixel data of the
+	// most recently presented frame. The pixel slice is owned by the
+	// caller and must not be retained after mutation.
+	Image() (width, height int, pixels []byte)
+}

@@ -12,3 +12,4 @@
 {"task_id":"TASK-010","status":"passed","files":["core/image.go","image/provider.go","image/provider_test.go","resource/resource_test.go"]}
 {"task_id":"TASK-011","status":"passed","files":["adapter/headless/doc.go","adapter/headless/driver.go","adapter/headless/driver_test.go"]}
 {"task_id":"TASK-012","status":"passed","files":["renderer/headless/doc.go","renderer/headless/renderer.go","renderer/headless/renderer_test.go","renderer/headless/golden_test.go"]}
+{"task_id":"TASK-013","status":"passed","files":["core/image.go","core/snapshot.go","core/runtime.go","core/frame_loop.go","adapter/headless/driver.go","adapter/headless/driver_test.go","testkit/snapshot.go","testkit/testkit_test.go"]}

@@ -65,6 +65,14 @@ func (fl *FrameLoop) Tick(now time.Time) {
 	// Present the frame.
 	if fl.driver != nil {
 		_ = fl.driver.Present()
+
+		// After Present, capture pixel data if the driver implements
+		// RasterTarget. This stores the presented frame's pixel buffer
+		// on the Runtime for later snapshot capture.
+		if rt, ok := fl.driver.(RasterTarget); ok {
+			w, h, pixels := rt.Image()
+			fl.runtime.SetLastImage(w, h, pixels)
+		}
 	}
 
 	fl.runtime.EndFrame()

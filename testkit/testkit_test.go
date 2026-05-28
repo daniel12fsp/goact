@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	headless "toolkit/adapter/headless"
 	"toolkit/core"
 	"toolkit/render"
 )
@@ -896,10 +897,224 @@ func TestComponentSnapshotFromInputZeroCursor(t *testing.T) {
 	}
 }
 
+// ──────────────────────────────────────────────
+// Image snapshot tests
+// ──────────────────────────────────────────────
+
+func TestBuildImageSnapshot(t *testing.T) {
+	t.Parallel()
+	pixels := make([]byte, 4*4*4)
+	// Red top-left pixel
+	pixels[0] = 255
+	pixels[1] = 0
+	pixels[2] = 0
+	pixels[3] = 255
+
+	snap := BuildImageSnapshot(4, 4, pixels)
+
+	if !snap.HasImage() {
+		t.Fatal("expected HasImage() to be true")
+	}
+
+	w, h, img := snap.Image()
+	if w != 4 || h != 4 {
+		t.Errorf("Image size = %dx%d, want 4x4", w, h)
+	}
+	if len(img) != 4*4*4 {
+		t.Errorf("Image pixel length = %d, want 64", len(img))
+	}
+	if img[0] != 255 || img[1] != 0 || img[2] != 0 || img[3] != 255 {
+		t.Errorf("pixel(0,0) = [%d,%d,%d,%d], want [255,0,0,255]",
+			img[0], img[1], img[2], img[3])
+	}
+}
+
+func TestBuildImageSnapshotNoImage(t *testing.T) {
+	t.Parallel()
+	snap := core.NewSnapshotBuilder(time.Now()).Build()
+	if snap.HasImage() {
+		t.Error("expected HasImage() to be false for empty snapshot")
+	}
+	w, h, _ := snap.Image()
+	if w != 0 || h != 0 {
+		t.Errorf("Image() on empty snapshot: want (0,0,nil), got (%d,%d,_)", w, h)
+	}
+}
+
+func TestAssertImagePixel(t *testing.T) {
+	t.Parallel()
+	pixels := make([]byte, 2*2*4)
+	// (0,0) = red, (1,0) = green
+	pixels[0], pixels[1], pixels[2], pixels[3] = 255, 0, 0, 255
+	pixels[4], pixels[5], pixels[6], pixels[7] = 0, 255, 0, 255
+
+	snap := BuildImageSnapshot(2, 2, pixels)
+
+	if err := AssertImagePixel(snap, 0, 0, 255, 0, 0, 255); err != nil {
+		t.Errorf("AssertImagePixel(0,0) = %v", err)
+	}
+	if err := AssertImagePixel(snap, 1, 0, 0, 255, 0, 255); err != nil {
+		t.Errorf("AssertImagePixel(1,0) = %v", err)
+	}
+
+	// Mismatch should return error.
+	if err := AssertImagePixel(snap, 0, 0, 0, 0, 0, 0); err == nil {
+		t.Error("expected error for mismatched pixel")
+	}
+
+	// Out of bounds.
+	if err := AssertImagePixel(snap, 5, 5, 0, 0, 0, 0); err == nil {
+		t.Error("expected error for out-of-bounds pixel")
+	}
+
+	// No image data.
+	emptySnap := core.NewSnapshotBuilder(time.Now()).Build()
+	if err := AssertImagePixel(emptySnap, 0, 0, 0, 0, 0, 0); err == nil {
+		t.Error("expected error for snapshot with no image data")
+	}
+}
+
+func TestSnapshotBuilderWithImage(t *testing.T) {
+	t.Parallel()
+	pixels := make([]byte, 3*3*4)
+	for i := range pixels {
+		pixels[i] = 128
+	}
+
+	snap := core.NewSnapshotBuilder(time.Now()).
+		WithImage(3, 3, pixels).
+		Build()
+
+	if !snap.HasImage() {
+		t.Fatal("expected HasImage() to be true after WithImage")
+	}
+	w, h, _ := snap.Image()
+	if w != 3 || h != 3 {
+		t.Errorf("Image() size = %dx%d, want 3x3", w, h)
+	}
+
+	// Mutating original pixels should not affect snapshot.
+	pixels[0] = 0
+	if snap.ImagePixels[0] != 128 {
+		t.Error("WithImage should deep-copy pixel data")
+	}
+}
+
+func TestFrameLoopWithHeadlessDriverCapturesImage(t *testing.T) {
+	t.Parallel()
+	// Use the actual headless driver (implements RasterTarget).
+	hlDriver := headless.NewDriver(4, 4)
+	hlDriver.Init(core.WindowConfig{Width: 4, Height: 4})
+
+	clk := NewClock()
+	rt := core.NewRuntime(clk, 60)
+
+	sched := &noopScheduler{}
+	fl := core.NewFrameLoop(sched, rt, hlDriver)
+
+	// Advance past min period and mark dirty.
+	clk.Advance(17 * time.Millisecond)
+	rt.MarkDirty()
+
+	// Tick — should Present and capture image via RasterTarget.
+	fl.Tick(clk.Now())
+
+	// The frame loop should have captured the front buffer pixels.
+	w, h, pixels := rt.LastImage()
+	if w != 4 || h != 4 {
+		t.Fatalf("LastImage size = %dx%d, want 4x4", w, h)
+	}
+	// 64 bytes for 4x4 RGBA.
+	if len(pixels) != 4*4*4 {
+		t.Fatalf("LastImage pixel length = %d, want 64", len(pixels))
+	}
+
+	// Verify via snapshot builder with WithDiagnostics (reads from Runtime).
+	snap := core.NewSnapshotBuilder(clk.Now()).
+		WithDiagnostics(rt).
+		Build()
+
+	if !snap.HasImage() {
+		t.Fatal("expected HasImage() on snapshot built from Runtime with captured image")
+	}
+	sw, sh, _ := snap.Image()
+	if sw != 4 || sh != 4 {
+		t.Errorf("snapshot Image size = %dx%d, want 4x4", sw, sh)
+	}
+}
+
+func TestFrameLoopWithTestkitDriverNoImage(t *testing.T) {
+	t.Parallel()
+	// testkit.Driver does NOT implement RasterTarget.
+	tkDriver := NewDriver(800, 600)
+	tkDriver.Init(core.WindowConfig{})
+
+	clk := NewClock()
+	rt := core.NewRuntime(clk, 60)
+
+	sched := &noopScheduler{}
+	fl := core.NewFrameLoop(sched, rt, tkDriver)
+
+	clk.Advance(17 * time.Millisecond)
+	rt.MarkDirty()
+	fl.Tick(clk.Now())
+
+	// No RasterTarget — Runtime should have no captured image.
+	w, h, _ := rt.LastImage()
+	if w != 0 || h != 0 {
+		t.Errorf("expected (0,0,nil) for non-RasterTarget driver, got (%d,%d,_)", w, h)
+	}
+
+	// Snapshot should also report no image.
+	snap := core.NewSnapshotBuilder(clk.Now()).
+		WithDiagnostics(rt).
+		Build()
+	if snap.HasImage() {
+		t.Error("expected HasImage=false for snapshot from non-RasterTarget driver")
+	}
+}
+
+func TestRuntimeSnapshotWithDiagnosticsCapturesImage(t *testing.T) {
+	t.Parallel()
+	clk := NewClock()
+	rt := core.NewRuntime(clk, 60)
+
+	// Manually set a last image on the Runtime (as FrameLoop would).
+	mockPixels := make([]byte, 2*2*4)
+	mockPixels[0] = 255 // red
+	rt.SetLastImage(2, 2, mockPixels)
+
+	// Build a snapshot via WithDiagnostics — should pick up the image.
+	snap := core.NewSnapshotBuilder(clk.Now()).
+		WithDiagnostics(rt).
+		Build()
+
+	if !snap.HasImage() {
+		t.Fatal("expected HasImage() to be true via WithDiagnostics+SetLastImage")
+	}
+	w, h, img := snap.Image()
+	if w != 2 || h != 2 {
+		t.Errorf("Image() size = %dx%d, want 2x2", w, h)
+	}
+	if img[0] != 255 || img[1] != 0 || img[2] != 0 || img[3] != 0 {
+		t.Errorf("pixel(0,0) = [%d,%d,%d,%d], want [255,0,0,0]",
+			img[0], img[1], img[2], img[3])
+	}
+}
+
+// ──────────────────────────────────────────────
 // trackedImage records its Release call for test assertions.
 type trackedImage struct {
 	releaseFn func()
 }
+
+// noopScheduler implements core.Scheduler with no-op methods.
+type noopScheduler struct{}
+
+func (s *noopScheduler) RequestFrame(fn func(now time.Time)) {}
+func (s *noopScheduler) CancelFrame(fn func(now time.Time))  {}
+func (s *noopScheduler) Run() error                          { return nil }
+func (s *noopScheduler) Stop()                               {}
 
 func (ti *trackedImage) Size() (int, int) { return 1, 1 }
 func (ti *trackedImage) Release()         { ti.releaseFn() }
