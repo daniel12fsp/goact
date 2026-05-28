@@ -17,3 +17,4 @@
 {"task_id":"TASK-015","status":"passed","files":["go.mod","go.sum","image/svg.go","image/svg_test.go","image/testdata/icon.svg"]}
 {"task_id":"TASK-016","status":"passed","files":["adapter/x11/doc.go","adapter/x11/driver_stub.go","adapter/x11/driver_stub_test.go","renderer/x11/doc.go","renderer/x11/renderer_stub.go","renderer/x11/renderer_stub_test.go"]}
 {"task_id":"TASK-017","status":"passed","files":["adapter/x11/driver_seams.go","adapter/x11/driver_seams_test.go","adapter/x11/events.go","adapter/x11/events_test.go"]}
+{"task_id":"TASK-018","status":"passed","files":["adapter/x11/clipboard.go","adapter/x11/clipboard_test.go"]}
