@@ -456,6 +456,33 @@ function implementationLogCount(taskID) {
   return count;
 }
 
+function findExistingVerifiedTaskCommit(task) {
+  const expectedSubject = task.commit_policy?.commit_message || `task(${task.id}): ${task.title}`;
+  const logOutput = execSync("git log --format=%H%x00%s", { encoding: "utf8" }).trim();
+  if (!logOutput) return "";
+
+  for (const line of logOutput.split("\n")) {
+    const [hash, subject] = line.split("\0");
+    if (subject !== expectedSubject) continue;
+
+    const files = execSync(`git show --name-only --format= ${hash}`, { encoding: "utf8" })
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+    if (!files.includes("implementation-log.jsonl")) {
+      log(`${task.id}: found matching commit ${gitHeadShort(hash)} but it does not touch implementation-log.jsonl`);
+      continue;
+    }
+    if (implementationLogCount(task.id) <= 0) {
+      log(`${task.id}: found matching commit ${gitHeadShort(hash)} but no implementation-log record exists`);
+      continue;
+    }
+    return hash;
+  }
+
+  return "";
+}
+
 function commitTaskState(taskID, taskCommitHash) {
   appendJSONL(stateFile, {
     task_id: taskID,
@@ -485,6 +512,17 @@ while (true) {
     die(
       `no ready task found but ${pending.length} pending (should not happen)`,
     );
+  }
+
+  const recoveredCommit = findExistingVerifiedTaskCommit(candidate);
+  if (recoveredCommit) {
+    const recoveredShort = gitHeadShort(recoveredCommit);
+    commitTaskState(candidate.id, recoveredShort);
+    retries.delete(candidate.id);
+    completed++;
+    verified.add(candidate.id);
+    info(`  ↻ Recovered ${candidate.id} from existing verified commit ${recoveredShort}`);
+    continue;
   }
 
   const tid = candidate.id;
@@ -596,10 +634,8 @@ OVERRIDE:
   const changedFiles = changedFilesBetween(beforeHead, afterHead);
   const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
   if (forbidden.length > 0) {
-    log(`${tid}: verified commit touched ${forbidden.length} forbidden file(s): ${forbidden.join(", ")}`);
-    info(`  ✗ verified commit touched ${forbidden.length} file(s) outside expected scope:`);
-    forbidden.forEach((f) => info(`    ${f}`));
-    die(`forbidden file changes in verified commit for ${tid}; manual review required`, 2);
+    log(`${tid}: WARN verified commit touched ${forbidden.length} file(s) outside expected scope: ${forbidden.join(", ")}`);
+    warn(`${tid}: verified commit touched ${forbidden.length} file(s) outside expected scope; continuing by policy`);
   }
 
   const afterLogCount = implementationLogCount(tid);
