@@ -80,15 +80,18 @@ type RenderTree struct {
 
 // DrawOp represents a single drawing operation.
 type DrawOp struct {
-	Kind        Kind
+	Type        DrawOpType   // platform-neutral operation category
+	Kind        Kind         // render node kind
 	InstanceKey InstanceKey
 	Style       styles.ID
-	Z           int // draw order, higher is on top
-	Payload     any // arbitrary payload data
+	Z           int          // draw order, higher is on top
+	Payload     any          // arbitrary payload data
 }
 
 // Frame describes a render frame with timing metadata.
+// This is the timing-aware frame used by the frame loop and testkit.
+// For the full render pipeline contract, see RenderFrame.
 type Frame struct {
-	Delta   float64 // seconds since last frame
-	DrawOps []DrawOp
+	Delta   float64  // seconds since last frame
+	DrawOps []DrawOp // ordered drawing operations
 }
