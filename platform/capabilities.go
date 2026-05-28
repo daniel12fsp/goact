@@ -2,6 +2,8 @@
 // Platform-specific behavior is injected through adapters.
 package platform
 
+import "toolkit/core"
+
 // Profile describes the full capability set of a platform target.
 type Profile struct {
 	// Name identifies the platform (e.g. "desktop", "mobile", "web").
@@ -11,25 +13,8 @@ type Profile struct {
 	Version string
 
 	// Capabilities enumerates supported hardware and input features.
-	Capabilities Capabilities
-}
-
-// Capabilities describes what a platform supports.
-type Capabilities struct {
-	// HardwareAccelerated indicates GPU-accelerated rendering.
-	HardwareAccelerated bool
-	// HighDPI indicates support for retina / high-DPI displays.
-	HighDPI bool
-	// Touch indicates touch input support.
-	Touch bool
-	// Pointer indicates mouse/stylus input support.
-	Pointer bool
-	// Keyboard indicates keyboard input support.
-	Keyboard bool
-	// Clipboard indicates clipboard access.
-	Clipboard bool
-	// Accessibility indicates accessibility tree support.
-	Accessibility bool
+	// Uses core.Capabilities as the canonical representation.
+	Capabilities core.Capabilities
 }
 
 // Desktop returns a Profile for a standard desktop environment.
@@ -37,7 +22,7 @@ func Desktop() Profile {
 	return Profile{
 		Name:    "desktop",
 		Version: "1.0",
-		Capabilities: Capabilities{
+		Capabilities: core.Capabilities{
 			HardwareAccelerated: true,
 			HighDPI:             true,
 			Pointer:             true,
@@ -52,7 +37,7 @@ func Mobile() Profile {
 	return Profile{
 		Name:    "mobile",
 		Version: "1.0",
-		Capabilities: Capabilities{
+		Capabilities: core.Capabilities{
 			HardwareAccelerated: true,
 			HighDPI:             true,
 			Touch:               true,
@@ -66,7 +51,7 @@ func Web() Profile {
 	return Profile{
 		Name:    "web",
 		Version: "1.0",
-		Capabilities: Capabilities{
+		Capabilities: core.Capabilities{
 			HardwareAccelerated: true,
 			HighDPI:             true,
 			Pointer:             true,

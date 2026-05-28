@@ -1,6 +1,9 @@
 package core
 
 // Capabilities describes what a platform or target supports.
+// This is the canonical representation used by platform.Profile and all
+// adapter profiles. No duplicate Capabilities type should exist outside
+// this package.
 type Capabilities struct {
 	// Hardware acceleration
 	HardwareAccelerated bool

@@ -11,7 +11,7 @@ import (
 // emptyClock returns a fixed time for deterministic examples.
 type emptyClock struct{}
 
-func (emptyClock) Now() time.Time { return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC) }
+func (emptyClock) Now() time.Time                  { return time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC) }
 func (emptyClock) Since(t time.Time) time.Duration { return time.Since(t) }
 
 func ExampleEvent() {
@@ -64,9 +64,23 @@ func ExampleMetricsFromFrames() {
 }
 
 func ExampleCapabilities() {
+	// Zero value: all false.
 	var caps core.Capabilities
-	fmt.Println(caps.HardwareAccelerated)
-	// Output: false
+	fmt.Println("zero HardwareAccelerated:", caps.HardwareAccelerated)
+
+	// Populated profile.
+	desk := core.Capabilities{
+		HardwareAccelerated: true,
+		HighDPI:             true,
+		Pointer:             true,
+		Keyboard:            true,
+		Clipboard:           true,
+	}
+	fmt.Println("desktop Pointer:", desk.Pointer)
+	fmt.Println("desktop Touch:", desk.Touch)
+	// Output: zero HardwareAccelerated: false
+	// desktop Pointer: true
+	// desktop Touch: false
 }
 
 func ExampleRuntime_EndFrame() {

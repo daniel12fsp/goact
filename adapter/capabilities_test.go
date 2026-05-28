@@ -7,6 +7,7 @@ import (
 	"toolkit/adapter/terminal"
 	"toolkit/adapter/web"
 	"toolkit/core"
+	"toolkit/platform"
 )
 
 // TestTerminalDefaultProfileValues verifies that the default terminal profile
@@ -214,4 +215,39 @@ func TestCoreCapabilitiesNotFromAdapter(t *testing.T) {
 	// core.Capabilities must be directly usable without adapter imports.
 	// If this test compiles, core has no dependency on adapter profiles.
 	_ = core.Capabilities{}
+}
+
+// TestPlatformProfileUsesCoreCapabilities verifies that platform.Profile
+// uses core.Capabilities (not a duplicate type). This ensures the
+// canonicalization from TASK-002 is in effect.
+func TestPlatformProfileUsesCoreCapabilities(t *testing.T) {
+	desktop := platform.Desktop()
+	if !desktop.Capabilities.HardwareAccelerated {
+		t.Error("desktop should have HardwareAccelerated")
+	}
+	if !desktop.Capabilities.Keyboard {
+		t.Error("desktop should have Keyboard")
+	}
+	if desktop.Capabilities.Touch {
+		t.Error("desktop should not have Touch")
+	}
+
+	mobile := platform.Mobile()
+	if !mobile.Capabilities.Touch {
+		t.Error("mobile should have Touch")
+	}
+	if !mobile.Capabilities.HighDPI {
+		t.Error("mobile should have HighDPI")
+	}
+	if mobile.Capabilities.Keyboard {
+		t.Error("mobile should have Keyboard == false")
+	}
+
+	web := platform.Web()
+	if !web.Capabilities.Pointer {
+		t.Error("web should have Pointer")
+	}
+	if !web.Capabilities.Accessibility {
+		t.Error("web should have Accessibility")
+	}
 }
