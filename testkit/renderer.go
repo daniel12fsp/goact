@@ -9,7 +9,8 @@ import (
 //
 // This replaces the deprecated renderer/fake package.
 type Renderer struct {
-	frames []render.Frame
+	frames       []render.Frame
+	lastRenderID string // app identity from last RecordRenderFrame
 }
 
 // NewRenderer creates a Renderer with no recorded frames.
@@ -20,6 +21,14 @@ func NewRenderer() *Renderer {
 // RecordFrame appends a render frame to the internal store.
 func (r *Renderer) RecordFrame(frame render.Frame) {
 	r.frames = append(r.frames, frame)
+}
+
+// RecordRenderFrame converts a render.RenderFrame to a render.Frame
+// and appends it to the internal store. The app identity is stored
+// so LastRenderFrame can reconstruct a meaningful RenderFrame.
+func (r *Renderer) RecordRenderFrame(rf render.RenderFrame) {
+	r.frames = append(r.frames, render.FrameFromRenderFrame(rf))
+	r.lastRenderID = rf.AppIdentity
 }
 
 // Frames returns all recorded frames.
@@ -37,7 +46,21 @@ func (r *Renderer) LastFrame() render.Frame {
 func (r *Renderer) FrameCount() int { return len(r.frames) }
 
 // Reset clears all recorded frames.
-func (r *Renderer) Reset() { r.frames = nil }
+func (r *Renderer) Reset() {
+	r.frames = nil
+	r.lastRenderID = ""
+}
+
+// LastRenderFrame returns the most recent frame as a RenderFrame.
+// Uses the app identity recorded during RecordRenderFrame. Returns
+// zero value if none recorded.
+func (r *Renderer) LastRenderFrame() render.RenderFrame {
+	if len(r.frames) == 0 {
+		return render.RenderFrame{}
+	}
+	f := r.frames[len(r.frames)-1]
+	return render.RenderFrameFromFrame(f, r.lastRenderID, render.Size{})
+}
 
 // FrameDrawOps returns the draw ops from a specific frame as strings.
 // Returns nil if the frame index is out of range.
@@ -63,3 +86,6 @@ func (r *Renderer) AllDrawOps() []string {
 	}
 	return all
 }
+
+// compile-time check that Renderer satisfies expected behavior.
+var _ interface{ RecordFrame(render.Frame) } = (*Renderer)(nil)

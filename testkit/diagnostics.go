@@ -41,6 +41,14 @@ func FormatMetrics(m core.Metrics) string {
 	return b.String()
 }
 
+// RecordFrameMetrics appends a FrameInfo to the metrics accumulator and
+// recomputes aggregate values. Returns the updated Metrics.
+// This is useful for tests that simulate frame timings.
+func RecordFrameMetrics(m core.Metrics, info core.FrameInfo) core.Metrics {
+	m.Frames = append(m.Frames, info)
+	return core.MetricsFromFrames(m.Frames)
+}
+
 // AssertFrameCount asserts the total frame count.
 func AssertFrameCount(rt *core.Runtime, want int64) error {
 	got := rt.Counters().TotalFrames
@@ -55,6 +63,15 @@ func AssertIdleCount(rt *core.Runtime, want int64) error {
 	got := rt.Counters().IdleFrames
 	if got != want {
 		return fmt.Errorf("idle frame count: want %d, got %d", want, got)
+	}
+	return nil
+}
+
+// AssertDroppedCount asserts the dropped frame count.
+func AssertDroppedCount(rt *core.Runtime, want int64) error {
+	got := rt.Counters().DroppedFrames
+	if got != want {
+		return fmt.Errorf("dropped frame count: want %d, got %d", want, got)
 	}
 	return nil
 }

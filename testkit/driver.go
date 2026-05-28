@@ -10,6 +10,17 @@ import (
 	"toolkit/core"
 )
 
+// Capability names for opt-in/opt-out capability control.
+const (
+	CapClipboard          = "clipboard"
+	CapKeyboard           = "keyboard"
+	CapPointer            = "pointer"
+	CapTouch              = "touch"
+	CapHardwareAccelerated = "hardware-accelerated"
+	CapHighDPI            = "high-dpi"
+	CapAccessibility      = "accessibility"
+)
+
 // Driver implements core.Driver for deterministic testing.
 // All calls are recorded for later inspection.
 //
@@ -34,14 +45,19 @@ type Driver struct {
 	clipError    error
 
 	// Recorded events
-	events   []core.Event
-	cursor   core.CursorShape
-	clipData string
-	images   []core.ImageRef
-	metrics  core.Metrics
+	events       []core.Event
+	cursor       core.CursorShape
+	clipData     string
+	images       []core.ImageRef
+	metrics      core.Metrics
+
+	// Capability overrides for simulating unsupported features.
+	// By default, all capabilities are supported.
+	capabilities map[string]bool
 }
 
 // NewDriver creates a fake driver with the given surface dimensions.
+// All optional capabilities are supported by default.
 func NewDriver(width, height int) *Driver {
 	return &Driver{
 		width:  width,
@@ -52,6 +68,15 @@ func NewDriver(width, height int) *Driver {
 			MaxFrameTime:  0,
 			AvgFrameTime:  0,
 			DroppedFrames: 0,
+		},
+		capabilities: map[string]bool{
+			CapClipboard:           true,
+			CapKeyboard:            true,
+			CapPointer:             true,
+			CapTouch:               true,
+			CapHardwareAccelerated: true,
+			CapHighDPI:             true,
+			CapAccessibility:       true,
 		},
 	}
 }
@@ -96,7 +121,11 @@ func (d *Driver) SetCursor(shape core.CursorShape) error {
 }
 
 // Clipboard returns a fake clipboard that stores data in memory.
+// Returns ErrUnsupported when the clipboard capability is disabled.
 func (d *Driver) Clipboard() core.Clipboard {
+	if !d.HasCapability(CapClipboard) {
+		return &unsupportedClipboard{}
+	}
 	return &fakeClipboard{driver: d}
 }
 
@@ -198,6 +227,25 @@ func (d *Driver) ClipData() string { return d.clipData }
 // ImageCount returns the number of images created.
 func (d *Driver) ImageCount() int { return len(d.images) }
 
+// SetCapability enables or disables a named capability.
+// When disabled, the corresponding operation returns ErrUnsupported
+// or a documented unsupported behavior.
+func (d *Driver) SetCapability(name string, supported bool) {
+	if d.capabilities == nil {
+		d.capabilities = make(map[string]bool)
+	}
+	d.capabilities[name] = supported
+}
+
+// HasCapability reports whether a named capability is enabled.
+// Unknown capability names return false.
+func (d *Driver) HasCapability(name string) bool {
+	if d.capabilities == nil {
+		return false
+	}
+	return d.capabilities[name]
+}
+
 // noopTarget is a Target that does nothing.
 type noopTarget struct{}
 
@@ -217,6 +265,18 @@ func (fc *fakeClipboard) Write(mime, data string) error {
 	fc.driver.clipWrite = true
 	fc.driver.clipData = data
 	return fc.driver.clipError
+}
+
+// unsupportedClipboard implements core.Clipboard and always returns
+// ErrUnsupported. Used when CapClipboard is disabled.
+type unsupportedClipboard struct{}
+
+func (uc *unsupportedClipboard) Read(mime string) (string, error) {
+	return "", ErrUnsupported
+}
+
+func (uc *unsupportedClipboard) Write(mime, data string) error {
+	return ErrUnsupported
 }
 
 // fakeImage implements core.ImageRef.
