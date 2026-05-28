@@ -39,3 +39,15 @@ func (d ImageData) Valid() bool {
 		return false
 	}
 }
+
+// PixelImageProvider provides raw pixel access to a decoded image.
+// This is a core contract — platform implementations provide access
+// to pixel data without requiring a GPU or platform surface.
+type PixelImageProvider interface {
+	// Size returns the image dimensions in pixels.
+	Size() (width, height int)
+
+	// Pixels returns the RGBA pixel data as a flat []byte.
+	// Each pixel is 4 bytes: R, G, B, A.
+	Pixels() []byte
+}

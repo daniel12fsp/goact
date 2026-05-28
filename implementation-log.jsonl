@@ -9,3 +9,4 @@
 {"task_id":"TASK-007","status":"passed","files":["core/snapshot.go","core/snapshot_test.go","testkit/snapshot.go","testkit/testkit_test.go"]}
 {"task_id":"TASK-008","status":"passed","files":["testkit/testkit_test.go","core/runtime_test.go","core/example_test.go","apps/sample/integration_test.go","apps/sample/golden_test.go","apps/bar/golden_test.go"]}
 {"task_id":"TASK-009","status":"passed","files":["core/snapshot.go","core/snapshot_test.go","testkit/snapshot.go","testkit/testkit_test.go"]}
+{"task_id":"TASK-010","status":"passed","files":["core/image.go","image/provider.go","image/provider_test.go","resource/resource_test.go"]}
