@@ -219,6 +219,54 @@ func TestRuntimeReset(t *testing.T) {
 }
 
 // Test that MetricsFromFrames handles empty input.
+// ---------------------------------------------------------------------------
+// Lifecycle integration tests
+// ---------------------------------------------------------------------------
+
+func TestRuntimeLifecycleInitialState(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&fakeClock{}, 0)
+	if state := rt.LifecycleState(); state != LifecycleNotStarted {
+		t.Errorf("initial lifecycle state = %v, want %v", state, LifecycleNotStarted)
+	}
+}
+
+func TestRuntimeLifecycleTransition(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&fakeClock{}, 0)
+	lsm := rt.Lifecycle()
+
+	state, err := lsm.Transition(LifecycleStartRequested)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if state != LifecycleInitializing {
+		t.Errorf("state = %v, want %v", state, LifecycleInitializing)
+	}
+
+	state, err = lsm.Transition(LifecycleInitSucceeded)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if state != LifecycleRunning {
+		t.Errorf("state = %v, want %v", state, LifecycleRunning)
+	}
+}
+
+func TestRuntimeLifecycleReset(t *testing.T) {
+	t.Parallel()
+	rt := NewRuntime(&fakeClock{}, 0)
+	lsm := rt.Lifecycle()
+	lsm.Transition(LifecycleStartRequested)
+	lsm.Transition(LifecycleInitSucceeded)
+
+	rt.Reset()
+
+	if state := rt.LifecycleState(); state != LifecycleNotStarted {
+		t.Errorf("after Reset lifecycle state = %v, want %v", state, LifecycleNotStarted)
+	}
+}
+
 func TestMetricsFromFramesEmpty(t *testing.T) {
 	t.Parallel()
 	m := MetricsFromFrames(nil)

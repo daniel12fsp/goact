@@ -117,6 +117,11 @@ func (r *Runtime) Lifecycle() *LifecycleStateMachine {
 	return &r.lifecycle
 }
 
+// LifecycleState returns the current lifecycle state.
+func (r *Runtime) LifecycleState() LifecycleState {
+	return r.lifecycle.State()
+}
+
 // Reset clears all runtime state including counters and last image.
 func (r *Runtime) Reset() {
 	r.dirty = false

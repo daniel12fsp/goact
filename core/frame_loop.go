@@ -13,7 +13,12 @@ type FrameLoop struct {
 	// It gives integration code a hook to run work (layout, render, etc.)
 	// inside the frame budget.
 	onFrame func(now time.Time)
-	stopped bool
+	// diagnosticsHook is called after each Tick with frame diagnostics.
+	// Set via SetDiagnosticsHook. When nil, no diagnostics are recorded.
+	diagnosticsHook func(diag FrameDiagnostics)
+	// closeRequested is set by RequestClose and checked in Tick.
+	requestedClose bool
+	stopped        bool
 }
 
 // NewFrameLoop creates a FrameLoop that drives frames through the given
@@ -46,14 +51,34 @@ func (fl *FrameLoop) Tick(now time.Time) {
 		return
 	}
 
+	// Check for close request before processing this tick.
+	if fl.requestedClose {
+		fl.Stop()
+		return
+	}
+
 	// Always poll platform events regardless of dirty state.
 	if fl.driver != nil {
 		_ = fl.driver.Poll()
 	}
 
+	// Capture counters before BeginFrame because BeginFrame may call RecordIdle
+	// internally, which would change the counter state used for diagnostics.
+	preCounters := fl.runtime.Counters()
+	tickStart := now
+
 	// Check if we should do frame work.
 	if !fl.runtime.BeginFrame() {
 		// No work needed this tick (idle frame).
+		// Record diagnostics for skipped frame.
+		if fl.diagnosticsHook != nil {
+			diag := FrameDiagnostics{
+				FrameIndex:    preCounters.TotalFrames + preCounters.IdleFrames,
+				Rendered:      false,
+				SkippedReason: "clean",
+			}
+			fl.diagnosticsHook(diag)
+		}
 		return
 	}
 
@@ -75,12 +100,36 @@ func (fl *FrameLoop) Tick(now time.Time) {
 		}
 	}
 
+	// Record diagnostics for rendered frame using pre-BeginFrame counters
+	// (captured earlier as preCounters) so the index is consistent with idle.
 	fl.runtime.EndFrame()
+
+	if fl.diagnosticsHook != nil {
+		totalDur := fl.runtime.clock.Since(tickStart)
+		diag := FrameDiagnostics{
+			FrameIndex:        preCounters.TotalFrames + preCounters.IdleFrames,
+			TotalFrameDuration: totalDur,
+			Rendered:          true,
+		}
+		fl.diagnosticsHook(diag)
+	}
 }
 
 // OnFrame sets the callback invoked every frame when work should occur.
 func (fl *FrameLoop) OnFrame(fn func(now time.Time)) {
 	fl.onFrame = fn
+}
+
+// RequestClose signals the frame loop to stop on the next Tick.
+// The close is normalised to a single LifecycleCloseRequested event.
+func (fl *FrameLoop) RequestClose() {
+	fl.requestedClose = true
+}
+
+// SetDiagnosticsHook registers a callback for per-frame diagnostics.
+// Pass nil to disable. The callback receives one FrameDiagnostics per tick.
+func (fl *FrameLoop) SetDiagnosticsHook(fn func(diag FrameDiagnostics)) {
+	fl.diagnosticsHook = fn
 }
 
 // Runtime returns the attached Runtime for external dirty signalling.

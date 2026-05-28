@@ -456,3 +456,83 @@ func TestFrameBudgetConstantBounds(t *testing.T) {
 		t.Errorf("FrameBudget = %v, want 100ms/6", FrameBudget)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// FrameLoop diagnostics performance integration
+// ---------------------------------------------------------------------------
+
+func TestFrameLoopDiagnosticsRecordsIdleAndRendered(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	var totalDiagnostics int
+	fl.SetDiagnosticsHook(func(diag FrameDiagnostics) {
+		totalDiagnostics++
+	})
+
+	// 3 idle ticks, 2 dirty ticks.
+	fl.Tick(fc.Now()) // idle
+	fc.Advance(time.Millisecond)
+	fl.Tick(fc.Now()) // idle
+	fc.Advance(time.Millisecond)
+	rt.MarkDirty()
+	fl.Tick(fc.Now()) // rendered
+	fc.Advance(time.Millisecond)
+	fl.Tick(fc.Now()) // idle
+	fc.Advance(time.Millisecond)
+	rt.MarkDirty()
+	fl.Tick(fc.Now()) // rendered
+
+	// Expect 5 diagnostics records (one per tick).
+	if totalDiagnostics != 5 {
+		t.Errorf("total diagnostics = %d, want 5", totalDiagnostics)
+	}
+
+	// Verify frame counters.
+	c := rt.Counters()
+	if c.TotalFrames != 2 {
+		t.Errorf("TotalFrames = %d, want 2", c.TotalFrames)
+	}
+	if c.IdleFrames != 3 {
+		t.Errorf("IdleFrames = %d, want 3", c.IdleFrames)
+	}
+}
+
+func TestFrameLoopDiagnosticsFrameIndexMonotonic(t *testing.T) {
+	t.Parallel()
+	fc := &perfClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	var indices []int64
+	fl.SetDiagnosticsHook(func(diag FrameDiagnostics) {
+		indices = append(indices, diag.FrameIndex)
+	})
+
+	// Mix of idle and dirty ticks.
+	fl.Tick(fc.Now()) // idle: idx=0
+	fc.Advance(time.Millisecond)
+	rt.MarkDirty()
+	fl.Tick(fc.Now()) // rendered: idx=1
+	fc.Advance(time.Millisecond)
+	fl.Tick(fc.Now()) // idle: idx=2
+
+	if len(indices) != 3 {
+		t.Fatalf("expected 3 indices, got %d", len(indices))
+	}
+
+	// Indices should be monotonically increasing.
+	for i := 1; i < len(indices); i++ {
+		if indices[i] <= indices[i-1] {
+			t.Errorf("index[%d]=%d <= index[%d]=%d (not monotonic)", i, indices[i], i-1, indices[i-1])
+		}
+	}
+}
