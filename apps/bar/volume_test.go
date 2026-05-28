@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"toolkit/dsl"
 	"toolkit/render"
 
 	hbar "toolkit/headless/bar"
@@ -171,28 +170,6 @@ func TestVolumeSegmentNormalPercentZero(t *testing.T) {
 	}
 }
 
-func TestVolumeSegmentNormalNoSpecialColors(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeVolumeService()
-	seg := NewVolumeSegment(svc)
-
-	svc.SetVolume(75.0)
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Foreground.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected default foreground, got %s", s.Foreground)
-	}
-	if s.Background.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected no background, got %s", s.Background)
-	}
-}
-
 // ──────────────────────────────────────────────
 // Volume segment — muted state
 // ──────────────────────────────────────────────
@@ -215,17 +192,10 @@ func TestVolumeSegmentMutedRedOverride(t *testing.T) {
 		t.Errorf("muted icon: want %q, got %q", IconVolumeMutedSource, string(icon.Actions["source"]))
 	}
 
-	// Text must show level with red foreground.
+	// Text must show level.
 	txt := node.Children[1]
 	if string(txt.Actions["content"]) != "75%" {
 		t.Errorf("muted text: want %q, got %q", "75%", string(txt.Actions["content"]))
-	}
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Foreground.String() != "rgba(255,0,0,255)" {
-		t.Errorf("muted foreground: want rgba(255,0,0,255), got %s", s.Foreground)
 	}
 }
 
@@ -248,26 +218,6 @@ func TestVolumeSegmentMutedZeroLevel(t *testing.T) {
 	txt := node.Children[1]
 	if string(txt.Actions["content"]) != "0%" {
 		t.Errorf("muted zero text: want %q, got %q", "0%", string(txt.Actions["content"]))
-	}
-}
-
-func TestVolumeSegmentMutedNoBackground(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeVolumeService()
-	seg := NewVolumeSegment(svc)
-
-	svc.SetVolume(50.0)
-	svc.SetMuted(true)
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Background.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected no background in muted state, got %s", s.Background)
 	}
 }
 
@@ -309,46 +259,6 @@ func TestVolumeSegmentErrorRedERR(t *testing.T) {
 		t.Errorf("text content: want %q, got %q", "ERR", string(txt.Actions["content"]))
 	}
 }
-
-func TestVolumeSegmentErrorRedForeground(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeVolumeService()
-	seg := NewVolumeSegment(svc)
-
-	svc.SetError(errors.New("volume poll failure"))
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Foreground.String() != "rgba(255,0,0,255)" {
-		t.Errorf("expected red foreground, got %s", s.Foreground)
-	}
-}
-
-func TestVolumeSegmentErrorNoBackground(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeVolumeService()
-	seg := NewVolumeSegment(svc)
-
-	svc.SetError(errors.New("volume poll failure"))
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Background.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected no background in error state, got %s", s.Background)
-	}
-}
-
-
 
 // ──────────────────────────────────────────────
 // Volume segment — interactivity

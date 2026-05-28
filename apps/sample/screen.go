@@ -1,63 +1,21 @@
 package sample
 
 import (
-	"toolkit/component"
+	"toolkit/apps/sample/app"
 	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/render"
 )
 
 // SampleScreenProps holds configurable properties for SampleScreen.
-type SampleScreenProps struct{}
+type SampleScreenProps = app.SampleScreenProps
 
 // SampleScreen is a composite screen that renders SampleCount and SampleInput
 // in a vertical (column) layout.
-type SampleScreen struct {
-	component.ComponentBase
-	props component.PropsBox[SampleScreenProps]
-	count *SampleCount
-	input *SampleInput
-}
+type SampleScreen = app.SampleScreen
 
 // NewSampleScreen creates a SampleScreen with a SampleCount and SampleInput.
 func NewSampleScreen() *SampleScreen {
-	s := &SampleScreen{
-		ComponentBase: component.NewComponentBase(),
-		props:         *component.NewPropsBox(SampleScreenProps{}),
-		count:         NewSampleCount(),
-		input:         NewSampleInput(SampleInputProps{Placeholder: "type here"}),
-	}
-	s.Scope().AddChild(s.count.Scope())
-	s.Scope().AddChild(s.input.Scope())
-	return s
+	return app.NewSampleScreen()
 }
 
-// Render returns the screen's render tree: a flex column with the counter
-// on top and the input below.
-func (s *SampleScreen) Render() render.RenderNode {
-	countNode := s.count.Render()
-	inputNode := s.input.Render()
-	col := flex.Col(&countNode, &inputNode)
-	return *col
-}
-
-// OnEvent delegates events to child components.
-func (s *SampleScreen) OnEvent(evt core.Event) {
-	s.count.OnEvent(evt)
-	s.input.OnEvent(evt)
-}
-
-// HandleEvent implements core.Target for event dispatch.
-func (s *SampleScreen) HandleEvent(evt core.Event) {
-	s.OnEvent(evt)
-}
-
-// Count returns the SampleCount child for testing.
-func (s *SampleScreen) Count() *SampleCount {
-	return s.count
-}
-
-// Input returns the SampleInput child for testing.
-func (s *SampleScreen) Input() *SampleInput {
-	return s.input
-}
+// Ensure SampleScreen implements core.Target.
+var _ core.Target = (*SampleScreen)(nil)

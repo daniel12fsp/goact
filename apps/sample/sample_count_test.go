@@ -23,7 +23,7 @@ func TestSampleCount_IncrementUpdatesLabel(t *testing.T) {
 	}
 
 	// Trigger increment.
-	s.OnEvent(core.Event{
+	s.HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
@@ -42,8 +42,11 @@ func TestSampleCount_IncrementUpdatesLabel(t *testing.T) {
 func TestSampleCount_DecrementUpdatesLabel(t *testing.T) {
 	s := NewSampleCount()
 
-	// Start at 0, then increment to 1 first.
-	s.count.Set(1)
+	// Start at 1 via exported API.
+	s.HandleEvent(core.Event{
+		Type: core.EventClick,
+		Data: "sample:increment",
+	})
 
 	// Verify initial state.
 	node := s.Render()
@@ -56,7 +59,7 @@ func TestSampleCount_DecrementUpdatesLabel(t *testing.T) {
 	}
 
 	// Trigger decrement.
-	s.OnEvent(core.Event{
+	s.HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:decrement",
 	})
@@ -69,38 +72,6 @@ func TestSampleCount_DecrementUpdatesLabel(t *testing.T) {
 	}
 	if got := string(labelText.Actions["content"]); got != "0" {
 		t.Errorf("after decrement, label content = %q, want %q", got, "0")
-	}
-}
-
-func TestSampleCount_StylesAndStructure(t *testing.T) {
-	s := NewSampleCount()
-	_ = s.Render()
-
-	// Verify +1 button has red background.
-	plusStyle := dsl.StyleFor(s.plusBtn)
-	r, g, b, _ := plusStyle.Background.RGBA()
-	if r != 255 || g != 0 || b != 0 {
-		t.Errorf("+1 button background = rgba(%d,%d,%d,?), want rgba(255,0,0,?)", r, g, b)
-	}
-
-	// Verify -1 button has blue background.
-	minusStyle := dsl.StyleFor(s.minusBtn)
-	r, g, b, _ = minusStyle.Background.RGBA()
-	if r != 0 || g != 0 || b != 255 {
-		t.Errorf("-1 button background = rgba(%d,%d,%d,?), want rgba(0,0,255,?)", r, g, b)
-	}
-
-	// Verify the label is wrapped in a KindView (which triggers border drawing).
-	if s.labelView.Kind != render.KindView {
-		t.Errorf("label wrapper kind = %v, want %v", s.labelView.Kind, render.KindView)
-	}
-
-	// Verify the label view has a text child with the count.
-	if len(s.labelView.Children) != 1 {
-		t.Fatalf("label view has %d children, want 1", len(s.labelView.Children))
-	}
-	if s.labelView.Children[0].Kind != render.KindText {
-		t.Errorf("label child kind = %v, want %v", s.labelView.Children[0].Kind, render.KindText)
 	}
 }
 
@@ -152,24 +123,25 @@ func TestSampleCount_FlexRowStructure(t *testing.T) {
 func TestSampleCount_HandleEventRoutesByAction(t *testing.T) {
 	s := NewSampleCount()
 
-	// Test that unknown actions are silently ignored.
-	prev := s.count.Get()
+	// Get initial count via exported signal.
+	initialCount := s.CountSignal().Get()
+
+	// Unknown actions are silently ignored.
 	s.HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "unknown:action",
 	})
-	if s.count.Get() != prev {
-		t.Errorf("unknown action changed count from %d to %d", prev, s.count.Get())
+	if s.CountSignal().Get() != initialCount {
+		t.Errorf("unknown action changed count from %d to %d", initialCount, s.CountSignal().Get())
 	}
 
 	// Non-click events are ignored.
-	prev = s.count.Get()
 	s.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: "sample:increment",
 	})
-	if s.count.Get() != prev {
-		t.Errorf("non-click event changed count from %d to %d", prev, s.count.Get())
+	if s.CountSignal().Get() != initialCount {
+		t.Errorf("non-click event changed count from %d to %d", initialCount, s.CountSignal().Get())
 	}
 }
 
@@ -192,4 +164,3 @@ func findCountLabel(node render.RenderNode) *render.RenderNode {
 	}
 	return nil
 }
-

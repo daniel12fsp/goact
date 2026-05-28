@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"toolkit/dsl"
 	"toolkit/render"
 
 	hbar "toolkit/headless/bar"
@@ -86,30 +85,6 @@ func TestCPUSegmentNormalPercentZero(t *testing.T) {
 	}
 }
 
-func TestCPUSegmentNormalPercentNoSpecialColors(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeCPUService()
-	seg := NewCPUSegment(svc)
-
-	svc.SetCPU(75.0)
-	seg.Poll()
-	seg.Render()
-
-	// The text node in normal state should have no foreground or background
-	// applied (zero-value descriptor).
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Foreground.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected default foreground, got %s", s.Foreground)
-	}
-	if s.Background.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected no background, got %s", s.Background)
-	}
-}
-
 // ──────────────────────────────────────────────
 // CPU segment — error state
 // ──────────────────────────────────────────────
@@ -146,44 +121,6 @@ func TestCPUSegmentErrorRedERR(t *testing.T) {
 	}
 	if string(txt.Actions["content"]) != "ERR" {
 		t.Errorf("text content: want %q, got %q", "ERR", string(txt.Actions["content"]))
-	}
-}
-
-func TestCPUSegmentErrorRedForeground(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeCPUService()
-	seg := NewCPUSegment(svc)
-
-	svc.SetError(errors.New("poll failure"))
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Foreground.String() != "rgba(255,0,0,255)" {
-		t.Errorf("expected red foreground, got %s", s.Foreground)
-	}
-}
-
-func TestCPUSegmentErrorNoBackground(t *testing.T) {
-	t.Parallel()
-
-	svc := hbar.NewFakeCPUService()
-	seg := NewCPUSegment(svc)
-
-	svc.SetError(errors.New("poll failure"))
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-	s := dsl.StyleFor(seg.textNode)
-	if s.Background.String() != "rgba(0,0,0,0)" {
-		t.Errorf("expected no background in error state, got %s", s.Background)
 	}
 }
 

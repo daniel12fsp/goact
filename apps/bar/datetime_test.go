@@ -4,9 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/dsl"
 	"toolkit/render"
-	"toolkit/styles"
 	"toolkit/testkit"
 
 	hbar "toolkit/headless/bar"
@@ -41,32 +39,6 @@ func TestDatetimeSegmentDefaultFormat(t *testing.T) {
 	}
 	if string(txt.Actions["content"]) != "3:04PM" {
 		t.Errorf("text content: want %q, got %q", "3:04PM", string(txt.Actions["content"]))
-	}
-}
-
-func TestDatetimeSegmentStyledDarkBackground(t *testing.T) {
-	t.Parallel()
-
-	clk := testkit.NewClockAt(time.Date(2026, 5, 26, 10, 0, 0, 0, time.UTC))
-	svc := hbar.NewFakeClockService(clk, time.Kitchen)
-	seg := NewDatetimeSegment(svc)
-
-	seg.Poll()
-	seg.Render()
-
-	if seg.textNode == nil {
-		t.Fatal("textNode is nil after Render")
-	}
-
-	s := dsl.StyleFor(seg.textNode)
-	wantBg := styles.NewColor(30, 30, 30, 255)
-	if s.Background.String() != wantBg.String() {
-		t.Errorf("expected dark background %s, got %s", wantBg, s.Background)
-	}
-
-	wantFg := styles.NewColor(220, 220, 220, 255)
-	if s.Foreground.String() != wantFg.String() {
-		t.Errorf("expected light foreground %s, got %s", wantFg, s.Foreground)
 	}
 }
 

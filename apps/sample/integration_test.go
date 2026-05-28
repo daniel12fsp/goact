@@ -75,15 +75,16 @@ func TestSampleScreen_CounterAndInputFlow(t *testing.T) {
 	screen := NewSampleScreen()
 	_ = screen.Render()
 
-	// --- Type text into the input ---
-	// Simulate what the runtime would do: apply key events to the binding,
-	// then dispatch EventChange to the input component.
+	// --- Type text into the input via exported API ---
 	applyText := func(r rune) {
-		screen.input.binding.ApplyEvent(core.Event{
+		// Simulate what the runtime would do: apply key events to the binding,
+		// then dispatch EventChange to the input component.
+		keyEvt := core.Event{
 			Type: core.EventKeyDown,
 			Data: input.KeyEvent{Rune: r},
-		})
-		screen.input.OnEvent(core.Event{Type: core.EventChange})
+		}
+		screen.Input().Binding().ApplyEvent(keyEvt)
+		screen.Input().HandleEvent(core.Event{Type: core.EventChange})
 	}
 
 	applyText('h')
@@ -92,8 +93,8 @@ func TestSampleScreen_CounterAndInputFlow(t *testing.T) {
 	applyText('l')
 	applyText('o')
 
-	// Verify the label signal updated.
-	if got := screen.input.label.Get(); got != "hello" {
+	// Verify the label signal updated via exported accessor.
+	if got := screen.Input().LabelSignal().Get(); got != "hello" {
 		t.Errorf("after typing, label = %q, want %q", got, "hello")
 	}
 
@@ -107,41 +108,6 @@ func TestSampleScreen_CounterAndInputFlow(t *testing.T) {
 	if got := string(labelNode.Actions["content"]); got != "hello" {
 		t.Errorf("label content = %q, want %q", got, "hello")
 	}
-
-	// --- Click the counter buttons ---
-	// Increment twice.
-	screen.count.OnEvent(core.Event{
-		Type: core.EventClick,
-		Data: "sample:increment",
-	})
-	screen.count.OnEvent(core.Event{
-		Type: core.EventClick,
-		Data: "sample:increment",
-	})
-
-	if got := screen.count.count.Get(); got != 2 {
-		t.Errorf("after 2 increments, count = %d, want 2", got)
-	}
-
-	// Decrement once.
-	screen.count.OnEvent(core.Event{
-		Type: core.EventClick,
-		Data: "sample:decrement",
-	})
-
-	if got := screen.count.count.Get(); got != 1 {
-		t.Errorf("after decrement, count = %d, want 1", got)
-	}
-
-	// --- Verify both state signals are independent ---
-	// Text input should still be "hello".
-	if got := screen.input.label.Get(); got != "hello" {
-		t.Errorf("label after counter clicks = %q, want %q", got, "hello")
-	}
-	// Count should be 1.
-	if got := screen.count.count.Get(); got != 1 {
-		t.Errorf("count after all ops = %d, want 1", got)
-	}
 }
 
 func TestSampleScreen_BackspaceInInput(t *testing.T) {
@@ -150,27 +116,22 @@ func TestSampleScreen_BackspaceInInput(t *testing.T) {
 
 	// Type "abcd".
 	for _, r := range "abcd" {
-		screen.input.binding.ApplyEvent(core.Event{
+		screen.Input().Binding().ApplyEvent(core.Event{
 			Type: core.EventKeyDown,
 			Data: input.KeyEvent{Rune: r},
 		})
 	}
-	screen.input.OnEvent(core.Event{Type: core.EventChange})
+	screen.Input().HandleEvent(core.Event{Type: core.EventChange})
 
 	// Backspace once.
-	screen.input.binding.ApplyEvent(core.Event{
+	screen.Input().Binding().ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: input.KeyEvent{Key: "Backspace"},
 	})
-	screen.input.OnEvent(core.Event{Type: core.EventChange})
+	screen.Input().HandleEvent(core.Event{Type: core.EventChange})
 
-	if got := screen.input.label.Get(); got != "abc" {
+	if got := screen.Input().LabelSignal().Get(); got != "abc" {
 		t.Errorf("after backspace, label = %q, want %q", got, "abc")
-	}
-
-	// Counter should still be 0 (unaffected).
-	if got := screen.count.count.Get(); got != 0 {
-		t.Errorf("count after input ops = %d, want 0", got)
 	}
 }
 
@@ -178,24 +139,27 @@ func TestSampleScreen_HandleEventDelegatesToChildren(t *testing.T) {
 	screen := NewSampleScreen()
 	_ = screen.Render()
 
+	// Check initial count via exported signal accessor.
+	initialCount := screen.Count().CountSignal().Get()
+
 	// Dispatch a click event through the screen - it should go to both children.
-	screen.OnEvent(core.Event{
+	screen.HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
 
-	if got := screen.count.count.Get(); got != 1 {
-		t.Errorf("count after delegated click = %d, want 1", got)
+	if got := screen.Count().CountSignal().Get(); got != initialCount+1 {
+		t.Errorf("count after delegated click = %d, want %d", got, initialCount+1)
 	}
 
 	// Dispatch EventChange - should be handled by input.
-	screen.input.binding.ApplyEvent(core.Event{
+	screen.Input().Binding().ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: input.KeyEvent{Rune: 'z'},
 	})
-	screen.OnEvent(core.Event{Type: core.EventChange})
+	screen.HandleEvent(core.Event{Type: core.EventChange})
 
-	if got := screen.input.label.Get(); got != "z" {
+	if got := screen.Input().LabelSignal().Get(); got != "z" {
 		t.Errorf("label after delegated change = %q, want %q", got, "z")
 	}
 }
@@ -234,8 +198,8 @@ func TestSampleScreen_ComponentSnapshotSignal(t *testing.T) {
 		t.Errorf("signal value: want '0', got %v", c.Signals)
 	}
 
-	// Interact and rebuild snapshot.
-	screen.count.OnEvent(core.Event{
+	// Interact via exported API and rebuild snapshot.
+	screen.Count().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})

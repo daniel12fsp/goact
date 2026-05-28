@@ -14,7 +14,7 @@ func TestSampleInput_OnEventMirrorsText(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{Placeholder: "enter text"})
 
 	// Initially label is empty.
-	if got := s.label.Get(); got != "" {
+	if got := s.LabelSignal().Get(); got != "" {
 		t.Errorf("initial label = %q, want %q", got, "")
 	}
 
@@ -24,17 +24,17 @@ func TestSampleInput_OnEventMirrorsText(t *testing.T) {
 			Type: core.EventKeyDown,
 			Data: input.KeyEvent{Rune: r},
 		}
-		s.binding.ApplyEvent(evt)
-		s.OnEvent(core.Event{Type: core.EventChange})
+		s.Binding().ApplyEvent(evt)
+		s.HandleEvent(core.Event{Type: core.EventChange})
 	}
 
 	applyAndChange('h')
-	if got := s.label.Get(); got != "h" {
+	if got := s.LabelSignal().Get(); got != "h" {
 		t.Errorf("after typing 'h', label = %q, want %q", got, "h")
 	}
 
 	applyAndChange('i')
-	if got := s.label.Get(); got != "hi" {
+	if got := s.LabelSignal().Get(); got != "hi" {
 		t.Errorf("after typing 'i', label = %q, want %q", got, "hi")
 	}
 }
@@ -42,14 +42,14 @@ func TestSampleInput_OnEventMirrorsText(t *testing.T) {
 func TestSampleInput_NonChangeEventsIgnored(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{})
 
-	s.label.Set("should not change")
+	s.LabelSignal().Set("should not change")
 
 	// Non-change events should not modify the label.
-	s.OnEvent(core.Event{Type: core.EventClick, Data: "whatever"})
-	s.OnEvent(core.Event{Type: core.EventKeyDown, Data: input.KeyEvent{Rune: 'x'}})
-	s.OnEvent(core.Event{Type: core.EventFocus})
+	s.HandleEvent(core.Event{Type: core.EventClick, Data: "whatever"})
+	s.HandleEvent(core.Event{Type: core.EventKeyDown, Data: input.KeyEvent{Rune: 'x'}})
+	s.HandleEvent(core.Event{Type: core.EventFocus})
 
-	if got := s.label.Get(); got != "should not change" {
+	if got := s.LabelSignal().Get(); got != "should not change" {
 		t.Errorf("label changed to %q after non-change events", got)
 	}
 }
@@ -58,26 +58,26 @@ func TestSampleInput_BackspaceUpdatesLabel(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{})
 
 	// First insert text.
-	s.binding.ApplyEvent(core.Event{
+	s.Binding().ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: input.KeyEvent{Rune: 'a'},
 	})
-	s.binding.ApplyEvent(core.Event{
+	s.Binding().ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: input.KeyEvent{Rune: 'b'},
 	})
-	s.OnEvent(core.Event{Type: core.EventChange})
-	if got := s.label.Get(); got != "ab" {
+	s.HandleEvent(core.Event{Type: core.EventChange})
+	if got := s.LabelSignal().Get(); got != "ab" {
 		t.Errorf("after typing 'ab', label = %q, want %q", got, "ab")
 	}
 
 	// Backspace.
-	s.binding.ApplyEvent(core.Event{
+	s.Binding().ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: input.KeyEvent{Key: "Backspace"},
 	})
-	s.OnEvent(core.Event{Type: core.EventChange})
-	if got := s.label.Get(); got != "a" {
+	s.HandleEvent(core.Event{Type: core.EventChange})
+	if got := s.LabelSignal().Get(); got != "a" {
 		t.Errorf("after backspace, label = %q, want %q", got, "a")
 	}
 }
@@ -108,11 +108,11 @@ func TestSampleInput_RenderShowsMirroredLabel(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{})
 
 	// Insert text and dispatch change.
-	s.binding.ApplyEvent(core.Event{
+	s.Binding().ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: input.KeyEvent{Rune: 'x'},
 	})
-	s.OnEvent(core.Event{Type: core.EventChange})
+	s.HandleEvent(core.Event{Type: core.EventChange})
 
 	// Re-render and verify the label text shows 'x'.
 	node := s.Render()

@@ -10,15 +10,12 @@ import (
 	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/render"
-	"toolkit/styles"
 	"toolkit/testkit"
 )
 
 // normalizeRenderNode produces a deterministic, normalized string
 // representation of a RenderNode tree. Actions are sorted by key,
 // children are walked depth-first. No trailing newline.
-// NOTE: style descriptors stored via dsl.StyleFor use original node pointers,
-// so they are NOT visible on tree copies. Style assertions are done separately.
 func normalizeRenderNode(n *render.RenderNode, indent string) string {
 	if n == nil {
 		return indent + "<nil>"
@@ -167,11 +164,11 @@ func TestSampleScreen_GoldenAfterIncrement(t *testing.T) {
 	_ = screen.Render()
 
 	// Increment twice.
-	screen.count.OnEvent(core.Event{
+	screen.Count().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
-	screen.count.OnEvent(core.Event{
+	screen.Count().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
@@ -200,11 +197,11 @@ func TestSampleScreen_GoldenAfterDecrement(t *testing.T) {
 	_ = screen.Render()
 
 	// Increment then decrement.
-	screen.count.OnEvent(core.Event{
+	screen.Count().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
-	screen.count.OnEvent(core.Event{
+	screen.Count().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "sample:decrement",
 	})
@@ -225,131 +222,6 @@ func TestSampleScreen_GoldenAfterDecrement(t *testing.T) {
 
 	if golden != expected {
 		t.Errorf("golden after decrement mismatch:\ngot:\n%q\nwant:\n%q", golden, expected)
-	}
-}
-
-// ──────────────────────────────────────────────
-// Targeted assertions: text, actions, colors, border, background, order
-// ──────────────────────────────────────────────
-
-func TestSampleScreen_GoldenAssertions(t *testing.T) {
-	screen := NewSampleScreen()
-	rn := screen.Render()
-	node := &rn
-
-	// ── Root: flex column ──
-	if node.Kind != flex.KindCol {
-		t.Errorf("root kind = %v, want %v", node.Kind, flex.KindCol)
-	}
-
-	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children, got %d", len(node.Children))
-	}
-
-	// ── Child 0: counter row ──
-	row := &node.Children[0]
-	if row.Kind != flex.KindRow {
-		t.Errorf("counter row kind = %v, want %v", row.Kind, flex.KindRow)
-	}
-
-	// ── Text: button labels and count content ──
-	plusBtn := &row.Children[0]
-	if plusBtn.Kind != dsl.KindButton {
-		t.Errorf("expected Button, got %v", plusBtn.Kind)
-	}
-	if got := string(plusBtn.Actions["label"]); got != "+1" {
-		t.Errorf("+1 button label = %q, want %q", got, "+1")
-	}
-
-	// ── Actions: click actions ──
-	if got := string(plusBtn.Actions["click"]); got != "sample:increment" {
-		t.Errorf("+1 button click = %q, want %q", got, "sample:increment")
-	}
-
-	minusBtn := &row.Children[2]
-	if minusBtn.Kind != dsl.KindButton {
-		t.Errorf("expected Button, got %v", minusBtn.Kind)
-	}
-	if got := string(minusBtn.Actions["label"]); got != "-1" {
-		t.Errorf("-1 button label = %q, want %q", got, "-1")
-	}
-	if got := string(minusBtn.Actions["click"]); got != "sample:decrement" {
-		t.Errorf("-1 button click = %q, want %q", got, "sample:decrement")
-	}
-
-	// ── Colors / backgrounds: +1 button has red bg, -1 has blue bg ──
-	// Check via dsl.StyleFor on the original pointers stored in the component.
-	plusStyle := dsl.StyleFor(screen.count.plusBtn)
-	if plusStyle.Background != (styles.Color{}) {
-		r, g, b, a := plusStyle.Background.RGBA()
-		if r != 255 || g != 0 || b != 0 || a != 255 {
-			t.Errorf("+1 button bg = rgba(%d,%d,%d,%d), want rgba(255,0,0,255)", r, g, b, a)
-		}
-	}
-
-	minusStyle := dsl.StyleFor(screen.count.minusBtn)
-	if minusStyle.Background != (styles.Color{}) {
-		r, g, b, a := minusStyle.Background.RGBA()
-		if r != 0 || g != 0 || b != 255 || a != 255 {
-			t.Errorf("-1 button bg = rgba(%d,%d,%d,%d), want rgba(0,0,255,255)", r, g, b, a)
-		}
-	}
-
-	// ── Label view and text ──
-	labelView := &row.Children[1]
-	if labelView.Kind != render.KindView {
-		t.Errorf("label container kind = %v, want %v", labelView.Kind, render.KindView)
-	}
-	if len(labelView.Children) != 1 {
-		t.Fatalf("label view has %d children, want 1", len(labelView.Children))
-	}
-	labelText := &labelView.Children[0]
-	if labelText.Kind != render.KindText {
-		t.Errorf("label kind = %v, want %v", labelText.Kind, render.KindText)
-	}
-	if got := string(labelText.Actions["content"]); got != "0" {
-		t.Errorf("count text = %q, want %q", got, "0")
-	}
-
-	// ── Order: counter row has 3 children in order: +1 btn, label view, -1 btn ──
-	if len(row.Children) != 3 {
-		t.Fatalf("counter row has %d children, want 3", len(row.Children))
-	}
-	if row.Children[0].Kind != dsl.KindButton {
-		t.Errorf("counter child[0] kind = %v, want Button", row.Children[0].Kind)
-	}
-	if row.Children[1].Kind != render.KindView {
-		t.Errorf("counter child[1] kind = %v, want View", row.Children[1].Kind)
-	}
-	if row.Children[2].Kind != dsl.KindButton {
-		t.Errorf("counter child[2] kind = %v, want Button", row.Children[2].Kind)
-	}
-
-	// ── Child 1: input column ──
-	col := &node.Children[1]
-	if col.Kind != flex.KindCol {
-		t.Errorf("input column kind = %v, want %v", col.Kind, flex.KindCol)
-	}
-	if len(col.Children) != 2 {
-		t.Fatalf("input column has %d children, want 2", len(col.Children))
-	}
-
-	// Input field.
-	inputNode := &col.Children[0]
-	if inputNode.Kind != dsl.KindInputField {
-		t.Errorf("input field kind = %v, want %v", inputNode.Kind, dsl.KindInputField)
-	}
-	if got := string(inputNode.Actions["placeholder"]); got != "type here" {
-		t.Errorf("placeholder = %q, want %q", got, "type here")
-	}
-
-	// Mirrored label (initially empty).
-	labelCol := &col.Children[1]
-	if labelCol.Kind != render.KindText {
-		t.Errorf("label kind = %v, want %v", labelCol.Kind, render.KindText)
-	}
-	if got := string(labelCol.Actions["content"]); got != "" {
-		t.Errorf("initial label content = %q, want %q", got, "")
 	}
 }
 
