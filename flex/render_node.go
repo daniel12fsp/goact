@@ -52,12 +52,14 @@ func WithItem(n *render.RenderNode, opts ...ItemOption) {
 
 // Row creates a flex row container render node.
 // Nil entries in children are silently filtered out.
+// Deprecated: use NewRow() with Child wrappers for the canonical API.
 func Row(children ...*render.RenderNode) *render.RenderNode {
 	return newNode(KindRow, children...)
 }
 
 // Col creates a flex column container render node.
 // Nil entries in children are silently filtered out.
+// Deprecated: use NewCol() with Child wrappers for the canonical API.
 func Col(children ...*render.RenderNode) *render.RenderNode {
 	return newNode(KindCol, children...)
 }
@@ -112,6 +114,15 @@ func cloneFlexMetadataTree(src, dst *render.RenderNode) {
 	for i := range src.Children {
 		cloneFlexMetadataTree(&src.Children[i], &dst.Children[i])
 	}
+}
+
+// Must panics with err if err != nil, otherwise returns n.
+// Useful for static first-party layouts and tests where invalid config should fail fast.
+func Must(n *render.RenderNode, err error) *render.RenderNode {
+	if err != nil {
+		panic(err)
+	}
+	return n
 }
 
 // --- ItemOption ---

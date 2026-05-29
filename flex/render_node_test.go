@@ -1,6 +1,8 @@
 package flex
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"toolkit/render"
@@ -65,14 +67,14 @@ func TestNilChildFiltering_Col(t *testing.T) {
 }
 
 func TestNilChildFiltering_AllNil(t *testing.T) {
-	row := Row(nil, nil, nil)
-	if row.Children != nil {
-		t.Errorf("Row() with all nil children: got %v, want nil", row.Children)
+	r := Row(nil, nil, nil)
+	if r.Children != nil {
+		t.Errorf("Row() with all nil children: got %v, want nil", r.Children)
 	}
 
-	col := Col(nil)
-	if col.Children != nil {
-		t.Errorf("Col() with all nil children: got %v, want nil", col.Children)
+	c := Col(nil)
+	if c.Children != nil {
+		t.Errorf("Col() with all nil children: got %v, want nil", c.Children)
 	}
 }
 
@@ -244,4 +246,49 @@ func TestCol_DoesNotSetContainerMetadata(t *testing.T) {
 	if c.Direction != 0 {
 		t.Errorf("Col() set container metadata unexpectedly: %+v", c)
 	}
+}
+
+func TestMust_ReturnsNode(t *testing.T) {
+	n := &render.RenderNode{Kind: render.KindView}
+	result := Must(n, nil)
+	if result != n {
+		t.Errorf("Must(n, nil) = %v, want %v", result, n)
+	}
+}
+
+func TestMust_PanicsOnError(t *testing.T) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("Must did not panic on error")
+		}
+		err, ok := r.(error)
+		if !ok {
+			t.Fatalf("Must panic value = %T(%v), want error", r, r)
+		}
+		if err.Error() != "test error" {
+			t.Errorf("Must panic error = %q, want %q", err.Error(), "test error")
+		}
+	}()
+	Must(nil, fmt.Errorf("test error"))
+}
+
+func TestMust_PanicsOnAggregatedError(t *testing.T) {
+	agg := &AggregatedError{}
+	agg.Add("root", "flex-direction", "sideways", "invalid direction token")
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("Must did not panic on AggregatedError")
+		}
+		err, ok := r.(error)
+		if !ok {
+			t.Fatalf("Must panic value = %T(%v), want error", r, r)
+		}
+		if !strings.Contains(err.Error(), "sideways") {
+			t.Errorf("Must panic error should mention 'sideways', got: %s", err.Error())
+		}
+	}()
+	Must(nil, agg)
 }
