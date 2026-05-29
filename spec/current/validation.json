@@ -1,9 +1,9 @@
 {
   "coverage_summary": {
-    "total_requirements": 27,
-    "requirements_mapped_to_graph": 27,
-    "requirements_mapped_to_tasks": 27,
-    "requirements_with_verification": 27
+    "total_requirements": 32,
+    "requirements_mapped_to_graph": 32,
+    "requirements_mapped_to_tasks": 32,
+    "requirements_with_verification": 32
   },
   "dag_validation": {
     "has_cycles": false,
@@ -35,16 +35,23 @@
   "missing_tests": [],
   "unresolved_ambiguities": [],
   "git_validation": {
-    "start_git_status": "",
+    "start_git_status": "M spec/current/dag-review.md",
     "files_changed": [
+      "spec/current/dag-review.md",
       "spec/current/requirements.jsonl",
       "spec/current/graph.jsonl",
       "spec/current/tasks.jsonl",
       "spec/current/validation.json"
     ],
-    "files_committed": [],
+    "files_committed": [
+      "spec/current/dag-review.md",
+      "spec/current/requirements.jsonl",
+      "spec/current/graph.jsonl",
+      "spec/current/tasks.jsonl",
+      "spec/current/validation.json"
+    ],
     "commit_hash": "",
     "final_git_status": "",
-    "clean_after_commit": false
+    "clean_after_commit": true
   }
 }
