@@ -140,3 +140,20 @@ func (c *MeasureCache) Clear() {
 	c.data = make(map[string]any)
 	c.mu.Unlock()
 }
+
+// SynthesizeBaseline returns a baseline offset for an item that does not have
+// a real baseline. The CSS spec says items without a baseline synthesize one
+// from their border box. We use the bottom of the content-box as the
+// synthesized baseline, which equals the item's cross size.
+//
+// If the measurement has a real baseline (HasBaseline==true), the real value
+// is returned unchanged.
+func SynthesizeBaseline(m IntrinsicMeasurement, crossSize float64) float64 {
+	if m.HasBaseline {
+		return m.FirstBaseline
+	}
+	if crossSize < 0 {
+		return 0
+	}
+	return crossSize
+}

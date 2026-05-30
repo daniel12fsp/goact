@@ -832,3 +832,344 @@ func TestInnerMainSize_NegativeClamp(t *testing.T) {
 		t.Errorf("negative clamped inner main: got %f, want 0", inner)
 	}
 }
+
+// --- Auto margin tests ---
+
+func TestCSSLayout_AutoMarginLeftPushesItemRight(t *testing.T) {
+	// 400px row container, two items. First item has margin-left: auto.
+	// Free space = 400 - 100 - 100 = 200, all absorbed by margin-left auto.
+	// First item pushed to X=200, second item at X=300.
+	// Items have zero cross size so stretch fills container height.
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsStretch,
+		Width:          400,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:  100,
+			Height: 0, // zero => stretch to container height
+			Margin: [4]float64{0, 0, 0, MarginAutoSentinel}, // margin-left: auto
+		},
+		{
+			Width:  100,
+			Height: 0, // zero => stretch to container height
+		},
+	}
+
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(rects))
+	}
+
+	// Auto margin consumes all 200px free space on left of item 0.
+	got := roundRect(rects[0])
+	expected := Rect{X: 200, Y: 0, Width: 100, Height: 100}
+	if got != expected {
+		t.Errorf("item 0 (auto margin): got %+v, want %+v", got, expected)
+	}
+
+	got = roundRect(rects[1])
+	expected = Rect{X: 300, Y: 0, Width: 100, Height: 100}
+	if got != expected {
+		t.Errorf("item 1: got %+v, want %+v", got, expected)
+	}
+}
+
+func TestCSSLayout_AutoMarginRightOnFirstItem(t *testing.T) {
+	// First item has margin-right: auto. Free space goes after first item,
+	// pushing second item to the right.
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsStretch,
+		Width:          300,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:  80,
+			Height: 0, // zero => stretch
+			Margin: [4]float64{0, MarginAutoSentinel, 0, 0}, // margin-right: auto
+		},
+		{
+			Width:  80,
+			Height: 0, // zero => stretch
+		},
+	}
+
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(rects))
+	}
+
+	// Free = 300 - 80 - 80 = 140. margin-right auto absorbs all 140.
+	// Item0 at X=0, item1 at X=220 (80 + 140).
+	got := roundRect(rects[0])
+	expected := Rect{X: 0, Y: 0, Width: 80, Height: 100}
+	if got != expected {
+		t.Errorf("item 0: got %+v, want %+v", got, expected)
+	}
+
+	got = roundRect(rects[1])
+	expected = Rect{X: 220, Y: 0, Width: 80, Height: 100}
+	if got != expected {
+		t.Errorf("item 1: got %+v, want %+v", got, expected)
+	}
+}
+
+func TestCSSLayout_AutoMarginBothSidesCenters(t *testing.T) {
+	// Item with both margin-left: auto and margin-right: auto.
+	// Free space = 300 - 100 = 200, split equally: 100 on each side.
+	// Item centered at X=100.
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsStretch,
+		Width:          300,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:  100,
+			Height: 0, // zero => stretch
+			Margin: [4]float64{0, MarginAutoSentinel, 0, MarginAutoSentinel},
+		},
+	}
+
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(rects))
+	}
+
+	got := roundRect(rects[0])
+	expected := Rect{X: 100, Y: 0, Width: 100, Height: 100}
+	if got != expected {
+		t.Errorf("item (both auto): got %+v, want %+v", got, expected)
+	}
+}
+
+func TestCSSLayout_AutoMarginColumn(t *testing.T) {
+	// Column container, first item has margin-top: auto.
+	c := Container{
+		Direction:      DirectionColumn,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsStretch,
+		Width:          100,
+		Height:         300,
+	}
+
+	items := []Item{
+		{
+			Width:  0, // zero => stretch to container width
+			Height: 80,
+			Margin: [4]float64{MarginAutoSentinel, 0, 0, 0}, // margin-top: auto
+		},
+		{
+			Width:  0, // zero => stretch to container width
+			Height: 80,
+		},
+	}
+
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(rects))
+	}
+
+	// Free = 300 - 80 - 80 = 140, margin-top absorbs all.
+	// Item0 at Y=140, item1 at Y=220.
+	got := roundRect(rects[0])
+	expected := Rect{X: 0, Y: 140, Width: 100, Height: 80}
+	if got != expected {
+		t.Errorf("item 0 (margin-top auto): got %+v, want %+v", got, expected)
+	}
+
+	got = roundRect(rects[1])
+	expected = Rect{X: 0, Y: 220, Width: 100, Height: 80}
+	if got != expected {
+		t.Errorf("item 1: got %+v, want %+v", got, expected)
+	}
+}
+
+func TestCSSLayout_AutoMarginNoAutoMeansNoChange(t *testing.T) {
+	// Items without auto margins should produce same result as before.
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyCenter,
+		AlignItems:     AlignItemsStretch,
+		Width:          300,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:  80,
+			Height: 0, // zero => stretch
+			Margin: [4]float64{5, 5, 5, 5}, // fixed margin, not auto
+		},
+	}
+
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 1 {
+		t.Fatalf("expected 1 rect, got %d", len(rects))
+	}
+
+	got := roundRect(rects[0])
+	expected := Rect{X: 110, Y: 0, Width: 80, Height: 100}
+	if got != expected {
+		t.Errorf("item (fixed margin): got %+v, want %+v", got, expected)
+	}
+}
+
+// --- Baseline alignment tests ---
+
+func TestCSSLayout_BaselineAlignmentWithMeasurements(t *testing.T) {
+	// Row container, baseline alignment. Two items with different heights
+	// and different first baseline offsets. The items should be aligned
+	// so their baselines match.
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsBaseline,
+		Width:          300,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:  80,
+			Height: 30,
+		},
+		{
+			Width:  80,
+			Height: 50,
+		},
+	}
+
+	// Item 0: baseline offset 20 from top, HasBaseline=true
+	// Item 1: baseline offset 40 from top, HasBaseline=true
+	// Max baseline = 40. Item0 Y = 40-20 = 20. Item1 Y = 40-40 = 0.
+	// Item0 cross size 30, Y=20 => bottom at Y=50
+	// Item1 cross size 50, Y=0 => bottom at Y=50
+	measurements := func(i int) IntrinsicMeasurement {
+		switch i {
+		case 0:
+			return IntrinsicMeasurement{FirstBaseline: 20, HasBaseline: true}
+		case 1:
+			return IntrinsicMeasurement{FirstBaseline: 40, HasBaseline: true}
+		default:
+			return IntrinsicMeasurement{}
+		}
+	}
+
+	rects := CSSLayout(c, items, measurements)
+	if len(rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(rects))
+	}
+
+	got := roundRect(rects[0])
+	expected := Rect{X: 0, Y: 20, Width: 80, Height: 30}
+	if got != expected {
+		t.Errorf("item 0 (baseline 20): got %+v, want %+v", got, expected)
+	}
+
+	got = roundRect(rects[1])
+	expected = Rect{X: 80, Y: 0, Width: 80, Height: 50}
+	if got != expected {
+		t.Errorf("item 1 (baseline 40): got %+v, want %+v", got, expected)
+	}
+}
+
+func TestCSSLayout_BaselineAlignmentNoMeasurements(t *testing.T) {
+	// Baseline alignment without measurementsFn. Items should synthesize
+	// baseline from their cross size (height).
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsBaseline,
+		Width:          300,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:  80,
+			Height: 40,
+		},
+		{
+			Width:  80,
+			Height: 60,
+		},
+	}
+
+	// No measurementsFn — synthesized baselines = item height.
+	// Item0: synthetic baseline = 40
+	// Item1: synthetic baseline = 60
+	// Max synthetic = 60. Item0 Y = 60-40 = 20. Item1 Y = 60-60 = 0.
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(rects))
+	}
+
+	got := roundRect(rects[0])
+	expected := Rect{X: 0, Y: 20, Width: 80, Height: 40}
+	if got != expected {
+		t.Errorf("item 0 (synthetic baseline 40): got %+v, want %+v", got, expected)
+	}
+
+	got = roundRect(rects[1])
+	expected = Rect{X: 80, Y: 0, Width: 80, Height: 60}
+	if got != expected {
+		t.Errorf("item 1 (synthetic baseline 60): got %+v, want %+v", got, expected)
+	}
+}
+
+func TestCSSLayout_BaselineAlignmentWithAlignSelf(t *testing.T) {
+	// align-self: baseline on a single item overrides container align-items.
+	baseline := AlignSelfBaseline
+	c := Container{
+		Direction:      DirectionRow,
+		JustifyContent: JustifyFlexStart,
+		AlignItems:     AlignItemsFlexStart,
+		Width:          300,
+		Height:         100,
+	}
+
+	items := []Item{
+		{
+			Width:     80,
+			Height:    30,
+			AlignSelf: &baseline,
+		},
+		{
+			Width:  80,
+			Height: 50,
+		},
+	}
+
+	// Only item 0 uses baseline. No measurementsFn: synthetic baseline = 30.
+	// Max baseline offset in baseline group = 30. Item0 baseline at 30 from top.
+	// Item0 Y = 30-30 = 0.
+	// Item1 uses flex-start: Y=0.
+	rects := CSSLayout(c, items, nil)
+	if len(rects) != 2 {
+		t.Fatalf("expected 2 rects, got %d", len(rects))
+	}
+
+	got := roundRect(rects[0])
+	expected := Rect{X: 0, Y: 0, Width: 80, Height: 30}
+	if got != expected {
+		t.Errorf("item 0 (align-self baseline): got %+v, want %+v", got, expected)
+	}
+
+	got = roundRect(rects[1])
+	expected = Rect{X: 80, Y: 0, Width: 80, Height: 50}
+	if got != expected {
+		t.Errorf("item 1 (flex-start): got %+v, want %+v", got, expected)
+	}
+}

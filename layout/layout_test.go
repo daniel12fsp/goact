@@ -671,3 +671,37 @@ func TestPaintOrder_NonFlexContainer(t *testing.T) {
 		}
 	}
 }
+
+// --- SynthesizeBaseline tests ---
+
+func TestSynthesizeBaseline_ReturnsRealBaseline(t *testing.T) {
+	m := IntrinsicMeasurement{FirstBaseline: 15, HasBaseline: true}
+	got := SynthesizeBaseline(m, 100)
+	if got != 15 {
+		t.Errorf("SynthesizeBaseline with real baseline: got %f, want 15", got)
+	}
+}
+
+func TestSynthesizeBaseline_SynthesizesFromCrossSize(t *testing.T) {
+	m := IntrinsicMeasurement{FirstBaseline: 0, HasBaseline: false}
+	got := SynthesizeBaseline(m, 80)
+	if got != 80 {
+		t.Errorf("SynthesizeBaseline without baseline: got %f, want 80 (cross size)", got)
+	}
+}
+
+func TestSynthesizeBaseline_NegativeCrossSize(t *testing.T) {
+	m := IntrinsicMeasurement{FirstBaseline: 0, HasBaseline: false}
+	got := SynthesizeBaseline(m, -10)
+	if got != 0 {
+		t.Errorf("SynthesizeBaseline negative cross: got %f, want 0", got)
+	}
+}
+
+func TestSynthesizeBaseline_ZeroCrossSize(t *testing.T) {
+	m := IntrinsicMeasurement{FirstBaseline: 0, HasBaseline: false}
+	got := SynthesizeBaseline(m, 0)
+	if got != 0 {
+		t.Errorf("SynthesizeBaseline zero cross: got %f, want 0", got)
+	}
+}
