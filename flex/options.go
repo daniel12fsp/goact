@@ -60,6 +60,27 @@ func WithMargin(m float64) ContainerOption {
 	}
 }
 
+// WithItemPadding sets uniform padding on a flex item (content-box padding).
+func WithItemPadding(p float64) ItemOption {
+	return func(it *Item) {
+		it.Padding = [4]float64{p, p, p, p}
+	}
+}
+
+// WithItemBorder sets uniform border width on a flex item.
+func WithItemBorder(b float64) ItemOption {
+	return func(it *Item) {
+		it.Border = [4]float64{b, b, b, b}
+	}
+}
+
+// WithItemMargin sets uniform margin on a flex item.
+func WithItemMargin(m float64) ItemOption {
+	return func(it *Item) {
+		it.Margin = [4]float64{m, m, m, m}
+	}
+}
+
 // NewContainer creates a Container with the given options and default values.
 func NewContainer(opts ...ContainerOption) Container {
 	c := Container{

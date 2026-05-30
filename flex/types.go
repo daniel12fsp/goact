@@ -73,7 +73,7 @@ type Rect struct {
 }
 
 // Container describes a flex container's layout parameters.
-// Padding and Margin are stored but currently unused in Compute.
+// Padding reduces the inner content area for layout computation.
 type Container struct {
 	Direction      Direction
 	JustifyContent Justify
@@ -88,7 +88,7 @@ type Container struct {
 	Margin         [4]float64
 }
 
-// Item describes a flex item's sizing, alignment, and ordering behavior.
+// Item describes a flex item's sizing, alignment, ordering, and content-box layout behavior.
 type Item struct {
 	Width     float64
 	Height    float64
@@ -98,6 +98,10 @@ type Item struct {
 	MaxHeight float64
 	Grow      float64
 	Shrink    float64
+	Basis     CSSLengthValue // resolved flex-basis (for percentage resolution against inner main size)
 	AlignSelf *AlignSelf
-	Order     int // CSS order (0 = default); affects layout and paint order
+	Order     int       // CSS order (0 = default); affects layout and paint order
+	Padding   [4]float64 // top, right, bottom, left content-box padding
+	Border    [4]float64 // top, right, bottom, left border widths
+	Margin    [4]float64 // top, right, bottom, left outer margins
 }
