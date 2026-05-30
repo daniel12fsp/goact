@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "smoke-row-two-rects",
+      "source": "local:smoke",
+      "status": "supported",
+      "viewport": { "width": 400, "height": 200 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px",
+          "gap": "0px"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(255,0,0,255)" },
+            "itemOptions": {
+              "grow": "1"
+            }
+          },
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(0,0,255,255)" },
+            "itemOptions": {
+              "grow": "1"
+            }
+          }
+        ]
+      },
+      "expectedRects": [
+        { "x": 0, "y": 0, "width": 200, "height": 200, "label": "red-rect" },
+        { "x": 200, "y": 0, "width": 200, "height": 200, "label": "blue-rect" }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/smoke-row-two-rects.png",
+      "x11Parity": true
+    },
+    {
+      "id": "known-failure-placeholder",
+      "source": "local:placeholder",
+      "status": "known-failure",
+      "viewport": { "width": 100, "height": 100 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "100px",
+          "height": "100px"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "grow": "1"
+            }
+          }
+        ]
+      },
+      "x11Parity": false,
+      "knownFailure": {
+        "reason": "Placeholder known-failure for testing expected-failure validation.",
+        "expectedBrowser": "Should render a single rect filling the viewport.",
+        "currentToolkit": "Current toolkit layout does not match expected yet.",
+        "affectedBehavior": "Layout geometry for basic row items.",
+        "removalCondition": "Verify once smoke-row-two-rects passes all validations.",
+        "stage": "geometry",
+        "path": "root/child[0]",
+        "affectedCategory": "geometry"
+      }
+    }
+  ]
+}

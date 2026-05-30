@@ -4,6 +4,7 @@
 import fs from "fs";
 import path from "path";
 import { spawn, execSync } from "child_process";
+import { tmpdir } from "os";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -105,7 +106,9 @@ function info(msg) {
 // ── retry logic ─────────────────────────────────────────────────────────
 const stateGitPath = toGitPath(stateFile);
 const MAX_RETRIES = 3;
+const FALLBACK_MODEL = "deepseek/deepseek-v4-pro";
 const retries = new Map();
+const lastFailReason = new Map();
 class RetrySignal {}
 
 function autoCommitWIP(tid, label) {
@@ -113,7 +116,9 @@ function autoCommitWIP(tid, label) {
     const dirty = gitStatusShort();
     if (!dirty) return;
     log(`${tid}: auto-committing partial work (${label})`);
-    execSync(`git add -A && git reset -q -- ${JSON.stringify(stateGitPath)}`, { stdio: "ignore" });
+    execSync(`git add -A && git reset -q -- ${JSON.stringify(stateGitPath)}`, {
+      stdio: "ignore",
+    });
     execSync(`git commit -m ${JSON.stringify(`WIP: ${tid} — ${label}`)}`, {
       stdio: "ignore",
     });
@@ -126,20 +131,28 @@ function autoCommitWIP(tid, label) {
 function failTask(taskID, taskNum, total, reason) {
   const attempt = (retries.get(taskID) || 0) + 1;
   retries.set(taskID, attempt);
+  lastFailReason.set(taskID, reason);
 
-  const summary = `Task ${String(taskNum).padStart(2,"0")}/${total} (${taskID}) attempt ${attempt}/${MAX_RETRIES}: ${reason}`;
+  const isFallback = attempt > MAX_RETRIES;
+  const fallbackLabel = isFallback ? ` [fallback]` : "";
+  const summary = `Task ${String(taskNum).padStart(2, "0")}/${total} (${taskID}) attempt ${attempt}/${MAX_RETRIES}${fallbackLabel}: ${reason}`;
   info(`  ✗ ${summary}`);
-  log(`retry ${attempt}/${MAX_RETRIES} ${taskID}: ${reason}`);
+  log(`retry ${attempt}/${MAX_RETRIES}${fallbackLabel} ${taskID}: ${reason}`);
 
   autoCommitWIP(taskID, reason);
 
-  if (attempt >= MAX_RETRIES) {
-    info(`  ✗ GIVEN UP after ${MAX_RETRIES} attempts`);
-    log(`loop broken at ${taskID}: exhausted ${MAX_RETRIES} retries — ${reason}`);
+  if (attempt > MAX_RETRIES) {
+    info(`  ✗ GIVEN UP after ${MAX_RETRIES} flash + 1 fallback attempts`);
+    log(
+      `loop broken at ${taskID}: exhausted ${MAX_RETRIES} flash + 1 fallback retries — ${reason}`,
+    );
     process.exit(3);
   }
 
-  info(`  (retrying, attempt ${attempt + 1}/${MAX_RETRIES})`);
+  const nextAttempt = attempt + 1;
+  const nextIsFallback = nextAttempt > MAX_RETRIES;
+  const nextLabel = nextIsFallback ? ` [fallback: ${FALLBACK_MODEL}]` : "";
+  info(`  (retrying, attempt ${nextAttempt}/${MAX_RETRIES}${nextLabel})`);
   throw new RetrySignal();
 }
 
@@ -226,20 +239,37 @@ const validationErrors = [];
 for (const t of tasks) {
   if (!t.id) validationErrors.push(`tasks.jsonl: entry missing "id"`);
   if (!t.title) validationErrors.push(`${t.id || "?"}: missing "title"`);
-  if (!t.fresh_session_prompt) validationErrors.push(`${t.id || "?"}: missing "fresh_session_prompt"`);
-  if (t.context?.reference_files !== undefined && !Array.isArray(t.context.reference_files)) {
-    validationErrors.push(`${t.id || "?"}: context.reference_files is not an array`);
+  if (!t.fresh_session_prompt)
+    validationErrors.push(`${t.id || "?"}: missing "fresh_session_prompt"`);
+  if (
+    t.context?.reference_files !== undefined &&
+    !Array.isArray(t.context.reference_files)
+  ) {
+    validationErrors.push(
+      `${t.id || "?"}: context.reference_files is not an array`,
+    );
   }
   if (!t.expected_files) {
     validationErrors.push(`${t.id || "?"}: missing "expected_files"`);
   } else {
-    if (!Array.isArray(t.expected_files.create)) validationErrors.push(`${t.id || "?"}: expected_files.create is not an array`);
-    if (!Array.isArray(t.expected_files.modify)) validationErrors.push(`${t.id || "?"}: expected_files.modify is not an array`);
+    if (!Array.isArray(t.expected_files.create))
+      validationErrors.push(
+        `${t.id || "?"}: expected_files.create is not an array`,
+      );
+    if (!Array.isArray(t.expected_files.modify))
+      validationErrors.push(
+        `${t.id || "?"}: expected_files.modify is not an array`,
+      );
     if (!Array.isArray(t.expected_files.do_not_touch)) {
       // okay if missing — optional field
     }
-    if (t.expected_files.allowed_extra_files !== undefined && !Array.isArray(t.expected_files.allowed_extra_files)) {
-      validationErrors.push(`${t.id || "?"}: expected_files.allowed_extra_files is not an array`);
+    if (
+      t.expected_files.allowed_extra_files !== undefined &&
+      !Array.isArray(t.expected_files.allowed_extra_files)
+    ) {
+      validationErrors.push(
+        `${t.id || "?"}: expected_files.allowed_extra_files is not an array`,
+      );
     }
   }
   if (t.depends_on && !Array.isArray(t.depends_on)) {
@@ -249,8 +279,12 @@ for (const t of tasks) {
 
 // validate requirements
 for (const r of requirements) {
-  if (!r.requirement_id) validationErrors.push(`requirements.jsonl: entry missing "requirement_id"`);
-  if (!r.requirement_text) validationErrors.push(`${r.requirement_id || "?"}: missing "requirement_text"`);
+  if (!r.requirement_id)
+    validationErrors.push(`requirements.jsonl: entry missing "requirement_id"`);
+  if (!r.requirement_text)
+    validationErrors.push(
+      `${r.requirement_id || "?"}: missing "requirement_text"`,
+    );
 }
 
 // validate graph structure
@@ -261,31 +295,51 @@ for (const g of graph) {
     continue;
   }
   if (g.record_type === "node") {
-    if (!g.node_id) validationErrors.push(`graph.jsonl: node missing "node_id"`);
+    if (!g.node_id)
+      validationErrors.push(`graph.jsonl: node missing "node_id"`);
     else nodeIds.add(g.node_id);
   } else if (g.record_type === "edge") {
-    if (!g.from) validationErrors.push(`graph.jsonl: edge missing "from" (edge_id=${g.edge_id || "?"})`);
-    if (!g.to) validationErrors.push(`graph.jsonl: edge missing "to" (edge_id=${g.edge_id || "?"})`);
-    if (!g.edge_type) validationErrors.push(`graph.jsonl: edge missing "edge_type" (edge_id=${g.edge_id || "?"})`);
+    if (!g.from)
+      validationErrors.push(
+        `graph.jsonl: edge missing "from" (edge_id=${g.edge_id || "?"})`,
+      );
+    if (!g.to)
+      validationErrors.push(
+        `graph.jsonl: edge missing "to" (edge_id=${g.edge_id || "?"})`,
+      );
+    if (!g.edge_type)
+      validationErrors.push(
+        `graph.jsonl: edge missing "edge_type" (edge_id=${g.edge_id || "?"})`,
+      );
   } else {
-    validationErrors.push(`graph.jsonl: unknown record_type "${g.record_type}"`);
+    validationErrors.push(
+      `graph.jsonl: unknown record_type "${g.record_type}"`,
+    );
   }
 }
 
 // graph edge references
 for (const g of graph) {
   if (g.record_type !== "edge") continue;
-  if (g.from && !nodeIds.has(g.from)) validationErrors.push(`graph.jsonl: edge ${g.from} → ${g.to} references unknown source "${g.from}"`);
-  if (g.to && !nodeIds.has(g.to)) validationErrors.push(`graph.jsonl: edge ${g.from} → ${g.to} references unknown target "${g.to}"`);
+  if (g.from && !nodeIds.has(g.from))
+    validationErrors.push(
+      `graph.jsonl: edge ${g.from} → ${g.to} references unknown source "${g.from}"`,
+    );
+  if (g.to && !nodeIds.has(g.to))
+    validationErrors.push(
+      `graph.jsonl: edge ${g.from} → ${g.to} references unknown target "${g.to}"`,
+    );
 }
 
 // task dependency references
-const taskIds = new Set(tasks.map(t => t.id));
+const taskIds = new Set(tasks.map((t) => t.id));
 for (const t of tasks) {
   if (!t.depends_on) continue;
   for (const d of t.depends_on) {
     if (typeof d !== "string") {
-      validationErrors.push(`${t.id}: depends_on contains non-string value "${d}"`);
+      validationErrors.push(
+        `${t.id}: depends_on contains non-string value "${d}"`,
+      );
     } else if (!taskIds.has(d)) {
       validationErrors.push(`${t.id}: depends on unknown task "${d}"`);
     }
@@ -295,7 +349,7 @@ for (const t of tasks) {
 if (validationErrors.length > 0) {
   die(
     `input validation failed with ${validationErrors.length} error(s):\n` +
-    validationErrors.map((e, i) => `  [${i + 1}] ${e}`).join("\n"),
+      validationErrors.map((e, i) => `  [${i + 1}] ${e}`).join("\n"),
   );
 }
 
@@ -377,7 +431,9 @@ function taskReqs(candidate) {
 }
 
 // ── main loop ─────────────────────────────────────────────────────────────
-info(`  pi_loop ── ${tasks.length} tasks │ model ${model} │ timeout ${taskTimeoutMs > 0 ? `${taskTimeoutMs}ms` : "off"}`);
+info(
+  `  pi_loop ── ${tasks.length} tasks │ model ${model} │ timeout ${taskTimeoutMs > 0 ? `${taskTimeoutMs}ms` : "off"}`,
+);
 info(`  log  ${logFile}`);
 
 let completed = verified.size;
@@ -446,7 +502,9 @@ function implementationLogCount(taskID) {
       if (obj.task_id === taskID) {
         count++;
       } else if (obj.task === taskID) {
-        log(`WARN: ${file} record uses "task" instead of "task_id" for ${taskID}`);
+        log(
+          `WARN: ${file} record uses "task" instead of "task_id" for ${taskID}`,
+        );
         count++;
       }
     } catch {
@@ -457,24 +515,33 @@ function implementationLogCount(taskID) {
 }
 
 function findExistingVerifiedTaskCommit(task) {
-  const expectedSubject = task.commit_policy?.commit_message || `task(${task.id}): ${task.title}`;
-  const logOutput = execSync("git log --format=%H%x00%s", { encoding: "utf8" }).trim();
+  const expectedSubject =
+    task.commit_policy?.commit_message || `task(${task.id}): ${task.title}`;
+  const logOutput = execSync("git log --format=%H%x00%s", {
+    encoding: "utf8",
+  }).trim();
   if (!logOutput) return "";
 
   for (const line of logOutput.split("\n")) {
     const [hash, subject] = line.split("\0");
     if (subject !== expectedSubject) continue;
 
-    const files = execSync(`git show --name-only --format= ${hash}`, { encoding: "utf8" })
+    const files = execSync(`git show --name-only --format= ${hash}`, {
+      encoding: "utf8",
+    })
       .split("\n")
       .map((f) => f.trim())
       .filter(Boolean);
     if (!files.includes("implementation-log.jsonl")) {
-      log(`${task.id}: found matching commit ${gitHeadShort(hash)} but it does not touch implementation-log.jsonl`);
+      log(
+        `${task.id}: found matching commit ${gitHeadShort(hash)} but it does not touch implementation-log.jsonl`,
+      );
       continue;
     }
     if (implementationLogCount(task.id) <= 0) {
-      log(`${task.id}: found matching commit ${gitHeadShort(hash)} but no implementation-log record exists`);
+      log(
+        `${task.id}: found matching commit ${gitHeadShort(hash)} but no implementation-log record exists`,
+      );
       continue;
     }
     return hash;
@@ -491,6 +558,75 @@ function commitTaskState(taskID, taskCommitHash) {
     timestamp: new Date().toISOString(),
   });
   log(`${taskID}: state recorded (commit=${taskCommitHash})`);
+}
+
+// ── fallback log extraction ────────────────────────────────────────────────
+function extractLastAttemptLog(tid, lastAttempt) {
+  if (!fs.existsSync(logFile))
+    return "(no logs available from previous attempt)";
+  const content = fs.readFileSync(logFile, "utf8");
+  const lines = content.split("\n");
+  const tag = `[${tid}/${lastAttempt}]`;
+  const collected = [];
+  let found = false;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].startsWith(tag)) {
+      collected.unshift(lines[i]);
+      found = true;
+    } else if (found && lines[i].includes(`=== ${tid}:`)) {
+      break;
+    }
+  }
+  if (!found) return "(no logs available from previous attempt)";
+  return collected.join("\n").replace(/\\n/g, "\n");
+}
+
+// ── prompt builders ────────────────────────────────────────────────────────
+function buildPromptBase(candidate, freshPrompt) {
+  const taskObjectJSON = JSON.stringify(candidate, null, 2);
+  return `You are executing a single task from a DAG of implementation tasks.
+
+RULES:
+- Read AGENTS.md for project conventions.
+- You MAY read task-relevant spec, DAG, and planning files when the task prompt names them or when needed to understand intent.
+- Treat spec, DAG, and planning files as reference-only context. They do not authorize extra implementation work.
+- The current task object and this loop prompt are authoritative for scope, allowed files, validation, commit policy, and done definition.
+- If reference files conflict with the current task object or this loop prompt, follow the current task object and this loop prompt.
+- Do NOT implement behavior outside the current task, even if reference files mention later tasks.
+- Do NOT modify planning artifacts unless they are explicitly listed in allowed task files.
+- The authoritative current task object is included below as JSON.
+- Every shell command you run must use an explicit 3-minute timeout. If your shell tool has a timeout parameter, set it to 180 seconds. If you use a shell-level wrapper, use 3 minutes.
+- Final validation is mandatory and must be exactly: go test -race -timeout 3m ./...
+- If any command times out, report the command, inspect the code for the root cause, fix it, and retry only when justified.
+- If files from a prior attempt already exist on disk, read them, identify what is correct, fix only what is broken, run tests, and commit. Do not rewrite from scratch.
+- On validation failure, do not commit. Leave the repo for human review.
+- When appending to implementation-log.jsonl, the JSON record MUST use the field "task_id" (not "task"). Example: {"task_id":"TASK-001","status":"passed",...}
+- NEVER run git rebase, git reset --hard, git push --force, git commit --amend, or any command that rewrites commit history. Only create new commits with git commit.
+
+CURRENT TASK OBJECT (authoritative JSON):
+${taskObjectJSON}
+
+TASK-SUPPLIED FRESH SESSION PROMPT:
+${freshPrompt}
+
+OVERRIDE:
+- Regardless of any verification command embedded in the task text, final validation for this loop run must be: go test -race -timeout 3m ./...
+- Do not mark the task done or commit unless that command passes.`;
+}
+
+function buildFallbackPrompt(candidate, freshPrompt, reason, lastAttempt) {
+  const logContent = extractLastAttemptLog(candidate.id, lastAttempt);
+  const base = buildPromptBase(candidate, freshPrompt);
+  return `FALLBACK ATTEMPT — this is the final retry. All previous attempts with ${model} failed.
+Previous failure: ${reason}
+Inspect existing code on disk carefully. Fix only what is broken. Do not rewrite from scratch.
+
+---
+LOGS FROM PREVIOUS FAILED ATTEMPT (model: ${model}):
+${logContent}
+
+---
+${base}`;
 }
 
 while (true) {
@@ -519,9 +655,12 @@ while (true) {
     const recoveredShort = gitHeadShort(recoveredCommit);
     commitTaskState(candidate.id, recoveredShort);
     retries.delete(candidate.id);
+    lastFailReason.delete(candidate.id);
     completed++;
     verified.add(candidate.id);
-    info(`  ↻ Recovered ${candidate.id} from existing verified commit ${recoveredShort}`);
+    info(
+      `  ↻ Recovered ${candidate.id} from existing verified commit ${recoveredShort}`,
+    );
     continue;
   }
 
@@ -543,11 +682,17 @@ while (true) {
 
   info("");
   info("┌─────────────────────────────────────────────────────────┐");
-  info(`│  Task ${String(taskNumber()).padStart(2,"0")}/${tasks.length}   ${tid}                       │`);
-  info(`│  ${title.padEnd(55).slice(0,55)}│`);
+  info(
+    `│  Task ${String(taskNumber()).padStart(2, "0")}/${tasks.length}   ${tid}                       │`,
+  );
+  info(`│  ${title.padEnd(55).slice(0, 55)}│`);
   info("├─────────────────────────────────────────────────────────┤");
-  info(`│  Files   ${(([...expectedFiles, ...allowedExtraFiles].join(", ") || "(none)").padEnd(50).slice(0,50))}│`);
-  info(`│  Verified ${completed}/${tasks.length}   remaining ${remaining}                      │`);
+  info(
+    `│  Files   ${([...expectedFiles, ...allowedExtraFiles].join(", ") || "(none)").padEnd(50).slice(0, 50)}│`,
+  );
+  info(
+    `│  Verified ${completed}/${tasks.length}   remaining ${remaining}                      │`,
+  );
   info("└─────────────────────────────────────────────────────────┘");
 
   log(`=== ${tid}: ${title} ===`);
@@ -563,108 +708,134 @@ while (true) {
   const beforeLogCount = implementationLogCount(tid);
 
   try {
+    const nextAttempt = (retries.get(tid) || 0) + 1;
+    const useFallback = nextAttempt > MAX_RETRIES;
+    const activeModel = useFallback ? FALLBACK_MODEL : model;
 
-  // ── construct prompt ──────────────────────────────────────────────────
-  const taskObjectJSON = JSON.stringify(candidate, null, 2);
-  const prompt = `You are executing a single task from a DAG of implementation tasks.
+    // ── construct prompt ──────────────────────────────────────────────────
+    let prompt;
+    if (useFallback) {
+      const reason = lastFailReason.get(tid) || "unknown";
+      prompt = buildFallbackPrompt(
+        candidate,
+        freshPrompt,
+        reason,
+        retries.get(tid),
+      );
+      log(
+        `${tid}: using fallback model ${FALLBACK_MODEL} for attempt ${nextAttempt} (previous model: ${model})`,
+      );
+      info(`  ⚠ fallback model ${FALLBACK_MODEL} — final attempt`);
+    } else {
+      prompt = buildPromptBase(candidate, freshPrompt);
+    }
+    console.log({ prompt });
 
-RULES:
-- Read AGENTS.md for project conventions.
-- You MAY read task-relevant spec, DAG, and planning files when the task prompt names them or when needed to understand intent.
-- Treat spec, DAG, and planning files as reference-only context. They do not authorize extra implementation work.
-- The current task object and this loop prompt are authoritative for scope, allowed files, validation, commit policy, and done definition.
-- If reference files conflict with the current task object or this loop prompt, follow the current task object and this loop prompt.
-- Do NOT implement behavior outside the current task, even if reference files mention later tasks.
-- Do NOT modify planning artifacts unless they are explicitly listed in allowed task files.
-- The authoritative current task object is included below as JSON.
-- Every shell command you run must use an explicit 3-minute timeout. If your shell tool has a timeout parameter, set it to 180 seconds. If you use a shell-level wrapper, use 3 minutes.
-- Final validation is mandatory and must be exactly: go test -race -timeout 3m ./...
-- If any command times out, report the command, inspect the code for the root cause, fix it, and retry only when justified.
-- If files from a prior attempt already exist on disk, read them, identify what is correct, fix only what is broken, run tests, and commit. Do not rewrite from scratch.
-- On validation failure, do not commit. Leave the repo for human review.
-- When appending to implementation-log.jsonl, the JSON record MUST use the field "task_id" (not "task"). Example: {"task_id":"TASK-001","status":"passed",...}
-- NEVER run git rebase, git reset --hard, git push --force, git commit --amend, or any command that rewrites commit history. Only create new commits with git commit.
+    // ── invoke pi ─────────────────────────────────────────────────────────
+    const result = await runPi(prompt, tid, nextAttempt, activeModel);
 
-CURRENT TASK OBJECT (authoritative JSON):
-${taskObjectJSON}
+    if (result.code !== 0) {
+      log(`${tid}: pi exited with code ${result.code}`);
+      info(
+        "  Validation/session failed. The loop may checkpoint dirty partial work as a WIP commit before retrying.",
+      );
+      failTask(tid, taskNumber(), tasks.length, `pi exit code ${result.code}`);
+    }
 
-TASK-SUPPLIED FRESH SESSION PROMPT:
-${freshPrompt}
+    if (!result.sawAgentEnd) {
+      log(`${tid}: pi exited 0 but no agent_end event`);
+      failTask(tid, taskNumber(), tasks.length, "no agent_end event");
+    }
 
-OVERRIDE:
-- Regardless of any verification command embedded in the task text, final validation for this loop run must be: go test -race -timeout 3m ./...
-- Do not mark the task done or commit unless that command passes.`;
+    const postStatus = gitStatusShort();
+    if (postStatus) {
+      log(`${tid}: git dirty after pi exit 0:\n${postStatus}`);
+      info(postStatus);
+      info(
+        "  Dirty tree after agent exit. The loop may checkpoint dirty partial work as a WIP commit before retrying.",
+      );
+      failTask(tid, taskNumber(), tasks.length, "git dirty after pi exit 0");
+    }
 
-  // ── invoke pi ─────────────────────────────────────────────────────────
-  const result = await runPi(prompt, tid, (retries.get(tid) || 0) + 1);
+    const afterHead = gitHead();
+    if (afterHead === beforeHead) {
+      log(
+        `${tid}: HEAD unchanged after pi exit 0 (before=${gitHeadShort(beforeHead)})`,
+      );
+      failTask(
+        tid,
+        taskNumber(),
+        tasks.length,
+        "HEAD unchanged after pi exit 0",
+      );
+    }
 
-  if (result.code !== 0) {
-    log(`${tid}: pi exited with code ${result.code}`);
-    info("  Validation/session failed. The loop may checkpoint dirty partial work as a WIP commit before retrying.");
-    failTask(tid, taskNumber(), tasks.length, `pi exit code ${result.code}`);
-  }
+    // detect history rewrite (rebase, amend, reset)
+    if (!isAncestor(beforeHead, afterHead)) {
+      log(
+        `${tid}: history rewritten — ${gitHeadShort(beforeHead)} is not ancestor of ${gitHeadShort(afterHead)}`,
+      );
+      // rebase is permanent — don't retry, exit 2 directly
+      log(
+        `${tid}: loop broken — history rewritten (rebase/amend), unrecoverable`,
+      );
+      die(`history rewritten (rebase/amend) at ${tid}`, 2);
+    }
 
-  if (!result.sawAgentEnd) {
-    log(`${tid}: pi exited 0 but no agent_end event`);
-    failTask(tid, taskNumber(), tasks.length, "no agent_end event");
-  }
+    const changedFiles = changedFilesBetween(beforeHead, afterHead);
+    const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
+    if (forbidden.length > 0) {
+      log(
+        `${tid}: WARN verified commit touched ${forbidden.length} file(s) outside expected scope: ${forbidden.join(", ")}`,
+      );
+      warn(
+        `${tid}: verified commit touched ${forbidden.length} file(s) outside expected scope; continuing by policy`,
+      );
+    }
 
-  const postStatus = gitStatusShort();
-  if (postStatus) {
-    log(`${tid}: git dirty after pi exit 0:\n${postStatus}`);
-    info(postStatus);
-    info("  Dirty tree after agent exit. The loop may checkpoint dirty partial work as a WIP commit before retrying.");
-    failTask(tid, taskNumber(), tasks.length, "git dirty after pi exit 0");
-  }
+    const afterLogCount = implementationLogCount(tid);
+    if (afterLogCount <= beforeLogCount) {
+      log(
+        `${tid}: implementation-log.jsonl count ${afterLogCount} (was ${beforeLogCount})`,
+      );
+      failTask(
+        tid,
+        taskNumber(),
+        tasks.length,
+        "no new implementation-log record",
+      );
+    }
 
-  const afterHead = gitHead();
-  if (afterHead === beforeHead) {
-    log(`${tid}: HEAD unchanged after pi exit 0 (before=${gitHeadShort(beforeHead)})`);
-    failTask(tid, taskNumber(), tasks.length, "HEAD unchanged after pi exit 0");
-  }
+    const taskCommitHash = gitHeadShort(afterHead);
+    commitTaskState(tid, taskCommitHash);
 
-  // detect history rewrite (rebase, amend, reset)
-  if (!isAncestor(beforeHead, afterHead)) {
-    log(`${tid}: history rewritten — ${gitHeadShort(beforeHead)} is not ancestor of ${gitHeadShort(afterHead)}`);
-    // rebase is permanent — don't retry, exit 2 directly
-    log(`${tid}: loop broken — history rewritten (rebase/amend), unrecoverable`);
-    die(`history rewritten (rebase/amend) at ${tid}`, 2);
-  }
+    retries.delete(tid); // clear retry counter on success
+    lastFailReason.delete(tid);
+    completed++;
+    verified.add(tid);
 
-  const changedFiles = changedFilesBetween(beforeHead, afterHead);
-  const forbidden = changedFiles.filter((f) => !allowedFiles.has(f));
-  if (forbidden.length > 0) {
-    log(`${tid}: WARN verified commit touched ${forbidden.length} file(s) outside expected scope: ${forbidden.join(", ")}`);
-    warn(`${tid}: verified commit touched ${forbidden.length} file(s) outside expected scope; continuing by policy`);
-  }
-
-  const afterLogCount = implementationLogCount(tid);
-  if (afterLogCount <= beforeLogCount) {
-    log(`${tid}: implementation-log.jsonl count ${afterLogCount} (was ${beforeLogCount})`);
-    failTask(tid, taskNumber(), tasks.length, "no new implementation-log record");
-  }
-
-  const taskCommitHash = gitHeadShort(afterHead);
-  commitTaskState(tid, taskCommitHash);
-
-  retries.delete(tid); // clear retry counter on success
-  completed++;
-  verified.add(tid);
-
-  info(`  ✓ Task ${String(completed).padStart(2,"0")}/${tasks.length} VERIFIED  (${taskCommitHash})  —  ${title}`);
-  log(`${tid}: verified, commit=${taskCommitHash}`);
-
+    info(
+      `  ✓ Task ${String(completed).padStart(2, "0")}/${tasks.length} VERIFIED  (${taskCommitHash})  —  ${title}`,
+    );
+    log(`${tid}: verified, commit=${taskCommitHash}`);
   } catch (e) {
     if (e instanceof RetrySignal) {
       continue; // retry same task next loop iteration
     }
-    log(`${tid}: unexpected exception: ${e.message}\n${e.stack || "(no stack)"}`);
-    failTask(tid, taskNumber(), tasks.length, `unexpected exception: ${e.message}`);
+    log(
+      `${tid}: unexpected exception: ${e.message}\n${e.stack || "(no stack)"}`,
+    );
+    failTask(
+      tid,
+      taskNumber(),
+      tasks.length,
+      `unexpected exception: ${e.message}`,
+    );
   }
 }
 
 // ── run pi as child process ───────────────────────────────────────────────
-function runPi(prompt, tid, attempt) {
+function runPi(prompt, tid, attempt, modelToUse) {
   const tag = `${tid}/${attempt}`;
   return new Promise((resolve) => {
     let settled = false;
@@ -680,7 +851,7 @@ function runPi(prompt, tid, attempt) {
 
     const child = spawn(
       "pi",
-      ["--model", model, "--mode", "json", "--no-session"],
+      ["--model", modelToUse, "--mode", "json", "--no-session"],
       {
         cwd: PROJECT_ROOT,
         stdio: ["pipe", "pipe", "pipe"],
@@ -720,9 +891,20 @@ function runPi(prompt, tid, attempt) {
         logStream.write(`${prefix} => ${status} (empty)\n`);
         return;
       }
-      const lines = body.split("\n");
-      const joined = lines.map((l) => `${prefix} │ ${l}`).join("\n");
-      logStream.write(`${prefix} => ${status}:\n${joined}\n`);
+      const escaped = body.replace(/\n/g, "\\n");
+      const spoolFile = path.join(
+        tmpdir(),
+        `pi_loop_spool_${tid}_${attempt}_${toolName}_${Date.now()}.tmp`,
+      );
+      try {
+        fs.writeFileSync(spoolFile, escaped, "utf8");
+        const readBack = fs.readFileSync(spoolFile, "utf8");
+        logStream.write(`${prefix} => ${status}: ${readBack}\n`);
+      } finally {
+        try {
+          fs.unlinkSync(spoolFile);
+        } catch (_) {}
+      }
     }
 
     function handleJSONLine(line) {
