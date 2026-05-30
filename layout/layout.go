@@ -33,6 +33,9 @@ const (
 
 // LayoutNode walks a render node tree (by pointer to preserve flex metadata)
 // and returns flat lists of positioned nodes and hit regions.
+//
+// Supported scope: LTR horizontal-tb only. Non-LTR or vertical writing mode
+// inputs are treated as unsupported and may produce incorrect results.
 func LayoutNode(root *render.RenderNode, viewport flex.Rect) ([]PositionedNode, []HitRegion) {
 	if root == nil {
 		return nil, nil

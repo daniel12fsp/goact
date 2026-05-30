@@ -1,5 +1,54 @@
 package flex
 
+import "fmt"
+
+// ErrUnsupportedWritingMode is returned when an input implies a non-LTR
+// or vertical writing mode, which is outside the content-box compatibility
+// preview scope (REQ-CSS-011).
+var ErrUnsupportedWritingMode = fmt.Errorf(
+	"unsupported writing mode: only LTR horizontal-tb is supported in the content-box compatibility preview",
+)
+
+// ErrUnsupportedTextDirection is returned when a CSS direction value
+// other than "ltr" is used (REQ-CSS-011).
+var ErrUnsupportedTextDirection = fmt.Errorf(
+	"unsupported text direction: only LTR is supported in the content-box compatibility preview",
+)
+
+// ValidateWritingMode rejects unsupported CSS writing-mode values.
+// Accepted: "" (default), "horizontal-tb".
+// Rejected: "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr", and any other value.
+func ValidateWritingMode(s string) error {
+	if s == "" {
+		return nil
+	}
+	switch s {
+	case "horizontal-tb":
+		return nil
+	case "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr":
+		return ErrUnsupportedWritingMode
+	default:
+		return fmt.Errorf("%q is not a valid writing-mode value", s)
+	}
+}
+
+// ValidateTextDirection rejects unsupported CSS direction values.
+// Accepted: "" (default), "ltr".
+// Rejected: "rtl" and any other value.
+func ValidateTextDirection(s string) error {
+	if s == "" {
+		return nil
+	}
+	switch s {
+	case "ltr":
+		return nil
+	case "rtl":
+		return ErrUnsupportedTextDirection
+	default:
+		return fmt.Errorf("%q is not a valid direction value", s)
+	}
+}
+
 // CSSLayout performs content-box-aware CSS flex layout.
 //
 // It resolves percentage flex-basis values against the container's inner main
@@ -13,6 +62,10 @@ package flex
 //
 // measurementsFn provides intrinsic content measurements by item index.
 // It may be nil when no items need content-based sizing.
+//
+// Supported scope: horizontal-tb LTR only (REQ-CSS-011).
+// Non-LTR or vertical writing mode inputs are rejected with
+// ErrUnsupportedWritingMode or ErrUnsupportedTextDirection.
 func CSSLayout(c Container, items []Item, measurementsFn func(int) IntrinsicMeasurement) []Rect {
 	if len(items) == 0 {
 		return nil

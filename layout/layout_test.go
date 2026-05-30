@@ -214,6 +214,179 @@ func TestHitRegion_ZOrder(t *testing.T) {
 	}
 }
 
+// --- Table-driven layout tests for row, column, wrap, center ---
+
+type layoutCase struct {
+	name     string
+	root     *render.RenderNode
+	viewport flex.Rect
+	wantRects []flex.Rect
+	wantCount int // expected number of PositionedNodes
+}
+
+func TestLayoutTable_Row(t *testing.T) {
+	// Row with two children, container config via flex.WithContainer.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2)
+	flex.WithContainer(root, flex.WithSize(200, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(80))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(80))
+
+	tests := []layoutCase{
+		{
+			name:     "row two items flex-start",
+			root:     root,
+			viewport: flex.Rect{Width: 200, Height: 100},
+			wantRects: []flex.Rect{
+				{X: 0, Y: 0, Width: 200, Height: 100},    // root
+				{X: 0, Y: 0, Width: 80, Height: 100},       // child 0
+				{X: 80, Y: 0, Width: 80, Height: 100},      // child 1
+			},
+			wantCount: 3,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			nodes, _ := LayoutNode(tt.root, tt.viewport)
+			if len(nodes) != tt.wantCount {
+				t.Fatalf("got %d nodes, want %d", len(nodes), tt.wantCount)
+			}
+			for i := range tt.wantRects {
+				if !rectEqual(nodes[i].Rect, tt.wantRects[i]) {
+					t.Errorf("node %d rect = %+v, want %+v", i, nodes[i].Rect, tt.wantRects[i])
+				}
+			}
+		})
+	}
+}
+
+func TestLayoutTable_Wrap(t *testing.T) {
+	// Row with wrap: three items that need to wrap.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	c3 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2, &c3)
+	flex.WithContainer(root, flex.WithSize(100, 100), flex.WithWrap(flex.WrapWrap))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(60), flex.WithItemHeight(40))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(60), flex.WithItemHeight(40))
+	flex.WithItem(&root.Children[2], flex.WithItemWidth(60), flex.WithItemHeight(40))
+
+	tests := []layoutCase{
+		{
+			name:     "wrap three items into three lines",
+			root:     root,
+			viewport: flex.Rect{Width: 100, Height: 100},
+			wantRects: []flex.Rect{
+				{X: 0, Y: 0, Width: 100, Height: 100},     // root
+				{X: 0, Y: 0, Width: 60, Height: 40},         // child 0 (line 0)
+				{X: 0, Y: 40, Width: 60, Height: 40},        // child 1 (line 1)
+				{X: 0, Y: 80, Width: 60, Height: 40},        // child 2 (line 2)
+			},
+			wantCount: 4,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			nodes, _ := LayoutNode(tt.root, tt.viewport)
+			if len(nodes) != tt.wantCount {
+				t.Fatalf("got %d nodes, want %d", len(nodes), tt.wantCount)
+			}
+			for i := range tt.wantRects {
+				if !rectEqual(nodes[i].Rect, tt.wantRects[i]) {
+					t.Errorf("node %d rect = %+v, want %+v", i, nodes[i].Rect, tt.wantRects[i])
+				}
+			}
+		})
+	}
+}
+
+func TestLayoutTable_Center(t *testing.T) {
+	// Row with center justification and center alignment.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2)
+	flex.WithContainer(root,
+		flex.WithSize(300, 200),
+		flex.WithJustifyContent(flex.JustifyCenter),
+		flex.WithAlignItems(flex.AlignItemsCenter),
+	)
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(80), flex.WithItemHeight(40))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(60), flex.WithItemHeight(60))
+
+	tests := []layoutCase{
+		{
+			name:     "row center justify and align",
+			root:     root,
+			viewport: flex.Rect{Width: 300, Height: 200},
+			wantRects: []flex.Rect{
+				{X: 0, Y: 0, Width: 300, Height: 200},       // root
+				{X: 80, Y: 80, Width: 80, Height: 40},        // child 0
+				{X: 160, Y: 70, Width: 60, Height: 60},       // child 1
+			},
+			wantCount: 3,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			nodes, _ := LayoutNode(tt.root, tt.viewport)
+			if len(nodes) != tt.wantCount {
+				t.Fatalf("got %d nodes, want %d", len(nodes), tt.wantCount)
+			}
+			for i := range tt.wantRects {
+				if !rectEqual(nodes[i].Rect, tt.wantRects[i]) {
+					t.Errorf("node %d rect = %+v, want %+v", i, nodes[i].Rect, tt.wantRects[i])
+				}
+			}
+		})
+	}
+}
+
+func TestLayoutTable_Column(t *testing.T) {
+	// Column container.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := flex.Col(&c1, &c2)
+	flex.WithContainer(root,
+		flex.WithSize(100, 200),
+		flex.WithDirection(flex.DirectionColumn),
+		flex.WithAlignItems(flex.AlignItemsStretch),
+	)
+	flex.WithItem(&root.Children[0], flex.WithItemHeight(80))
+	flex.WithItem(&root.Children[1], flex.WithItemHeight(80))
+
+	tests := []layoutCase{
+		{
+			name:     "column two items stretch",
+			root:     root,
+			viewport: flex.Rect{Width: 100, Height: 200},
+			wantRects: []flex.Rect{
+				{X: 0, Y: 0, Width: 100, Height: 200},     // root
+				{X: 0, Y: 0, Width: 100, Height: 80},        // child 0
+				{X: 0, Y: 80, Width: 100, Height: 80},       // child 1
+			},
+			wantCount: 3,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			nodes, _ := LayoutNode(tt.root, tt.viewport)
+			if len(nodes) != tt.wantCount {
+				t.Fatalf("got %d nodes, want %d", len(nodes), tt.wantCount)
+			}
+			for i := range tt.wantRects {
+				if !rectEqual(nodes[i].Rect, tt.wantRects[i]) {
+					t.Errorf("node %d rect = %+v, want %+v", i, nodes[i].Rect, tt.wantRects[i])
+				}
+			}
+		})
+	}
+}
+
 // --- Measurement cache tests ---
 
 func TestMeasureCache_GetSet(t *testing.T) {

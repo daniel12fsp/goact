@@ -285,6 +285,457 @@ func TestCSSLayout_EmptyItems(t *testing.T) {
 	}
 }
 
+// --- Table-driven tests for row, column, wrap, center ---
+
+type cssLayoutCase struct {
+	name    string
+	c       Container
+	items   []Item
+	measFn  func(int) IntrinsicMeasurement
+	want    []Rect
+}
+
+func TestCSSLayoutTable_Row(t *testing.T) {
+	tests := []cssLayoutCase{
+		{
+			name: "two items flex-start stretch",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsStretch,
+				Width:          400,
+				Height:         200,
+			},
+			items: []Item{
+				{Width: 100, Height: 0},  // zero cross => stretched to line cross
+				{Width: 150, Height: 80}, // explicit cross => keeps its size
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 100, Height: 200}, // stretched to container cross
+				{X: 100, Y: 0, Width: 150, Height: 80},
+			},
+		},
+		{
+			name: "three items stretch with gap",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsStretch,
+				Width:          300,
+				Height:         100,
+				Gap:            10,
+			},
+			items: []Item{
+				{Width: 80, Height: 0},
+				{Width: 80, Height: 0},
+				{Width: 80, Height: 0},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 80, Height: 100},
+				{X: 90, Y: 0, Width: 80, Height: 100},
+				{X: 180, Y: 0, Width: 80, Height: 100},
+			},
+		},
+		{
+			name: "two items center justified",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyCenter,
+				AlignItems:     AlignItemsFlexStart,
+				Width:          300,
+				Height:         100,
+			},
+			items: []Item{
+				{Width: 80, Height: 40},
+				{Width: 60, Height: 60},
+			},
+			want: []Rect{
+				{X: 80, Y: 0, Width: 80, Height: 40},
+				{X: 160, Y: 0, Width: 60, Height: 60},
+			},
+		},
+		{
+			name: "grow distribution",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsStretch,
+				Width:          400,
+				Height:         100,
+			},
+			items: []Item{
+				{Width: 80, Grow: 1},
+				{Width: 80, Grow: 1},
+				{Width: 80, Grow: 1},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 400.0 / 3, Height: 100},
+				{X: 400.0 / 3, Y: 0, Width: 400.0 / 3, Height: 100},
+				{X: 2 * 400.0 / 3, Y: 0, Width: 400.0 / 3, Height: 100},
+			},
+		},
+		{
+			name: "shrink distribution",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsStretch,
+				Width:          100,
+				Height:         100,
+			},
+			items: []Item{
+				{Width: 80, Shrink: 1},
+				{Width: 80, Shrink: 1},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 50, Height: 100},
+				{X: 50, Y: 0, Width: 50, Height: 100},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CSSLayout(tt.c, tt.items, tt.measFn)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d rects, want %d\ngot  %+v\nwant %+v", len(got), len(tt.want), got, tt.want)
+			}
+			for i := range tt.want {
+				g := roundRect(got[i])
+				w := roundRect(tt.want[i])
+				if g != w {
+					t.Errorf("item %d: got %+v, want %+v", i, g, w)
+				}
+			}
+		})
+	}
+}
+
+func TestCSSLayoutTable_Column(t *testing.T) {
+	tests := []cssLayoutCase{
+		{
+			name: "two items column",
+			c: Container{
+				Direction:      DirectionColumn,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsStretch,
+				Width:          200,
+				Height:         300,
+			},
+			items: []Item{
+				{Width: 0, Height: 100},
+				{Width: 0, Height: 80},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 200, Height: 100},
+				{X: 0, Y: 100, Width: 200, Height: 80},
+			},
+		},
+		{
+			name: "column with gap",
+			c: Container{
+				Direction:      DirectionColumn,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsStretch,
+				Width:          200,
+				Height:         300,
+				Gap:            20,
+			},
+			items: []Item{
+				{Width: 0, Height: 100},
+				{Width: 0, Height: 80},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 200, Height: 100},
+				{X: 0, Y: 120, Width: 200, Height: 80},
+			},
+		},
+		{
+			name: "column center justified",
+			c: Container{
+				Direction:      DirectionColumn,
+				JustifyContent: JustifyCenter,
+				AlignItems:     AlignItemsFlexStart,
+				Width:          200,
+				Height:         300,
+			},
+			items: []Item{
+				{Width: 80, Height: 60},
+				{Width: 100, Height: 80},
+			},
+			want: []Rect{
+				{X: 0, Y: 80, Width: 80, Height: 60},
+				{X: 0, Y: 140, Width: 100, Height: 80},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CSSLayout(tt.c, tt.items, tt.measFn)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d rects, want %d\ngot  %+v\nwant %+v", len(got), len(tt.want), got, tt.want)
+			}
+			for i := range tt.want {
+				g := roundRect(got[i])
+				w := roundRect(tt.want[i])
+				if g != w {
+					t.Errorf("item %d: got %+v, want %+v", i, g, w)
+				}
+			}
+		})
+	}
+}
+
+func TestCSSLayoutTable_Wrap(t *testing.T) {
+	tests := []cssLayoutCase{
+		{
+			name: "three items wrap to two lines",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsFlexStart,
+				Width:          100,
+				Height:         100,
+				Wrap:           WrapWrap,
+			},
+			items: []Item{
+				{Width: 60, Height: 40},
+				{Width: 60, Height: 40},
+				{Width: 60, Height: 40},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 60, Height: 40},
+				{X: 0, Y: 40, Width: 60, Height: 40},
+				{X: 0, Y: 80, Width: 60, Height: 40},
+			},
+		},
+		{
+			name: "wrap with gap",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsFlexStart,
+				Width:          100,
+				Height:         100,
+				Wrap:           WrapWrap,
+				Gap:            5,
+			},
+			items: []Item{
+				{Width: 45, Height: 40},
+				{Width: 45, Height: 40},
+				{Width: 45, Height: 40},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 45, Height: 40},
+				{X: 50, Y: 0, Width: 45, Height: 40},
+				{X: 0, Y: 40, Width: 45, Height: 40},
+			},
+		},
+		{
+			name: "wrap column",
+			c: Container{
+				Direction:      DirectionColumn,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsFlexStart,
+				Width:          100,
+				Height:         100,
+				Wrap:           WrapWrap,
+			},
+			items: []Item{
+				{Width: 40, Height: 60},
+				{Width: 40, Height: 60},
+				{Width: 40, Height: 60},
+			},
+			want: []Rect{
+				{X: 0, Y: 0, Width: 40, Height: 60},
+				{X: 40, Y: 0, Width: 40, Height: 60},
+				{X: 80, Y: 0, Width: 40, Height: 60},
+			},
+		},
+		{
+			name: "wrap-reverse",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyFlexStart,
+				AlignItems:     AlignItemsFlexStart,
+				Width:          100,
+				Height:         100,
+				Wrap:           WrapReverse,
+			},
+			items: []Item{
+				{Width: 60, Height: 40},
+				{Width: 60, Height: 40},
+			},
+			want: []Rect{
+				{X: 0, Y: 60, Width: 60, Height: 40},
+				{X: 0, Y: 20, Width: 60, Height: 40},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CSSLayout(tt.c, tt.items, tt.measFn)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d rects, want %d\ngot  %+v\nwant %+v", len(got), len(tt.want), got, tt.want)
+			}
+			for i := range tt.want {
+				g := roundRect(got[i])
+				w := roundRect(tt.want[i])
+				if g != w {
+					t.Errorf("item %d: got %+v, want %+v", i, g, w)
+				}
+			}
+		})
+	}
+}
+
+func TestCSSLayoutTable_Center(t *testing.T) {
+	tests := []cssLayoutCase{
+		{
+			name: "row center justify, center align",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyCenter,
+				AlignItems:     AlignItemsCenter,
+				Width:          300,
+				Height:         200,
+			},
+			items: []Item{
+				{Width: 80, Height: 40},
+				{Width: 60, Height: 60},
+			},
+			want: []Rect{
+				{X: 80, Y: 80, Width: 80, Height: 40},
+				{X: 160, Y: 70, Width: 60, Height: 60},
+			},
+		},
+		{
+			name: "column center justify, center align",
+			c: Container{
+				Direction:      DirectionColumn,
+				JustifyContent: JustifyCenter,
+				AlignItems:     AlignItemsCenter,
+				Width:          200,
+				Height:         300,
+			},
+			items: []Item{
+				{Width: 80, Height: 60},
+				{Width: 100, Height: 80},
+			},
+			want: []Rect{
+				{X: 60, Y: 80, Width: 80, Height: 60},
+				{X: 50, Y: 140, Width: 100, Height: 80},
+			},
+		},
+		{
+			name: "both axis center with gap",
+			c: Container{
+				Direction:      DirectionRow,
+				JustifyContent: JustifyCenter,
+				AlignItems:     AlignItemsCenter,
+				Width:          300,
+				Height:         200,
+				Gap:            20,
+			},
+			items: []Item{
+				{Width: 60, Height: 40},
+				{Width: 60, Height: 40},
+			},
+			want: []Rect{
+				{X: 80, Y: 80, Width: 60, Height: 40},
+				{X: 160, Y: 80, Width: 60, Height: 40},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CSSLayout(tt.c, tt.items, tt.measFn)
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d rects, want %d\ngot  %+v\nwant %+v", len(got), len(tt.want), got, tt.want)
+			}
+			for i := range tt.want {
+				g := roundRect(got[i])
+				w := roundRect(tt.want[i])
+				if g != w {
+					t.Errorf("item %d: got %+v, want %+v", i, g, w)
+				}
+			}
+		})
+	}
+}
+
+// --- Writing mode validation tests ---
+
+func TestValidateWritingMode(t *testing.T) {
+	tests := []struct {
+		input string
+		valid bool
+	}{
+		{"", true},
+		{"horizontal-tb", true},
+		{"vertical-rl", false},
+		{"vertical-lr", false},
+		{"sideways-rl", false},
+		{"sideways-lr", false},
+		{"invalid", false},
+	}
+
+	for _, tt := range tests {
+		err := ValidateWritingMode(tt.input)
+		if tt.valid && err != nil {
+			t.Errorf("ValidateWritingMode(%q): got error %v, want nil", tt.input, err)
+		}
+		if !tt.valid && err == nil {
+			t.Errorf("ValidateWritingMode(%q): expected error, got nil", tt.input)
+		}
+	}
+}
+
+func TestValidateTextDirection(t *testing.T) {
+	tests := []struct {
+		input string
+		valid bool
+	}{
+		{"", true},
+		{"ltr", true},
+		{"rtl", false},
+		{"invalid", false},
+	}
+
+	for _, tt := range tests {
+		err := ValidateTextDirection(tt.input)
+		if tt.valid && err != nil {
+			t.Errorf("ValidateTextDirection(%q): got error %v, want nil", tt.input, err)
+		}
+		if !tt.valid && err == nil {
+			t.Errorf("ValidateTextDirection(%q): expected error, got nil", tt.input)
+		}
+	}
+}
+
+func TestErrUnsupportedWritingMode(t *testing.T) {
+	err := ValidateWritingMode("vertical-rl")
+	if err == nil {
+		t.Fatal("expected error for vertical-rl")
+	}
+	if err != ErrUnsupportedWritingMode {
+		t.Errorf("got %v, want %v", err, ErrUnsupportedWritingMode)
+	}
+}
+
+func TestErrUnsupportedTextDirection(t *testing.T) {
+	err := ValidateTextDirection("rtl")
+	if err == nil {
+		t.Fatal("expected error for rtl")
+	}
+	if err != ErrUnsupportedTextDirection {
+		t.Errorf("got %v, want %v", err, ErrUnsupportedTextDirection)
+	}
+}
+
 func TestCSSLayout_FiftyPercentWithPadding_ItemPaddingStored(t *testing.T) {
 	// Verify that item padding, border, and margin metadata are preserved
 	// through layout. Uses default stretch alignment so cross size fills container.
