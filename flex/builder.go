@@ -417,7 +417,7 @@ func buildItem(cfg CSSItemConfig) Item {
 	}
 	if cfg.Order != "" {
 		if v, err := ParseInteger(cfg.Order); err == nil {
-			_ = v // order stored but not used in v1 Compute
+			it.Order = v
 		}
 	}
 	if cfg.Width != "" {

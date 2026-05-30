@@ -88,7 +88,7 @@ type Container struct {
 	Margin         [4]float64
 }
 
-// Item describes a flex item's sizing and alignment behavior.
+// Item describes a flex item's sizing, alignment, and ordering behavior.
 type Item struct {
 	Width     float64
 	Height    float64
@@ -99,4 +99,5 @@ type Item struct {
 	Grow      float64
 	Shrink    float64
 	AlignSelf *AlignSelf
+	Order     int // CSS order (0 = default); affects layout and paint order
 }

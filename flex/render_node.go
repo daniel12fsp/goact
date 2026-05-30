@@ -183,3 +183,8 @@ func WithItemShrink(s float64) ItemOption {
 func WithItemAlignSelf(a AlignSelf) ItemOption {
 	return func(it *Item) { it.AlignSelf = &a }
 }
+
+// WithItemOrder sets the CSS order of a flex item.
+func WithItemOrder(o int) ItemOption {
+	return func(it *Item) { it.Order = o }
+}

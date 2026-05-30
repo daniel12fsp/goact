@@ -670,3 +670,73 @@ func TestCompute_WrapWithGap(t *testing.T) {
 		t.Errorf("WrapWithGap:\ngot  %+v\nwant %+v", got, want)
 	}
 }
+
+func TestCompute_Order(t *testing.T) {
+	c := NewContainer(WithSize(300, 100))
+	// Items in source order with CSS order values: source[0]=order2, source[1]=order1, source[2]=order3.
+	// Use zero cross size so stretch aligns to full container height.
+	items := []Item{
+		{Width: 50, Height: 0, Order: 2},
+		{Width: 50, Height: 0, Order: 1},
+		{Width: 50, Height: 0, Order: 3},
+	}
+	got := Compute(c, items)
+	// Visual order should be: source[1] (order 1), source[0] (order 2), source[2] (order 3)
+	// Rect positions are remapped to source order.
+	// source[0] (order 2): second visual position => X=50
+	// source[1] (order 1): first visual position => X=0
+	// source[2] (order 3): third visual position => X=100
+	want := []Rect{
+		{X: 50, Y: 0, Width: 50, Height: 100},
+		{X: 0, Y: 0, Width: 50, Height: 100},
+		{X: 100, Y: 0, Width: 50, Height: 100},
+	}
+	if !rectsEqual(got, want) {
+		t.Errorf("Order:\ngot  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCompute_Order_SourceOrderTiebreak(t *testing.T) {
+	c := NewContainer(WithSize(200, 100))
+	// Equal orders must preserve source order. Use zero cross size for stretch.
+	items := []Item{
+		{Width: 40, Height: 0, Order: 0},
+		{Width: 30, Height: 0, Order: 0},
+		{Width: 50, Height: 0, Order: 0},
+	}
+	got := Compute(c, items)
+	want := []Rect{
+		{X: 0, Y: 0, Width: 40, Height: 100},
+		{X: 40, Y: 0, Width: 30, Height: 100},
+		{X: 70, Y: 0, Width: 50, Height: 100},
+	}
+	if !rectsEqual(got, want) {
+		t.Errorf("OrderSourceOrderTiebreak:\ngot  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCompute_Order_Negative(t *testing.T) {
+	c := NewContainer(WithSize(300, 100))
+	// Negative orders appear before zero and positive. Use zero cross size for stretch.
+	items := []Item{
+		{Width: 50, Height: 0, Order: 2},
+		{Width: 50, Height: 0, Order: -1},
+		{Width: 50, Height: 0, Order: 0},
+		{Width: 50, Height: 0, Order: -5},
+	}
+	got := Compute(c, items)
+	// Visual order by (order, srcIdx): [3(-5), 1(-1), 2(0), 0(2)]
+	// source[3]: first => X=0
+	// source[1]: second => X=50
+	// source[2]: third => X=100
+	// source[0]: fourth => X=150
+	want := []Rect{
+		{X: 150, Y: 0, Width: 50, Height: 100},
+		{X: 50, Y: 0, Width: 50, Height: 100},
+		{X: 100, Y: 0, Width: 50, Height: 100},
+		{X: 0, Y: 0, Width: 50, Height: 100},
+	}
+	if !rectsEqual(got, want) {
+		t.Errorf("OrderNegative:\ngot  %+v\nwant %+v", got, want)
+	}
+}

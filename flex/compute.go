@@ -1,13 +1,28 @@
 package flex
 
 // Compute performs flexbox layout and returns positioned rectangles for each item.
-// Returns nil when items is empty.
+// Items are sorted by CSS order (with source-order tiebreak) before layout,
+// then results are remapped to source order. Returns nil when items is empty.
 func Compute(c Container, items []Item) []Rect {
 	if len(items) == 0 {
 		return nil
 	}
 
 	n := len(items)
+
+	// Build visual order: sort by (order, sourceIndex) via VisualOrder.
+	orders := make([]int, n)
+	for i := range items {
+		orders[i] = items[i].Order
+	}
+	visual := VisualOrder(orders)
+
+	// Reorder items into visual order for layout computation.
+	ordered := make([]Item, n)
+	for visPos, srcIdx := range visual {
+		ordered[visPos] = items[srcIdx]
+	}
+
 	rects := make([]Rect, n)
 
 	// Determine main and cross axis.
@@ -26,8 +41,8 @@ func Compute(c Container, items []Item) []Rect {
 		main, cross float64
 	}
 	sizes := make([]itemSize, n)
-	for i := range items {
-		it := &items[i]
+	for i := range ordered {
+		it := &ordered[i]
 		var prefMain, prefCross float64
 		var mainMin, mainMax, crossMin, crossMax float64
 		if mainW {
@@ -134,11 +149,11 @@ func Compute(c Container, items []Item) []Rect {
 		if remaining > 0 {
 			totalGrow := 0.0
 			for _, idx := range lineItems {
-				totalGrow += items[idx].Grow
+				totalGrow += ordered[idx].Grow
 			}
 			if totalGrow > 0 {
 				for _, idx := range lineItems {
-					extra := remaining * items[idx].Grow / totalGrow
+					extra := remaining * ordered[idx].Grow / totalGrow
 					sizes[idx].main += extra
 				}
 			}
@@ -146,11 +161,11 @@ func Compute(c Container, items []Item) []Rect {
 			deficit := -remaining
 			totalShrink := 0.0
 			for _, idx := range lineItems {
-				totalShrink += items[idx].Shrink
+				totalShrink += ordered[idx].Shrink
 			}
 			if totalShrink > 0 {
 				for _, idx := range lineItems {
-					reduction := deficit * items[idx].Shrink / totalShrink
+					reduction := deficit * ordered[idx].Shrink / totalShrink
 					sizes[idx].main -= reduction
 					if sizes[idx].main < 0 {
 						sizes[idx].main = 0
@@ -161,7 +176,7 @@ func Compute(c Container, items []Item) []Rect {
 
 		// Re-clamp to min/max after grow/shrink.
 		for _, idx := range lineItems {
-			it := &items[idx]
+			it := &ordered[idx]
 			var mainMin, mainMax float64
 			if mainW {
 				mainMin = it.MinWidth
@@ -305,8 +320,8 @@ func Compute(c Container, items []Item) []Rect {
 		for _, idx := range line.indices {
 			// Resolve align for this item.
 			var itemAlign AlignItems
-			if items[idx].AlignSelf != nil {
-				as := *items[idx].AlignSelf
+			if ordered[idx].AlignSelf != nil {
+				as := *ordered[idx].AlignSelf
 				switch as {
 				case AlignSelfAuto:
 					itemAlign = c.AlignItems
@@ -380,5 +395,10 @@ func Compute(c Container, items []Item) []Rect {
 		}
 	}
 
-	return rects
+	// Remap from visual order back to source order.
+	result := make([]Rect, n)
+	for visPos, srcIdx := range visual {
+		result[srcIdx] = rects[visPos]
+	}
+	return result
 }

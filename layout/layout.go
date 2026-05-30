@@ -11,9 +11,10 @@ import (
 
 // PositionedNode is a render node with its computed absolute layout rect.
 type PositionedNode struct {
-	Node render.RenderNode
-	Rect flex.Rect
-	Z    int
+	Node      render.RenderNode
+	Rect      flex.Rect
+	Z         int
+	PaintOrder int // visual paint position (order-modified). 0 for non-flex-item nodes.
 }
 
 // HitRegion defines an interactive area in screen coordinates.
@@ -110,11 +111,23 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 		}
 
 		childRects := flex.Compute(c, items)
+
+		// Compute paint order from CSS order values.
+		orders := make([]int, len(n.Children))
+		for i := range n.Children {
+			orders[i] = items[i].Order
+		}
+		paintOrder := flex.PaintOrderFromVisual(flex.VisualOrder(orders))
+
 		for i := range n.Children {
 			childRect := childRects[i]
 			childRect.X += myRect.X
 			childRect.Y += myRect.Y
 			cn, cr := layoutNode(&n.Children[i], childRect, z+1)
+			// Attach paint order to every node in the child's subtree.
+			for j := range cn {
+				cn[j].PaintOrder = paintOrder[i]
+			}
 			nodes = append(nodes, cn...)
 			regions = append(regions, cr...)
 		}

@@ -428,3 +428,73 @@ func TestClampAndFloorRect_Deterministic(t *testing.T) {
 		t.Errorf("ClampAndFloorRect not deterministic: %+v != %+v", a, b)
 	}
 }
+
+// --- PaintOrder metadata tests ---
+
+func TestPaintOrder_DefaultZero(t *testing.T) {
+	// Flex items with no explicit order should all have PaintOrder = source index.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	c3 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2, &c3)
+	flex.WithContainer(root, flex.WithSize(300, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(80))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(80))
+	flex.WithItem(&root.Children[2], flex.WithItemWidth(80))
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 300, Height: 100})
+
+	// nodes[0] = root (PaintOrder=0 by default), nodes[1..3] = children.
+	if len(nodes) < 4 {
+		t.Fatalf("expected at least 4 nodes (root + 3 children), got %d", len(nodes))
+	}
+	for i := 1; i <= 3; i++ {
+		if nodes[i].PaintOrder != i-1 {
+			t.Errorf("child %d PaintOrder = %d, want %d", i-1, nodes[i].PaintOrder, i-1)
+		}
+	}
+}
+
+func TestPaintOrder_OrderedItems(t *testing.T) {
+	// Items with CSS order: source[0]=order2, source[1]=order1, source[2]=order3
+	// PaintOrder should be: source[0]=1, source[1]=0, source[2]=2
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	c3 := render.RenderNode{Kind: render.KindView}
+	root := flex.Row(&c1, &c2, &c3)
+	flex.WithContainer(root, flex.WithSize(300, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(50), flex.WithItemOrder(2))
+	flex.WithItem(&root.Children[1], flex.WithItemWidth(50), flex.WithItemOrder(1))
+	flex.WithItem(&root.Children[2], flex.WithItemWidth(50), flex.WithItemOrder(3))
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 300, Height: 100})
+
+	if len(nodes) < 4 {
+		t.Fatalf("expected at least 4 nodes, got %d", len(nodes))
+	}
+
+	want := []int{1, 0, 2} // source[0]=1, source[1]=0, source[2]=2
+	for i := 1; i <= 3; i++ {
+		if nodes[i].PaintOrder != want[i-1] {
+			t.Errorf("child %d PaintOrder = %d, want %d", i-1, nodes[i].PaintOrder, want[i-1])
+		}
+	}
+}
+
+func TestPaintOrder_NonFlexContainer(t *testing.T) {
+	// Non-flex containers (stack) should have PaintOrder=0 on all nodes.
+	c1 := render.RenderNode{Kind: render.KindView}
+	c2 := render.RenderNode{Kind: render.KindView}
+	root := &render.RenderNode{
+		Kind:     render.KindStack,
+		Children: []render.RenderNode{c1, c2},
+	}
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 100, Height: 100})
+
+	for i, pn := range nodes {
+		if pn.PaintOrder != 0 {
+			t.Errorf("node %d PaintOrder = %d, want 0 for non-flex container", i, pn.PaintOrder)
+		}
+	}
+}
