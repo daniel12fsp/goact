@@ -447,6 +447,198 @@ func TestDrawOp_InstanceKeyOnClipOps(t *testing.T) {
 	}
 }
 
+func TestDrawOp_PaintOrderOverlappingItems(t *testing.T) {
+	// Two overlapping flex items at the same Z with different PaintOrder.
+	// PaintOrder 0 should emit first (paint behind), PaintOrder 1 on top.
+	nodes := []PositionedNode{
+		{
+			Node: render.RenderNode{
+				Kind:  render.KindView,
+				Style: "top",
+			},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+			Z:          1,
+			PaintOrder: 1, // should paint on top
+		},
+		{
+			Node: render.RenderNode{
+				Kind:  render.KindView,
+				Style: "bottom",
+			},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+			Z:          1,
+			PaintOrder: 0, // should paint behind
+		},
+	}
+
+	ops := BuildDrawOps(nodes)
+	rectOps := filterOps(ops, DrawOpRect)
+
+	if len(rectOps) < 2 {
+		t.Fatalf("expected at least 2 DrawRect ops, got %d", len(rectOps))
+	}
+
+	// The node with PaintOrder 0 (bottom) should emit first.
+	if rectOps[0].Style != "bottom" {
+		t.Errorf("first rect op style = %q, want %q (PaintOrder 0 paints behind)", rectOps[0].Style, "bottom")
+	}
+	if rectOps[1].Style != "top" {
+		t.Errorf("second rect op style = %q, want %q (PaintOrder 1 paints on top)", rectOps[1].Style, "top")
+	}
+}
+
+func TestDrawOp_PaintOrderSameOrderPreservesSource(t *testing.T) {
+	// Items with same PaintOrder and same Z should preserve source (input) order.
+	nodes := []PositionedNode{
+		{
+			Node:       render.RenderNode{Kind: render.KindView, Style: "a"},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 50, Height: 50},
+			Z:          1,
+			PaintOrder: 0,
+		},
+		{
+			Node:       render.RenderNode{Kind: render.KindView, Style: "b"},
+			Rect:       flex.Rect{X: 50, Y: 0, Width: 50, Height: 50},
+			Z:          1,
+			PaintOrder: 0,
+		},
+	}
+
+	ops := BuildDrawOps(nodes)
+	rectOps := filterOps(ops, DrawOpRect)
+
+	if len(rectOps) < 2 {
+		t.Fatalf("expected at least 2 DrawRect ops, got %d", len(rectOps))
+	}
+	// Source order preserved: a before b.
+	if rectOps[0].Style != "a" {
+		t.Errorf("first rect op style = %q, want %q", rectOps[0].Style, "a")
+	}
+	if rectOps[1].Style != "b" {
+		t.Errorf("second rect op style = %q, want %q", rectOps[1].Style, "b")
+	}
+}
+
+func TestDrawOp_PaintOrderDifferentZ(t *testing.T) {
+	// Items at different Z: lower Z paints behind regardless of PaintOrder.
+	nodes := []PositionedNode{
+		{
+			Node:       render.RenderNode{Kind: render.KindView, Style: "deeper"},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+			Z:          2,
+			PaintOrder: 0,
+		},
+		{
+			Node:       render.RenderNode{Kind: render.KindView, Style: "shallower"},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+			Z:          1,
+			PaintOrder: 5,
+		},
+	}
+
+	ops := BuildDrawOps(nodes)
+	rectOps := filterOps(ops, DrawOpRect)
+
+	if len(rectOps) < 2 {
+		t.Fatalf("expected at least 2 DrawRect ops, got %d", len(rectOps))
+	}
+	// Z=1 paints before Z=2, so shallower (Z=1, PaintOrder=5) emits first.
+	if rectOps[0].Style != "shallower" {
+		t.Errorf("first rect op style = %q, want %q (Z=1 before Z=2)", rectOps[0].Style, "shallower")
+	}
+	if rectOps[1].Style != "deeper" {
+		t.Errorf("second rect op style = %q, want %q", rectOps[1].Style, "deeper")
+	}
+}
+
+func TestDrawOp_PaintOrderOnTextAndBorderOps(t *testing.T) {
+	// Paint order must apply to all op types, not just rect.
+	nodes := []PositionedNode{
+		{
+			Node: render.RenderNode{
+				Kind:  render.KindText,
+				Style: "order1",
+				Text:  "second",
+			},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 20},
+			Z:          1,
+			PaintOrder: 1,
+		},
+		{
+			Node: render.RenderNode{
+				Kind:  render.KindText,
+				Style: "order0",
+				Text:  "first",
+			},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 20},
+			Z:          1,
+			PaintOrder: 0,
+		},
+	}
+
+	ops := BuildDrawOps(nodes)
+	textOps := filterOps(ops, DrawOpText)
+
+	if len(textOps) < 2 {
+		t.Fatalf("expected at least 2 DrawOpText ops, got %d", len(textOps))
+	}
+	// PaintOrder 0 emits first.
+	if textOps[0].Style != "order0" {
+		t.Errorf("first text op style = %q, want %q", textOps[0].Style, "order0")
+	}
+	if textOps[1].Style != "order1" {
+		t.Errorf("second text op style = %q, want %q", textOps[1].Style, "order1")
+	}
+
+	// Also verify text content is correctly carried.
+	if textOps[0].Data.(string) != "first" {
+		t.Errorf("first text op data = %v, want %q", textOps[0].Data, "first")
+	}
+	if textOps[1].Data.(string) != "second" {
+		t.Errorf("second text op data = %v, want %q", textOps[1].Data, "second")
+	}
+}
+
+func TestDrawOp_PaintOrderOnBorderOps(t *testing.T) {
+	// Border ops should also follow paint order.
+	nodes := []PositionedNode{
+		{
+			Node: render.RenderNode{
+				Kind:  render.KindView,
+				Style: "b-bottom",
+			},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+			Z:          0,
+			PaintOrder: 3,
+		},
+		{
+			Node: render.RenderNode{
+				Kind:  render.KindView,
+				Style: "b-top",
+			},
+			Rect:       flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+			Z:          0,
+			PaintOrder: 1,
+		},
+	}
+
+	ops := BuildDrawOps(nodes)
+	borderOps := filterOps(ops, DrawOpBorder)
+
+	// Each node emits 4 border ops. First 4 should be from PaintOrder=1 node.
+	if len(borderOps) < 8 {
+		t.Fatalf("expected at least 8 border ops, got %d", len(borderOps))
+	}
+	// First border op should be from b-top (PaintOrder 1 < 3).
+	if borderOps[0].Style != "b-top" {
+		t.Errorf("first border op style = %q, want %q (PaintOrder 1 before 3)", borderOps[0].Style, "b-top")
+	}
+	// After 4 border ops, next is from b-bottom.
+	if borderOps[4].Style != "b-bottom" {
+		t.Errorf("5th border op style = %q, want %q", borderOps[4].Style, "b-bottom")
+	}
+}
+
 func TestDrawOp_PayloadOnTextAndImageOps(t *testing.T) {
 	nodes := []PositionedNode{
 		{

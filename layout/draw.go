@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"sort"
+
 	"toolkit/flex"
 	"toolkit/render"
 	"toolkit/styles"
@@ -44,11 +46,31 @@ func NewDrawOpBuilder() *DrawOpBuilder {
 	return &DrawOpBuilder{}
 }
 
+// sortNodesByPaintOrder sorts positioned nodes by (Z, PaintOrder) so that
+// draw ops for flex items with lower PaintOrder emit first (paint behind).
+// Items with the same Z and PaintOrder preserve their input (source) order.
+func sortNodesByPaintOrder(nodes []PositionedNode) {
+	sort.SliceStable(nodes, func(i, j int) bool {
+		if nodes[i].Z != nodes[j].Z {
+			return nodes[i].Z < nodes[j].Z
+		}
+		return nodes[i].PaintOrder < nodes[j].PaintOrder
+	})
+}
+
 // Build generates draw ops for the given positioned nodes and returns them.
+// Draw ops are emitted in order-modified visual order (sorted by Z then PaintOrder)
+// so that overlapping flex items paint correctly.
 func (b *DrawOpBuilder) Build(nodes []PositionedNode) []DrawOp {
 	b.ops = b.ops[:0]
-	for _, pn := range nodes {
-		b.emit(&pn)
+
+	// Sort a copy so caller's slice is not mutated.
+	sorted := make([]PositionedNode, len(nodes))
+	copy(sorted, nodes)
+	sortNodesByPaintOrder(sorted)
+
+	for i := range sorted {
+		b.emit(&sorted[i])
 	}
 	return b.ops
 }
