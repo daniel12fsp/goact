@@ -338,3 +338,93 @@ func TestMeasureCache_ZeroMax(t *testing.T) {
 		t.Errorf("Len = %d, want 1", c.Len())
 	}
 }
+
+// --- ClampAndFloorRect tests ---
+
+func TestClampAndFloorRect_AllPositive(t *testing.T) {
+	r := flex.Rect{X: 10.7, Y: 20.3, Width: 100.9, Height: 50.1}
+	got := ClampAndFloorRect(r)
+	want := flex.Rect{X: 10, Y: 20, Width: 100, Height: 50}
+	if got != want {
+		t.Errorf("ClampAndFloorRect(%+v) = %+v, want %+v", r, got, want)
+	}
+}
+
+func TestClampAndFloorRect_AlreadyInteger(t *testing.T) {
+	r := flex.Rect{X: 5, Y: 10, Width: 200, Height: 150}
+	got := ClampAndFloorRect(r)
+	want := flex.Rect{X: 5, Y: 10, Width: 200, Height: 150}
+	if got != want {
+		t.Errorf("ClampAndFloorRect(%+v) = %+v, want %+v", r, got, want)
+	}
+}
+
+func TestClampAndFloorRect_NegativeClamped(t *testing.T) {
+	r := flex.Rect{X: -5.3, Y: -10.8, Width: -1.0, Height: -0.5}
+	got := ClampAndFloorRect(r)
+	want := flex.Rect{X: 0, Y: 0, Width: 0, Height: 0}
+	if got != want {
+		t.Errorf("ClampAndFloorRect(%+v) = %+v, want %+v", r, got, want)
+	}
+}
+
+func TestClampAndFloorRect_MixedValues(t *testing.T) {
+	r := flex.Rect{X: -3.7, Y: 15.2, Width: 45.9, Height: -2.1}
+	got := ClampAndFloorRect(r)
+	// X: -3.7 -> clamp 0 -> floor 0
+	// Y: 15.2 -> floor 15
+	// Width: 45.9 -> floor 45
+	// Height: -2.1 -> clamp 0 -> floor 0
+	want := flex.Rect{X: 0, Y: 15, Width: 45, Height: 0}
+	if got != want {
+		t.Errorf("ClampAndFloorRect(%+v) = %+v, want %+v", r, got, want)
+	}
+}
+
+func TestClampAndFloorRect_FractionalFloor(t *testing.T) {
+	// Verify floor behavior (not round or ceil).
+	r := flex.Rect{X: 5.999, Y: 5.001, Width: 99.999, Height: 0.001}
+	got := ClampAndFloorRect(r)
+	want := flex.Rect{X: 5, Y: 5, Width: 99, Height: 0}
+	if got != want {
+		t.Errorf("ClampAndFloorRect(%+v) = %+v, want %+v", r, got, want)
+	}
+}
+
+func TestClampAndFloorRect_ZeroRect(t *testing.T) {
+	r := flex.Rect{X: 0, Y: 0, Width: 0, Height: 0}
+	got := ClampAndFloorRect(r)
+	want := flex.Rect{X: 0, Y: 0, Width: 0, Height: 0}
+	if got != want {
+		t.Errorf("ClampAndFloorRect(%+v) = %+v, want %+v", r, got, want)
+	}
+}
+
+func TestClampAndFloorRect_NegativeZero(t *testing.T) {
+	r := flex.Rect{X: -0.0, Y: -0.0, Width: -0.0, Height: -0.0}
+	got := ClampAndFloorRect(r)
+	// math.Floor(-0.0) = -0, but after clamping to 0 it stays 0
+	// -0.0 < 0 is false in Go, so it stays -0.0, then math.Floor(-0.0) = -0
+	// Let's just check it produces 0 fields.
+	if got.X != 0 || got.Y != 0 || got.Width != 0 || got.Height != 0 {
+		t.Errorf("ClampAndFloorRect(-0.0 rect) = %+v, want all zeros", got)
+	}
+}
+
+func TestClampAndFloorRect_DoesNotMutateInput(t *testing.T) {
+	original := flex.Rect{X: 1.5, Y: 2.5, Width: 3.5, Height: 4.5}
+	copy := original
+	_ = ClampAndFloorRect(original)
+	if original != copy {
+		t.Errorf("ClampAndFloorRect mutated input: was %+v, now %+v", copy, original)
+	}
+}
+
+func TestClampAndFloorRect_Deterministic(t *testing.T) {
+	r := flex.Rect{X: 7.3, Y: 11.8, Width: 42.1, Height: 33.6}
+	a := ClampAndFloorRect(r)
+	b := ClampAndFloorRect(r)
+	if a != b {
+		t.Errorf("ClampAndFloorRect not deterministic: %+v != %+v", a, b)
+	}
+}

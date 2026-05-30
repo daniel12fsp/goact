@@ -3,6 +3,8 @@
 package layout
 
 import (
+	"math"
+
 	"toolkit/flex"
 	"toolkit/render"
 )
@@ -43,6 +45,29 @@ func LayoutNode(root *render.RenderNode, viewport flex.Rect) ([]PositionedNode, 
 // Prefer LayoutNode when possible.
 func Layout(tree render.RenderTree) ([]PositionedNode, []HitRegion) {
 	return LayoutNode(&tree.Root, flex.Rect{Width: DefaultCanvasWidth, Height: DefaultCanvasHeight})
+}
+
+// ClampAndFloorRect converts a float64 Rect to a canonical integer-pixel Rect
+// by clamping negative values to 0 and flooring X, Y, Width, and Height.
+// This is the canonical rounding rule for fixture parity (REQ-GEOM-001).
+func ClampAndFloorRect(r flex.Rect) flex.Rect {
+	if r.X < 0 {
+		r.X = 0
+	}
+	if r.Y < 0 {
+		r.Y = 0
+	}
+	if r.Width < 0 {
+		r.Width = 0
+	}
+	if r.Height < 0 {
+		r.Height = 0
+	}
+	r.X = math.Floor(r.X)
+	r.Y = math.Floor(r.Y)
+	r.Width = math.Floor(r.Width)
+	r.Height = math.Floor(r.Height)
+	return r
 }
 
 func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {
