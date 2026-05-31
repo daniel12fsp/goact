@@ -44,6 +44,10 @@ type Driver struct {
 	cursorError  error
 	clipError    error
 
+	// Last known pointer position (for pointer-up events)
+	lastX float64
+	lastY float64
+
 	// Recorded events
 	events       []core.Event
 	cursor       core.CursorShape
@@ -147,6 +151,68 @@ func (d *Driver) Diagnostics() core.Metrics {
 
 // Chan returns nil — testkit driver has no async event source.
 func (d *Driver) Chan() <-chan core.Event { return nil }
+
+// InjectPointer enqueues an EventClick with the given pointer position and button.
+func (d *Driver) InjectPointer(x, y float64, button int) {
+	d.lastX = x
+	d.lastY = y
+	d.events = append(d.events, core.Event{
+		Type: core.EventClick,
+		Data: core.PointerEventData{X: x, Y: y, Button: button, Source: "testkit"},
+	})
+}
+
+// InjectPointerMove enqueues an EventPointer with the given position.
+func (d *Driver) InjectPointerMove(x, y float64) {
+	d.lastX = x
+	d.lastY = y
+	d.events = append(d.events, core.Event{
+		Type: core.EventPointer,
+		Data: core.PointerEventData{X: x, Y: y, Button: 0, Source: "testkit"},
+	})
+}
+
+// InjectPointerUp enqueues an EventPointer with the given button at the last
+// known pointer position.
+func (d *Driver) InjectPointerUp(button int) {
+	d.events = append(d.events, core.Event{
+		Type: core.EventPointer,
+		Data: core.PointerEventData{X: d.lastX, Y: d.lastY, Button: button, Source: "testkit"},
+	})
+}
+
+// InjectKeyDown enqueues an EventKeyDown with the given key name and modifiers.
+func (d *Driver) InjectKeyDown(key string, mods uint16) {
+	d.events = append(d.events, core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Rune: 0, Key: key, Modifiers: mods, Source: "testkit"},
+	})
+}
+
+// InjectKeyUp enqueues an EventKeyUp with the given key name and modifiers.
+func (d *Driver) InjectKeyUp(key string, mods uint16) {
+	d.events = append(d.events, core.Event{
+		Type: core.EventKeyUp,
+		Data: core.KeyEventData{Rune: 0, Key: key, Modifiers: mods, Source: "testkit"},
+	})
+}
+
+// InjectRune enqueues an EventKeyDown with the given rune and modifiers.
+// The key name is derived from the rune via keyNameFromRune.
+func (d *Driver) InjectRune(r rune, mods uint16) {
+	d.events = append(d.events, core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Rune: r, Key: keyNameFromRune(r), Modifiers: mods, Source: "testkit"},
+	})
+}
+
+// InjectScroll enqueues an EventScroll with the given dx/dy delta.
+func (d *Driver) InjectScroll(dx, dy float64) {
+	d.events = append(d.events, core.Event{
+		Type: core.EventScroll,
+		Data: core.DragEventData{DX: dx, DY: dy},
+	})
+}
 
 // QueueEvent adds an event to the driver's event queue for Poll to dispatch.
 func (d *Driver) QueueEvent(evt core.Event) {
@@ -295,3 +361,12 @@ type fakeImage struct {
 func (fi *fakeImage) Size() (width, height int) { return fi.width, fi.height }
 
 func (fi *fakeImage) Release() { fi.released = true }
+
+// keyNameFromRune maps a printable rune to a key-name string.
+// Non-printable runes return "Unknown".
+func keyNameFromRune(r rune) string {
+	if r >= 0x20 && r <= 0x7E {
+		return string(r)
+	}
+	return "Unknown"
+}
