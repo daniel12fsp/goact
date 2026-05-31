@@ -309,14 +309,200 @@ func TestPipelineUpdatesRegions(t *testing.T) {
 	}
 }
 
+// -------------------------------------------------------------------------
+// Modifier state tests
+// -------------------------------------------------------------------------
+
+func TestModifierPressSetsBitShift(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// Press ShiftLeft.
+	events := []Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}
+	// No focused target — still updates modifier state.
+	p.Process(events, nil)
+
+	mods := p.Modifiers()
+	if !mods.shift {
+		t.Error("shift should be true after ShiftLeft KeyDown")
+	}
+	if mods.ctrl || mods.alt || mods.meta {
+		t.Error("only shift should be set")
+	}
+	if mods.Bits() != ShiftMask {
+		t.Errorf("Bits() = %d, want %d", mods.Bits(), ShiftMask)
+	}
+}
+
+func TestModifierReleaseClearsBitShift(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// Press, then release.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, nil)
+	p.Process([]Event{{
+		Type: EventKeyUp,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, nil)
+
+	mods := p.Modifiers()
+	if mods.shift {
+		t.Error("shift should be false after KeyUp")
+	}
+	if mods.Bits() != 0 {
+		t.Errorf("Bits() = %d, want 0 after release", mods.Bits())
+	}
+}
+
+func TestModifierReleaseForNotHeldNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// KeyUp for a key that was never pressed — no-op.
+	p.Process([]Event{{
+		Type: EventKeyUp,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, nil)
+
+	if p.Modifiers().Bits() != 0 {
+		t.Error("Bits() should be 0 after release of never-pressed key")
+	}
+}
+
+func TestModifierDuplicateKeydownNoChange(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// Press CtrlLeft twice without release.
+	kd := Event{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}
+	p.Process([]Event{kd}, nil)
+	p.Process([]Event{kd}, nil)
+
+	if p.Modifiers().Bits() != CtrlMask {
+		t.Errorf("Bits() = %d, want %d after duplicate press", p.Modifiers().Bits(), CtrlMask)
+	}
+}
+
+func TestModifierMultipleSimultaneous(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// Press Shift, then Ctrl, then Alt, then Meta.
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyShiftLeft, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlRight, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyAltLeft, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyMetaRight, Source: "test"}}}, nil)
+
+	mods := p.Modifiers()
+	want := ShiftMask | CtrlMask | AltMask | MetaMask
+	if mods.Bits() != want {
+		t.Errorf("Bits() = %d, want %d (all modifiers)", mods.Bits(), want)
+	}
+
+	// Release Ctrl.
+	p.Process([]Event{{Type: EventKeyUp, Data: KeyEventData{Key: KeyControlRight, Source: "test"}}}, nil)
+	want = ShiftMask | AltMask | MetaMask
+	if p.Modifiers().Bits() != want {
+		t.Errorf("Bits() = %d, want %d after Ctrl release", p.Modifiers().Bits(), want)
+	}
+
+	// Release everything.
+	p.Process([]Event{{Type: EventKeyUp, Data: KeyEventData{Key: KeyShiftLeft, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyUp, Data: KeyEventData{Key: KeyAltLeft, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyUp, Data: KeyEventData{Key: KeyMetaRight, Source: "test"}}}, nil)
+	if p.Modifiers().Bits() != 0 {
+		t.Errorf("Bits() = %d, want 0 after all released", p.Modifiers().Bits())
+	}
+}
+
+func TestModifierNonModifierKeyCarriesState(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	b := &fakeInputBinding{}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	// Press Shift, then press 'a' — should carry ShiftMask.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, rec)
+
+	// Now process 'a' KeyDown. Capture the event that binding receives.
+	var receivedMods uint16
+	b.applyFn = func(evt Event) bool {
+		if kd, ok := evt.Data.(KeyEventData); ok {
+			receivedMods = kd.Modifiers
+		}
+		return true
+	}
+
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "a", Rune: 'a', Source: "test"},
+	}}, rec)
+
+	if receivedMods != ShiftMask {
+		t.Errorf("KeyEvent.Modifiers = %d, want %d (ShiftMask)", receivedMods, ShiftMask)
+	}
+}
+
+func TestModifierRightKeyWorks(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// Press right-side modifiers.
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyShiftRight, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlRight, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyAltRight, Source: "test"}}}, nil)
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyMetaRight, Source: "test"}}}, nil)
+
+	want := ShiftMask | CtrlMask | AltMask | MetaMask
+	if p.Modifiers().Bits() != want {
+		t.Errorf("Bits() = %d, want %d (right-side mods)", p.Modifiers().Bits(), want)
+	}
+
+	// Release right shift only.
+	p.Process([]Event{{Type: EventKeyUp, Data: KeyEventData{Key: KeyShiftRight, Source: "test"}}}, nil)
+	want = CtrlMask | AltMask | MetaMask
+	if p.Modifiers().Bits() != want {
+		t.Errorf("Bits() = %d, want %d after right-shift release", p.Modifiers().Bits(), want)
+	}
+}
+
 // fakeInputBinding implements core.InputBinding for testing.
 type fakeInputBinding struct {
 	applied bool
 	changed bool
+	applyFn func(Event) bool
 }
 
-func (f *fakeInputBinding) ApplyEvent(Event) bool {
+func (f *fakeInputBinding) ApplyEvent(evt Event) bool {
 	f.applied = true
+	if f.applyFn != nil {
+		return f.applyFn(evt)
+	}
 	f.changed = true
 	return true
 }
@@ -597,4 +783,9 @@ func TestPipelineHoverNilDriverNoCrash(t *testing.T) {
 // Mouse returns the current mouse state (exported for test access).
 func (ep *EventPipeline) Mouse() MouseState {
 	return ep.mouse
+}
+
+// Modifiers returns a copy of the current modifier state (for test access).
+func (ep *EventPipeline) Modifiers() ModifierState {
+	return ep.mods
 }

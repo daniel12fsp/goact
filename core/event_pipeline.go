@@ -7,10 +7,11 @@ package core
 type EventPipeline struct {
 	fm            *FocusManager
 	disp          *Dispatcher
-	regions       []HitResult // last layout hit-region map
-	onRenderDirty func()      // callback to mark runtime dirty
-	driver        Driver      // platform driver for cursor changes
-	mouse         MouseState  // pointer state (hover, drag, buttons)
+	regions       []HitResult  // last layout hit-region map
+	onRenderDirty func()       // callback to mark runtime dirty
+	driver        Driver       // platform driver for cursor changes
+	mouse         MouseState   // pointer state (hover, drag, buttons)
+	mods          ModifierState // held modifier key state
 }
 
 // MouseState tracks pointer state across the event pipeline.
@@ -81,6 +82,9 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 			if ep.handleKeyDown(evt) {
 				handled = true
 			}
+
+		case EventKeyUp:
+			ep.handleKeyUp(evt)
 
 		case EventFocus:
 			// Focus events from platform — currently handled via
@@ -153,13 +157,21 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 }
 
 func (ep *EventPipeline) handleKeyDown(evt Event) bool {
+	// Update modifier state and attach current bitmask to event data.
+	keyData := ep.updateModifiers(evt)
+	if keyData == nil {
+		return false
+	}
+
+	// Re-wrap event with updated key data (carries latest modifier bitmask).
+	evt.Data = *keyData
+
 	focused := ep.fm.Focused()
 	if focused == nil {
 		return false
 	}
 
 	// Apply key to any input binding associated with the focused target.
-	// Find the binding from the hit region map.
 	var binding InputBinding
 	for _, r := range ep.regions {
 		if r.Target == focused && r.Region.InputBinding != nil {
@@ -182,8 +194,6 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 				Target: focused,
 			}
 			focused.HandleEvent(changeEvt)
-
-			// Also forward EventChange to the app.
 		}
 	}
 
@@ -191,6 +201,58 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	ep.disp.DispatchKey(evt, focused)
 
 	return changed
+}
+
+// handleKeyUp processes a key-up event: updates modifier state.
+func (ep *EventPipeline) handleKeyUp(evt Event) {
+	keyData, ok := evt.Data.(KeyEventData)
+	if !ok {
+		return
+	}
+	ep.clearModifier(keyData.Key)
+
+	focused := ep.fm.Focused()
+	if focused != nil {
+		ep.disp.DispatchKey(evt, focused)
+	}
+}
+
+// updateModifiers checks if the event key is a modifier and updates the
+// modifier state accordingly. It then attaches the current bitmask to
+// the key event data and returns it. Returns nil if event data is invalid.
+func (ep *EventPipeline) updateModifiers(evt Event) *KeyEventData {
+	keyData, ok := evt.Data.(KeyEventData)
+	if !ok {
+		return nil
+	}
+
+	switch keyData.Key {
+	case KeyShiftLeft, KeyShiftRight:
+		ep.mods.shift = true
+	case KeyControlLeft, KeyControlRight:
+		ep.mods.ctrl = true
+	case KeyAltLeft, KeyAltRight:
+		ep.mods.alt = true
+	case KeyMetaLeft, KeyMetaRight:
+		ep.mods.meta = true
+	}
+
+	keyData.Modifiers = ep.mods.Bits()
+	return &keyData
+}
+
+// clearModifier clears the modifier bit for the given key name.
+func (ep *EventPipeline) clearModifier(key string) {
+	switch key {
+	case KeyShiftLeft, KeyShiftRight:
+		ep.mods.shift = false
+	case KeyControlLeft, KeyControlRight:
+		ep.mods.ctrl = false
+	case KeyAltLeft, KeyAltRight:
+		ep.mods.alt = false
+	case KeyMetaLeft, KeyMetaRight:
+		ep.mods.meta = false
+	}
 }
 
 // handlePointer processes a raw pointer event: hit-tests current regions,

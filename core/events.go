@@ -109,6 +109,58 @@ type ActionEventData struct {
 	Original Event
 }
 
+// ---------------------------------------------------------------------------
+// Modifier key name constants (placeholder until keysym package — TASK-007)
+// ---------------------------------------------------------------------------
+
+const (
+	KeyShiftLeft   = "ShiftLeft"
+	KeyShiftRight  = "ShiftRight"
+	KeyControlLeft = "ControlLeft"
+	KeyControlRight = "ControlRight"
+	KeyAltLeft     = "AltLeft"
+	KeyAltRight    = "AltRight"
+	KeyMetaLeft    = "MetaLeft"
+	KeyMetaRight   = "MetaRight"
+)
+
+// ---------------------------------------------------------------------------
+// Modifier bitmask constants
+// ---------------------------------------------------------------------------
+
+const (
+	ShiftMask uint16 = 1 << iota
+	CtrlMask
+	AltMask
+	MetaMask
+)
+
+// ModifierState tracks currently held keyboard modifiers.
+type ModifierState struct {
+	shift bool
+	ctrl  bool
+	alt   bool
+	meta  bool
+}
+
+// Bits returns the current modifier state as a bitmask.
+func (ms ModifierState) Bits() uint16 {
+	var m uint16
+	if ms.shift {
+		m |= ShiftMask
+	}
+	if ms.ctrl {
+		m |= CtrlMask
+	}
+	if ms.alt {
+		m |= AltMask
+	}
+	if ms.meta {
+		m |= MetaMask
+	}
+	return m
+}
+
 // InputBinding is the structural contract for text input bindings.
 // It lives in core to avoid import cycles between core and input.
 type InputBinding interface {
