@@ -38,8 +38,10 @@ func NewSampleScreen() *SampleScreen {
 func (s *SampleScreen) Render() render.RenderNode {
 	countNode := s.count.Render()
 	inputNode := s.input.Render()
-	col := flex.Col(&countNode, &inputNode)
-	return *col
+	return *flex.Must(flex.NewCol(
+		flex.Child(&countNode),
+		flex.Child(&inputNode),
+	).Node())
 }
 
 // DrawOps builds a slice of layout.DrawOp from the sample screen's

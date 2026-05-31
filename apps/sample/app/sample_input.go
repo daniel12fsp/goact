@@ -48,8 +48,10 @@ func NewSampleInput(props SampleInputProps) *SampleInput {
 func (s *SampleInput) Render() render.RenderNode {
 	lbl := dsl.Text(s.label.Get())
 	inputNode := dsl.InputField(s.binding)
-	col := flex.Col(inputNode, lbl)
-	return *col
+	return *flex.Must(flex.NewCol(
+		flex.Child(inputNode),
+		flex.Child(lbl),
+	).Node())
 }
 
 // OnEvent handles events for this component.

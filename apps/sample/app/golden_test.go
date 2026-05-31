@@ -142,7 +142,7 @@ func TestSampleScreen_GoldenRenderTree(t *testing.T) {
 	golden := normalizeRenderNode(&rn, "")
 
 	// The initial render tree: count=0, empty input.
-	// Root is a flex Col (from flex.Col in SampleScreen.Render).
+	// Root is a flex Col (from flex.NewCol in SampleScreen.Render).
 	expected := `Col[]
   Row[]
     Button[click:sample:increment,label:+1]

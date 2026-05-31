@@ -64,8 +64,11 @@ func (s *SampleCount) Render() render.RenderNode {
 		dsl.OnClick("sample", "decrement"),
 	)
 
-	row := flex.Row(s.plusBtn, s.labelView, s.minusBtn)
-	return *row
+	return *flex.Must(flex.NewRow(
+		flex.Child(s.plusBtn),
+		flex.Child(s.labelView),
+		flex.Child(s.minusBtn),
+	).Node())
 }
 
 // OnEvent handles click events for increment/decrement actions.

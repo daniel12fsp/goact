@@ -97,3 +97,40 @@ func ExampleContainer() {
 	fmt.Println(c.Direction, c.JustifyContent, c.Gap)
 	// Output: 0 3 8
 }
+
+// ExampleNewRow demonstrates the canonical fluent row builder with Child wrappers.
+func ExampleNewRow() {
+	n1 := flex.Must(flex.NewRow().Node())
+	n2 := flex.Must(flex.NewRow().Node())
+	node := flex.Must(flex.NewRow(
+		flex.Child(n1),
+		flex.Child(n2),
+	).Gap("8px").Node())
+	fmt.Println(flex.ContainerFor(node).Direction, len(node.Children))
+	// Output: 0 2
+}
+
+// ExampleNewCol demonstrates the canonical fluent column builder with Child wrappers.
+func ExampleNewCol() {
+	node := flex.Must(flex.NewCol(
+		flex.Child(flex.Must(flex.NewRow().Node())),
+	).Gap("4px").Node())
+	fmt.Println(flex.ContainerFor(node).Direction, len(node.Children))
+	// Output: 1 1
+}
+
+// ExampleChild demonstrates the Child wrapper for inline item options.
+func ExampleChild() {
+	n1 := flex.Must(flex.NewRow().Node())
+	cb := flex.Child(n1).Grow("1").Order("0")
+	fmt.Println(cb == nil, cb.Node() == n1)
+	// Output: false true
+}
+
+// ExampleMust demonstrates Must for static layouts that should panic on invalid config.
+func ExampleMust() {
+	node := flex.Must(flex.NewRow().Node())
+	node2 := flex.Must(flex.NewRow(flex.Child(node)).Node())
+	fmt.Println(node.Kind, node2.Kind, len(node2.Children))
+	// Output: 100 100 1
+}

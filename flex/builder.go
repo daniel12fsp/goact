@@ -185,6 +185,11 @@ func (b *ContainerBuilder) Node() (*render.RenderNode, error) {
 		o(&cfg)
 	}
 
+	// Infer direction from builder kind when no explicit CSS direction is set.
+	if cfg.Direction == "" && b.kind == KindCol {
+		cfg.Direction = "column"
+	}
+
 	// Validate container config.
 	agg := &AggregatedError{}
 	ValidateContainerConfig(&cfg, "root", agg)
