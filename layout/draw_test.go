@@ -364,19 +364,21 @@ func TestDrawOp_CarriesPayload(t *testing.T) {
 	}
 }
 
-func TestDrawOp_CarriesInputProps(t *testing.T) {
-	type testInputProps struct {
-		Placeholder string
-		MaxLength   int
-	}
-	props := testInputProps{Placeholder: "Enter name", MaxLength: 50}
+func TestDrawOp_CarriesInputFieldData(t *testing.T) {
+	props := struct{ Placeholder string }{Placeholder: "Enter name"}
 
 	nodes := []PositionedNode{
 		{
 			Node: render.RenderNode{
-				Kind:       render.KindView, // any kind with InputProps set
-				Style:      "input",
-				InputProps: props,
+				Kind:           render.KindView, // any kind with InputProps set
+				Style:          "input",
+				Text:           "hello",
+				CursorPos:      3,
+				SelectionStart: 1,
+				SelectionEnd:   4,
+				Placeholder:    "Enter name",
+				HasFocus:       true,
+				InputProps:     props,
 			},
 			Rect: flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
 			Z:    0,
@@ -384,18 +386,30 @@ func TestDrawOp_CarriesInputProps(t *testing.T) {
 	}
 	ops := BuildDrawOps(nodes)
 
-	// Input props trigger a text draw op with the props as Data.
+	// Input props trigger a text draw op with InputFieldData as Data.
 	textOps := filterOps(ops, DrawOpText)
 	if len(textOps) == 0 {
 		t.Fatal("expected at least one DrawOpText from input props")
 	}
 
-	got, ok := textOps[0].Data.(testInputProps)
+	got, ok := textOps[0].Data.(InputFieldData)
 	if !ok {
-		t.Fatalf("Data field is %T, want testInputProps", textOps[0].Data)
+		t.Fatalf("Data field is %T, want layout.InputFieldData", textOps[0].Data)
 	}
-	if got.Placeholder != "Enter name" || got.MaxLength != 50 {
-		t.Errorf("input props = %+v, want {Enter name 50}", got)
+	if got.Text != "hello" {
+		t.Errorf("Text = %q, want hello", got.Text)
+	}
+	if got.CursorPos != 3 {
+		t.Errorf("CursorPos = %d, want 3", got.CursorPos)
+	}
+	if got.SelectionStart != 1 || got.SelectionEnd != 4 {
+		t.Errorf("Selection = (%d,%d), want (1,4)", got.SelectionStart, got.SelectionEnd)
+	}
+	if got.Placeholder != "Enter name" {
+		t.Errorf("Placeholder = %q, want Enter name", got.Placeholder)
+	}
+	if !got.HasFocus {
+		t.Error("HasFocus = false, want true")
 	}
 }
 

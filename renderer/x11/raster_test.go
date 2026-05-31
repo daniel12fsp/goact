@@ -12,6 +12,7 @@ import (
 	"image"
 	"testing"
 
+	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
 )
@@ -185,4 +186,67 @@ func TestResolvePixelColor_Transparent(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for fully transparent style")
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Text / input field raster tests (nil connection → error before text ops)
+// ---------------------------------------------------------------------------
+
+func TestRasterize_TextOpNilFontProvider(t *testing.T) {
+	// Text op without font provider — Rasterize returns nil connection error first.
+	r := NewRasterizer(nil, 0, 100, 50, nil)
+	err := r.Rasterize([]layout.DrawOp{
+		{Kind: layout.DrawOpText, Data: "hello", Z: 0},
+	}, 0)
+	if err == nil {
+		t.Error("expected nil connection error")
+	}
+}
+
+func TestRasterize_TextOpInputFieldData(t *testing.T) {
+	r := NewRasterizer(nil, 0, 100, 50, nil)
+	err := r.Rasterize([]layout.DrawOp{
+		{Kind: layout.DrawOpText, Data: layout.InputFieldData{Text: "AB", HasFocus: true}, Z: 0},
+	}, 0)
+	if err == nil {
+		t.Error("expected nil connection error")
+	}
+}
+
+func TestRasterize_TextOpEmptyInput(t *testing.T) {
+	r := NewRasterizer(nil, 0, 100, 50, nil)
+	err := r.Rasterize([]layout.DrawOp{
+		{Kind: layout.DrawOpText, Data: layout.InputFieldData{}, Z: 0},
+	}, 0)
+	if err == nil {
+		t.Error("expected nil connection error")
+	}
+}
+
+func TestRasterize_TextOpStringEmpty(t *testing.T) {
+	r := NewRasterizer(nil, 0, 100, 50, nil)
+	err := r.Rasterize([]layout.DrawOp{
+		{Kind: layout.DrawOpText, Data: "", Z: 0},
+	}, 0)
+	if err == nil {
+		t.Error("expected nil connection error")
+	}
+}
+
+func TestRasterize_TextOpWithFontProviderNilConn(t *testing.T) {
+	r := NewRasterizer(nil, 0, 100, 50, nil)
+	r.SetFontProvider(font.BitmapProvider())
+	// Even with font provider, nil connection triggers error in Rasterize.
+	err := r.Rasterize([]layout.DrawOp{
+		{Kind: layout.DrawOpText, Data: "hello", Z: 0},
+	}, 0)
+	if err == nil {
+		t.Error("expected nil connection error")
+	}
+}
+
+func TestRasterize_SetFontProvider(t *testing.T) {
+	r := NewRasterizer(nil, 0, 100, 50, nil)
+	r.SetFontProvider(font.BitmapProvider())
+	// Just verifies no panic.
 }

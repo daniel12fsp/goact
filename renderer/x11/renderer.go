@@ -22,6 +22,7 @@ import (
 	"github.com/BurntSushi/xgb/xproto"
 
 	"toolkit/flex"
+	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/styles"
@@ -133,6 +134,14 @@ func (r *Renderer) Rasterize(ops []layout.DrawOp) error {
 		return fmt.Errorf("x11: renderer is closed")
 	}
 	return r.rasterizeFunc(ops)
+}
+
+// SetFontProvider sets the font provider on the underlying rasterizer.
+// Text ops are no-ops when no font provider is set.
+func (r *Renderer) SetFontProvider(fp font.Provider) {
+	if r.rasterizer != nil {
+		r.rasterizer.SetFontProvider(fp)
+	}
 }
 
 // CaptureWindow reads back the X11 window's rendered pixels via GetImage

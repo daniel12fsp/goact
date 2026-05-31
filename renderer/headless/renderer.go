@@ -12,6 +12,9 @@ import (
 	"toolkit/styles"
 )
 
+// SelectionHighlightColor is the colour used for selected text background.
+var SelectionHighlightColor = styles.NewColor(59, 130, 246, 80) // blue-ish, semi-transparent
+
 // Rasterizer renders layout.DrawOp slices into RGBA PixelBuffers.
 //
 // Dependencies (style registry, font provider) are injected at construction.
@@ -155,21 +158,9 @@ func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProvi
 	return buf
 }
 
-// --- bitmap text ---
+// --- bitmap text + input field (cursor, selection, placeholder) ---
 
 func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
-	text := textFromDrawOpData(op.Data)
-	if text == "" {
-		return
-	}
-
-	fg := r.resolveFGColor(op.Style)
-	if fg == nil {
-		// Default foreground: white.
-		dflt := styles.NewColor(255, 255, 255, 255)
-		fg = &dflt
-	}
-
 	cr := cs.current()
 
 	// Load the bitmap font face at a default size of 12px.
@@ -182,23 +173,173 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	}
 
 	padTop, padLeft := r.resolveTextPadding(op.Style)
-	x := int(math.Round(op.Rect.X + padLeft))
-	y := int(math.Round(op.Rect.Y + padTop))
-	baseline := y + face.Metrics().Ascent
+	originX := int(math.Round(op.Rect.X + padLeft))
+	originY := int(math.Round(op.Rect.Y + padTop))
+	baseline := originY + face.Metrics().Ascent
 
-	for _, rn := range text {
+	inp, isInput := op.Data.(layout.InputFieldData)
+
+	// Determine what text to render: for input fields, use Text if non-empty,
+	// otherwise Placeholder. For plain string ops, use the string directly.
+	var text string
+	var isPlaceholder bool
+	if isInput {
+		if inp.Text != "" {
+			text = inp.Text
+		} else {
+			text = inp.Placeholder
+			isPlaceholder = true
+		}
+	} else {
+		text = textFromDrawOpData(op.Data)
+	}
+
+	if text == "" {
+		// Still draw cursor on empty focused field.
+		if isInput && inp.HasFocus {
+			drawCursor(buf, face, originX, originY, baseline, inp.CursorPos, fgOrDefault(r, op.Style), cr)
+		}
+		return
+	}
+
+	fg := fgOrDefault(r, op.Style)
+
+	// Compute rune → pixel advance for cursor and selection positioning.
+	glyphAdvances := computeGlyphAdvances(face, text)
+	lineHeight := face.Metrics().Height
+
+	// Selection highlight: draw behind the text.
+	if isInput && inp.SelectionStart != inp.SelectionEnd {
+		selStart, selEnd := normalizeSelection(inp.SelectionStart, inp.SelectionEnd, len([]rune(text)))
+		selX := originX + sumAdvances(glyphAdvances, 0, selStart)
+		selW := sumAdvances(glyphAdvances, selStart, selEnd)
+		if selW > 0 {
+			selRect := image.Rect(selX, originY, selX+selW, originY+lineHeight)
+			selRect = intersectRect(selRect, cr)
+			fillRect(buf, selRect, SelectionHighlightColor)
+		}
+	}
+
+	// For placeholder text, dim the foreground.
+	drawColor := fg
+	if isPlaceholder {
+		dimmed := dimColor(*fg, 100) // ~40% opacity
+		drawColor = &dimmed
+	}
+
+	// Draw text glyphs.
+	x := originX
+	for i, rn := range text {
 		g := face.Glyph(rn)
 		if g == nil {
+			x += glyphAdvances[i]
 			continue
 		}
 		drawX := x + g.BearingX
 		drawY := baseline - g.BearingY
-
-		// Blit the glyph's 1-bit bitmap onto the buffer.
-		rasterizeGlyph(buf, g, drawX, drawY, fg, cr)
-
+		rasterizeGlyph(buf, g, drawX, drawY, drawColor, cr)
 		x += g.Advance + face.Kerning(0, rn)
 	}
+
+	// Cursor bar: drawn after text.
+	if isInput && inp.HasFocus {
+		cursorPos := inp.CursorPos
+		runes := []rune(text)
+		if cursorPos > len(runes) {
+			cursorPos = len(runes)
+		}
+		if cursorPos < 0 {
+			cursorPos = 0
+		}
+		cursorX := originX + sumAdvances(glyphAdvances, 0, cursorPos)
+		drawCursor(buf, face, cursorX, originY, baseline, 0, fg, cr)
+	}
+}
+
+// drawCursor draws a 1px-wide vertical cursor bar at the given x position.
+// The cursor spans the full line height (LineHeight from font metrics).
+func drawCursor(buf *adapter.PixelBuffer, face font.Face, x, y, baseline int, _ int, color *styles.Color, clipRect image.Rectangle) {
+	cursorH := face.Metrics().LineHeight
+	if cursorH < 1 {
+		cursorH = face.Metrics().Height
+	}
+	if cursorH < 1 {
+		cursorH = 10
+	}
+	cursorRect := image.Rect(x, y, x+1, y+cursorH)
+	cursorRect = intersectRect(cursorRect, clipRect)
+	if cursorRect.Dx() <= 0 || cursorRect.Dy() <= 0 {
+		return
+	}
+	fillRect(buf, cursorRect, *color)
+}
+
+// computeGlyphAdvances returns the pixel advance width for each rune in text,
+// clamped to at least 1 for zero-advance glyphs.
+func computeGlyphAdvances(face font.Face, text string) []int {
+	runes := []rune(text)
+	adv := make([]int, len(runes))
+	for i, rn := range runes {
+		g := face.Glyph(rn)
+		if g != nil && g.Advance > 0 {
+			adv[i] = g.Advance
+		} else {
+			adv[i] = 1
+		}
+	}
+	return adv
+}
+
+// sumAdvances sums glyph advances from start (inclusive) to end (exclusive).
+func sumAdvances(adv []int, start, end int) int {
+	if start < 0 {
+		start = 0
+	}
+	if end > len(adv) {
+		end = len(adv)
+	}
+	if start >= end {
+		return 0
+	}
+	s := 0
+	for i := start; i < end; i++ {
+		s += adv[i]
+	}
+	return s
+}
+
+// normalizeSelection returns normalized (start, end) with start ≤ end.
+func normalizeSelection(start, end, runeCount int) (int, int) {
+	if start > end {
+		start, end = end, start
+	}
+	if start < 0 {
+		start = 0
+	}
+	if end > runeCount {
+		end = runeCount
+	}
+	return start, end
+}
+
+// dimColor returns a color with reduced alpha.
+func dimColor(c styles.Color, alpha uint8) styles.Color {
+	_, _, _, a := c.RGBA()
+	if a > alpha {
+		a = alpha
+	}
+	r, g, b, _ := c.RGBA()
+	return styles.NewColor(r, g, b, a)
+}
+
+// fgOrDefault resolves the foreground color, returning white as default.
+func fgOrDefault(r *Rasterizer, sid styles.ID) *styles.Color {
+	fg := r.resolveFGColor(sid)
+	if fg == nil {
+		dflt := styles.NewColor(255, 255, 255, 255)
+		fg = &dflt
+	}
+	return fg
 }
 
 func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, left float64) {
@@ -215,6 +356,12 @@ func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, left float64) {
 func textFromDrawOpData(data any) string {
 	if text, ok := data.(string); ok {
 		return text
+	}
+	if inp, ok := data.(layout.InputFieldData); ok {
+		if inp.Text != "" {
+			return inp.Text
+		}
+		return inp.Placeholder
 	}
 	v := reflect.ValueOf(data)
 	if v.Kind() == reflect.Pointer {

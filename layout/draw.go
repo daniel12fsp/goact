@@ -36,6 +36,18 @@ type BorderDesc struct {
 	Top, Right, Bottom, Left float64
 }
 
+// InputFieldData carries rendered input field state (text, cursor, selection,
+// placeholder, focus) from layout to renderers. The renderer reads this from
+// DrawOp.Data when the op represents an input field.
+type InputFieldData struct {
+	Text           string
+	CursorPos      int    // rune offset
+	SelectionStart int    // rune offset
+	SelectionEnd   int    // rune offset
+	Placeholder    string
+	HasFocus       bool
+}
+
 // DrawOpBuilder builds draw ops from positioned nodes.
 type DrawOpBuilder struct {
 	ops []DrawOp
@@ -145,6 +157,30 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 		}
 	}
 
+	// Input field nodes carry text, cursor, selection, placeholder, and focus
+	// data via InputFieldData. This must come before the text-bearing check so
+	// that input fields with non-empty Text are not emitted as plain strings.
+	if n.InputProps != nil {
+		data := InputFieldData{
+			Text:           n.Text,
+			CursorPos:      n.CursorPos,
+			SelectionStart: n.SelectionStart,
+			SelectionEnd:   n.SelectionEnd,
+			Placeholder:    n.Placeholder,
+			HasFocus:       n.HasFocus,
+		}
+		b.ops = append(b.ops, DrawOp{
+			Kind:        DrawOpText,
+			Rect:        pn.Rect,
+			Style:       n.Style,
+			InstanceKey: n.InstanceKey,
+			Z:           pn.Z,
+			Data:        data,
+			Payload:     n.Payload,
+		})
+		return
+	}
+
 	// Text-bearing nodes carry text content in Data. This includes plain text
 	// nodes and custom leaves such as buttons.
 	if n.Kind == render.KindText || n.Text != "" {
@@ -168,20 +204,6 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			InstanceKey: n.InstanceKey,
 			Z:           pn.Z,
 			Data:        n.ImageSource,
-			Payload:     n.Payload,
-		})
-	}
-
-	// Input field nodes carry input props for renderers that need placeholder,
-	// validation, or platform-native input details.
-	if n.InputProps != nil && n.Text == "" {
-		b.ops = append(b.ops, DrawOp{
-			Kind:        DrawOpText,
-			Rect:        pn.Rect,
-			Style:       n.Style,
-			InstanceKey: n.InstanceKey,
-			Z:           pn.Z,
-			Data:        n.InputProps,
 			Payload:     n.Payload,
 		})
 	}

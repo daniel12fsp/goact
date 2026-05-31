@@ -832,6 +832,302 @@ type testPixelProvider struct {
 func (p *testPixelProvider) Size() (int, int) { return p.width, p.height }
 func (p *testPixelProvider) Pixels() []byte   { return p.pixels }
 
+// ---------------------------------------------------------------------------
+// Input field tests: placeholder, cursor, selection
+// ---------------------------------------------------------------------------
+
+func TestRasterize_InputFieldPlaceholder(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(200, 200, 200, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:        "",
+				Placeholder: "type here",
+				HasFocus:    false,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Placeholder should be rendered dimmed (alpha < 255).
+	dimmed := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 58 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] > 0 && buf.Pixels[idx+3] < 255 {
+				dimmed = true
+				break
+			}
+		}
+		if dimmed {
+			break
+		}
+	}
+	if !dimmed {
+		t.Error("placeholder text should be dimmed (alpha < 255), but no dimmed pixels found")
+	}
+
+	// No cursor bar when not focused (no vertical 1px line).
+	// Check that no single-pixel-thin vertical line of full field height is drawn.
+	// Allow the glyph pixels to exist, just no cursor bar.
+	cursorFound := false
+	for x := 2; x < 58; x++ {
+		// Check if column x has a vertical line.
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] > 100 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if cursorFound {
+		t.Error("cursor bar found when HasFocus is false")
+	}
+}
+
+func TestRasterize_InputFieldCursor(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(80, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 76, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:     "AB",
+				CursorPos: 1, // cursor after 'A'
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Cursor bar should be a thin vertical line somewhere after the 'A' glyph.
+	// The exact pixel position depends on glyph advance of 'A' in the bitmap font.
+	// We verify at least one non-zero pixel column has continuous vertical fill.
+	cursorFound := false
+	for x := 2; x < 78; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 && buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found (no vertical line of green pixels)")
+	}
+}
+
+func TestRasterize_InputFieldSelection(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(80, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 76, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:           "ABCD",
+				CursorPos:      4,
+				SelectionStart: 1,
+				SelectionEnd:   3, // selects "BC"
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Selection highlight should be a blue-ish filled rect behind "BC".
+	// The highlight color is SelectionHighlightColor (59,130,246,80) - semi-transparent.
+	// Check that some pixels in the selection region have the highlight color.
+	highlightFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 78 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			// Check for blue-ish semi-transparent pixels (highlight color blended on background).
+			if buf.Pixels[idx+2] > 100 && buf.Pixels[idx+3] > 0 && buf.Pixels[idx+3] < 255 {
+				highlightFound = true
+				break
+			}
+		}
+		if highlightFound {
+			break
+		}
+	}
+	if !highlightFound {
+		t.Error("selection highlight not found")
+	}
+
+	// Also verify no text draw ops outside selection had the wrong approach.
+	// At minimum, ensure some white text pixels exist.
+	textFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 78 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 255 && buf.Pixels[idx+1] == 255 && buf.Pixels[idx+2] == 255 && buf.Pixels[idx+3] == 255 {
+				textFound = true
+				break
+			}
+		}
+		if textFound {
+			break
+		}
+	}
+	if !textFound {
+		t.Error("no white text pixels found in selection test")
+	}
+}
+
+func TestRasterize_InputFieldNoSelectionWhenEqual(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:           "hello",
+				CursorPos:      3,
+				SelectionStart: 3,
+				SelectionEnd:   3, // empty selection, start == end
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// No selection highlight should be drawn.
+	highlightFound := false
+	for y := 0; y < buf.Height; y++ {
+		for x := 0; x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+2] > 100 && buf.Pixels[idx+3] > 0 && buf.Pixels[idx+3] < 255 {
+				highlightFound = true
+				break
+			}
+		}
+		if highlightFound {
+			break
+		}
+	}
+	if highlightFound {
+		t.Error("selection highlight found when start==end")
+	}
+}
+
+func TestRasterize_InputFieldEmptyFocusedShowsCursor(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:        "",
+				Placeholder: "type here",
+				CursorPos:   0,
+				HasFocus:    true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Cursor bar should appear at origin, even with empty text.
+	cursorFound := false
+	for x := 2; x < 10; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found in empty focused field")
+	}
+}
+
+func TestRasterize_InputFieldClampedCursor(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(80, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 76, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:     "A",
+				CursorPos: 99, // beyond text length
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Should not panic. Cursor should be drawn after the single glyph.
+	cursorFound := false
+	for x := 2; x < 78; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 && buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found (clamped cursor)")
+	}
+}
+
 // rectF is a convenience to create a flex.Rect from x,y,w,h.
 func rectF(x, y, w, h float64) flex.Rect {
 	return flex.Rect{X: x, Y: y, Width: w, Height: h}
