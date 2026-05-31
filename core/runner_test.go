@@ -234,7 +234,7 @@ func (d *initFailingDriver) Init(config WindowConfig) (Target, error) {
 	d.failFn()
 	return nil, errTestInitFailed
 }
-func (d *initFailingDriver) Poll() error                                { return d.inner.Poll() }
+func (d *initFailingDriver) Poll() ([]Event, error)                     { return d.inner.Poll() }
 func (d *initFailingDriver) Present() error                             { return d.inner.Present() }
 func (d *initFailingDriver) Size() (int, int)                           { return d.inner.Size() }
 func (d *initFailingDriver) Close() error                               { return d.inner.Close() }

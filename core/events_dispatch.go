@@ -1,9 +1,5 @@
 package core
 
-// EventChange is dispatched when an input's value changes after a key event
-// has been processed against its binding.
-const EventChange EventType = "change"
-
 // Stopper is an optional interface that Targets can implement to report
 // whether event propagation should stop after handling an event.
 // This is necessary because Target.HandleEvent receives Event by value,

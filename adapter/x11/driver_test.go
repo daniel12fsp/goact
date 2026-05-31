@@ -61,7 +61,7 @@ func TestDriverInitCloseUnderXvfb(t *testing.T) {
 		t.Errorf("height = %d, want 600", h)
 	}
 
-	if err := d.Poll(); err != nil {
+	if _, err := d.Poll(); err != nil {
 		t.Errorf("Poll: %v", err)
 	}
 

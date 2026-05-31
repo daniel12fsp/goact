@@ -37,7 +37,7 @@ func TestButtonWithOnClick(t *testing.T) {
 	if n.Kind != KindButton {
 		t.Errorf("expected KindButton, got %v", n.Kind)
 	}
-	if got := string(n.Actions["click"]); got != "app:navigate" {
+	if got := string(n.EventActions["click"]); got != "app:navigate" {
 		t.Errorf("expected click=app:navigate, got %q", got)
 	}
 }
@@ -84,10 +84,10 @@ func TestRectWithOnClick(t *testing.T) {
 	if n.Kind != KindRect {
 		t.Errorf("expected KindRect, got %v", n.Kind)
 	}
-	if _, ok := n.Actions["click"]; !ok {
+	if _, ok := n.EventActions["click"]; !ok {
 		t.Fatal("expected click action on Rect")
 	}
-	if got := string(n.Actions["click"]); got != "ui:tap" {
+	if got := string(n.EventActions["click"]); got != "ui:tap" {
 		t.Errorf("expected click=ui:tap, got %q", got)
 	}
 }

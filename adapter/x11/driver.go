@@ -161,13 +161,14 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 // Poll implements core.Driver.Poll.
 //
 // It drains the internal event buffer, converts X11 events to
-// NormalizedEvent, and pushes them into the runtime for dispatch.
-func (d *Driver) Poll() error {
+// core.Event values, and returns them to the caller for pipeline routing.
+// The internal event queue is cleared after draining.
+func (d *Driver) Poll() ([]core.Event, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	if !d.initialized || d.closed {
-		return nil
+		return nil, nil
 	}
 
 	// Drain pending events (non-blocking).
@@ -176,7 +177,7 @@ func (d *Driver) Poll() error {
 		select {
 		case xev, ok := <-d.eventCh:
 			if !ok {
-				return nil
+				return nil, nil
 			}
 			d.processX11Event(xev)
 		default:
@@ -187,7 +188,9 @@ func (d *Driver) Poll() error {
 		}
 	}
 
-	return nil
+	events := d.events
+	d.events = d.events[:0]
+	return events, nil
 }
 
 // DrawPixelBuffer writes an RGBA pixel buffer into the visible X11 window.
@@ -556,9 +559,9 @@ func (d *Driver) startPolling() {
 	}()
 }
 
-// processX11Event converts an X11 event to a NormalizedEvent and adds
-// it to the event queue. Handles close events (WM_DELETE_WINDOW) by
-// emitting a core.EventClose.
+// processX11Event converts an X11 event to a core.Event with typed
+// payload and adds it to the event queue. Handles close events
+// (WM_DELETE_WINDOW) by emitting a core.EventClose.
 //
 // Must be called with d.mu held.
 func (d *Driver) processX11Event(xev xgb.Event) {
@@ -586,9 +589,34 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 	ne := d.seams.NormalizeEvent(*x11Ev)
 	e := core.Event{
 		Type: ne.EventType,
-		Data: ne,
+		Data: normalizeToTyped(ne),
 	}
 	d.events = append(d.events, e)
+}
+
+// normalizeToTyped converts a NormalizedEvent into a typed core event
+// payload (PointerEventData or KeyEventData). Non-pointer/non-key events
+// return the NormalizedEvent as-is for backwards consumption.
+func normalizeToTyped(ne NormalizedEvent) any {
+	switch ne.EventType {
+	case core.EventClick, core.EventPointer, core.EventScroll:
+		return core.PointerEventData{
+			X:      float64(ne.X),
+			Y:      float64(ne.Y),
+			Button: int(ne.Button),
+			Source: "x11",
+		}
+	case core.EventKeyDown, core.EventKeyUp:
+		return core.KeyEventData{
+			Rune: 0, // rune not decoded yet — caller uses key translator seam
+			Key:  "",
+			Code: uint(ne.Keycode),
+			// Modifiers: not populated in initial NormalizedEvent.
+			Source: "x11",
+		}
+	default:
+		return ne
+	}
 }
 
 // isDeleteWindowEvent checks whether a ClientMessage event is a

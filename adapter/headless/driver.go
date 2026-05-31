@@ -123,19 +123,20 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	return target, nil
 }
 
-// Poll drains the event queue and returns any stored poll error.
+// Poll drains the event queue and returns all queued events.
 // Events queued via QueueEvent or the headlessTarget HandleEvent are
-// made available for the next Poll cycle. This provides deterministic
+// returned and the internal queue is cleared. This provides deterministic
 // lifecycle parity with platform drivers that poll system event queues.
-func (d *Driver) Poll() error {
+func (d *Driver) Poll() ([]core.Event, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	// Poll drains pending events: they remain in the queue for
-	// RecordedEvents or for runtime event dispatch.
+	events := d.events
+	d.events = nil
+
 	err := d.pollError
 	d.pollError = nil // consume one-shot error
-	return err
+	return events, err
 }
 
 // Present swaps the front and back buffers and records a frame.

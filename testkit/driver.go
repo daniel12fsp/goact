@@ -90,10 +90,13 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	return &noopTarget{}, d.initError
 }
 
-// Poll records the call and dispatches any queued events.
-func (d *Driver) Poll() error {
+// Poll drains the event queue and returns all queued events along
+// with any injected poll error. The queue is cleared after draining.
+func (d *Driver) Poll() ([]core.Event, error) {
 	d.pollCalled = true
-	return d.pollError
+	events := d.events
+	d.events = nil
+	return events, d.pollError
 }
 
 // Present records the call.

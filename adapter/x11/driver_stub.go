@@ -28,8 +28,8 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 }
 
 // Poll returns ErrX11Unavailable.
-func (d *Driver) Poll() error {
-	return ErrX11Unavailable
+func (d *Driver) Poll() ([]core.Event, error) {
+	return nil, ErrX11Unavailable
 }
 
 // Present returns ErrX11Unavailable.

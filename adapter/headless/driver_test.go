@@ -68,7 +68,7 @@ func TestInitError(t *testing.T) {
 
 func TestPollNoop(t *testing.T) {
 	d := NewDriver(100, 100)
-	if err := d.Poll(); err != nil {
+	if _, err := d.Poll(); err != nil {
 		t.Errorf("Poll returned error: %v", err)
 	}
 }
@@ -77,7 +77,7 @@ func TestPollError(t *testing.T) {
 	d := NewDriver(100, 100)
 	sentinel := errors.New("poll failed")
 	d.SetPollError(sentinel)
-	if err := d.Poll(); err != sentinel {
+	if _, err := d.Poll(); err != sentinel {
 		t.Errorf("Poll returned %v, want %v", err, sentinel)
 	}
 }
@@ -640,19 +640,19 @@ func TestPollConsumesOneShotError(t *testing.T) {
 	d.SetPollError(sentinel)
 
 	// First call returns the error.
-	if err := d.Poll(); err != sentinel {
+	if _, err := d.Poll(); err != sentinel {
 		t.Errorf("first Poll returned %v, want %v", err, sentinel)
 	}
 
 	// Second call should return nil (error consumed).
-	if err := d.Poll(); err != nil {
+	if _, err := d.Poll(); err != nil {
 		t.Errorf("second Poll returned %v, want nil", err)
 	}
 }
 
 func TestPollNilByDefault(t *testing.T) {
 	d := NewDriver(100, 100)
-	if err := d.Poll(); err != nil {
+	if _, err := d.Poll(); err != nil {
 		t.Errorf("default Poll returned %v, want nil", err)
 	}
 }
@@ -664,15 +664,23 @@ func TestPollEventsAvailableAfterDrain(t *testing.T) {
 	d.QueueEvent(core.Event{Type: core.EventClick})
 	d.QueueEvent(core.Event{Type: core.EventKeyDown})
 
-	// Poll drains (makes events available in queue).
-	if err := d.Poll(); err != nil {
+	// Poll returns queued events (drain-and-return).
+	events, err := d.Poll()
+	if err != nil {
 		t.Fatalf("Poll error: %v", err)
 	}
 
-	// Events should still be in the queue.
-	events := d.RecordedEvents()
 	if len(events) != 2 {
-		t.Fatalf("RecordedEvents returned %d events, want 2", len(events))
+		t.Fatalf("Poll returned %d events, want 2", len(events))
+	}
+
+	// Second Poll should return empty after drain.
+	events2, err := d.Poll()
+	if err != nil {
+		t.Fatalf("Poll error: %v", err)
+	}
+	if len(events2) != 0 {
+		t.Fatalf("second Poll returned %d events, want 0", len(events2))
 	}
 }
 
@@ -682,7 +690,7 @@ func TestPollAfterCloseReturnsNoError(t *testing.T) {
 	d.Close()
 
 	// Poll after close should still work (no error).
-	if err := d.Poll(); err != nil {
+	if _, err := d.Poll(); err != nil {
 		t.Errorf("Poll after Close returned error: %v", err)
 	}
 }

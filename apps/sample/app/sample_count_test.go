@@ -126,7 +126,7 @@ func TestSampleCount_FlexRowStructure(t *testing.T) {
 	if got := string(plusChild.Actions["label"]); got != "+1" {
 		t.Errorf("+1 button label = %q, want %q", got, "+1")
 	}
-	if got := string(plusChild.Actions["click"]); got != "sample:increment" {
+	if got := string(plusChild.EventActions["click"]); got != "sample:increment" {
 		t.Errorf("+1 button click action = %q, want %q", got, "sample:increment")
 	}
 
@@ -144,7 +144,7 @@ func TestSampleCount_FlexRowStructure(t *testing.T) {
 	if got := string(minusChild.Actions["label"]); got != "-1" {
 		t.Errorf("-1 button label = %q, want %q", got, "-1")
 	}
-	if got := string(minusChild.Actions["click"]); got != "sample:decrement" {
+	if got := string(minusChild.EventActions["click"]); got != "sample:decrement" {
 		t.Errorf("-1 button click action = %q, want %q", got, "sample:decrement")
 	}
 }

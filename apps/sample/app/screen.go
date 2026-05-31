@@ -68,9 +68,16 @@ func (s *SampleScreen) Render() render.RenderNode {
 // render tree positioned within the given viewport. This is the same
 // pipeline used by the snapshot path and feeds the X11 rasterizer.
 func (s *SampleScreen) DrawOps(viewport flex.Rect) []layout.DrawOp {
+	ops, _ := s.DrawOpsWithRegions(viewport)
+	return ops
+}
+
+// DrawOpsWithRegions builds draw ops and returns hit regions for the
+// event pipeline.
+func (s *SampleScreen) DrawOpsWithRegions(viewport flex.Rect) ([]layout.DrawOp, []layout.HitRegion) {
 	node := s.Render()
-	positioned, _ := layout.LayoutNode(&node, viewport)
-	return layout.BuildDrawOps(positioned)
+	positioned, regions := layout.LayoutNode(&node, viewport)
+	return layout.BuildDrawOps(positioned), regions
 }
 
 // OnEvent delegates events to child components.

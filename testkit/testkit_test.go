@@ -110,7 +110,7 @@ func TestDriverPollAndPresent(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(640, 480)
 
-	if err := d.Poll(); err != nil {
+	if _, err := d.Poll(); err != nil {
 		t.Errorf("Poll: unexpected error: %v", err)
 	}
 	if err := d.Present(); err != nil {
@@ -158,7 +158,7 @@ func TestDriverReset(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(800, 600)
 	d.Init(core.WindowConfig{})
-	d.Poll()
+	_, _ = d.Poll()
 	d.Present()
 
 	d.Reset()
@@ -188,7 +188,7 @@ func TestDriverErrorInjection(t *testing.T) {
 		t.Errorf("Init: want ErrTest, got %v", err)
 	}
 
-	if err := d.Poll(); err != ErrTest {
+	if _, err := d.Poll(); err != ErrTest {
 		t.Errorf("Poll: want ErrTest, got %v", err)
 	}
 
@@ -735,8 +735,9 @@ func TestFakeAdapterEventToFrameSmoke(t *testing.T) {
 	// Queue an event through the fake driver.
 	d.QueueEvent(core.Event{Type: core.EventClick, Data: "click-data"})
 
-	// Simulate a frame: poll events, do work, present.
-	if err := d.Poll(); err != nil {
+	// Poll returns queued events.
+	eventList, err := d.Poll()
+	if err != nil {
 		t.Fatalf("Poll: %v", err)
 	}
 
@@ -762,13 +763,12 @@ func TestFakeAdapterEventToFrameSmoke(t *testing.T) {
 		t.Error("expected Present to be called")
 	}
 
-	// Check the queued event is consumed.
-	evts := d.RecordedEvents()
-	if len(evts) != 1 {
-		t.Fatalf("expected 1 recorded event, got %d", len(evts))
+	// Check the queued event is returned by Poll.
+	if len(eventList) != 1 {
+		t.Fatalf("expected 1 queued event from Poll, got %d", len(eventList))
 	}
-	if evts[0].Type != core.EventClick {
-		t.Errorf("event type: want %q, got %q", core.EventClick, evts[0].Type)
+	if eventList[0].Type != core.EventClick {
+		t.Errorf("event type: want %q, got %q", core.EventClick, eventList[0].Type)
 	}
 
 	// Check renderer captured the frame.

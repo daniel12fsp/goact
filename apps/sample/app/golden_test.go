@@ -26,10 +26,14 @@ func normalizeRenderNode(n *render.RenderNode, indent string) string {
 	var b strings.Builder
 	b.WriteString(indent + kindName(n.Kind))
 
-	// Actions sorted by key.
-	if len(n.Actions) > 0 {
-		keys := make([]string, 0, len(n.Actions))
+	// Actions + EventActions sorted by key.
+	totalActions := len(n.Actions) + len(n.EventActions)
+	if totalActions > 0 {
+		keys := make([]string, 0, totalActions)
 		for k := range n.Actions {
+			keys = append(keys, k)
+		}
+		for k := range n.EventActions {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
@@ -40,7 +44,11 @@ func normalizeRenderNode(n *render.RenderNode, indent string) string {
 			}
 			b.WriteString(k)
 			b.WriteByte(':')
-			b.WriteString(string(n.Actions[k]))
+			if v, ok := n.Actions[k]; ok {
+				b.WriteString(string(v))
+			} else {
+				b.WriteString(string(n.EventActions[k]))
+			}
 		}
 		b.WriteByte(']')
 	} else {
@@ -261,8 +269,8 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Errorf("+1 button label = %q, want %q", got, "+1")
 	}
 
-	// ── Actions: click actions ──
-	if got := string(plusBtn.Actions["click"]); got != "sample:increment" {
+	// ── Actions: click actions (now in EventActions) ──
+	if got := string(plusBtn.EventActions["click"]); got != "sample:increment" {
 		t.Errorf("+1 button click = %q, want %q", got, "sample:increment")
 	}
 
@@ -273,7 +281,7 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	if got := string(minusBtn.Actions["label"]); got != "-1" {
 		t.Errorf("-1 button label = %q, want %q", got, "-1")
 	}
-	if got := string(minusBtn.Actions["click"]); got != "sample:decrement" {
+	if got := string(minusBtn.EventActions["click"]); got != "sample:decrement" {
 		t.Errorf("-1 button click = %q, want %q", got, "sample:decrement")
 	}
 

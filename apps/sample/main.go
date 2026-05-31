@@ -180,6 +180,10 @@ func drawFrame(driver core.Driver, width, height int, ops []layout.DrawOp) error
 }
 
 func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
+	// Create the global event pipeline.
+	pipeline := core.NewEventPipeline()
+	pipeline.SetDirtyCallback(func() { rt.MarkDirty() })
+
 	// Mark dirty at the start so the first frame renders.
 	rt.MarkDirty()
 
@@ -195,12 +199,14 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 	lastW, lastH := driver.Size()
 
 	for range ticker.C {
-		// Always poll platform events every tick for interactive
-		// responsiveness. Even on clean frames the event queue
-		// must be drained so close and input events are not lost.
-		if err := driver.Poll(); err != nil {
+		// Poll and process platform events through the global pipeline.
+		events, err := driver.Poll()
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
 			return 1
+		}
+		if pipeline.Process(events, screen) {
+			rt.MarkDirty()
 		}
 		curW, curH := driver.Size()
 		if curW != lastW || curH != lastH {
@@ -217,7 +223,16 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 			if h <= 0 {
 				h = 480
 			}
-			ops := screen.DrawOps(flex.Rect{Width: float64(w), Height: float64(h)})
+			viewport := flex.Rect{Width: float64(w), Height: float64(h)}
+			ops, regions := screen.DrawOpsWithRegions(viewport)
+
+			// Feed hit regions to the pipeline for next click routing.
+			hitResults := make([]core.HitResult, len(regions))
+			for i, r := range regions {
+				hitResults[i] = core.HitResult{Target: screen, Region: r}
+			}
+			pipeline.UpdateTree(hitResults)
+
 			if err := drawFrame(driver, w, h, ops); err != nil {
 				fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
 				return 1

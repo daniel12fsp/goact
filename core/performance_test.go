@@ -177,9 +177,9 @@ type mockFrameDriver struct {
 }
 
 func (d *mockFrameDriver) Init(config WindowConfig) (Target, error) { return nil, nil }
-func (d *mockFrameDriver) Poll() error {
+func (d *mockFrameDriver) Poll() ([]Event, error) {
 	d.pollCalled++
-	return nil
+	return nil, nil
 }
 func (d *mockFrameDriver) Present() error {
 	d.presentCalled++

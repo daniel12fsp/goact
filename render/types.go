@@ -61,15 +61,17 @@ func isIDRune(r rune) bool {
 
 // RenderNode is a single node in the render tree.
 type RenderNode struct {
-	Kind        Kind
-	InstanceKey InstanceKey
-	Text        string // text content (for KindText nodes)
-	ImageSource string // image source URL/path (for KindImage nodes)
-	InputProps  any    // input props (for KindInputField nodes)
-	Payload     any    // arbitrary payload data
-	Actions     map[string]ActionID
-	Style       styles.ID
-	Children    []RenderNode
+	Kind         Kind
+	InstanceKey  InstanceKey
+	Text         string // text content (for KindText nodes)
+	ImageSource  string // image source URL/path (for KindImage nodes)
+	InputProps   any    // input props (for KindInputField nodes)
+	InputBinding any    // input binding reference for focus/key routing
+	Payload      any    // arbitrary payload data
+	Actions      map[string]ActionID // content display metadata
+	EventActions map[string]ActionID // click, focus, blur, change
+	Style        styles.ID
+	Children     []RenderNode
 }
 
 // RenderTree is the full render tree for a frame.

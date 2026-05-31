@@ -14,6 +14,9 @@ type nodeConfig struct {
 	style       styles.Descriptor
 	hasStyle    bool
 	onClick     string // "namespace:action" or empty
+	onFocus     string // "namespace:action" or empty
+	onBlur      string // "namespace:action" or empty
+	onChange    string // "namespace:action" or empty
 	instanceKey render.InstanceKey
 	payload     any
 }
@@ -39,6 +42,30 @@ func OnClick(namespace, action string) Option {
 	id := namespace + ":" + action
 	return func(c *nodeConfig) {
 		c.onClick = id
+	}
+}
+
+// OnFocus sets the focus action identifier for interactive nodes.
+func OnFocus(namespace, action string) Option {
+	id := namespace + ":" + action
+	return func(c *nodeConfig) {
+		c.onFocus = id
+	}
+}
+
+// OnBlur sets the blur action identifier for interactive nodes.
+func OnBlur(namespace, action string) Option {
+	id := namespace + ":" + action
+	return func(c *nodeConfig) {
+		c.onBlur = id
+	}
+}
+
+// OnChange sets the change action identifier for interactive nodes.
+func OnChange(namespace, action string) Option {
+	id := namespace + ":" + action
+	return func(c *nodeConfig) {
+		c.onChange = id
 	}
 }
 
@@ -103,6 +130,34 @@ func applyOptions(kind render.Kind, opts []Option) nodeConfig {
 		})
 	}
 	return cfg
+}
+
+// setEventActions populates EventActions from the nodeConfig.
+func setEventActions(n *render.RenderNode, cfg nodeConfig) {
+	if cfg.onClick != "" {
+		if n.EventActions == nil {
+			n.EventActions = make(map[string]render.ActionID)
+		}
+		n.EventActions["click"] = render.ActionID(cfg.onClick)
+	}
+	if cfg.onFocus != "" {
+		if n.EventActions == nil {
+			n.EventActions = make(map[string]render.ActionID)
+		}
+		n.EventActions["focus"] = render.ActionID(cfg.onFocus)
+	}
+	if cfg.onBlur != "" {
+		if n.EventActions == nil {
+			n.EventActions = make(map[string]render.ActionID)
+		}
+		n.EventActions["blur"] = render.ActionID(cfg.onBlur)
+	}
+	if cfg.onChange != "" {
+		if n.EventActions == nil {
+			n.EventActions = make(map[string]render.ActionID)
+		}
+		n.EventActions["change"] = render.ActionID(cfg.onChange)
+	}
 }
 
 // DSL custom kind constants for leaf nodes that extend render.Kind.

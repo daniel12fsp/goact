@@ -1,0 +1,185 @@
+package core
+
+// EventPipeline centralizes click/focus/key/input/change routing.
+//
+// Each frame tick: drain events from driver, process through pipeline,
+// mark runtime dirty if handled, update hit regions after layout.
+type EventPipeline struct {
+	fm            *FocusManager
+	disp          *Dispatcher
+	regions       []HitResult // last layout hit-region map
+	onRenderDirty func()      // callback to mark runtime dirty
+}
+
+// NewEventPipeline creates an EventPipeline backed by a FocusManager
+// and a Dispatcher.
+func NewEventPipeline() *EventPipeline {
+	return &EventPipeline{
+		fm:   NewFocusManager(),
+		disp: NewDispatcher(),
+	}
+}
+
+// SetDirtyCallback sets a callback invoked when an event handler triggers
+// a state change that should cause a re-render.
+func (ep *EventPipeline) SetDirtyCallback(fn func()) {
+	ep.onRenderDirty = fn
+}
+
+// UpdateTree must be called after every layout pass. It provides the
+// pipeline with the current set of hit regions and handles focus
+// disappearance.
+func (ep *EventPipeline) UpdateTree(regions []HitResult) {
+	// Check if focused target still exists.
+	active := make(map[Target]bool, len(regions))
+	for _, r := range regions {
+		if r.Target != nil {
+			active[r.Target] = true
+		}
+	}
+	ep.fm.HandleDisappearance(active)
+	ep.regions = regions
+}
+
+// Process drains platform events through the pipeline: hit-test clicks,
+// route focus/blur, dispatch keys to the focused target, apply input
+// bindings, emit EventChange, and mark dirty as needed.
+//
+// Returns true if at least one event caused a state change (dirty).
+func (ep *EventPipeline) Process(events []Event, app Target) bool {
+	handled := false
+
+	for _, evt := range events {
+		switch evt.Type {
+		case EventClick:
+			if ep.handleClick(evt, app) {
+				handled = true
+			}
+
+		case EventKeyDown:
+			if ep.handleKeyDown(evt) {
+				handled = true
+			}
+
+		case EventFocus:
+			// Focus events from platform — currently handled via
+			// hit-test focus routing, but accept explicit focus.
+
+		case EventBlur:
+			ep.fm.Blur()
+
+		case EventClose:
+			app.HandleEvent(evt)
+			handled = true
+
+		default:
+			// Other events (resize, scroll, pointer) go directly to app.
+			app.HandleEvent(evt)
+		}
+	}
+
+	if handled && ep.onRenderDirty != nil {
+		ep.onRenderDirty()
+	}
+
+	return handled
+}
+
+func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
+	// Extract pointer coordinates.
+	pd, ok := evt.Data.(PointerEventData)
+	if !ok {
+		return false
+	}
+
+	// Hit-test.
+	hit := HitTest(pd.X, pd.Y, ep.regions)
+	if hit == nil {
+		return false
+	}
+
+	// Focus routing: if the hit region has an input binding, focus it.
+	if hit.Region.InputBinding != nil {
+		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
+			// Focus the target associated with this hit region.
+			ep.fm.Focus(hit.Target)
+			_ = ib
+		}
+	}
+
+	// Dispatch the action event.
+	actionEvt := Event{
+		Type: EventClick,
+		Data: ActionEventData{
+			Action:   hit.Region.Action,
+			Original: evt,
+		},
+	}
+	ep.disp.DispatchClick(actionEvt, hit)
+
+	// Also forward to the app.
+	actionStr := string(hit.Region.Action)
+	appDispatch := Event{
+		Type: EventClick,
+		Data: actionStr,
+	}
+	app.HandleEvent(appDispatch)
+
+	return true
+}
+
+func (ep *EventPipeline) handleKeyDown(evt Event) bool {
+	focused := ep.fm.Focused()
+	if focused == nil {
+		return false
+	}
+
+	// Apply key to any input binding associated with the focused target.
+	// Find the binding from the hit region map.
+	var binding InputBinding
+	for _, r := range ep.regions {
+		if r.Target == focused && r.Region.InputBinding != nil {
+			if ib, ok := r.Region.InputBinding.(InputBinding); ok {
+				binding = ib
+				break
+			}
+		}
+	}
+
+	changed := false
+	if binding != nil {
+		if binding.ApplyEvent(evt) {
+			changed = true
+			binding.ResetChanged()
+
+			// Dispatch EventChange to the focused target.
+			changeEvt := Event{
+				Type:   EventChange,
+				Target: focused,
+			}
+			focused.HandleEvent(changeEvt)
+
+			// Also forward EventChange to the app.
+		}
+	}
+
+	// Dispatch the key event to focused target.
+	ep.disp.DispatchKey(evt, focused)
+
+	return changed
+}
+
+// Dispatcher returns the underlying dispatcher for parent registration.
+func (ep *EventPipeline) Dispatcher() *Dispatcher {
+	return ep.disp
+}
+
+// FocusManager returns the underlying focus manager.
+func (ep *EventPipeline) FocusManager() *FocusManager {
+	return ep.fm
+}
+
+// Regions returns the current hit regions.
+func (ep *EventPipeline) Regions() []HitResult {
+	return ep.regions
+}

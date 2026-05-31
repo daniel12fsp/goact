@@ -240,6 +240,7 @@ func barImageProviders() map[string]core.PixelImageProvider {
 
 func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
 	imageProviders := barImageProviders()
+	pipeline := core.NewEventPipeline()
 
 	var diagWriter *core.DiagnosticsWriter
 	if diagnosticsEnabled {
@@ -256,10 +257,12 @@ func run(bar *barapp.Bar, rt *core.Runtime, driver core.Driver, fps int, diagnos
 		// Always poll platform events every tick for interactive
 		// responsiveness. Even on clean frames the event queue
 		// must be drained so close and input events are not lost.
-		if err := driver.Poll(); err != nil {
+		events, err := driver.Poll()
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
 			return 1
 		}
+		_ = pipeline.Process(events, bar)
 
 		if rt.BeginFrame() {
 			frameStart := time.Now()

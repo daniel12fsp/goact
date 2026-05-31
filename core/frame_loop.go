@@ -59,7 +59,7 @@ func (fl *FrameLoop) Tick(now time.Time) {
 
 	// Always poll platform events regardless of dirty state.
 	if fl.driver != nil {
-		_ = fl.driver.Poll()
+		_, _ = fl.driver.Poll()
 	}
 
 	// Capture counters before BeginFrame because BeginFrame may call RecordIdle

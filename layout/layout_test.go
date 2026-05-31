@@ -132,7 +132,7 @@ func TestHitRegion_Collected(t *testing.T) {
 	action := render.ActionID("nav:back")
 	c1 := render.RenderNode{
 		Kind:    render.KindView,
-		Actions: map[string]render.ActionID{"click": action},
+		EventActions: map[string]render.ActionID{"click": action},
 	}
 	c2 := render.RenderNode{Kind: render.KindView}
 	root := flex.Row(&c1, &c2)
@@ -156,11 +156,11 @@ func TestHitRegion_MultipleNodes(t *testing.T) {
 	action2 := render.ActionID("b:second")
 	c1 := render.RenderNode{
 		Kind:    render.KindView,
-		Actions: map[string]render.ActionID{"a": action1},
+		EventActions: map[string]render.ActionID{"click": action1},
 	}
 	c2 := render.RenderNode{
 		Kind:    render.KindView,
-		Actions: map[string]render.ActionID{"b": action2},
+		EventActions: map[string]render.ActionID{"click": action2},
 	}
 	root := flex.Row(&c1, &c2)
 
@@ -195,7 +195,7 @@ func TestHitRegion_ZOrder(t *testing.T) {
 	action1 := render.ActionID("a:parent")
 	c1 := render.RenderNode{
 		Kind:    render.KindView,
-		Actions: map[string]render.ActionID{"a": action1},
+		EventActions: map[string]render.ActionID{"click": action1},
 	}
 	root := flex.Row(&c1)
 	flex.WithContainer(root, flex.WithSize(100, 100))

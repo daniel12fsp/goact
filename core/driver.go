@@ -8,8 +8,9 @@ type Driver interface {
 	// and returns the root target.
 	Init(config WindowConfig) (Target, error)
 
-	// Poll polls platform events and dispatches them into the tree.
-	Poll() error
+	// Poll drains queued platform events and returns them for routing
+	// through the global event pipeline.
+	Poll() ([]Event, error)
 
 	// Present flushes pending rendering to the display.
 	Present() error

@@ -19,9 +19,12 @@ type PositionedNode struct {
 
 // HitRegion defines an interactive area in screen coordinates.
 type HitRegion struct {
-	Rect   flex.Rect
-	Action render.ActionID
-	Z      int
+	Rect         flex.Rect
+	Action       render.ActionID
+	Z            int
+	NodeKind     render.Kind
+	InstanceKey  render.InstanceKey
+	InputBinding any // core.InputBinding for focus/key routing
 }
 
 const (
@@ -84,8 +87,33 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 	myRect := containerRect
 	nodes = append(nodes, PositionedNode{Node: *n, Rect: myRect, Z: z})
 
-	for _, action := range n.Actions {
-		regions = append(regions, HitRegion{Rect: myRect, Action: action, Z: z})
+	// Emit hit regions for event-capable nodes only.
+	// EventActions keys like "click", "focus", "blur", "change" drive
+	// hit regions. Display metadata in Actions ("content", "label", etc.)
+	// is never emitted as a hit region.
+	for key, action := range n.EventActions {
+		if key == "click" || key == "focus" || key == "blur" || key == "change" {
+			regions = append(regions, HitRegion{
+				Rect:         myRect,
+				Action:       action,
+				Z:            z,
+				NodeKind:     n.Kind,
+				InstanceKey:  n.InstanceKey,
+				InputBinding: n.InputBinding,
+			})
+		}
+	}
+	// Also emit a hit region for nodes with an InputBinding (text inputs)
+	// even without explicit EventActions, so they can receive focus via click.
+	if n.InputBinding != nil && len(n.EventActions) == 0 {
+		regions = append(regions, HitRegion{
+			Rect:         myRect,
+			Action:       "",
+			Z:            z,
+			NodeKind:     n.Kind,
+			InstanceKey:  n.InstanceKey,
+			InputBinding: n.InputBinding,
+		})
 	}
 
 	if len(n.Children) == 0 {

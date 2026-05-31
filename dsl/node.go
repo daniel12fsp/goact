@@ -24,12 +24,7 @@ func Text(content string, opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		if n.Actions == nil {
-			n.Actions = make(map[string]render.ActionID)
-		}
-		n.Actions["click"] = render.ActionID(cfg.onClick)
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}
@@ -53,9 +48,7 @@ func Button(label string, opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		n.Actions["click"] = render.ActionID(cfg.onClick)
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}
@@ -79,9 +72,7 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		n.Actions["click"] = render.ActionID(cfg.onClick)
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}
@@ -96,9 +87,10 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindInputField, opts)
 	n := &render.RenderNode{
-		Kind:       KindInputField,
-		Text:       binding.State.Snapshot(),
-		InputProps: &binding.Props,
+		Kind:         KindInputField,
+		Text:         binding.State.Snapshot(),
+		InputProps:   &binding.Props,
+		InputBinding: binding,
 		Actions: map[string]render.ActionID{
 			"placeholder": render.ActionID(binding.Props.Placeholder),
 		},
@@ -106,9 +98,7 @@ func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		n.Actions["click"] = render.ActionID(cfg.onClick)
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}
@@ -128,11 +118,7 @@ func Rect(opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		n.Actions = map[string]render.ActionID{
-			"click": render.ActionID(cfg.onClick),
-		}
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}
@@ -151,11 +137,7 @@ func Separator(opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		n.Actions = map[string]render.ActionID{
-			"click": render.ActionID(cfg.onClick),
-		}
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}
@@ -174,11 +156,7 @@ func Spacer(opts ...Option) *render.RenderNode {
 	if cfg.hasStyle {
 		setStyle(n, cfg.style)
 	}
-	if cfg.onClick != "" {
-		n.Actions = map[string]render.ActionID{
-			"click": render.ActionID(cfg.onClick),
-		}
-	}
+	setEventActions(n, cfg)
 	if cfg.instanceKey != "" {
 		n.InstanceKey = cfg.instanceKey
 	}

@@ -379,7 +379,7 @@ func (d *contractFakeDriver) Init(config WindowConfig) (Target, error) {
 	return &noopTarget{}, nil
 }
 
-func (d *contractFakeDriver) Poll() error      { d.pollC++; return nil }
+func (d *contractFakeDriver) Poll() ([]Event, error) { d.pollC++; return nil, nil }
 func (d *contractFakeDriver) Present() error   { d.presentC++; return nil }
 func (d *contractFakeDriver) Size() (int, int) { return 800, 600 }
 func (d *contractFakeDriver) Close() error     { d.closeC++; return nil }
@@ -420,7 +420,7 @@ func TestFakeDriverContractPollPresentClose(t *testing.T) {
 	t.Parallel()
 	fd := &contractFakeDriver{}
 
-	if err := fd.Poll(); err != nil {
+	if _, err := fd.Poll(); err != nil {
 		t.Errorf("Poll: %v", err)
 	}
 	if err := fd.Present(); err != nil {
