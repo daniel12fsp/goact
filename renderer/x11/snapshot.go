@@ -13,10 +13,12 @@
 package x11
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
 	"os"
+	"os/exec"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -178,3 +180,20 @@ func (b *pngBuffer) Write(p []byte) (int, error) {
 }
 
 func (b *pngBuffer) bytes() []byte { return b.data }
+
+// CheckX11Env verifies that an X11 display or Xvfb is available at runtime.
+// Returns nil when either DISPLAY is set or Xvfb is on PATH.
+// Returns ErrNoDisplay when neither is available.
+func CheckX11Env() error {
+	if os.Getenv("DISPLAY") != "" {
+		return nil
+	}
+	if _, err := exec.LookPath("Xvfb"); err == nil {
+		return nil
+	}
+	return ErrNoDisplay
+}
+
+// ErrNoDisplay is returned by CheckX11Env when no X11 display or Xvfb
+// binary is available.
+var ErrNoDisplay = errors.New("x11: no DISPLAY set and Xvfb not found on PATH")

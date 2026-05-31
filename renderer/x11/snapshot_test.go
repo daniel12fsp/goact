@@ -359,3 +359,32 @@ func TestCaptureWindowPixels_SaveRoundTrip(t *testing.T) {
 var _ = SaveWindowPNG
 var _ = EncodeWindowPNG
 var _ = NewGetImageFromConn
+
+// ---------------------------------------------------------------------------
+// CheckX11Env tests
+// ---------------------------------------------------------------------------
+
+// TestCheckX11Env_DisplaySet verifies that CheckX11Env succeeds when
+// DISPLAY is set. The test sets DISPLAY temporarily to ensure the
+// check passes regardless of the actual test environment.
+func TestCheckX11Env_DisplaySet(t *testing.T) {
+	t.Setenv("DISPLAY", ":99")
+	err := CheckX11Env()
+	if err != nil {
+		t.Fatalf("CheckX11Env with DISPLAY set: %v", err)
+	}
+}
+
+// TestCheckX11Env_NoDisplayOrXvfb verifies that CheckX11Env fails when
+// neither DISPLAY is set nor Xvfb is on PATH. The test unsets DISPLAY
+// and checks that the returned error is ErrNoDisplay.
+func TestCheckX11Env_NoDisplayOrXvfb(t *testing.T) {
+	t.Setenv("DISPLAY", "")
+	err := CheckX11Env()
+	if err == nil {
+		t.Skip("Xvfb is on PATH in this environment; cannot test no-display case")
+	}
+	if !errors.Is(err, ErrNoDisplay) {
+		t.Errorf("error = %v, want ErrNoDisplay", err)
+	}
+}
