@@ -86,9 +86,13 @@ func TestSampleInput_RenderContainsInputField(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{Placeholder: "type here"})
 	node := s.Render()
 
-	// Root should be a flex column.
+	// Root should be a centered flex column.
 	if node.Kind != flex.KindCol {
 		t.Errorf("root node kind = %v, want %v", node.Kind, flex.KindCol)
+	}
+	container := flex.ContainerFor(&node)
+	if container.JustifyContent != flex.JustifyCenter || container.AlignItems != flex.AlignItemsCenter {
+		t.Errorf("root alignment = justify %v align %v, want center/center", container.JustifyContent, container.AlignItems)
 	}
 
 	// First child should be an InputField.

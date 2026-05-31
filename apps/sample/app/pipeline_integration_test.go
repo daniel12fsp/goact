@@ -27,11 +27,11 @@ func TestPipelineIntegration_ClickUpdatesCounter(t *testing.T) {
 	}
 	pipeline.UpdateTree(regions)
 
-	// Simulate a click on the +1 button at (20, 5) — left side of the row.
-	// The +1 button is the first child with EventActions["click"]="sample:increment".
+	// Simulate a click on the centered +1 button.
+	// At 640x480 the counter row starts at x=200,y=196; +1 starts at x=252,y=200.
 	events := []core.Event{{
 		Type: core.EventClick,
-		Data: core.PointerEventData{X: 20, Y: 5, Button: 1, Source: "test"},
+		Data: core.PointerEventData{X: 260, Y: 210, Button: 1, Source: "test"},
 	}}
 
 	handled := pipeline.Process(events, screen)
@@ -67,11 +67,11 @@ func TestPipelineIntegration_ClickOnMinus(t *testing.T) {
 	}
 	pipeline.UpdateTree(regions)
 
-	// Click on -1 button — third child of row, x ~ 88px offset.
-	// +1 button: 48px, label view: 40px, so -1 starts at 88px.
+	// Click on the centered -1 button.
+	// At 640x480 the counter row starts at x=200,y=196; -1 starts at x=340,y=200.
 	events := []core.Event{{
 		Type: core.EventClick,
-		Data: core.PointerEventData{X: 100, Y: 5, Button: 1, Source: "test"},
+		Data: core.PointerEventData{X: 350, Y: 210, Button: 1, Source: "test"},
 	}}
 
 	pipeline.Process(events, screen)

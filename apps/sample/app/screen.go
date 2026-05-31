@@ -49,8 +49,8 @@ func NewSampleScreen() *SampleScreen {
 	return s
 }
 
-// Render returns the screen's render tree: a flex column with the counter
-// on top and the input below.
+// Render returns the screen's render tree: a flex column filling the viewport
+// with counter and input centered vertically and horizontally.
 func (s *SampleScreen) Render() render.RenderNode {
 	countNode := s.count.Render()
 	countNode.Style = sampleTransparentStyle
@@ -59,7 +59,7 @@ func (s *SampleScreen) Render() render.RenderNode {
 	root := *flex.Must(flex.NewCol(
 		flex.Child(&countNode).ItemWidth("240px").ItemHeight("36px"),
 		flex.Child(&inputNode).ItemWidth("260px").ItemHeight("52px"),
-	).Node())
+	).JustifyContent("center").AlignItems("center").Node())
 	root.Style = sampleScreenStyle
 	return root
 }

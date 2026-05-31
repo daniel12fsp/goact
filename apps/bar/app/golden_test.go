@@ -159,7 +159,7 @@ func TestBar_GoldenRenderTree(t *testing.T) {
 	golden := normalizeRenderNode(node, "")
 
 	expected := `Row[] flex{dir:row,justify:space-between}
-  Row[]
+  Row[] flex{dir:row}
     View[]
       Image[source:assets/icons/cpu.svg]
       Text[content:42%]
@@ -200,7 +200,7 @@ func TestBar_GoldenCPUError(t *testing.T) {
 
 	// CPU should show "ERR", volume should be normal 50%.
 	expected := `Row[] flex{dir:row,justify:space-between}
-  Row[]
+  Row[] flex{dir:row}
     View[]
       Image[source:assets/icons/cpu.svg]
       Text[content:ERR]
@@ -241,7 +241,7 @@ func TestBar_GoldenMutedVolume(t *testing.T) {
 
 	// Volume should show muted icon.
 	expected := `Row[] flex{dir:row,justify:space-between}
-  Row[]
+  Row[] flex{dir:row}
     View[]
       Image[source:assets/icons/cpu.svg]
       Text[content:10%]

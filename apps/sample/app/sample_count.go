@@ -38,7 +38,7 @@ func NewSampleCount() *SampleCount {
 	return s
 }
 
-// Render returns the component's render tree as a flex row.
+// Render returns the component's render tree as a centered flex row.
 func (s *SampleCount) Render() render.RenderNode {
 	countStr := strconv.Itoa(s.count.Get())
 
@@ -79,7 +79,7 @@ func (s *SampleCount) Render() render.RenderNode {
 		flex.Child(s.plusBtn).ItemWidth("48px").ItemHeight("28px"),
 		flex.Child(s.labelView).ItemWidth("40px").ItemHeight("28px"),
 		flex.Child(s.minusBtn).ItemWidth("48px").ItemHeight("28px"),
-	).Node())
+	).JustifyContent("center").AlignItems("center").Node())
 }
 
 // OnEvent handles click events for increment/decrement actions.

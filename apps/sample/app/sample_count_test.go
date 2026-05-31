@@ -108,9 +108,13 @@ func TestSampleCount_FlexRowStructure(t *testing.T) {
 	s := NewSampleCount()
 	node := s.Render()
 
-	// Root should be a flex row.
+	// Root should be a centered flex row.
 	if node.Kind != flex.KindRow {
 		t.Errorf("root node kind = %v, want %v", node.Kind, flex.KindRow)
+	}
+	container := flex.ContainerFor(&node)
+	if container.JustifyContent != flex.JustifyCenter || container.AlignItems != flex.AlignItemsCenter {
+		t.Errorf("root alignment = justify %v align %v, want center/center", container.JustifyContent, container.AlignItems)
 	}
 
 	// Row should have exactly 3 children.

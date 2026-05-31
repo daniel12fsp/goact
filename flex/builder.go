@@ -93,9 +93,9 @@ func (cb *ChildBuilder) ItemMaxHeight(s string) *ChildBuilder {
 // ContainerBuilder builds a flex container with CSS configuration and child wrappers.
 // Create one via Row() or Col(), apply options via chaining, and call Node() to finalize.
 type ContainerBuilder struct {
-	kind            render.Kind
-	containerOpts   []ContainerCSSOption
-	children        []*ChildBuilder
+	kind          render.Kind
+	containerOpts []ContainerCSSOption
+	children      []*ChildBuilder
 }
 
 // NewRow creates a flex row container builder with the given child wrappers.
@@ -229,7 +229,7 @@ func (b *ContainerBuilder) Node() (*render.RenderNode, error) {
 
 	// Attach container metadata to the root node.
 	mu.Lock()
-	container[n] = cont
+	recordContainer(n, cont)
 	mu.Unlock()
 
 	return n, nil

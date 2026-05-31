@@ -65,6 +65,10 @@ func normalizeRenderNode(n *render.RenderNode, indent string) string {
 			b.WriteString(",justify:")
 			b.WriteString(justifyName(c.JustifyContent))
 		}
+		if c.AlignItems != 0 {
+			b.WriteString(",align:")
+			b.WriteString(alignName(c.AlignItems))
+		}
 		b.WriteString("}")
 	}
 
@@ -140,6 +144,23 @@ func justifyName(j flex.Justify) string {
 	}
 }
 
+func alignName(a flex.AlignItems) string {
+	switch a {
+	case flex.AlignItemsFlexStart:
+		return "flex-start"
+	case flex.AlignItemsFlexEnd:
+		return "flex-end"
+	case flex.AlignItemsCenter:
+		return "center"
+	case flex.AlignItemsStretch:
+		return "stretch"
+	case flex.AlignItemsBaseline:
+		return "baseline"
+	default:
+		return "unknown"
+	}
+}
+
 // ──────────────────────────────────────────────
 // Golden: SampleScreen full render tree
 // ──────────────────────────────────────────────
@@ -150,14 +171,14 @@ func TestSampleScreen_GoldenRenderTree(t *testing.T) {
 	golden := normalizeRenderNode(&rn, "")
 
 	// The initial render tree: count=0, empty input.
-	// Root is a flex Col (from flex.NewCol in SampleScreen.Render).
-	expected := `Col[]
-  Row[]
+	// Root is a flex Col with centered counter row and input column.
+	expected := `Col[] flex{dir:column,justify:center,align:center}
+  Row[] flex{dir:row,justify:center,align:center}
     Button[click:sample:increment,label:+1]
     View[]
       Text[content:0]
     Button[click:sample:decrement,label:-1]
-  Col[]
+  Col[] flex{dir:column,justify:center,align:center}
     InputField[placeholder:type here]
     Text[content:]`
 
@@ -188,13 +209,13 @@ func TestSampleScreen_GoldenAfterIncrement(t *testing.T) {
 	golden := normalizeRenderNode(&rn, "")
 
 	// Count should be 2.
-	expected := `Col[]
-  Row[]
+	expected := `Col[] flex{dir:column,justify:center,align:center}
+  Row[] flex{dir:row,justify:center,align:center}
     Button[click:sample:increment,label:+1]
     View[]
       Text[content:2]
     Button[click:sample:decrement,label:-1]
-  Col[]
+  Col[] flex{dir:column,justify:center,align:center}
     InputField[placeholder:type here]
     Text[content:]`
 
@@ -221,13 +242,13 @@ func TestSampleScreen_GoldenAfterDecrement(t *testing.T) {
 	golden := normalizeRenderNode(&rn, "")
 
 	// Count should be 0.
-	expected := `Col[]
-  Row[]
+	expected := `Col[] flex{dir:column,justify:center,align:center}
+  Row[] flex{dir:row,justify:center,align:center}
     Button[click:sample:increment,label:+1]
     View[]
       Text[content:0]
     Button[click:sample:decrement,label:-1]
-  Col[]
+  Col[] flex{dir:column,justify:center,align:center}
     InputField[placeholder:type here]
     Text[content:]`
 
@@ -249,6 +270,10 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	if node.Kind != flex.KindCol {
 		t.Errorf("root kind = %v, want %v", node.Kind, flex.KindCol)
 	}
+	rootFlex := flex.ContainerFor(node)
+	if rootFlex.JustifyContent != flex.JustifyCenter || rootFlex.AlignItems != flex.AlignItemsCenter {
+		t.Errorf("root alignment = justify %v align %v, want center/center", rootFlex.JustifyContent, rootFlex.AlignItems)
+	}
 
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
@@ -258,6 +283,10 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	row := &node.Children[0]
 	if row.Kind != flex.KindRow {
 		t.Errorf("counter row kind = %v, want %v", row.Kind, flex.KindRow)
+	}
+	rowFlex := flex.ContainerFor(row)
+	if rowFlex.JustifyContent != flex.JustifyCenter || rowFlex.AlignItems != flex.AlignItemsCenter {
+		t.Errorf("counter row alignment = justify %v align %v, want center/center", rowFlex.JustifyContent, rowFlex.AlignItems)
 	}
 
 	// ── Text: button labels and count content ──
@@ -337,6 +366,10 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	col := &node.Children[1]
 	if col.Kind != flex.KindCol {
 		t.Errorf("input column kind = %v, want %v", col.Kind, flex.KindCol)
+	}
+	colFlex := flex.ContainerFor(col)
+	if colFlex.JustifyContent != flex.JustifyCenter || colFlex.AlignItems != flex.AlignItemsCenter {
+		t.Errorf("input column alignment = justify %v align %v, want center/center", colFlex.JustifyContent, colFlex.AlignItems)
 	}
 	if len(col.Children) != 2 {
 		t.Fatalf("input column has %d children, want 2", len(col.Children))

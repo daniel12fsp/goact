@@ -38,3 +38,19 @@ func TestRowCopiesNestedFlexMetadata(t *testing.T) {
 		t.Fatalf("copied nested item = %+v, want width=10 height=5", it)
 	}
 }
+
+func TestContainerMetadataSurvivesValueCopy(t *testing.T) {
+	child := &render.RenderNode{Kind: render.KindText, Text: "x"}
+	row := Row(child)
+	WithContainer(row,
+		WithDirection(DirectionRow),
+		WithJustifyContent(JustifyCenter),
+		WithAlignItems(AlignItemsCenter),
+	)
+
+	copied := *row
+	c := ContainerFor(&copied)
+	if c.Direction != DirectionRow || c.JustifyContent != JustifyCenter || c.AlignItems != AlignItemsCenter {
+		t.Fatalf("copied container = %+v, want row centered", c)
+	}
+}

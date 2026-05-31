@@ -14,16 +14,45 @@ const (
 )
 
 var (
-	mu        sync.RWMutex
-	container = make(map[*render.RenderNode]Container)
-	itemStore = make(map[*render.RenderNode]Item)
+	mu                  sync.RWMutex
+	container           = make(map[*render.RenderNode]Container)
+	containerByChildren = make(map[childrenKey]Container)
+	itemStore           = make(map[*render.RenderNode]Item)
 )
 
+type childrenKey struct {
+	first  *render.RenderNode
+	length int
+	kind   render.Kind
+}
+
+func keyForChildren(n *render.RenderNode) (childrenKey, bool) {
+	if n == nil || len(n.Children) == 0 {
+		return childrenKey{}, false
+	}
+	return childrenKey{first: &n.Children[0], length: len(n.Children), kind: n.Kind}, true
+}
+
+func recordContainer(n *render.RenderNode, c Container) {
+	container[n] = c
+	if key, ok := keyForChildren(n); ok {
+		containerByChildren[key] = c
+	}
+}
+
 // ContainerFor returns the flex Container metadata stored for n, or the zero value.
+// Metadata is keyed both by node pointer and by the node's children backing array
+// so value-returned RenderNode copies still keep their flex container contract.
 func ContainerFor(n *render.RenderNode) Container {
 	mu.RLock()
 	defer mu.RUnlock()
-	return container[n]
+	if c, ok := container[n]; ok {
+		return c
+	}
+	if key, ok := keyForChildren(n); ok {
+		return containerByChildren[key]
+	}
+	return Container{}
 }
 
 // ItemFor returns the flex Item metadata stored for n, or the zero value.
@@ -38,7 +67,7 @@ func ItemFor(n *render.RenderNode) Item {
 func WithContainer(n *render.RenderNode, opts ...ContainerOption) {
 	c := NewContainer(opts...)
 	mu.Lock()
-	container[n] = c
+	recordContainer(n, c)
 	mu.Unlock()
 }
 
@@ -99,12 +128,17 @@ func cloneNode(src *render.RenderNode) render.RenderNode {
 func cloneFlexMetadataTree(src, dst *render.RenderNode) {
 	mu.RLock()
 	c, hasContainer := container[src]
+	if !hasContainer {
+		if key, ok := keyForChildren(src); ok {
+			c, hasContainer = containerByChildren[key]
+		}
+	}
 	it, hasItem := itemStore[src]
 	mu.RUnlock()
 
 	mu.Lock()
 	if hasContainer {
-		container[dst] = c
+		recordContainer(dst, c)
 	}
 	if hasItem {
 		itemStore[dst] = it

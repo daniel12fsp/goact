@@ -44,7 +44,7 @@ func NewSampleInput(props SampleInputProps) *SampleInput {
 	return s
 }
 
-// Render returns the component's render tree as a flex column
+// Render returns the component's render tree as a centered flex column
 // containing the input field and the mirrored label.
 func (s *SampleInput) Render() render.RenderNode {
 	lbl := dsl.Text(s.label.Get(),
@@ -60,7 +60,7 @@ func (s *SampleInput) Render() render.RenderNode {
 	return *flex.Must(flex.NewCol(
 		flex.Child(inputNode).ItemWidth("240px").ItemHeight("30px"),
 		flex.Child(lbl).ItemHeight("16px"),
-	).Node())
+	).JustifyContent("center").AlignItems("center").Node())
 }
 
 // OnEvent handles events for this component.
