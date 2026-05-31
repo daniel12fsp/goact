@@ -1,42 +1,20 @@
 package core
 
-// CursorShape represents the visual cursor appearance on screen.
-type CursorShape int
+import "toolkit/cursor"
 
+// CursorShape is a type alias for cursor.Shape.
+// Re-exported for backward compatibility.
+type CursorShape = cursor.Shape
+
+// CursorShape constants re-exported from the cursor package.
 const (
-	CursorArrow      CursorShape = iota
-	CursorText                   // I-beam for text selection
-	CursorHand                   // Hand for clickable items
-	CursorCrosshair              // Crosshair for precision
-	CursorPointer                // Pointer / link cursor
-	CursorWait                   // Busy / loading
-	CursorResizeNS               // Vertical resize
-	CursorResizeEW               // Horizontal resize
-	CursorNotAllowed             // Action not permitted
+	CursorArrow      = cursor.Arrow
+	CursorText       = cursor.Text
+	CursorHand       = cursor.Hand
+	CursorCrosshair  = cursor.Crosshair
+	CursorPointer    = cursor.Pointer
+	CursorWait       = cursor.Wait
+	CursorResizeNS   = cursor.ResizeNS
+	CursorResizeEW   = cursor.ResizeEW
+	CursorNotAllowed = cursor.NotAllowed
 )
-
-// String returns the CSS-like cursor name.
-func (c CursorShape) String() string {
-	switch c {
-	case CursorArrow:
-		return "arrow"
-	case CursorText:
-		return "text"
-	case CursorHand:
-		return "hand"
-	case CursorCrosshair:
-		return "crosshair"
-	case CursorPointer:
-		return "pointer"
-	case CursorWait:
-		return "wait"
-	case CursorResizeNS:
-		return "resize-ns"
-	case CursorResizeEW:
-		return "resize-ew"
-	case CursorNotAllowed:
-		return "not-allowed"
-	default:
-		return "arrow"
-	}
-}

@@ -1,5 +1,7 @@
 package core
 
+import "toolkit/cursor"
+
 // Driver is the platform adapter interface.
 // Implementations bridge the toolkit to a specific platform
 // (e.g. GLFW, Ebitengine, browser DOM).
@@ -22,7 +24,7 @@ type Driver interface {
 	Close() error
 
 	// SetCursor changes the platform cursor shape.
-	SetCursor(shape CursorShape) error
+	SetCursor(shape cursor.Shape) error
 
 	// Clipboard returns the platform clipboard adapter.
 	Clipboard() Clipboard
