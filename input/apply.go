@@ -1,15 +1,16 @@
 package input
 
 import (
-	"unicode/utf8"
+	"unicode"
 
 	"toolkit/core"
 )
 
 // KeyEvent describes a keyboard event payload for ApplyEvent.
 type KeyEvent struct {
-	Rune rune   // Printable character, zero for special keys.
-	Key  string // Special key name: "Backspace", "ArrowLeft", "ArrowRight".
+	Rune      rune   // Printable character, zero for special keys.
+	Key       string // Special key name: "Backspace", "ArrowLeft", "ArrowRight", etc.
+	Modifiers uint16 // Bitmask of modifier keys held during this event.
 }
 
 // ApplyEvent processes a core.Event and mutates the binding's state through
@@ -34,47 +35,192 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 	}
 
+	text := *textPtr
+	runes := []rune(text)
+	runeLen := len(runes)
+	cursor := *cursorPtr
+	ctrl := ke.Modifiers&core.CtrlMask != 0
+	shift := ke.Modifiers&core.ShiftMask != 0
+
 	switch {
-	case ke.Key == "Backspace":
-		if *cursorPtr == 0 {
+	case ctrl && ke.Key == "ArrowLeft":
+		newPos := wordBoundary(runes, cursor, -1)
+		if newPos == cursor {
 			return false
 		}
-		runes := []rune(*textPtr)
-		pos := *cursorPtr
-		*textPtr = string(append(runes[:pos-1], runes[pos:]...))
-		*cursorPtr = pos - 1
+		*cursorPtr = newPos
+		updateSelection(b.State, cursor, newPos, shift)
+		return false
+
+	case ctrl && ke.Key == "ArrowRight":
+		newPos := wordBoundary(runes, cursor, 1)
+		if newPos == cursor {
+			return false
+		}
+		*cursorPtr = newPos
+		updateSelection(b.State, cursor, newPos, shift)
+		return false
+
+	case ctrl && ke.Key == "Backspace":
+		if cursor == 0 {
+			return false
+		}
+		newPos := wordBoundary(runes, cursor, -1)
+		*textPtr = string(append(runes[:newPos], runes[cursor:]...))
+		*cursorPtr = newPos
 		b.changed = true
+		updateSelection(b.State, cursor, newPos, false)
+		return true
+
+	case ctrl && ke.Key == "Delete":
+		if cursor >= runeLen {
+			return false
+		}
+		endPos := wordBoundary(runes, cursor, 1)
+		*textPtr = string(append(runes[:cursor], runes[endPos:]...))
+		b.changed = true
+		updateSelection(b.State, cursor, cursor, false)
+		return true
+
+	case ctrl && ke.Rune == 'a':
+		if runeLen == 0 {
+			return false
+		}
+		if b.State.selStartPtr != nil {
+			*b.State.selStartPtr = 0
+		}
+		if b.State.selEndPtr != nil {
+			*b.State.selEndPtr = runeLen
+		}
+		*cursorPtr = runeLen
+		return false
+
+	case ke.Key == "Delete":
+		if cursor >= runeLen {
+			return false
+		}
+		*textPtr = string(append(runes[:cursor], runes[cursor+1:]...))
+		b.changed = true
+		updateSelection(b.State, cursor, cursor, false)
+		return true
+
+	case ke.Key == "Home":
+		if cursor == 0 {
+			return false
+		}
+		*cursorPtr = 0
+		updateSelection(b.State, cursor, 0, shift)
+		return false
+
+	case ke.Key == "End":
+		if cursor == runeLen {
+			return false
+		}
+		*cursorPtr = runeLen
+		updateSelection(b.State, cursor, runeLen, shift)
+		return false
+
+	case ke.Key == "Backspace":
+		if cursor == 0 {
+			return false
+		}
+		*textPtr = string(append(runes[:cursor-1], runes[cursor:]...))
+		*cursorPtr = cursor - 1
+		b.changed = true
+		updateSelection(b.State, cursor, cursor-1, false)
 		return true
 
 	case ke.Key == "ArrowLeft":
-		if *cursorPtr > 0 {
-			*cursorPtr--
+		if cursor > 0 {
+			*cursorPtr = cursor - 1
+			updateSelection(b.State, cursor, cursor-1, shift)
 		}
 		return false
 
 	case ke.Key == "ArrowRight":
-		numRunes := utf8.RuneCountInString(*textPtr)
-		if *cursorPtr < numRunes {
-			*cursorPtr++
+		if cursor < runeLen {
+			*cursorPtr = cursor + 1
+			updateSelection(b.State, cursor, cursor+1, shift)
 		}
 		return false
 
-	case ke.Rune != 0:
-		if b.Props.MaxLength > 0 && utf8.RuneCountInString(*textPtr) >= b.Props.MaxLength {
+	case ke.Rune != 0 && !ctrl:
+		if b.Props.MaxLength > 0 && runeLen >= b.Props.MaxLength {
 			return false
 		}
-		runes := []rune(*textPtr)
-		pos := *cursorPtr
-		// Insert the rune at rune-offset pos.
-		head := make([]rune, pos)
-		copy(head, runes[:pos])
-		tail := runes[pos:]
-		*textPtr = string(append(append(head, ke.Rune), tail...))
-		*cursorPtr = pos + 1
+		*textPtr = string(append(runes[:cursor], append([]rune{ke.Rune}, runes[cursor:]...)...))
+		*cursorPtr = cursor + 1
 		b.changed = true
+		updateSelection(b.State, cursor, cursor+1, false)
 		return true
 
 	default:
 		return false
+	}
+}
+
+// wordBoundary finds the next word boundary in the given direction.
+// direction: 1 for forward, -1 for backward.
+// Word chars: unicode.IsLetter, unicode.IsDigit, and '_'.
+// Everything else is a boundary char.
+func wordBoundary(runes []rune, pos int, direction int) int {
+	n := len(runes)
+	if n == 0 {
+		return pos
+	}
+
+	if direction > 0 {
+		if pos >= n {
+			return n
+		}
+		if isWordChar(runes[pos]) {
+			for pos < n && isWordChar(runes[pos]) {
+				pos++
+			}
+			return pos
+		}
+		pos++
+		for pos < n && !isWordChar(runes[pos]) {
+			pos++
+		}
+		for pos < n && isWordChar(runes[pos]) {
+			pos++
+		}
+		return pos
+	}
+
+	if pos <= 0 {
+		return 0
+	}
+	pos--
+	for pos > 0 && !isWordChar(runes[pos]) {
+		pos--
+	}
+	for pos > 0 && isWordChar(runes[pos]) {
+		pos--
+	}
+	if pos > 0 && !isWordChar(runes[pos]) {
+		pos++
+	}
+	return pos
+}
+
+// isWordChar returns true for letters, digits, and underscore.
+func isWordChar(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_'
+}
+
+// updateSelection updates selection state after cursor movement.
+// If shift is held and selection pointers are available, extends selection
+// from oldPos to newPos. Otherwise clears selection.
+func updateSelection(state *State, oldPos, newPos int, shift bool) {
+	if !shift || !state.HasSelection() {
+		state.SetSelection(newPos, newPos)
+		return
+	}
+	if oldPos < newPos {
+		state.SetSelection(oldPos, newPos)
+	} else {
+		state.SetSelection(newPos, oldPos)
 	}
 }

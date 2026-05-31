@@ -415,3 +415,558 @@ func TestSelectedTextEmptyWhenEqual(t *testing.T) {
 		t.Errorf("SelectedText() = %q, want empty", got)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Extended editing keys (TASK-008)
+// ---------------------------------------------------------------------------
+
+func keyEvent(key string, mods uint16) core.Event {
+	return core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Key: key, Modifiers: mods},
+	}
+}
+
+func runeEvent(r rune, mods uint16) core.Event {
+	return core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: r, Modifiers: mods},
+	}
+}
+
+func TestDelete(t *testing.T) {
+	t.Parallel()
+
+	// Delete middle character.
+	text := "abcd"
+	cursor := 1
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	if !b.ApplyEvent(keyEvent("Delete", 0)) {
+		t.Error("Delete returned false, want true")
+	}
+	if got := s.Text(); got != "acd" {
+		t.Errorf("text after Delete = %q, want %q", got, "acd")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor after Delete = %d, want 1", s.Cursor())
+	}
+
+	// Delete rest of characters until empty.
+	b.ApplyEvent(keyEvent("Delete", 0))
+	if got := s.Text(); got != "ad" {
+		t.Errorf("text after second Delete = %q, want %q", got, "ad")
+	}
+	b.ApplyEvent(keyEvent("Delete", 0))
+	if got := s.Text(); got != "a" {
+		t.Errorf("text after third Delete = %q, want %q", got, "a")
+	}
+
+	// Delete when cursor == len(text) — no-op.
+	if b.ApplyEvent(keyEvent("Delete", 0)) {
+		t.Error("Delete at end returned true, want false")
+	}
+	if got := s.Text(); got != "a" {
+		t.Errorf("text after Delete at end = %q, want %q", got, "a")
+	}
+}
+
+func TestDeleteAtStart(t *testing.T) {
+	t.Parallel()
+	text := "abc"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	if !b.ApplyEvent(keyEvent("Delete", 0)) {
+		t.Error("Delete at start returned false, want true")
+	}
+	if got := s.Text(); got != "bc" {
+		t.Errorf("text after Delete at start = %q, want %q", got, "bc")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Delete at start = %d, want 0", s.Cursor())
+	}
+}
+
+func TestHome(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	if b.ApplyEvent(keyEvent("Home", 0)) {
+		t.Error("Home returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Home = %d, want 0", s.Cursor())
+	}
+
+	// Home at position 0 — no-op.
+	if b.ApplyEvent(keyEvent("Home", 0)) {
+		t.Error("Home at 0 returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor should stay 0, got %d", s.Cursor())
+	}
+}
+
+func TestEnd(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	if b.ApplyEvent(keyEvent("End", 0)) {
+		t.Error("End returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after End = %d, want 5", s.Cursor())
+	}
+
+	// End at end — no-op.
+	if b.ApplyEvent(keyEvent("End", 0)) {
+		t.Error("End at end returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor should stay 5, got %d", s.Cursor())
+	}
+}
+
+func TestCtrlArrowLeft(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 6 // start of "world"
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("ArrowLeft", core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+ArrowLeft returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Ctrl+Left = %d, want 0", s.Cursor())
+	}
+
+	// Ctrl+Left at start — no-op.
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+Left at start returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor at start should stay 0, got %d", s.Cursor())
+	}
+}
+
+func TestCtrlArrowRight(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0 // start of "hello"
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("ArrowRight", core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+ArrowRight returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after Ctrl+Right = %d, want 5", s.Cursor())
+	}
+
+	// Ctrl+Right at end-of-word boundary return same position — no-op.
+	if b.ApplyEvent(evt) {
+		t.Errorf("Ctrl+Right from boundary returned true, want false; cursor=%d", s.Cursor())
+	}
+}
+
+func TestCtrlBackspace(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 11 // end of text
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Backspace", core.CtrlMask)
+	if !b.ApplyEvent(evt) {
+		t.Error("Ctrl+Backspace returned false, want true")
+	}
+	if got := s.Text(); got != "hello " {
+		t.Errorf("text after Ctrl+Bksp = %q, want %q", got, "hello ")
+	}
+	if s.Cursor() != 6 {
+		t.Errorf("cursor after Ctrl+Bksp = %d, want 6", s.Cursor())
+	}
+
+	// Ctrl+Backspace at start — no-op.
+	text2 := "a"
+	cursor2 := 0
+	s2 := NewState(&text2, &cursor2, nil, nil)
+	b2 := NewBinding(Props{}, s2)
+	if b2.ApplyEvent(evt) {
+		t.Error("Ctrl+Backspace at cursor=0 returned true, want false")
+	}
+}
+
+func TestCtrlDelete(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Delete", core.CtrlMask)
+	if !b.ApplyEvent(evt) {
+		t.Error("Ctrl+Delete returned false, want true")
+	}
+	if got := s.Text(); got != " world" {
+		t.Errorf("text after Ctrl+Delete = %q, want %q", got, " world")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Ctrl+Delete = %d, want 0", s.Cursor())
+	}
+
+	// Ctrl+Delete at end — no-op.
+	text2 := "a"
+	cursor2 := 1
+	s2 := NewState(&text2, &cursor2, nil, nil)
+	b2 := NewBinding(Props{}, s2)
+	if b2.ApplyEvent(evt) {
+		t.Error("Ctrl+Delete at end returned true, want false")
+	}
+}
+
+func TestCtrlA(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := runeEvent('a', core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+A returned true, want false")
+	}
+	if selStart != 0 {
+		t.Errorf("selStart after Ctrl+A = %d, want 0", selStart)
+	}
+	if selEnd != 5 {
+		t.Errorf("selEnd after Ctrl+A = %d, want 5", selEnd)
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after Ctrl+A = %d, want 5", s.Cursor())
+	}
+}
+
+func TestCtrlAEmptyText(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := runeEvent('a', core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+A on empty text returned true, want false")
+	}
+	if selStart != 0 || selEnd != 0 {
+		t.Errorf("selStart/selEnd after Ctrl+A on empty = %d/%d, want 0/0", selStart, selEnd)
+	}
+}
+
+func TestCtrlDoesNotInsertRune(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	// Ctrl+'x' should NOT insert 'x'.
+	evt := runeEvent('x', core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+rune returned true, want false")
+	}
+	if s.Text() != "" {
+		t.Errorf("text after Ctrl+rune = %q, want empty", s.Text())
+	}
+}
+
+func TestHomeWithShiftSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Home", core.ShiftMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Shift+Home returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Shift+Home = %d, want 0", s.Cursor())
+	}
+	if selStart != 0 {
+		t.Errorf("selStart after Shift+Home = %d, want 0", selStart)
+	}
+	if selEnd != 3 {
+		t.Errorf("selEnd after Shift+Home = %d, want 3", selEnd)
+	}
+}
+
+func TestEndWithShiftSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 1
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("End", core.ShiftMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Shift+End returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after Shift+End = %d, want 5", s.Cursor())
+	}
+	if selStart != 1 {
+		t.Errorf("selStart after Shift+End = %d, want 1", selStart)
+	}
+	if selEnd != 5 {
+		t.Errorf("selEnd after Shift+End = %d, want 5", selEnd)
+	}
+}
+
+func TestShiftArrowExtendsSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 2
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	// Shift+ArrowRight.
+	evt := keyEvent("ArrowRight", core.ShiftMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Shift+ArrowRight returned true, want false")
+	}
+	if s.Cursor() != 3 {
+		t.Errorf("cursor after Shift+Right = %d, want 3", s.Cursor())
+	}
+	if selStart != 2 {
+		t.Errorf("selStart = %d, want 2", selStart)
+	}
+	if selEnd != 3 {
+		t.Errorf("selEnd = %d, want 3", selEnd)
+	}
+
+	// Shift+ArrowLeft shrinks then extends left.
+	leftEvt := keyEvent("ArrowLeft", core.ShiftMask)
+	if b.ApplyEvent(leftEvt) {
+		t.Error("Shift+ArrowLeft returned true, want false")
+	}
+	if s.Cursor() != 2 {
+		t.Errorf("cursor after Shift+Left back = %d, want 2", s.Cursor())
+	}
+	if selStart != 2 {
+		t.Errorf("selStart after Shift+Left back = %d, want 2", selStart)
+	}
+	if selEnd != 3 {
+		t.Errorf("selEnd after Shift+Left back = %d, want 3", selEnd)
+	}
+
+	// Non-Shift Arrow clears selection.
+	plainLeft := keyEvent("ArrowLeft", 0)
+	b.ApplyEvent(plainLeft)
+	if s.Cursor() != 1 {
+		t.Errorf("cursor after plain left = %d, want 1", s.Cursor())
+	}
+	if selStart != 1 || selEnd != 1 {
+		t.Errorf("sel after plain left = %d/%d, want 1/1", selStart, selEnd)
+	}
+}
+
+func TestDeleteInMiddleOfMultiByte(t *testing.T) {
+	t.Parallel()
+	text := "a\u00e9c" // a, é (2 bytes), c — 3 runes
+	cursor := 1        // at é
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	if !b.ApplyEvent(keyEvent("Delete", 0)) {
+		t.Error("Delete on multi-byte text returned false")
+	}
+	if got := s.Text(); got != "ac" {
+		t.Errorf("text after Delete multi-byte = %q, want %q", got, "ac")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor after Delete multi-byte = %d, want 1", s.Cursor())
+	}
+}
+
+func TestWordBoundaryForward(t *testing.T) {
+	t.Parallel()
+	runes := []rune("hello world")
+
+	// From start of "hello", forward to boundary after "hello".
+	got := wordBoundary(runes, 0, 1)
+	if got != 5 {
+		t.Errorf("wordBoundary('hello world', 0, forward) = %d, want 5", got)
+	}
+
+	// From start of "world", forward to end.
+	got = wordBoundary(runes, 6, 1)
+	if got != 11 {
+		t.Errorf("wordBoundary('hello world', 6, forward) = %d, want 11", got)
+	}
+
+	// From space, forward to end of "world".
+	got = wordBoundary(runes, 5, 1)
+	if got != 11 {
+		t.Errorf("wordBoundary('hello world', 5, forward) = %d, want 11", got)
+	}
+}
+
+func TestWordBoundaryBackward(t *testing.T) {
+	t.Parallel()
+	runes := []rune("hello world")
+
+	// From start of "world", backward to start of "hello".
+	got := wordBoundary(runes, 6, -1)
+	if got != 0 {
+		t.Errorf("wordBoundary('hello world', 6, backward) = %d, want 0", got)
+	}
+
+	// From end of text, backward to start of "world".
+	got = wordBoundary(runes, 11, -1)
+	if got != 6 {
+		t.Errorf("wordBoundary('hello world', 11, backward) = %d, want 6", got)
+	}
+
+	// From start, backward stays at 0.
+	got = wordBoundary(runes, 0, -1)
+	if got != 0 {
+		t.Errorf("wordBoundary('hello world', 0, backward) = %d, want 0", got)
+	}
+}
+
+func TestWordBoundaryUnderscoreIsWordChar(t *testing.T) {
+	t.Parallel()
+	runes := []rune("abc_def")
+
+	// Forward from 0 goes through entire identifier to end.
+	got := wordBoundary(runes, 0, 1)
+	if got != 7 {
+		t.Errorf("wordBoundary('abc_def', 0, forward) = %d, want 7", got)
+	}
+
+	// Backward from end goes to start of identifier.
+	got = wordBoundary(runes, 7, -1)
+	if got != 0 {
+		t.Errorf("wordBoundary('abc_def', 7, backward) = %d, want 0", got)
+	}
+}
+
+func TestWordBoundaryEmpty(t *testing.T) {
+	t.Parallel()
+	runes := []rune("")
+	got := wordBoundary(runes, 0, 1)
+	if got != 0 {
+		t.Errorf("wordBoundary('', 0, forward) = %d, want 0", got)
+	}
+	got = wordBoundary(runes, 0, -1)
+	if got != 0 {
+		t.Errorf("wordBoundary('', 0, backward) = %d, want 0", got)
+	}
+}
+
+func TestWordBoundarySingleChar(t *testing.T) {
+	t.Parallel()
+	runes := []rune("a")
+	got := wordBoundary(runes, 0, 1)
+	if got != 1 {
+		t.Errorf("wordBoundary('a', 0, forward) = %d, want 1", got)
+	}
+	got = wordBoundary(runes, 1, -1)
+	if got != 0 {
+		t.Errorf("wordBoundary('a', 1, backward) = %d, want 0", got)
+	}
+}
+
+func TestCtrlArrowRightAlreadyAtEnd(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 5
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("ArrowRight", core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+Right at end returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor = %d, want 5", s.Cursor())
+	}
+}
+
+func TestCtrlArrowLeftAlreadyAtStart(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("ArrowLeft", core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+Left at start returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor = %d, want 0", s.Cursor())
+	}
+}
+
+func TestCtrlBackspaceAtStart(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Backspace", core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+Backspace at start returned true, want false")
+	}
+	if s.Text() != "hello" {
+		t.Errorf("text = %q, want %q", s.Text(), "hello")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor = %d, want 0", s.Cursor())
+	}
+}
+
+func TestCtrlDeleteAtEnd(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 5
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Delete", core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+Delete at end returned true, want false")
+	}
+	if s.Text() != "hello" {
+		t.Errorf("text = %q, want %q", s.Text(), "hello")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor = %d, want 5", s.Cursor())
+	}
+}
