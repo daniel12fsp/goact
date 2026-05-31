@@ -14,6 +14,10 @@ type Runtime struct {
 	clock     Clock         // time source for deterministic testing
 	counters  FrameCounters
 
+	// Cursor blink state: global toggle at ~530ms intervals.
+	cursorBlinkVisible bool
+	lastBlinkToggle    time.Time
+
 	// Lifecycle state machine for runtime lifecycle tracking.
 	lifecycle LifecycleStateMachine
 
@@ -32,9 +36,11 @@ func NewRuntime(clock Clock, maxHz float64) *Runtime {
 		period = time.Duration(float64(time.Second) / maxHz)
 	}
 	return &Runtime{
-		clock:     clock,
-		maxHz:     maxHz,
-		minPeriod: period,
+		clock:               clock,
+		maxHz:               maxHz,
+		minPeriod:           period,
+		cursorBlinkVisible:  true,
+		lastBlinkToggle:     clock.Now(),
 	}
 }
 
@@ -85,11 +91,18 @@ func (r *Runtime) BeginFrame() bool {
 }
 
 // EndFrame completes the current frame. Resets dirty, updates timing,
-// and records a frame in the counters.
+// records a frame in the counters, and toggles cursor blink every ~530ms.
 func (r *Runtime) EndFrame() {
-	r.lastFrame = r.clock.Now()
+	now := r.clock.Now()
+	r.lastFrame = now
 	r.dirty = false
 	r.counters.RecordFrame()
+
+	// Toggle cursor blink every ~530ms.
+	if r.clock.Since(r.lastBlinkToggle) >= 530*time.Millisecond {
+		r.cursorBlinkVisible = !r.cursorBlinkVisible
+		r.lastBlinkToggle = now
+	}
 }
 
 // Counters returns a snapshot of the frame counters.
@@ -122,6 +135,10 @@ func (r *Runtime) LifecycleState() LifecycleState {
 	return r.lifecycle.State()
 }
 
+// CursorBlinkVisible returns whether the cursor blink is in the visible
+// phase. Only meaningful for focused input fields.
+func (r *Runtime) CursorBlinkVisible() bool { return r.cursorBlinkVisible }
+
 // Reset clears all runtime state including counters and last image.
 func (r *Runtime) Reset() {
 	r.dirty = false
@@ -129,6 +146,8 @@ func (r *Runtime) Reset() {
 	r.lastFrame = time.Time{}
 	r.counters = FrameCounters{}
 	r.lifecycle = LifecycleStateMachine{}
+	r.cursorBlinkVisible = true
+	r.lastBlinkToggle = time.Time{}
 	r.lastImageWidth = 0
 	r.lastImageHeight = 0
 	r.lastImagePixels = nil

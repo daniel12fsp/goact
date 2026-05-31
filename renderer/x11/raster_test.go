@@ -250,3 +250,110 @@ func TestRasterize_SetFontProvider(t *testing.T) {
 	r.SetFontProvider(font.BitmapProvider())
 	// Just verifies no panic.
 }
+
+// ---------------------------------------------------------------------------
+// Conditional style resolution tests (resolveConditionalStyle is unexported)
+// ---------------------------------------------------------------------------
+
+func TestResolveConditionalStyle_ErrorWins(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{
+		HasError:    true,
+		StyleError:  "error-style",
+		HasFocus:    true,
+		StyleFocused: "focused-style",
+		Hovered:     true,
+		StyleHover:  "hover-style",
+	})
+	if result != "error-style" {
+		t.Errorf("expected error-style, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyle_FocusedWins(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{
+		HasFocus:     true,
+		StyleFocused: "focused-style",
+		Hovered:      true,
+		StyleHover:   "hover-style",
+		HasError:     false,
+	})
+	if result != "focused-style" {
+		t.Errorf("expected focused-style, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyle_HoverWins(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{
+		Hovered:    true,
+		StyleHover: "hover-style",
+	})
+	if result != "hover-style" {
+		t.Errorf("expected hover-style, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyle_BaseFallback(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{
+		HasFocus: true, // HasFocus true but no FocusedStyle
+	})
+	if result != "base" {
+		t.Errorf("expected base, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyle_BaseWhenNoConditions(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{})
+	if result != "base" {
+		t.Errorf("expected base, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyle_ErrorWinsOverFocusNoError(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{
+		HasError:     true,
+		StyleError:   "err",
+		HasFocus:     true,
+		StyleFocused: "foc",
+	})
+	if result != "err" {
+		t.Errorf("error style should win over focused, got %q", result)
+	}
+	// No error: focused should win.
+	result = r.resolveConditionalStyle("base", layout.InputFieldData{
+		HasFocus:     true,
+		StyleFocused: "foc",
+		Hovered:      true,
+		StyleHover:   "hov",
+	})
+	if result != "foc" {
+		t.Errorf("focused style should win over hover, got %q", result)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Cursor blink tests
+// ---------------------------------------------------------------------------
+
+func TestSetCursorBlinkVisible(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	// Default should be true.
+	if !r.cursorBlinkVisible {
+		t.Error("expected cursorBlinkVisible to default to true")
+	}
+
+	r.SetCursorBlinkVisible(false)
+	if r.cursorBlinkVisible {
+		t.Error("expected cursorBlinkVisible to be false after Set(false)")
+	}
+
+	r.SetCursorBlinkVisible(true)
+	if !r.cursorBlinkVisible {
+		t.Error("expected cursorBlinkVisible to be true after Set(true)")
+	}
+}

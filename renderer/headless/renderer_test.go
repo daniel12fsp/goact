@@ -1128,6 +1128,325 @@ func TestRasterize_InputFieldClampedCursor(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Conditional style tests: D003 priority (error > focused > hover > base)
+// ---------------------------------------------------------------------------
+
+func TestRasterize_ConditionalStyleErrorWins(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("base", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	reg.Register("error-style", styles.WithForeground(styles.NewColor(255, 0, 0, 255)))
+	reg.Register("focused-style", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "base",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:        "hello",
+				HasFocus:    true,
+				HasError:    true,
+				StyleError:  "error-style",
+				StyleFocused: "focused-style",
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Text should be red (error-style foreground), not green (focused-style).
+	redFound := false
+	greenFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 58 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 255 && buf.Pixels[idx+1] == 0 && buf.Pixels[idx+2] == 0 && buf.Pixels[idx+3] == 255 {
+				redFound = true
+			}
+			if buf.Pixels[idx+0] == 0 && buf.Pixels[idx+1] == 255 && buf.Pixels[idx+2] == 0 && buf.Pixels[idx+3] == 255 {
+				greenFound = true
+			}
+		}
+	}
+	if !redFound {
+		t.Error("error style not applied (no red pixels)")
+	}
+	if greenFound {
+		t.Error("focused style incorrectly applied (green pixels when error should win)")
+	}
+}
+
+func TestRasterize_ConditionalStyleFocusedWins(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("base", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	reg.Register("focused-style", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	reg.Register("hover-style", styles.WithForeground(styles.NewColor(0, 0, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "base",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:         "hello",
+				HasFocus:     true,
+				Hovered:      true,
+				StyleFocused: "focused-style",
+				StyleHover:   "hover-style",
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	greenFound := false
+	blueFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 58 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 0 && buf.Pixels[idx+1] == 255 && buf.Pixels[idx+2] == 0 && buf.Pixels[idx+3] == 255 {
+				greenFound = true
+			}
+			if buf.Pixels[idx+0] == 0 && buf.Pixels[idx+1] == 0 && buf.Pixels[idx+2] == 255 && buf.Pixels[idx+3] == 255 {
+				blueFound = true
+			}
+		}
+	}
+	if !greenFound {
+		t.Error("focused style not applied (no green pixels)")
+	}
+	if blueFound {
+		t.Error("hover style incorrectly applied (blue pixels when focused should win)")
+	}
+}
+
+func TestRasterize_ConditionalStyleHoverWins(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("base", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	reg.Register("hover-style", styles.WithForeground(styles.NewColor(0, 0, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "base",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:       "hello",
+				Hovered:    true,
+				StyleHover: "hover-style",
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	blueFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 58 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 0 && buf.Pixels[idx+1] == 0 && buf.Pixels[idx+2] == 255 && buf.Pixels[idx+3] == 255 {
+				blueFound = true
+				break
+			}
+		}
+	}
+	if !blueFound {
+		t.Error("hover style not applied (no blue pixels)")
+	}
+}
+
+func TestRasterize_ConditionalStyleBaseFallback(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("base", styles.WithForeground(styles.NewColor(200, 200, 200, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "base",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:     "hello",
+				HasFocus: true,
+				// No FocusedStyle set — should fall back to base
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	grayFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 58 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 200 && buf.Pixels[idx+1] == 200 && buf.Pixels[idx+2] == 200 && buf.Pixels[idx+3] == 255 {
+				grayFound = true
+				break
+			}
+		}
+	}
+	if !grayFound {
+		t.Error("base style not applied when no conditional style is defined")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Cursor blink tests
+// ---------------------------------------------------------------------------
+
+func TestRasterize_CursorBlinkHiddenNoCursor(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+	r.SetCursorBlinkVisible(false)
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:     "AB",
+				CursorPos: 2,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// No cursor bar should be drawn when blink is off.
+	// A cursor is a vertical line of at least 8 contiguous pixels in one column.
+	cursorFound := false
+	for x := 2; x < 58; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 && buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if cursorFound {
+		t.Error("cursor bar found when blink is hidden")
+	}
+
+	// But text pixels should still exist.
+	textFound := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 2; x < 58 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 && buf.Pixels[idx+3] == 255 {
+				textFound = true
+				break
+			}
+		}
+		if textFound {
+			break
+		}
+	}
+	if !textFound {
+		t.Error("text pixels missing when cursor blink is hidden")
+	}
+}
+
+func TestRasterize_CursorBlinkVisibleShowsCursor(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+	r.SetCursorBlinkVisible(true) // default is true, explicit for clarity
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:     "AB",
+				CursorPos: 2,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Cursor bar should appear when blink is visible.
+	cursorFound := false
+	for x := 2; x < 58; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 && buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found when blink is visible")
+	}
+}
+
+func TestRasterize_CursorBlinkNoFocusNoCursor(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+	r.SetCursorBlinkVisible(true)
+
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(2, 2, 56, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:     "AB",
+				CursorPos: 2,
+				HasFocus:  false, // not focused
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// No cursor when not focused, even with blink visible.
+	cursorFound := false
+	for x := 2; x < 58; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+1] == 255 && buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 8 {
+			cursorFound = true
+			break
+		}
+	}
+	if cursorFound {
+		t.Error("cursor bar found when field is not focused")
+	}
+}
+
 // rectF is a convenience to create a flex.Rect from x,y,w,h.
 func rectF(x, y, w, h float64) flex.Rect {
 	return flex.Rect{X: x, Y: y, Width: w, Height: h}

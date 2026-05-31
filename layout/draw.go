@@ -37,8 +37,10 @@ type BorderDesc struct {
 }
 
 // InputFieldData carries rendered input field state (text, cursor, selection,
-// placeholder, focus) from layout to renderers. The renderer reads this from
-// DrawOp.Data when the op represents an input field.
+// placeholder, focus, conditional styles, hover/error) from layout to
+// renderers. The renderer reads this from DrawOp.Data when the op represents
+// an input field and uses these fields to resolve the final style per D003
+// priority: error > focused > hover > base.
 type InputFieldData struct {
 	Text           string
 	CursorPos      int    // rune offset
@@ -46,6 +48,11 @@ type InputFieldData struct {
 	SelectionEnd   int    // rune offset
 	Placeholder    string
 	HasFocus       bool
+	Hovered        bool     // pointer is over this field
+	HasError       bool     // binding has a validation error
+	StyleHover     styles.ID
+	StyleFocused   styles.ID
+	StyleError     styles.ID
 }
 
 // DrawOpBuilder builds draw ops from positioned nodes.
@@ -160,6 +167,8 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// Input field nodes carry text, cursor, selection, placeholder, and focus
 	// data via InputFieldData. This must come before the text-bearing check so
 	// that input fields with non-empty Text are not emitted as plain strings.
+	// Conditional style fields (HoverStyle, FocusedStyle, ErrorStyle) are copied
+	// from the RenderNode for style resolution in the renderer (D003 priority).
 	if n.InputProps != nil {
 		data := InputFieldData{
 			Text:           n.Text,
@@ -168,6 +177,9 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			SelectionEnd:   n.SelectionEnd,
 			Placeholder:    n.Placeholder,
 			HasFocus:       n.HasFocus,
+			StyleHover:     n.HoverStyle,
+			StyleFocused:   n.FocusedStyle,
+			StyleError:     n.ErrorStyle,
 		}
 		b.ops = append(b.ops, DrawOp{
 			Kind:        DrawOpText,

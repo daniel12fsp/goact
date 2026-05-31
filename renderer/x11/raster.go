@@ -33,25 +33,35 @@ import (
 // xgb/xproto primitives. A styles.Registry is optional for resolving
 // style IDs to concrete colours.
 type Rasterizer struct {
-	conn         *xgb.Conn
-	window       xproto.Window
-	width        int
-	height       int
-	registry     *styles.Registry
-	fontProvider font.Provider
+	conn                *xgb.Conn
+	window              xproto.Window
+	width               int
+	height              int
+	registry            *styles.Registry
+	fontProvider        font.Provider
+	cursorBlinkVisible  bool
 }
 
 // NewRasterizer creates an X11 Rasterizer that draws into the given
 // window. The connection and window must already be initialised by
 // the X11 driver. If registry is nil, style IDs are not resolved.
+// Cursor blink starts visible.
 func NewRasterizer(conn *xgb.Conn, window xproto.Window, width, height int, registry *styles.Registry) *Rasterizer {
 	return &Rasterizer{
-		conn:     conn,
-		window:   window,
-		width:    width,
-		height:   height,
-		registry: registry,
+		conn:                conn,
+		window:              window,
+		width:               width,
+		height:              height,
+		registry:            registry,
+		cursorBlinkVisible:  true,
 	}
+}
+
+// SetCursorBlinkVisible sets whether the cursor blink is in the visible
+// phase. The renderer draws a cursor for focused input fields only when
+// this is true.
+func (r *Rasterizer) SetCursorBlinkVisible(v bool) {
+	r.cursorBlinkVisible = v
 }
 
 // SetFontProvider sets the font provider used for text rendering.
@@ -216,6 +226,9 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 
 	inp, isInput := op.Data.(layout.InputFieldData)
 
+	// Resolve conditional style per D003 priority: error > focused > hover > base.
+	resolvedStyle := r.resolveConditionalStyle(op.Style, inp)
+
 	var text string
 	var isPlaceholder bool
 	if isInput {
@@ -232,16 +245,16 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	}
 
 	if text == "" {
-		// Cursor on empty focused field.
-		if isInput && inp.HasFocus {
-			fgPixelEmpty := r.resolveFGPixel(op.Style)
+		// Cursor on empty focused field when blink visible.
+		if isInput && inp.HasFocus && r.cursorBlinkVisible {
+			fgPixelEmpty := r.resolveFGPixel(resolvedStyle)
 			xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{fgPixelEmpty})
 			drawCursorX11(r.conn, r.window, gc, originX, originY, face)
 		}
 		return nil
 	}
 
-	fgPixel := r.resolveFGPixel(op.Style)
+	fgPixel := r.resolveFGPixel(resolvedStyle)
 
 	// Compute glyph advances for cursor and selection positions.
 	runes := []rune(text)
@@ -346,8 +359,8 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		return err
 	}
 
-	// Cursor bar — restore GC foreground to text color first.
-	if isInput && inp.HasFocus {
+	// Cursor bar — only draw when blink is visible.
+	if isInput && inp.HasFocus && r.cursorBlinkVisible {
 		cursorPos := inp.CursorPos
 		if cursorPos > len(runes) {
 			cursorPos = len(runes)
@@ -374,6 +387,23 @@ func drawCursorX11(conn *xgb.Conn, window xproto.Window, gc xproto.Gcontext, x, 
 	xproto.PolyFillRectangle(conn, xproto.Drawable(window), gc, []xproto.Rectangle{
 		{X: int16(x), Y: int16(y), Width: 1, Height: uint16(cursorH)},
 	})
+}
+
+// resolveConditionalStyle selects the active style per D003 priority:
+// error > focused > hover > base (op.Style). Returns the base style when
+// no conditional style applies or the conditional style is empty.
+func (r *Rasterizer) resolveConditionalStyle(base styles.ID, inp layout.InputFieldData) styles.ID {
+	// Error > focused > hover > base.
+	if inp.HasError && inp.StyleError != "" {
+		return inp.StyleError
+	}
+	if inp.HasFocus && inp.StyleFocused != "" {
+		return inp.StyleFocused
+	}
+	if inp.Hovered && inp.StyleHover != "" {
+		return inp.StyleHover
+	}
+	return base
 }
 
 func (r *Rasterizer) resolveFGPixel(sid styles.ID) uint32 {

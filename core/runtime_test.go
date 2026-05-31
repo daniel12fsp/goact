@@ -296,3 +296,87 @@ func TestMetricsFromFramesAggregates(t *testing.T) {
 		t.Errorf("avg: want 20ms, got %v", m.AvgFrameTime)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Cursor blink tests
+// ---------------------------------------------------------------------------
+
+func TestCursorBlink_StartsVisible(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	if !rt.CursorBlinkVisible() {
+		t.Error("expected cursor blink to start visible")
+	}
+}
+
+func TestCursorBlink_TogglesAfter530ms(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// Advance 530ms at EndFrame -> toggles.
+	fc.Advance(530 * time.Millisecond)
+	rt.EndFrame()
+	if rt.CursorBlinkVisible() {
+		t.Error("expected cursor blink to toggle to hidden after 530ms")
+	}
+
+	// Advance another 530ms -> toggles back.
+	fc.Advance(530 * time.Millisecond)
+	rt.EndFrame()
+	if !rt.CursorBlinkVisible() {
+		t.Error("expected cursor blink to toggle back to visible after 1060ms")
+	}
+}
+
+func TestCursorBlink_DoesNotToggleBefore530ms(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// Advance only 100ms -> should not toggle.
+	fc.Advance(100 * time.Millisecond)
+	rt.EndFrame()
+	if !rt.CursorBlinkVisible() {
+		t.Error("expected cursor blink to stay visible after only 100ms")
+	}
+
+	// Advance 400ms (total 500ms from start) -> still under 530ms.
+	fc.Advance(400 * time.Millisecond)
+	rt.EndFrame()
+	if !rt.CursorBlinkVisible() {
+		t.Error("expected cursor blink to stay visible after 500ms total")
+	}
+}
+
+func TestCursorBlink_ResetRestartsBlink(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// Toggle once.
+	fc.Advance(530 * time.Millisecond)
+	rt.EndFrame()
+	if rt.CursorBlinkVisible() {
+		t.Fatal("expected blink to toggle to hidden")
+	}
+
+	// Reset should restore visible.
+	rt.Reset()
+	if !rt.CursorBlinkVisible() {
+		t.Error("expected blink visible after Reset")
+	}
+}
+
+func TestCursorBlink_VisibleAfterNoTimePassed(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// EndFrame with no time passed -> should not toggle.
+	rt.EndFrame()
+	if !rt.CursorBlinkVisible() {
+		t.Error("expected blink visible with no time passed")
+	}
+}

@@ -21,18 +21,27 @@ var SelectionHighlightColor = styles.NewColor(59, 130, 246, 80) // blue-ish, sem
 // Image pixel providers are supplied per Rasterize call because images
 // are resource handles resolved per frame.
 type Rasterizer struct {
-	registry     *styles.Registry
-	fontProvider font.Provider
+	registry            *styles.Registry
+	fontProvider        font.Provider
+	cursorBlinkVisible  bool
 }
 
 // NewRasterizer creates a Rasterizer that resolves styles via registry and
 // loads glyphs via fontProvider. Both may be nil (styles default to zero,
-// text ops render nothing).
+// text ops render nothing). Cursor blink starts visible.
 func NewRasterizer(registry *styles.Registry, fontProvider font.Provider) *Rasterizer {
 	return &Rasterizer{
-		registry:     registry,
-		fontProvider: fontProvider,
+		registry:           registry,
+		fontProvider:       fontProvider,
+		cursorBlinkVisible: true,
 	}
+}
+
+// SetCursorBlinkVisible sets whether the cursor blink is in the visible
+// phase. The renderer draws a cursor for focused input fields only when
+// this is true.
+func (r *Rasterizer) SetCursorBlinkVisible(v bool) {
+	r.cursorBlinkVisible = v
 }
 
 // Rasterize renders ops into buf in order. imageProviders maps an image
@@ -179,6 +188,9 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	inp, isInput := op.Data.(layout.InputFieldData)
 
+	// Resolve conditional style per D003 priority: error > focused > hover > base.
+	resolvedStyle := r.resolveConditionalStyle(op.Style, inp)
+
 	// Determine what text to render: for input fields, use Text if non-empty,
 	// otherwise Placeholder. For plain string ops, use the string directly.
 	var text string
@@ -195,14 +207,14 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	}
 
 	if text == "" {
-		// Still draw cursor on empty focused field.
-		if isInput && inp.HasFocus {
-			drawCursor(buf, face, originX, originY, baseline, inp.CursorPos, fgOrDefault(r, op.Style), cr)
+		// Still draw cursor on empty focused field when blink visible.
+		if isInput && inp.HasFocus && r.cursorBlinkVisible {
+			drawCursor(buf, face, originX, originY, baseline, inp.CursorPos, fgOrDefault(r, resolvedStyle), cr)
 		}
 		return
 	}
 
-	fg := fgOrDefault(r, op.Style)
+	fg := fgOrDefault(r, resolvedStyle)
 
 	// Compute rune → pixel advance for cursor and selection positioning.
 	glyphAdvances := computeGlyphAdvances(face, text)
@@ -241,8 +253,8 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 		x += g.Advance + face.Kerning(0, rn)
 	}
 
-	// Cursor bar: drawn after text.
-	if isInput && inp.HasFocus {
+	// Cursor bar: drawn after text only when blink is visible.
+	if isInput && inp.HasFocus && r.cursorBlinkVisible {
 		cursorPos := inp.CursorPos
 		runes := []rune(text)
 		if cursorPos > len(runes) {
@@ -330,6 +342,23 @@ func dimColor(c styles.Color, alpha uint8) styles.Color {
 	}
 	r, g, b, _ := c.RGBA()
 	return styles.NewColor(r, g, b, a)
+}
+
+// resolveConditionalStyle selects the active style per D003 priority:
+// error > focused > hover > base (op.Style). Returns the base style when
+// no conditional style applies or the conditional style is empty.
+func (r *Rasterizer) resolveConditionalStyle(base styles.ID, inp layout.InputFieldData) styles.ID {
+	// Error > focused > hover > base.
+	if inp.HasError && inp.StyleError != "" {
+		return inp.StyleError
+	}
+	if inp.HasFocus && inp.StyleFocused != "" {
+		return inp.StyleFocused
+	}
+	if inp.Hovered && inp.StyleHover != "" {
+		return inp.StyleHover
+	}
+	return base
 }
 
 // fgOrDefault resolves the foreground color, returning white as default.
