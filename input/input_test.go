@@ -1,6 +1,7 @@
 package input
 
 import (
+	"errors"
 	"testing"
 
 	"toolkit/core"
@@ -1139,5 +1140,240 @@ func TestCtrlDeleteWithSelection(t *testing.T) {
 	}
 	if s.Cursor() != 1 {
 		t.Errorf("cursor = %d, want 1", s.Cursor())
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Validation hook tests (TASK-018)
+// ---------------------------------------------------------------------------
+
+func TestValidateCalledAfterMutation(t *testing.T) {
+	t.Parallel()
+	var called bool
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{
+		Validate: func(txt string) error {
+			called = true
+			return nil
+		},
+	}, s)
+
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'a'},
+	})
+	if !called {
+		t.Error("Validate was not called after text mutation")
+	}
+}
+
+func TestValidationErrorStoredOnBinding(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{
+		Validate: func(txt string) error {
+			return errors.New("invalid")
+		},
+	}, s)
+
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'a'},
+	})
+
+	if err := b.ValidationError(); err == nil {
+		t.Error("ValidationError() = nil, want error")
+	} else if err.Error() != "invalid" {
+		t.Errorf("ValidationError() = %q, want %q", err.Error(), "invalid")
+	}
+}
+
+func TestValidationErrorClearedOnValidInput(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{
+		Validate: func(txt string) error {
+			if txt == "bad" {
+				return errors.New("invalid")
+			}
+			return nil
+		},
+	}, s)
+
+	// Type "b" — valid
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'b'},
+	})
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v, want nil after valid input", err)
+	}
+
+	// Type "a" — now "ba" — still valid
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'a'},
+	})
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v, want nil after valid input", err)
+	}
+
+	// Type "d" — now "bad" — invalid
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'd'},
+	})
+	if err := b.ValidationError(); err == nil {
+		t.Error("ValidationError() = nil, want error after 'bad'")
+	} else if err.Error() != "invalid" {
+		t.Errorf("ValidationError() = %q, want %q", err.Error(), "invalid")
+	}
+
+	// Backspace — now "ba" — valid again, error cleared
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Key: "Backspace"},
+	})
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v, want nil after fixing input", err)
+	}
+}
+
+func TestValidateNilNoError(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s) // Validate is nil
+
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'a'},
+	})
+
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v, want nil when Validate is nil", err)
+	}
+}
+
+func TestRequiredReturnsErrorOnEmpty(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{Required: true}, s)
+
+	// Insert then backspace to leave empty — triggers validation.
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'a'},
+	})
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v, want nil when non-empty", err)
+	}
+
+	// Backspace to empty
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Key: "Backspace"},
+	})
+	if err := b.ValidationError(); err == nil {
+		t.Error("ValidationError() = nil, want error when Required and empty")
+	} else if err.Error() != "required" {
+		t.Errorf("ValidationError() = %q, want %q", err.Error(), "required")
+	}
+}
+
+func TestRequiredWithValidateCustom(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	// Both Required and Validate set.
+	b := NewBinding(Props{
+		Required: true,
+		Validate: func(txt string) error {
+			if txt == "" {
+				return nil // not reached — Required takes precedence
+			}
+			return nil
+		},
+	}, s)
+
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'x'},
+	})
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v, want nil after valid input with Required+Validate", err)
+	}
+
+	// Backspace to empty — Required takes precedence.
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Key: "Backspace"},
+	})
+	if err := b.ValidationError(); err == nil {
+		t.Error("ValidationError() = nil, want 'required' error on empty")
+	} else if err.Error() != "required" {
+		t.Errorf("ValidationError() = %q, want %q", err.Error(), "required")
+	}
+}
+
+func TestValidationNotCalledOnCursorMovement(t *testing.T) {
+	t.Parallel()
+	callCount := 0
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{
+		Validate: func(txt string) error {
+			callCount++
+			return nil
+		},
+	}, s)
+
+	// Cursor movement — no validation call.
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Key: "ArrowLeft"},
+	})
+	if callCount != 0 {
+		t.Errorf("Validate called %d times on cursor movement, want 0", callCount)
+	}
+
+	// Text mutation — validation called.
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Key: "Backspace"},
+	})
+	if callCount != 1 {
+		t.Errorf("Validate called %d times after mutation, want 1", callCount)
+	}
+}
+
+func TestSetValidationError(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	// Manually set error.
+	b.SetValidationError(errors.New("test"))
+	if err := b.ValidationError(); err == nil {
+		t.Error("ValidationError() = nil after SetValidationError, want error")
+	}
+
+	// Clear it.
+	b.SetValidationError(nil)
+	if err := b.ValidationError(); err != nil {
+		t.Errorf("ValidationError() = %v after SetValidationError(nil), want nil", err)
 	}
 }

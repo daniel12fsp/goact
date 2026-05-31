@@ -1,6 +1,7 @@
 package input
 
 import (
+	"errors"
 	"unicode"
 
 	"toolkit/core"
@@ -67,6 +68,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 			*cursorPtr = start
 			b.changed = true
 			updateSelection(b.State, cursor, start, false)
+			b.validateAfterMutation()
 			return true
 		}
 		if cursor == 0 {
@@ -77,6 +79,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		*cursorPtr = newPos
 		b.changed = true
 		updateSelection(b.State, cursor, newPos, false)
+		b.validateAfterMutation()
 		return true
 
 	case ctrl && ke.Key == "Delete":
@@ -85,6 +88,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 			*cursorPtr = start
 			b.changed = true
 			updateSelection(b.State, cursor, start, false)
+			b.validateAfterMutation()
 			return true
 		}
 		if cursor >= runeLen {
@@ -94,6 +98,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		*textPtr = string(append(runes[:cursor], runes[endPos:]...))
 		b.changed = true
 		updateSelection(b.State, cursor, cursor, false)
+		b.validateAfterMutation()
 		return true
 
 	case ctrl && ke.Rune == 'a':
@@ -115,6 +120,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 			*cursorPtr = start
 			b.changed = true
 			updateSelection(b.State, cursor, start, false)
+			b.validateAfterMutation()
 			return true
 		}
 		if cursor >= runeLen {
@@ -123,6 +129,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		*textPtr = string(append(runes[:cursor], runes[cursor+1:]...))
 		b.changed = true
 		updateSelection(b.State, cursor, cursor, false)
+		b.validateAfterMutation()
 		return true
 
 	case ke.Key == "Home":
@@ -147,6 +154,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 			*cursorPtr = start
 			b.changed = true
 			updateSelection(b.State, cursor, start, false)
+			b.validateAfterMutation()
 			return true
 		}
 		if cursor == 0 {
@@ -156,6 +164,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		*cursorPtr = cursor - 1
 		b.changed = true
 		updateSelection(b.State, cursor, cursor-1, false)
+		b.validateAfterMutation()
 		return true
 
 	case ke.Key == "ArrowLeft":
@@ -192,6 +201,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 			*cursorPtr = selStart + 1
 			b.changed = true
 			updateSelection(b.State, selStart, selStart+1, false)
+			b.validateAfterMutation()
 			return true
 		}
 		if b.Props.MaxLength > 0 && runeLen >= b.Props.MaxLength {
@@ -201,10 +211,28 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		*cursorPtr = cursor + 1
 		b.changed = true
 		updateSelection(b.State, cursor, cursor+1, false)
+		b.validateAfterMutation()
 		return true
 
 	default:
 		return false
+	}
+}
+
+// validateAfterMutation calls Props.Validate on the current text after a
+// mutation. If Props.Required && text == "", sets a "required" error
+// regardless of whether Validate is set.
+func (b *Binding) validateAfterMutation() {
+	if b.State.textPtr == nil {
+		return
+	}
+	text := *b.State.textPtr
+	if b.Props.Required && text == "" {
+		b.validationErr = errors.New("required")
+	} else if b.Props.Validate != nil {
+		b.validationErr = b.Props.Validate(text)
+	} else {
+		b.validationErr = nil
 	}
 }
 

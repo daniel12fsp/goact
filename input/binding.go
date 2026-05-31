@@ -2,9 +2,10 @@ package input
 
 // Binding wires Props to State and tracks whether the text changed.
 type Binding struct {
-	Props   Props
-	State   *State
-	changed bool
+	Props         Props
+	State         *State
+	changed       bool
+	validationErr error
 }
 
 // NewBinding creates a Binding with the given props and state.
@@ -24,4 +25,14 @@ func (b *Binding) Changed() bool {
 // ResetChanged clears the changed flag.
 func (b *Binding) ResetChanged() {
 	b.changed = false
+}
+
+// ValidationError returns the last validation error, or nil.
+func (b *Binding) ValidationError() error {
+	return b.validationErr
+}
+
+// SetValidationError sets the validation error on the binding.
+func (b *Binding) SetValidationError(err error) {
+	b.validationErr = err
 }

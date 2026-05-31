@@ -298,6 +298,11 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 			}
 			focused.HandleEvent(changeEvt)
 		}
+		// Read validation error — already set on binding during ApplyEvent.
+		// The renderer reads it via the HitRegion.InputBinding field (TASK-021).
+		if vb, ok := binding.(interface{ ValidationError() error }); ok {
+			_ = vb.ValidationError()
+		}
 	}
 
 	// Dispatch the key event to focused target.
