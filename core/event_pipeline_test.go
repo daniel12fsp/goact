@@ -323,3 +323,278 @@ func (f *fakeInputBinding) ApplyEvent(Event) bool {
 
 func (f *fakeInputBinding) Changed() bool     { return f.changed }
 func (f *fakeInputBinding) ResetChanged()     { f.changed = false }
+
+// fakeDriver records SetCursor calls for testing.
+type fakeDriver struct {
+	lastCursor  CursorShape
+	cursorCalls int
+}
+
+func (d *fakeDriver) Init(config WindowConfig) (Target, error) { return nil, nil }
+func (d *fakeDriver) Poll() ([]Event, error)                   { return nil, nil }
+func (d *fakeDriver) Present() error                           { return nil }
+func (d *fakeDriver) Size() (int, int)                         { return 0, 0 }
+func (d *fakeDriver) Close() error                             { return nil }
+func (d *fakeDriver) SetCursor(shape CursorShape) error {
+	d.lastCursor = shape
+	d.cursorCalls++
+	return nil
+}
+func (d *fakeDriver) Clipboard() Clipboard                         { return nil }
+func (d *fakeDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
+func (d *fakeDriver) Diagnostics() Metrics                         { return Metrics{} }
+
+func TestPipelineHoverEnter(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	drv := &fakeDriver{}
+	p.SetDriver(drv)
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	events := []Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
+	}}
+	p.Process(events, rec)
+
+	// Verify EventPointerEnter was dispatched.
+	foundEnter := false
+	for _, e := range rec.events {
+		if e.Type == EventPointerEnter {
+			foundEnter = true
+			break
+		}
+	}
+	if !foundEnter {
+		t.Error("no EventPointerEnter dispatched on hover enter")
+	}
+
+	// Verify SetCursor was called once.
+	if drv.cursorCalls != 1 {
+		t.Errorf("SetCursor calls = %d, want 1", drv.cursorCalls)
+	}
+	if drv.lastCursor != CursorArrow {
+		t.Errorf("SetCursor shape = %v, want %v", drv.lastCursor, CursorArrow)
+	}
+
+	// Verify recorder got pointer data (not EventPointer itself).
+	for _, e := range rec.events {
+		if e.Type == EventPointer {
+			t.Error("EventPointer should not be forwarded to target")
+		}
+	}
+}
+
+func TestPipelineHoverLeave(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	drv := &fakeDriver{}
+	p.SetDriver(drv)
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// First pointer move: enter.
+	events := []Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
+	}}
+	p.Process(events, rec)
+	rec.events = nil // clear enter events
+
+	// Second pointer move: outside the region → leave.
+	events = []Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 200, Y: 200, Source: "test"},
+	}}
+	p.Process(events, rec)
+
+	// Verify EventPointerLeave was dispatched.
+	foundLeave := false
+	for _, e := range rec.events {
+		if e.Type == EventPointerLeave {
+			foundLeave = true
+			break
+		}
+	}
+	if !foundLeave {
+		t.Error("no EventPointerLeave dispatched on hover leave")
+	}
+
+	// SetCursor should be called twice: once on enter, once on leave.
+	if drv.cursorCalls != 2 {
+		t.Errorf("SetCursor calls = %d, want 2", drv.cursorCalls)
+	}
+}
+
+func TestPipelineHoverNoRegion(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	drv := &fakeDriver{}
+	p.SetDriver(drv)
+	rec := newRecorder("app")
+
+	// No hit regions set up.
+	events := []Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
+	}}
+	p.Process(events, rec)
+
+	// No events should be dispatched.
+	if len(rec.events) != 0 {
+		t.Errorf("got %d events, want 0 (no regions)", len(rec.events))
+	}
+
+	// SetCursor should not be called (no hover target).
+	if drv.cursorCalls != 0 {
+		t.Errorf("SetCursor calls = %d, want 0 (no regions)", drv.cursorCalls)
+	}
+
+	// Mouse should be at (0,0) with no hovered.
+	if p.Mouse().hovered != nil {
+		t.Error("hovered should be nil after pointer at (0,0) with no regions")
+	}
+}
+
+func TestPipelineHoverSamePositionNoDispatch(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	drv := &fakeDriver{}
+	p.SetDriver(drv)
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// First pointer: enter.
+	events := []Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
+	}}
+	p.Process(events, rec)
+	rec.events = nil
+	drv.cursorCalls = 0
+
+	// Second pointer at same position: no change.
+	p.Process(events, rec)
+
+	// No additional events should be dispatched.
+	if len(rec.events) != 0 {
+		t.Errorf("got %d events, want 0 (same position)", len(rec.events))
+	}
+	// SetCursor should not be called again (cursor already correct).
+	if drv.cursorCalls != 0 {
+		t.Errorf("SetCursor calls = %d, want 0 (same position)", drv.cursorCalls)
+	}
+}
+
+func TestPipelineHoverMoveBetweenRegions(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	drv := &fakeDriver{}
+	p.SetDriver(drv)
+	btnA := newRecorder("btn-a")
+	btnB := newRecorder("btn-b")
+
+	regionA := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 50, Height: 40},
+		Action: "btn-a",
+		Z:      1,
+	}
+	regionB := layout.HitRegion{
+		Rect:   flex.Rect{X: 50, Y: 0, Width: 50, Height: 40},
+		Action: "btn-b",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: btnA, Region: regionA},
+		{Target: btnB, Region: regionB},
+	})
+
+	// Hover over btnA.
+	p.Process([]Event{{Type: EventPointer, Data: PointerEventData{X: 25, Y: 20, Source: "test"}}}, btnA)
+	if len(btnA.events) != 1 || btnA.events[0].Type != EventPointerEnter {
+		t.Error("btnA should receive EventPointerEnter")
+	}
+
+	// Move to btnB.
+	btnA.events = nil
+	p.Process([]Event{{Type: EventPointer, Data: PointerEventData{X: 75, Y: 20, Source: "test"}}}, btnB)
+
+	// btnA should get leave.
+	foundLeave := false
+	for _, e := range btnA.events {
+		if e.Type == EventPointerLeave {
+			foundLeave = true
+			break
+		}
+	}
+	if !foundLeave {
+		t.Error("btnA should receive EventPointerLeave when moving to btnB")
+	}
+
+	// btnB should get enter.
+	foundEnter := false
+	for _, e := range btnB.events {
+		if e.Type == EventPointerEnter {
+			foundEnter = true
+			break
+		}
+	}
+	if !foundEnter {
+		t.Error("btnB should receive EventPointerEnter")
+	}
+}
+
+func TestPipelineHoverNilDriverNoCrash(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	// No driver set — headless mode.
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	events := []Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
+	}}
+	// Must not panic.
+	p.Process(events, rec)
+
+	if len(rec.events) != 1 || rec.events[0].Type != EventPointerEnter {
+		t.Error("should still dispatch enter events without driver")
+	}
+}
+
+// Mouse returns the current mouse state (exported for test access).
+func (ep *EventPipeline) Mouse() MouseState {
+	return ep.mouse
+}

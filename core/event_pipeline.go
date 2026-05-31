@@ -9,6 +9,21 @@ type EventPipeline struct {
 	disp          *Dispatcher
 	regions       []HitResult // last layout hit-region map
 	onRenderDirty func()      // callback to mark runtime dirty
+	driver        Driver      // platform driver for cursor changes
+	mouse         MouseState  // pointer state (hover, drag, buttons)
+}
+
+// MouseState tracks pointer state across the event pipeline.
+// hovered is the most recent hit result from pointer hit-testing;
+// nil means no target is under the pointer.
+type MouseState struct {
+	hovered    *HitResult
+	buttons    uint8
+	dragTarget Target
+	dragStartX float64
+	dragStartY float64
+	dragLastX  float64
+	dragLastY  float64
 }
 
 // NewEventPipeline creates an EventPipeline backed by a FocusManager
@@ -24,6 +39,12 @@ func NewEventPipeline() *EventPipeline {
 // a state change that should cause a re-render.
 func (ep *EventPipeline) SetDirtyCallback(fn func()) {
 	ep.onRenderDirty = fn
+}
+
+// SetDriver sets the platform driver used for cursor changes.
+// May be nil in headless mode.
+func (ep *EventPipeline) SetDriver(d Driver) {
+	ep.driver = d
 }
 
 // UpdateTree must be called after every layout pass. It provides the
@@ -71,6 +92,9 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 		case EventClose:
 			app.HandleEvent(evt)
 			handled = true
+
+		case EventPointer:
+			ep.handlePointer(evt)
 
 		default:
 			// Other events (resize, scroll, pointer) go directly to app.
@@ -167,6 +191,56 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	ep.disp.DispatchKey(evt, focused)
 
 	return changed
+}
+
+// handlePointer processes a raw pointer event: hit-tests current regions,
+// dispatches EventPointerEnter/Leave on hover changes, and updates the
+// platform cursor.
+func (ep *EventPipeline) handlePointer(evt Event) {
+	pd, ok := evt.Data.(PointerEventData)
+	if !ok {
+		return
+	}
+
+	hit := HitTest(pd.X, pd.Y, ep.regions)
+
+	// Determine old and new hover targets.
+	var oldTarget Target
+	if ep.mouse.hovered != nil {
+		oldTarget = ep.mouse.hovered.Target
+	}
+
+	var newTarget Target
+	if hit != nil {
+		newTarget = hit.Target
+	}
+
+	if newTarget != oldTarget {
+		// Leave old target.
+		if oldTarget != nil {
+			oldTarget.HandleEvent(Event{
+				Type:   EventPointerLeave,
+				Target: oldTarget,
+			})
+		}
+
+		// Enter new target.
+		if newTarget != nil {
+			newTarget.HandleEvent(Event{
+				Type:   EventPointerEnter,
+				Target: newTarget,
+			})
+		}
+
+		// Update cursor. Always Arrow until HitRegion.CursorShape is added
+		// (TASK-010). Future: read hit.Region.CursorShape when available.
+		if ep.driver != nil {
+			_ = ep.driver.SetCursor(CursorArrow)
+		}
+	}
+
+	// Persist current hit for next pointer event.
+	ep.mouse.hovered = hit
 }
 
 // Dispatcher returns the underlying dispatcher for parent registration.
