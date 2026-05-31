@@ -68,6 +68,174 @@
         "path": "root/child[0]",
         "affectedCategory": "geometry"
       }
+    },
+    {
+      "id": "canonical-two-column",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": { "width": 400, "height": 200 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(255,0,0,255)" },
+            "itemOptions": { "grow": "1" }
+          },
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(0,0,255,255)" },
+            "itemOptions": { "grow": "1" }
+          }
+        ]
+      },
+      "expectedRects": [
+        { "x": 0, "y": 0, "width": 200, "height": 200, "label": "child-0" },
+        { "x": 200, "y": 0, "width": 200, "height": 200, "label": "child-1" }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-two-column.png",
+      "x11Parity": true
+    },
+    {
+      "id": "canonical-4x4-grid",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": { "width": 400, "height": 400 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "400px",
+          "wrap": "wrap"
+        },
+        "children": [
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,0,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,255,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,0,255,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,255,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,0,255,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,255,255,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(128,0,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,128,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,0,128,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(128,128,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(128,0,128,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,128,128,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(64,64,64,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(192,192,192,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,128,0,255)" } },
+          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,255,128,255)" } }
+        ]
+      },
+      "expectedRects": [
+        { "x": 0, "y": 0, "width": 100, "height": 100, "label": "row-0-col-0" },
+        { "x": 100, "y": 0, "width": 100, "height": 100, "label": "row-0-col-1" },
+        { "x": 200, "y": 0, "width": 100, "height": 100, "label": "row-0-col-2" },
+        { "x": 300, "y": 0, "width": 100, "height": 100, "label": "row-0-col-3" },
+        { "x": 0, "y": 100, "width": 100, "height": 100, "label": "row-1-col-0" },
+        { "x": 100, "y": 100, "width": 100, "height": 100, "label": "row-1-col-1" },
+        { "x": 200, "y": 100, "width": 100, "height": 100, "label": "row-1-col-2" },
+        { "x": 300, "y": 100, "width": 100, "height": 100, "label": "row-1-col-3" },
+        { "x": 0, "y": 200, "width": 100, "height": 100, "label": "row-2-col-0" },
+        { "x": 100, "y": 200, "width": 100, "height": 100, "label": "row-2-col-1" },
+        { "x": 200, "y": 200, "width": 100, "height": 100, "label": "row-2-col-2" },
+        { "x": 300, "y": 200, "width": 100, "height": 100, "label": "row-2-col-3" },
+        { "x": 0, "y": 300, "width": 100, "height": 100, "label": "row-3-col-0" },
+        { "x": 100, "y": 300, "width": 100, "height": 100, "label": "row-3-col-1" },
+        { "x": 200, "y": 300, "width": 100, "height": 100, "label": "row-3-col-2" },
+        { "x": 300, "y": 300, "width": 100, "height": 100, "label": "row-3-col-3" }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-4x4-grid.png",
+      "x11Parity": true
+    },
+    {
+      "id": "canonical-horizontal-center",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": { "width": 400, "height": 200 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px",
+          "justifyContent": "center"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(255,0,0,255)" },
+            "itemOptions": { "width": "100px" }
+          }
+        ]
+      },
+      "expectedRects": [
+        { "x": 150, "y": 0, "width": 100, "height": 200, "label": "centered-child" }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-horizontal-center.png",
+      "x11Parity": true
+    },
+    {
+      "id": "canonical-vertical-center",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": { "width": 400, "height": 200 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px",
+          "alignItems": "center"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(0,0,255,255)" },
+            "itemOptions": {
+              "width": "200px",
+              "height": "100px"
+            }
+          }
+        ]
+      },
+      "expectedRects": [
+        { "x": 0, "y": 50, "width": 200, "height": 100, "label": "vertically-centered" }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-vertical-center.png",
+      "x11Parity": true
+    },
+    {
+      "id": "canonical-both-axis-center",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": { "width": 400, "height": 200 },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px",
+          "justifyContent": "center",
+          "alignItems": "center"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": { "background": "rgba(0,255,0,255)" },
+            "itemOptions": {
+              "width": "100px",
+              "height": "100px"
+            }
+          }
+        ]
+      },
+      "expectedRects": [
+        { "x": 150, "y": 50, "width": 100, "height": 100, "label": "both-axis-centered" }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-both-axis-center.png",
+      "x11Parity": true
     }
   ]
 }

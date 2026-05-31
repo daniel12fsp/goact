@@ -203,8 +203,8 @@ func TestLoadManifest_Smoke(t *testing.T) {
 	if m.Version != 1 {
 		t.Errorf("expected version 1, got %d", m.Version)
 	}
-	if len(m.Fixtures) != 2 {
-		t.Errorf("expected 2 fixtures, got %d", len(m.Fixtures))
+	if len(m.Fixtures) != 7 {
+		t.Errorf("expected 7 fixtures, got %d", len(m.Fixtures))
 	}
 	// Check the smoke fixture.
 	fx0 := m.Fixtures[0]
