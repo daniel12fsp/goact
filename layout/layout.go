@@ -5,6 +5,7 @@ package layout
 import (
 	"math"
 
+	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/render"
 )
@@ -17,6 +18,16 @@ type PositionedNode struct {
 	PaintOrder int // visual paint position (order-modified). 0 for non-flex-item nodes.
 }
 
+// ScrollAxis indicates which direction(s) a container can scroll.
+type ScrollAxis int
+
+const (
+	ScrollNone      ScrollAxis = 0
+	ScrollVertical  ScrollAxis = 1
+	ScrollHorizontal ScrollAxis = 2
+	ScrollBoth      ScrollAxis = 3
+)
+
 // HitRegion defines an interactive area in screen coordinates.
 type HitRegion struct {
 	Rect         flex.Rect
@@ -25,6 +36,10 @@ type HitRegion struct {
 	NodeKind     render.Kind
 	InstanceKey  render.InstanceKey
 	InputBinding any // core.InputBinding for focus/key routing
+
+	TabIndex    int          // sort key for Tab navigation; -1=unset/order last, 0=first
+	ScrollAxis  int          // scroll direction (0=none, 1=vertical, 2=horizontal, 3=both)
+	CursorShape cursor.Shape // cursor to display on hover
 }
 
 const (
@@ -100,6 +115,9 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 				NodeKind:     n.Kind,
 				InstanceKey:  n.InstanceKey,
 				InputBinding: n.InputBinding,
+				TabIndex:     n.TabIndex,
+				ScrollAxis:   n.ScrollAxis,
+				CursorShape:  n.CursorShape,
 			})
 		}
 	}
@@ -113,6 +131,9 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 			NodeKind:     n.Kind,
 			InstanceKey:  n.InstanceKey,
 			InputBinding: n.InputBinding,
+			TabIndex:     n.TabIndex,
+			ScrollAxis:   n.ScrollAxis,
+			CursorShape:  n.CursorShape,
 		})
 	}
 

@@ -2,6 +2,7 @@
 package render
 
 import (
+	"toolkit/cursor"
 	"toolkit/styles"
 	"toolkit/theme"
 )
@@ -72,6 +73,21 @@ type RenderNode struct {
 	EventActions map[string]ActionID // click, focus, blur, change
 	Style        styles.ID
 	Children     []RenderNode
+
+	// Input metadata fields
+	CursorPos     int          // rune offset of cursor (for text inputs)
+	SelectionStart int         // rune offset of selection start
+	SelectionEnd  int          // rune offset of selection end
+	Placeholder   string       // placeholder text shown when empty
+	HasFocus      bool         // whether this node has focus (set by pipeline at render time)
+	Disabled      bool         // field is disabled
+	ReadOnly      bool         // field is read-only
+	CursorShape   cursor.Shape // cursor to display on hover
+	HoverStyle    styles.ID    // style ID applied on hover
+	FocusedStyle  styles.ID    // style ID applied when focused
+	ErrorStyle    styles.ID    // style ID applied on error state
+	ScrollAxis    int          // scroll direction: 0=none, 1=vertical, 2=horizontal, 3=both
+	TabIndex      int          // sort key for Tab navigation; -1=unset/order last, 0=first
 }
 
 // RenderTree is the full render tree for a frame.

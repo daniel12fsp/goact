@@ -159,7 +159,7 @@ func TestStyleReplacementSemantics(t *testing.T) {
 }
 
 func TestInapplicableOnClickWarning(t *testing.T) {
-	t.Parallel()
+	// No t.Parallel — uses global SetDiagnosticsHook.
 	var diags []Diagnostic
 	SetDiagnosticsHook(func(d Diagnostic) {
 		diags = append(diags, d)
@@ -184,7 +184,7 @@ func TestInapplicableOnClickWarning(t *testing.T) {
 }
 
 func TestOnClickOnInteractiveNodesNoWarning(t *testing.T) {
-	t.Parallel()
+	// No t.Parallel — uses global SetDiagnosticsHook.
 	var diags []Diagnostic
 	SetDiagnosticsHook(func(d Diagnostic) {
 		diags = append(diags, d)

@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/render"
 )
@@ -211,6 +212,37 @@ func TestHitRegion_ZOrder(t *testing.T) {
 		if r.Z == 0 {
 			t.Errorf("hit region with action %q has Z=0, expected >0 for tree depth", r.Action)
 		}
+	}
+}
+
+func TestHitRegion_PropagatesInputMetadata(t *testing.T) {
+	// Verify that TabIndex, ScrollAxis, and CursorShape propagate from RenderNode to HitRegion.
+	node := render.RenderNode{
+		Kind:        render.KindView,
+		EventActions: map[string]render.ActionID{"click": "ui:test"},
+		TabIndex:     5,
+		ScrollAxis:   int(ScrollVertical),
+		CursorShape:  cursor.Text,
+	}
+	root := flex.Row(&node)
+	flex.WithContainer(root, flex.WithSize(100, 100))
+	flex.WithItem(&root.Children[0], flex.WithItemWidth(100))
+
+	_, regions := LayoutNode(root, flex.Rect{Width: 100, Height: 100})
+
+	if len(regions) != 1 {
+		t.Fatalf("expected 1 hit region, got %d", len(regions))
+	}
+
+	r := regions[0]
+	if r.TabIndex != 5 {
+		t.Errorf("HitRegion.TabIndex = %d, want 5", r.TabIndex)
+	}
+	if r.ScrollAxis != int(ScrollVertical) {
+		t.Errorf("HitRegion.ScrollAxis = %d, want %d", r.ScrollAxis, ScrollVertical)
+	}
+	if r.CursorShape != cursor.Text {
+		t.Errorf("HitRegion.CursorShape = %v, want %v", r.CursorShape, cursor.Text)
 	}
 }
 
