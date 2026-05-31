@@ -970,3 +970,174 @@ func TestCtrlDeleteAtEnd(t *testing.T) {
 		t.Errorf("cursor = %d, want 5", s.Cursor())
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Selection replacement & ClearSelection (TASK-009)
+// ---------------------------------------------------------------------------
+
+func TestClearSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 2
+	// Use non-nil pointers so HasSelection is true.
+	selStart := 0
+	selEnd := 5
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+
+	s.ClearSelection()
+
+	// HasSelection still true (non-nil pointers), but SelectedText is empty.
+	if !s.HasSelection() {
+		t.Error("HasSelection() after ClearSelection = false, want true (pointers still non-nil)")
+	}
+	if got := s.SelectedText(); got != "" {
+		t.Errorf("SelectedText() after ClearSelection = %q, want empty", got)
+	}
+	if selStart != 2 || selEnd != 2 {
+		t.Errorf("selStart/selEnd after ClearSelection = %d/%d, want 2/2", selStart, selEnd)
+	}
+}
+
+func TestTypingReplacesSelection(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 0
+	selStart := 1
+	selEnd := 3 // range [1,3) = "bc"
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := runeEvent('X', 0)
+	if !b.ApplyEvent(evt) {
+		t.Error("typing with selection returned false, want true")
+	}
+	if got := s.Text(); got != "aXd" {
+		t.Errorf("text after typing over selection = %q, want %q", got, "aXd")
+	}
+	if s.Cursor() != 2 {
+		t.Errorf("cursor after typing over selection = %d, want 2", s.Cursor())
+	}
+}
+
+func TestTypingReplacesBackwardsSelection(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 3
+	selStart := 3 // selStart > selEnd, normalized to [1,3)
+	selEnd := 1
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := runeEvent('Y', 0)
+	if !b.ApplyEvent(evt) {
+		t.Error("typing over backwards selection returned false, want true")
+	}
+	if got := s.Text(); got != "aYd" {
+		t.Errorf("text after typing over backwds selection = %q, want %q", got, "aYd")
+	}
+	if s.Cursor() != 2 {
+		t.Errorf("cursor = %d, want 2", s.Cursor())
+	}
+}
+
+func TestTypingReplacesSelectionRespectsMaxLength(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 0
+	selStart := 1
+	selEnd := 4 // range [1,4) = "bcd"
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{MaxLength: 2}, s) // max 2, selection is 3 chars, replacement is 1 char -> total 2
+
+	evt := runeEvent('X', 0)
+	if !b.ApplyEvent(evt) {
+		t.Error("typing over selection within MaxLength returned false, want true")
+	}
+	if got := s.Text(); got != "aX" {
+		t.Errorf("text = %q, want %q", got, "aX")
+	}
+}
+
+func TestBackspaceWithSelection(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 3
+	selStart := 1
+	selEnd := 3 // [1,3) = "bc"
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Backspace", 0)
+	if !b.ApplyEvent(evt) {
+		t.Error("Backspace with selection returned false, want true")
+	}
+	if got := s.Text(); got != "ad" {
+		t.Errorf("text after Backspace with selection = %q, want %q", got, "ad")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor after Backspace with selection = %d, want 1", s.Cursor())
+	}
+}
+
+func TestDeleteWithSelection(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 0
+	selStart := 1
+	selEnd := 3 // [1,3) = "bc"
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Delete", 0)
+	if !b.ApplyEvent(evt) {
+		t.Error("Delete with selection returned false, want true")
+	}
+	if got := s.Text(); got != "ad" {
+		t.Errorf("text after Delete with selection = %q, want %q", got, "ad")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor after Delete with selection = %d, want 1", s.Cursor())
+	}
+}
+
+func TestCtrlBackspaceWithSelection(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 0
+	selStart := 1
+	selEnd := 3
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Backspace", core.CtrlMask)
+	if !b.ApplyEvent(evt) {
+		t.Error("Ctrl+Backspace with selection returned false, want true")
+	}
+	if got := s.Text(); got != "ad" {
+		t.Errorf("text after Ctrl+Backspace with selection = %q, want %q", got, "ad")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor = %d, want 1", s.Cursor())
+	}
+}
+
+func TestCtrlDeleteWithSelection(t *testing.T) {
+	t.Parallel()
+	text := "abcd"
+	cursor := 0
+	selStart := 1
+	selEnd := 3
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	evt := keyEvent("Delete", core.CtrlMask)
+	if !b.ApplyEvent(evt) {
+		t.Error("Ctrl+Delete with selection returned false, want true")
+	}
+	if got := s.Text(); got != "ad" {
+		t.Errorf("text after Ctrl+Delete with selection = %q, want %q", got, "ad")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor = %d, want 1", s.Cursor())
+	}
+}

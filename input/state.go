@@ -108,3 +108,18 @@ func (s *State) SetSelection(start, end int) {
 		*s.selEndPtr = end
 	}
 }
+
+// ClearSelection resets the selection by setting both start and end to the
+// current cursor position. No-op if selection pointers are nil.
+func (s *State) ClearSelection() {
+	if s.selStartPtr == nil || s.selEndPtr == nil {
+		return
+	}
+	if s.cursorPtr != nil {
+		*s.selStartPtr = *s.cursorPtr
+		*s.selEndPtr = *s.cursorPtr
+	} else {
+		*s.selStartPtr = 0
+		*s.selEndPtr = 0
+	}
+}

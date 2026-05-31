@@ -62,6 +62,13 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 
 	case ctrl && ke.Key == "Backspace":
+		if start, end := selectionRange(b.State, runeLen); start >= 0 {
+			*textPtr = string(append(runes[:start], runes[end:]...))
+			*cursorPtr = start
+			b.changed = true
+			updateSelection(b.State, cursor, start, false)
+			return true
+		}
 		if cursor == 0 {
 			return false
 		}
@@ -73,6 +80,13 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return true
 
 	case ctrl && ke.Key == "Delete":
+		if start, end := selectionRange(b.State, runeLen); start >= 0 {
+			*textPtr = string(append(runes[:start], runes[end:]...))
+			*cursorPtr = start
+			b.changed = true
+			updateSelection(b.State, cursor, start, false)
+			return true
+		}
 		if cursor >= runeLen {
 			return false
 		}
@@ -96,6 +110,13 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 
 	case ke.Key == "Delete":
+		if start, end := selectionRange(b.State, runeLen); start >= 0 {
+			*textPtr = string(append(runes[:start], runes[end:]...))
+			*cursorPtr = start
+			b.changed = true
+			updateSelection(b.State, cursor, start, false)
+			return true
+		}
 		if cursor >= runeLen {
 			return false
 		}
@@ -121,6 +142,13 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 
 	case ke.Key == "Backspace":
+		if start, end := selectionRange(b.State, runeLen); start >= 0 {
+			*textPtr = string(append(runes[:start], runes[end:]...))
+			*cursorPtr = start
+			b.changed = true
+			updateSelection(b.State, cursor, start, false)
+			return true
+		}
 		if cursor == 0 {
 			return false
 		}
@@ -145,6 +173,27 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 
 	case ke.Rune != 0 && !ctrl:
+		if b.State.HasSelection() {
+			selStart := *b.State.selStartPtr
+			selEnd := *b.State.selEndPtr
+			if selStart > selEnd {
+				selStart, selEnd = selEnd, selStart
+			}
+			if selStart < 0 {
+				selStart = 0
+			}
+			if selEnd > runeLen {
+				selEnd = runeLen
+			}
+			if b.Props.MaxLength > 0 && runeLen-(selEnd-selStart)+1 > b.Props.MaxLength {
+				return false
+			}
+			*textPtr = string(append(runes[:selStart], append([]rune{ke.Rune}, runes[selEnd:]...)...))
+			*cursorPtr = selStart + 1
+			b.changed = true
+			updateSelection(b.State, selStart, selStart+1, false)
+			return true
+		}
 		if b.Props.MaxLength > 0 && runeLen >= b.Props.MaxLength {
 			return false
 		}
@@ -223,4 +272,27 @@ func updateSelection(state *State, oldPos, newPos int, shift bool) {
 	} else {
 		state.SetSelection(newPos, oldPos)
 	}
+}
+
+// selectionRange returns the normalized [start, end) of a selection.
+// Returns -1, -1 when the selection is empty, unsupported, or invalid.
+func selectionRange(state *State, runeLen int) (int, int) {
+	if !state.HasSelection() {
+		return -1, -1
+	}
+	start := *state.selStartPtr
+	end := *state.selEndPtr
+	if start > end {
+		start, end = end, start
+	}
+	if start < 0 {
+		start = 0
+	}
+	if end > runeLen {
+		end = runeLen
+	}
+	if start >= end {
+		return -1, -1
+	}
+	return start, end
 }
