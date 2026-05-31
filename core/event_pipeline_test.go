@@ -5,6 +5,7 @@ import (
 
 	"toolkit/flex"
 	"toolkit/layout"
+	"toolkit/render"
 )
 
 func TestPipelineClickActionDispatch(t *testing.T) {
@@ -809,6 +810,406 @@ func TestPipelineTabEmptyRegionsNoop(t *testing.T) {
 
 	if handled {
 		t.Error("Tab with empty regions should not be handled")
+	}
+}
+
+// -------------------------------------------------------------------------
+// Shortcut matching tests
+// -------------------------------------------------------------------------
+
+func TestPipelineShortcutCtrlS(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Parent has a Ctrl+S shortcut.
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:s:2": "app:save"},
+		Z:            1,
+	}
+	p.UpdateTree([]HitResult{{Target: parent, Region: region}})
+	p.fm.Focus(child)
+
+	// First press Ctrl to set modifier state, then press 's'.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyControlLeft, Source: "test"},
+	}}, parent)
+
+	// Clear recorder events so we only see shortcut dispatch.
+	parent.events = nil
+	child.events = nil
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "s", Source: "test"},
+	}}, parent)
+
+	if !handled {
+		t.Error("Ctrl+S shortcut should be handled")
+	}
+
+	// Parent (which has the shortcut) should have received an EventClick with the action.
+	foundAction := false
+	for _, e := range parent.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "app:save" {
+				foundAction = true
+				break
+			}
+		}
+	}
+	if !foundAction {
+		t.Error("parent did not receive EventClick with 'app:save' action")
+	}
+}
+
+func TestPipelineShortcutNoMatchWithoutModifier(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	b := &fakeInputBinding{}
+	rec := newRecorder("input")
+
+	// Parent has Ctrl+S shortcut, but we send plain 's'.
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "input",
+		EventActions: map[string]render.ActionID{"shortcut:s:2": "app:save"},
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	// Plain 's' — no Ctrl held.
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Rune: 's', Key: "s", Source: "test"},
+	}}, rec)
+
+	// The shortcut should NOT match (different modifier mask).
+	// ApplyEvent should still run, returning true (binding changed).
+	if !handled {
+		t.Error("plain 's' should still be handled via ApplyEvent")
+	}
+	if !b.applied {
+		t.Error("ApplyEvent should have been called for plain 's'")
+	}
+
+	// No shortcut action should be dispatched.
+	for _, e := range rec.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "app:save" {
+				t.Error("shortcut action should not be dispatched for plain 's'")
+			}
+		}
+	}
+}
+
+func TestPipelineShortcutParentFiresForFocusedChild(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Parent has shortcut, child does not.
+	parentRegion := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:Enter:0": "app:submit"},
+		Z:            1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 200, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+	p.fm.Focus(child)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Enter", Source: "test"},
+	}}, parent)
+
+	if !handled {
+		t.Error("parent shortcut should fire for focused child")
+	}
+
+	// Parent (matching target) should have received EventClick with the action.
+	foundAction := false
+	for _, e := range parent.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "app:submit" {
+				foundAction = true
+				break
+			}
+		}
+	}
+	if !foundAction {
+		t.Error("parent should receive EventClick with 'app:submit' from its shortcut")
+	}
+}
+
+func TestPipelineShortcutFirstMatchWins(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+	grandparent := newRecorder("grandparent")
+
+	p.disp.SetParent(child, parent)
+	p.disp.SetParent(parent, grandparent)
+
+	// Both parent and grandparent have the same shortcut (Shift+Z).
+	parentRegion := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:z:1": "parent:action"}, // ShiftMask=1
+		Z:            1,
+	}
+	grandparentRegion := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:       "grandparent",
+		EventActions: map[string]render.ActionID{"shortcut:z:1": "gp:action"},
+		Z:            0,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: grandparent, Region: grandparentRegion},
+		{Target: parent, Region: parentRegion},
+	})
+	p.fm.Focus(child)
+
+	// Press Shift to set modifier state.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, grandparent)
+
+	parent.events = nil
+	grandparent.events = nil
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "z", Source: "test"},
+	}}, grandparent)
+
+	if !handled {
+		t.Error("Shift+Z shortcut should be handled")
+	}
+
+	// First match in parent chain is parent (closer to focused child),
+	// so the parent's action should fire, not grandparent's.
+	foundParent := false
+	foundGP := false
+	for _, e := range parent.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "parent:action" {
+				foundParent = true
+				break
+			}
+		}
+	}
+	for _, e := range grandparent.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "gp:action" {
+				foundGP = true
+				break
+			}
+		}
+	}
+	if !foundParent {
+		t.Error("parent:action should fire (first match, closest to child)")
+	}
+	if foundGP {
+		t.Error("gp:action should NOT fire (parent should win as closer match)")
+	}
+}
+
+func TestPipelineShortcutNoFocus(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	parent := newRecorder("parent")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:x:0": "app:action"},
+		Z:            1,
+	}
+	p.UpdateTree([]HitResult{{Target: parent, Region: region}})
+	// No focused target.
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "x", Source: "test"},
+	}}, parent)
+
+	if handled {
+		t.Error("shortcut should not match when no target is focused")
+	}
+}
+
+func TestPipelineShortcutModifierZeroMatchesPlainKey(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Shortcut with modifiers=0 matches a plain keypress (no modifiers).
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:Escape:0": "app:close"},
+		Z:            1,
+	}
+	p.UpdateTree([]HitResult{{Target: parent, Region: region}})
+	p.fm.Focus(child)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Escape", Source: "test"},
+	}}, parent)
+
+	if !handled {
+		t.Error("modifiers=0 shortcut should match plain keypress")
+	}
+
+	// Confirm the action was dispatched to the matching target (parent).
+	foundAction := false
+	for _, e := range parent.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "app:close" {
+				foundAction = true
+				break
+			}
+		}
+	}
+	if !foundAction {
+		t.Error("parent should receive EventClick with 'app:close' from Escape shortcut")
+	}
+}
+
+func TestPipelineShortcutCtrlShiftCombo(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Ctrl+Shift+S shortcut: bitmask is CtrlMask|ShiftMask = 1|2 = 3.
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:s:3": "app:save-as"}, // CtrlMask(2)|ShiftMask(1)=3
+		Z:            1,
+	}
+	p.UpdateTree([]HitResult{{Target: parent, Region: region}})
+	p.fm.Focus(child)
+
+	// Press Ctrl and Shift to set modifier state.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyControlLeft, Source: "test"},
+	}}, parent)
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, parent)
+
+	parent.events = nil
+	child.events = nil
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "s", Source: "test"},
+	}}, parent)
+
+	if !handled {
+		t.Error("Ctrl+Shift+S shortcut should be handled")
+	}
+
+	foundAction := false
+	for _, e := range parent.events {
+		if e.Type == EventClick {
+			if s, ok := e.Data.(string); ok && s == "app:save-as" {
+				foundAction = true
+				break
+			}
+		}
+	}
+	if !foundAction {
+		t.Error("parent should receive EventClick with 'app:save-as' action")
+	}
+}
+
+func TestPipelineShortcutNoRegionInFrame(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+	p.fm.Focus(child)
+	// No UpdateTree call — no regions.
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "x", Source: "test"},
+	}}, parent)
+
+	if handled {
+		t.Error("shortcut should not match when no regions exist")
+	}
+}
+
+func TestPipelineShortcutEmptyKey(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+	p.fm.Focus(child)
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action:       "parent",
+		EventActions: map[string]render.ActionID{"shortcut:x:0": "app:action"},
+		Z:            1,
+	}
+	p.UpdateTree([]HitResult{{Target: parent, Region: region}})
+
+	// Event with empty Key and no Rune.
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Source: "test"},
+	}}, parent)
+
+	if handled {
+		t.Error("shortcut should not match with empty key")
 	}
 }
 

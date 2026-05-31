@@ -4,6 +4,7 @@ package layout
 
 import (
 	"math"
+	"strings"
 
 	"toolkit/cursor"
 	"toolkit/flex"
@@ -32,6 +33,7 @@ const (
 type HitRegion struct {
 	Rect         flex.Rect
 	Action       render.ActionID
+	EventActions map[string]render.ActionID // full map of event actions (click, focus, shortcut:*, etc.)
 	Z            int
 	NodeKind     render.Kind
 	InstanceKey  render.InstanceKey
@@ -102,24 +104,34 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 	myRect := containerRect
 	nodes = append(nodes, PositionedNode{Node: *n, Rect: myRect, Z: z})
 
-	// Emit hit regions for event-capable nodes only.
-	// EventActions keys like "click", "focus", "blur", "change" drive
-	// hit regions. Display metadata in Actions ("content", "label", etc.)
-	// is never emitted as a hit region.
-	for key, action := range n.EventActions {
-		if key == "click" || key == "focus" || key == "blur" || key == "change" {
-			regions = append(regions, HitRegion{
-				Rect:         myRect,
-				Action:       action,
-				Z:            z,
-				NodeKind:     n.Kind,
-				InstanceKey:  n.InstanceKey,
-				InputBinding: n.InputBinding,
-				TabIndex:     n.TabIndex,
-				ScrollAxis:   n.ScrollAxis,
-				CursorShape:  n.CursorShape,
-			})
+	// Check if this node needs a hit region: interactive actions (click/focus/blur/change),
+	// shortcuts, or contextmenu. Display-only actions ("content", "label", etc.) are
+	// never emitted as hit regions.
+	needsRegion := false
+	for key := range n.EventActions {
+		if key == "click" || key == "focus" || key == "blur" || key == "change" || strings.HasPrefix(key, "shortcut:") || key == "contextmenu" {
+			needsRegion = true
+			break
 		}
+	}
+	if needsRegion {
+		// Copy the full EventActions map so the pipeline can inspect shortcut keys.
+		ea := make(map[string]render.ActionID, len(n.EventActions))
+		for k, v := range n.EventActions {
+			ea[k] = v
+		}
+		regions = append(regions, HitRegion{
+			Rect:         myRect,
+			Action:       n.EventActions["click"],
+			EventActions: ea,
+			Z:            z,
+			NodeKind:     n.Kind,
+			InstanceKey:  n.InstanceKey,
+			InputBinding: n.InputBinding,
+			TabIndex:     n.TabIndex,
+			ScrollAxis:   n.ScrollAxis,
+			CursorShape:  n.CursorShape,
+		})
 	}
 	// Also emit a hit region for nodes with an InputBinding (text inputs)
 	// even without explicit EventActions, so they can receive focus via click.

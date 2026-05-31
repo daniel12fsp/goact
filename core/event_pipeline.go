@@ -1,6 +1,9 @@
 package core
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+)
 
 // EventPipeline centralizes click/focus/key/input/change routing.
 //
@@ -197,6 +200,12 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 		return false
 	}
 
+	// Shortcut matching: walk parent chain, check EventActions for shortcut keys.
+	// First match wins. Matched shortcuts suppress ApplyEvent dispatch.
+	if ep.handleShortcut(evt) {
+		return true
+	}
+
 	// Apply key to any input binding associated with the focused target.
 	var binding InputBinding
 	for _, r := range ep.regions {
@@ -227,6 +236,54 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	ep.disp.DispatchKey(evt, focused)
 
 	return changed
+}
+
+// handleShortcut walks the parent chain starting from the focused target,
+// checking each node's EventActions for a shortcut matching the given key
+// and modifier bitmask. The first match wins: the action is dispatched as
+// an EventClick with the action ID as string Data.
+// Returns true if a shortcut matched (suppressing ApplyEvent dispatch).
+func (ep *EventPipeline) handleShortcut(evt Event) bool {
+	keyData, ok := evt.Data.(KeyEventData)
+	if !ok {
+		return false
+	}
+
+	// Derive key name: prefer explicit Key field, fall back to Rune.
+	keyName := keyData.Key
+	if keyName == "" && keyData.Rune != 0 {
+		keyName = string(keyData.Rune)
+	}
+	if keyName == "" {
+		return false
+	}
+
+	mods := keyData.Modifiers
+	shortcutKey := fmt.Sprintf("shortcut:%s:%d", keyName, mods)
+
+	// Walk from focused target up through dispatcher parents.
+	for t := ep.fm.Focused(); t != nil; t = ep.disp.Parent(t) {
+		target := t
+		// Find this target in the regions slice to access its EventActions.
+		for _, r := range ep.regions {
+			if r.Target == target {
+				if r.Region.EventActions == nil {
+					break
+				}
+				if action, found := r.Region.EventActions[shortcutKey]; found {
+					// Match! Dispatch action to this target as an EventClick.
+					target.HandleEvent(Event{
+						Type: EventClick,
+						Data: string(action),
+					})
+					return true
+				}
+				break
+			}
+		}
+	}
+
+	return false
 }
 
 // handleKeyUp processes a key-up event: updates modifier state.
