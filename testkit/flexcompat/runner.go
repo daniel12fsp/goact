@@ -2,12 +2,18 @@ package flexcompat
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 
 	"toolkit/dsl"
 	"toolkit/flex"
+	"toolkit/layout"
 	"toolkit/render"
+	"toolkit/renderer/headless"
 	"toolkit/styles"
+	"toolkit/testkit"
 )
 
 // ---------------------------------------------------------------------------
@@ -317,4 +323,102 @@ func TemplateFor(fx FixtureEntry) (*render.RenderNode, error) {
 // BuildFromFixture builds the canonical flex render tree for a given fixture entry.
 func BuildFromFixture(fx FixtureEntry) (*render.RenderNode, error) {
 	return TemplateFor(fx)
+}
+
+// ---------------------------------------------------------------------------
+// X11 parity runner
+// ---------------------------------------------------------------------------
+
+// CheckX11Env verifies that an X11 display or Xvfb is available at runtime.
+// Returns nil when either DISPLAY is set or Xvfb is on PATH.
+// Returns ErrNoDisplay when neither is available.
+func CheckX11Env() error {
+	if os.Getenv("DISPLAY") != "" {
+		return nil
+	}
+	if _, err := exec.LookPath("Xvfb"); err == nil {
+		return nil
+	}
+	return ErrNoDisplay
+}
+
+// ErrNoDisplay is returned by CheckX11Env when no X11 display
+// is available (no DISPLAY env var and Xvfb not on PATH).
+var ErrNoDisplay = errors.New("flexcompat: no X11 display available (set DISPLAY or install Xvfb)")
+
+// CaptureX11Func captures X11-rendered RGBA pixels for a given
+// surface size. Returns a flat RGBA pixel buffer (width*height*4)
+// or an error.
+type CaptureX11Func func(width, height int) ([]byte, error)
+
+// RunX11Parity runs X11-vs-headless pixel parity for a single fixture.
+//
+// For supported canonical fixtures with x11Parity=true, it:
+//  1. Checks X11 environment availability via CheckX11Env.
+//  2. Builds the fixture tree and renders it headlessly.
+//  3. Calls captureX11Pixels to obtain X11-rendered RGBA data.
+//  4. Compares the two pixel buffers via testkit.AssertParity.
+//
+// For known-failure fixtures, the function returns nil (parity not
+// applicable). For supported fixtures without x11Parity=true, or
+// when X11 is unavailable, it returns an error.
+//
+// captureX11Pixels may be nil, in which case tree building is still
+// exercised (to catch build errors) but pixel comparison is skipped.
+// This is useful for tests that verify the error path without
+// providing a real or fake X11 capture.
+func RunX11Parity(fx *FixtureEntry, captureX11Pixels CaptureX11Func) error {
+	if fx == nil {
+		return fmt.Errorf("x11 parity: fixture entry is nil")
+	}
+
+	// Known-failure fixtures are not subject to X11 parity.
+	if fx.Status == "known-failure" {
+		return nil
+	}
+
+	// Only run parity for fixtures explicitly marked for it.
+	if !fx.X11Parity {
+		return fmt.Errorf("x11 parity %s: supported fixture must have x11Parity=true", fx.ID)
+	}
+
+	// Validate X11 environment.
+	if err := CheckX11Env(); err != nil {
+		return fmt.Errorf("x11 parity %s: %w", fx.ID, err)
+	}
+
+	// Build the fixture tree (always, to catch build errors).
+	root, err := BuildFromFixture(*fx)
+	if err != nil {
+		return fmt.Errorf("x11 parity %s: build tree: %w", fx.ID, err)
+	}
+
+	// If no capture callback, skip pixel comparison.
+	if captureX11Pixels == nil {
+		return nil
+	}
+
+	// Layout the tree to produce positioned nodes.
+	viewport := flex.Rect{
+		Width:  float64(fx.Viewport.Width),
+		Height: float64(fx.Viewport.Height),
+	}
+	positioned, _ := layout.LayoutNode(root, viewport)
+
+	// Build draw ops.
+	ops := layout.BuildDrawOps(positioned)
+
+	// Headless render uses the default style registry (populated by dsl
+	// during tree building) so registered style IDs can be resolved.
+	hRast := headless.NewRasterizer(styles.DefaultRegistry(), nil)
+	headlessBuf := hRast.Snapshot(fx.Viewport.Width, fx.Viewport.Height, ops, nil)
+
+	// Capture X11 pixels via the caller-supplied callback.
+	x11Pixels, err := captureX11Pixels(fx.Viewport.Width, fx.Viewport.Height)
+	if err != nil {
+		return fmt.Errorf("x11 parity %s: capture X11 pixels: %w", fx.ID, err)
+	}
+
+	// Compare pixels via AssertParity from testkit.
+	return testkit.AssertParity(x11Pixels, headlessBuf.Pixels, fx.Viewport.Width, fx.Viewport.Height, fx.ID)
 }
