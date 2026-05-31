@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"sort"
+
+	"toolkit/layout"
 )
 
 // EventPipeline centralizes click/focus/key/input/change routing.
@@ -92,6 +94,11 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 
 		case EventKeyUp:
 			ep.handleKeyUp(evt)
+
+		case EventScroll:
+			if ep.handleScroll(evt, app) {
+				handled = true
+			}
 
 		case EventFocus:
 			// Focus events from platform — currently handled via
@@ -359,6 +366,82 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 	}
 	ep.fm.Focus(inputs[idx].target)
 	return true
+}
+
+// handleScroll processes a scroll event: hit-tests coordinates, finds the
+// deepest scrollable ancestor, filters dx/dy by scroll axis, and dispatches.
+func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
+	pd, ok := evt.Data.(PointerEventData)
+	if !ok {
+		return false
+	}
+
+	// Convert X11 scroll button (4/5/6/7) to dx/dy delta.
+	// button4=dy>0 (scroll up), button5=dy<0 (scroll down),
+	// button6=dx>0 (scroll left), button7=dx<0 (scroll right).
+	dx, dy := 0, 0
+	switch pd.Button {
+	case 4:
+		dy = 1
+	case 5:
+		dy = -1
+	case 6:
+		dx = 1
+	case 7:
+		dx = -1
+	default:
+		return false
+	}
+
+	// Hit-test to find the target under the scroll coordinates.
+	hit := HitTest(pd.X, pd.Y, ep.regions)
+
+	// Walk parent chain from hit target to find first scrollable ancestor.
+	var scrollableTarget Target
+	var scrollAxis int // 0=ScrollNone
+
+	if hit != nil {
+		for t := hit.Target; t != nil; t = ep.disp.Parent(t) {
+			found := false
+			for _, r := range ep.regions {
+				if r.Target == t && r.Region.ScrollAxis != int(layout.ScrollNone) {
+					scrollableTarget = t
+					scrollAxis = r.Region.ScrollAxis
+					found = true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+	}
+
+	// Filter dx/dy by scroll axis.
+	switch layout.ScrollAxis(scrollAxis) {
+	case layout.ScrollVertical:
+		dx = 0
+	case layout.ScrollHorizontal:
+		dy = 0
+	}
+
+	// Zero delta after filtering: no-op.
+	if dx == 0 && dy == 0 {
+		return false
+	}
+
+	if scrollableTarget != nil {
+		scrollEvt := Event{
+			Type: EventScroll,
+			Data: DragEventData{DX: float64(dx), DY: float64(dy)},
+		}
+		ep.disp.DispatchScroll(scrollEvt, scrollableTarget)
+		return true
+	}
+
+	// No scrollable ancestor: dispatch raw event to app as fallback.
+	app.HandleEvent(evt)
+	return false
 }
 
 // updateModifiers checks if the event key is a modifier and updates the

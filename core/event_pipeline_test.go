@@ -1934,3 +1934,569 @@ func TestPipelineDragConsecutiveMoves(t *testing.T) {
 		}
 	}
 }
+
+// -------------------------------------------------------------------------
+// Scroll routing tests
+// -------------------------------------------------------------------------
+
+func TestPipelineScrollToScrollableAncestor(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Parent is scrollable vertical, child is not.
+	parentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "parent",
+		ScrollAxis: int(layout.ScrollVertical),
+		Z:          1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll down (button 5) over the child.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 5, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if !handled {
+		t.Error("scroll over child of scrollable parent should be handled")
+	}
+
+	// Parent should receive the scroll event with dy=-1 (button 5 = scroll down).
+	var scrollEvents []Event
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			scrollEvents = append(scrollEvents, e)
+		}
+	}
+	if len(scrollEvents) != 1 {
+		t.Fatalf("expected 1 scroll event on parent, got %d", len(scrollEvents))
+	}
+	dd, ok := scrollEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("scroll data is not DragEventData, got %T", scrollEvents[0].Data)
+	}
+	if dd.DX != 0 || dd.DY != -1 {
+		t.Errorf("scroll delta = (%f,%f), want (0,-1)", dd.DX, dd.DY)
+	}
+}
+
+func TestPipelineScrollVerticalIgnoresHorizontal(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Parent is scrollable vertical only.
+	parentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "parent",
+		ScrollAxis: int(layout.ScrollVertical),
+		Z:          1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll left (button 6 = horizontal) over the child.
+	// Vertical container should drop dx.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 6, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if handled {
+		t.Error("horizontal scroll on vertical container should not be handled (dx filtered to 0)")
+	}
+
+	// No scroll events on parent.
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			t.Error("parent should not receive scroll event for filtered horizontal scroll")
+		}
+	}
+}
+
+func TestPipelineScrollHorizontalIgnoresVertical(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Parent is scrollable horizontal only.
+	parentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "parent",
+		ScrollAxis: int(layout.ScrollHorizontal),
+		Z:          1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll down (button 5 = vertical) over the child.
+	// Horizontal container should drop dy.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 5, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if handled {
+		t.Error("vertical scroll on horizontal container should not be handled (dy filtered to 0)")
+	}
+}
+
+func TestPipelineScrollBothKeepsBothAxes(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Parent is scrollable both axes.
+	parentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "parent",
+		ScrollAxis: int(layout.ScrollBoth),
+		Z:          1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll left (button 6 = dx>0).
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 6, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if !handled {
+		t.Error("horizontal scroll on both-axis container should be handled")
+	}
+
+	var scrollEvents []Event
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			scrollEvents = append(scrollEvents, e)
+		}
+	}
+	if len(scrollEvents) != 1 {
+		t.Fatalf("expected 1 scroll event on parent, got %d", len(scrollEvents))
+	}
+	dd, ok := scrollEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("scroll data is not DragEventData, got %T", scrollEvents[0].Data)
+	}
+	if dd.DX != 1 || dd.DY != 0 {
+		t.Errorf("scroll delta = (%f,%f), want (1,0)", dd.DX, dd.DY)
+	}
+}
+
+func TestPipelineScrollHitSelfScrollable(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	self := newRecorder("self-scrollable")
+
+	region := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "self",
+		ScrollAxis: int(layout.ScrollVertical),
+		Z:          1,
+	}
+	p.UpdateTree([]HitResult{{Target: self, Region: region}})
+
+	// Scroll down (button 5) directly on the scrollable target.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 100, Y: 100, Button: 5, Source: "test"},
+	}}
+	handled := p.Process(events, self)
+
+	if !handled {
+		t.Error("scroll directly on scrollable target should be handled")
+	}
+
+	var scrollEvents []Event
+	for _, e := range self.events {
+		if e.Type == EventScroll {
+			scrollEvents = append(scrollEvents, e)
+		}
+	}
+	if len(scrollEvents) != 1 {
+		t.Fatalf("expected 1 scroll event on target, got %d", len(scrollEvents))
+	}
+	dd, ok := scrollEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("scroll data is not DragEventData, got %T", scrollEvents[0].Data)
+	}
+	if dd.DX != 0 || dd.DY != -1 {
+		t.Errorf("scroll delta = (%f,%f), want (0,-1)", dd.DX, dd.DY)
+	}
+}
+
+func TestPipelineScrollNoScrollableAncestorToApp(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+
+	p.disp.SetParent(child, parent)
+
+	// Neither parent nor child is scrollable.
+	parentRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action: "parent",
+		Z:      1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll over child — no scrollable ancestor, should go to app (parent in this case).
+	parent.events = nil
+	child.events = nil
+
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 4, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if handled {
+		t.Error("scroll with no scrollable ancestor should not be marked handled")
+	}
+
+	// The raw event should be forwarded to the app (parent).
+	foundScroll := false
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			foundScroll = true
+			break
+		}
+	}
+	if !foundScroll {
+		t.Error("scroll event should be forwarded to app when no scrollable ancestor exists")
+	}
+}
+
+func TestPipelineScrollOverNoHitRegionGoesToApp(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	app := newRecorder("app")
+
+	// No hit regions at all.
+	p.UpdateTree(nil)
+
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 4, Source: "test"},
+	}}
+	handled := p.Process(events, app)
+
+	if handled {
+		t.Error("scroll with no hit regions should not be marked handled")
+	}
+
+	// The raw event should be forwarded to the app.
+	foundScroll := false
+	for _, e := range app.events {
+		if e.Type == EventScroll {
+			foundScroll = true
+			break
+		}
+	}
+	if !foundScroll {
+		t.Error("scroll event should be forwarded to app when no hit regions")
+	}
+}
+
+func TestPipelineScrollParentScrollableChildNot(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+	grandparent := newRecorder("grandparent")
+
+	p.disp.SetParent(child, parent)
+	p.disp.SetParent(parent, grandparent)
+
+	// Grandparent is scrollable, parent is not, child is not.
+	grandparentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 300, Height: 300},
+		Action:     "grandparent",
+		ScrollAxis: int(layout.ScrollVertical),
+		Z:          0,
+	}
+	parentRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 200, Height: 200},
+		Action: "parent",
+		Z:      1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 20, Y: 20, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: grandparent, Region: grandparentRegion},
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll over child — should skip non-scrollable parent, find grandparent.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 5, Source: "test"},
+	}}
+	handled := p.Process(events, grandparent)
+
+	if !handled {
+		t.Error("scroll should be handled by grandparent when parent is not scrollable")
+	}
+
+	var scrollEvents []Event
+	for _, e := range grandparent.events {
+		if e.Type == EventScroll {
+			scrollEvents = append(scrollEvents, e)
+		}
+	}
+	if len(scrollEvents) != 1 {
+		t.Fatalf("expected 1 scroll event on grandparent, got %d", len(scrollEvents))
+	}
+	dd, ok := scrollEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("scroll data is not DragEventData, got %T", scrollEvents[0].Data)
+	}
+	if dd.DX != 0 || dd.DY != -1 {
+		t.Errorf("scroll delta = (%f,%f), want (0,-1)", dd.DX, dd.DY)
+	}
+
+	// No scroll events on non-scrollable parent or child.
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			t.Error("non-scrollable parent should not receive scroll")
+		}
+	}
+	for _, e := range child.events {
+		if e.Type == EventScroll {
+			t.Error("child should not receive scroll")
+		}
+	}
+}
+
+func TestPipelineScrollInvalidDataNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	app := newRecorder("app")
+
+	// Non-PointerEventData for EventScroll.
+	events := []Event{{
+		Type: EventScroll,
+		Data: "invalid",
+	}}
+	handled := p.Process(events, app)
+
+	if handled {
+		t.Error("scroll with invalid data should not be handled")
+	}
+
+	// No events on app.
+	if len(app.events) != 0 {
+		t.Error("no events should be dispatched for invalid scroll data")
+	}
+}
+
+func TestPipelineScrollUnknownButtonNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("target")
+
+	region := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "target",
+		ScrollAxis: int(layout.ScrollVertical),
+		Z:          1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Unknown button (e.g., 8).
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 100, Y: 100, Button: 8, Source: "test"},
+	}}
+	handled := p.Process(events, rec)
+
+	if handled {
+		t.Error("scroll with unknown button should not be handled")
+	}
+
+	// No events on target.
+	for _, e := range rec.events {
+		if e.Type == EventScroll {
+			t.Error("no scroll event should be dispatched for unknown button")
+		}
+	}
+}
+
+func TestPipelineScrollUpDispatchedToContainer(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+
+	p.disp.SetParent(child, parent)
+
+	parentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "parent",
+		ScrollAxis: int(layout.ScrollVertical),
+		Z:          1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll up (button 4 = dy>0) over the child.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 4, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if !handled {
+		t.Error("scroll up over child of scrollable container should be handled")
+	}
+
+	var scrollEvents []Event
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			scrollEvents = append(scrollEvents, e)
+		}
+	}
+	if len(scrollEvents) != 1 {
+		t.Fatalf("expected 1 scroll event on parent, got %d", len(scrollEvents))
+	}
+	dd, ok := scrollEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("scroll data is not DragEventData, got %T", scrollEvents[0].Data)
+	}
+	if dd.DX != 0 || dd.DY != 1 {
+		t.Errorf("scroll delta = (%f,%f), want (0,1) for button 4", dd.DX, dd.DY)
+	}
+}
+
+func TestPipelineScrollHorizontalRightDispatched(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("scrollable-parent")
+
+	p.disp.SetParent(child, parent)
+
+	parentRegion := layout.HitRegion{
+		Rect:       flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action:     "parent",
+		ScrollAxis: int(layout.ScrollBoth),
+		Z:          1,
+	}
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 10, Y: 10, Width: 100, Height: 50},
+		Action: "child",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: parent, Region: parentRegion},
+		{Target: child, Region: childRegion},
+	})
+
+	// Scroll right (button 7 = dx<0) over the child.
+	events := []Event{{
+		Type: EventScroll,
+		Data: PointerEventData{X: 50, Y: 30, Button: 7, Source: "test"},
+	}}
+	handled := p.Process(events, parent)
+
+	if !handled {
+		t.Error("scroll right over child of both-axis container should be handled")
+	}
+
+	var scrollEvents []Event
+	for _, e := range parent.events {
+		if e.Type == EventScroll {
+			scrollEvents = append(scrollEvents, e)
+		}
+	}
+	if len(scrollEvents) != 1 {
+		t.Fatalf("expected 1 scroll event on parent, got %d", len(scrollEvents))
+	}
+	dd, ok := scrollEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("scroll data is not DragEventData, got %T", scrollEvents[0].Data)
+	}
+	if dd.DX != -1 || dd.DY != 0 {
+		t.Errorf("scroll delta = (%f,%f), want (-1,0) for button 7", dd.DX, dd.DY)
+	}
+}
