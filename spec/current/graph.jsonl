@@ -1,167 +1,75 @@
-{"record_type":"node","node_id":"NODE-REQ-001","node_type":"requirement","label":"REQ-001","refs":["REQ-001"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-002","node_type":"requirement","label":"REQ-002","refs":["REQ-002"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-003","node_type":"requirement","label":"REQ-003","refs":["REQ-003"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-004","node_type":"requirement","label":"REQ-004","refs":["REQ-004"],"metadata":{"category":"quality","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-005","node_type":"requirement","label":"REQ-005","refs":["REQ-005"],"metadata":{"category":"functional","priority":"could"}}
-{"record_type":"node","node_id":"NODE-REQ-006","node_type":"requirement","label":"REQ-006","refs":["REQ-006"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-007","node_type":"requirement","label":"REQ-007","refs":["REQ-007"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-008","node_type":"requirement","label":"REQ-008","refs":["REQ-008"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-009","node_type":"requirement","label":"REQ-009","refs":["REQ-009"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-010","node_type":"requirement","label":"REQ-010","refs":["REQ-010"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-011","node_type":"requirement","label":"REQ-011","refs":["REQ-011"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-012","node_type":"requirement","label":"REQ-012","refs":["REQ-012"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-013","node_type":"requirement","label":"REQ-013","refs":["REQ-013"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-014","node_type":"requirement","label":"REQ-014","refs":["REQ-014"],"metadata":{"category":"architecture","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-015","node_type":"requirement","label":"REQ-015","refs":["REQ-015"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-016","node_type":"requirement","label":"REQ-016","refs":["REQ-016"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-017","node_type":"requirement","label":"REQ-017","refs":["REQ-017"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-018","node_type":"requirement","label":"REQ-018","refs":["REQ-018"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-019","node_type":"requirement","label":"REQ-019","refs":["REQ-019"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-020","node_type":"requirement","label":"REQ-020","refs":["REQ-020"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-021","node_type":"requirement","label":"REQ-021","refs":["REQ-021"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-022","node_type":"requirement","label":"REQ-022","refs":["REQ-022"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-023","node_type":"requirement","label":"REQ-023","refs":["REQ-023"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-024","node_type":"requirement","label":"REQ-024","refs":["REQ-024"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-025","node_type":"requirement","label":"REQ-025","refs":["REQ-025"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-026","node_type":"requirement","label":"REQ-026","refs":["REQ-026"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-027","node_type":"requirement","label":"REQ-027","refs":["REQ-027"],"metadata":{"category":"architecture","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-028","node_type":"requirement","label":"REQ-028","refs":["REQ-028"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-029","node_type":"requirement","label":"REQ-029","refs":["REQ-029"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-030","node_type":"requirement","label":"REQ-030","refs":["REQ-030"],"metadata":{"category":"test","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-031","node_type":"requirement","label":"REQ-031","refs":["REQ-031"],"metadata":{"category":"functional","priority":"must"}}
-{"record_type":"node","node_id":"NODE-REQ-032","node_type":"requirement","label":"REQ-032","refs":["REQ-032"],"metadata":{"category":"performance","priority":"must"}}
-{"record_type":"node","node_id":"NODE-MOD-FLEX","node_type":"module","label":"flex package CSS compatibility contracts and layout","refs":[],"metadata":{}}
-{"record_type":"node","node_id":"NODE-MOD-LAYOUT","node_type":"module","label":"layout package integration and draw-op ordering","refs":[],"metadata":{}}
-{"record_type":"node","node_id":"NODE-MOD-TESTKIT","node_type":"module","label":"testkit compatibility/golden/X11 helpers","refs":[],"metadata":{}}
-{"record_type":"node","node_id":"NODE-MOD-RENDERER-HEADLESS","node_type":"rendering_layer","label":"headless renderer golden reference","refs":[],"metadata":{}}
-{"record_type":"node","node_id":"NODE-MOD-RENDERER-X11","node_type":"adapter","label":"X11 renderer parity capture","refs":[],"metadata":{}}
-{"record_type":"node","node_id":"NODE-MOD-APPS","node_type":"module","label":"first-party app migration","refs":[],"metadata":{}}
-{"record_type":"node","node_id":"NODE-TASK-001","node_type":"task","label":"Define CSS flex compatibility contracts and validation scaffolding","refs":["REQ-001","REQ-004","REQ-006"],"metadata":{"depends_on":[]}}
-{"record_type":"node","node_id":"NODE-TASK-002","node_type":"task","label":"Implement CSS string value parsers and aggregated errors","refs":["REQ-006","REQ-007","REQ-008","REQ-011"],"metadata":{"depends_on":["TASK-001"]}}
-{"record_type":"node","node_id":"NODE-TASK-003","node_type":"task","label":"Implement canonical fluent flex builder API","refs":["REQ-002","REQ-003","REQ-004","REQ-005","REQ-006"],"metadata":{"depends_on":["TASK-002"]}}
-{"record_type":"node","node_id":"NODE-TASK-004","node_type":"task","label":"Add deterministic intrinsic measurement contracts and bitmap metrics","refs":["REQ-014","REQ-015","REQ-030"],"metadata":{"depends_on":["TASK-001"]}}
-{"record_type":"node","node_id":"NODE-TASK-005","node_type":"task","label":"Implement source-order, order-modified layout metadata, and canonical rect rounding","refs":["REQ-012","REQ-022"],"metadata":{"depends_on":["TASK-001","TASK-003"]}}
-{"record_type":"node","node_id":"NODE-TASK-006","node_type":"task","label":"Implement content-box sizing, padding, border, margin, and basis resolution","refs":["REQ-009","REQ-010","REQ-011","REQ-014"],"metadata":{"depends_on":["TASK-004","TASK-005"]}}
-{"record_type":"node","node_id":"NODE-TASK-007","node_type":"task","label":"Implement core flex line layout for wrap, gap, grow, shrink, justify, and align","refs":["REQ-009","REQ-010","REQ-016","REQ-022"],"metadata":{"depends_on":["TASK-006"]}}
-{"record_type":"node","node_id":"NODE-TASK-008","node_type":"task","label":"Implement CSS order paint semantics in layout-to-draw-op flow","refs":["REQ-012"],"metadata":{"depends_on":["TASK-007"]}}
-{"record_type":"node","node_id":"NODE-TASK-009","node_type":"task","label":"Implement auto margins and baseline alignment","refs":["REQ-013","REQ-015","REQ-014"],"metadata":{"depends_on":["TASK-007"]}}
-{"record_type":"node","node_id":"NODE-TASK-010","node_type":"task","label":"Add compatibility manifest schema, JSON tree DSL, and fixture runner foundation","refs":["REQ-017","REQ-018","REQ-020","REQ-021"],"metadata":{"depends_on":["TASK-008","TASK-009"]}}
-{"record_type":"node","node_id":"NODE-TASK-011","node_type":"task","label":"Add canonical geometry fixtures for 2-column, 4x4 grid, and centering","refs":["REQ-018","REQ-019","REQ-022"],"metadata":{"depends_on":["TASK-010"]}}
-{"record_type":"node","node_id":"NODE-TASK-012","node_type":"task","label":"Add order, auto-margin, content-sized text, baseline, and known-failure fixtures","refs":["REQ-019","REQ-020","REQ-021","REQ-030"],"metadata":{"depends_on":["TASK-011"]}}
-{"record_type":"node","node_id":"NODE-TASK-013","node_type":"task","label":"Harden headless golden validation and artifact output","refs":["REQ-023","REQ-024","REQ-029"],"metadata":{"depends_on":["TASK-010","TASK-011"]}}
-{"record_type":"node","node_id":"NODE-TASK-014","node_type":"task","label":"Add X11-vs-headless primitive pixel parity harness","refs":["REQ-025","REQ-026","REQ-027","REQ-028","REQ-029"],"metadata":{"depends_on":["TASK-013"]}}
-{"record_type":"node","node_id":"NODE-TASK-015","node_type":"task","label":"Require X11 parity for every canonical flex compatibility fixture","refs":["REQ-019","REQ-025","REQ-026","REQ-028"],"metadata":{"depends_on":["TASK-012","TASK-014"]}}
-{"record_type":"node","node_id":"NODE-TASK-016","node_type":"task","label":"Migrate first-party apps and tests to the canonical fluent flex API","refs":["REQ-031","REQ-002","REQ-003"],"metadata":{"depends_on":["TASK-003","TASK-015"]}}
-{"record_type":"node","node_id":"NODE-TASK-017","node_type":"task","label":"Final compatibility report, docs, performance, and full-suite validation","refs":["REQ-001","REQ-021","REQ-026","REQ-032"],"metadata":{"depends_on":["TASK-016"]}}
-{"record_type":"edge","edge_id":"EDGE-001","from":"NODE-TASK-001","to":"NODE-REQ-001","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-002","from":"NODE-TASK-001","to":"NODE-REQ-004","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-003","from":"NODE-TASK-001","to":"NODE-REQ-006","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-004","from":"NODE-TASK-001","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-005","from":"NODE-TASK-002","to":"NODE-REQ-006","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-006","from":"NODE-TASK-002","to":"NODE-REQ-007","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-007","from":"NODE-TASK-002","to":"NODE-REQ-008","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-008","from":"NODE-TASK-002","to":"NODE-REQ-011","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-009","from":"NODE-TASK-001","to":"NODE-TASK-002","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-010","from":"NODE-TASK-002","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-011","from":"NODE-TASK-003","to":"NODE-REQ-002","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-012","from":"NODE-TASK-003","to":"NODE-REQ-003","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-013","from":"NODE-TASK-003","to":"NODE-REQ-004","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-014","from":"NODE-TASK-003","to":"NODE-REQ-005","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-015","from":"NODE-TASK-003","to":"NODE-REQ-006","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-016","from":"NODE-TASK-002","to":"NODE-TASK-003","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-017","from":"NODE-TASK-003","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-018","from":"NODE-TASK-004","to":"NODE-REQ-014","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-019","from":"NODE-TASK-004","to":"NODE-REQ-015","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-020","from":"NODE-TASK-004","to":"NODE-REQ-030","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-021","from":"NODE-TASK-001","to":"NODE-TASK-004","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-022","from":"NODE-TASK-004","to":"NODE-MOD-LAYOUT","edge_type":"implements","reason":"Task changes layout behavior."}
-{"record_type":"edge","edge_id":"EDGE-023","from":"NODE-TASK-004","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-024","from":"NODE-TASK-005","to":"NODE-REQ-012","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-025","from":"NODE-TASK-005","to":"NODE-REQ-022","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-026","from":"NODE-TASK-001","to":"NODE-TASK-005","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-027","from":"NODE-TASK-003","to":"NODE-TASK-005","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-028","from":"NODE-TASK-005","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-029","from":"NODE-TASK-005","to":"NODE-MOD-LAYOUT","edge_type":"implements","reason":"Task changes layout behavior."}
-{"record_type":"edge","edge_id":"EDGE-030","from":"NODE-TASK-006","to":"NODE-REQ-009","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-031","from":"NODE-TASK-006","to":"NODE-REQ-010","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-032","from":"NODE-TASK-006","to":"NODE-REQ-011","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-033","from":"NODE-TASK-006","to":"NODE-REQ-014","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-034","from":"NODE-TASK-004","to":"NODE-TASK-006","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-035","from":"NODE-TASK-005","to":"NODE-TASK-006","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-036","from":"NODE-TASK-006","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-037","from":"NODE-TASK-006","to":"NODE-MOD-LAYOUT","edge_type":"implements","reason":"Task changes layout behavior."}
-{"record_type":"edge","edge_id":"EDGE-038","from":"NODE-TASK-007","to":"NODE-REQ-009","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-039","from":"NODE-TASK-007","to":"NODE-REQ-010","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-040","from":"NODE-TASK-007","to":"NODE-REQ-016","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-041","from":"NODE-TASK-007","to":"NODE-REQ-022","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-042","from":"NODE-TASK-006","to":"NODE-TASK-007","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-043","from":"NODE-TASK-007","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-044","from":"NODE-TASK-007","to":"NODE-MOD-LAYOUT","edge_type":"implements","reason":"Task changes layout behavior."}
-{"record_type":"edge","edge_id":"EDGE-045","from":"NODE-TASK-008","to":"NODE-REQ-012","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-046","from":"NODE-TASK-007","to":"NODE-TASK-008","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-047","from":"NODE-TASK-008","to":"NODE-MOD-LAYOUT","edge_type":"implements","reason":"Task changes layout behavior."}
-{"record_type":"edge","edge_id":"EDGE-048","from":"NODE-TASK-009","to":"NODE-REQ-013","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-049","from":"NODE-TASK-009","to":"NODE-REQ-015","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-050","from":"NODE-TASK-009","to":"NODE-REQ-014","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-051","from":"NODE-TASK-007","to":"NODE-TASK-009","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-052","from":"NODE-TASK-009","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-053","from":"NODE-TASK-009","to":"NODE-MOD-LAYOUT","edge_type":"implements","reason":"Task changes layout behavior."}
-{"record_type":"edge","edge_id":"EDGE-054","from":"NODE-TASK-010","to":"NODE-REQ-017","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-055","from":"NODE-TASK-010","to":"NODE-REQ-018","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-056","from":"NODE-TASK-010","to":"NODE-REQ-020","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-057","from":"NODE-TASK-010","to":"NODE-REQ-021","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-058","from":"NODE-TASK-008","to":"NODE-TASK-010","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-059","from":"NODE-TASK-009","to":"NODE-TASK-010","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-060","from":"NODE-TASK-010","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-061","from":"NODE-TASK-010","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-062","from":"NODE-TASK-011","to":"NODE-REQ-018","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-063","from":"NODE-TASK-011","to":"NODE-REQ-019","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-064","from":"NODE-TASK-011","to":"NODE-REQ-022","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-065","from":"NODE-TASK-010","to":"NODE-TASK-011","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-066","from":"NODE-TASK-011","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-067","from":"NODE-TASK-011","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-068","from":"NODE-TASK-012","to":"NODE-REQ-019","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-069","from":"NODE-TASK-012","to":"NODE-REQ-020","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-070","from":"NODE-TASK-012","to":"NODE-REQ-021","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-071","from":"NODE-TASK-012","to":"NODE-REQ-030","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-072","from":"NODE-TASK-011","to":"NODE-TASK-012","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-073","from":"NODE-TASK-012","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-074","from":"NODE-TASK-012","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-075","from":"NODE-TASK-013","to":"NODE-REQ-023","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-076","from":"NODE-TASK-013","to":"NODE-REQ-024","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-077","from":"NODE-TASK-013","to":"NODE-REQ-029","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-078","from":"NODE-TASK-010","to":"NODE-TASK-013","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-079","from":"NODE-TASK-011","to":"NODE-TASK-013","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-080","from":"NODE-TASK-013","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-081","from":"NODE-TASK-013","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-082","from":"NODE-TASK-014","to":"NODE-REQ-025","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-083","from":"NODE-TASK-014","to":"NODE-REQ-026","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-084","from":"NODE-TASK-014","to":"NODE-REQ-027","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-085","from":"NODE-TASK-014","to":"NODE-REQ-028","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-086","from":"NODE-TASK-014","to":"NODE-REQ-029","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-087","from":"NODE-TASK-013","to":"NODE-TASK-014","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-088","from":"NODE-TASK-014","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-089","from":"NODE-TASK-014","to":"NODE-MOD-RENDERER-X11","edge_type":"implements","reason":"Task changes X11 parity behavior."}
-{"record_type":"edge","edge_id":"EDGE-090","from":"NODE-TASK-015","to":"NODE-REQ-019","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-091","from":"NODE-TASK-015","to":"NODE-REQ-025","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-092","from":"NODE-TASK-015","to":"NODE-REQ-026","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-093","from":"NODE-TASK-015","to":"NODE-REQ-028","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-094","from":"NODE-TASK-012","to":"NODE-TASK-015","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-095","from":"NODE-TASK-014","to":"NODE-TASK-015","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-096","from":"NODE-TASK-015","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-097","from":"NODE-TASK-015","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
-{"record_type":"edge","edge_id":"EDGE-098","from":"NODE-TASK-015","to":"NODE-MOD-RENDERER-X11","edge_type":"implements","reason":"Task changes X11 parity behavior."}
-{"record_type":"edge","edge_id":"EDGE-099","from":"NODE-TASK-016","to":"NODE-REQ-031","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-100","from":"NODE-TASK-016","to":"NODE-REQ-002","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-101","from":"NODE-TASK-016","to":"NODE-REQ-003","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-102","from":"NODE-TASK-003","to":"NODE-TASK-016","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-103","from":"NODE-TASK-015","to":"NODE-TASK-016","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-104","from":"NODE-TASK-016","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-105","from":"NODE-TASK-016","to":"NODE-MOD-APPS","edge_type":"implements","reason":"Task migrates first-party app code."}
-{"record_type":"edge","edge_id":"EDGE-106","from":"NODE-TASK-017","to":"NODE-REQ-001","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-107","from":"NODE-TASK-017","to":"NODE-REQ-021","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-108","from":"NODE-TASK-017","to":"NODE-REQ-026","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-109","from":"NODE-TASK-017","to":"NODE-REQ-032","edge_type":"implements","reason":"Task implements or validates this requirement."}
-{"record_type":"edge","edge_id":"EDGE-110","from":"NODE-TASK-016","to":"NODE-TASK-017","edge_type":"unblocks","reason":"Task dependency from DAG."}
-{"record_type":"edge","edge_id":"EDGE-111","from":"NODE-TASK-017","to":"NODE-MOD-FLEX","edge_type":"implements","reason":"Task changes flex package behavior."}
-{"record_type":"edge","edge_id":"EDGE-112","from":"NODE-TASK-017","to":"NODE-MOD-TESTKIT","edge_type":"implements","reason":"Task changes deterministic test helpers/fixtures."}
+{"record_type":"node","node_id":"NODE-001","node_type":"module","label":"toolkit/cursor/ (CursorShape shared package)","refs":["REQ-INPUT-003"],"metadata":{"package":"cursor"}}
+{"record_type":"node","node_id":"NODE-002","node_type":"contract","label":"core.EventType enum (new types: EventPointerEnter, EventPointerLeave, EventDrag, EventDragEnd, EventContextMenu, EventCompositionStart/Update/End)","refs":["REQ-INPUT-001","REQ-INPUT-002","REQ-INPUT-014","REQ-INPUT-019"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-003","node_type":"contract","label":"input.State (pointer-based, no signals)","refs":["REQ-INPUT-004","REQ-INPUT-007"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-004","node_type":"module","label":"core/event_pipeline.go (MouseState, hover tracking)","refs":["REQ-INPUT-001"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-005","node_type":"module","label":"core/modifier_state.go (ModifierState tracker)","refs":["REQ-INPUT-005"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-006","node_type":"module","label":"core/event_pipeline.go (drag capture dispatch)","refs":["REQ-INPUT-002"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-007","node_type":"adapter","label":"adapter/keysym/ (X11 keycode→rune mapping)","refs":["REQ-INPUT-006"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-008","node_type":"module","label":"input/apply.go (extended editing keys: Delete, Home, End, word nav, Ctrl+A)","refs":["REQ-INPUT-008"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-009","node_type":"module","label":"input/apply.go (selection tracking + word navigation)","refs":["REQ-INPUT-004","REQ-INPUT-008"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-010","node_type":"contract","label":"layout.HitRegion new fields: TabIndex, ScrollAxis, CursorShape","refs":["REQ-INPUT-003","REQ-INPUT-012","REQ-INPUT-018"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-011","node_type":"contract","label":"render.RenderNode new fields: CursorPos, SelectionStart, SelectionEnd, Placeholder, HasFocus, Disabled, ReadOnly, CursorShape, HoverStyle, FocusedStyle, ErrorStyle, ScrollAxis, TabIndex","refs":["REQ-INPUT-003","REQ-INPUT-017","REQ-INPUT-018","REQ-INPUT-012"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-012","node_type":"contract","label":"DSL options: WithHover, WithFocusedStyle, WithValidationErrorStyle, WithCursor, WithTabIndex, WithShortcut, WithScrollable, WithOnContextMenu, WithAutoFocus, WithDisabled, WithReadOnly","refs":["REQ-INPUT-011","REQ-INPUT-012","REQ-INPUT-015","REQ-INPUT-016","REQ-INPUT-017","REQ-INPUT-018","REQ-INPUT-019","REQ-INPUT-020"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-013","node_type":"module","label":"core/event_pipeline.go (Tab navigation handler)","refs":["REQ-INPUT-012"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-014","node_type":"module","label":"core/event_pipeline.go (shortcut dispatch handler)","refs":["REQ-INPUT-011"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-015","node_type":"module","label":"core/event_pipeline.go (scroll routing handler)","refs":["REQ-INPUT-018"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-016","node_type":"module","label":"core/event_pipeline.go (context menu dispatch + auto-focus)","refs":["REQ-INPUT-019","REQ-INPUT-020"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-017","node_type":"module","label":"core/event_pipeline.go (Ctrl+C/V/X clipboard handler)","refs":["REQ-INPUT-009"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-018","node_type":"adapter","label":"adapter/x11/clipboard.go (full X11 selection protocol)","refs":["REQ-INPUT-010"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-019","node_type":"contract","label":"Driver.Chan() async event channel","refs":["REQ-INPUT-013"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-020","node_type":"module","label":"input/props.go (Validate hook, Disabled, ReadOnly)","refs":["REQ-INPUT-015","REQ-INPUT-016"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-021","node_type":"rendering_layer","label":"renderer/headless + renderer/x11 (cursor/selection/placeholder drawing)","refs":["REQ-INPUT-017"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-022","node_type":"module","label":"core/focus.go (FocusManager Push/Pop)","refs":["REQ-INPUT-021"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-023","node_type":"contract","label":"core.EventType: EventCompositionStart/Update/End","refs":["REQ-INPUT-014"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-024","node_type":"test","label":"testkit/driver.go (event injection API)","refs":["REQ-INPUT-024"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-025","node_type":"test","label":"testkit/sequence.go (InputSequence builder)","refs":["REQ-INPUT-023"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-026","node_type":"task","label":"Migrate sample_input.go + bar app to new API","refs":["REQ-INPUT-007"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-027","node_type":"test","label":"Integration tests (full input pipeline scenarios)","refs":[],"metadata":{}}
+{"record_type":"node","node_id":"NODE-028","node_type":"module","label":"X11 adapter coordinate normalization","refs":["REQ-INPUT-022"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-029","node_type":"contract","label":"RenderNode conditional style rendering + cursor blink","refs":["REQ-INPUT-017"],"metadata":{}}
+{"record_type":"node","node_id":"NODE-030","node_type":"performance","label":"Performance budget preservation","refs":["REQ-INPUT-025"],"metadata":{}}
+{"record_type":"edge","edge_id":"EDGE-001","from":"NODE-001","to":"NODE-003","edge_type":"depends_on","reason":"input.State uses CursorShape from shared package if stored inline — but CursorShape is stored on HitRegion/RenderNode, not State"}
+{"record_type":"edge","edge_id":"EDGE-002","from":"NODE-001","to":"NODE-011","edge_type":"depends_on","reason":"RenderNode.CursorShape field uses cursor.Shape type"}
+{"record_type":"edge","edge_id":"EDGE-003","from":"NODE-002","to":"NODE-004","edge_type":"unblocks","reason":"New event types needed before hover tracking"}
+{"record_type":"edge","edge_id":"EDGE-004","from":"NODE-002","to":"NODE-005","edge_type":"unblocks","reason":"EventKeyDown with modifiers needed before modifier state tracking"}
+{"record_type":"edge","edge_id":"EDGE-005","from":"NODE-002","to":"NODE-006","edge_type":"unblocks","reason":"EventDrag/EventDragEnd types needed before drag capture"}
+{"record_type":"edge","edge_id":"EDGE-006","from":"NODE-003","to":"NODE-008","edge_type":"unblocks","reason":"New State shape needed before ApplyEvent rewrite"}
+{"record_type":"edge","edge_id":"EDGE-007","from":"NODE-003","to":"NODE-009","edge_type":"unblocks","reason":"Selection fields on State needed before selection tracking"}
+{"record_type":"edge","edge_id":"EDGE-008","from":"NODE-003","to":"NODE-012","edge_type":"unblocks","reason":"DSL InputField signature depends on new State shape"}
+{"record_type":"edge","edge_id":"EDGE-009","from":"NODE-003","to":"NODE-026","edge_type":"unblocks","reason":"App migration requires new State"}
+{"record_type":"edge","edge_id":"EDGE-010","from":"NODE-004","to":"NODE-006","edge_type":"depends_on","reason":"Drag capture depends on hover tracking for drag target identification"}
+{"record_type":"edge","edge_id":"EDGE-011","from":"NODE-004","to":"NODE-012","edge_type":"provides_contract_for","reason":"Hover tracking enables WithHover and WithCursor DSL options"}
+{"record_type":"edge","edge_id":"EDGE-012","from":"NODE-005","to":"NODE-007","edge_type":"depends_on","reason":"Keysym mapping uses modifier state for correct rune production"}
+{"record_type":"edge","edge_id":"EDGE-013","from":"NODE-005","to":"NODE-009","edge_type":"depends_on","reason":"Selection extends with Shift modifier"}
+{"record_type":"edge","edge_id":"EDGE-014","from":"NODE-007","to":"NODE-008","edge_type":"unblocks","reason":"Keysym provides key names for ApplyEvent (Delete, Home, End, etc.)"}
+{"record_type":"edge","edge_id":"EDGE-015","from":"NODE-007","to":"NODE-014","edge_type":"depends_on","reason":"Shortcut matching needs key names from keysym"}
+{"record_type":"edge","edge_id":"EDGE-016","from":"NODE-010","to":"NODE-013","edge_type":"depends_on","reason":"Tab navigation sorts HitRegion by TabIndex"}
+{"record_type":"edge","edge_id":"EDGE-017","from":"NODE-010","to":"NODE-014","edge_type":"depends_on","reason":"Shortcut lookup uses HitRegion metadata"}
+{"record_type":"edge","edge_id":"EDGE-018","from":"NODE-010","to":"NODE-015","edge_type":"depends_on","reason":"Scroll routing uses HitRegion.ScrollAxis"}
+{"record_type":"edge","edge_id":"EDGE-019","from":"NODE-010","to":"NODE-016","edge_type":"depends_on","reason":"Auto-focus and context menu hit-testing use HitRegion"}
+{"record_type":"edge","edge_id":"EDGE-020","from":"NODE-011","to":"NODE-012","edge_type":"provides_contract_for","reason":"DSL options populate RenderNode fields"}
+{"record_type":"edge","edge_id":"EDGE-021","from":"NODE-011","to":"NODE-021","edge_type":"depends_on","reason":"Renderer draws from RenderNode cursor/selection/placeholder fields"}
+{"record_type":"edge","edge_id":"EDGE-022","from":"NODE-011","to":"NODE-029","edge_type":"depends_on","reason":"Conditional styles drawn from RenderNode style fields"}
+{"record_type":"edge","edge_id":"EDGE-023","from":"NODE-012","to":"NODE-013","edge_type":"unblocks","reason":"WithTabIndex option needed before Tab navigation implementation"}
+{"record_type":"edge","edge_id":"EDGE-024","from":"NODE-012","to":"NODE-014","edge_type":"unblocks","reason":"WithShortcut option needed before shortcut dispatch"}
+{"record_type":"edge","edge_id":"EDGE-025","from":"NODE-012","to":"NODE-015","edge_type":"unblocks","reason":"WithScrollable option needed before scroll routing"}
+{"record_type":"edge","edge_id":"EDGE-026","from":"NODE-012","to":"NODE-016","edge_type":"unblocks","reason":"WithOnContextMenu and WithAutoFocus needed"}
+{"record_type":"edge","edge_id":"EDGE-027","from":"NODE-012","to":"NODE-020","edge_type":"unblocks","reason":"WithValidationErrorStyle needed before validation wiring"}
+{"record_type":"edge","edge_id":"EDGE-028","from":"NODE-012","to":"NODE-021","edge_type":"unblocks","reason":"Conditional style fields on RenderNode needed before rendering"}
+{"record_type":"edge","edge_id":"EDGE-029","from":"NODE-012","to":"NODE-022","edge_type":"unblocks","reason":"WithAutoFocus needed before auto-focus wiring"}
+{"record_type":"edge","edge_id":"EDGE-030","from":"NODE-017","to":"NODE-018","edge_type":"depends_on","reason":"X11 clipboard protocol depends on clipboard handler using clipboard interface"}
+{"record_type":"edge","edge_id":"EDGE-031","from":"NODE-020","to":"NODE-029","edge_type":"depends_on","reason":"Error style rendering depends on validation hook providing error flag"}
+{"record_type":"edge","edge_id":"EDGE-032","from":"NODE-024","to":"NODE-025","edge_type":"depends_on","reason":"InputSequence builder depends on injection primitives"}
+{"record_type":"edge","edge_id":"EDGE-033","from":"NODE-024","to":"NODE-027","edge_type":"depends_on","reason":"Integration tests need event injection"}
+{"record_type":"edge","edge_id":"EDGE-034","from":"NODE-025","to":"NODE-027","edge_type":"depends_on","reason":"Integration tests use InputSequence builder"}
+{"record_type":"edge","edge_id":"EDGE-035","from":"NODE-017","to":"NODE-009","edge_type":"depends_on","reason":"Clipboard copy needs selection range from ApplyEvent"}
+{"record_type":"edge","edge_id":"EDGE-036","from":"NODE-017","to":"NODE-014","edge_type":"depends_on","reason":"Ctrl+C/V/X are shortcuts dispatched through shortcut handler"}
+{"record_type":"edge","edge_id":"EDGE-037","from":"NODE-001","to":"NODE-010","edge_type":"depends_on","reason":"HitRegion.CursorShape uses cursor.Shape type from shared package"}
+{"record_type":"edge","edge_id":"EDGE-038","from":"NODE-002","to":"NODE-023","edge_type":"implements","reason":"EventCompositionStart/Update/End are new EventType values"}
+{"record_type":"edge","edge_id":"EDGE-039","from":"NODE-019","to":"NODE-018","edge_type":"provides_contract_for","reason":"Async channel delivers SelectionNotify for clipboard protocol"}
+{"record_type":"edge","edge_id":"EDGE-040","from":"NODE-002","to":"NODE-015","edge_type":"unblocks","reason":"EventScroll dispatch needs scroll event type"}
+{"record_type":"edge","edge_id":"EDGE-041","from":"NODE-002","to":"NODE-016","edge_type":"unblocks","reason":"EventContextMenu type needed for context menu dispatch"}
+{"record_type":"edge","edge_id":"EDGE-042","from":"NODE-011","to":"NODE-019","edge_type":"depends_on","reason":"Cursor blink requires render-time visibility toggle from pipeline"}
+{"record_type":"edge","edge_id":"EDGE-043","from":"NODE-030","to":"NODE-004","edge_type":"validates","reason":"Performance budget validates hover hit-test overhead"}
+{"record_type":"edge","edge_id":"EDGE-044","from":"NODE-030","to":"NODE-006","edge_type":"validates","reason":"Performance budget validates drag dispatch overhead"}
+{"record_type":"edge","edge_id":"EDGE-045","from":"NODE-028","to":"NODE-004","edge_type":"depends_on","reason":"Coordinate normalization must happen before hover hit-test uses coordinates"}
