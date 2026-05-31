@@ -12,6 +12,8 @@ var canonicalFixtureIDs = []string{
 	"canonical-horizontal-center",
 	"canonical-vertical-center",
 	"canonical-both-axis-center",
+	"canonical-order",
+	"canonical-baseline",
 }
 
 func TestCanonicalFixtures_AllPresent(t *testing.T) {
@@ -114,6 +116,49 @@ func TestCanonicalVerticalCenter_CanonicalFloorRects(t *testing.T) {
 
 	expected := []ExpectedRect{
 		{X: 0, Y: 50, Width: 200, Height: 100, Label: "vertically-centered"},
+	}
+	assertExpectedRects(t, fx.ExpectedRects, expected)
+}
+
+func TestCanonicalOrder_CanonicalFloorRects(t *testing.T) {
+	m, err := LoadManifest("../../testdata/flex_compat/manifest.json")
+	if err != nil {
+		t.Fatalf("LoadManifest failed: %v", err)
+	}
+	fx := findFixture(m, "canonical-order")
+	if fx == nil {
+		t.Fatal("fixture canonical-order not found")
+	}
+
+	// Source children: [order 3 at X=200, order 1 at X=0, order 2 at X=100]
+	// All 100x100 centered vertically in 200px container => Y=50.
+	expected := []ExpectedRect{
+		{X: 200, Y: 50, Width: 100, Height: 100, Label: "child-0"},
+		{X: 0, Y: 50, Width: 100, Height: 100, Label: "child-1"},
+		{X: 100, Y: 50, Width: 100, Height: 100, Label: "child-2"},
+	}
+	assertExpectedRects(t, fx.ExpectedRects, expected)
+}
+
+func TestCanonicalBaseline_CanonicalFloorRects(t *testing.T) {
+	m, err := LoadManifest("../../testdata/flex_compat/manifest.json")
+	if err != nil {
+		t.Fatalf("LoadManifest failed: %v", err)
+	}
+	fx := findFixture(m, "canonical-baseline")
+	if fx == nil {
+		t.Fatal("fixture canonical-baseline not found")
+	}
+
+	// 400x200 row, alignItems:baseline.
+	// Source child 0: 100x80. Source child 1: 100x120.
+	// Without IntrinsicMeasurement, baseline offset defaults to crossSize.
+	// maxBaselineOffset = max(80, 120) = 120.
+	// Child 0 baseline = 80 => crossStart = 120 - 80 = 40.
+	// Child 1 baseline = 120 => crossStart = 120 - 120 = 0.
+	expected := []ExpectedRect{
+		{X: 0, Y: 40, Width: 100, Height: 80, Label: "child-0"},
+		{X: 100, Y: 0, Width: 100, Height: 120, Label: "child-1"},
 	}
 	assertExpectedRects(t, fx.ExpectedRects, expected)
 }

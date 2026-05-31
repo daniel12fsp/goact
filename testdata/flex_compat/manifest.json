@@ -5,7 +5,10 @@
       "id": "smoke-row-two-rects",
       "source": "local:smoke",
       "status": "supported",
-      "viewport": { "width": 400, "height": 200 },
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -16,14 +19,18 @@
         "children": [
           {
             "kind": "rect",
-            "style": { "background": "rgba(255,0,0,255)" },
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            },
             "itemOptions": {
               "grow": "1"
             }
           },
           {
             "kind": "rect",
-            "style": { "background": "rgba(0,0,255,255)" },
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            },
             "itemOptions": {
               "grow": "1"
             }
@@ -31,8 +38,20 @@
         ]
       },
       "expectedRects": [
-        { "x": 0, "y": 0, "width": 200, "height": 200, "label": "red-rect" },
-        { "x": 200, "y": 0, "width": 200, "height": 200, "label": "blue-rect" }
+        {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 200,
+          "label": "red-rect"
+        },
+        {
+          "x": 200,
+          "y": 0,
+          "width": 200,
+          "height": 200,
+          "label": "blue-rect"
+        }
       ],
       "goldenPath": "testdata/golden/flex_compat/smoke-row-two-rects.png",
       "x11Parity": true
@@ -41,7 +60,10 @@
       "id": "known-failure-placeholder",
       "source": "local:placeholder",
       "status": "known-failure",
-      "viewport": { "width": 100, "height": 100 },
+      "viewport": {
+        "width": 100,
+        "height": 100
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -73,7 +95,10 @@
       "id": "canonical-two-column",
       "source": "local:canonical",
       "status": "supported",
-      "viewport": { "width": 400, "height": 200 },
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -83,19 +108,39 @@
         "children": [
           {
             "kind": "rect",
-            "style": { "background": "rgba(255,0,0,255)" },
-            "itemOptions": { "grow": "1" }
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            },
+            "itemOptions": {
+              "grow": "1"
+            }
           },
           {
             "kind": "rect",
-            "style": { "background": "rgba(0,0,255,255)" },
-            "itemOptions": { "grow": "1" }
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            },
+            "itemOptions": {
+              "grow": "1"
+            }
           }
         ]
       },
       "expectedRects": [
-        { "x": 0, "y": 0, "width": 200, "height": 200, "label": "child-0" },
-        { "x": 200, "y": 0, "width": 200, "height": 200, "label": "child-1" }
+        {
+          "x": 0,
+          "y": 0,
+          "width": 200,
+          "height": 200,
+          "label": "child-0"
+        },
+        {
+          "x": 200,
+          "y": 0,
+          "width": 200,
+          "height": 200,
+          "label": "child-1"
+        }
       ],
       "goldenPath": "testdata/golden/flex_compat/canonical-two-column.png",
       "x11Parity": true
@@ -104,7 +149,10 @@
       "id": "canonical-4x4-grid",
       "source": "local:canonical",
       "status": "supported",
-      "viewport": { "width": 400, "height": 400 },
+      "viewport": {
+        "width": 400,
+        "height": 400
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -113,41 +161,281 @@
           "wrap": "wrap"
         },
         "children": [
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,0,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,255,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,0,255,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,255,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,0,255,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,255,255,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(128,0,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,128,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,0,128,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(128,128,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(128,0,128,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,128,128,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(64,64,64,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(192,192,192,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(255,128,0,255)" } },
-          { "kind": "rect", "itemOptions": { "basis": "25%", "height": "100px" }, "style": { "background": "rgba(0,255,128,255)" } }
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,255,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(255,255,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(255,0,255,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,255,255,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(128,0,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,128,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,0,128,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(128,128,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(128,0,128,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,128,128,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(64,64,64,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(192,192,192,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(255,128,0,255)"
+            }
+          },
+          {
+            "kind": "rect",
+            "itemOptions": {
+              "basis": "25%",
+              "height": "100px"
+            },
+            "style": {
+              "background": "rgba(0,255,128,255)"
+            }
+          }
         ]
       },
       "expectedRects": [
-        { "x": 0, "y": 0, "width": 100, "height": 100, "label": "row-0-col-0" },
-        { "x": 100, "y": 0, "width": 100, "height": 100, "label": "row-0-col-1" },
-        { "x": 200, "y": 0, "width": 100, "height": 100, "label": "row-0-col-2" },
-        { "x": 300, "y": 0, "width": 100, "height": 100, "label": "row-0-col-3" },
-        { "x": 0, "y": 100, "width": 100, "height": 100, "label": "row-1-col-0" },
-        { "x": 100, "y": 100, "width": 100, "height": 100, "label": "row-1-col-1" },
-        { "x": 200, "y": 100, "width": 100, "height": 100, "label": "row-1-col-2" },
-        { "x": 300, "y": 100, "width": 100, "height": 100, "label": "row-1-col-3" },
-        { "x": 0, "y": 200, "width": 100, "height": 100, "label": "row-2-col-0" },
-        { "x": 100, "y": 200, "width": 100, "height": 100, "label": "row-2-col-1" },
-        { "x": 200, "y": 200, "width": 100, "height": 100, "label": "row-2-col-2" },
-        { "x": 300, "y": 200, "width": 100, "height": 100, "label": "row-2-col-3" },
-        { "x": 0, "y": 300, "width": 100, "height": 100, "label": "row-3-col-0" },
-        { "x": 100, "y": 300, "width": 100, "height": 100, "label": "row-3-col-1" },
-        { "x": 200, "y": 300, "width": 100, "height": 100, "label": "row-3-col-2" },
-        { "x": 300, "y": 300, "width": 100, "height": 100, "label": "row-3-col-3" }
+        {
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100,
+          "label": "row-0-col-0"
+        },
+        {
+          "x": 100,
+          "y": 0,
+          "width": 100,
+          "height": 100,
+          "label": "row-0-col-1"
+        },
+        {
+          "x": 200,
+          "y": 0,
+          "width": 100,
+          "height": 100,
+          "label": "row-0-col-2"
+        },
+        {
+          "x": 300,
+          "y": 0,
+          "width": 100,
+          "height": 100,
+          "label": "row-0-col-3"
+        },
+        {
+          "x": 0,
+          "y": 100,
+          "width": 100,
+          "height": 100,
+          "label": "row-1-col-0"
+        },
+        {
+          "x": 100,
+          "y": 100,
+          "width": 100,
+          "height": 100,
+          "label": "row-1-col-1"
+        },
+        {
+          "x": 200,
+          "y": 100,
+          "width": 100,
+          "height": 100,
+          "label": "row-1-col-2"
+        },
+        {
+          "x": 300,
+          "y": 100,
+          "width": 100,
+          "height": 100,
+          "label": "row-1-col-3"
+        },
+        {
+          "x": 0,
+          "y": 200,
+          "width": 100,
+          "height": 100,
+          "label": "row-2-col-0"
+        },
+        {
+          "x": 100,
+          "y": 200,
+          "width": 100,
+          "height": 100,
+          "label": "row-2-col-1"
+        },
+        {
+          "x": 200,
+          "y": 200,
+          "width": 100,
+          "height": 100,
+          "label": "row-2-col-2"
+        },
+        {
+          "x": 300,
+          "y": 200,
+          "width": 100,
+          "height": 100,
+          "label": "row-2-col-3"
+        },
+        {
+          "x": 0,
+          "y": 300,
+          "width": 100,
+          "height": 100,
+          "label": "row-3-col-0"
+        },
+        {
+          "x": 100,
+          "y": 300,
+          "width": 100,
+          "height": 100,
+          "label": "row-3-col-1"
+        },
+        {
+          "x": 200,
+          "y": 300,
+          "width": 100,
+          "height": 100,
+          "label": "row-3-col-2"
+        },
+        {
+          "x": 300,
+          "y": 300,
+          "width": 100,
+          "height": 100,
+          "label": "row-3-col-3"
+        }
       ],
       "goldenPath": "testdata/golden/flex_compat/canonical-4x4-grid.png",
       "x11Parity": true
@@ -156,7 +444,10 @@
       "id": "canonical-horizontal-center",
       "source": "local:canonical",
       "status": "supported",
-      "viewport": { "width": 400, "height": 200 },
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -167,13 +458,23 @@
         "children": [
           {
             "kind": "rect",
-            "style": { "background": "rgba(255,0,0,255)" },
-            "itemOptions": { "width": "100px" }
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            },
+            "itemOptions": {
+              "width": "100px"
+            }
           }
         ]
       },
       "expectedRects": [
-        { "x": 150, "y": 0, "width": 100, "height": 200, "label": "centered-child" }
+        {
+          "x": 150,
+          "y": 0,
+          "width": 100,
+          "height": 200,
+          "label": "centered-child"
+        }
       ],
       "goldenPath": "testdata/golden/flex_compat/canonical-horizontal-center.png",
       "x11Parity": true
@@ -182,7 +483,10 @@
       "id": "canonical-vertical-center",
       "source": "local:canonical",
       "status": "supported",
-      "viewport": { "width": 400, "height": 200 },
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -193,7 +497,9 @@
         "children": [
           {
             "kind": "rect",
-            "style": { "background": "rgba(0,0,255,255)" },
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            },
             "itemOptions": {
               "width": "200px",
               "height": "100px"
@@ -202,7 +508,13 @@
         ]
       },
       "expectedRects": [
-        { "x": 0, "y": 50, "width": 200, "height": 100, "label": "vertically-centered" }
+        {
+          "x": 0,
+          "y": 50,
+          "width": 200,
+          "height": 100,
+          "label": "vertically-centered"
+        }
       ],
       "goldenPath": "testdata/golden/flex_compat/canonical-vertical-center.png",
       "x11Parity": true
@@ -211,7 +523,10 @@
       "id": "canonical-both-axis-center",
       "source": "local:canonical",
       "status": "supported",
-      "viewport": { "width": 400, "height": 200 },
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
       "tree": {
         "kind": "row",
         "containerOptions": {
@@ -223,7 +538,9 @@
         "children": [
           {
             "kind": "rect",
-            "style": { "background": "rgba(0,255,0,255)" },
+            "style": {
+              "background": "rgba(0,255,0,255)"
+            },
             "itemOptions": {
               "width": "100px",
               "height": "100px"
@@ -232,9 +549,231 @@
         ]
       },
       "expectedRects": [
-        { "x": 150, "y": 50, "width": 100, "height": 100, "label": "both-axis-centered" }
+        {
+          "x": 150,
+          "y": 50,
+          "width": 100,
+          "height": 100,
+          "label": "both-axis-centered"
+        }
       ],
       "goldenPath": "testdata/golden/flex_compat/canonical-both-axis-center.png",
+      "x11Parity": true
+    },
+    {
+      "id": "canonical-order",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            },
+            "itemOptions": {
+              "width": "100px",
+              "height": "100px",
+              "order": "3"
+            }
+          },
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(0,255,0,255)"
+            },
+            "itemOptions": {
+              "width": "100px",
+              "height": "100px",
+              "order": "1"
+            }
+          },
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            },
+            "itemOptions": {
+              "width": "100px",
+              "height": "100px",
+              "order": "2"
+            }
+          }
+        ]
+      },
+      "expectedRects": [
+        {
+          "x": 200,
+          "y": 50,
+          "width": 100,
+          "height": 100,
+          "label": "child-0"
+        },
+        {
+          "x": 0,
+          "y": 50,
+          "width": 100,
+          "height": 100,
+          "label": "child-1"
+        },
+        {
+          "x": 100,
+          "y": 50,
+          "width": 100,
+          "height": 100,
+          "label": "child-2"
+        }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-order.png",
+      "x11Parity": true
+    },
+    {
+      "id": "content-sized-bitmap-text",
+      "source": "local:canonical",
+      "status": "known-failure",
+      "viewport": {
+        "width": 200,
+        "height": 100
+      },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "200px",
+          "height": "100px"
+        },
+        "children": [
+          {
+            "kind": "text",
+            "text": "Hello",
+            "style": {
+              "foreground": "rgba(0,0,0,255)"
+            }
+          }
+        ]
+      },
+      "x11Parity": false,
+      "knownFailure": {
+        "reason": "Content-sized text needs IntrinsicMeasurement callback which is not wired through the flexcompat runner.",
+        "expectedBrowser": "Text node sized to bitmap font content metrics.",
+        "currentToolkit": "Text node has zero preferred size without explicit item width/height.",
+        "affectedBehavior": "Intrinsic text sizing for flex items.",
+        "removalCondition": "Wire IntrinsicMeasurement into the flexcompat tree runner.",
+        "stage": "geometry",
+        "path": "root/child[0]/preferred-size",
+        "affectedCategory": "geometry"
+      }
+    },
+    {
+      "id": "known-failure-auto-margin",
+      "source": "local:placeholder",
+      "status": "known-failure",
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            },
+            "itemOptions": {
+              "width": "100px"
+            }
+          },
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            },
+            "itemOptions": {
+              "width": "100px"
+            }
+          }
+        ]
+      },
+      "x11Parity": false,
+      "knownFailure": {
+        "reason": "Auto-margin not expressible through the tree DSL ItemOptions or ChildBuilder CSS API yet.",
+        "expectedBrowser": "First item with margin-left:auto absorbs free space and pushes right.",
+        "currentToolkit": "Tree DSL has no margin option; both items render side-by-side at origin.",
+        "affectedBehavior": "Auto margins on flex items.",
+        "removalCondition": "Add margin support to ItemOptions/runner and verify with CSSLayout auto-margin tests.",
+        "stage": "geometry",
+        "path": "root/child[0]/margin",
+        "affectedCategory": "geometry"
+      }
+    },
+    {
+      "id": "canonical-baseline",
+      "source": "local:canonical",
+      "status": "supported",
+      "viewport": {
+        "width": 400,
+        "height": 200
+      },
+      "tree": {
+        "kind": "row",
+        "containerOptions": {
+          "width": "400px",
+          "height": "200px",
+          "alignItems": "baseline"
+        },
+        "children": [
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(255,0,0,255)"
+            },
+            "itemOptions": {
+              "width": "100px",
+              "height": "80px"
+            }
+          },
+          {
+            "kind": "rect",
+            "style": {
+              "background": "rgba(0,0,255,255)"
+            },
+            "itemOptions": {
+              "width": "100px",
+              "height": "120px"
+            }
+          }
+        ]
+      },
+      "expectedRects": [
+        {
+          "x": 0,
+          "y": 40,
+          "width": 100,
+          "height": 80,
+          "label": "child-0"
+        },
+        {
+          "x": 100,
+          "y": 0,
+          "width": 100,
+          "height": 120,
+          "label": "child-1"
+        }
+      ],
+      "goldenPath": "testdata/golden/flex_compat/canonical-baseline.png",
       "x11Parity": true
     }
   ]
