@@ -36,12 +36,33 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 	}
 
+	// Disabled: reject all events.
+	if b.Props.Disabled {
+		return false
+	}
+
 	text := *textPtr
 	runes := []rune(text)
 	runeLen := len(runes)
 	cursor := *cursorPtr
 	ctrl := ke.Modifiers&core.CtrlMask != 0
 	shift := ke.Modifiers&core.ShiftMask != 0
+
+	// ReadOnly: allow cursor/selection events only, reject mutations.
+	if b.Props.ReadOnly {
+		switch {
+		case ke.Key == "ArrowLeft",
+			ke.Key == "ArrowRight",
+			ke.Key == "Home",
+			ke.Key == "End",
+			ctrl && ke.Key == "ArrowLeft",
+			ctrl && ke.Key == "ArrowRight",
+			ctrl && ke.Rune == 'a':
+			// Cursor/selection allowed — fall through to main switch.
+		default:
+			return false
+		}
+	}
 
 	switch {
 	case ctrl && ke.Key == "ArrowLeft":

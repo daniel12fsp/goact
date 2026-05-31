@@ -36,3 +36,13 @@ func (b *Binding) ValidationError() error {
 func (b *Binding) SetValidationError(err error) {
 	b.validationErr = err
 }
+
+// Disabled returns whether the input is disabled.
+func (b *Binding) Disabled() bool {
+	return b.Props.Disabled
+}
+
+// ReadOnly returns whether the input is read-only.
+func (b *Binding) ReadOnly() bool {
+	return b.Props.ReadOnly
+}

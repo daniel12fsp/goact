@@ -180,6 +180,11 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 		return false
 	}
 
+	// Disabled target: click passes through (no focus, no action).
+	if ep.disabledTargets[hit.Target] {
+		return false
+	}
+
 	// Button 3 (right-click): dispatch EventContextMenu, no drag/focus routing.
 	if pd.Button == 3 {
 		ctxEvt := Event{
@@ -377,14 +382,14 @@ func (ep *EventPipeline) handleKeyUp(evt Event) {
 // TabIndex order. Plain Tab moves forward, Shift+Tab moves backward.
 // Wrap-around at boundaries. Returns true if focus was moved (Tab handled).
 func (ep *EventPipeline) handleTabNavigation() bool {
-	// Collect input-capable regions (non-nil InputBinding).
+	// Collect input-capable regions (non-nil InputBinding, not disabled).
 	type inputField struct {
 		target Target
 		tabIdx int
 	}
 	var inputs []inputField
 	for _, r := range ep.regions {
-		if r.Region.InputBinding != nil {
+		if r.Region.InputBinding != nil && !ep.disabledTargets[r.Target] {
 			inputs = append(inputs, inputField{r.Target, r.Region.TabIndex})
 		}
 	}

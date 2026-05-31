@@ -1377,3 +1377,289 @@ func TestSetValidationError(t *testing.T) {
 		t.Errorf("ValidationError() = %v after SetValidationError(nil), want nil", err)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Disabled + ReadOnly input states (TASK-019)
+// ---------------------------------------------------------------------------
+
+func TestDisabledRejectsAllEvents(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{Disabled: true}, s)
+
+	// All events should return false (no change).
+	tests := []struct {
+		name string
+		evt  core.Event
+	}{
+		{"text insertion", runeEvent('x', 0)},
+		{"backspace", keyEvent("Backspace", 0)},
+		{"delete", keyEvent("Delete", 0)},
+		{"arrow left", keyEvent("ArrowLeft", 0)},
+		{"arrow right", keyEvent("ArrowRight", 0)},
+		{"home", keyEvent("Home", 0)},
+		{"end", keyEvent("End", 0)},
+		{"ctrl+a", runeEvent('a', core.CtrlMask)},
+		{"ctrl+arrow left", keyEvent("ArrowLeft", core.CtrlMask)},
+		{"ctrl+backspace", keyEvent("Backspace", core.CtrlMask)},
+		{"ctrl+delete", keyEvent("Delete", core.CtrlMask)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if b.ApplyEvent(tt.evt) {
+				t.Errorf("ApplyEvent returned true for %s on disabled field", tt.name)
+			}
+		})
+	}
+
+	// Text and cursor must remain unchanged.
+	if got := s.Text(); got != "hello" {
+		t.Errorf("text changed to %q, want %q", got, "hello")
+	}
+	if s.Cursor() != 3 {
+		t.Errorf("cursor changed to %d, want 3", s.Cursor())
+	}
+}
+
+func TestReadOnlyRejectsMutations(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// Mutations should return false.
+	tests := []struct {
+		name string
+		evt  core.Event
+	}{
+		{"text insertion", runeEvent('x', 0)},
+		{"backspace", keyEvent("Backspace", 0)},
+		{"delete", keyEvent("Delete", 0)},
+		{"ctrl+backspace", keyEvent("Backspace", core.CtrlMask)},
+		{"ctrl+delete", keyEvent("Delete", core.CtrlMask)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if b.ApplyEvent(tt.evt) {
+				t.Errorf("ApplyEvent returned true for %s on read-only field", tt.name)
+			}
+		})
+	}
+
+	// Text must remain unchanged.
+	if got := s.Text(); got != "hello" {
+		t.Errorf("text changed to %q, want %q", got, "hello")
+	}
+}
+
+func TestReadOnlyAcceptsCursorMovement(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// ArrowRight from 0 to 5.
+	for i := 0; i < 5; i++ {
+		if b.ApplyEvent(keyEvent("ArrowRight", 0)) {
+			t.Error("ArrowRight on read-only returned true, want false")
+		}
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after ArrowRight = %d, want 5", s.Cursor())
+	}
+
+	// ArrowLeft back to 2.
+	for i := 0; i < 3; i++ {
+		b.ApplyEvent(keyEvent("ArrowLeft", 0))
+	}
+	if s.Cursor() != 2 {
+		t.Errorf("cursor after ArrowLeft = %d, want 2", s.Cursor())
+	}
+
+	// Text unchanged.
+	if got := s.Text(); got != "hello" {
+		t.Errorf("text = %q, want %q", got, "hello")
+	}
+}
+
+func TestReadOnlyAcceptsHomeEnd(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// Home.
+	if b.ApplyEvent(keyEvent("Home", 0)) {
+		t.Error("Home on read-only returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Home = %d, want 0", s.Cursor())
+	}
+
+	// End.
+	if b.ApplyEvent(keyEvent("End", 0)) {
+		t.Error("End on read-only returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after End = %d, want 5", s.Cursor())
+	}
+}
+
+func TestReadOnlyAcceptsCtrlA(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	evt := runeEvent('a', core.CtrlMask)
+	if b.ApplyEvent(evt) {
+		t.Error("Ctrl+A on read-only returned true, want false")
+	}
+	if selStart != 0 || selEnd != 5 {
+		t.Errorf("selection after Ctrl+A = (%d,%d), want (0,5)", selStart, selEnd)
+	}
+}
+
+func TestReadOnlyAcceptsCtrlArrowWordJump(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// Ctrl+ArrowRight jumps to end of "hello".
+	if b.ApplyEvent(keyEvent("ArrowRight", core.CtrlMask)) {
+		t.Error("Ctrl+ArrowRight on read-only returned true, want false")
+	}
+	if s.Cursor() != 5 {
+		t.Errorf("cursor after Ctrl+Right = %d, want 5", s.Cursor())
+	}
+
+	// Ctrl+ArrowLeft jumps back to 0.
+	if b.ApplyEvent(keyEvent("ArrowLeft", core.CtrlMask)) {
+		t.Error("Ctrl+ArrowLeft on read-only returned true, want false")
+	}
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after Ctrl+Left = %d, want 0", s.Cursor())
+	}
+
+	// Text unchanged.
+	if got := s.Text(); got != "hello world" {
+		t.Errorf("text = %q, want %q", got, "hello world")
+	}
+}
+
+func TestDisabledTakesPrecedenceOverReadOnly(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{Disabled: true, ReadOnly: true}, s)
+
+	// Disabled takes precedence: cursor movement also blocked.
+	if b.ApplyEvent(keyEvent("ArrowRight", 0)) {
+		t.Error("ArrowRight on disabled+readonly returned true, want false")
+	}
+	if s.Cursor() != 3 {
+		t.Errorf("cursor = %d, want 3 (unchanged)", s.Cursor())
+	}
+
+	// Text insertion also blocked.
+	if b.ApplyEvent(runeEvent('x', 0)) {
+		t.Error("text insertion on disabled+readonly returned true, want false")
+	}
+	if got := s.Text(); got != "hello" {
+		t.Errorf("text = %q, want %q", got, "hello")
+	}
+}
+
+func TestDisabledChangedNotSet(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{Disabled: true}, s)
+
+	b.ApplyEvent(runeEvent('x', 0))
+	if b.Changed() {
+		t.Error("Changed() = true on disabled field, want false")
+	}
+}
+
+func TestReadOnlyChangedNotSetOnMutation(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// Backspace should not set changed.
+	b.ApplyEvent(keyEvent("Backspace", 0))
+	if b.Changed() {
+		t.Error("Changed() = true after backspace on read-only, want false")
+	}
+
+	// Cursor movement should not set changed.
+	b.ApplyEvent(keyEvent("ArrowRight", 0))
+	if b.Changed() {
+		t.Error("Changed() = true after cursor on read-only, want false")
+	}
+}
+
+func TestReadOnlyAcceptsShiftArrowSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 2
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// Shift+ArrowRight extends selection from cursor (2) to cursor+1 (3).
+	// updateSelection uses immediate oldPos/newPos, not original anchor.
+	b.ApplyEvent(keyEvent("ArrowRight", core.ShiftMask))
+	if s.Cursor() != 3 {
+		t.Errorf("cursor after Shift+Right = %d, want 3", s.Cursor())
+	}
+	if selStart != 2 || selEnd != 3 {
+		t.Errorf("selection = (%d,%d), want (2,3)", selStart, selEnd)
+	}
+
+	// Text unchanged.
+	if got := s.Text(); got != "hello" {
+		t.Errorf("text = %q, want %q", got, "hello")
+	}
+}
+
+func TestReadOnlyAcceptsShiftHomeEnd(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 3
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{ReadOnly: true}, s)
+
+	// Shift+End extends selection from cursor to end.
+	if b.ApplyEvent(keyEvent("End", core.ShiftMask)) {
+		t.Error("Shift+End on read-only returned true, want false")
+	}
+	if selStart != 3 || selEnd != 5 {
+		t.Errorf("selection after Shift+End = (%d,%d), want (3,5)", selStart, selEnd)
+	}
+
+	// Text unchanged.
+	if got := s.Text(); got != "hello" {
+		t.Errorf("text = %q, want %q", got, "hello")
+	}
+}

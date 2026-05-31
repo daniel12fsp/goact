@@ -2824,6 +2824,121 @@ func TestPipelineAutoFocusReAddTriggersAgain(t *testing.T) {
 	}
 }
 
+// -------------------------------------------------------------------------
+// Disabled click pass-through and tab skip tests (TASK-019)
+// -------------------------------------------------------------------------
+
+func TestPipelineClickOnDisabledPassesThrough(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	b := &fakeInputBinding{}
+	disabledInput := newRecorder("disabled-input")
+	parent := newRecorder("parent")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 100, Height: 50},
+		Action:       "input",
+		Z:            2,
+		InputBinding: b,
+	}
+	parentRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
+		Action: "parent",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: disabledInput, Region: region},
+		{Target: parent, Region: parentRegion},
+	})
+	p.SetDisabledTarget(disabledInput, true)
+
+	// Click on disabled input region.
+	events := []Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 50, Y: 25, Button: 1, Source: "test"},
+	}}
+
+	handled := p.Process(events, parent)
+
+	// Click on disabled should NOT be handled (passes through).
+	if handled {
+		t.Error("click on disabled field should not be handled (pass-through)")
+	}
+
+	// Disabled input should NOT receive focus.
+	if p.fm.Focused() == disabledInput {
+		t.Error("disabled input should not receive focus on click")
+	}
+
+	// The binding should NOT have been called.
+	if b.applied {
+		t.Error("binding.ApplyEvent should not be called for disabled field")
+	}
+}
+
+func TestPipelineTabSkipsDisabledFields(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b-disabled")
+	recC := newRecorder("c")
+
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+		{Target: recC, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 50, Height: 30}, Action: "c", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 2}},
+	}
+	p.UpdateTree(regions)
+	p.SetDisabledTarget(recB, true)
+
+	// Focus A, tab should skip B and go to C.
+	p.fm.Focus(recA)
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab should be handled")
+	}
+	if p.fm.Focused() != recC {
+		t.Errorf("Focused() = %v, want recC (disabled B should be skipped)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabSkipsDisabledWrap(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b-disabled")
+	recC := newRecorder("c")
+
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+		{Target: recC, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 50, Height: 30}, Action: "c", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 2}},
+	}
+	p.UpdateTree(regions)
+	p.SetDisabledTarget(recB, true)
+
+	// Focus C, tab forward wraps to A (skipping disabled B).
+	p.fm.Focus(recC)
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab wrap should be handled")
+	}
+	if p.fm.Focused() != recA {
+		t.Errorf("Focused() = %v, want recA (wrap from C, skip disabled B)", p.fm.Focused())
+	}
+}
+
 func TestPipelineAutoFocusDisabledFieldNoAutoFocus(t *testing.T) {
 	t.Parallel()
 
