@@ -3604,6 +3604,285 @@ func TestPipelineClipboardCutNoClipboardNoop(t *testing.T) {
 	// No panic, no crash.
 }
 
+// -------------------------------------------------------------------------
+// IME composition event routing tests (TASK-023)
+// -------------------------------------------------------------------------
+
+func TestPipelineCompositionStartDispatchedToFocused(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	p.fm.Focus(input)
+
+	input.events = nil
+
+	compEvt := Event{
+		Type: EventCompositionStart,
+		Data: CompositionEventData{ComposingText: "", CommittedText: ""},
+	}
+	handled := p.Process([]Event{compEvt}, input)
+	// Composition events don't return handled=true themselves.
+	_ = handled
+
+	foundStart := false
+	for _, e := range input.events {
+		if e.Type == EventCompositionStart {
+			foundStart = true
+			break
+		}
+	}
+	if !foundStart {
+		t.Error("focused target did not receive EventCompositionStart")
+	}
+}
+
+func TestPipelineCompositionUpdateCarriesData(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	p.fm.Focus(input)
+
+	input.events = nil
+
+	compEvt := Event{
+		Type: EventCompositionUpdate,
+		Data: CompositionEventData{
+			ComposingText: "こん",
+			CommittedText: "",
+		},
+	}
+	p.Process([]Event{compEvt}, input)
+
+	found := false
+	for _, e := range input.events {
+		if e.Type == EventCompositionUpdate {
+			found = true
+			cd, ok := e.Data.(CompositionEventData)
+			if !ok {
+				t.Fatalf("EventCompositionUpdate.Data type = %T, want CompositionEventData", e.Data)
+			}
+			if cd.ComposingText != "こん" {
+				t.Errorf("ComposingText = %q, want %q", cd.ComposingText, "こん")
+			}
+			if cd.CommittedText != "" {
+				t.Errorf("CommittedText = %q, want %q", cd.CommittedText, "")
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("focused target did not receive EventCompositionUpdate")
+	}
+}
+
+func TestPipelineCompositionEndDispatchedToFocused(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	p.fm.Focus(input)
+
+	input.events = nil
+
+	compEvt := Event{
+		Type: EventCompositionEnd,
+		Data: CompositionEventData{
+			ComposingText: "",
+			CommittedText: "完成",
+		},
+	}
+	p.Process([]Event{compEvt}, input)
+
+	foundEnd := false
+	for _, e := range input.events {
+		if e.Type == EventCompositionEnd {
+			foundEnd = true
+			cd, ok := e.Data.(CompositionEventData)
+			if !ok {
+				t.Fatalf("EventCompositionEnd.Data type = %T, want CompositionEventData", e.Data)
+			}
+			if cd.CommittedText != "完成" {
+				t.Errorf("CommittedText = %q, want %q", cd.CommittedText, "完成")
+			}
+			break
+		}
+	}
+	if !foundEnd {
+		t.Error("focused target did not receive EventCompositionEnd")
+	}
+}
+
+func TestPipelineCompositionDroppedWithoutFocus(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	// Deliberately NOT focusing the input.
+
+	compEvt := Event{
+		Type: EventCompositionUpdate,
+		Data: CompositionEventData{ComposingText: "abc", CommittedText: ""},
+	}
+	p.Process([]Event{compEvt}, input)
+
+	for _, e := range input.events {
+		if e.Type == EventCompositionStart || e.Type == EventCompositionUpdate || e.Type == EventCompositionEnd {
+			t.Errorf("composition event %v should be dropped when no focused target", e.Type)
+		}
+	}
+}
+
+func TestPipelineCompositionEmptyUpdateDispatched(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	p.fm.Focus(input)
+	input.events = nil
+
+	// Composition update with empty composing text (composition clearing).
+	compEvt := Event{
+		Type: EventCompositionUpdate,
+		Data: CompositionEventData{ComposingText: "", CommittedText: ""},
+	}
+	p.Process([]Event{compEvt}, input)
+
+	found := false
+	for _, e := range input.events {
+		if e.Type == EventCompositionUpdate {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("EventCompositionUpdate with empty ComposingText should still be dispatched")
+	}
+}
+
+func TestPipelineCompositionEndWithoutStart(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	p.fm.Focus(input)
+	input.events = nil
+
+	// Composition end without preceding start — still dispatched (robustness).
+	compEvt := Event{
+		Type: EventCompositionEnd,
+		Data: CompositionEventData{ComposingText: "", CommittedText: "final"},
+	}
+	p.Process([]Event{compEvt}, input)
+
+	foundEnd := false
+	for _, e := range input.events {
+		if e.Type == EventCompositionEnd {
+			foundEnd = true
+			break
+		}
+	}
+	if !foundEnd {
+		t.Error("EventCompositionEnd without preceding Start should still be dispatched")
+	}
+}
+
+func TestPipelineCompositionMultipleInFrame(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: input, Region: region}})
+	p.fm.Focus(input)
+	input.events = nil
+
+	// Multiple composition events in one frame.
+	p.Process([]Event{
+		{Type: EventCompositionStart, Data: CompositionEventData{ComposingText: "", CommittedText: ""}},
+		{Type: EventCompositionUpdate, Data: CompositionEventData{ComposingText: "a", CommittedText: ""}},
+		{Type: EventCompositionUpdate, Data: CompositionEventData{ComposingText: "ab", CommittedText: ""}},
+		{Type: EventCompositionEnd, Data: CompositionEventData{ComposingText: "", CommittedText: "ab"}},
+	}, input)
+
+	gotStart, gotUpdate, gotEnd := 0, 0, 0
+	for _, e := range input.events {
+		switch e.Type {
+		case EventCompositionStart:
+			gotStart++
+		case EventCompositionUpdate:
+			gotUpdate++
+		case EventCompositionEnd:
+			gotEnd++
+		}
+	}
+
+	if gotStart != 1 {
+		t.Errorf("EventCompositionStart count = %d, want 1", gotStart)
+	}
+	if gotUpdate != 2 {
+		t.Errorf("EventCompositionUpdate count = %d, want 2", gotUpdate)
+	}
+	if gotEnd != 1 {
+		t.Errorf("EventCompositionEnd count = %d, want 1", gotEnd)
+	}
+}
+
 // assertError is a simple error type for testing error paths.
 type assertError struct{}
 

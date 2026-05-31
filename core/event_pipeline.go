@@ -154,6 +154,11 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 		case EventPointer:
 			ep.handlePointer(evt)
 
+		case EventCompositionStart, EventCompositionUpdate, EventCompositionEnd:
+			if focused := ep.fm.Focused(); focused != nil {
+				focused.HandleEvent(evt)
+			}
+
 		default:
 			// Other events (resize, scroll, pointer) go directly to app.
 			app.HandleEvent(evt)
