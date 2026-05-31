@@ -2913,3 +2913,582 @@ func TestPipelineAutoFocusTargetAlreadyFocusedNoop(t *testing.T) {
 		t.Error("focus should remain on rec")
 	}
 }
+
+// -------------------------------------------------------------------------
+// Clipboard shortcuts (Ctrl+C/V/X) tests
+// -------------------------------------------------------------------------
+
+// fakeClipboardAwareBinding extends fakeInputBinding to implement clipboardAwareBinding.
+type fakeClipboardAwareBinding struct {
+	fakeInputBinding
+	text        string
+	cursor      int
+	selStart    int
+	selEnd      int
+	readOnly    bool
+	disabled    bool
+}
+
+func (f *fakeClipboardAwareBinding) HasSelection() bool {
+	return f.selStart >= 0 && f.selEnd >= 0 && f.selStart != f.selEnd
+}
+
+func (f *fakeClipboardAwareBinding) SelectedText() string {
+	if !f.HasSelection() {
+		return ""
+	}
+	start, end := f.selStart, f.selEnd
+	if start > end {
+		start, end = end, start
+	}
+	runes := []rune(f.text)
+	if start < 0 {
+		start = 0
+	}
+	if end > len(runes) {
+		end = len(runes)
+	}
+	if start >= end {
+		return ""
+	}
+	return string(runes[start:end])
+}
+
+func (f *fakeClipboardAwareBinding) ReadOnly() bool { return f.readOnly }
+func (f *fakeClipboardAwareBinding) Disabled() bool { return f.disabled }
+func (f *fakeClipboardAwareBinding) Text() string   { return f.text }
+func (f *fakeClipboardAwareBinding) Cursor() int    { return f.cursor }
+func (f *fakeClipboardAwareBinding) SetText(t string) {
+	f.applied = true
+	f.text = t
+}
+func (f *fakeClipboardAwareBinding) SetCursor(pos int) { f.cursor = pos }
+func (f *fakeClipboardAwareBinding) ClearSelection() {
+	f.selStart = f.cursor
+	f.selEnd = f.cursor
+}
+func (f *fakeClipboardAwareBinding) SelectionRange() (int, int) {
+	if !f.HasSelection() {
+		return -1, -1
+	}
+	return f.selStart, f.selEnd
+}
+
+// simpleFakeClipboard implements core.Clipboard with a single string value.
+type simpleFakeClipboard struct {
+	data string
+	err  error
+}
+
+func (fc *simpleFakeClipboard) Read(mime string) (string, error) {
+	if fc.err != nil {
+		return "", fc.err
+	}
+	return fc.data, nil
+}
+
+func (fc *simpleFakeClipboard) Write(mime, data string) error {
+	if fc.err != nil {
+		return fc.err
+	}
+	fc.data = data
+	return nil
+}
+
+func TestPipelineClipboardCopyCopiesSelection(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello world",
+		cursor:   11,
+		selStart: 0,
+		selEnd:   5,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	// Press Ctrl first, then C.
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+C should be handled")
+	}
+	if fc.data != "hello" {
+		t.Errorf("clipboard data = %q, want %q", fc.data, "hello")
+	}
+}
+
+func TestPipelineClipboardCopyNoSelectionNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello",
+		cursor:   0,
+		selStart: 0,
+		selEnd:   0,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+C should still be handled even without selection")
+	}
+	if fc.data != "" {
+		t.Errorf("clipboard data = %q, want empty (no selection)", fc.data)
+	}
+}
+
+func TestPipelineClipboardPasteInsertsText(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{data: "pasted!"}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello ",
+		cursor:   6,
+		selStart: -1,
+		selEnd:   -1,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+V should be handled")
+	}
+	if b.text != "hello pasted!" {
+		t.Errorf("text = %q, want %q", b.text, "hello pasted!")
+	}
+	if b.cursor != 13 {
+		t.Errorf("cursor = %d, want 13", b.cursor)
+	}
+}
+
+func TestPipelineClipboardPasteReplacesSelection(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{data: "hi"}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello world",
+		cursor:   11,
+		selStart: 0,
+		selEnd:   5,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+V should be handled")
+	}
+	if b.text != "hi world" {
+		t.Errorf("text = %q, want %q", b.text, "hi world")
+	}
+	if b.cursor != 2 {
+		t.Errorf("cursor = %d, want 2", b.cursor)
+	}
+}
+
+func TestPipelineClipboardCutCopiesAndDeletesSelection(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello world",
+		cursor:   11,
+		selStart: 6,
+		selEnd:   11,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'x', Key: "x", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+X should be handled")
+	}
+	if fc.data != "world" {
+		t.Errorf("clipboard data = %q, want %q", fc.data, "world")
+	}
+	if b.text != "hello " {
+		t.Errorf("text = %q, want %q", b.text, "hello ")
+	}
+	if b.cursor != 6 {
+		t.Errorf("cursor = %d, want 6", b.cursor)
+	}
+}
+
+func TestPipelineClipboardPasteReadOnlyNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{data: "should not appear"}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "original",
+		cursor:   8,
+		selStart: -1,
+		selEnd:   -1,
+		readOnly: true,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+V on ReadOnly should still be handled (shortcut recognized)")
+	}
+	if b.text != "original" {
+		t.Errorf("text = %q, want %q (ReadOnly should prevent paste)", b.text, "original")
+	}
+}
+
+func TestPipelineClipboardCopyNoClipboardNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	// No clipboard set.
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello",
+		cursor:   5,
+		selStart: 0,
+		selEnd:   5,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+C should still be handled (shortcut recognized) even without clipboard")
+	}
+	// No panic, no crash.
+}
+
+func TestPipelineClipboardCutNoSelectionNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello",
+		cursor:   3,
+		selStart: -1,
+		selEnd:   -1,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'x', Key: "x", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+X should still be handled even without selection")
+	}
+	if fc.data != "" {
+		t.Errorf("clipboard data = %q, want empty (no selection)", fc.data)
+	}
+	if b.text != "hello" {
+		t.Errorf("text should not change when no selection, got %q", b.text)
+	}
+}
+
+func TestPipelineClipboardEmptyClipboardPasteNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{data: ""}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello",
+		cursor:   5,
+		selStart: -1,
+		selEnd:   -1,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+V should still be handled even with empty clipboard")
+	}
+	if b.text != "hello" {
+		t.Errorf("text = %q, want %q (empty clipboard should not change text)", b.text, "hello")
+	}
+}
+
+func TestPipelineClipboardPasteIntoEmptyField(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{data: "pasted content"}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "",
+		cursor:   0,
+		selStart: -1,
+		selEnd:   -1,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+V should be handled")
+	}
+	if b.text != "pasted content" {
+		t.Errorf("text = %q, want %q", b.text, "pasted content")
+	}
+	if b.cursor != 14 {
+		t.Errorf("cursor = %d, want 14", b.cursor)
+	}
+}
+
+func TestPipelineClipboardClipboardErrorReadNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{err: assertError{}}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "original",
+		cursor:   8,
+		selStart: -1,
+		selEnd:   -1,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+V should still be handled even with clipboard error")
+	}
+	if b.text != "original" {
+		t.Errorf("text should not change on clipboard error, got %q", b.text)
+	}
+}
+
+func TestPipelineClipboardClipboardErrorWriteSilentNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{err: assertError{}}
+	p.SetClipboard(fc)
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello world",
+		cursor:   11,
+		selStart: 0,
+		selEnd:   5,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+C should still be handled even with clipboard write error")
+	}
+	// No panic, no crash.
+}
+
+func TestPipelineClipboardFocusNotOnInputNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	fc := &simpleFakeClipboard{data: "data"}
+	p.SetClipboard(fc)
+
+	// No input binding — focus on a non-input target.
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, rec)
+
+	if handled {
+		t.Error("Ctrl+C on non-input target should not be handled")
+	}
+}
+
+func TestPipelineClipboardCutNoClipboardNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	// No clipboard set.
+
+	b := &fakeClipboardAwareBinding{
+		text:     "hello",
+		cursor:   5,
+		selStart: 0,
+		selEnd:   5,
+	}
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: b,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Key: KeyControlLeft, Source: "test"}}}, rec)
+	handled := p.Process([]Event{{Type: EventKeyDown, Data: KeyEventData{Rune: 'x', Key: "x", Source: "test"}}}, rec)
+
+	if !handled {
+		t.Error("Ctrl+X should still be handled (shortcut recognized) even without clipboard")
+	}
+	// No panic, no crash.
+}
+
+// assertError is a simple error type for testing error paths.
+type assertError struct{}
+
+func (assertError) Error() string { return "assert error" }

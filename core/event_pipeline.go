@@ -22,6 +22,7 @@ type EventPipeline struct {
 	autoFocusTargets map[Target]bool // targets that have already been auto-focused
 	autoFocusReqs    map[Target]bool // auto-focus requests (set by caller from render tree)
 	disabledTargets  map[Target]bool // targets that are disabled
+	clipboard        Clipboard         // platform clipboard for Ctrl+C/V/X
 }
 
 // MouseState tracks pointer state across the event pipeline.
@@ -61,6 +62,12 @@ func (ep *EventPipeline) SetDirtyCallback(fn func()) {
 // May be nil in headless mode.
 func (ep *EventPipeline) SetDriver(d Driver) {
 	ep.driver = d
+}
+
+// SetClipboard sets the clipboard adapter for Ctrl+C/V/X operations.
+// May be nil in headless mode (clipboard operations become no-ops).
+func (ep *EventPipeline) SetClipboard(c Clipboard) {
+	ep.clipboard = c
 }
 
 // UpdateTree must be called after every layout pass. It provides the
@@ -259,6 +266,11 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	// Shortcut matching: walk parent chain, check EventActions for shortcut keys.
 	// First match wins. Matched shortcuts suppress ApplyEvent dispatch.
 	if ep.handleShortcut(evt) {
+		return true
+	}
+
+	// Clipboard shortcuts (Ctrl+C/V/X): after custom shortcut matching, before ApplyEvent.
+	if ep.handleClipboardShortcut(keyData, focused) {
 		return true
 	}
 
@@ -644,4 +656,148 @@ func (ep *EventPipeline) SetDisabledTarget(t Target, disabled bool) {
 	} else {
 		delete(ep.disabledTargets, t)
 	}
+}
+
+// clipboardAwareBinding is an optional extension of InputBinding that
+// exposes selection, text, and read-only state for clipboard operations.
+// The real input.Binding satisfies this. If a binding doesn't implement it,
+// clipboard shortcuts silently no-op.
+type clipboardAwareBinding interface {
+	InputBinding
+	HasSelection() bool
+	SelectedText() string
+	ReadOnly() bool
+	Disabled() bool
+	Text() string
+	Cursor() int
+	SetText(string)
+	SetCursor(int)
+	ClearSelection()
+	// SelectionRange returns the normalized selection start/end in rune offsets.
+	// Returns -1, -1 when there is no selection or selection is unsupported.
+	SelectionRange() (start, end int)
+}
+
+// handleClipboardShortcut checks for Ctrl+C, Ctrl+V, Ctrl+X on the focused
+// target's binding. Returns true if handled (suppressing ApplyEvent).
+func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Target) bool {
+	if kd == nil || (kd.Modifiers&CtrlMask) == 0 {
+		return false
+	}
+
+	// Only handle c, v, x under Ctrl.
+	var action byte
+	switch kd.Rune {
+	case 'c', 'C':
+		action = 'c'
+	case 'v', 'V':
+		action = 'v'
+	case 'x', 'X':
+		action = 'x'
+	default:
+		return false
+	}
+
+	// Find the binding for the focused target.
+	var binding InputBinding
+	for _, r := range ep.regions {
+		if r.Target == focused && r.Region.InputBinding != nil {
+			if ib, ok := r.Region.InputBinding.(InputBinding); ok {
+				binding = ib
+				break
+			}
+		}
+	}
+	if binding == nil {
+		return false
+	}
+
+	// Type-assert to clipboard-aware binding. If the binding doesn't
+	// implement clipboardAwareBinding, clipboard ops are no-ops.
+	cb, ok := binding.(clipboardAwareBinding)
+	if !ok {
+		return false
+	}
+
+	switch action {
+	case 'c':
+		ep.handleCopy(cb, kd)
+	case 'v':
+		ep.handlePaste(cb, kd)
+	case 'x':
+		ep.handleCut(cb, kd)
+	}
+
+	return true
+}
+
+// handleCopy copies selected text to clipboard. No-op if no selection or
+// clipboard is unavailable.
+func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, kd *KeyEventData) {
+	if ep.clipboard == nil || !cb.HasSelection() {
+		return
+	}
+	selected := cb.SelectedText()
+	if selected == "" {
+		return
+	}
+	_ = ep.clipboard.Write(ClipboardText, selected)
+}
+
+// handlePaste inserts clipboard text at cursor. No-op if field is
+// ReadOnly or Disabled, or clipboard is unavailable/empty.
+func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, kd *KeyEventData) {
+	if ep.clipboard == nil || cb.ReadOnly() || cb.Disabled() {
+		return
+	}
+	text, err := ep.clipboard.Read(ClipboardText)
+	if err != nil || text == "" {
+		return
+	}
+
+	// Replace selection with clipboard text, then insert at cursor.
+	oldText := cb.Text()
+	runes := []rune(oldText)
+
+	start, end := cb.SelectionRange()
+	if start < 0 {
+		start = cb.Cursor()
+		end = start
+	}
+
+	// Build new text: remove selection, insert clipboard text.
+	pastedRunes := []rune(text)
+	newRunes := make([]rune, 0, len(runes)-end+start+len(pastedRunes))
+	newRunes = append(newRunes, runes[:start]...)
+	newRunes = append(newRunes, pastedRunes...)
+	newRunes = append(newRunes, runes[end:]...)
+
+	cb.SetText(string(newRunes))
+	cb.SetCursor(start + len(pastedRunes))
+	cb.ClearSelection()
+}
+
+// handleCut copies selected text to clipboard and deletes the selection.
+// No-op if no selection or clipboard is unavailable.
+func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, kd *KeyEventData) {
+	if ep.clipboard == nil || !cb.HasSelection() {
+		return
+	}
+	selected := cb.SelectedText()
+	if selected == "" {
+		return
+	}
+	_ = ep.clipboard.Write(ClipboardText, selected)
+
+	start, end := cb.SelectionRange()
+	if start < 0 {
+		return
+	}
+
+	oldText := cb.Text()
+	runes := []rune(oldText)
+	newText := string(append(runes[:start], runes[end:]...))
+	cb.SetText(newText)
+	cb.SetCursor(start)
+	cb.ClearSelection()
 }
