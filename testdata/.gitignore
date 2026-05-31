@@ -1,0 +1,4 @@
+# Failure artifacts from golden validation and X11 pixel parity
+artifacts/
+# Ignore golden digest files (generated from committed baselines)
+*.digest
