@@ -47,7 +47,7 @@ func (s *SampleInput) Render() render.RenderNode {
 	lbl := dsl.Text(s.label.Get(),
 		dsl.WithStyle(styles.WithForeground(styles.NewColor(226, 232, 240, 255))),
 	)
-	inputNode := dsl.InputField(s.binding,
+	inputNode := dsl.InputField(s.text, s.cursor, 0, 0, s.binding.Props.Placeholder, s.binding,
 		dsl.WithStyle(
 			styles.WithBackground(styles.NewColor(248, 250, 252, 255)),
 			styles.WithForeground(styles.NewColor(15, 23, 42, 255)),

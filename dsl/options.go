@@ -3,6 +3,8 @@ package dsl
 import (
 	"fmt"
 
+	"toolkit/cursor"
+	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/styles"
 )
@@ -19,6 +21,27 @@ type nodeConfig struct {
 	onChange    string // "namespace:action" or empty
 	instanceKey render.InstanceKey
 	payload     any
+
+	// New option fields
+	hoverStyle      styles.Descriptor
+	hasHoverStyle   bool
+	focusedStyle    styles.Descriptor
+	hasFocusedStyle bool
+	errorStyle      styles.Descriptor
+	hasErrorStyle   bool
+	cursorShape     cursor.Shape
+	tabIndex        int
+	hasTabIndex     bool
+	scrollAxis      layout.ScrollAxis
+	hasScrollAxis   bool
+	autoFocus       bool
+	hasAutoFocus    bool
+	shortcutKey     string
+	shortcutMods    uint16
+	shortcutAction  render.ActionID
+	hasShortcut     bool
+	contextMenuAction render.ActionID
+	hasContextMenu  bool
 }
 
 // Option configures a DSL leaf node.
@@ -86,7 +109,7 @@ func WithPayload(data any) Option {
 // interactiveKinds returns true when the node kind supports OnClick.
 func interactiveKinds(k render.Kind) bool {
 	switch k {
-	case KindButton, KindRect:
+	case KindButton, KindRect, KindInputField:
 		return true
 	default:
 		return false
@@ -129,34 +152,123 @@ func applyOptions(kind render.Kind, opts []Option) nodeConfig {
 			Message: fmt.Sprintf("OnClick is not applicable to %s nodes", nodeName(kind)),
 		})
 	}
+	if cfg.hasShortcut && !cfg.shortcutAction.Valid() {
+		emitDiagnostic(Diagnostic{
+			Kind:    DiagWarning,
+			Node:    nodeName(kind),
+			Option:  "WithShortcut",
+			Message: fmt.Sprintf("WithShortcut action ID %q is invalid — must follow namespace:action format", string(cfg.shortcutAction)),
+		})
+		cfg.hasShortcut = false
+	}
 	return cfg
 }
 
 // setEventActions populates EventActions from the nodeConfig.
 func setEventActions(n *render.RenderNode, cfg nodeConfig) {
+	if n.EventActions == nil {
+		n.EventActions = make(map[string]render.ActionID)
+	}
 	if cfg.onClick != "" {
-		if n.EventActions == nil {
-			n.EventActions = make(map[string]render.ActionID)
-		}
 		n.EventActions["click"] = render.ActionID(cfg.onClick)
 	}
 	if cfg.onFocus != "" {
-		if n.EventActions == nil {
-			n.EventActions = make(map[string]render.ActionID)
-		}
 		n.EventActions["focus"] = render.ActionID(cfg.onFocus)
 	}
 	if cfg.onBlur != "" {
-		if n.EventActions == nil {
-			n.EventActions = make(map[string]render.ActionID)
-		}
 		n.EventActions["blur"] = render.ActionID(cfg.onBlur)
 	}
 	if cfg.onChange != "" {
-		if n.EventActions == nil {
-			n.EventActions = make(map[string]render.ActionID)
-		}
 		n.EventActions["change"] = render.ActionID(cfg.onChange)
+	}
+	if cfg.hasShortcut {
+		key := "shortcut:" + cfg.shortcutKey + ":" + fmt.Sprintf("%d", cfg.shortcutMods)
+		n.EventActions[key] = cfg.shortcutAction
+	}
+	if cfg.hasContextMenu {
+		n.EventActions["contextmenu"] = cfg.contextMenuAction
+	}
+	if len(n.EventActions) == 0 {
+		n.EventActions = nil
+	}
+}
+
+// WithHover sets the style descriptor applied when the cursor hovers over the node.
+func WithHover(s styles.Descriptor) Option {
+	return func(c *nodeConfig) {
+		c.hoverStyle = s
+		c.hasHoverStyle = true
+	}
+}
+
+// WithFocusedStyle sets the style descriptor applied when the node is focused.
+func WithFocusedStyle(s styles.Descriptor) Option {
+	return func(c *nodeConfig) {
+		c.focusedStyle = s
+		c.hasFocusedStyle = true
+	}
+}
+
+// WithValidationErrorStyle sets the style descriptor applied when validation fails.
+func WithValidationErrorStyle(s styles.Descriptor) Option {
+	return func(c *nodeConfig) {
+		c.errorStyle = s
+		c.hasErrorStyle = true
+	}
+}
+
+// WithCursor sets the cursor shape displayed when hovering over the node.
+func WithCursor(shape cursor.Shape) Option {
+	return func(c *nodeConfig) {
+		c.cursorShape = shape
+	}
+}
+
+// WithTabIndex sets the tab navigation order index.
+// Negative values are clamped to 0.
+func WithTabIndex(n int) Option {
+	return func(c *nodeConfig) {
+		if n < 0 {
+			n = 0
+		}
+		c.tabIndex = n
+		c.hasTabIndex = true
+	}
+}
+
+// WithShortcut registers a keyboard shortcut that triggers the given action.
+// The action ID must follow the namespace:action format.
+// Shortcut key names reference keysym constants (e.g. keysym.KeyEscape).
+func WithShortcut(key string, mods uint16, action render.ActionID) Option {
+	return func(c *nodeConfig) {
+		c.shortcutKey = key
+		c.shortcutMods = mods
+		c.shortcutAction = action
+		c.hasShortcut = true
+	}
+}
+
+// WithScrollable enables scrolling on the specified axis.
+func WithScrollable(axis layout.ScrollAxis) Option {
+	return func(c *nodeConfig) {
+		c.scrollAxis = axis
+		c.hasScrollAxis = true
+	}
+}
+
+// WithOnContextMenu sets the action triggered on context menu (right-click).
+func WithOnContextMenu(action render.ActionID) Option {
+	return func(c *nodeConfig) {
+		c.contextMenuAction = action
+		c.hasContextMenu = true
+	}
+}
+
+// WithAutoFocus marks the node to receive focus automatically when mounted.
+func WithAutoFocus() Option {
+	return func(c *nodeConfig) {
+		c.autoFocus = true
+		c.hasAutoFocus = true
 	}
 }
 

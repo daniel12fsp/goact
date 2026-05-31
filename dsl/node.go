@@ -31,6 +31,7 @@ func Text(content string, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	flex.WithItem(n, flex.WithItemWidth(float64(max(1, len(content))*8)), flex.WithItemHeight(14))
 	return n
 }
@@ -55,6 +56,7 @@ func Button(label string, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	flex.WithItem(n, flex.WithItemWidth(float64(max(1, len(label))*8+16)), flex.WithItemHeight(24))
 	return n
 }
@@ -79,20 +81,26 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	flex.WithItem(n, flex.WithItemWidth(16), flex.WithItemHeight(16))
 	return n
 }
 
-// InputField creates a text input leaf node with the given binding and options.
-func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
+// InputField creates a text input leaf node with the given text content, cursor
+// position, selection range, placeholder, binding, and options.
+func InputField(text string, cursorPos int, selStart int, selEnd int, placeholder string, binding *input.Binding, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindInputField, opts)
 	n := &render.RenderNode{
-		Kind:         KindInputField,
-		Text:         binding.State.Text(),
-		InputProps:   &binding.Props,
-		InputBinding: binding,
+		Kind:           KindInputField,
+		Text:           text,
+		CursorPos:      cursorPos,
+		SelectionStart: selStart,
+		SelectionEnd:   selEnd,
+		Placeholder:    placeholder,
+		InputProps:     &binding.Props,
+		InputBinding:   binding,
 		Actions: map[string]render.ActionID{
-			"placeholder": render.ActionID(binding.Props.Placeholder),
+			"placeholder": render.ActionID(placeholder),
 		},
 	}
 	if cfg.hasStyle {
@@ -105,6 +113,7 @@ func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	flex.WithItem(n, flex.WithItemWidth(160), flex.WithItemHeight(24))
 	return n
 }
@@ -125,6 +134,7 @@ func Rect(opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	return n
 }
 
@@ -144,6 +154,7 @@ func Separator(opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	return n
 }
 
@@ -163,6 +174,7 @@ func Spacer(opts ...Option) *render.RenderNode {
 	if cfg.payload != nil {
 		n.Payload = cfg.payload
 	}
+	applyExtraConfig(n, cfg)
 	return n
 }
 
@@ -182,4 +194,36 @@ func stableStyleID(s styles.Descriptor) styles.ID {
 	h := fnv.New64a()
 	_, _ = fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v", s.Background, s.Foreground, s.Opacity, s.Width, s.Height, s.Padding, s.Margin)
 	return styles.ID(fmt.Sprintf("dsl-%x", h.Sum64()))
+}
+
+// registerDescriptor registers a style descriptor and returns its stable ID.
+func registerDescriptor(s styles.Descriptor) styles.ID {
+	id := stableStyleID(s)
+	styles.DefaultRegistry().RegisterDescriptor(id, s)
+	return id
+}
+
+// applyExtraConfig applies cursor, tabIndex, scrollAxis, and auxiliary style
+// (hover, focused, error) options from cfg to n.
+// Called from all leaf constructors after base options are applied.
+func applyExtraConfig(n *render.RenderNode, cfg nodeConfig) {
+	n.CursorShape = cfg.cursorShape
+	if cfg.hasTabIndex {
+		n.TabIndex = cfg.tabIndex
+	}
+	if cfg.hasScrollAxis {
+		n.ScrollAxis = int(cfg.scrollAxis)
+	}
+	if cfg.hasHoverStyle {
+		n.HoverStyle = registerDescriptor(cfg.hoverStyle)
+	}
+	if cfg.hasFocusedStyle {
+		n.FocusedStyle = registerDescriptor(cfg.focusedStyle)
+	}
+	if cfg.hasErrorStyle {
+		n.ErrorStyle = registerDescriptor(cfg.errorStyle)
+	}
+	if cfg.hasAutoFocus {
+		n.HasFocus = cfg.autoFocus
+	}
 }

@@ -3,8 +3,10 @@ package dsl
 import (
 	"testing"
 
+	"toolkit/cursor"
 	"toolkit/image"
 	"toolkit/input"
+	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/styles"
 )
@@ -61,14 +63,29 @@ func TestImageNodeFields(t *testing.T) {
 func TestInputFieldNodeFields(t *testing.T) {
 	t.Parallel()
 	b := func() *input.Binding {
-		text := ""
-		cursor := 0
+		text := "hello"
+		cursor := 3
 		st := input.NewState(&text, &cursor, nil, nil)
 		return input.NewBinding(input.Props{Placeholder: "Enter text"}, st)
 	}()
-	n := InputField(b)
+	n := InputField("hello", 3, 1, 4, "Enter text", b)
 	if n.Kind != KindInputField {
 		t.Errorf("expected KindInputField, got %v", n.Kind)
+	}
+	if n.Text != "hello" {
+		t.Errorf("expected Text=%q, got %q", "hello", n.Text)
+	}
+	if n.CursorPos != 3 {
+		t.Errorf("expected CursorPos=3, got %d", n.CursorPos)
+	}
+	if n.SelectionStart != 1 {
+		t.Errorf("expected SelectionStart=1, got %d", n.SelectionStart)
+	}
+	if n.SelectionEnd != 4 {
+		t.Errorf("expected SelectionEnd=4, got %d", n.SelectionEnd)
+	}
+	if n.Placeholder != "Enter text" {
+		t.Errorf("expected Placeholder=%q, got %q", "Enter text", n.Placeholder)
 	}
 	if got := string(n.Actions["placeholder"]); got != "Enter text" {
 		t.Errorf("expected placeholder=%q, got %q", "Enter text", got)
@@ -207,7 +224,7 @@ func TestInputFieldWithStyle(t *testing.T) {
 		st := input.NewState(&text, &cursor, nil, nil)
 		return input.NewBinding(input.Props{Placeholder: "type here"}, st)
 	}()
-	n := InputField(b, WithStyle(
+	n := InputField("", 0, 0, 0, "type here", b, WithStyle(
 		styles.WithBackground(styles.NewColor(240, 240, 240, 255)),
 	))
 	s := StyleFor(n)
@@ -297,7 +314,7 @@ func TestInputFieldWithInputProps(t *testing.T) {
 	text := ""
 	cursor := 0
 	b := input.NewBinding(props, input.NewState(&text, &cursor, nil, nil))
-	n := InputField(b, WithInstanceKey("search-box"))
+	n := InputField("", 0, 0, 0, "Type here", b, WithInstanceKey("search-box"))
 
 	if n.InstanceKey != "search-box" {
 		t.Errorf("InstanceKey = %q, want %q", n.InstanceKey, "search-box")
@@ -421,5 +438,256 @@ func TestSetPayloadHelper(t *testing.T) {
 	}
 	if n.Payload != "payload-data" {
 		t.Errorf("Payload = %v, want 'payload-data'", n.Payload)
+	}
+}
+
+func TestWithHover(t *testing.T) {
+	t.Parallel()
+	hover := styles.New(
+		styles.WithBackground(styles.NewColor(200, 200, 255, 255)),
+	)
+	n := Text("hover", WithHover(hover))
+	if n.HoverStyle == "" {
+		t.Fatal("HoverStyle should be set")
+	}
+	rs, ok := styles.DefaultRegistry().Resolve(n.HoverStyle)
+	if !ok {
+		t.Fatal("HoverStyle descriptor not found in registry")
+	}
+	if rs.Background.String() != "rgba(200,200,255,255)" {
+		t.Errorf("HoverStyle background = %s, want rgba(200,200,255,255)", rs.Background)
+	}
+}
+
+func TestWithFocusedStyle(t *testing.T) {
+	t.Parallel()
+	focus := styles.New(
+		styles.WithForeground(styles.NewColor(0, 100, 0, 255)),
+		styles.WithSize(100, 30),
+	)
+	n := Button("focus", WithFocusedStyle(focus))
+	if n.FocusedStyle == "" {
+		t.Fatal("FocusedStyle should be set")
+	}
+	rs, ok := styles.DefaultRegistry().Resolve(n.FocusedStyle)
+	if !ok {
+		t.Fatal("FocusedStyle descriptor not found in registry")
+	}
+	if rs.Foreground.String() != "rgba(0,100,0,255)" {
+		t.Errorf("FocusedStyle foreground = %s, want rgba(0,100,0,255)", rs.Foreground)
+	}
+}
+
+func TestWithValidationErrorStyle(t *testing.T) {
+	t.Parallel()
+	errStyle := styles.New(
+		styles.WithForeground(styles.NewColor(255, 0, 0, 255)),
+	)
+	n := Rect(WithValidationErrorStyle(errStyle))
+	if n.ErrorStyle == "" {
+		t.Fatal("ErrorStyle should be set")
+	}
+	rs, ok := styles.DefaultRegistry().Resolve(n.ErrorStyle)
+	if !ok {
+		t.Fatal("ErrorStyle descriptor not found in registry")
+	}
+	if rs.Foreground.String() != "rgba(255,0,0,255)" {
+		t.Errorf("ErrorStyle foreground = %s, want rgba(255,0,0,255)", rs.Foreground)
+	}
+}
+
+func TestWithCursor(t *testing.T) {
+	t.Parallel()
+	n := Text("point", WithCursor(cursor.Hand))
+	if n.CursorShape != cursor.Hand {
+		t.Errorf("CursorShape = %v, want %v", n.CursorShape, cursor.Hand)
+	}
+}
+
+func TestWithCursorDefaultArrow(t *testing.T) {
+	t.Parallel()
+	n := Text("default")
+	if n.CursorShape != cursor.Arrow {
+		t.Errorf("CursorShape = %v, want %v (Arrow)", n.CursorShape, cursor.Arrow)
+	}
+}
+
+func TestWithTabIndex(t *testing.T) {
+	t.Parallel()
+	n := Button("tab", WithTabIndex(3))
+	if n.TabIndex != 3 {
+		t.Errorf("TabIndex = %d, want 3", n.TabIndex)
+	}
+}
+
+func TestWithTabIndexNegativeClamped(t *testing.T) {
+	t.Parallel()
+	n := Button("neg", WithTabIndex(-1))
+	if n.TabIndex != 0 {
+		t.Errorf("TabIndex = %d, want 0 (clamped)", n.TabIndex)
+	}
+}
+
+func TestWithTabIndexDefault(t *testing.T) {
+	t.Parallel()
+	n := Text("no-tab")
+	if n.TabIndex != 0 {
+		t.Errorf("TabIndex default = %d, want 0", n.TabIndex)
+	}
+}
+
+func TestWithShortcut(t *testing.T) {
+	t.Parallel()
+	n := Button("save", WithShortcut("s", 1, "app:save"))
+	key := "shortcut:s:1"
+	action, ok := n.EventActions[key]
+	if !ok {
+		t.Fatalf("EventActions[%q] not found", key)
+	}
+	if string(action) != "app:save" {
+		t.Errorf("EventActions[%q] = %q, want %q", key, action, "app:save")
+	}
+}
+
+func TestWithShortcutInvalidActionFormat(t *testing.T) {
+	var diags []Diagnostic
+	SetDiagnosticsHook(func(d Diagnostic) {
+		diags = append(diags, d)
+	})
+	defer SetDiagnosticsHook(nil)
+
+	_ = Button("bad", WithShortcut("x", 2, "no-colon"))
+
+	if len(diags) != 1 {
+		t.Fatalf("expected 1 diagnostic, got %d", len(diags))
+	}
+	if diags[0].Kind != DiagWarning {
+		t.Errorf("expected DiagWarning, got %v", diags[0].Kind)
+	}
+	if diags[0].Option != "WithShortcut" {
+		t.Errorf("expected Option=WithShortcut, got %q", diags[0].Option)
+	}
+}
+
+func TestWithScrollable(t *testing.T) {
+	t.Parallel()
+	n := Rect(WithScrollable(layout.ScrollVertical))
+	if n.ScrollAxis != int(layout.ScrollVertical) {
+		t.Errorf("ScrollAxis = %d, want %d", n.ScrollAxis, layout.ScrollVertical)
+	}
+}
+
+func TestWithScrollableLastWins(t *testing.T) {
+	t.Parallel()
+	n := Rect(
+		WithScrollable(layout.ScrollVertical),
+		WithScrollable(layout.ScrollHorizontal),
+	)
+	if n.ScrollAxis != int(layout.ScrollHorizontal) {
+		t.Errorf("ScrollAxis = %d, want %d (last wins)", n.ScrollAxis, layout.ScrollHorizontal)
+	}
+}
+
+func TestWithScrollableDefault(t *testing.T) {
+	t.Parallel()
+	n := Text("no-scroll")
+	if n.ScrollAxis != 0 {
+		t.Errorf("ScrollAxis default = %d, want 0", n.ScrollAxis)
+	}
+}
+
+func TestWithOnContextMenu(t *testing.T) {
+	t.Parallel()
+	n := Rect(WithOnContextMenu("app:context"))
+	action, ok := n.EventActions["contextmenu"]
+	if !ok {
+		t.Fatal("EventActions['contextmenu'] not found")
+	}
+	if string(action) != "app:context" {
+		t.Errorf("EventActions['contextmenu'] = %q, want %q", action, "app:context")
+	}
+}
+
+func TestWithAutoFocus(t *testing.T) {
+	t.Parallel()
+	n := Button("first", WithAutoFocus())
+	if !n.HasFocus {
+		t.Error("expected HasFocus=true with WithAutoFocus")
+	}
+}
+
+func TestWithAutoFocusDefault(t *testing.T) {
+	t.Parallel()
+	n := Button("default")
+	if n.HasFocus {
+		t.Error("expected HasFocus=false by default")
+	}
+}
+
+func TestInputFieldWithAllNewOptions(t *testing.T) {
+	t.Parallel()
+	b := func() *input.Binding {
+		text := "test"
+		cursor := 0
+		st := input.NewState(&text, &cursor, nil, nil)
+		return input.NewBinding(input.Props{Placeholder: "placeholder"}, st)
+	}()
+
+	hover := styles.New(styles.WithBackground(styles.NewColor(200, 200, 255, 255)))
+	focus := styles.New(styles.WithForeground(styles.NewColor(0, 100, 0, 255)))
+	errStyle := styles.New(styles.WithForeground(styles.NewColor(255, 0, 0, 255)))
+
+	n := InputField("test", 2, 0, 4, "placeholder", b,
+		WithHover(hover),
+		WithFocusedStyle(focus),
+		WithValidationErrorStyle(errStyle),
+		WithCursor(cursor.Text),
+		WithTabIndex(5),
+		WithShortcut("s", 1, "app:save"),
+		WithScrollable(layout.ScrollBoth),
+		WithOnContextMenu("app:menu"),
+	)
+
+	if n.Text != "test" {
+		t.Errorf("Text = %q, want %q", n.Text, "test")
+	}
+	if n.CursorPos != 2 {
+		t.Errorf("CursorPos = %d, want 2", n.CursorPos)
+	}
+	if n.SelectionStart != 0 {
+		t.Errorf("SelectionStart = %d, want 0", n.SelectionStart)
+	}
+	if n.SelectionEnd != 4 {
+		t.Errorf("SelectionEnd = %d, want 4", n.SelectionEnd)
+	}
+	if n.Placeholder != "placeholder" {
+		t.Errorf("Placeholder = %q, want %q", n.Placeholder, "placeholder")
+	}
+	if n.CursorShape != cursor.Text {
+		t.Errorf("CursorShape = %v, want %v", n.CursorShape, cursor.Text)
+	}
+	if n.TabIndex != 5 {
+		t.Errorf("TabIndex = %d, want 5", n.TabIndex)
+	}
+	if n.ScrollAxis != int(layout.ScrollBoth) {
+		t.Errorf("ScrollAxis = %d, want %d", n.ScrollAxis, layout.ScrollBoth)
+	}
+	if n.EventActions == nil {
+		t.Fatal("EventActions should not be nil")
+	}
+	if string(n.EventActions["shortcut:s:1"]) != "app:save" {
+		t.Errorf("shortcut action = %q, want %q", n.EventActions["shortcut:s:1"], "app:save")
+	}
+	if string(n.EventActions["contextmenu"]) != "app:menu" {
+		t.Errorf("contextmenu action = %q, want %q", n.EventActions["contextmenu"], "app:menu")
+	}
+	if n.HoverStyle == "" {
+		t.Error("HoverStyle not set")
+	}
+	if n.FocusedStyle == "" {
+		t.Error("FocusedStyle not set")
+	}
+	if n.ErrorStyle == "" {
+		t.Error("ErrorStyle not set")
 	}
 }
