@@ -5,6 +5,7 @@ package core
 // from the active tree.
 type FocusManager struct {
 	focused Target
+	stack   []Target
 }
 
 // NewFocusManager creates a FocusManager with no active focus.
@@ -40,6 +41,26 @@ func (fm *FocusManager) Blur() {
 		fm.focused.HandleEvent(Event{Type: EventBlur, Target: fm.focused})
 		fm.focused = nil
 	}
+}
+
+// Push saves the currently focused target on a LIFO stack and then blurs it,
+// allowing a modal or overlay to take focus temporarily. If nothing is focused,
+// nil is saved on the stack.
+func (fm *FocusManager) Push() {
+	fm.stack = append(fm.stack, fm.focused)
+	fm.Blur()
+}
+
+// Pop restores the most recently saved target from the LIFO stack, calling
+// Focus on it. If the stack is empty, this is a no-op. If the saved target
+// has been removed from the tree, Focus(nil) is safe and behaves as Blur.
+func (fm *FocusManager) Pop() {
+	if len(fm.stack) == 0 {
+		return
+	}
+	saved := fm.stack[len(fm.stack)-1]
+	fm.stack = fm.stack[:len(fm.stack)-1]
+	fm.Focus(saved)
 }
 
 // HandleDisappearance checks whether the focused target still exists in the

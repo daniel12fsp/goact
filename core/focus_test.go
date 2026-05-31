@@ -170,3 +170,165 @@ func TestHandleDisappearanceNoopWhenNothingFocused(t *testing.T) {
 		t.Error("expected Focused() == nil")
 	}
 }
+
+func TestPushSavesAndBlurs(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+	a := newRecorder("A")
+	fm.Focus(a)
+
+	a.events = nil
+	fm.Push()
+
+	// Focus should be cleared after Push.
+	if fm.Focused() != nil {
+		t.Error("expected Focused() == nil after Push")
+	}
+	// A should have received a blur event.
+	if len(a.events) != 1 || a.events[0].Type != EventBlur {
+		t.Errorf("expected A to receive blur, got %v", a.events)
+	}
+}
+
+func TestPopRestoresFocus(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+	a := newRecorder("A")
+	fm.Focus(a)
+
+	fm.Push()          // save A, blur
+	a.events = nil
+	fm.Pop()           // restore A
+
+	if fm.Focused() != a {
+		t.Errorf("Focused() = %v, want A", fm.Focused())
+	}
+	if len(a.events) != 1 || a.events[0].Type != EventFocus {
+		t.Errorf("expected A to receive focus, got %v", a.events)
+	}
+}
+
+func TestPushWhenNoFocusSavesNil(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+
+	fm.Push() // no focus, saves nil on stack
+
+	if fm.Focused() != nil {
+		t.Error("expected Focused() == nil after Push with no focus")
+	}
+
+	// Pop should restore nil, which means no focus change.
+	b := newRecorder("B")
+	fm.Focus(b)
+	b.events = nil
+	fm.Pop() // Focus(nil) → blurs B
+
+	if fm.Focused() != nil {
+		t.Error("expected Focused() == nil after Pop restoring nil")
+	}
+	if len(b.events) != 1 || b.events[0].Type != EventBlur {
+		t.Errorf("expected B to receive blur, got %v", b.events)
+	}
+}
+
+func TestPopOnEmptyStackIsNoop(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+	a := newRecorder("A")
+	fm.Focus(a)
+
+	// Pop on empty stack should not affect focus.
+	fm.Pop()
+
+	if fm.Focused() != a {
+		t.Errorf("Focused() = %v, want A (unchanged)", fm.Focused())
+	}
+}
+
+func TestNestedPushPopLIFOOrder(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+	a := newRecorder("A")
+	b := newRecorder("B")
+
+	fm.Focus(a)
+	fm.Push() // stack: [A]
+	fm.Focus(b)
+	fm.Push() // stack: [A, B]
+
+	if fm.Focused() != nil {
+		t.Error("expected Focused() == nil after second Push")
+	}
+
+	// First Pop restores B (LIFO).
+	fm.Pop()
+	if fm.Focused() != b {
+		t.Errorf("Focused() = %v, want B (LIFO restore)", fm.Focused())
+	}
+
+	// Second Pop restores A.
+	fm.Pop()
+	if fm.Focused() != a {
+		t.Errorf("Focused() = %v, want A (LIFO restore)", fm.Focused())
+	}
+}
+
+func TestPushPopMultipleLIFOOrder(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+	a := newRecorder("A")
+	b := newRecorder("B")
+	c := newRecorder("C")
+
+	fm.Focus(a)
+	fm.Push() // stack: [A]
+
+	fm.Focus(b)
+	fm.Push() // stack: [A, B]
+
+	fm.Focus(c)
+	fm.Push() // stack: [A, B, C]
+
+	// Pop back in LIFO order: C, B, A.
+	for _, want := range []Target{c, b, a} {
+		fm.Pop()
+		if fm.Focused() != want {
+			t.Errorf("Focused() = %v, want %v", fm.Focused(), want)
+		}
+	}
+
+	// No more stack — Pop is no-op.
+	fm.Pop()
+	if fm.Focused() != a {
+		t.Errorf("expected focus unchanged after Pop on empty stack, got %v", fm.Focused())
+	}
+}
+
+func TestFocusBetweenPushAndPopDoesNotAffectRestore(t *testing.T) {
+	t.Parallel()
+	fm := NewFocusManager()
+	a := newRecorder("A")
+	b := newRecorder("B")
+
+	fm.Focus(a)
+	fm.Push() // saves A on stack
+
+	// Focus changes between Push and Pop.
+	fm.Focus(b)
+
+	// Pop restores saved A, blurring B.
+	b.events = nil
+	a.events = nil
+	fm.Pop()
+
+	if fm.Focused() != a {
+		t.Errorf("Focused() = %v, want A (restored from stack)", fm.Focused())
+	}
+	if len(b.events) != 1 || b.events[0].Type != EventBlur {
+		t.Errorf("expected B to receive blur, got %v", b.events)
+	}
+	if len(a.events) != 1 || a.events[0].Type != EventFocus {
+		t.Errorf("expected A to receive focus, got %v", a.events)
+	}
+}
