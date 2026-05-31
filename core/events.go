@@ -6,17 +6,34 @@ import "toolkit/render"
 type EventType string
 
 const (
-	EventClick       EventType = "click"
-	EventKeyDown     EventType = "keydown"
-	EventKeyUp       EventType = "keyup"
-	EventPointer     EventType = "pointer"
-	EventFocus       EventType = "focus"
-	EventBlur        EventType = "blur"
-	EventResize      EventType = "resize"
-	EventScroll      EventType = "scroll"
-	EventClose       EventType = "close"
-	EventAppQuit     EventType = "app-quit"
-	EventChange      EventType = "change"
+	EventClick            EventType = "click"
+	EventKeyDown          EventType = "keydown"
+	EventKeyUp            EventType = "keyup"
+	EventFocus            EventType = "focus"
+	EventBlur             EventType = "blur"
+	EventResize           EventType = "resize"
+	EventScroll           EventType = "scroll"
+	EventClose            EventType = "close"
+	EventAppQuit          EventType = "app-quit"
+	EventChange           EventType = "change"
+	// EventPointer is raw pointer motion from the platform adapter.
+	// Used by the pipeline for hover tracking and drag delta calculation.
+	// Components should not handle this directly; use EventPointerEnter/Leave instead.
+	EventPointer          EventType = "pointer"
+	EventPointerEnter     EventType = "pointerenter"
+	EventPointerLeave     EventType = "pointerleave"
+	// EventDrag carries a delta (DX, DY) from the previous pointer position.
+	// Data: DragEventData. No separate EventDragStart — first event has dx=dy=0.
+	EventDrag             EventType = "drag"
+	EventDragEnd          EventType = "dragend"
+	// EventContextMenu is dispatched on button-3 press (right-click).
+	// Data: PointerEventData (same as click).
+	EventContextMenu      EventType = "contextmenu"
+	EventCompositionStart EventType = "compositionstart"
+	// EventCompositionUpdate carries intermediate IME composition text.
+	// Data: CompositionEventData.
+	EventCompositionUpdate EventType = "compositionupdate"
+	EventCompositionEnd   EventType = "compositionend"
 )
 
 // Target is an interface for anything that can receive and handle events.
@@ -72,6 +89,18 @@ type KeyEventData struct {
 	Code      uint
 	Modifiers uint16
 	Source    string
+}
+
+// DragEventData carries the pointer delta for EventDrag.
+type DragEventData struct {
+	DX float64
+	DY float64
+}
+
+// CompositionEventData carries IME composition state.
+type CompositionEventData struct {
+	ComposingText string
+	CommittedText string
 }
 
 // ActionEventData wraps a render action ID produced by hit-test dispatch.
