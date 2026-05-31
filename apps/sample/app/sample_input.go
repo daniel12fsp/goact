@@ -65,8 +65,8 @@ func (s *SampleInput) OnEvent(evt core.Event) {
 	if evt.Type != core.EventChange {
 		return
 	}
-	// Mirror the binding's current text to the label signal.
-	s.label.Set(s.binding.State.Text())
+	// Mirror the current text to the label signal.
+	s.label.Set(s.text)
 }
 
 // HandleEvent implements core.Target for event dispatch.
