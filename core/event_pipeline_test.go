@@ -491,6 +491,327 @@ func TestModifierRightKeyWorks(t *testing.T) {
 	}
 }
 
+// -------------------------------------------------------------------------
+// Tab navigation tests
+// -------------------------------------------------------------------------
+
+func TestPipelineTabForward(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b")
+	recC := newRecorder("c")
+
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+		{Target: recC, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 50, Height: 30}, Action: "c", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 2}},
+	}
+	p.UpdateTree(regions)
+
+	// Focus B (TabIndex=1).
+	p.fm.Focus(recB)
+
+	// Press Tab.
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab should be handled")
+	}
+	if p.fm.Focused() != recC {
+		t.Errorf("Focused() = %v, want recC (TabIndex=2)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabBackward(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b")
+	recC := newRecorder("c")
+
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+		{Target: recC, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 50, Height: 30}, Action: "c", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 2}},
+	}
+	p.UpdateTree(regions)
+
+	// Focus B (TabIndex=1).
+	p.fm.Focus(recB)
+
+	// Press Shift+Tab: press shift first, then Tab.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, recA)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Shift+Tab should be handled")
+	}
+	if p.fm.Focused() != recA {
+		t.Errorf("Focused() = %v, want recA (TabIndex=0)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabWrapForward(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b")
+
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+	}
+	p.UpdateTree(regions)
+
+	// Focus last (B, TabIndex=1).
+	p.fm.Focus(recB)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab wrap should be handled")
+	}
+	if p.fm.Focused() != recA {
+		t.Errorf("Focused() = %v, want recA (wrap to first)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabWrapBackward(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b")
+
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+	}
+	p.UpdateTree(regions)
+
+	// Focus first (A).
+	p.fm.Focus(recA)
+
+	// Press Shift, then Tab.
+	p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: KeyShiftLeft, Source: "test"},
+	}}, recA)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Shift+Tab wrap should be handled")
+	}
+	if p.fm.Focused() != recB {
+		t.Errorf("Focused() = %v, want recB (wrap to last)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabNoInputFields(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("btn")
+
+	// Region with no InputBinding.
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, rec)
+
+	if handled {
+		t.Error("Tab with no input fields should not be handled")
+	}
+}
+
+func TestPipelineTabSingleField(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+		TabIndex:     0,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, rec)
+
+	// Tab on single field: handled, but focus stays (no-op via FocusManager).
+	if !handled {
+		t.Error("Tab on single field should be handled")
+	}
+	if p.fm.Focused() != rec {
+		t.Error("focus should remain on the single field")
+	}
+}
+
+func TestPipelineTabAllSameIndex(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b")
+	recC := newRecorder("c")
+
+	// All TabIndex=0 — order preserved by slice position.
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+		{Target: recC, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 50, Height: 30}, Action: "c", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+	}
+	p.UpdateTree(regions)
+
+	// Focus A (first in slice).
+	p.fm.Focus(recA)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab should be handled")
+	}
+	// Next in slice order is B.
+	if p.fm.Focused() != recB {
+		t.Errorf("Focused() = %v, want recB (next in slice)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabFocusNotInList(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recBtn := newRecorder("btn")
+	recInput := newRecorder("input")
+
+	// Button (no InputBinding) and input field.
+	regions := []HitResult{
+		{Target: recBtn, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "btn", Z: 1}},
+		{Target: recInput, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "input", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+	}
+	p.UpdateTree(regions)
+
+	// Focus the button (not input-capable).
+	p.fm.Focus(recBtn)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recBtn)
+
+	if !handled {
+		t.Error("Tab should be handled when focus is on non-input target")
+	}
+	// Should focus the first input-capable field.
+	if p.fm.Focused() != recInput {
+		t.Errorf("Focused() = %v, want recInput", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabUnsetTabIndexLast(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("a")
+	recB := newRecorder("b")
+	recC := newRecorder("c")
+
+	// TabIndex=-1 (unset) sorted last regardless of slice order.
+	regions := []HitResult{
+		{Target: recA, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 30}, Action: "a", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: -1}},
+		{Target: recB, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 30}, Action: "b", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 1}},
+		{Target: recC, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 50, Height: 30}, Action: "c", Z: 1, InputBinding: &fakeInputBinding{}, TabIndex: 0}},
+	}
+	p.UpdateTree(regions)
+
+	// Expected order after sort: C (0), B (1), A (-1).
+	p.fm.Focus(recC) // first in tab order
+
+	// Tab: should move to B.
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab should be handled")
+	}
+	if p.fm.Focused() != recB {
+		t.Errorf("Focused() = %v, want recB (TabIndex=1)", p.fm.Focused())
+	}
+
+	// Tab again: should move to A (unset, last).
+	p.fm.Focus(recB)
+	handled = p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, recA)
+
+	if !handled {
+		t.Error("Tab should be handled")
+	}
+	if p.fm.Focused() != recA {
+		t.Errorf("Focused() = %v, want recA (TabIndex=-1, last)", p.fm.Focused())
+	}
+}
+
+func TestPipelineTabEmptyRegionsNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("app")
+
+	// No hit regions at all.
+	p.UpdateTree(nil)
+
+	handled := p.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab", Source: "test"},
+	}}, rec)
+
+	if handled {
+		t.Error("Tab with empty regions should not be handled")
+	}
+}
+
 // fakeInputBinding implements core.InputBinding for testing.
 type fakeInputBinding struct {
 	applied bool

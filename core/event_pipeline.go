@@ -1,5 +1,7 @@
 package core
 
+import "sort"
+
 // EventPipeline centralizes click/focus/key/input/change routing.
 //
 // Each frame tick: drain events from driver, process through pipeline,
@@ -184,6 +186,12 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	// Re-wrap event with updated key data (carries latest modifier bitmask).
 	evt.Data = *keyData
 
+	// Tab navigation: plain Tab/Shift+Tab moves focus between
+	// input-capable hit regions ordered by TabIndex.
+	if keyData.Key == "Tab" && (keyData.Modifiers&CtrlMask) == 0 {
+		return ep.handleTabNavigation()
+	}
+
 	focused := ep.fm.Focused()
 	if focused == nil {
 		return false
@@ -233,6 +241,67 @@ func (ep *EventPipeline) handleKeyUp(evt Event) {
 	if focused != nil {
 		ep.disp.DispatchKey(evt, focused)
 	}
+}
+
+// handleTabNavigation moves focus among input-capable hit regions in
+// TabIndex order. Plain Tab moves forward, Shift+Tab moves backward.
+// Wrap-around at boundaries. Returns true if focus was moved (Tab handled).
+func (ep *EventPipeline) handleTabNavigation() bool {
+	// Collect input-capable regions (non-nil InputBinding).
+	type inputField struct {
+		target Target
+		tabIdx int
+	}
+	var inputs []inputField
+	for _, r := range ep.regions {
+		if r.Region.InputBinding != nil {
+			inputs = append(inputs, inputField{r.Target, r.Region.TabIndex})
+		}
+	}
+	if len(inputs) == 0 {
+		return false
+	}
+
+	// Sort by TabIndex ascending. Unset TabIndex (-1) sorted last.
+	// Stable sort preserves slice order for equal TabIndex values.
+	sort.SliceStable(inputs, func(i, j int) bool {
+		ti, tj := inputs[i].tabIdx, inputs[j].tabIdx
+		if ti == -1 {
+			return false
+		}
+		if tj == -1 {
+			return true
+		}
+		return ti < tj
+	})
+
+	// Find index of currently focused target in sorted list.
+	focused := ep.fm.Focused()
+	idx := -1
+	for i, in := range inputs {
+		if in.target == focused {
+			idx = i
+			break
+		}
+	}
+
+	// Determine direction from current modifier state.
+	shift := (ep.mods.Bits() & ShiftMask) != 0
+
+	if idx == -1 {
+		// Focused target not in input list: focus first.
+		ep.fm.Focus(inputs[0].target)
+		return true
+	}
+
+	n := len(inputs)
+	if shift {
+		idx = (idx - 1 + n) % n
+	} else {
+		idx = (idx + 1) % n
+	}
+	ep.fm.Focus(inputs[idx].target)
+	return true
 }
 
 // updateModifiers checks if the event key is a modifier and updates the
