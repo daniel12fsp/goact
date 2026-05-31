@@ -12,13 +12,16 @@ import (
 // Each frame tick: drain events from driver, process through pipeline,
 // mark runtime dirty if handled, update hit regions after layout.
 type EventPipeline struct {
-	fm            *FocusManager
-	disp          *Dispatcher
-	regions       []HitResult  // last layout hit-region map
-	onRenderDirty func()       // callback to mark runtime dirty
-	driver        Driver       // platform driver for cursor changes
-	mouse         MouseState   // pointer state (hover, drag, buttons)
-	mods          ModifierState // held modifier key state
+	fm               *FocusManager
+	disp             *Dispatcher
+	regions          []HitResult    // last layout hit-region map
+	onRenderDirty    func()         // callback to mark runtime dirty
+	driver           Driver         // platform driver for cursor changes
+	mouse            MouseState     // pointer state (hover, drag, buttons)
+	mods             ModifierState  // held modifier key state
+	autoFocusTargets map[Target]bool // targets that have already been auto-focused
+	autoFocusReqs    map[Target]bool // auto-focus requests (set by caller from render tree)
+	disabledTargets  map[Target]bool // targets that are disabled
 }
 
 // MouseState tracks pointer state across the event pipeline.
@@ -40,8 +43,11 @@ type MouseState struct {
 // and a Dispatcher.
 func NewEventPipeline() *EventPipeline {
 	return &EventPipeline{
-		fm:   NewFocusManager(),
-		disp: NewDispatcher(),
+		fm:               NewFocusManager(),
+		disp:             NewDispatcher(),
+		autoFocusTargets: make(map[Target]bool),
+		autoFocusReqs:    make(map[Target]bool),
+		disabledTargets:  make(map[Target]bool),
 	}
 }
 
@@ -69,6 +75,33 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 		}
 	}
 	ep.fm.HandleDisappearance(active)
+
+	// Remove autoFocusTargets entries for targets that disappeared.
+	for t := range ep.autoFocusTargets {
+		if !active[t] {
+			delete(ep.autoFocusTargets, t)
+		}
+	}
+
+	// Auto-focus: first compatible (non-disabled) requested node in region order.
+	for _, r := range regions {
+		if r.Target == nil {
+			continue
+		}
+		if !ep.autoFocusReqs[r.Target] {
+			continue // not requested for auto-focus
+		}
+		if ep.autoFocusTargets[r.Target] {
+			continue // already auto-focused in a prior frame
+		}
+		if ep.disabledTargets[r.Target] {
+			continue // disabled targets cannot receive focus
+		}
+		ep.fm.Focus(r.Target)
+		ep.autoFocusTargets[r.Target] = true
+		break // first matching node wins
+	}
+
 	ep.regions = regions
 }
 
@@ -138,6 +171,22 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	hit := HitTest(pd.X, pd.Y, ep.regions)
 	if hit == nil {
 		return false
+	}
+
+	// Button 3 (right-click): dispatch EventContextMenu, no drag/focus routing.
+	if pd.Button == 3 {
+		ctxEvt := Event{
+			Type: EventContextMenu,
+			Data: pd,
+		}
+		ep.disp.DispatchClick(ctxEvt, hit)
+
+		// Also forward to the app as contextmenu with string action data.
+		app.HandleEvent(Event{
+			Type: EventContextMenu,
+			Data: string(hit.Region.Action),
+		})
+		return true
 	}
 
 	// Drag capture: on button press, set drag state and buttons bitmask.
@@ -575,4 +624,24 @@ func (ep *EventPipeline) FocusManager() *FocusManager {
 // Regions returns the current hit regions.
 func (ep *EventPipeline) Regions() []HitResult {
 	return ep.regions
+}
+
+// SetAutoFocusTarget marks a target to receive focus automatically on its
+// first appearance in UpdateTree. Pass false to clear the request.
+func (ep *EventPipeline) SetAutoFocusTarget(t Target, autoFocus bool) {
+	if autoFocus {
+		ep.autoFocusReqs[t] = true
+	} else {
+		delete(ep.autoFocusReqs, t)
+	}
+}
+
+// SetDisabledTarget marks a target as disabled. Disabled targets cannot
+// receive auto-focus. Pass false to clear the disabled state.
+func (ep *EventPipeline) SetDisabledTarget(t Target, disabled bool) {
+	if disabled {
+		ep.disabledTargets[t] = true
+	} else {
+		delete(ep.disabledTargets, t)
+	}
 }

@@ -2500,3 +2500,416 @@ func TestPipelineScrollHorizontalRightDispatched(t *testing.T) {
 		t.Errorf("scroll delta = (%f,%f), want (-1,0) for button 7", dd.DX, dd.DY)
 	}
 }
+
+// -------------------------------------------------------------------------
+// Context menu (right-click) tests
+// -------------------------------------------------------------------------
+
+func TestPipelineRightClickDispatchesContextMenu(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+	p.disp.SetParent(child, parent)
+
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "sample:context",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: child, Region: childRegion}})
+
+	events := []Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 50, Y: 20, Button: 3, Source: "test"},
+	}}
+
+	handled := p.Process(events, parent)
+	if !handled {
+		t.Error("right-click should be handled")
+	}
+
+	// Child (hit target) should receive EventContextMenu with PointerEventData via bubble.
+	foundCtx := false
+	for _, e := range child.events {
+		if e.Type == EventContextMenu {
+			foundCtx = true
+			if _, ok := e.Data.(PointerEventData); !ok {
+				t.Errorf("child EventContextMenu data type = %T, want PointerEventData", e.Data)
+			}
+		}
+	}
+	if !foundCtx {
+		t.Error("no EventContextMenu dispatched to child")
+	}
+
+	// No EventClick should be dispatched from a right-click.
+	for _, e := range child.events {
+		if e.Type == EventClick {
+			t.Error("EventClick should not be dispatched on right-click")
+		}
+	}
+}
+
+func TestPipelineRightClickBubblesToParent(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	child := newRecorder("child")
+	parent := newRecorder("parent")
+	p.disp.SetParent(child, parent)
+
+	childRegion := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 50, Height: 40},
+		Action: "child:ctx",
+		Z:      2,
+	}
+	p.UpdateTree([]HitResult{{Target: child, Region: childRegion}})
+
+	events := []Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 25, Y: 20, Button: 3, Source: "test"},
+	}}
+
+	p.Process(events, parent)
+
+	// Both child and parent should receive EventContextMenu (bubbling).
+	childCtx := false
+	parentCtx := false
+	for _, e := range child.events {
+		if e.Type == EventContextMenu {
+			childCtx = true
+		}
+	}
+	for _, e := range parent.events {
+		if e.Type == EventContextMenu {
+			parentCtx = true
+		}
+	}
+	if !childCtx {
+		t.Error("child should receive EventContextMenu (first hit)")
+	}
+	if !parentCtx {
+		t.Error("parent should receive EventContextMenu via bubbling")
+	}
+}
+
+func TestPipelineLeftClickStillDispatchesClick(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "sample:increment",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Button 1 (left-click) — still dispatches EventClick.
+	events := []Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 50, Y: 20, Button: 1, Source: "test"},
+	}}
+
+	handled := p.Process(events, rec)
+	if !handled {
+		t.Error("left-click should be handled")
+	}
+
+	foundClick := false
+	for _, e := range rec.events {
+		if e.Type == EventClick {
+			foundClick = true
+			break
+		}
+	}
+	if !foundClick {
+		t.Error("left-click should dispatch EventClick")
+	}
+
+	// No EventContextMenu from left-click.
+	for _, e := range rec.events {
+		if e.Type == EventContextMenu {
+			t.Error("EventContextMenu should not be dispatched on left-click")
+		}
+	}
+}
+
+func TestPipelineRightClickNoHitNoDispatch(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("app")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Click outside hit region.
+	events := []Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 200, Y: 200, Button: 3, Source: "test"},
+	}}
+
+	handled := p.Process(events, rec)
+	if handled {
+		t.Error("right-click outside hit region should not be handled")
+	}
+
+	for _, e := range rec.events {
+		if e.Type == EventContextMenu {
+			t.Error("no EventContextMenu should be dispatched for miss")
+		}
+	}
+}
+
+func TestPipelineRightClickNoRegionsNoDispatch(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("app")
+
+	// No hit regions.
+	p.UpdateTree(nil)
+
+	events := []Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 50, Y: 20, Button: 3, Source: "test"},
+	}}
+
+	handled := p.Process(events, rec)
+	if handled {
+		t.Error("right-click with no regions should not be handled")
+	}
+}
+
+// -------------------------------------------------------------------------
+// Auto-focus tests
+// -------------------------------------------------------------------------
+
+func TestPipelineAutoFocusOnFirstRender(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	input1 := newRecorder("input1")
+	input2 := newRecorder("input2")
+
+	// Mark input1 as auto-focus target.
+	p.SetAutoFocusTarget(input1, true)
+
+	regions := []HitResult{
+		{Target: input1, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 100, Height: 30}, Action: "input1", Z: 1, InputBinding: &fakeInputBinding{}}},
+		{Target: input2, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 100, Height: 30}, Action: "input2", Z: 1, InputBinding: &fakeInputBinding{}}},
+	}
+
+	p.UpdateTree(regions)
+
+	// input1 should be focused.
+	if p.fm.Focused() != input1 {
+		t.Errorf("Focused() = %v, want input1 (first AutoFocus)", p.fm.Focused())
+	}
+
+	// input1 should have received EventFocus.
+	foundFocus := false
+	for _, e := range input1.events {
+		if e.Type == EventFocus {
+			foundFocus = true
+			break
+		}
+	}
+	if !foundFocus {
+		t.Error("input1 should receive EventFocus from auto-focus")
+	}
+}
+
+func TestPipelineAutoFocusFirstInRegionsWins(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	first := newRecorder("first")
+	second := newRecorder("second")
+
+	// Both targets request auto-focus. First in regions list should win.
+	p.SetAutoFocusTarget(first, true)
+	p.SetAutoFocusTarget(second, true)
+
+	regions := []HitResult{
+		{Target: first, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 100, Height: 30}, Action: "first", Z: 1}},
+		{Target: second, Region: layout.HitRegion{Rect: flex.Rect{X: 100, Y: 0, Width: 100, Height: 30}, Action: "second", Z: 1}},
+	}
+
+	p.UpdateTree(regions)
+
+	// First in regions list gets focus.
+	if p.fm.Focused() != first {
+		t.Errorf("Focused() = %v, want first (first in regions)", p.fm.Focused())
+	}
+}
+
+func TestPipelineAutoFocusNoDuplicate(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action: "input",
+		Z:      1,
+	}
+
+	p.SetAutoFocusTarget(rec, true)
+
+	// First UpdateTree: auto-focus triggers.
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	firstFocus := p.fm.Focused()
+
+	// Clear events from initial focus.
+	rec.events = nil
+
+	// Blur the target to simulate manual blur.
+	p.fm.Blur()
+
+	// Second UpdateTree: should NOT re-auto-focus.
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	if p.fm.Focused() != nil {
+		t.Error("auto-focus should not re-trigger for already-tracked target")
+	}
+
+	// Ensure original focus worked.
+	if firstFocus != rec {
+		t.Errorf("first auto-focus should focus rec, got %v", firstFocus)
+	}
+}
+
+func TestPipelineAutoFocusReAddTriggersAgain(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action: "input",
+		Z:      1,
+	}
+
+	p.SetAutoFocusTarget(rec, true)
+
+	// First appearance: auto-focus triggers.
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	if p.fm.Focused() != rec {
+		t.Fatal("first auto-focus should focus rec")
+	}
+
+	// Clear events and blur.
+	rec.events = nil
+	p.fm.Blur()
+
+	// Simulate removal: UpdateTree without rec, then re-add.
+	p.UpdateTree(nil)
+
+	// Re-add: should trigger auto-focus again.
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	if p.fm.Focused() != rec {
+		t.Error("auto-focus should trigger again on re-add")
+	}
+}
+
+func TestPipelineAutoFocusDisabledFieldNoAutoFocus(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("disabled-input")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action: "input",
+		Z:      1,
+	}
+
+	// Mark as auto-focus target but also disabled — should NOT get focus.
+	p.SetAutoFocusTarget(rec, true)
+	p.SetDisabledTarget(rec, true)
+
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	if p.fm.Focused() == rec {
+		t.Error("disabled field should not be auto-focused")
+	}
+}
+
+func TestPipelineAutoFocusNoAutoFocusNodes(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action: "input",
+		Z:      1,
+	}
+
+	// No AutoFocus=true nodes.
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	if p.fm.Focused() != nil {
+		t.Error("no auto-focus should happen without AutoFocus nodes")
+	}
+}
+
+func TestPipelineAutoFocusEmptyRegionsNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+
+	// No regions.
+	p.UpdateTree(nil)
+
+	if p.fm.Focused() != nil {
+		t.Error("no auto-focus with empty regions")
+	}
+}
+
+func TestPipelineAutoFocusTargetAlreadyFocusedNoop(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action: "input",
+		Z:      1,
+	}
+
+	// Mark as auto-focus target.
+	p.SetAutoFocusTarget(rec, true)
+
+	// Manually focus first.
+	p.fm.Focus(rec)
+	rec.events = nil
+
+	// UpdateTree with auto-focus target that's already focused.
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Should not dispatch duplicate focus/blur.
+	for _, e := range rec.events {
+		if e.Type == EventFocus || e.Type == EventBlur {
+			t.Errorf("no additional focus/blur for already-focused auto-focus target, got %v", e.Type)
+		}
+	}
+
+	// Focus should still be on rec.
+	if p.fm.Focused() != rec {
+		t.Error("focus should remain on rec")
+	}
+}
