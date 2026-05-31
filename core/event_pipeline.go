@@ -17,6 +17,7 @@ type EventPipeline struct {
 // MouseState tracks pointer state across the event pipeline.
 // hovered is the most recent hit result from pointer hit-testing;
 // nil means no target is under the pointer.
+// dragActive is true once at least one EventDrag has been dispatched.
 type MouseState struct {
 	hovered    *HitResult
 	buttons    uint8
@@ -25,6 +26,7 @@ type MouseState struct {
 	dragStartY float64
 	dragLastX  float64
 	dragLastY  float64
+	dragActive bool
 }
 
 // NewEventPipeline creates an EventPipeline backed by a FocusManager
@@ -124,6 +126,22 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	hit := HitTest(pd.X, pd.Y, ep.regions)
 	if hit == nil {
 		return false
+	}
+
+	// Drag capture: on button press, set drag state and buttons bitmask.
+	// Button bit convention: bit 0=button1, bit 1=button2, bit 2=button3.
+	// No EventDrag is dispatched here; the first EventPointer with a held
+	// button triggers the initial EventDrag (D005: no EventDragStart).
+	if pd.Button >= 1 {
+		if ep.mouse.buttons == 0 {
+			ep.mouse.dragTarget = hit.Target
+			ep.mouse.dragStartX = pd.X
+			ep.mouse.dragStartY = pd.Y
+			ep.mouse.dragLastX = pd.X
+			ep.mouse.dragLastY = pd.Y
+			ep.mouse.dragActive = false
+		}
+		ep.mouse.buttons |= 1 << (pd.Button - 1)
 	}
 
 	// Focus routing: if the hit region has an input binding, focus it.
@@ -303,6 +321,36 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 
 	// Persist current hit for next pointer event.
 	ep.mouse.hovered = hit
+
+	// Drag handling: dispatch EventDrag on movement, EventDragEnd on release.
+	if ep.mouse.buttons != 0 && ep.mouse.dragTarget != nil {
+		if pd.Button == 0 {
+			// Release — all buttons up.
+			if ep.mouse.dragActive {
+				ep.disp.DispatchScroll(Event{Type: EventDragEnd}, ep.mouse.dragTarget)
+			}
+			ep.mouse.dragTarget = nil
+			ep.mouse.buttons = 0
+			ep.mouse.dragActive = false
+		} else {
+			// First EventDrag has dx=0, dy=0 (D005: no EventDragStart).
+			if !ep.mouse.dragActive {
+				ep.mouse.dragActive = true
+				ep.disp.DispatchScroll(Event{
+					Type: EventDrag,
+					Data: DragEventData{DX: 0, DY: 0},
+				}, ep.mouse.dragTarget)
+			}
+			dx := pd.X - ep.mouse.dragLastX
+			dy := pd.Y - ep.mouse.dragLastY
+			ep.disp.DispatchScroll(Event{
+				Type: EventDrag,
+				Data: DragEventData{DX: dx, DY: dy},
+			}, ep.mouse.dragTarget)
+			ep.mouse.dragLastX = pd.X
+			ep.mouse.dragLastY = pd.Y
+		}
+	}
 }
 
 // Dispatcher returns the underlying dispatcher for parent registration.

@@ -789,3 +789,426 @@ func (ep *EventPipeline) Mouse() MouseState {
 func (ep *EventPipeline) Modifiers() ModifierState {
 	return ep.mods
 }
+
+// -------------------------------------------------------------------------
+// Drag capture tests
+// -------------------------------------------------------------------------
+
+func TestPipelineDragStartAndMove(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("drag-target")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+		Action: "drag",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Press button 1 at (10, 10) — sets drag state, no EventDrag yet.
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 10, Y: 10, Button: 1, Source: "test"},
+	}}, rec)
+
+	// First EventPointer with button held: triggers initial EventDrag (dx=0, dy=0)
+	// and then the actual move delta (dx=20, dy=15).
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 30, Y: 25, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Filter for EventDrag events only.
+	var dragEvents []Event
+	for _, e := range rec.events {
+		if e.Type == EventDrag {
+			dragEvents = append(dragEvents, e)
+		}
+	}
+
+	// First EventPointer dispatches 2 EventDrag events:
+	// 1. initial (dx=0, dy=0) — start signal per D005
+	// 2. actual move delta (dx=20, dy=15)
+	if len(dragEvents) != 2 {
+		t.Fatalf("expected 2 EventDrag events, got %d", len(dragEvents))
+	}
+
+	// First drag event: initial dx=0, dy=0.
+	dd0, ok := dragEvents[0].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("first EventDrag data is not DragEventData, got %T", dragEvents[0].Data)
+	}
+	if dd0.DX != 0 || dd0.DY != 0 {
+		t.Errorf("first EventDrag delta = (%f,%f), want (0,0)", dd0.DX, dd0.DY)
+	}
+
+	// Second drag event: actual delta from (10,10) to (30,25).
+	dd1, ok := dragEvents[1].Data.(DragEventData)
+	if !ok {
+		t.Fatalf("second EventDrag data is not DragEventData, got %T", dragEvents[1].Data)
+	}
+	if dd1.DX != 20 || dd1.DY != 15 {
+		t.Errorf("second EventDrag delta = (%f,%f), want (20,15)", dd1.DX, dd1.DY)
+	}
+}
+
+func TestPipelineDragEndOnRelease(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("drag-target")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+		Action: "drag",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Press at (10, 10)
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 10, Y: 10, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Move to (30, 25)
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 30, Y: 25, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Release: EventPointer with Button=0 signals all buttons up.
+	rec.events = nil
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 40, Y: 35, Button: 0, Source: "test"},
+	}}, rec)
+
+	// Should have received EventDragEnd.
+	foundEnd := false
+	for _, e := range rec.events {
+		if e.Type == EventDragEnd {
+			foundEnd = true
+			break
+		}
+	}
+	if !foundEnd {
+		t.Error("no EventDragEnd dispatched on release")
+	}
+
+	// Verify state is cleared.
+	ms := p.Mouse()
+	if ms.dragTarget != nil {
+		t.Error("dragTarget should be nil after release")
+	}
+	if ms.buttons != 0 {
+		t.Errorf("buttons = %d, want 0 after release", ms.buttons)
+	}
+}
+
+func TestPipelineDragClearsState(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("drag-target")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+		Action: "drag",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Press at (5, 5)
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 5, Y: 5, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Verify drag target is set.
+	if p.Mouse().dragTarget != rec {
+		t.Error("dragTarget should be set after press")
+	}
+	if p.Mouse().buttons != 1 {
+		t.Errorf("buttons = %d, want 1 (bit 0) after press", p.Mouse().buttons)
+	}
+
+	// Release.
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 5, Y: 5, Button: 0, Source: "test"},
+	}}, rec)
+
+	ms := p.Mouse()
+	if ms.dragTarget != nil {
+		t.Error("dragTarget should be nil after release")
+	}
+	if ms.buttons != 0 {
+		t.Errorf("buttons = %d, want 0 after release", ms.buttons)
+	}
+}
+
+func TestPipelineDragSecondButtonNoTargetChange(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	recA := newRecorder("target-a")
+	recB := newRecorder("target-b")
+
+	regionA := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 50, Height: 50},
+		Action: "a",
+		Z:      1,
+	}
+	regionB := layout.HitRegion{
+		Rect:   flex.Rect{X: 50, Y: 0, Width: 50, Height: 50},
+		Action: "b",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{
+		{Target: recA, Region: regionA},
+		{Target: recB, Region: regionB},
+	})
+
+	// Press button 1 on recA (25, 25) — starts drag on recA.
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 25, Y: 25, Button: 1, Source: "test"},
+	}}, recA)
+
+	if p.Mouse().dragTarget != recA {
+		t.Error("dragTarget should be recA after first press")
+	}
+	if p.Mouse().buttons != 1 {
+		t.Errorf("buttons = %d, want 1 after first press", p.Mouse().buttons)
+	}
+
+	// Press button 2 on recB (75, 25) — additional button, should NOT change dragTarget.
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 75, Y: 25, Button: 2, Source: "test"},
+	}}, recA)
+
+	// dragTarget should still be recA.
+	if p.Mouse().dragTarget != recA {
+		t.Error("dragTarget should remain recA after second button press")
+	}
+	// buttons should have both bits 0 and 1 set.
+	if p.Mouse().buttons != 3 {
+		t.Errorf("buttons = %d, want 3 (bits 0+1) after second press", p.Mouse().buttons)
+	}
+
+	// Release all buttons (Button=0).
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 75, Y: 25, Button: 0, Source: "test"},
+	}}, recA)
+
+	if p.Mouse().dragTarget != nil {
+		t.Error("dragTarget should be nil after all buttons released")
+	}
+	if p.Mouse().buttons != 0 {
+		t.Errorf("buttons = %d, want 0 after all released", p.Mouse().buttons)
+	}
+}
+
+func TestPipelineDragNoHitNoStart(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("target")
+
+	// No hit regions — empty tree.
+	p.UpdateTree(nil)
+
+	// Press button 1 at (50, 50) — no hit region.
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 50, Y: 50, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Drag should not start.
+	if p.Mouse().dragTarget != nil {
+		t.Error("dragTarget should be nil when no hit region")
+	}
+	if p.Mouse().buttons != 0 {
+		t.Errorf("buttons = %d, want 0 when no hit region", p.Mouse().buttons)
+	}
+
+	// Move pointer — no drag events should be dispatched.
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 60, Y: 60, Button: 0, Source: "test"},
+	}}, rec)
+
+	for _, e := range rec.events {
+		if e.Type == EventDrag || e.Type == EventDragEnd {
+			t.Errorf("unexpected drag event %v when no drag started", e.Type)
+		}
+	}
+}
+
+func TestPipelineDragSingleFrameNoEvents(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("drag-target")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+		Action: "drag",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Press and release in the same Process() call.
+	// No drag events should be dispatched — just press handling.
+	p.Process([]Event{
+		{
+			Type: EventClick,
+			Data: PointerEventData{X: 10, Y: 10, Button: 1, Source: "test"},
+		},
+		{
+			Type: EventPointer,
+			Data: PointerEventData{X: 10, Y: 10, Button: 0, Source: "test"},
+		},
+	}, rec)
+
+	// No drag events should be dispatched.
+	for _, e := range rec.events {
+		if e.Type == EventDrag || e.Type == EventDragEnd {
+			t.Errorf("unexpected drag event %v in single-frame press+release", e.Type)
+		}
+	}
+
+	// State should be cleared.
+	if p.Mouse().dragTarget != nil {
+		t.Error("dragTarget should be nil after release")
+	}
+	if p.Mouse().buttons != 0 {
+		t.Errorf("buttons = %d, want 0 after release", p.Mouse().buttons)
+	}
+}
+
+func TestPipelineDragReleaseOutsideWindow(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("drag-target")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 100},
+		Action: "drag",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Press at (50, 50).
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 50, Y: 50, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Move outside window — drag continues with negative coordinates.
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: -10, Y: -5, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Verify EventDrag was dispatched with correct delta from dragStart (50,50) to (-10,-5).
+	var dragEvents []Event
+	for _, e := range rec.events {
+		if e.Type == EventDrag {
+			dragEvents = append(dragEvents, e)
+		}
+	}
+	// First EventPointer dispatches 2 events: initial (0,0) + move delta (-60,-55).
+	if len(dragEvents) < 2 {
+		t.Fatalf("expected at least 2 EventDrag events, got %d", len(dragEvents))
+	}
+	dd := dragEvents[len(dragEvents)-1].Data.(DragEventData)
+	if dd.DX != -60 || dd.DY != -55 {
+		t.Errorf("EventDrag delta = (%f,%f), want (-60,-55)", dd.DX, dd.DY)
+	}
+
+	// Release outside window (Button=0).
+	rec.events = nil
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: -10, Y: -5, Button: 0, Source: "test"},
+	}}, rec)
+
+	foundEnd := false
+	for _, e := range rec.events {
+		if e.Type == EventDragEnd {
+			foundEnd = true
+			break
+		}
+	}
+	if !foundEnd {
+		t.Error("EventDragEnd should be dispatched on release outside window")
+	}
+
+	// State should be cleared.
+	if p.Mouse().dragTarget != nil {
+		t.Error("dragTarget should be nil after release outside window")
+	}
+	if p.Mouse().buttons != 0 {
+		t.Errorf("buttons = %d, want 0 after release", p.Mouse().buttons)
+	}
+}
+
+func TestPipelineDragConsecutiveMoves(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("drag-target")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 200, Height: 200},
+		Action: "drag",
+		Z:      1,
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+
+	// Press at (100, 100).
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 100, Y: 100, Button: 1, Source: "test"},
+	}}, rec)
+
+	// Consecutive moves.
+	moves := []struct {
+		x, y  float64
+		dx, dy float64 // expected delta from previous position
+	}{
+		{105, 100, 5, 0},
+		{110, 110, 5, 10},
+		{120, 105, 10, -5},
+	}
+
+	for i, m := range moves {
+		p.Process([]Event{{
+			Type: EventPointer,
+			Data: PointerEventData{X: m.x, Y: m.y, Button: 1, Source: "test"},
+		}}, rec)
+
+		// The latest EventDrag should have the correct delta.
+		var lastDrag *Event
+		for _, e := range rec.events {
+			if e.Type == EventDrag {
+				lastDrag = &e
+			}
+		}
+		if lastDrag == nil {
+			t.Fatalf("move %d: no EventDrag dispatched", i)
+		}
+		dd := lastDrag.Data.(DragEventData)
+		if dd.DX != m.dx || dd.DY != m.dy {
+			t.Errorf("move %d: EventDrag delta = (%f,%f), want (%f,%f)",
+				i, dd.DX, dd.DY, m.dx, m.dy)
+		}
+	}
+}
