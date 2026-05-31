@@ -197,3 +197,98 @@ func TestFrameLoopRequestCloseAfterStop(t *testing.T) {
 	// No panic expected.
 	fl.Tick(fc.Now())
 }
+
+// ---------------------------------------------------------------------------
+// Chan() drain tests
+// ---------------------------------------------------------------------------
+
+// chanDriver implements Driver with an injectable event channel.
+type chanDriver struct {
+	mockFrameDriver
+	ch chan Event
+}
+
+func (d *chanDriver) Chan() <-chan Event { return d.ch }
+
+// TestFrameLoopChanNil verifies that Tick handles nil Chan() without panic.
+func TestFrameLoopChanNil(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{} // Chan() returns nil
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	// Should not panic or block.
+	fl.Tick(fc.Now())
+}
+
+// TestFrameLoopChanDrainNonBlocking verifies that Tick drains Chan()
+// non-blockingly when events are queued.
+func TestFrameLoopChanDrainNonBlocking(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &chanDriver{ch: make(chan Event, 10)}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	// Queue events on the async channel.
+	drv.ch <- Event{Type: EventSelectionNotify}
+	drv.ch <- Event{Type: EventSelectionNotify}
+
+	// Tick should drain both events non-blockingly.
+	fl.Tick(fc.Now())
+
+	// Channel should be empty after drain.
+	select {
+	case <-drv.ch:
+		t.Error("Chan() not drained by Tick")
+	default:
+		// Empty — expected.
+	}
+}
+
+// TestFrameLoopChanDrainEmpty verifies Tick handles empty Chan() without issue.
+func TestFrameLoopChanDrainEmpty(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &chanDriver{ch: make(chan Event, 10)}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	// Tick with empty channel should not block or panic.
+	fl.Tick(fc.Now())
+}
+
+// TestFrameLoopChanDrainManyEvents verifies that many queued events are
+// all drained in one tick.
+func TestFrameLoopChanDrainManyEvents(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &chanDriver{ch: make(chan Event, 100)}
+	sched := &mockScheduler{}
+
+	fl := NewFrameLoop(sched, rt, drv)
+
+	const count = 50
+	for i := 0; i < count; i++ {
+		drv.ch <- Event{Type: EventSelectionNotify}
+	}
+
+	fl.Tick(fc.Now())
+
+	// All should be drained.
+	select {
+	case <-drv.ch:
+		t.Error("Chan() not fully drained by Tick")
+	default:
+		// Empty — expected.
+	}
+}
+

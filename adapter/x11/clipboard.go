@@ -79,22 +79,40 @@ const defaultClipboardTimeout = 500 * time.Millisecond
 
 // clipboard wraps X11 selection seam functions to implement core.Clipboard.
 //
-// It translates MIME types to X11 target atoms and delegates all I/O to the
-// injectable seam functions, enabling deterministic testing through fakes.
+// It translates MIME types to X11 target atoms, delegates all I/O to the
+// injectable seam functions, stores owned data for SelectionRequest responses,
+// and provides an async event channel for SelectionNotify delivery.
 type clipboard struct {
 	seams   ClipboardSeams
 	timeout time.Duration
+	stored  map[SelectionAtom][]byte // data we own (for SelectionRequest)
+	notifyCh chan core.Event         // async SelectionNotify channel
 }
 
 // NewClipboard creates an X11 clipboard adapter.
 //
 // The given seams are used for all selection operations. If timeout is zero
-// or negative, a default of 500 ms is used.
+// or negative, a default of 500 ms is used. An internal async event channel
+// (buffer 16) is created for SelectionNotify delivery.
 func NewClipboard(s ClipboardSeams, timeout time.Duration) *clipboard {
 	if timeout <= 0 {
 		timeout = defaultClipboardTimeout
 	}
-	return &clipboard{seams: s, timeout: timeout}
+	return &clipboard{
+		seams:    s,
+		timeout:  timeout,
+		stored:   make(map[SelectionAtom][]byte),
+		notifyCh: make(chan core.Event, 16),
+	}
+}
+
+// Chan returns the async event channel for SelectionNotify delivery.
+//
+// The X11 driver reads from this channel during FrameLoop ticks and
+// forwards events into the toolkit event pipeline. Returns nil for
+// platforms or seams that do not provide async events.
+func (c *clipboard) Chan() <-chan core.Event {
+	return c.notifyCh
 }
 
 // Read implements core.Clipboard.Read for the CLIPBOARD selection.
@@ -112,10 +130,75 @@ func (c *clipboard) Read(mime string) (string, error) {
 
 // Write implements core.Clipboard.Write for the CLIPBOARD selection.
 //
-// It delegates to the WriteSelection seam, which is responsible for claiming
-// ownership and handling subsequent SelectionRequest events.
+// It stores the data locally for SelectionRequest responses and delegates to
+// the WriteSelection seam, which is responsible for claiming ownership.
 func (c *clipboard) Write(mime, data string) error {
-	return c.seams.WriteSelection(SelClipboard, []byte(data))
+	raw := []byte(data)
+	c.stored[SelClipboard] = raw
+	return c.seams.WriteSelection(SelClipboard, raw)
+}
+
+// ReadPrimary reads data from the PRIMARY selection.
+//
+// PRIMARY is the X11 selection used for middle-click paste. The MIME type
+// is mapped to an X11 target atom, the selection is requested via the
+// ReadSelection seam, and the result is returned as a string.
+func (c *clipboard) ReadPrimary(mime string) (string, error) {
+	target := mimeToTarget(mime)
+	data, err := c.seams.ReadSelection(SelPrimary, target, c.timeout)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// WritePrimary writes data to the PRIMARY selection.
+//
+// It stores the data locally for SelectionRequest responses and delegates to
+// the WriteSelection seam with the PRIMARY atom.
+func (c *clipboard) WritePrimary(mime, data string) error {
+	raw := []byte(data)
+	c.stored[SelPrimary] = raw
+	return c.seams.WriteSelection(SelPrimary, raw)
+}
+
+// HandleSelectionRequest is called when another X11 client requests our
+// selection data via a SelectionRequest event.
+//
+// It looks up the stored data for the given selection and target, and sends
+// a SelectionNotify event on the async channel to trigger the toolkit's
+// clipboard response handler.
+func (c *clipboard) HandleSelectionRequest(sel SelectionAtom, target TargetAtom) error {
+	data, ok := c.stored[sel]
+	if !ok {
+		return errors.New("x11: no data stored for selection")
+	}
+
+	_ = target // target selection is implicit — all stored data is UTF-8
+
+	var selID core.SelectionID
+	switch sel {
+	case SelClipboard:
+		selID = core.SelIDClipboard
+	case SelPrimary:
+		selID = core.SelIDPrimary
+	default:
+		selID = core.SelIDSecondary
+	}
+
+	select {
+	case c.notifyCh <- core.Event{
+		Type: core.EventSelectionNotify,
+		Data: core.SelectionNotifyData{
+			Selection: selID,
+			Data:      append([]byte(nil), data...),
+		},
+	}:
+		// Event delivered.
+	default:
+		// Channel full — drop event (unlikely with buffer 16).
+	}
+	return nil
 }
 
 // mimeToTarget maps a MIME type to the most appropriate X11 target atom.

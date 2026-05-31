@@ -34,6 +34,25 @@ const (
 	// Data: CompositionEventData.
 	EventCompositionUpdate EventType = "compositionupdate"
 	EventCompositionEnd   EventType = "compositionend"
+	// EventSelectionNotify is dispatched when an X11 SelectionNotify response
+	// is received (async clipboard read result).
+	// Data: SelectionNotifyData.
+	EventSelectionNotify EventType = "selection-notify"
+)
+
+// SelectionNotifyData carries clipboard data from async X11 SelectionNotify events.
+type SelectionNotifyData struct {
+	Selection SelectionID
+	Data      []byte
+}
+
+// SelectionID identifies an X11 selection (CLIPBOARD, PRIMARY, SECONDARY).
+type SelectionID int
+
+const (
+	SelIDClipboard SelectionID = iota
+	SelIDPrimary
+	SelIDSecondary
 )
 
 // Target is an interface for anything that can receive and handle events.

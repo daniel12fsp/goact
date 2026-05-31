@@ -346,6 +346,12 @@ func (d *Driver) Clipboard() core.Clipboard {
 	return d.clipboard
 }
 
+// Chan returns the clipboard's async event channel.
+// SelectionNotify events are delivered through this channel.
+func (d *Driver) Chan() <-chan core.Event {
+	return d.clipboard.(*clipboard).Chan()
+}
+
 // CreateImage implements core.Driver.CreateImage.
 func (d *Driver) CreateImage(_ core.ImageData) (core.ImageRef, error) {
 	return nil, fmt.Errorf("x11: CreateImage not supported without XRender")

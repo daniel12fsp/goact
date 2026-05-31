@@ -221,6 +221,9 @@ func (d *Driver) CreateImage(data core.ImageData) (core.ImageRef, error) {
 	}, nil
 }
 
+// Chan returns nil — headless driver has no async event source.
+func (d *Driver) Chan() <-chan core.Event { return nil }
+
 // Diagnostics returns cumulative frame performance metrics.
 func (d *Driver) Diagnostics() core.Metrics {
 	d.mu.Lock()

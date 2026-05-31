@@ -60,6 +60,23 @@ func (fl *FrameLoop) Tick(now time.Time) {
 	// Always poll platform events regardless of dirty state.
 	if fl.driver != nil {
 		_, _ = fl.driver.Poll()
+
+		// Non-blocking drain of async platform events (e.g. X11 clipboard
+		// SelectionNotify). Events are discarded here — the frame loop
+		// integrates these through the same pipeline as polled events in
+		// future tasks.
+		if ch := fl.driver.Chan(); ch != nil {
+			for {
+				select {
+				case <-ch:
+					// Async event consumed (e.g. SelectionNotify).
+					// Drained for future wiring into event pipeline.
+				default:
+					goto drainDone
+				}
+			}
+		drainDone:
+		}
 	}
 
 	// Capture counters before BeginFrame because BeginFrame may call RecordIdle

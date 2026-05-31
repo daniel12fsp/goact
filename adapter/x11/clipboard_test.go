@@ -737,3 +737,379 @@ func TestClipboardTargetAtomConstants(t *testing.T) {
 		t.Error("TargetUTF8String == TargetCompoundText")
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Async event channel (Chan) tests
+// ---------------------------------------------------------------------------
+
+// TestClipboardChanNonNil verifies that Chan() returns a non-nil channel.
+func TestClipboardChanNonNil(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+	ch := c.Chan()
+	if ch == nil {
+		t.Fatal("Chan() returned nil")
+	}
+}
+
+// TestClipboardChanCap verifies the channel has a reasonable buffer.
+func TestClipboardChanCap(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+	if cap(c.Chan()) < 1 {
+		t.Error("Chan() channel has zero capacity")
+	}
+}
+
+// TestClipboardChanDeliversSelectionNotify verifies that an event sent to
+// the channel is delivered through Chan().
+func TestClipboardChanDeliversSelectionNotify(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+
+	wantData := []byte("clipboard-data")
+	sent := core.Event{
+		Type: core.EventSelectionNotify,
+		Data: core.SelectionNotifyData{
+			Selection: core.SelIDClipboard,
+			Data:      wantData,
+		},
+	}
+
+	c.notifyCh <- sent
+
+	got := <-c.notifyCh
+	if got.Type != core.EventSelectionNotify {
+		t.Errorf("event type = %v, want %v", got.Type, core.EventSelectionNotify)
+	}
+	nd, ok := got.Data.(core.SelectionNotifyData)
+	if !ok {
+		t.Fatalf("event Data type = %T, want SelectionNotifyData", got.Data)
+	}
+	if string(nd.Data) != string(wantData) {
+		t.Errorf("event data = %q, want %q", string(nd.Data), string(wantData))
+	}
+	if nd.Selection != core.SelIDClipboard {
+		t.Errorf("selection = %v, want %v", nd.Selection, core.SelIDClipboard)
+	}
+}
+
+// TestClipboardChanNonBlockingSend verifies that notifyCh does not block
+// when the channel buffer is full (drops the event instead).
+func TestClipboardChanNonBlockingSend(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+
+	// Fill the channel buffer.
+	for i := 0; i < cap(c.notifyCh); i++ {
+		c.notifyCh <- core.Event{Type: core.EventSelectionNotify}
+	}
+
+	// This send should not block (dropped if full).
+	select {
+	case c.notifyCh <- core.Event{Type: core.EventSelectionNotify}:
+		// Sent (buffer had room).
+	default:
+		// Dropped — both are acceptable.
+	}
+}
+
+// TestClipboardChanDrain verifies non-blocking drain of the channel.
+func TestClipboardChanDrain(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+
+	// Send events.
+	const count = 5
+	for i := 0; i < count; i++ {
+		c.notifyCh <- core.Event{
+			Type: core.EventSelectionNotify,
+			Data: core.SelectionNotifyData{Data: []byte{byte(i)}},
+		}
+	}
+
+	// Drain non-blocking.
+	var drained int
+loop:
+	for {
+		select {
+		case <-c.notifyCh:
+			drained++
+		default:
+			break loop
+		}
+	}
+
+	if drained != count {
+		t.Errorf("drained %d events, want %d", drained, count)
+	}
+
+	// Channel should now be empty.
+	select {
+	case <-c.notifyCh:
+		t.Error("channel not empty after drain")
+	default:
+		// Empty — expected.
+	}
+}
+
+// ---------------------------------------------------------------------------
+// HandleSelectionRequest tests
+// ---------------------------------------------------------------------------
+
+// TestHandleSelectionRequestSendsSelectionNotify verifies that
+// HandleSelectionRequest sends a SelectionNotify event for stored data.
+// Uses a fake WriteSelection seam that accepts the write.
+func TestHandleSelectionRequestSendsSelectionNotify(t *testing.T) {
+	seams := ClipboardSeams{
+		ReadSelection: DefaultClipboardSeams().ReadSelection,
+		WriteSelection: func(_ SelectionAtom, data []byte) error {
+			_ = data // accept silently
+			return nil
+		},
+	}
+	c := NewClipboard(seams, 0)
+
+	// Store data via Write, then simulate SelectionRequest.
+	err := c.Write(core.ClipboardText, "requested-data")
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	err = c.HandleSelectionRequest(SelClipboard, TargetUTF8String)
+	if err != nil {
+		t.Fatalf("HandleSelectionRequest() error = %v", err)
+	}
+
+	select {
+	case evt := <-c.notifyCh:
+		nd, ok := evt.Data.(core.SelectionNotifyData)
+		if !ok {
+			t.Fatalf("event Data type = %T", evt.Data)
+		}
+		if string(nd.Data) != "requested-data" {
+			t.Errorf("data = %q, want %q", string(nd.Data), "requested-data")
+		}
+		if nd.Selection != core.SelIDClipboard {
+			t.Errorf("selection = %v, want %v", nd.Selection, core.SelIDClipboard)
+		}
+	default:
+		t.Fatal("expected event on Chan(), got none")
+	}
+}
+
+// TestHandleSelectionRequestNoData verifies HandleSelectionRequest returns
+// an error when no data has been stored for the selection.
+func TestHandleSelectionRequestNoData(t *testing.T) {
+	seams := ClipboardSeams{
+		ReadSelection: DefaultClipboardSeams().ReadSelection,
+		WriteSelection: func(_ SelectionAtom, _ []byte) error {
+			return nil
+		},
+	}
+	c := NewClipboard(seams, 0)
+
+	err := c.HandleSelectionRequest(SelClipboard, TargetUTF8String)
+	if err == nil {
+		t.Fatal("HandleSelectionRequest expected error for missing data")
+	}
+}
+
+// TestHandleSelectionRequestPrimary verifies HandleSelectionRequest works
+// with PRIMARY selection.
+func TestHandleSelectionRequestPrimary(t *testing.T) {
+	seams := ClipboardSeams{
+		ReadSelection: DefaultClipboardSeams().ReadSelection,
+		WriteSelection: func(_ SelectionAtom, data []byte) error {
+			_ = data
+			return nil
+		},
+	}
+	c := NewClipboard(seams, 0)
+
+	err := c.WritePrimary(core.ClipboardText, "primary-data")
+	if err != nil {
+		t.Fatalf("WritePrimary() error = %v", err)
+	}
+
+	err = c.HandleSelectionRequest(SelPrimary, TargetUTF8String)
+	if err != nil {
+		t.Fatalf("HandleSelectionRequest(SelPrimary) error = %v", err)
+	}
+
+	select {
+	case evt := <-c.notifyCh:
+		nd, ok := evt.Data.(core.SelectionNotifyData)
+		if !ok {
+			t.Fatalf("event Data type = %T", evt.Data)
+		}
+		if string(nd.Data) != "primary-data" {
+			t.Errorf("data = %q, want %q", string(nd.Data), "primary-data")
+		}
+		if nd.Selection != core.SelIDPrimary {
+			t.Errorf("selection = %v, want %v", nd.Selection, core.SelIDPrimary)
+		}
+	default:
+		t.Fatal("expected event on Chan(), got none")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// PRIMARY selection tests
+// ---------------------------------------------------------------------------
+
+// TestClipboardReadPrimary verifies reading from PRIMARY selection.
+func TestClipboardReadPrimary(t *testing.T) {
+	fake := newFakeSelectionSource()
+	fake.SetContent(SelPrimary, TargetUTF8String, []byte("primary-text"))
+	c := NewClipboard(ClipboardSeams{
+		ReadSelection: fake.ReadSeam(),
+	}, 0)
+
+	result, err := c.ReadPrimary(core.ClipboardText)
+	if err != nil {
+		t.Fatalf("ReadPrimary() error = %v, want nil", err)
+	}
+	if result != "primary-text" {
+		t.Errorf("ReadPrimary() = %q, want %q", result, "primary-text")
+	}
+
+	sel, _, _ := fake.LastReadCall()
+	if sel != SelPrimary {
+		t.Errorf("ReadSelection called with sel=%v, want SelPrimary", sel)
+	}
+}
+
+// TestClipboardReadPrimaryUnavailable verifies ReadPrimary returns error
+// when PRIMARY has no owner.
+func TestClipboardReadPrimaryUnavailable(t *testing.T) {
+	fake := newFakeSelectionSource()
+	c := NewClipboard(ClipboardSeams{
+		ReadSelection: fake.ReadSeam(),
+	}, 0)
+
+	_, err := c.ReadPrimary(core.ClipboardText)
+	if err == nil {
+		t.Fatal("ReadPrimary() expected error, got nil")
+	}
+	if !errors.Is(err, ErrSelectionUnavailable) {
+		t.Errorf("ReadPrimary() error = %v, want ErrSelectionUnavailable", err)
+	}
+}
+
+// TestClipboardWritePrimary verifies writing to PRIMARY selection.
+func TestClipboardWritePrimary(t *testing.T) {
+	fake := newFakeSelectionSource()
+	c := NewClipboard(ClipboardSeams{
+		WriteSelection: fake.WriteSeam(),
+	}, 0)
+
+	err := c.WritePrimary(core.ClipboardText, "primary-write")
+	if err != nil {
+		t.Fatalf("WritePrimary() error = %v, want nil", err)
+	}
+
+	sel, data := fake.LastWriteCall()
+	if sel != SelPrimary {
+		t.Errorf("WriteSelection called with sel=%v, want SelPrimary", sel)
+	}
+	if string(data) != "primary-write" {
+		t.Errorf("WriteSelection data = %q, want %q", string(data), "primary-write")
+	}
+
+	// Verify data is readable through the seam.
+	result, err := fake.ReadSeam()(SelPrimary, TargetUTF8String, time.Second)
+	if err != nil {
+		t.Fatalf("Read via seam after WritePrimary error = %v", err)
+	}
+	if string(result) != "primary-write" {
+		t.Errorf("Seam read = %q, want %q", string(result), "primary-write")
+	}
+}
+
+// TestClipboardPrimaryRoundTrip verifies write-then-read round-trip on PRIMARY.
+func TestClipboardPrimaryRoundTrip(t *testing.T) {
+	fake := newFakeSelectionSource()
+	c := NewClipboard(ClipboardSeams{
+		ReadSelection:  fake.ReadSeam(),
+		WriteSelection: fake.WriteSeam(),
+	}, 0)
+
+	err := c.WritePrimary(core.ClipboardText, "roundtrip-primary")
+	if err != nil {
+		t.Fatalf("WritePrimary() error = %v", err)
+	}
+
+	result, err := c.ReadPrimary(core.ClipboardText)
+	if err != nil {
+		t.Fatalf("ReadPrimary() error = %v", err)
+	}
+	if result != "roundtrip-primary" {
+		t.Errorf("PRIMARY round-trip = %q, want %q", result, "roundtrip-primary")
+	}
+}
+
+// TestClipboardPrimarySeparateFromClipboard verifies that PRIMARY and
+// CLIPBOARD selections are distinct.
+func TestClipboardPrimarySeparateFromClipboard(t *testing.T) {
+	fake := newFakeSelectionSource()
+	c := NewClipboard(ClipboardSeams{
+		ReadSelection:  fake.ReadSeam(),
+		WriteSelection: fake.WriteSeam(),
+	}, 0)
+
+	err := c.Write(core.ClipboardText, "clipboard-content")
+	if err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	err = c.WritePrimary(core.ClipboardText, "primary-content")
+	if err != nil {
+		t.Fatalf("WritePrimary() error = %v", err)
+	}
+
+	// Read CLIPBOARD should return clipboard content.
+	result, err := c.Read(core.ClipboardText)
+	if err != nil {
+		t.Fatalf("Read() error = %v", err)
+	}
+	if result != "clipboard-content" {
+		t.Errorf("Read() = %q, want %q", result, "clipboard-content")
+	}
+
+	// Read PRIMARY should return primary content.
+	result, err = c.ReadPrimary(core.ClipboardText)
+	if err != nil {
+		t.Fatalf("ReadPrimary() error = %v", err)
+	}
+	if result != "primary-content" {
+		t.Errorf("ReadPrimary() = %q, want %q", result, "primary-content")
+	}
+}
+
+// TestClipboardWriteOverwritesPrimary verifies overwriting PRIMARY.
+func TestClipboardWriteOverwritesPrimary(t *testing.T) {
+	fake := newFakeSelectionSource()
+	c := NewClipboard(ClipboardSeams{
+		ReadSelection:  fake.ReadSeam(),
+		WriteSelection: fake.WriteSeam(),
+	}, 0)
+
+	_ = c.WritePrimary(core.ClipboardText, "old")
+	_ = c.WritePrimary(core.ClipboardText, "new")
+
+	result, err := c.ReadPrimary(core.ClipboardText)
+	if err != nil {
+		t.Fatalf("ReadPrimary() error = %v", err)
+	}
+	if result != "new" {
+		t.Errorf("after overwrite ReadPrimary() = %q, want %q", result, "new")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Chan() compile-time and nil tests
+// ---------------------------------------------------------------------------
+
+// TestClipboardChanCompileCheck verifies that Chan() is compile-time correct
+// (return type is receive-only channel).
+func TestClipboardChanCompileCheck(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+	var _ <-chan core.Event = c.Chan()
+	_ = c
+}

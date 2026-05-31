@@ -238,6 +238,7 @@ func (d *initFailingDriver) Poll() ([]Event, error)                     { return
 func (d *initFailingDriver) Present() error                             { return d.inner.Present() }
 func (d *initFailingDriver) Size() (int, int)                           { return d.inner.Size() }
 func (d *initFailingDriver) Close() error                               { return d.inner.Close() }
+func (d *initFailingDriver) Chan() <-chan Event                         { return d.inner.Chan() }
 func (d *initFailingDriver) SetCursor(shape CursorShape) error          { return d.inner.SetCursor(shape) }
 func (d *initFailingDriver) Clipboard() Clipboard                       { return d.inner.Clipboard() }
 func (d *initFailingDriver) CreateImage(data ImageData) (ImageRef, error) { return d.inner.CreateImage(data) }

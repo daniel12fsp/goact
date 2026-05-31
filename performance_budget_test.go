@@ -470,6 +470,7 @@ func (d *mockFrameDriverPerf) Close() error                                     
 func (d *mockFrameDriverPerf) SetCursor(shape core.CursorShape) error              { return nil }
 func (d *mockFrameDriverPerf) Clipboard() core.Clipboard                           { return nil }
 func (d *mockFrameDriverPerf) CreateImage(data core.ImageData) (core.ImageRef, error) { return nil, nil }
+func (d *mockFrameDriverPerf) Chan() <-chan core.Event                            { return nil }
 func (d *mockFrameDriverPerf) Diagnostics() core.Metrics                           { return core.Metrics{} }
 
 // mockSchedulerPerf implements core.Scheduler for frame loop perf tests.

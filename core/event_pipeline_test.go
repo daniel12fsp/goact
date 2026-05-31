@@ -1250,6 +1250,7 @@ func (d *fakeDriver) SetCursor(shape CursorShape) error {
 }
 func (d *fakeDriver) Clipboard() Clipboard                         { return nil }
 func (d *fakeDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
+func (d *fakeDriver) Chan() <-chan Event                          { return nil }
 func (d *fakeDriver) Diagnostics() Metrics                         { return Metrics{} }
 
 func TestPipelineHoverEnter(t *testing.T) {

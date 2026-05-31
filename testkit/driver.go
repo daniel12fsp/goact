@@ -145,6 +145,9 @@ func (d *Driver) Diagnostics() core.Metrics {
 	return d.metrics
 }
 
+// Chan returns nil — testkit driver has no async event source.
+func (d *Driver) Chan() <-chan core.Event { return nil }
+
 // QueueEvent adds an event to the driver's event queue for Poll to dispatch.
 func (d *Driver) QueueEvent(evt core.Event) {
 	d.events = append(d.events, evt)

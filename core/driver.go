@@ -34,4 +34,10 @@ type Driver interface {
 
 	// Diagnostics returns cumulative frame performance metrics.
 	Diagnostics() Metrics
+
+	// Chan returns a read-only channel of asynchronous platform events.
+	// Platforms that support async event delivery (e.g. X11 clipboard
+	// SelectionNotify) deliver events through this channel. When nil,
+	// FrameLoop skips async event draining on each tick.
+	Chan() <-chan Event
 }

@@ -190,6 +190,7 @@ func (d *mockFrameDriver) Close() error                                 { return
 func (d *mockFrameDriver) SetCursor(shape CursorShape) error            { return nil }
 func (d *mockFrameDriver) Clipboard() Clipboard                         { return nil }
 func (d *mockFrameDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
+func (d *mockFrameDriver) Chan() <-chan Event                          { return nil }
 func (d *mockFrameDriver) Diagnostics() Metrics                         { return Metrics{} }
 func (d *mockFrameDriver) SetDPI(x, y float64)                          {}
 func (d *mockFrameDriver) SetCursorPosition(x, y int)                   {}

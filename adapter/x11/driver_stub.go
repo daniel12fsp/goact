@@ -66,6 +66,9 @@ func (d *Driver) CreateImage(_ core.ImageData) (core.ImageRef, error) {
 	return nil, ErrX11Unavailable
 }
 
+// Chan returns nil — stub driver has no async event source.
+func (d *Driver) Chan() <-chan core.Event { return nil }
+
 // Diagnostics returns zero-value metrics.
 func (d *Driver) Diagnostics() core.Metrics {
 	return core.Metrics{}
