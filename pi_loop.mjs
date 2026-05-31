@@ -599,7 +599,7 @@ RULES:
 - Final validation is mandatory and must be exactly: go test -race -timeout 3m ./...
 - If any command times out, report the command, inspect the code for the root cause, fix it, and retry only when justified.
 - If files from a prior attempt already exist on disk, read them, identify what is correct, fix only what is broken, run tests, and commit. Do not rewrite from scratch.
-- On validation failure, do not commit. Leave the repo for human review.
+- If go test fails (in any package — whether you modified it directly or as a side-effect), do NOT commit and do NOT leave for human review. Diagnose every failing test, fix the root cause in any file necessary, re-run go test -race -timeout 3m ./..., and iterate until all tests pass. Only commit when the full test suite is green.
 - When appending to implementation-log.jsonl, the JSON record MUST use the field "task_id" (not "task"). Example: {"task_id":"TASK-001","status":"passed",...}
 - NEVER run git rebase, git reset --hard, git push --force, git commit --amend, or any command that rewrites commit history. Only create new commits with git commit.
 
