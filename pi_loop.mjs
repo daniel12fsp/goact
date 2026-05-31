@@ -729,8 +729,6 @@ while (true) {
     } else {
       prompt = buildPromptBase(candidate, freshPrompt);
     }
-    console.log({ prompt });
-
     // ── invoke pi ─────────────────────────────────────────────────────────
     const result = await runPi(prompt, tid, nextAttempt, activeModel);
 
@@ -858,6 +856,7 @@ function runPi(prompt, tid, attempt, modelToUse) {
       },
     );
 
+    logStream.write(`[${tag}] [prompt] ${prompt.replace(/\n/g, '\\n')}\n`);
     child.stdin.write(prompt);
     child.stdin.end();
 
