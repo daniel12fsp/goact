@@ -88,7 +88,7 @@ func InputField(binding *input.Binding, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindInputField, opts)
 	n := &render.RenderNode{
 		Kind:         KindInputField,
-		Text:         binding.State.Snapshot(),
+		Text:         binding.State.Text(),
 		InputProps:   &binding.Props,
 		InputBinding: binding,
 		Actions: map[string]render.ActionID{

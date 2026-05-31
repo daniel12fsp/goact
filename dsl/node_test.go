@@ -60,7 +60,12 @@ func TestImageNodeFields(t *testing.T) {
 
 func TestInputFieldNodeFields(t *testing.T) {
 	t.Parallel()
-	b := input.NewBinding(input.Props{Placeholder: "Enter text"}, input.NewState())
+	b := func() *input.Binding {
+		text := ""
+		cursor := 0
+		st := input.NewState(&text, &cursor, nil, nil)
+		return input.NewBinding(input.Props{Placeholder: "Enter text"}, st)
+	}()
 	n := InputField(b)
 	if n.Kind != KindInputField {
 		t.Errorf("expected KindInputField, got %v", n.Kind)
@@ -196,7 +201,12 @@ func TestOnClickOnInteractiveNodesNoWarning(t *testing.T) {
 
 func TestInputFieldWithStyle(t *testing.T) {
 	t.Parallel()
-	b := input.NewBinding(input.Props{Placeholder: "type here"}, input.NewState())
+	b := func() *input.Binding {
+		text := ""
+		cursor := 0
+		st := input.NewState(&text, &cursor, nil, nil)
+		return input.NewBinding(input.Props{Placeholder: "type here"}, st)
+	}()
 	n := InputField(b, WithStyle(
 		styles.WithBackground(styles.NewColor(240, 240, 240, 255)),
 	))
@@ -284,7 +294,9 @@ func TestImageWithInstanceKeyAndSource(t *testing.T) {
 func TestInputFieldWithInputProps(t *testing.T) {
 	t.Parallel()
 	props := input.Props{Placeholder: "Type here", MaxLength: 100, Value: "", Name: "search", Required: false}
-	b := input.NewBinding(props, input.NewState())
+	text := ""
+	cursor := 0
+	b := input.NewBinding(props, input.NewState(&text, &cursor, nil, nil))
 	n := InputField(b, WithInstanceKey("search-box"))
 
 	if n.InstanceKey != "search-box" {

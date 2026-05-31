@@ -23,24 +23,21 @@ type SampleInput struct {
 	props   component.PropsBox[SampleInputProps]
 	binding *input.Binding
 	label   *signal.Signal[string]
+	text    string
+	cursor  int
 }
 
 // NewSampleInput creates a SampleInput with the given props.
 func NewSampleInput(props SampleInputProps) *SampleInput {
-	st := input.NewState()
-	b := input.NewBinding(input.Props{
-		Placeholder: props.Placeholder,
-	}, st)
-	lbl := signal.New("input.label", "")
-
 	s := &SampleInput{
 		ComponentBase: component.NewComponentBase(),
 		props:         *component.NewPropsBox(props),
-		binding:       b,
-		label:         lbl,
+		label:         signal.New("input.label", ""),
 	}
-	s.Scope().AddSignal(st.Text())
-	s.Scope().AddSignal(lbl)
+	s.binding = input.NewBinding(input.Props{
+		Placeholder: props.Placeholder,
+	}, input.NewState(&s.text, &s.cursor, nil, nil))
+	s.Scope().AddSignal(s.label)
 	return s
 }
 
@@ -69,7 +66,7 @@ func (s *SampleInput) OnEvent(evt core.Event) {
 		return
 	}
 	// Mirror the binding's current text to the label signal.
-	s.label.Set(s.binding.State.Snapshot())
+	s.label.Set(s.binding.State.Text())
 }
 
 // HandleEvent implements core.Target for event dispatch.

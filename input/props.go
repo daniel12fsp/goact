@@ -12,4 +12,10 @@ type Props struct {
 	Name string
 	// Required marks the field as required.
 	Required bool
+	// Disabled disables the input when true.
+	Disabled bool
+	// ReadOnly prevents edits when true.
+	ReadOnly bool
+	// Validate is an optional validation function.
+	Validate func(string) error
 }

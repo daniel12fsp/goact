@@ -8,16 +8,20 @@ import (
 
 func TestSnapshotReadsSignal(t *testing.T) {
 	t.Parallel()
-	s := NewState()
-	s.Text().Set("hello")
-	if got := s.Snapshot(); got != "hello" {
-		t.Errorf("Snapshot() = %q, want %q", got, "hello")
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	s.SetText("hello")
+	if got := s.Text(); got != "hello" {
+		t.Errorf("Text() = %q, want %q", got, "hello")
 	}
 }
 
 func TestTextInsertion(t *testing.T) {
 	t.Parallel()
-	s := NewState()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
 	b := NewBinding(Props{}, s)
 
 	evt := core.Event{
@@ -27,7 +31,7 @@ func TestTextInsertion(t *testing.T) {
 	if !b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned false, want true for text insertion")
 	}
-	if got := s.Snapshot(); got != "a" {
+	if got := s.Text(); got != "a" {
 		t.Errorf("text = %q, want %q", got, "a")
 	}
 	if s.Cursor() != 1 {
@@ -39,7 +43,7 @@ func TestTextInsertion(t *testing.T) {
 	if !b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned false, want true")
 	}
-	if got := s.Snapshot(); got != "ab" {
+	if got := s.Text(); got != "ab" {
 		t.Errorf("text = %q, want %q", got, "ab")
 	}
 	if s.Cursor() != 2 {
@@ -49,9 +53,9 @@ func TestTextInsertion(t *testing.T) {
 
 func TestBackspace(t *testing.T) {
 	t.Parallel()
-	s := NewState()
-	s.Text().Set("hello")
-	s.SetCursor(5) // at end
+	text := "hello"
+	cursor := 5
+	s := NewState(&text, &cursor, nil, nil)
 
 	b := NewBinding(Props{}, s)
 
@@ -62,7 +66,7 @@ func TestBackspace(t *testing.T) {
 	if !b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned false, want true for backspace")
 	}
-	if got := s.Snapshot(); got != "hell" {
+	if got := s.Text(); got != "hell" {
 		t.Errorf("text = %q, want %q", got, "hell")
 	}
 	if s.Cursor() != 4 {
@@ -70,10 +74,10 @@ func TestBackspace(t *testing.T) {
 	}
 
 	// Backspace when cursor is at 0 — no-op
-	s2 := NewState()
-	s2.Text().Set("a")
+	text2 := "a"
+	cursor2 := 0
+	s2 := NewState(&text2, &cursor2, nil, nil)
 	b2 := NewBinding(Props{}, s2)
-	// cursor defaults to 0
 	if b2.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned true for backspace at cursor=0, want false")
 	}
@@ -81,9 +85,9 @@ func TestBackspace(t *testing.T) {
 
 func TestArrowCursorMovement(t *testing.T) {
 	t.Parallel()
-	s := NewState()
-	s.Text().Set("abc")
-	s.SetCursor(2) // between 'b' and 'c'
+	text := "abc"
+	cursor := 2 // between 'b' and 'c'
+	s := NewState(&text, &cursor, nil, nil)
 
 	b := NewBinding(Props{}, s)
 
@@ -137,7 +141,9 @@ func TestArrowCursorMovement(t *testing.T) {
 
 func TestChangeEmittedAfterMutation(t *testing.T) {
 	t.Parallel()
-	s := NewState()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
 	b := NewBinding(Props{}, s)
 
 	// No change yet
@@ -192,7 +198,9 @@ func TestChangeEmittedAfterMutation(t *testing.T) {
 
 func TestApplyEventNonKeyDownIgnored(t *testing.T) {
 	t.Parallel()
-	s := NewState()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
 	b := NewBinding(Props{}, s)
 
 	evt := core.Event{
@@ -209,7 +217,9 @@ func TestApplyEventNonKeyDownIgnored(t *testing.T) {
 
 func TestApplyEventWrongDataTypeIgnored(t *testing.T) {
 	t.Parallel()
-	s := NewState()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
 	b := NewBinding(Props{}, s)
 
 	evt := core.Event{
@@ -223,7 +233,9 @@ func TestApplyEventWrongDataTypeIgnored(t *testing.T) {
 
 func TestMaxLengthRespected(t *testing.T) {
 	t.Parallel()
-	s := NewState()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
 	b := NewBinding(Props{MaxLength: 3}, s)
 
 	insert := func(r rune) bool {
@@ -236,7 +248,7 @@ func TestMaxLengthRespected(t *testing.T) {
 	if !insert('a') || !insert('b') || !insert('c') {
 		t.Error("expected first 3 inserts to succeed")
 	}
-	if got := s.Snapshot(); got != "abc" {
+	if got := s.Text(); got != "abc" {
 		t.Errorf("text = %q, want %q", got, "abc")
 	}
 
@@ -244,16 +256,16 @@ func TestMaxLengthRespected(t *testing.T) {
 	if insert('d') {
 		t.Error("insert past MaxLength should return false")
 	}
-	if got := s.Snapshot(); got != "abc" {
+	if got := s.Text(); got != "abc" {
 		t.Errorf("text after rejected insert = %q, want %q", got, "abc")
 	}
 }
 
 func TestInsertionAtCursorPosition(t *testing.T) {
 	t.Parallel()
-	s := NewState()
-	s.Text().Set("ac")
-	s.SetCursor(1) // between 'a' and 'c'
+	text := "ac"
+	cursor := 1 // between 'a' and 'c'
+	s := NewState(&text, &cursor, nil, nil)
 
 	b := NewBinding(Props{}, s)
 	b.ApplyEvent(core.Event{
@@ -261,7 +273,7 @@ func TestInsertionAtCursorPosition(t *testing.T) {
 		Data: KeyEvent{Rune: 'b'},
 	})
 
-	if got := s.Snapshot(); got != "abc" {
+	if got := s.Text(); got != "abc" {
 		t.Errorf("text = %q, want %q", got, "abc")
 	}
 	if s.Cursor() != 2 {
@@ -306,12 +318,14 @@ func TestPropsExtendedFields(t *testing.T) {
 
 func TestPropsValueInBinding(t *testing.T) {
 	t.Parallel()
-	s := NewState()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
 	p := Props{Value: "initial"}
 	b := NewBinding(p, s)
 
 	// Value is a config property; the text state is initially empty.
-	if got := s.Snapshot(); got != "" {
+	if got := s.Text(); got != "" {
 		t.Errorf("initial state text = %q, want empty", got)
 	}
 
@@ -320,4 +334,84 @@ func TestPropsValueInBinding(t *testing.T) {
 		t.Errorf("b.Props.Value = %q, want %q", b.Props.Value, "initial")
 	}
 	_ = b // use binding
+}
+
+func TestPointerMutationSemantics(t *testing.T) {
+	t.Parallel()
+	text := ""
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+	b := NewBinding(Props{}, s)
+
+	b.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: KeyEvent{Rune: 'a'},
+	})
+
+	// The component's variable should have changed.
+	if text != "a" {
+		t.Errorf("component text = %q, want %q", text, "a")
+	}
+	if cursor != 1 {
+		t.Errorf("component cursor = %d, want 1", cursor)
+	}
+}
+
+func TestNilSelectionNoSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	s := NewState(&text, &cursor, nil, nil)
+
+	if s.HasSelection() {
+		t.Error("HasSelection() = true with nil ptrs, want false")
+	}
+	if got := s.SelectedText(); got != "" {
+		t.Errorf("SelectedText() = %q, want empty", got)
+	}
+}
+
+func TestHasSelectionWithPointers(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0
+	selStart := 0
+	selEnd := 5
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+
+	if !s.HasSelection() {
+		t.Error("HasSelection() = false with non-nil ptrs, want true")
+	}
+	if got := s.SelectedText(); got != "hello" {
+		t.Errorf("SelectedText() = %q, want %q", got, "hello")
+	}
+}
+
+func TestSelectedTextNormalizesOrder(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0
+	selStart := 5
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+
+	if got := s.SelectedText(); got != "hello" {
+		t.Errorf("SelectedText() = %q, want %q", got, "hello")
+	}
+}
+
+func TestSelectedTextEmptyWhenEqual(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	selStart := 2
+	selEnd := 2
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+
+	if !s.HasSelection() {
+		t.Error("HasSelection() = false with equal start/end, want true")
+	}
+	if got := s.SelectedText(); got != "" {
+		t.Errorf("SelectedText() = %q, want empty", got)
+	}
 }

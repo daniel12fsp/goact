@@ -1,6 +1,10 @@
 package input
 
-import "toolkit/core"
+import (
+	"unicode/utf8"
+
+	"toolkit/core"
+)
 
 // KeyEvent describes a keyboard event payload for ApplyEvent.
 type KeyEvent struct {
@@ -8,8 +12,8 @@ type KeyEvent struct {
 	Key  string // Special key name: "Backspace", "ArrowLeft", "ArrowRight".
 }
 
-// ApplyEvent processes a core.Event and mutates the binding's state when
-// the event represents a text input, backspace, or arrow key action.
+// ApplyEvent processes a core.Event and mutates the binding's state through
+// external pointers. All positions are rune offsets (D001).
 //
 // It returns true if the text content changed (not just cursor movement),
 // and sets the binding's changed flag so the runtime can emit EventChange.
@@ -23,40 +27,50 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 	}
 
-	text := b.State.text.Get()
+	textPtr := b.State.textPtr
+	cursorPtr := b.State.cursorPtr
+
+	if textPtr == nil || cursorPtr == nil {
+		return false
+	}
 
 	switch {
 	case ke.Key == "Backspace":
-		if b.State.cursor == 0 {
+		if *cursorPtr == 0 {
 			return false
 		}
-		pos := b.State.cursor
-		text = text[:pos-1] + text[pos:]
-		b.State.text.Set(text)
-		b.State.cursor--
+		runes := []rune(*textPtr)
+		pos := *cursorPtr
+		*textPtr = string(append(runes[:pos-1], runes[pos:]...))
+		*cursorPtr = pos - 1
 		b.changed = true
 		return true
 
 	case ke.Key == "ArrowLeft":
-		if b.State.cursor > 0 {
-			b.State.cursor--
+		if *cursorPtr > 0 {
+			*cursorPtr--
 		}
 		return false
 
 	case ke.Key == "ArrowRight":
-		if b.State.cursor < len(text) {
-			b.State.cursor++
+		numRunes := utf8.RuneCountInString(*textPtr)
+		if *cursorPtr < numRunes {
+			*cursorPtr++
 		}
 		return false
 
 	case ke.Rune != 0:
-		if b.Props.MaxLength > 0 && len(text) >= b.Props.MaxLength {
+		if b.Props.MaxLength > 0 && utf8.RuneCountInString(*textPtr) >= b.Props.MaxLength {
 			return false
 		}
-		pos := b.State.cursor
-		text = text[:pos] + string(ke.Rune) + text[pos:]
-		b.State.text.Set(text)
-		b.State.cursor++
+		runes := []rune(*textPtr)
+		pos := *cursorPtr
+		// Insert the rune at rune-offset pos.
+		head := make([]rune, pos)
+		copy(head, runes[:pos])
+		tail := runes[pos:]
+		*textPtr = string(append(append(head, ke.Rune), tail...))
+		*cursorPtr = pos + 1
 		b.changed = true
 		return true
 
