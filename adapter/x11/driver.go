@@ -307,6 +307,10 @@ func (d *Driver) Close() error {
 	d.window = nil
 	d.mu.Unlock()
 
+	// Close the window first: this closes the X connection, which
+	// unblocks any pending WaitForEvent call in the polling
+	// goroutine. The goroutine captures the connection at start
+	// (not via d.window), so there is no race on d.window here.
 	var err error
 	if w != nil {
 		err = w.Close()
@@ -532,7 +536,15 @@ func (d *Driver) Diagnostics() core.Metrics {
 
 // startPolling launches a goroutine that reads X11 events from the
 // connection and pushes them into the event channel.
+//
+// The connection is captured once at start so the goroutine never
+// accesses d.window, avoiding a data race with Close which nils
+// d.window and closes the window/connection.
+//
+// Must be called with d.mu held.
 func (d *Driver) startPolling() {
+	conn := d.window.Conn()
+
 	d.pollWg.Add(1)
 	go func() {
 		defer d.pollWg.Done()
@@ -543,7 +555,7 @@ func (d *Driver) startPolling() {
 			default:
 			}
 
-			ev, err := d.window.Conn().WaitForEvent()
+			ev, err := conn.WaitForEvent()
 			if err != nil {
 				return
 			}
