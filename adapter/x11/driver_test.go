@@ -70,6 +70,34 @@ func TestDriverInitCloseUnderXvfb(t *testing.T) {
 	}
 }
 
+func TestDriverConfigureNotifyUpdatesWindowSize(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+
+	t.Setenv("DISPLAY", xh.Display())
+
+	d := NewDriver()
+	if _, err := d.Init(core.WindowConfig{Width: 320, Height: 240, Title: "resize-test"}); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer d.Close()
+
+	d.mu.Lock()
+	d.processX11Event(xproto.ConfigureNotifyEvent{Width: 640, Height: 1024})
+	d.mu.Unlock()
+
+	w, h := d.Size()
+	if w != 640 || h != 1024 {
+		t.Fatalf("Size() after ConfigureNotify = (%d, %d), want (640, 1024)", w, h)
+	}
+}
+
 // TestDriverInitWithConfig verifies that Init with different configs works.
 func TestDriverInitWithConfig(t *testing.T) {
 	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)

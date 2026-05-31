@@ -577,6 +577,12 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 		return
 	}
 
+	if x11Ev.Type == ConfigureNotify && d.window != nil {
+		d.window.setSize(x11Ev.Width, x11Ev.Height)
+		d.cfg.Width = x11Ev.Width
+		d.cfg.Height = x11Ev.Height
+	}
+
 	ne := d.seams.NormalizeEvent(*x11Ev)
 	e := core.Event{
 		Type: ne.EventType,

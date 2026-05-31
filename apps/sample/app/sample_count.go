@@ -18,12 +18,12 @@ type SampleCountProps struct{}
 // SampleCount is a counter component with +1/-1 buttons and a count label.
 type SampleCount struct {
 	component.ComponentBase
-	props      component.PropsBox[SampleCountProps]
-	count      *signal.Signal[int]
-	plusBtn    *render.RenderNode
-	labelView  *render.RenderNode
-	labelText  *render.RenderNode
-	minusBtn   *render.RenderNode
+	props     component.PropsBox[SampleCountProps]
+	count     *signal.Signal[int]
+	plusBtn   *render.RenderNode
+	labelView *render.RenderNode
+	labelText *render.RenderNode
+	minusBtn  *render.RenderNode
 }
 
 // NewSampleCount creates a SampleCount with an initial count of zero.
@@ -43,16 +43,23 @@ func (s *SampleCount) Render() render.RenderNode {
 	countStr := strconv.Itoa(s.count.Get())
 
 	s.plusBtn = dsl.Button("+1",
-		dsl.WithStyle(styles.WithBackground(styles.NewColor(255, 0, 0, 255))),
+		dsl.WithStyle(
+			styles.WithBackground(styles.NewColor(255, 0, 0, 255)),
+			styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
+			styles.WithPadding(6),
+		),
 		dsl.OnClick("sample", "increment"),
 	)
 
 	s.labelText = dsl.Text(countStr,
-		dsl.WithStyle(styles.WithBackground(styles.NewColor(0, 0, 0, 0))),
+		dsl.WithStyle(
+			styles.WithBackground(styles.NewColor(0, 0, 0, 0)),
+			styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
+		),
 	)
 	s.labelView = &render.RenderNode{
 		Kind:     render.KindView,
-		Style:    "",
+		Style:    sampleTransparentStyle,
 		Actions:  nil,
 		Children: []render.RenderNode{*s.labelText},
 	}
@@ -60,14 +67,18 @@ func (s *SampleCount) Render() render.RenderNode {
 	// The flex container's children are copies, so we keep the original pointers.
 
 	s.minusBtn = dsl.Button("-1",
-		dsl.WithStyle(styles.WithBackground(styles.NewColor(0, 0, 255, 255))),
+		dsl.WithStyle(
+			styles.WithBackground(styles.NewColor(0, 0, 255, 255)),
+			styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
+			styles.WithPadding(6),
+		),
 		dsl.OnClick("sample", "decrement"),
 	)
 
 	return *flex.Must(flex.NewRow(
-		flex.Child(s.plusBtn),
-		flex.Child(s.labelView),
-		flex.Child(s.minusBtn),
+		flex.Child(s.plusBtn).ItemWidth("48px").ItemHeight("28px"),
+		flex.Child(s.labelView).ItemWidth("40px").ItemHeight("28px"),
+		flex.Child(s.minusBtn).ItemWidth("48px").ItemHeight("28px"),
 	).Node())
 }
 

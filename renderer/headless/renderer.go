@@ -181,8 +181,9 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 		return
 	}
 
-	x := int(math.Round(op.Rect.X))
-	y := int(math.Round(op.Rect.Y))
+	padTop, padLeft := r.resolveTextPadding(op.Style)
+	x := int(math.Round(op.Rect.X + padLeft))
+	y := int(math.Round(op.Rect.Y + padTop))
 	baseline := y + face.Metrics().Ascent
 
 	for _, rn := range text {
@@ -198,6 +199,17 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 		x += g.Advance + face.Kerning(0, rn)
 	}
+}
+
+func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, left float64) {
+	if r.registry == nil || sid == "" {
+		return 0, 0
+	}
+	rs, ok := r.registry.Resolve(sid)
+	if !ok {
+		return 0, 0
+	}
+	return rs.Padding[0], rs.Padding[3]
 }
 
 func textFromDrawOpData(data any) string {

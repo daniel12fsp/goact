@@ -6,10 +6,26 @@ import (
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
+	"toolkit/styles"
 )
 
 // SampleScreenProps holds configurable properties for SampleScreen.
 type SampleScreenProps struct{}
+
+const (
+	sampleScreenStyle      styles.ID = "sample-screen-muted-slate"
+	sampleTransparentStyle styles.ID = "sample-transparent"
+)
+
+func init() {
+	styles.DefaultRegistry().Register(sampleScreenStyle,
+		styles.WithBackground(styles.NewColor(71, 85, 105, 255)),
+	)
+	styles.DefaultRegistry().Register(sampleTransparentStyle,
+		styles.WithBackground(styles.NewColor(0, 0, 0, 0)),
+		styles.WithForeground(styles.NewColor(0, 0, 0, 0)),
+	)
+}
 
 // SampleScreen is a composite screen that renders SampleCount and SampleInput
 // in a vertical (column) layout.
@@ -37,11 +53,15 @@ func NewSampleScreen() *SampleScreen {
 // on top and the input below.
 func (s *SampleScreen) Render() render.RenderNode {
 	countNode := s.count.Render()
+	countNode.Style = sampleTransparentStyle
 	inputNode := s.input.Render()
-	return *flex.Must(flex.NewCol(
-		flex.Child(&countNode),
-		flex.Child(&inputNode),
+	inputNode.Style = sampleTransparentStyle
+	root := *flex.Must(flex.NewCol(
+		flex.Child(&countNode).ItemWidth("240px").ItemHeight("36px"),
+		flex.Child(&inputNode).ItemWidth("260px").ItemHeight("52px"),
 	).Node())
+	root.Style = sampleScreenStyle
+	return root
 }
 
 // DrawOps builds a slice of layout.DrawOp from the sample screen's

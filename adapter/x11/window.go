@@ -171,6 +171,16 @@ func (w *X11Window) Size() (width, height int) {
 	return w.width, w.height
 }
 
+func (w *X11Window) setSize(width, height int) {
+	if width <= 0 || height <= 0 {
+		return
+	}
+	w.mu.Lock()
+	w.width = width
+	w.height = height
+	w.mu.Unlock()
+}
+
 // SetTitle updates the window title (WM_NAME).
 func (w *X11Window) SetTitle(title string) {
 	w.mu.Lock()

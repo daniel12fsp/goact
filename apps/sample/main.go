@@ -192,6 +192,8 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 	ticker := time.NewTicker(period)
 	defer ticker.Stop()
 
+	lastW, lastH := driver.Size()
+
 	for range ticker.C {
 		// Always poll platform events every tick for interactive
 		// responsiveness. Even on clean frames the event queue
@@ -199,6 +201,11 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 		if err := driver.Poll(); err != nil {
 			fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
 			return 1
+		}
+		curW, curH := driver.Size()
+		if curW != lastW || curH != lastH {
+			lastW, lastH = curW, curH
+			rt.MarkDirty()
 		}
 
 		if rt.BeginFrame() {

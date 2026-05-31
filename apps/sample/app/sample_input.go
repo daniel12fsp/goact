@@ -8,6 +8,7 @@ import (
 	"toolkit/input"
 	"toolkit/render"
 	"toolkit/signal"
+	"toolkit/styles"
 )
 
 // SampleInputProps holds configurable properties for SampleInput.
@@ -46,11 +47,19 @@ func NewSampleInput(props SampleInputProps) *SampleInput {
 // Render returns the component's render tree as a flex column
 // containing the input field and the mirrored label.
 func (s *SampleInput) Render() render.RenderNode {
-	lbl := dsl.Text(s.label.Get())
-	inputNode := dsl.InputField(s.binding)
+	lbl := dsl.Text(s.label.Get(),
+		dsl.WithStyle(styles.WithForeground(styles.NewColor(226, 232, 240, 255))),
+	)
+	inputNode := dsl.InputField(s.binding,
+		dsl.WithStyle(
+			styles.WithBackground(styles.NewColor(248, 250, 252, 255)),
+			styles.WithForeground(styles.NewColor(15, 23, 42, 255)),
+			styles.WithPadding(6),
+		),
+	)
 	return *flex.Must(flex.NewCol(
-		flex.Child(inputNode),
-		flex.Child(lbl),
+		flex.Child(inputNode).ItemWidth("240px").ItemHeight("30px"),
+		flex.Child(lbl).ItemHeight("16px"),
 	).Node())
 }
 
