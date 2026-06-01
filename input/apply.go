@@ -7,24 +7,18 @@ import (
 	"toolkit/core"
 )
 
-// KeyEvent describes a keyboard event payload for ApplyEvent.
-type KeyEvent struct {
-	Rune      rune   // Printable character, zero for special keys.
-	Key       string // Special key name: "Backspace", "ArrowLeft", "ArrowRight", etc.
-	Modifiers uint16 // Bitmask of modifier keys held during this event.
-}
-
 // ApplyEvent processes a core.Event and mutates the binding's state through
 // external pointers. All positions are rune offsets (D001).
 //
-// It returns true if the text content changed (not just cursor movement),
+// The event Data must be core.KeyEventData (emitted by platform drivers).
+// Returns true if the text content changed (not just cursor movement),
 // and sets the binding's changed flag so the runtime can emit EventChange.
 func (b *Binding) ApplyEvent(evt core.Event) bool {
 	if evt.Type != core.EventKeyDown {
 		return false
 	}
 
-	ke, ok := evt.Data.(KeyEvent)
+	ke, ok := evt.Data.(core.KeyEventData)
 	if !ok {
 		return false
 	}

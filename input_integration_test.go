@@ -33,39 +33,10 @@ func (tr *testRecorder) HandleEvent(evt core.Event) {
 	tr.events = append(tr.events, evt)
 }
 
-// pipelineBinding wraps input.Binding and converts core.KeyEventData
-// to input.KeyEvent before delegating to ApplyEvent. This bridges the
-// type mismatch between the pipeline (which uses core.KeyEventData)
-// and the input package (which expects input.KeyEvent).
-type pipelineBinding struct {
-	*input.Binding
-}
-
-func (pb *pipelineBinding) ApplyEvent(evt core.Event) bool {
-	if evt.Type != core.EventKeyDown {
-		return false
-	}
-	kd, ok := evt.Data.(core.KeyEventData)
-	if !ok {
-		return false
-	}
-	ie := input.KeyEvent{
-		Rune:      kd.Rune,
-		Key:       kd.Key,
-		Modifiers: kd.Modifiers,
-	}
-	// Re-wrap with the input.KeyEvent data.
-	converted := core.Event{
-		Type: core.EventKeyDown,
-		Data: ie,
-	}
-	return pb.Binding.ApplyEvent(converted)
-}
-
-// clipboardPipelineBinding wraps pipelineBinding to also satisfy the
+// clipboardPipelineBinding wraps input.Binding to also satisfy the
 // clipboardAwareBinding interface (HasSelection, SelectedText, etc.).
 type clipboardPipelineBinding struct {
-	*pipelineBinding
+	*input.Binding
 	selStart *int
 	selEnd   *int
 }
@@ -130,15 +101,15 @@ func injectAndProcess(h *testkit.Harness, p *core.EventPipeline, app core.Target
 	return p.Process(events, app)
 }
 
-// makeInputBinding creates a pipelineBinding with backing state pointers.
-func makeInputBinding() (*pipelineBinding, *string, *int, *int, *int) {
+// makeInputBinding creates an input.Binding with backing state pointers.
+func makeInputBinding() (*input.Binding, *string, *int, *int, *int) {
 	text := ""
 	cursor := 0
 	selStart := 0
 	selEnd := 0
 	state := input.NewState(&text, &cursor, &selStart, &selEnd)
 	b := input.NewBinding(input.Props{}, state)
-	return &pipelineBinding{Binding: b}, &text, &cursor, &selStart, &selEnd
+	return b, &text, &cursor, &selStart, &selEnd
 }
 
 // makeClipboardBinding creates a clipboardPipelineBinding.
@@ -150,9 +121,9 @@ func makeClipboardBinding() (*clipboardPipelineBinding, *string, *int, *int, *in
 	state := input.NewState(&text, &cursor, &selStart, &selEnd)
 	b := input.NewBinding(input.Props{}, state)
 	return &clipboardPipelineBinding{
-		pipelineBinding: &pipelineBinding{Binding: b},
-		selStart:        &selStart,
-		selEnd:          &selEnd,
+		Binding:  b,
+		selStart: &selStart,
+		selEnd:   &selEnd,
 	}, &text, &cursor, &selStart, &selEnd
 }
 
@@ -381,8 +352,8 @@ func TestInputIntegration_TabNavigation(t *testing.T) {
 
 	stateA := input.NewState(&textA, &cursorA, &selA, &selA)
 	stateB := input.NewState(&textB, &cursorB, &selB, &selB)
-	bindingA := &pipelineBinding{Binding: input.NewBinding(input.Props{}, stateA)}
-	bindingB := &pipelineBinding{Binding: input.NewBinding(input.Props{}, stateB)}
+	bindingA := input.NewBinding(input.Props{}, stateA)
+	bindingB := input.NewBinding(input.Props{}, stateB)
 
 	recA := newRecorder("field-a")
 	recB := newRecorder("field-b")
@@ -452,7 +423,7 @@ func TestInputIntegration_ShortcutDispatch(t *testing.T) {
 	selStart := 0
 	selEnd := 0
 	state := input.NewState(&text, &cursor, &selStart, &selEnd)
-	binding := &pipelineBinding{Binding: input.NewBinding(input.Props{}, state)}
+	binding := input.NewBinding(input.Props{}, state)
 
 	parent := newRecorder("parent")
 	child := newRecorder("child")
@@ -510,16 +481,14 @@ func TestInputIntegration_ValidationError(t *testing.T) {
 	selStart := 0
 	selEnd := 0
 	state := input.NewState(&text, &cursor, &selStart, &selEnd)
-	binding := &pipelineBinding{
-		Binding: input.NewBinding(input.Props{
+	binding := input.NewBinding(input.Props{
 			Validate: func(txt string) error {
 				if len([]rune(txt)) < 3 {
 					return errTooShort
 				}
 				return nil
 			},
-		}, state),
-	}
+		}, state)
 	rec := newRecorder("input")
 
 	p.UpdateTree([]core.HitResult{{
@@ -584,9 +553,7 @@ func TestInputIntegration_DisabledField(t *testing.T) {
 	selStart := 0
 	selEnd := 0
 	state := input.NewState(&text, &cursor, &selStart, &selEnd)
-	binding := &pipelineBinding{
-		Binding: input.NewBinding(input.Props{Disabled: true}, state),
-	}
+	binding := input.NewBinding(input.Props{Disabled: true}, state)
 	rec := newRecorder("input")
 
 	p.UpdateTree([]core.HitResult{{
@@ -955,8 +922,8 @@ func TestInputIntegration_SameTabIndex(t *testing.T) {
 
 	stateA := input.NewState(&textA, &cursorA, &selA, &selA)
 	stateB := input.NewState(&textB, &cursorB, &selB, &selB)
-	bindingA := &pipelineBinding{Binding: input.NewBinding(input.Props{}, stateA)}
-	bindingB := &pipelineBinding{Binding: input.NewBinding(input.Props{}, stateB)}
+	bindingA := input.NewBinding(input.Props{}, stateA)
+	bindingB := input.NewBinding(input.Props{}, stateB)
 
 	recA := newRecorder("a")
 	recB := newRecorder("b")

@@ -50,6 +50,12 @@ When the prompt is `bug_prompt`, `debug_prompt`, or `mixed_prompt`, recon must i
 - existing logging/tracing conventions and test fakes;
 - minimal diagnostic logs/traces attached to specific function DAG nodes/edges, with log level, stable message, fields, redaction needs, and removal/guard condition.
 
+**Data field provenance check.** For every structured data type consumed at a DAG node (struct fields read via `.Field`), trace back to verify each field has a producer that populates it. A field that is always zero/nil/empty at the point of consumption is a drop point. This is distinct from type compatibility — two types can be compatible but the concrete value's fields may be unpopulated.
+
+**Production vs test path divergence check.** When integration tests pass but the bug manifests in production, compare the test harness data path to the production data path for the same function flow. Identify every place where test fakes/stubs/drivers populate data fields differently from production adapters/drivers. The divergence point is a candidate drop point.
+
+**Seam/TODO/placeholder detection.** Search the trigger path (all files in the Function DAG) for comments containing: `TODO`, `FIXME`, `not decoded`, `not populated`, `placeholder`, `seam`, `stub`, `not yet`, `not implemented`. Each such comment adjacent to a DAG node or data field is a confirmed gap. This is not a fuzzy suggestion — treat these as red flags that must be resolved in the plan.
+
 Diagnostic logs are instrumentation, not proof. Prefer deterministic reproduction and tests first. If logs are needed, plan them as temporary or gated unless the codebase already has permanent structured logging for that path. Logs must attach to Function Interaction DAG nodes/edges, especially entrypoint, guard/filter drop points, adapter/fake boundaries, and final pass point. Any diagnostic-only log/test hook added to find the bug must have an explicit cleanup/removal task after the root cause is confirmed and covered by deterministic validation. Permanent logs are allowed only when justified as product/ops observability, with level, redaction, and noise controls.
 
 ## Workflow state machine
@@ -141,6 +147,7 @@ Use stable IDs so review/replan commands can target parts precisely:
 - `RB#` rollback items
 - `Q#` open questions
 - `DTM#` dependency traceability rows
+- `DP#` data provenance entries (record which field is consumed where, and which node/function populates it)
 
 ### Interface-first plan
 
@@ -161,7 +168,7 @@ Required for bug/debug/mixed prompts that mention bugs, integration tests, misse
 - DAG nodes are functions, methods, integration-test entrypoints, public APIs, adapters/fakes, dispatched events, target handlers, side effects, or assertion/pass points.
 - Include both a Mermaid graph and a node/edge table.
 - Each node must include exact symbol/function name when discoverable, file path, role, and whether it is production, test, fake/adapter, event, side effect, or assertion.
-- Each edge must state why flow moves or stops: `call`, `event`, `return`, `side-effect`, `guard`, `filter`, `nil/no-op`, `async boundary`, `fake adapter`, or `error path`.
+- Each edge must state why flow moves or stops: `call`, `event`, `return`, `side-effect`, `guard`, `filter`, `nil/no-op`, `async boundary`, `fake adapter`, `error path`, or `transform` (for edges where the data shape changes — struct construction, field mapping, type conversion).
 - Mark suspected drop points explicitly. For missed-trigger bugs, do not show only the happy path.
 - Define pass points (`P#`) as exact integration-test checkpoints where flow must be proven: assertion function, expected state/event/output, and upstream function edge that must have executed.
 - Prefer observable integration outcomes for pass points, then fake-adapter observations, and only use internal function assertions when no public behavior proves the path.

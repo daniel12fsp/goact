@@ -6,7 +6,6 @@ import (
 	"toolkit/core"
 	"toolkit/dsl"
 	"toolkit/flex"
-	"toolkit/input"
 	"toolkit/render"
 )
 
@@ -22,7 +21,7 @@ func TestSampleInput_OnEventMirrorsText(t *testing.T) {
 	applyAndChange := func(r rune) {
 		evt := core.Event{
 			Type: core.EventKeyDown,
-			Data: input.KeyEvent{Rune: r},
+			Data: core.KeyEventData{Rune: r},
 		}
 		s.binding.ApplyEvent(evt)
 		s.OnEvent(core.Event{Type: core.EventChange})
@@ -46,7 +45,7 @@ func TestSampleInput_NonChangeEventsIgnored(t *testing.T) {
 
 	// Non-change events should not modify the label.
 	s.OnEvent(core.Event{Type: core.EventClick, Data: "whatever"})
-	s.OnEvent(core.Event{Type: core.EventKeyDown, Data: input.KeyEvent{Rune: 'x'}})
+	s.OnEvent(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'x'}})
 	s.OnEvent(core.Event{Type: core.EventFocus})
 
 	if got := s.label.Get(); got != "should not change" {
@@ -60,11 +59,11 @@ func TestSampleInput_BackspaceUpdatesLabel(t *testing.T) {
 	// First insert text.
 	s.binding.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: input.KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 	s.binding.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: input.KeyEvent{Rune: 'b'},
+		Data: core.KeyEventData{Rune: 'b'},
 	})
 	s.OnEvent(core.Event{Type: core.EventChange})
 	if got := s.label.Get(); got != "ab" {
@@ -74,7 +73,7 @@ func TestSampleInput_BackspaceUpdatesLabel(t *testing.T) {
 	// Backspace.
 	s.binding.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: input.KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	})
 	s.OnEvent(core.Event{Type: core.EventChange})
 	if got := s.label.Get(); got != "a" {
@@ -114,7 +113,7 @@ func TestSampleInput_RenderShowsMirroredLabel(t *testing.T) {
 	// Insert text and dispatch change.
 	s.binding.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: input.KeyEvent{Rune: 'x'},
+		Data: core.KeyEventData{Rune: 'x'},
 	})
 	s.OnEvent(core.Event{Type: core.EventChange})
 

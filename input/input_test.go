@@ -27,7 +27,7 @@ func TestTextInsertion(t *testing.T) {
 
 	evt := core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	}
 	if !b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned false, want true for text insertion")
@@ -40,7 +40,7 @@ func TestTextInsertion(t *testing.T) {
 	}
 
 	// Insert another rune
-	evt.Data = KeyEvent{Rune: 'b'}
+	evt.Data = core.KeyEventData{Rune: 'b'}
 	if !b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned false, want true")
 	}
@@ -62,7 +62,7 @@ func TestBackspace(t *testing.T) {
 
 	evt := core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	}
 	if !b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned false, want true for backspace")
@@ -95,7 +95,7 @@ func TestArrowCursorMovement(t *testing.T) {
 	// ArrowLeft
 	leftEvt := core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "ArrowLeft"},
+		Data: core.KeyEventData{Key: "ArrowLeft"},
 	}
 	if b.ApplyEvent(leftEvt) {
 		t.Error("ApplyEvent returned true for ArrowLeft, want false")
@@ -119,7 +119,7 @@ func TestArrowCursorMovement(t *testing.T) {
 	// ArrowRight
 	rightEvt := core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "ArrowRight"},
+		Data: core.KeyEventData{Key: "ArrowRight"},
 	}
 	b.ApplyEvent(rightEvt)
 	if s.Cursor() != 1 {
@@ -155,7 +155,7 @@ func TestChangeEmittedAfterMutation(t *testing.T) {
 	// Insert text — should mark changed
 	evt := core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'x'},
+		Data: core.KeyEventData{Rune: 'x'},
 	}
 	b.ApplyEvent(evt)
 	if !b.Changed() {
@@ -171,7 +171,7 @@ func TestChangeEmittedAfterMutation(t *testing.T) {
 	// Arrow movement — should NOT mark changed
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "ArrowLeft"},
+		Data: core.KeyEventData{Key: "ArrowLeft"},
 	})
 	if b.Changed() {
 		t.Error("Changed() == true after cursor movement only")
@@ -180,7 +180,7 @@ func TestChangeEmittedAfterMutation(t *testing.T) {
 	// Insert another character (cursor at 0, insertion at start)
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'y'},
+		Data: core.KeyEventData{Rune: 'y'},
 	})
 	if !b.Changed() {
 		t.Error("Changed() == false after second insertion")
@@ -190,7 +190,7 @@ func TestChangeEmittedAfterMutation(t *testing.T) {
 	b.ResetChanged()
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	})
 	if !b.Changed() {
 		t.Error("Changed() == false after backspace mutation")
@@ -242,7 +242,7 @@ func TestMaxLengthRespected(t *testing.T) {
 	insert := func(r rune) bool {
 		return b.ApplyEvent(core.Event{
 			Type: core.EventKeyDown,
-			Data: KeyEvent{Rune: r},
+			Data: core.KeyEventData{Rune: r},
 		})
 	}
 
@@ -271,7 +271,7 @@ func TestInsertionAtCursorPosition(t *testing.T) {
 	b := NewBinding(Props{}, s)
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'b'},
+		Data: core.KeyEventData{Rune: 'b'},
 	})
 
 	if got := s.Text(); got != "abc" {
@@ -346,7 +346,7 @@ func TestPointerMutationSemantics(t *testing.T) {
 
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 
 	// The component's variable should have changed.
@@ -424,14 +424,14 @@ func TestSelectedTextEmptyWhenEqual(t *testing.T) {
 func keyEvent(key string, mods uint16) core.Event {
 	return core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: key, Modifiers: mods},
+		Data: core.KeyEventData{Key: key, Modifiers: mods},
 	}
 }
 
 func runeEvent(r rune, mods uint16) core.Event {
 	return core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: r, Modifiers: mods},
+		Data: core.KeyEventData{Rune: r, Modifiers: mods},
 	}
 }
 
@@ -1162,7 +1162,7 @@ func TestValidateCalledAfterMutation(t *testing.T) {
 
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 	if !called {
 		t.Error("Validate was not called after text mutation")
@@ -1182,7 +1182,7 @@ func TestValidationErrorStoredOnBinding(t *testing.T) {
 
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 
 	if err := b.ValidationError(); err == nil {
@@ -1209,7 +1209,7 @@ func TestValidationErrorClearedOnValidInput(t *testing.T) {
 	// Type "b" — valid
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'b'},
+		Data: core.KeyEventData{Rune: 'b'},
 	})
 	if err := b.ValidationError(); err != nil {
 		t.Errorf("ValidationError() = %v, want nil after valid input", err)
@@ -1218,7 +1218,7 @@ func TestValidationErrorClearedOnValidInput(t *testing.T) {
 	// Type "a" — now "ba" — still valid
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 	if err := b.ValidationError(); err != nil {
 		t.Errorf("ValidationError() = %v, want nil after valid input", err)
@@ -1227,7 +1227,7 @@ func TestValidationErrorClearedOnValidInput(t *testing.T) {
 	// Type "d" — now "bad" — invalid
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'd'},
+		Data: core.KeyEventData{Rune: 'd'},
 	})
 	if err := b.ValidationError(); err == nil {
 		t.Error("ValidationError() = nil, want error after 'bad'")
@@ -1238,7 +1238,7 @@ func TestValidationErrorClearedOnValidInput(t *testing.T) {
 	// Backspace — now "ba" — valid again, error cleared
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	})
 	if err := b.ValidationError(); err != nil {
 		t.Errorf("ValidationError() = %v, want nil after fixing input", err)
@@ -1254,7 +1254,7 @@ func TestValidateNilNoError(t *testing.T) {
 
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 
 	if err := b.ValidationError(); err != nil {
@@ -1272,7 +1272,7 @@ func TestRequiredReturnsErrorOnEmpty(t *testing.T) {
 	// Insert then backspace to leave empty — triggers validation.
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'a'},
+		Data: core.KeyEventData{Rune: 'a'},
 	})
 	if err := b.ValidationError(); err != nil {
 		t.Errorf("ValidationError() = %v, want nil when non-empty", err)
@@ -1281,7 +1281,7 @@ func TestRequiredReturnsErrorOnEmpty(t *testing.T) {
 	// Backspace to empty
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	})
 	if err := b.ValidationError(); err == nil {
 		t.Error("ValidationError() = nil, want error when Required and empty")
@@ -1308,7 +1308,7 @@ func TestRequiredWithValidateCustom(t *testing.T) {
 
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Rune: 'x'},
+		Data: core.KeyEventData{Rune: 'x'},
 	})
 	if err := b.ValidationError(); err != nil {
 		t.Errorf("ValidationError() = %v, want nil after valid input with Required+Validate", err)
@@ -1317,7 +1317,7 @@ func TestRequiredWithValidateCustom(t *testing.T) {
 	// Backspace to empty — Required takes precedence.
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	})
 	if err := b.ValidationError(); err == nil {
 		t.Error("ValidationError() = nil, want 'required' error on empty")
@@ -1342,7 +1342,7 @@ func TestValidationNotCalledOnCursorMovement(t *testing.T) {
 	// Cursor movement — no validation call.
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "ArrowLeft"},
+		Data: core.KeyEventData{Key: "ArrowLeft"},
 	})
 	if callCount != 0 {
 		t.Errorf("Validate called %d times on cursor movement, want 0", callCount)
@@ -1351,7 +1351,7 @@ func TestValidationNotCalledOnCursorMovement(t *testing.T) {
 	// Text mutation — validation called.
 	b.ApplyEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: KeyEvent{Key: "Backspace"},
+		Data: core.KeyEventData{Key: "Backspace"},
 	})
 	if callCount != 1 {
 		t.Errorf("Validate called %d times after mutation, want 1", callCount)

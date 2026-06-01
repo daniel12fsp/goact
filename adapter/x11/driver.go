@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/xgb/xproto"
 
 	adapter "toolkit/adapter/headless"
+	"toolkit/adapter/keysym"
 	"toolkit/core"
 	"toolkit/layout"
 )
@@ -625,11 +626,12 @@ func normalizeToTyped(ne NormalizedEvent) any {
 			Source: "x11",
 		}
 	case core.EventKeyDown, core.EventKeyUp:
+		r, k := keysym.Lookup(ne.Keycode, 0)
 		return core.KeyEventData{
-			Rune: 0, // rune not decoded yet — caller uses key translator seam
-			Key:  "",
-			Code: uint(ne.Keycode),
-			// Modifiers: not populated in initial NormalizedEvent.
+			Rune:  r,
+			Key:   k,
+			Code:  uint(ne.Keycode),
+			// Modifiers: populated by pipeline updateModifiers.
 			Source: "x11",
 		}
 	default:

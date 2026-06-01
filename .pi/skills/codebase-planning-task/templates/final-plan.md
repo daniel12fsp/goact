@@ -277,6 +277,9 @@ This plan is valid only as a complete reviewed artifact. If any objective, assum
 | Function Interaction DAG included when applicable | pass / fail / n/a | ...   |
 | Function DAG pass points are integration-level | pass / fail / n/a | ...   |
 | Diagnostic logs are attached to DAG nodes/edges, scoped, and redactable | pass / fail / n/a | ...   |
+| Data field provenance checked — every consumed struct field has a verified producer | pass / fail / n/a | ...   |
+| Production vs test data path divergence checked | pass / fail / n/a | ...   |
+| Seam/TODO/placeholder comments along trigger path resolved | pass / fail / n/a | ...   |
 | Temporary diagnostic logs/test hooks have explicit cleanup/removal and post-removal validation | pass / fail / n/a | ...   |
 | Interface contracts documented before tasks | pass / fail       | ...   |
 | Structural file plan exists                 | pass / fail       | ...   |
