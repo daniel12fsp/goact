@@ -9,7 +9,7 @@ Use this exact approved-file section structure. For draft review, generate the s
 plan_status: approved | draft
 feature_slug: <slug>
 generated_at: <iso-datetime>
-source_prompt_type: user_feature_prompt
+source_prompt_type: user_feature_prompt | user_bug_prompt | user_debug_prompt | mixed_prompt
 review_state: draft_plan_review | approved_final
 has_unresolved_items: true | false
 ---
@@ -55,6 +55,11 @@ has_unresolved_items: true | false
 
 <clear final objective>
 
+## Prompt Classification
+
+- **Type:** feature / bug / debug / mixed
+- **Why:** <short classification rationale>
+
 ## In Scope
 
 - <item>
@@ -78,6 +83,45 @@ has_unresolved_items: true | false
 | ID  | File / Source   | Finding | Impact |
 | --- | --------------- | ------- | ------ |
 | E1  | `path/file.ext` | ...     | ...    |
+
+## Bug / Diagnostic Evidence
+
+Include for bug/debug/mixed prompts; otherwise write `n/a`.
+
+| ID  | Symptom / Trigger / Log Point | Evidence | Impact |
+| --- | ----------------------------- | -------- | ------ |
+| D1  | ...                           | ...      | ...    |
+
+## Function Interaction DAG
+
+Required for bug/debug/mixed prompts involving integration tests, missed triggers, logs, Function Interaction DAG, call graphs, function flow, or pass points; otherwise write `n/a`.
+
+```mermaid
+graph TD
+  FN1["Test entrypoint: TestName"] -->|call| FN2["Public API: Package.Func"]
+  FN2 -->|event/dispatch| FN3["Handler: handleEvent"]
+  FN3 -->|guard/filter drop?| FN4["Side effect or fake adapter observation"]
+  FN4 -->|assert| P1["Pass point: require/assert ..."]
+```
+
+### Function DAG Nodes
+
+| ID  | Symbol / Function | File | Kind | Role | Evidence |
+| --- | ----------------- | ---- | ---- | ---- | -------- |
+| FN1 | `TestName`        | `path/file_test.go` | test entrypoint | starts integration flow | E1 |
+| FN2 | `Package.Func`    | `path/file.go`      | production API  | receives trigger | E2 |
+
+### Function DAG Edges / Drop Points
+
+| From | To | Flow reason | Possible drop point? | Evidence | Diagnostic log |
+| ---- | -- | ----------- | -------------------- | -------- | -------------- |
+| FN1  | FN2 | call / event / return / side-effect / guard / filter / nil-no-op / async boundary / fake adapter / error path | yes / no | E1 | L1 |
+
+### Integration-Test Pass Points
+
+| ID | Assertion / Checkpoint | Expected state/event/output | Upstream edge that must execute | Preferred proof surface |
+| -- | ---------------------- | --------------------------- | ------------------------------- | ----------------------- |
+| P1 | `require.Equal(...)`   | ...                         | FN3 -> FN4                      | observable outcome / fake-adapter observation / internal assertion |
 
 ## Interface Contracts
 
@@ -140,6 +184,22 @@ graph TD
 - **Validation:** `V1`, `V2`
 - **Done criteria:** ...
 
+## Diagnostic Logging / Instrumentation Plan
+
+Include for bug/debug/mixed prompts; otherwise write `n/a`. Each log/instrumentation point must attach to a Function Interaction DAG node or edge.
+
+| ID  | Function DAG Link | Location | Level / Mechanism | Message / Event | Fields | Redaction | Lifetime | Removal / Cleanup |
+| --- | ----------------- | -------- | ----------------- | --------------- | ------ | --------- | -------- | ----------------- |
+| L1  | FN2 or FN2 -> FN3 | `path/file.go` | debug / trace / test hook | ... | ... | ... | temporary / gated / permanent | remove after D# root cause is confirmed and V# passes, or justify permanent/gated |
+
+## Diagnostic Cleanup / Removal Plan
+
+Required when any `L#` is temporary diagnostic-only instrumentation; otherwise write `n/a`. The final fix plan must remove temporary logs/test hooks after root cause confirmation, then re-run validation without them.
+
+| ID | Diagnostic ID | Cleanup location | Removal condition | Validation after removal | Notes |
+| -- | ------------- | ---------------- | ----------------- | ------------------------ | ----- |
+| LC1 | L1 | `path/file.go` | D# root cause confirmed and fix implemented | V# passes without diagnostic code | ... |
+
 ## Candidate Snippets
 
 Short illustrative snippets only.
@@ -181,9 +241,9 @@ Required for every mutating implementation or rollout task.
 
 ## Dependency Traceability Matrix
 
-| Chain | Assumption | Evidence | Interface | File Node | Task | Risk | Validation |
-| ----- | ---------- | -------- | --------- | --------- | ---- | ---- | ---------- |
-| DTM1  | A1         | E1       | I1        | F1        | T1   | R1   | V1         |
+| Chain | Assumption | Evidence | Diagnostic Evidence | Interface | File Node | Function Node / Pass Point / Log | Task | Risk | Validation |
+| ----- | ---------- | -------- | ------------------- | --------- | --------- | -------------------------------- | ---- | ---- | ---------- |
+| DTM1  | A1         | E1       | D1                  | I1        | F1        | FN1, P1, L1                      | T1   | R1   | V1         |
 
 ## Validation Traceability Matrix
 
@@ -213,6 +273,11 @@ This plan is valid only as a complete reviewed artifact. If any objective, assum
 | Scope defined                               | pass / fail       | ...   |
 | Assumptions ledger complete                 | pass / fail       | ...   |
 | Codebase evidence included                  | pass / fail / n/a | ...   |
+| Bug/debug evidence handled when applicable  | pass / fail / n/a | ...   |
+| Function Interaction DAG included when applicable | pass / fail / n/a | ...   |
+| Function DAG pass points are integration-level | pass / fail / n/a | ...   |
+| Diagnostic logs are attached to DAG nodes/edges, scoped, and redactable | pass / fail / n/a | ...   |
+| Temporary diagnostic logs/test hooks have explicit cleanup/removal and post-removal validation | pass / fail / n/a | ...   |
 | Interface contracts documented before tasks | pass / fail       | ...   |
 | Structural file plan exists                 | pass / fail       | ...   |
 | File DAG valid                              | pass / fail       | ...   |
@@ -225,5 +290,6 @@ This plan is valid only as a complete reviewed artifact. If any objective, assum
 | Mutating actions marked                     | pass / fail / n/a | ...   |
 | Rollback included for mutating tasks        | pass / fail / n/a | ...   |
 | Traceability matrices complete              | pass / fail       | ...   |
+| Function Interaction DAG terminology used consistently | pass / fail / n/a | ...   |
 | Replan policy included                      | pass / fail       | ...   |
 ````

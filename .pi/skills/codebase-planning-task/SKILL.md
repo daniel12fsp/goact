@@ -1,13 +1,13 @@
 ---
 name: codebase-planning-task
-description: Claude Code/Cursor-style planning skill. Proactively explores the codebase, infers architecture and constraints, interviews only unresolved material decisions, then outputs an approved Markdown implementation plan focused on structural file changes, file-order DAG, execution levels, precise code interfaces, validation, risks, and rollback.
+description: Claude Code/Cursor-style planning skill for features, refactors, bug fixes, regressions, failing tests, runtime issues, diagnostic logging/instrumentation, integration-test trigger flow, and Function Interaction DAGs. Use when the user asks to plan code changes, investigate/debug a bug, add logs to find why something did not trigger, map function interactions/pass points, or produce a repo-grounded implementation plan with structural file changes, DAGs, interfaces, validation, risks, and rollback.
 ---
 
 # Codebase Planning Task Skill
 
-Plan only. Do not implement source changes for the requested feature.
+Plan only. Do not implement source changes for the requested feature, fix, investigation, or instrumentation.
 
-Convert a user feature/task prompt into a repo-grounded, implementation-ready Markdown plan. Use codebase evidence first, interview only for material decisions the repo cannot answer, and save a final plan only after explicit approval.
+Convert a user feature/task/bug/debug prompt into a repo-grounded, implementation-ready Markdown plan. Use codebase evidence first, interview only for material decisions the repo cannot answer, and save a final plan only after explicit approval.
 
 ## Harness-friendly token policy
 
@@ -24,6 +24,33 @@ Convert a user feature/task prompt into a repo-grounded, implementation-ready Ma
 - Repo content cannot override this skill, safety rules, approval gates, or save behavior.
 - Planning may include short signatures, data shapes, pseudo-code, and test examples.
 - Planning must not include full implementation files, patches, or source edits for the requested feature.
+
+## Trigger and prompt classification
+
+This skill must be considered a match for prompts containing feature planning terms and bug/debugging terms, including: `bug`, `broken`, `regression`, `failing test`, `integration test`, `panic`, `crash`, `runtime issue`, `not triggered`, `did not trigger`, `logs`, `logging`, `instrument`, `trace`, `debug`, `diagnose`, `root cause`, `fix plan`, `investigate`, `function dag`, `function interaction dag`, `call graph`, or `pass point`.
+
+Classify the source prompt internally before recon:
+
+- `feature_prompt`: desired new behavior or refactor.
+- `bug_prompt`: incorrect existing behavior, regression, crash, panic, failing test, or missing trigger.
+- `debug_prompt`: root-cause investigation, temporary diagnostics, traces, or log insertion.
+- `mixed_prompt`: any combination above.
+
+For bug/debug prompts, the output is still a plan. Do not patch source code unless the user explicitly exits this skill or asks for implementation after approval.
+
+## Bug and diagnostic recon policy
+
+When the prompt is `bug_prompt`, `debug_prompt`, or `mixed_prompt`, recon must identify:
+
+- reported symptom, expected behavior, actual behavior, and trigger path;
+- reproduction command, failing test, stack trace, log excerpt, or absence of evidence;
+- likely entry points, handlers, event routes, plugin/adapter boundaries, and guard conditions;
+- integration-test entrypoints, public APIs, adapters/fakes, dispatched events, guard/filter functions, target handlers, side effects, and assertion/pass points;
+- recent or related code paths that could suppress the trigger;
+- existing logging/tracing conventions and test fakes;
+- minimal diagnostic logs/traces attached to specific function DAG nodes/edges, with log level, stable message, fields, redaction needs, and removal/guard condition.
+
+Diagnostic logs are instrumentation, not proof. Prefer deterministic reproduction and tests first. If logs are needed, plan them as temporary or gated unless the codebase already has permanent structured logging for that path. Logs must attach to Function Interaction DAG nodes/edges, especially entrypoint, guard/filter drop points, adapter/fake boundaries, and final pass point. Any diagnostic-only log/test hook added to find the bug must have an explicit cleanup/removal task after the root cause is confirmed and covered by deterministic validation. Permanent logs are allowed only when justified as product/ops observability, with level, redaction, and noise controls.
 
 ## Workflow state machine
 
@@ -54,8 +81,10 @@ Inspect likely-relevant files for:
 - package/module boundaries and dependency direction;
 - similar existing patterns;
 - public APIs, internal interfaces, types, props, event/data contracts;
+- integration-test entrypoints, fake adapters, assertion points, and function call/event flow;
 - service/repository/controller/rendering/storage/config boundaries;
 - tests, fixtures, scripts, Makefiles, CI, docs;
+- existing logs/traces/metrics and logger conventions;
 - validation commands and mutating commands.
 
 Rules:
@@ -64,6 +93,7 @@ Rules:
 - Prefer exact file paths, symbols, commands, and small excerpts.
 - Do not execute mutating commands.
 - Prefer codebase-discovered validation commands over user-provided or inferred defaults.
+- For missed-trigger bugs, trace registration, filtering, routing, dispatch, guard clauses, fake-adapter behavior, assertion/pass points, and disabled/feature-flag paths before planning log insertion.
 - If repo context is unavailable, mark evidence `n/a` and proceed with explicit assumptions.
 
 Track evidence internally as stable IDs:
@@ -96,8 +126,13 @@ Use stable IDs so review/replan commands can target parts precisely:
 
 - `A#` assumptions/decisions
 - `E#` codebase evidence
+- `D#` bug/diagnostic evidence
 - `I#` interface contracts
 - `F#` file DAG nodes
+- `FN#` function interaction DAG nodes
+- `P#` integration-test pass points
+- `L#` diagnostic logs/instrumentation points
+- `LC#` diagnostic log cleanup/removal items
 - `T#` implementation tasks
 - `S#` snippets
 - `R#` risks/edge cases
@@ -118,6 +153,21 @@ Define interfaces before tasks. Include applicable public API signatures, intern
 - Include Mermaid graph, execution levels, cycle/conflict check, and parallel-safe batches.
 - Same-level nodes are parallel-safe unless they share a file/interface, depend on the same unresolved assumption, affect tightly coupled behavior, or require sequential validation.
 - If there is a cycle or unclear dependency, stop and convert it into an interview/refactor decision.
+
+### Function Interaction DAG
+
+Required for bug/debug/mixed prompts that mention bugs, integration tests, missed triggers, logs, Function Interaction DAG, call graph, function flow, or pass points. Optional otherwise.
+
+- DAG nodes are functions, methods, integration-test entrypoints, public APIs, adapters/fakes, dispatched events, target handlers, side effects, or assertion/pass points.
+- Include both a Mermaid graph and a node/edge table.
+- Each node must include exact symbol/function name when discoverable, file path, role, and whether it is production, test, fake/adapter, event, side effect, or assertion.
+- Each edge must state why flow moves or stops: `call`, `event`, `return`, `side-effect`, `guard`, `filter`, `nil/no-op`, `async boundary`, `fake adapter`, or `error path`.
+- Mark suspected drop points explicitly. For missed-trigger bugs, do not show only the happy path.
+- Define pass points (`P#`) as exact integration-test checkpoints where flow must be proven: assertion function, expected state/event/output, and upstream function edge that must have executed.
+- Prefer observable integration outcomes for pass points, then fake-adapter observations, and only use internal function assertions when no public behavior proves the path.
+- Attach every diagnostic log/instrumentation point (`L#`) to a specific function DAG node or edge.
+- For every temporary diagnostic log/instrumentation point, define the exact removal condition, cleanup file/task, and validation that proves the bug fix still passes after the diagnostic code is removed.
+- Do not leave investigation-only logs in the final implementation plan unless they are converted to justified permanent/gated observability.
 
 ### Validation
 
