@@ -8,6 +8,10 @@ import (
 	"toolkit/render"
 )
 
+// kindInputField mirrors dsl.KindInputField (render.Kind 201) to avoid
+// importing dsl → image → core (import cycle in test).
+const kindInputField render.Kind = 201
+
 func TestPipelineClickActionDispatch(t *testing.T) {
 	t.Parallel()
 
@@ -3887,3 +3891,124 @@ func TestPipelineCompositionMultipleInFrame(t *testing.T) {
 type assertError struct{}
 
 func (assertError) Error() string { return "assert error" }
+
+// -------------------------------------------------------------------------
+// PropagateFocus tests
+// -------------------------------------------------------------------------
+
+// mockInputBinding implements InputBinding for PropagateFocus tests without
+// importing the input package (avoids import cycle).
+type mockInputBinding struct {
+	applied bool
+}
+
+func (m *mockInputBinding) ApplyEvent(Event) bool { m.applied = true; return true }
+func (m *mockInputBinding) Changed() bool          { return m.applied }
+func (m *mockInputBinding) ResetChanged()          { m.applied = false }
+
+// focusBindingStub implements Target and exposes an InputBinding() any method
+// so PropagateFocus can extract the binding for matching.
+type focusBindingStub struct {
+	binding *mockInputBinding
+}
+
+func (f *focusBindingStub) HandleEvent(Event)  {}
+func (f *focusBindingStub) InputBinding() any { return f.binding }
+
+// focusNoBindingStub implements Target but does not expose Binding().
+type focusNoBindingStub struct{}
+
+func (f *focusNoBindingStub) HandleEvent(Event) {}
+
+func TestPropagateFocus_SetsHasFocus(t *testing.T) {
+	pipeline := NewEventPipeline()
+
+	b := &mockInputBinding{}
+	stub := &focusBindingStub{binding: b}
+	pipeline.fm.Focus(stub)
+
+	root := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{
+				Kind:         kindInputField,
+				InputProps:   &struct{}{}, // non-nil to satisfy InputProps check
+				InputBinding: b,
+				HasFocus:     false,
+			},
+			{
+				Kind: render.KindText,
+				Text: "label",
+			},
+		},
+	}
+
+	pipeline.PropagateFocus(root)
+
+	if !root.Children[0].HasFocus {
+		t.Error("expected HasFocus=true on matching input node")
+	}
+	if root.Children[1].HasFocus {
+		t.Error("expected HasFocus=false on non-input sibling")
+	}
+}
+
+func TestPropagateFocus_NoFocusedTarget(t *testing.T) {
+	pipeline := NewEventPipeline()
+
+	b := &mockInputBinding{}
+
+	root := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{
+				Kind:         kindInputField,
+				InputProps:   &struct{}{},
+				InputBinding: b,
+				HasFocus:     true, // pre-set, should be cleared
+			},
+		},
+	}
+
+	// No focused target → no HasFocus changes (early return).
+	pipeline.PropagateFocus(root)
+
+	// HasFocus should remain true because the function bails early
+	// when focused is nil without walking the tree.
+	if !root.Children[0].HasFocus {
+		t.Error("expected HasFocus unchanged when no target is focused (early return)")
+	}
+}
+
+func TestPropagateFocus_NoBindingOnTarget(t *testing.T) {
+	pipeline := NewEventPipeline()
+	pipeline.fm.Focus(&focusNoBindingStub{})
+
+	b := &mockInputBinding{}
+
+	root := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{
+				Kind:         kindInputField,
+				InputProps:   &struct{}{},
+				InputBinding: b,
+				HasFocus:     true, // pre-set, should be cleared
+			},
+		},
+	}
+
+	pipeline.PropagateFocus(root)
+
+	// Since the target doesn't implement Binding() any, the walk is skipped.
+	// HasFocus should remain unchanged.
+	if !root.Children[0].HasFocus {
+		t.Error("expected HasFocus unchanged when focused target has no Binding() method")
+	}
+}
+
+func TestPropagateFocus_NilRoot(t *testing.T) {
+	pipeline := NewEventPipeline()
+	// Must not panic.
+	pipeline.PropagateFocus(nil)
+}

@@ -6,6 +6,7 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
+	"toolkit/render"
 )
 
 func TestPipelineIntegration_ClickUpdatesCounter(t *testing.T) {
@@ -80,6 +81,78 @@ func TestPipelineIntegration_ClickOnMinus(t *testing.T) {
 	if count != 4 {
 		t.Errorf("count = %d, want 4 after -1 click", count)
 	}
+}
+
+func TestPipelineIntegration_InputClickFocusesInputAndPropagatesHasFocus(t *testing.T) {
+	t.Parallel()
+
+	screen := NewSampleScreen()
+	pipeline := core.NewEventPipeline()
+
+	// Build render tree and layout hit regions.
+	node := screen.Render()
+	_, layoutRegions := layout.LayoutNode(&node, flex.Rect{Width: 640, Height: 480})
+
+	regions := make([]core.HitResult, len(layoutRegions))
+	for i, r := range layoutRegions {
+		regions[i] = core.HitResult{Target: screen.TargetForRegion(r), Region: r}
+	}
+	pipeline.UpdateTree(regions)
+
+	// Find the input region.
+	var inputRegion *core.HitResult
+	for i := range regions {
+		if regions[i].Region.InputBinding != nil {
+			inputRegion = &regions[i]
+			break
+		}
+	}
+	if inputRegion == nil {
+		t.Fatal("no input region found in layout")
+	}
+
+	// Verify TargetForRegion mapped the input region to SampleInput.
+	if inputRegion.Target != screen.Input() {
+		t.Errorf("input region Target = %T, want *SampleInput", inputRegion.Target)
+	}
+
+	// Simulate a click near the center of the input region.
+	r := inputRegion.Region.Rect
+	clickEvt := core.Event{
+		Type: core.EventClick,
+		Data: core.PointerEventData{X: r.X + r.Width/2, Y: r.Y + r.Height/2, Button: 1},
+	}
+	pipeline.Process([]core.Event{clickEvt}, screen)
+
+	// Verify the SampleInput is now focused.
+	focused := pipeline.FocusManager().Focused()
+	if focused != screen.Input() {
+		t.Errorf("after click on input, focused = %T, want *SampleInput", focused)
+	}
+
+	// Now simulate the next frame's render: PropagateFocus on a fresh tree.
+	node2 := screen.Render()
+	pipeline.PropagateFocus(&node2)
+
+	// Walk the tree and verify the input node has HasFocus=true.
+	if !hasFocusedInputNode(&node2) {
+		t.Error("no input node with HasFocus=true after PropagateFocus")
+	}
+}
+
+func hasFocusedInputNode(n *render.RenderNode) bool {
+	if n == nil {
+		return false
+	}
+	if n.InputProps != nil && n.HasFocus {
+		return true
+	}
+	for i := range n.Children {
+		if hasFocusedInputNode(&n.Children[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestPipelineIntegration_ClickMissLeavesCountUnchanged(t *testing.T) {

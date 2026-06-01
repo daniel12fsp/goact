@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"toolkit/layout"
+	"toolkit/render"
 )
 
 // EventPipeline centralizes click/focus/key/input/change routing.
@@ -815,4 +816,34 @@ func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, kd *KeyEventData) {
 	cb.SetText(newText)
 	cb.SetCursor(start)
 	cb.ClearSelection()
+}
+
+// PropagateFocus sets HasFocus on input field nodes in the render tree
+// that belong to the currently focused target. Call this between Render()
+// and BuildDrawOps so that rasterizers draw the blinking caret.
+func (ep *EventPipeline) PropagateFocus(root *render.RenderNode) {
+	focused := ep.fm.Focused()
+	if focused == nil || root == nil {
+		return
+	}
+	type bindingProvider interface{ InputBinding() any }
+	bp, ok := focused.(bindingProvider)
+	if !ok {
+		return
+	}
+	fb := bp.InputBinding()
+	if fb == nil {
+		return
+	}
+	propagateFocusWalk(root, fb)
+}
+
+func propagateFocusWalk(n *render.RenderNode, targetBinding any) {
+	if n == nil {
+		return
+	}
+	n.HasFocus = n.InputProps != nil && n.InputBinding == targetBinding
+	for i := range n.Children {
+		propagateFocusWalk(&n.Children[i], targetBinding)
+	}
 }

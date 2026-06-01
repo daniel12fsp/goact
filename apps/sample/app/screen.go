@@ -76,8 +76,26 @@ func (s *SampleScreen) DrawOps(viewport flex.Rect) []layout.DrawOp {
 // event pipeline.
 func (s *SampleScreen) DrawOpsWithRegions(viewport flex.Rect) ([]layout.DrawOp, []layout.HitRegion) {
 	node := s.Render()
-	positioned, regions := layout.LayoutNode(&node, viewport)
+	return s.RenderToOps(&node, viewport)
+}
+
+// RenderToOps runs layout and builds draw ops from a pre-rendered node.
+// Use this (with PropagateFocus between Render and this call) to inject
+// focus state before layout.
+func (s *SampleScreen) RenderToOps(node *render.RenderNode, viewport flex.Rect) ([]layout.DrawOp, []layout.HitRegion) {
+	positioned, regions := layout.LayoutNode(node, viewport)
 	return layout.BuildDrawOps(positioned), regions
+}
+
+// TargetForRegion returns the component that owns the given hit region.
+// Input regions map to SampleInput; all others map to the screen.
+// This enables per-component focus routing so PropagateFocus can find
+// the correct Binding() for cursor rendering.
+func (s *SampleScreen) TargetForRegion(r layout.HitRegion) core.Target {
+	if r.InputBinding != nil && r.InputBinding == s.input.Binding() {
+		return s.input
+	}
+	return s
 }
 
 // OnEvent delegates events to child components.

@@ -224,12 +224,14 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 				h = 480
 			}
 			viewport := flex.Rect{Width: float64(w), Height: float64(h)}
-			ops, regions := screen.DrawOpsWithRegions(viewport)
+			node := screen.Render()
+			pipeline.PropagateFocus(&node)
+			ops, regions := screen.RenderToOps(&node, viewport)
 
 			// Feed hit regions to the pipeline for next click routing.
 			hitResults := make([]core.HitResult, len(regions))
 			for i, r := range regions {
-				hitResults[i] = core.HitResult{Target: screen, Region: r}
+				hitResults[i] = core.HitResult{Target: screen.TargetForRegion(r), Region: r}
 			}
 			pipeline.UpdateTree(hitResults)
 

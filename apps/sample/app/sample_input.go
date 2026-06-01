@@ -79,6 +79,12 @@ func (s *SampleInput) Binding() *input.Binding {
 	return s.binding
 }
 
+// InputBinding returns the input binding as any for PropagateFocus
+// interface matching (avoids import cycle in core).
+func (s *SampleInput) InputBinding() any {
+	return s.binding
+}
+
 // LabelSignal returns the label signal for testing.
 func (s *SampleInput) LabelSignal() *signal.Signal[string] {
 	return s.label
