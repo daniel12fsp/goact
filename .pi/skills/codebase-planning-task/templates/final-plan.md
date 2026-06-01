@@ -92,36 +92,14 @@ Include for bug/debug/mixed prompts; otherwise write `n/a`.
 | --- | ----------------------------- | -------- | ------ |
 | D1  | ...                           | ...      | ...    |
 
-## Function Interaction DAG
+## Trigger Trace (Adjacency List)
 
-Required for bug/debug/mixed prompts involving integration tests, missed triggers, logs, Function Interaction DAG, call graphs, function flow, or pass points; otherwise write `n/a`.
+Include for bug/debug/mixed prompts involving integration tests, missed triggers, logs, Function Interaction DAG, call graphs, function flow, or pass points; otherwise write `n/a`. No Mermaid. No separate node/edge tables.
 
-```mermaid
-graph TD
-  FN1["Test entrypoint: TestName"] -->|call| FN2["Public API: Package.Func"]
-  FN2 -->|event/dispatch| FN3["Handler: handleEvent"]
-  FN3 -->|guard/filter drop?| FN4["Side effect or fake adapter observation"]
-  FN4 -->|assert| P1["Pass point: require/assert ..."]
-```
-
-### Function DAG Nodes
-
-| ID  | Symbol / Function | File | Kind | Role | Evidence |
-| --- | ----------------- | ---- | ---- | ---- | -------- |
-| FN1 | `TestName`        | `path/file_test.go` | test entrypoint | starts integration flow | E1 |
-| FN2 | `Package.Func`    | `path/file.go`      | production API  | receives trigger | E2 |
-
-### Function DAG Edges / Drop Points
-
-| From | To | Flow reason | Possible drop point? | Evidence | Diagnostic log |
-| ---- | -- | ----------- | -------------------- | -------- | -------------- |
-| FN1  | FN2 | call / event / return / side-effect / guard / filter / nil-no-op / async boundary / fake adapter / error path | yes / no | E1 | L1 |
-
-### Integration-Test Pass Points
-
-| ID | Assertion / Checkpoint | Expected state/event/output | Upstream edge that must execute | Preferred proof surface |
-| -- | ---------------------- | --------------------------- | ------------------------------- | ----------------------- |
-| P1 | `require.Equal(...)`   | ...                         | FN3 -> FN4                      | observable outcome / fake-adapter observation / internal assertion |
+- **Path:** `FN1 (test entry: TestName, path/file_test.go) -> FN2 (API: Package.Func, path/file.go) -> FN3 (handler: handleEvent, path/file.go) -> [DP1 suspected drop: guard/filter/nil/no-op] -> P1 (assert: require.Equal, path/file_test.go)`
+- **Edge reasons:** `FN1->FN2: call`; `FN2->FN3: event/dispatch`; `FN3->DP1: guard/filter`; `DP1->P1: expected observable assertion`
+- **Pass points:** `P1`: `<assertion/checkpoint>` expects `<state/event/output>` after upstream edge `<FN# -> FN#>`; proof surface `<observable outcome | fake-adapter observation | internal assertion>`
+- **Instrumentation links:** `L1`: `<FN# or FN#->FN#>`, fields `<field list>`, lifetime `<temporary/gated/permanent>`
 
 ## Interface Contracts
 
@@ -129,45 +107,37 @@ graph TD
 | --- | -------------------- | --------------------------------------------------------- | -------- | -------- | ----- |
 | I1  | ...                  | API / props / data model / event / config / CLI / storage | ...      | ...      | ...   |
 
-## Structural File Change Plan
+## Execution & File Levels
 
-| ID  | File / File Group | Change Type | Structural Role | Depends On |
-| --- | ----------------- | ----------- | --------------- | ---------- |
-| F1  | `path/types.ts`   | modify      | shared contract | —          |
+Use one compact dependency list. Same-level files are parallel-safe unless noted.
 
-## File Modification DAG
+### Level 0 — core/contracts
 
-```mermaid
-graph TD
-  F1["path/types.ts"] --> F2["path/service.ts"]
-  F1 --> F3["path/component.tsx"]
-  F2 --> F4["path/service.test.ts"]
-  F3 --> F5["path/component.test.tsx"]
-```
+- `F1` — `path/types.go` — modify shared contract — depends: `none`
 
-## DAG Validity
+### Level 1 — logic/adapters
 
-| Check                            | Status            | Notes |
-| -------------------------------- | ----------------- | ----- |
-| No cycles                        | pass / fail       | ...   |
-| Parallel-safe levels computed    | pass / fail       | ...   |
-| Conflicts converted to decisions | pass / fail / n/a | ...   |
+- `F2` — `path/service.go` — update behavior — depends: `F1`
+- `F3` — `path/adapter.go` — align platform adapter — depends: `F1`
 
-## Execution Levels
+### Level 2 — tests/fixtures
 
-### Level 0 — modify first
+- `F4` — `path/service_test.go` — reproduce/validate — depends: `F2`
 
-- `F1` — `path/types.ts`
+- **Cycle/conflict check:** `<pass/fail; conflicts converted to Q#/A# decision>`
 
-### Level 1 — parallel-safe after Level 0
+## Bug Resolution Pipeline (Test-Trace-Fix-Clean)
 
-- `F2` — `path/service.ts`
-- `F3` — `path/component.tsx`
+Include for bug/regression/debug/mixed prompts; otherwise write `n/a`. For bugs, this is the required execution order.
 
-### Level 2 — after Level 1
-
-- `F4` — `path/service.test.ts`
-- `F5` — `path/component.test.tsx`
+1. **Failing Test Target:** `<test file/function>`
+2. **Reproduce Command:** `<exact CLI command; e.g. go test ./path -run TestName -count=1>`
+3. **Trigger Path:** `FN1 -> FN2 -> FN3 -> [DP1 suspected drop] -> P1`
+4. **Temporary Instrumentation:** `L1` at `<FN# or edge>` to capture `<fields>` during only the failing test run.
+5. **Trace Command:** `<exact CLI command to run with instrumentation enabled, if different>`
+6. **Fix Strategy:** update `<F# path>` to handle `<edge case/root cause>`.
+7. **Cleanup:** remove `L#`/test hooks from `<files>` after `<P#>` passes.
+8. **Post-clean Validation:** re-run `<exact CLI command>` and required suite/lint/build commands with diagnostics removed.
 
 ## Implementation Tasks
 
@@ -184,29 +154,13 @@ graph TD
 - **Validation:** `V1`, `V2`
 - **Done criteria:** ...
 
-## Diagnostic Logging / Instrumentation Plan
-
-Include for bug/debug/mixed prompts; otherwise write `n/a`. Each log/instrumentation point must attach to a Function Interaction DAG node or edge.
-
-| ID  | Function DAG Link | Location | Level / Mechanism | Message / Event | Fields | Redaction | Lifetime | Removal / Cleanup |
-| --- | ----------------- | -------- | ----------------- | --------------- | ------ | --------- | -------- | ----------------- |
-| L1  | FN2 or FN2 -> FN3 | `path/file.go` | debug / trace / test hook | ... | ... | ... | temporary / gated / permanent | remove after D# root cause is confirmed and V# passes, or justify permanent/gated |
-
-## Diagnostic Cleanup / Removal Plan
-
-Required when any `L#` is temporary diagnostic-only instrumentation; otherwise write `n/a`. The final fix plan must remove temporary logs/test hooks after root cause confirmation, then re-run validation without them.
-
-| ID | Diagnostic ID | Cleanup location | Removal condition | Validation after removal | Notes |
-| -- | ------------- | ---------------- | ----------------- | ------------------------ | ----- |
-| LC1 | L1 | `path/file.go` | D# root cause confirmed and fix implemented | V# passes without diagnostic code | ... |
-
 ## Candidate Snippets
 
 Short illustrative snippets only.
 
 ### S1 — <Snippet title>
 
-```ts
+```go
 // short illustrative snippet only
 ```
 
@@ -236,20 +190,16 @@ Required for every mutating implementation or rollout task.
 
 | ID  | Command / Check   | Source                     | Mutating? | Covers | Expected result |
 | --- | ----------------- | -------------------------- | --------- | ------ | --------------- |
-| V1  | `npm test`        | codebase / user / inferred | no        | T1, T2 | exit 0          |
+| V1  | `go test ./...`   | codebase / user / inferred | no        | T1, T2 | exit 0          |
 | V2  | manual check: ... | inferred                   | no        | T3     | ...             |
 
-## Dependency Traceability Matrix
+## Coverage Map
 
-| Chain | Assumption | Evidence | Diagnostic Evidence | Interface | File Node | Function Node / Pass Point / Log | Task | Risk | Validation |
-| ----- | ---------- | -------- | ------------------- | --------- | --------- | -------------------------------- | ---- | ---- | ---------- |
-| DTM1  | A1         | E1       | D1                  | I1        | F1        | FN1, P1, L1                      | T1   | R1   | V1         |
+Compact traceability only; one row per task or bug pipeline stage.
 
-## Validation Traceability Matrix
-
-| Task | Validation IDs | Commands / Checks        | Coverage status |
-| ---- | -------------- | ------------------------ | --------------- |
-| T1   | V1, V2         | `npm test`, manual check | covered         |
+| ID  | Covers | Evidence | Files | Trace / Pass / Log | Validation |
+| --- | ------ | -------- | ----- | ------------------ | ---------- |
+| CM1 | T1     | E1, D1   | F1    | FN1, P1, L1        | V1         |
 
 ## Open Questions
 
@@ -261,7 +211,7 @@ Include only unresolved items.
 
 ## Replan Policy
 
-This plan is valid only as a complete reviewed artifact. If any objective, assumption, interface, file dependency, task, edge case, risk, validation rule, mutation, or rollout detail changes: re-enter interview/replan for the affected branch, regenerate the full plan, recompute DAG, execution levels, traceability matrices, and self-check, then return to plan review.
+This plan is valid only as a complete reviewed artifact. If any objective, assumption, interface, file dependency, task, edge case, risk, validation rule, mutation, or rollout detail changes: re-enter interview/replan for the affected branch, regenerate the full plan, recompute execution levels, trigger trace, compact coverage map, and self-check, then return to plan review.
 
 ## Plan Quality Self-Check
 
@@ -274,17 +224,17 @@ This plan is valid only as a complete reviewed artifact. If any objective, assum
 | Assumptions ledger complete                 | pass / fail       | ...   |
 | Codebase evidence included                  | pass / fail / n/a | ...   |
 | Bug/debug evidence handled when applicable  | pass / fail / n/a | ...   |
-| Function Interaction DAG included when applicable | pass / fail / n/a | ...   |
-| Function DAG pass points are integration-level | pass / fail / n/a | ...   |
-| Diagnostic logs are attached to DAG nodes/edges, scoped, and redactable | pass / fail / n/a | ...   |
+| Trigger trace adjacency list included when applicable | pass / fail / n/a | ...   |
+| Pass points are integration-level | pass / fail / n/a | ...   |
+| Diagnostic instrumentation is attached to trace nodes/edges, scoped, and redactable | pass / fail / n/a | ...   |
 | Data field provenance checked — every consumed struct field has a verified producer | pass / fail / n/a | ...   |
 | Production vs test data path divergence checked | pass / fail / n/a | ...   |
 | Seam/TODO/placeholder comments along trigger path resolved | pass / fail / n/a | ...   |
 | Temporary diagnostic logs/test hooks have explicit cleanup/removal and post-removal validation | pass / fail / n/a | ...   |
+| Bug plans start with deterministic failing test target | pass / fail / n/a | ...   |
+| Exact test-trace-fix-clean CLI commands included for bug plans | pass / fail / n/a | ...   |
 | Interface contracts documented before tasks | pass / fail       | ...   |
-| Structural file plan exists                 | pass / fail       | ...   |
-| File DAG valid                              | pass / fail       | ...   |
-| Execution levels computed                   | pass / fail       | ...   |
+| Execution/file levels computed             | pass / fail       | ...   |
 | Tasks have stable IDs                       | pass / fail       | ...   |
 | Tasks avoid full implementation code        | pass / fail       | ...   |
 | Risks and edge cases included               | pass / fail       | ...   |
@@ -292,7 +242,7 @@ This plan is valid only as a complete reviewed artifact. If any objective, assum
 | Inferred validations marked as assumptions  | pass / fail / n/a | ...   |
 | Mutating actions marked                     | pass / fail / n/a | ...   |
 | Rollback included for mutating tasks        | pass / fail / n/a | ...   |
-| Traceability matrices complete              | pass / fail       | ...   |
-| Function Interaction DAG terminology used consistently | pass / fail / n/a | ...   |
+| Compact coverage map complete              | pass / fail       | ...   |
+| Trigger-trace terminology used consistently | pass / fail / n/a | ...   |
 | Replan policy included                      | pass / fail       | ...   |
 ````

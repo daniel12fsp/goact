@@ -1233,8 +1233,10 @@ func (f *fakeInputBinding) ApplyEvent(evt Event) bool {
 	return true
 }
 
-func (f *fakeInputBinding) Changed() bool     { return f.changed }
-func (f *fakeInputBinding) ResetChanged()     { f.changed = false }
+func (f *fakeInputBinding) Changed() bool { return f.changed }
+func (f *fakeInputBinding) ResetChanged() { f.changed = false }
+func (f *fakeInputBinding) PlaceCursor(int) {}
+func (f *fakeInputBinding) SetCursorAndSelection(int, int, int) {}
 
 // fakeDriver records SetCursor calls for testing.
 type fakeDriver struct {
@@ -3905,6 +3907,8 @@ type mockInputBinding struct {
 func (m *mockInputBinding) ApplyEvent(Event) bool { m.applied = true; return true }
 func (m *mockInputBinding) Changed() bool          { return m.applied }
 func (m *mockInputBinding) ResetChanged()          { m.applied = false }
+func (m *mockInputBinding) PlaceCursor(int)         {}
+func (m *mockInputBinding) SetCursorAndSelection(int, int, int) {}
 
 // focusBindingStub implements Target and exposes an InputBinding() any method
 // so PropagateFocus can extract the binding for matching.

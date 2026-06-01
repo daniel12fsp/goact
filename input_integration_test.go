@@ -1014,3 +1014,181 @@ func TestInputIntegration_MousePositionTracking(t *testing.T) {
 		t.Error("expected EventPointerLeave")
 	}
 }
+
+// ──────────────────────────────────────────────
+// Click-to-position & drag-selection (glyph advances)
+// ──────────────────────────────────────────────
+
+func TestInputIntegration_ClickToCursorPosition(t *testing.T) {
+	h := testkit.NewHarness(800, 600)
+	p := core.NewEventPipeline()
+
+	// Pre-fill text so click has actual runes to map to.
+	text := "Hello"
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	state := input.NewState(&text, &cursor, &selStart, &selEnd)
+	binding := input.NewBinding(input.Props{}, state)
+	rec := newRecorder("input")
+
+	// Glyph advances: 8px per rune (bitmap font). 5 chars = 40px wide.
+	advances := []int{8, 8, 8, 8, 8}
+
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:          flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:        "input",
+			Z:             1,
+			InputBinding:  binding,
+			TabIndex:      0,
+			GlyphAdvances: advances,
+		},
+	}})
+
+	// Click at field X=10 + 16px offset → midpoint of 3rd rune (at 8*2=16).
+	// ClosestRuneOffset should return 2 (the 'l' at [2]).
+	seq := testkit.NewInputSequence().
+		Move(26, 25). // 10 + 16
+		Click(1)
+	if err := seq.Run(h); err != nil {
+		t.Fatal(err)
+	}
+
+	injectAndProcess(h, p, rec)
+
+	if cursor != 2 {
+		t.Errorf("cursor = %d, want 2 (click at midpoint of 3rd char)", cursor)
+	}
+}
+
+func TestInputIntegration_ClickPastEndOfText(t *testing.T) {
+	h := testkit.NewHarness(800, 600)
+	p := core.NewEventPipeline()
+
+	text := "AB"
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	state := input.NewState(&text, &cursor, &selStart, &selEnd)
+	binding := input.NewBinding(input.Props{}, state)
+	rec := newRecorder("input")
+
+	advances := []int{8, 8}
+
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:          flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:        "input",
+			Z:             1,
+			InputBinding:  binding,
+			TabIndex:      0,
+			GlyphAdvances: advances,
+		},
+	}})
+
+	// Click at field X=10 + 100px offset → well past 2 chars (16px total).
+	// ClosestRuneOffset should return len(runes) = 2.
+	seq := testkit.NewInputSequence().
+		Move(110, 25). // 10 + 100
+		Click(1)
+	if err := seq.Run(h); err != nil {
+		t.Fatal(err)
+	}
+
+	injectAndProcess(h, p, rec)
+
+	if cursor != 2 {
+		t.Errorf("cursor = %d, want 2 (click past end of text)", cursor)
+	}
+}
+
+func TestInputIntegration_DragSelectionPosition(t *testing.T) {
+	h := testkit.NewHarness(800, 600)
+	p := core.NewEventPipeline()
+
+	text := "Hello"
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	state := input.NewState(&text, &cursor, &selStart, &selEnd)
+	binding := input.NewBinding(input.Props{}, state)
+	rec := newRecorder("drag-target")
+
+	advances := []int{8, 8, 8, 8, 8}
+
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:          flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:        "input",
+			Z:             1,
+			InputBinding:  binding,
+			TabIndex:      0,
+			GlyphAdvances: advances,
+		},
+	}})
+
+	// Click at x=10 (field origin) → cursor=0, anchor=0.
+	h.Driver.InjectPointer(10, 25, 1)
+	// Drag to x=10+24 (3 chars in) with button 1 held.
+	h.Driver.QueueEvent(core.Event{
+		Type: core.EventPointer,
+		Data: core.PointerEventData{X: 34, Y: 25, Button: 1},
+	})
+	// Release.
+	h.Driver.QueueEvent(core.Event{
+		Type: core.EventPointer,
+		Data: core.PointerEventData{X: 34, Y: 25, Button: 0},
+	})
+
+	injectAndProcess(h, p, rec)
+
+	if selStart != 0 || selEnd != 3 {
+		t.Errorf("selection = (%d,%d), want (0,3) after drag from 0 to 24px", selStart, selEnd)
+	}
+}
+
+func TestInputIntegration_ClickAtStartOfText(t *testing.T) {
+	h := testkit.NewHarness(800, 600)
+	p := core.NewEventPipeline()
+
+	text := "Hello"
+	cursor := 5 // cursor at end before click
+	selStart := 0
+	selEnd := 0
+	state := input.NewState(&text, &cursor, &selStart, &selEnd)
+	binding := input.NewBinding(input.Props{}, state)
+	rec := newRecorder("input")
+
+	advances := []int{8, 8, 8, 8, 8}
+
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:          flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:        "input",
+			Z:             1,
+			InputBinding:  binding,
+			TabIndex:      0,
+			GlyphAdvances: advances,
+		},
+	}})
+
+	// Click at field X=10+2px → slightly into first char, but before midpoint (4px).
+	// ClosestRuneOffset should return 0.
+	seq := testkit.NewInputSequence().
+		Move(12, 25). // 10 + 2
+		Click(1)
+	if err := seq.Run(h); err != nil {
+		t.Fatal(err)
+	}
+
+	injectAndProcess(h, p, rec)
+
+	if cursor != 0 {
+		t.Errorf("cursor = %d, want 0 (click near start of first char)", cursor)
+	}
+}

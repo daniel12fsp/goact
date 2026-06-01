@@ -339,3 +339,22 @@ func selectionRange(state *State, runeLen int) (int, int) {
 	}
 	return start, end
 }
+
+// PlaceCursor sets the cursor to runeOffset and clears any selection.
+func (b *Binding) PlaceCursor(offset int) {
+	if b.State == nil {
+		return
+	}
+	b.State.SetCursor(offset)
+	b.State.ClearSelection()
+}
+
+// SetCursorAndSelection sets cursor to cursorOffset and selection to
+// [selStart, selEnd). Caller provides a normalized, clamped range.
+func (b *Binding) SetCursorAndSelection(cursorOffset, selStart, selEnd int) {
+	if b.State == nil {
+		return
+	}
+	b.State.SetCursor(cursorOffset)
+	b.State.SetSelection(selStart, selEnd)
+}

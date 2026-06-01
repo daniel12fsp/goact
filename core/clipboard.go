@@ -16,3 +16,13 @@ type Clipboard interface {
 	// Write stores data on the clipboard under the given MIME type.
 	Write(mime, data string) error
 }
+
+// PrimaryClipboard extends Clipboard with PRIMARY selection support (X11).
+// Platforms without PRIMARY selection (Wayland, macOS, headless) do not
+// implement this interface. Clipboard ops silently fall back to CLIPBOARD-only.
+type PrimaryClipboard interface {
+	Clipboard
+
+	// WritePrimary stores data on the PRIMARY selection under the given MIME type.
+	WritePrimary(mime, data string) error
+}

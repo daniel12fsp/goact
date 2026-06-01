@@ -3,7 +3,9 @@ package core
 import (
 	"fmt"
 	"sort"
+	"time"
 
+	"toolkit/cursor"
 	"toolkit/layout"
 	"toolkit/render"
 )
@@ -39,6 +41,19 @@ type MouseState struct {
 	dragLastX  float64
 	dragLastY  float64
 	dragActive bool
+
+	// Double/triple-click tracking.
+	lastClickTarget Target
+	lastClickTime   time.Time
+	lastClickX      float64
+	lastClickY      float64
+	clickCount      int
+
+	// Input field drag-selection tracking.
+	inputDragAnchor int
+	inputDragTarget Target
+	inputDragOriginX float64 // field rect X origin for coordinate→offset mapping
+	inputDragOriginY float64 // field rect Y origin
 }
 
 // NewEventPipeline creates an EventPipeline backed by a FocusManager
@@ -207,6 +222,23 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 		return true
 	}
 
+	// Double/triple-click tracking (button 1 only).
+	if pd.Button == 1 {
+		now := time.Now()
+		dist := abs(pd.X-ep.mouse.lastClickX) + abs(pd.Y-ep.mouse.lastClickY)
+		if ep.mouse.lastClickTarget == hit.Target &&
+			now.Sub(ep.mouse.lastClickTime) <= doubleClickWindow &&
+			dist <= doubleClickDist {
+			ep.mouse.clickCount++
+		} else {
+			ep.mouse.clickCount = 1
+		}
+		ep.mouse.lastClickTarget = hit.Target
+		ep.mouse.lastClickTime = now
+		ep.mouse.lastClickX = pd.X
+		ep.mouse.lastClickY = pd.Y
+	}
+
 	// Drag capture: on button press, set drag state and buttons bitmask.
 	// Button bit convention: bit 0=button1, bit 1=button2, bit 2=button3.
 	// No EventDrag is dispatched here; the first EventPointer with a held
@@ -223,12 +255,12 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 		ep.mouse.buttons |= 1 << (pd.Button - 1)
 	}
 
-	// Focus routing: if the hit region has an input binding, focus it.
+	// Input field routing: if the hit region has an input binding,
+	// place cursor at click position and handle double/triple-click.
 	if hit.Region.InputBinding != nil {
 		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
-			// Focus the target associated with this hit region.
 			ep.fm.Focus(hit.Target)
-			_ = ib
+			ep.handleInputClick(ib, hit, pd)
 		}
 	}
 
@@ -560,8 +592,8 @@ func (ep *EventPipeline) clearModifier(key string) {
 }
 
 // handlePointer processes a raw pointer event: hit-tests current regions,
-// dispatches EventPointerEnter/Leave on hover changes, and updates the
-// platform cursor.
+// dispatches EventPointerEnter/Leave on hover changes, updates the
+// platform cursor, and handles input-field drag selection.
 func (ep *EventPipeline) handlePointer(evt Event) {
 	pd, ok := evt.Data.(PointerEventData)
 	if !ok {
@@ -598,15 +630,37 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 			})
 		}
 
-		// Update cursor. Always Arrow until HitRegion.CursorShape is added
-		// (TASK-010). Future: read hit.Region.CursorShape when available.
+		// Update cursor from HitRegion.CursorShape.
 		if ep.driver != nil {
-			_ = ep.driver.SetCursor(CursorArrow)
+			shape := cursor.Arrow
+			if hit != nil && hit.Region.CursorShape != 0 {
+				shape = hit.Region.CursorShape
+			}
+			_ = ep.driver.SetCursor(shape)
 		}
 	}
 
 	// Persist current hit for next pointer event.
 	ep.mouse.hovered = hit
+
+	// Input-field drag selection: on pointer move with button 1 held
+	// over the same input field that was clicked, extend selection.
+	if ep.mouse.buttons != 0 && ep.mouse.inputDragTarget != nil &&
+		hit != nil && hit.Target == ep.mouse.inputDragTarget &&
+		hit.Region.InputBinding != nil {
+		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
+			xPx := pd.X - ep.mouse.inputDragOriginX
+			advances := IntsToFloat64s(hit.Region.GlyphAdvances)
+			offset := ClosestRuneOffset(xPx, "", advances)
+			if tb, ok2 := ib.(interface{ Text() string }); ok2 {
+				offset = ClosestRuneOffset(xPx, tb.Text(), advances)
+			}
+			ib.SetCursorAndSelection(offset, ep.mouse.inputDragAnchor, offset)
+			if ep.onRenderDirty != nil {
+				ep.onRenderDirty()
+			}
+		}
+	}
 
 	// Drag handling: dispatch EventDrag on movement, EventDragEnd on release.
 	if ep.mouse.buttons != 0 && ep.mouse.dragTarget != nil {
@@ -618,6 +672,8 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 			ep.mouse.dragTarget = nil
 			ep.mouse.buttons = 0
 			ep.mouse.dragActive = false
+			// Also clear input drag state on release.
+			ep.mouse.inputDragTarget = nil
 		} else {
 			// First EventDrag has dx=0, dy=0 (D005: no EventDragStart).
 			if !ep.mouse.dragActive {
@@ -694,6 +750,50 @@ type clipboardAwareBinding interface {
 	SelectionRange() (start, end int)
 }
 
+// Double/triple-click thresholds.
+const (
+	doubleClickWindow = 400 * time.Millisecond
+	doubleClickDist    = 5 // pixels (Manhattan distance)
+)
+
+// handleInputClick routes a button-1 click on an input field to cursor
+// placement, word selection (double-click), or select-all (triple-click).
+func (ep *EventPipeline) handleInputClick(ib InputBinding, hit *HitResult, pd PointerEventData) {
+	xPx := pd.X - hit.Region.Rect.X
+	advances := IntsToFloat64s(hit.Region.GlyphAdvances)
+	offset := ClosestRuneOffset(xPx, "", advances)
+
+	if tb, ok := ib.(interface{ Text() string }); ok {
+		offset = ClosestRuneOffset(xPx, tb.Text(), advances)
+	}
+
+	switch ep.mouse.clickCount {
+	case 2:
+		// Double-click: select word at click position.
+		if tb, ok := ib.(interface{ Text() string }); ok {
+			runes := []rune(tb.Text())
+			wordStart := WordBoundaryAt(runes, offset)
+			wordEnd := WordBoundaryEnd(runes, offset)
+			ib.SetCursorAndSelection(wordEnd, wordStart, wordEnd)
+		}
+	case 3:
+		// Triple-click: select all text.
+		if tb, ok := ib.(interface{ Text() string }); ok {
+			runeLen := len([]rune(tb.Text()))
+			ib.SetCursorAndSelection(runeLen, 0, runeLen)
+		}
+	default:
+		// Single click: place cursor, clear selection.
+		ib.PlaceCursor(offset)
+	}
+
+	// Store drag-selection anchor and origin for pointer-move extension.
+	ep.mouse.inputDragAnchor = offset
+	ep.mouse.inputDragTarget = hit.Target
+	ep.mouse.inputDragOriginX = hit.Region.Rect.X
+	ep.mouse.inputDragOriginY = hit.Region.Rect.Y
+}
+
 // handleClipboardShortcut checks for Ctrl+C, Ctrl+V, Ctrl+X on the focused
 // target's binding. Returns true if handled (suppressing ApplyEvent).
 func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Target) bool {
@@ -747,7 +847,8 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 	return true
 }
 
-// handleCopy copies selected text to clipboard. No-op if no selection or
+// handleCopy copies selected text to clipboard. Also writes to PRIMARY
+// when the clipboard adapter supports it. No-op if no selection or
 // clipboard is unavailable.
 func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, kd *KeyEventData) {
 	if ep.clipboard == nil || !cb.HasSelection() {
@@ -758,6 +859,9 @@ func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, kd *KeyEventData) 
 		return
 	}
 	_ = ep.clipboard.Write(ClipboardText, selected)
+	if pc, ok := ep.clipboard.(PrimaryClipboard); ok {
+		_ = pc.WritePrimary(ClipboardText, selected)
+	}
 }
 
 // handlePaste inserts clipboard text at cursor. No-op if field is
@@ -793,8 +897,8 @@ func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, kd *KeyEventData)
 	cb.ClearSelection()
 }
 
-// handleCut copies selected text to clipboard and deletes the selection.
-// No-op if no selection or clipboard is unavailable.
+// handleCut copies selected text to clipboard (and PRIMARY) and deletes
+// the selection. No-op if no selection or clipboard is unavailable.
 func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, kd *KeyEventData) {
 	if ep.clipboard == nil || !cb.HasSelection() {
 		return
@@ -804,6 +908,9 @@ func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, kd *KeyEventData) {
 		return
 	}
 	_ = ep.clipboard.Write(ClipboardText, selected)
+	if pc, ok := ep.clipboard.(PrimaryClipboard); ok {
+		_ = pc.WritePrimary(ClipboardText, selected)
+	}
 
 	start, end := cb.SelectionRange()
 	if start < 0 {
@@ -846,4 +953,12 @@ func propagateFocusWalk(n *render.RenderNode, targetBinding any) {
 	for i := range n.Children {
 		propagateFocusWalk(&n.Children[i], targetBinding)
 	}
+}
+
+// abs returns the absolute value of x as a float64.
+func abs(x float64) float64 {
+	if x < 0 {
+		return -x
+	}
+	return x
 }

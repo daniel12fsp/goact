@@ -1663,3 +1663,57 @@ func TestReadOnlyAcceptsShiftHomeEnd(t *testing.T) {
 		t.Errorf("text = %q, want %q", got, "hello")
 	}
 }
+
+// ---------------------------------------------------------------------------
+// PlaceCursor / SetCursorAndSelection
+// ---------------------------------------------------------------------------
+
+func TestPlaceCursor(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	selStart := 2
+	selEnd := 4
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	b.PlaceCursor(3)
+
+	if s.Cursor() != 3 {
+		t.Errorf("cursor after PlaceCursor(3) = %d, want 3", s.Cursor())
+	}
+	if selStart != 3 || selEnd != 3 {
+		t.Errorf("selection after PlaceCursor = (%d,%d), want (3,3)", selStart, selEnd)
+	}
+}
+
+func TestPlaceCursorNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{} // State is nil
+	b.PlaceCursor(5) // must not panic
+}
+
+func TestSetCursorAndSelection(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0
+	selStart := 0
+	selEnd := 0
+	s := NewState(&text, &cursor, &selStart, &selEnd)
+	b := NewBinding(Props{}, s)
+
+	b.SetCursorAndSelection(4, 1, 3)
+
+	if s.Cursor() != 4 {
+		t.Errorf("cursor after SetCursorAndSelection = %d, want 4", s.Cursor())
+	}
+	if selStart != 1 || selEnd != 3 {
+		t.Errorf("selection after SetCursorAndSelection = (%d,%d), want (1,3)", selStart, selEnd)
+	}
+}
+
+func TestSetCursorAndSelectionNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{} // State is nil
+	b.SetCursorAndSelection(1, 0, 5) // must not panic
+}

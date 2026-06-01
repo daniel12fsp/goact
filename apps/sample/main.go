@@ -110,11 +110,12 @@ func main() {
 		ops := layout.BuildDrawOps(positionedNodes)
 
 		var buf *headless.PixelBuffer
+		rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
 
 		switch cfg.Mode {
 		case core.ModeHeadless:
 			// Headless snapshot path: render into PixelBuffer via headless rasterizer.
-			buf = renderBuffer(wPx, hPx, ops)
+			buf = rast.Snapshot(wPx, hPx, ops, nil)
 
 			hdrv, ok := driver.(*headless.Driver)
 			if !ok {
@@ -134,7 +135,7 @@ func main() {
 			}
 
 		default:
-			buf = renderBuffer(wPx, hPx, ops)
+			buf = rast.Snapshot(wPx, hPx, ops, nil)
 			if x11drv, ok := driver.(*x11driver.Driver); ok {
 				_ = x11drv.DrawPixelBuffer(buf)
 				_ = driver.Present()
@@ -163,13 +164,8 @@ type pixelBufferDrawer interface {
 	DrawPixelBuffer(*headless.PixelBuffer) error
 }
 
-func renderBuffer(width, height int, ops []layout.DrawOp) *headless.PixelBuffer {
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
-	return rast.Snapshot(width, height, ops, nil)
-}
-
-func drawFrame(driver core.Driver, width, height int, ops []layout.DrawOp) error {
-	buf := renderBuffer(width, height, ops)
+func drawFrame(rast *renderhless.Rasterizer, driver core.Driver, width, height int, ops []layout.DrawOp) error {
+	buf := rast.Snapshot(width, height, ops, nil)
 	if d, ok := driver.(*headless.Driver); ok {
 		return d.WriteBackBuffer(buf.Pixels)
 	}
@@ -183,6 +179,11 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 	// Create the global event pipeline.
 	pipeline := core.NewEventPipeline()
 	pipeline.SetDirtyCallback(func() { rt.MarkDirty() })
+	pipeline.SetClipboard(driver.Clipboard())
+	pipeline.SetDriver(driver)
+
+	// Persistent rasterizer for blink state across frames.
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
 
 	// Mark dirty at the start so the first frame renders.
 	rt.MarkDirty()
@@ -235,7 +236,10 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 			}
 			pipeline.UpdateTree(hitResults)
 
-			if err := drawFrame(driver, w, h, ops); err != nil {
+			// Sync cursor blink state from runtime to rasterizer.
+			rast.SetCursorBlinkVisible(rt.CursorBlinkVisible())
+
+			if err := drawFrame(rast, driver, w, h, ops); err != nil {
 				fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
 				return 1
 			}

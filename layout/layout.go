@@ -39,9 +39,10 @@ type HitRegion struct {
 	InstanceKey  render.InstanceKey
 	InputBinding any // core.InputBinding for focus/key routing
 
-	TabIndex    int          // sort key for Tab navigation; -1=unset/order last, 0=first
-	ScrollAxis  int          // scroll direction (0=none, 1=vertical, 2=horizontal, 3=both)
-	CursorShape cursor.Shape // cursor to display on hover
+	TabIndex      int          // sort key for Tab navigation; -1=unset/order last, 0=first
+	ScrollAxis    int          // scroll direction (0=none, 1=vertical, 2=horizontal, 3=both)
+	CursorShape   cursor.Shape // cursor to display on hover
+	GlyphAdvances []int        // per-rune pixel advance widths (nil when unavailable)
 }
 
 const (
@@ -121,31 +122,33 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 			ea[k] = v
 		}
 		regions = append(regions, HitRegion{
-			Rect:         myRect,
-			Action:       n.EventActions["click"],
-			EventActions: ea,
-			Z:            z,
-			NodeKind:     n.Kind,
-			InstanceKey:  n.InstanceKey,
-			InputBinding: n.InputBinding,
-			TabIndex:     n.TabIndex,
-			ScrollAxis:   n.ScrollAxis,
-			CursorShape:  n.CursorShape,
+			Rect:          myRect,
+			Action:        n.EventActions["click"],
+			EventActions:  ea,
+			Z:             z,
+			NodeKind:      n.Kind,
+			InstanceKey:   n.InstanceKey,
+			InputBinding:  n.InputBinding,
+			TabIndex:      n.TabIndex,
+			ScrollAxis:    n.ScrollAxis,
+			CursorShape:   n.CursorShape,
+			GlyphAdvances: n.GlyphAdvances,
 		})
 	}
 	// Also emit a hit region for nodes with an InputBinding (text inputs)
 	// even without explicit EventActions, so they can receive focus via click.
 	if n.InputBinding != nil && len(n.EventActions) == 0 {
 		regions = append(regions, HitRegion{
-			Rect:         myRect,
-			Action:       "",
-			Z:            z,
-			NodeKind:     n.Kind,
-			InstanceKey:  n.InstanceKey,
-			InputBinding: n.InputBinding,
-			TabIndex:     n.TabIndex,
-			ScrollAxis:   n.ScrollAxis,
-			CursorShape:  n.CursorShape,
+			Rect:          myRect,
+			Action:        "",
+			Z:             z,
+			NodeKind:      n.Kind,
+			InstanceKey:   n.InstanceKey,
+			InputBinding:  n.InputBinding,
+			TabIndex:      n.TabIndex,
+			ScrollAxis:    n.ScrollAxis,
+			CursorShape:   n.CursorShape,
+			GlyphAdvances: n.GlyphAdvances,
 		})
 	}
 

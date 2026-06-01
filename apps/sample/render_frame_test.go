@@ -6,7 +6,9 @@ import (
 	headless "toolkit/adapter/headless"
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/font"
 	"toolkit/layout"
+	renderhless "toolkit/renderer/headless"
 	"toolkit/styles"
 )
 
@@ -23,7 +25,8 @@ func TestDrawFrameWritesHeadlessBackBuffer(t *testing.T) {
 		Style: "sample-test-red",
 		Rect:  flex.Rect{Width: 4, Height: 4},
 	}}
-	if err := drawFrame(driver, 4, 4, ops); err != nil {
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	if err := drawFrame(rast, driver, 4, 4, ops); err != nil {
 		t.Fatalf("drawFrame: %v", err)
 	}
 	if err := driver.Present(); err != nil {

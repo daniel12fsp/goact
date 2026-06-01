@@ -114,6 +114,16 @@ func InputField(text string, cursorPos int, selStart int, selEnd int, placeholde
 		n.Payload = cfg.payload
 	}
 	applyExtraConfig(n, cfg)
+
+	// Compute per-rune glyph advances for click-to-position mapping.
+	// Bitmap font: fixed 8px advance per rune.
+	runes := []rune(text)
+	advances := make([]int, len(runes))
+	for i := range advances {
+		advances[i] = 8
+	}
+	n.GlyphAdvances = advances
+
 	flex.WithItem(n, flex.WithItemWidth(160), flex.WithItemHeight(24))
 	return n
 }

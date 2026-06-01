@@ -1,6 +1,6 @@
 ---
 name: codebase-planning-task
-description: Claude Code/Cursor-style planning skill for features, refactors, bug fixes, regressions, failing tests, runtime issues, diagnostic logging/instrumentation, integration-test trigger flow, and Function Interaction DAGs. Use when the user asks to plan code changes, investigate/debug a bug, add logs to find why something did not trigger, map function interactions/pass points, or produce a repo-grounded implementation plan with structural file changes, DAGs, interfaces, validation, risks, and rollback.
+description: Claude Code/Cursor-style planning skill for features, refactors, bug fixes, regressions, failing tests, runtime issues, diagnostic logging/instrumentation, integration-test trigger flow, and token-light Function Interaction DAG traces. Use when the user asks to plan code changes, investigate/debug a bug, add logs to find why something did not trigger, map function interactions/pass points, or produce a repo-grounded implementation plan with execution levels, trace paths, interfaces, validation, risks, and rollback.
 ---
 
 # Codebase Planning Task Skill
@@ -40,23 +40,30 @@ For bug/debug prompts, the output is still a plan. Do not patch source code unle
 
 ## Bug and diagnostic recon policy
 
-When the prompt is `bug_prompt`, `debug_prompt`, or `mixed_prompt`, recon must identify:
+When the prompt is `bug_prompt`, `debug_prompt`, or `mixed_prompt`, recon must enforce a strict Test-Trace-Fix-Clean loop:
+
+1. **Reproduce:** identify an existing failing unit/integration test or plan the smallest deterministic test that triggers the defect. A failing test target is mandatory before any fix task.
+2. **Trace:** plan targeted, temporary diagnostic logs, test assertions, or fake-adapter observations only along the suspected trigger path and only for the failing test run.
+3. **Fix:** plan the logic correction that makes the failing test pass.
+4. **Clean:** plan removal of all temporary diagnostic instrumentation, then re-run the target validation without it.
+
+Recon must identify:
 
 - reported symptom, expected behavior, actual behavior, and trigger path;
-- reproduction command, failing test, stack trace, log excerpt, or absence of evidence;
+- exact reproduction command, failing test, stack trace, log excerpt, or absence of evidence;
 - likely entry points, handlers, event routes, plugin/adapter boundaries, and guard conditions;
 - integration-test entrypoints, public APIs, adapters/fakes, dispatched events, guard/filter functions, target handlers, side effects, and assertion/pass points;
 - recent or related code paths that could suppress the trigger;
 - existing logging/tracing conventions and test fakes;
-- minimal diagnostic logs/traces attached to specific function DAG nodes/edges, with log level, stable message, fields, redaction needs, and removal/guard condition.
+- minimal diagnostic logs/traces attached to specific trigger-trace nodes/edges, with log level, stable message, fields, redaction needs, and removal/guard condition.
 
-**Data field provenance check.** For every structured data type consumed at a DAG node (struct fields read via `.Field`), trace back to verify each field has a producer that populates it. A field that is always zero/nil/empty at the point of consumption is a drop point. This is distinct from type compatibility — two types can be compatible but the concrete value's fields may be unpopulated.
+**Data field provenance check.** For every structured data type consumed at a trigger-trace node (struct fields read via `.Field`), trace back to verify each field has a producer that populates it. A field that is always zero/nil/empty at the point of consumption is a drop point. This is distinct from type compatibility — two types can be compatible but the concrete value's fields may be unpopulated.
 
 **Production vs test path divergence check.** When integration tests pass but the bug manifests in production, compare the test harness data path to the production data path for the same function flow. Identify every place where test fakes/stubs/drivers populate data fields differently from production adapters/drivers. The divergence point is a candidate drop point.
 
-**Seam/TODO/placeholder detection.** Search the trigger path (all files in the Function DAG) for comments containing: `TODO`, `FIXME`, `not decoded`, `not populated`, `placeholder`, `seam`, `stub`, `not yet`, `not implemented`. Each such comment adjacent to a DAG node or data field is a confirmed gap. This is not a fuzzy suggestion — treat these as red flags that must be resolved in the plan.
+**Seam/TODO/placeholder detection.** Search the trigger path files for comments containing: `TODO`, `FIXME`, `not decoded`, `not populated`, `placeholder`, `seam`, `stub`, `not yet`, `not implemented`. Each such comment adjacent to a trace node or data field is a confirmed gap. This is not a fuzzy suggestion — treat these as red flags that must be resolved in the plan.
 
-Diagnostic logs are instrumentation, not proof. Prefer deterministic reproduction and tests first. If logs are needed, plan them as temporary or gated unless the codebase already has permanent structured logging for that path. Logs must attach to Function Interaction DAG nodes/edges, especially entrypoint, guard/filter drop points, adapter/fake boundaries, and final pass point. Any diagnostic-only log/test hook added to find the bug must have an explicit cleanup/removal task after the root cause is confirmed and covered by deterministic validation. Permanent logs are allowed only when justified as product/ops observability, with level, redaction, and noise controls.
+Diagnostic logs are instrumentation, not proof. Tests are the proof. If logs are needed, plan them as temporary or gated unless the codebase already has permanent structured logging for that path. Logs must attach to trigger-trace nodes/edges, especially entrypoint, guard/filter drop points, adapter/fake boundaries, and final pass point. Any diagnostic-only log/test hook added to find the bug must have an explicit cleanup/removal task after the root cause is confirmed and covered by deterministic validation. Permanent logs are allowed only when justified as product/ops observability, with level, redaction, and noise controls.
 
 ## Workflow state machine
 
@@ -65,7 +72,7 @@ Diagnostic logs are instrumentation, not proof. Prefer deterministic reproductio
 | `codebase_recon` | skill starts and repo access exists | inspect relevant files, infer architecture/commands/contracts | unresolved material decision -> `interview`; none or `generate draft now` -> `draft_plan_review` |
 | `interview` | a material decision remains | ask exactly one question using `templates/interview-question.md` | answer recorded -> next question or `draft_plan_review` |
 | `draft_plan_review` | all material decisions resolved, or user says `generate draft now` | generate full Machine Implementation Plan in-session, self-check, derive Human Review Summary, show summary + menu | `approved`, `request_changes`, `has_questions`, `show_machine_plan` |
-| `replan` | user requests changes or plan-affecting detail changes | re-interview affected branch, regenerate full plan, recompute DAG/levels/traceability/self-check | return to `draft_plan_review` |
+| `replan` | user requests changes or plan-affecting detail changes | re-interview affected branch, regenerate full plan, recompute execution levels, trigger trace, coverage map, and self-check | return to `draft_plan_review` |
 | `approved_final` | user says `approved` from review | save approved Markdown only | final chat response is only the saved path |
 
 Supported commands and equivalent natural language:
@@ -112,7 +119,7 @@ Track evidence internally as stable IDs:
 
 ## Interview policy
 
-Ask only when a material decision remains unresolved. Material decisions affect API/interface contracts, data shape, persistence, security/permissions, user-visible behavior, compatibility, package boundaries, validation strategy, mutation/rollout, file-order DAG, or execution levels.
+Ask only when a material decision remains unresolved. Material decisions affect API/interface contracts, data shape, persistence, security/permissions, user-visible behavior, compatibility, package boundaries, validation strategy, mutation/rollout, file execution order, or execution levels.
 
 Question rules:
 
@@ -134,11 +141,11 @@ Use stable IDs so review/replan commands can target parts precisely:
 - `E#` codebase evidence
 - `D#` bug/diagnostic evidence
 - `I#` interface contracts
-- `F#` file DAG nodes
-- `FN#` function interaction DAG nodes
+- `F#` file/execution-level nodes
+- `FN#` trigger-trace nodes
 - `P#` integration-test pass points
-- `L#` diagnostic logs/instrumentation points
-- `LC#` diagnostic log cleanup/removal items
+- `L#` temporary or permanent diagnostic instrumentation points
+- `LC#` diagnostic cleanup/removal items
 - `T#` implementation tasks
 - `S#` snippets
 - `R#` risks/edge cases
@@ -146,34 +153,37 @@ Use stable IDs so review/replan commands can target parts precisely:
 - `M#` mutation warnings
 - `RB#` rollback items
 - `Q#` open questions
-- `DTM#` dependency traceability rows
+- `CM#` compact coverage-map rows
 - `DP#` data provenance entries (record which field is consumed where, and which node/function populates it)
 
 ### Interface-first plan
 
 Define interfaces before tasks. Include applicable public API signatures, internal function signatures, types/data models, props, events, routes, config/env, storage schema, DB/migration boundaries, CLI args, generated artifacts, and test fixture contracts.
 
-### File Modification DAG
+### Diagnostic enforcement
 
-- DAG nodes are files or file groups only.
-- Edge `A --> B` means B depends on A and A must be changed first.
-- Include Mermaid graph, execution levels, cycle/conflict check, and parallel-safe batches.
+Logs are not proofs; tests are. For any bug, regression, or missed-trigger plan, the first implementation task MUST be a deterministic failing test or exact failing test target. Diagnostic logs/assertions are only temporary tools to find the gap during local test execution and must be paired with a cleanup task plus post-clean validation before final commit.
+
+### Execution/File Levels
+
+- Nodes are files or tight file groups only.
+- Use a compact level list, not Mermaid.
+- Each level lists file ID, path, role/change, and `depends on` IDs.
 - Same-level nodes are parallel-safe unless they share a file/interface, depend on the same unresolved assumption, affect tightly coupled behavior, or require sequential validation.
 - If there is a cycle or unclear dependency, stop and convert it into an interview/refactor decision.
 
-### Function Interaction DAG
+### Trigger Trace / Function Interaction DAG
 
 Required for bug/debug/mixed prompts that mention bugs, integration tests, missed triggers, logs, Function Interaction DAG, call graph, function flow, or pass points. Optional otherwise.
 
-- DAG nodes are functions, methods, integration-test entrypoints, public APIs, adapters/fakes, dispatched events, target handlers, side effects, or assertion/pass points.
-- Include both a Mermaid graph and a node/edge table.
-- Each node must include exact symbol/function name when discoverable, file path, role, and whether it is production, test, fake/adapter, event, side effect, or assertion.
-- Each edge must state why flow moves or stops: `call`, `event`, `return`, `side-effect`, `guard`, `filter`, `nil/no-op`, `async boundary`, `fake adapter`, `error path`, or `transform` (for edges where the data shape changes — struct construction, field mapping, type conversion).
-- Mark suspected drop points explicitly. For missed-trigger bugs, do not show only the happy path.
-- Define pass points (`P#`) as exact integration-test checkpoints where flow must be proven: assertion function, expected state/event/output, and upstream function edge that must have executed.
+- Use one adjacency-list path, not Mermaid and not separate node/edge tables.
+- Format: `FN1 (test entry: TestName, path/file_test.go) -> FN2 (API: Package.Func, path/file.go) -> FN3 (handler: handleEvent, path/file.go) -> [DP1 drop: guard/filter/nil/no-op] -> P1 (assert: require.Equal, path/file_test.go)`.
+- Include branch paths only when they explain a drop point; do not render happy-path-only traces for missed-trigger bugs.
+- Each edge must include a terse reason inline or as a compact edge list: `call`, `event`, `return`, `side-effect`, `guard`, `filter`, `nil/no-op`, `async boundary`, `fake adapter`, `error path`, or `transform`.
+- Define pass points (`P#`) as exact integration-test checkpoints where flow must be proven: assertion function, expected state/event/output, and upstream edge that must have executed.
 - Prefer observable integration outcomes for pass points, then fake-adapter observations, and only use internal function assertions when no public behavior proves the path.
-- Attach every diagnostic log/instrumentation point (`L#`) to a specific function DAG node or edge.
-- For every temporary diagnostic log/instrumentation point, define the exact removal condition, cleanup file/task, and validation that proves the bug fix still passes after the diagnostic code is removed.
+- Attach every diagnostic instrumentation point (`L#`) to a specific trace node or edge.
+- For every temporary diagnostic point, define the exact cleanup file/task and validation that proves the bug fix still passes after the diagnostic code is removed.
 - Do not leave investigation-only logs in the final implementation plan unless they are converted to justified permanent/gated observability.
 
 ### Validation
@@ -237,5 +247,5 @@ A plan is valid only as a complete reviewed artifact. If any objective, assumpti
 2. interview only the affected branch;
 3. update assumptions and decisions;
 4. regenerate the full plan;
-5. recompute file DAG, execution levels, traceability matrices, and self-check;
+5. recompute execution levels, trigger trace, compact coverage map, and self-check;
 6. return to `draft_plan_review`.

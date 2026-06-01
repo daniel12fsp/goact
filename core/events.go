@@ -186,4 +186,10 @@ type InputBinding interface {
 	ApplyEvent(Event) bool
 	Changed() bool
 	ResetChanged()
+
+	// PlaceCursor sets the cursor to runeOffset and clears any selection.
+	PlaceCursor(runeOffset int)
+	// SetCursorAndSelection sets cursor to cursorOffset and selection
+	// to [selStart, selEnd). Caller provides a normalized, clamped range.
+	SetCursorAndSelection(cursorOffset, selStart, selEnd int)
 }
