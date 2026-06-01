@@ -1,5 +1,7 @@
 package input
 
+import "unicode/utf8"
+
 // Binding wires Props to State and tracks whether the text changed.
 type Binding struct {
 	Props         Props
@@ -45,4 +47,37 @@ func (b *Binding) Disabled() bool {
 // ReadOnly returns whether the input is read-only.
 func (b *Binding) ReadOnly() bool {
 	return b.Props.ReadOnly
+}
+
+// Text returns the current text value from the backing state.
+// Returns empty string if state is nil.
+func (b *Binding) Text() string {
+	if b.State == nil {
+		return ""
+	}
+	return b.State.Text()
+}
+
+// SelectionRange returns the normalized selection [start, end) in rune offsets.
+// Returns -1, -1 when there is no selection or selection is unsupported.
+func (b *Binding) SelectionRange() (int, int) {
+	if b.State == nil || !b.State.HasSelection() {
+		return -1, -1
+	}
+	start := *b.State.selStartPtr
+	end := *b.State.selEndPtr
+	if start > end {
+		start, end = end, start
+	}
+	runeLen := utf8.RuneCountInString(b.State.Text())
+	if start < 0 {
+		start = 0
+	}
+	if end > runeLen {
+		end = runeLen
+	}
+	if start >= end {
+		return -1, -1
+	}
+	return start, end
 }

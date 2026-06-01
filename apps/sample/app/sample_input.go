@@ -23,8 +23,10 @@ type SampleInput struct {
 	props   component.PropsBox[SampleInputProps]
 	binding *input.Binding
 	label   *signal.Signal[string]
-	text    string
-	cursor  int
+	text     string
+	cursor   int
+	selStart int
+	selEnd   int
 }
 
 // NewSampleInput creates a SampleInput with the given props.
@@ -36,7 +38,7 @@ func NewSampleInput(props SampleInputProps) *SampleInput {
 	}
 	s.binding = input.NewBinding(input.Props{
 		Placeholder: props.Placeholder,
-	}, input.NewState(&s.text, &s.cursor, nil, nil))
+	}, input.NewState(&s.text, &s.cursor, &s.selStart, &s.selEnd))
 	s.Scope().AddSignal(s.label)
 	return s
 }
@@ -47,7 +49,7 @@ func (s *SampleInput) Render() render.RenderNode {
 	lbl := dsl.Text(s.label.Get(),
 		dsl.WithStyle(styles.WithForeground(styles.NewColor(226, 232, 240, 255))),
 	)
-	inputNode := dsl.InputField(s.text, s.cursor, 0, 0, s.binding.Props.Placeholder, s.binding,
+	inputNode := dsl.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.binding.Props.Placeholder, s.binding,
 		dsl.WithStyle(
 			styles.WithBackground(styles.NewColor(248, 250, 252, 255)),
 			styles.WithForeground(styles.NewColor(15, 23, 42, 255)),

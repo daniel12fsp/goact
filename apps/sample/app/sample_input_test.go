@@ -133,6 +133,65 @@ func TestSampleInput_HandleEventImplementsTarget(t *testing.T) {
 	var _ core.Target = s
 }
 
+func TestSampleInput_CtrlASelectAllRendersSelection(t *testing.T) {
+	s := NewSampleInput(SampleInputProps{Placeholder: "type"})
+
+	// Type "hello".
+	for _, r := range "hello" {
+		s.binding.ApplyEvent(core.Event{
+			Type: core.EventKeyDown,
+			Data: core.KeyEventData{Rune: r},
+		})
+	}
+	s.OnEvent(core.Event{Type: core.EventChange})
+
+	// Ctrl+A: select all.
+	s.binding.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Rune: 'a', Modifiers: core.CtrlMask},
+	})
+
+	node := s.Render()
+	if len(node.Children) < 1 {
+		t.Fatal("expected at least 1 child")
+	}
+	inputNode := &node.Children[0]
+	if inputNode.SelectionStart != 0 || inputNode.SelectionEnd != 5 {
+		t.Errorf("selection = (%d,%d), want (0,5)", inputNode.SelectionStart, inputNode.SelectionEnd)
+	}
+}
+
+func TestSampleInput_ShiftArrowExtendsSelection(t *testing.T) {
+	s := NewSampleInput(SampleInputProps{})
+
+	// Type "hello".
+	for _, r := range "hello" {
+		s.binding.ApplyEvent(core.Event{
+			Type: core.EventKeyDown,
+			Data: core.KeyEventData{Rune: r},
+		})
+	}
+	s.OnEvent(core.Event{Type: core.EventChange})
+
+	// Shift+ArrowLeft once from end: extends selection (4,5).
+	s.binding.ApplyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowLeft", Modifiers: core.ShiftMask},
+	})
+
+	node := s.Render()
+	if len(node.Children) < 1 {
+		t.Fatal("expected at least 1 child")
+	}
+	inputNode := &node.Children[0]
+	if inputNode.SelectionStart != 4 || inputNode.SelectionEnd != 5 {
+		t.Errorf("selection = (%d,%d), want (4,5)", inputNode.SelectionStart, inputNode.SelectionEnd)
+	}
+	if inputNode.CursorPos != 4 {
+		t.Errorf("cursor = %d, want 4", inputNode.CursorPos)
+	}
+}
+
 // findInputLabel walks the render tree to find the label text node
 // (the second child of the column, which is a KindText node).
 func findInputLabel(node render.RenderNode) *render.RenderNode {
