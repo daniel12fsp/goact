@@ -225,6 +225,141 @@ func TestInputIntegration_SelectionShiftArrow(t *testing.T) {
 }
 
 // ──────────────────────────────────────────────
+// Regression: Arrow keys move caret and schedule redraw
+// ──────────────────────────────────────────────
+
+func TestInputIntegration_ArrowKeysMarkDirty(t *testing.T) {
+	p := core.NewEventPipeline()
+
+	binding, text, cursor, selStart, selEnd := makeInputBinding()
+	*text = "abc"
+	*cursor = 2
+	*selStart = 2
+	*selEnd = 2
+	rec := newRecorder("input")
+
+	dirty := false
+	p.SetDirtyCallback(func() { dirty = true })
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:         flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:       "input",
+			Z:            1,
+			InputBinding: binding,
+			TabIndex:     0,
+		},
+	}})
+	p.FocusManager().Focus(rec)
+
+	handled := p.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowLeft", Source: "test"},
+	}}, rec)
+	if !handled {
+		t.Fatal("ArrowLeft cursor movement was not handled/dirty")
+	}
+	if !dirty {
+		t.Fatal("ArrowLeft cursor movement did not invoke dirty callback")
+	}
+	if *cursor != 1 {
+		t.Fatalf("cursor after ArrowLeft = %d, want 1", *cursor)
+	}
+	assertNoChangeEvent(t, rec.events)
+
+	dirty = false
+	rec.events = nil
+	handled = p.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowRight", Source: "test"},
+	}}, rec)
+	if !handled {
+		t.Fatal("ArrowRight cursor movement was not handled/dirty")
+	}
+	if !dirty {
+		t.Fatal("ArrowRight cursor movement did not invoke dirty callback")
+	}
+	if *cursor != 2 {
+		t.Fatalf("cursor after ArrowRight = %d, want 2", *cursor)
+	}
+	assertNoChangeEvent(t, rec.events)
+
+	dirty = false
+	rec.events = nil
+	*cursor = 0
+	handled = p.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowLeft", Source: "test"},
+	}}, rec)
+	if handled {
+		t.Fatal("ArrowLeft at start should not be handled/dirty")
+	}
+	if dirty {
+		t.Fatal("ArrowLeft at start should not invoke dirty callback")
+	}
+	if *cursor != 0 {
+		t.Fatalf("cursor after ArrowLeft at start = %d, want 0", *cursor)
+	}
+	assertNoChangeEvent(t, rec.events)
+}
+
+func assertNoChangeEvent(t *testing.T, events []core.Event) {
+	t.Helper()
+	for _, evt := range events {
+		if evt.Type == core.EventChange {
+			t.Fatalf("unexpected EventChange for cursor-only movement: %+v", evt)
+		}
+	}
+}
+
+func TestCaretMovementResetsBlinkVisible(t *testing.T) {
+	clk := testkit.NewClock()
+	rt := core.NewRuntime(clk, 0)
+	clk.Advance(530 * time.Millisecond)
+	rt.EndFrame()
+	if rt.CursorBlinkVisible() {
+		t.Fatal("expected blink hidden before caret movement")
+	}
+
+	p := core.NewEventPipeline()
+	p.SetInputActivityCallback(func() { rt.ResetCursorBlink() })
+
+	binding, text, cursor, selStart, selEnd := makeInputBinding()
+	*text = "abc"
+	*cursor = 2
+	*selStart = 2
+	*selEnd = 2
+	rec := newRecorder("input")
+
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:         flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:       "input",
+			Z:            1,
+			InputBinding: binding,
+			TabIndex:     0,
+		},
+	}})
+	p.FocusManager().Focus(rec)
+
+	handled := p.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowLeft", Source: "test"},
+	}}, rec)
+	if !handled {
+		t.Fatal("ArrowLeft cursor movement was not handled")
+	}
+	if *cursor != 1 {
+		t.Fatalf("cursor after ArrowLeft = %d, want 1", *cursor)
+	}
+	if !rt.CursorBlinkVisible() {
+		t.Fatal("caret movement did not reset hidden blink to visible")
+	}
+	assertNoChangeEvent(t, rec.events)
+}
+
+// ──────────────────────────────────────────────
 // Test 3: Ctrl+A select all
 // ──────────────────────────────────────────────
 
@@ -482,13 +617,13 @@ func TestInputIntegration_ValidationError(t *testing.T) {
 	selEnd := 0
 	state := input.NewState(&text, &cursor, &selStart, &selEnd)
 	binding := input.NewBinding(input.Props{
-			Validate: func(txt string) error {
-				if len([]rune(txt)) < 3 {
-					return errTooShort
-				}
-				return nil
-			},
-		}, state)
+		Validate: func(txt string) error {
+			if len([]rune(txt)) < 3 {
+				return errTooShort
+			}
+			return nil
+		},
+	}, state)
 	rec := newRecorder("input")
 
 	p.UpdateTree([]core.HitResult{{
@@ -870,9 +1005,9 @@ func TestInputIntegration_RapidEvents(t *testing.T) {
 		Key('a', 0).Key('b', 0).Key('c', 0).
 		Key('d', 0).Key('e', 0).Key('f', 0).
 		KeyDown("Backspace", 0). // delete 'f'
-		KeyDown("ArrowLeft", 0).  // cursor at 4
-		KeyDown("ArrowLeft", 0).  // cursor at 3
-		KeyDown("Delete", 0).     // delete 'd'
+		KeyDown("ArrowLeft", 0). // cursor at 4
+		KeyDown("ArrowLeft", 0). // cursor at 3
+		KeyDown("Delete", 0).    // delete 'd'
 		Wait(50 * time.Millisecond)
 	if err := seq.Run(h); err != nil {
 		t.Fatal(err)

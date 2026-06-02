@@ -58,6 +58,15 @@ func (b *Binding) Text() string {
 	return b.State.Text()
 }
 
+// Cursor returns the current cursor position from the backing state.
+// Returns 0 if state is nil.
+func (b *Binding) Cursor() int {
+	if b.State == nil {
+		return 0
+	}
+	return b.State.Cursor()
+}
+
 // SelectionRange returns the normalized selection [start, end) in rune offsets.
 // Returns -1, -1 when there is no selection or selection is unsupported.
 func (b *Binding) SelectionRange() (int, int) {

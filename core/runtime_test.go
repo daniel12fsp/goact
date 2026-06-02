@@ -362,10 +362,15 @@ func TestCursorBlink_ResetRestartsBlink(t *testing.T) {
 		t.Fatal("expected blink to toggle to hidden")
 	}
 
-	// Reset should restore visible.
+	// Reset should restore visible and restart the interval.
 	rt.Reset()
 	if !rt.CursorBlinkVisible() {
-		t.Error("expected blink visible after Reset")
+		t.Fatal("expected blink visible after Reset")
+	}
+	fc.Advance(529 * time.Millisecond)
+	rt.EndFrame()
+	if !rt.CursorBlinkVisible() {
+		t.Fatal("expected blink to remain visible until a full interval after Reset")
 	}
 }
 
@@ -378,5 +383,35 @@ func TestCursorBlink_VisibleAfterNoTimePassed(t *testing.T) {
 	rt.EndFrame()
 	if !rt.CursorBlinkVisible() {
 		t.Error("expected blink visible with no time passed")
+	}
+}
+
+func TestCursorBlink_ResetShowsCursorAndRestartsTimer(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	fc.Advance(530 * time.Millisecond)
+	rt.EndFrame()
+	if rt.CursorBlinkVisible() {
+		t.Fatal("expected blink hidden before reset")
+	}
+
+	fc.Advance(100 * time.Millisecond)
+	rt.ResetCursorBlink()
+	if !rt.CursorBlinkVisible() {
+		t.Fatal("expected blink visible after reset")
+	}
+
+	fc.Advance(529 * time.Millisecond)
+	rt.EndFrame()
+	if !rt.CursorBlinkVisible() {
+		t.Fatal("expected blink to remain visible until a full interval after reset")
+	}
+
+	fc.Advance(time.Millisecond)
+	rt.EndFrame()
+	if rt.CursorBlinkVisible() {
+		t.Fatal("expected blink hidden after a full interval from reset")
 	}
 }

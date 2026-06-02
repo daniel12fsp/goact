@@ -17,15 +17,16 @@ import (
 type EventPipeline struct {
 	fm               *FocusManager
 	disp             *Dispatcher
-	regions          []HitResult    // last layout hit-region map
-	onRenderDirty    func()         // callback to mark runtime dirty
-	driver           Driver         // platform driver for cursor changes
-	mouse            MouseState     // pointer state (hover, drag, buttons)
-	mods             ModifierState  // held modifier key state
+	regions          []HitResult     // last layout hit-region map
+	onRenderDirty    func()          // callback to mark runtime dirty
+	onInputActivity  func()          // callback for focused input text/cursor/selection changes
+	driver           Driver          // platform driver for cursor changes
+	mouse            MouseState      // pointer state (hover, drag, buttons)
+	mods             ModifierState   // held modifier key state
 	autoFocusTargets map[Target]bool // targets that have already been auto-focused
 	autoFocusReqs    map[Target]bool // auto-focus requests (set by caller from render tree)
 	disabledTargets  map[Target]bool // targets that are disabled
-	clipboard        Clipboard         // platform clipboard for Ctrl+C/V/X
+	clipboard        Clipboard       // platform clipboard for Ctrl+C/V/X
 }
 
 // MouseState tracks pointer state across the event pipeline.
@@ -50,8 +51,8 @@ type MouseState struct {
 	clickCount      int
 
 	// Input field drag-selection tracking.
-	inputDragAnchor int
-	inputDragTarget Target
+	inputDragAnchor  int
+	inputDragTarget  Target
 	inputDragOriginX float64 // field rect X origin for coordinate→offset mapping
 	inputDragOriginY float64 // field rect Y origin
 }
@@ -72,6 +73,19 @@ func NewEventPipeline() *EventPipeline {
 // a state change that should cause a re-render.
 func (ep *EventPipeline) SetDirtyCallback(fn func()) {
 	ep.onRenderDirty = fn
+}
+
+// SetInputActivityCallback sets a callback invoked when focused input text,
+// cursor, or selection state changes. It is separate from EventChange because
+// cursor-only movement is UI-affecting but not a text mutation.
+func (ep *EventPipeline) SetInputActivityCallback(fn func()) {
+	ep.onInputActivity = fn
+}
+
+func (ep *EventPipeline) notifyInputActivity() {
+	if ep.onInputActivity != nil {
+		ep.onInputActivity()
+	}
 }
 
 // SetDriver sets the platform driver used for cursor changes.
@@ -260,7 +274,12 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	if hit.Region.InputBinding != nil {
 		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
 			ep.fm.Focus(hit.Target)
+			before := snapshotInputPosition(ib)
 			ep.handleInputClick(ib, hit, pd)
+			after := snapshotInputPosition(ib)
+			if inputPositionChanged(before, after) {
+				ep.notifyInputActivity()
+			}
 		}
 	}
 
@@ -328,13 +347,21 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 		}
 	}
 
-	changed := false
+	inputHandled := false
 	if binding != nil {
-		if binding.ApplyEvent(evt) {
-			changed = true
+		before := snapshotInputPosition(binding)
+		textChanged := binding.ApplyEvent(evt)
+		after := snapshotInputPosition(binding)
+		positionChanged := inputPositionChanged(before, after)
+		inputHandled = textChanged || positionChanged
+		if inputHandled {
+			ep.notifyInputActivity()
+		}
+
+		if textChanged {
 			binding.ResetChanged()
 
-			// Dispatch EventChange to the focused target.
+			// Dispatch EventChange to the focused target only for text mutations.
 			changeEvt := Event{
 				Type:   EventChange,
 				Target: focused,
@@ -351,7 +378,38 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	// Dispatch the key event to focused target.
 	ep.disp.DispatchKey(evt, focused)
 
-	return changed
+	return inputHandled
+}
+
+type inputPositionSnapshot struct {
+	hasCursor    bool
+	cursor       int
+	hasSelection bool
+	selStart     int
+	selEnd       int
+}
+
+func snapshotInputPosition(binding InputBinding) inputPositionSnapshot {
+	snap := inputPositionSnapshot{selStart: -1, selEnd: -1}
+	if cr, ok := binding.(interface{ Cursor() int }); ok {
+		snap.hasCursor = true
+		snap.cursor = cr.Cursor()
+	}
+	if sr, ok := binding.(interface{ SelectionRange() (int, int) }); ok {
+		snap.hasSelection = true
+		snap.selStart, snap.selEnd = sr.SelectionRange()
+	}
+	return snap
+}
+
+func inputPositionChanged(before, after inputPositionSnapshot) bool {
+	if before.hasCursor && after.hasCursor && before.cursor != after.cursor {
+		return true
+	}
+	if before.hasSelection && after.hasSelection {
+		return before.selStart != after.selStart || before.selEnd != after.selEnd
+	}
+	return false
 }
 
 // handleShortcut walks the parent chain starting from the focused target,
@@ -655,7 +713,12 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 			if tb, ok2 := ib.(interface{ Text() string }); ok2 {
 				offset = ClosestRuneOffset(xPx, tb.Text(), advances)
 			}
+			before := snapshotInputPosition(ib)
 			ib.SetCursorAndSelection(offset, ep.mouse.inputDragAnchor, offset)
+			after := snapshotInputPosition(ib)
+			if inputPositionChanged(before, after) {
+				ep.notifyInputActivity()
+			}
 			if ep.onRenderDirty != nil {
 				ep.onRenderDirty()
 			}
@@ -753,7 +816,7 @@ type clipboardAwareBinding interface {
 // Double/triple-click thresholds.
 const (
 	doubleClickWindow = 400 * time.Millisecond
-	doubleClickDist    = 5 // pixels (Manhattan distance)
+	doubleClickDist   = 5 // pixels (Manhattan distance)
 )
 
 // handleInputClick routes a button-1 click on an input field to cursor
@@ -835,6 +898,7 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 		return false
 	}
 
+	before := snapshotInputPosition(binding)
 	switch action {
 	case 'c':
 		ep.handleCopy(cb, kd)
@@ -842,6 +906,10 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 		ep.handlePaste(cb, kd)
 	case 'x':
 		ep.handleCut(cb, kd)
+	}
+	after := snapshotInputPosition(binding)
+	if inputPositionChanged(before, after) {
+		ep.notifyInputActivity()
 	}
 
 	return true

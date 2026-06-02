@@ -179,6 +179,7 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 	// Create the global event pipeline.
 	pipeline := core.NewEventPipeline()
 	pipeline.SetDirtyCallback(func() { rt.MarkDirty() })
+	pipeline.SetInputActivityCallback(func() { rt.ResetCursorBlink() })
 	pipeline.SetClipboard(driver.Clipboard())
 	pipeline.SetDriver(driver)
 

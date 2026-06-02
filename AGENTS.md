@@ -13,3 +13,4 @@ No unnecessary UI work every frame
 Type safe
 project in go
 Go idioms and standards
+Quality gate: any command/process must exit 0 to pass.

@@ -36,11 +36,11 @@ func NewRuntime(clock Clock, maxHz float64) *Runtime {
 		period = time.Duration(float64(time.Second) / maxHz)
 	}
 	return &Runtime{
-		clock:               clock,
-		maxHz:               maxHz,
-		minPeriod:           period,
-		cursorBlinkVisible:  true,
-		lastBlinkToggle:     clock.Now(),
+		clock:              clock,
+		maxHz:              maxHz,
+		minPeriod:          period,
+		cursorBlinkVisible: true,
+		lastBlinkToggle:    clock.Now(),
 	}
 }
 
@@ -139,6 +139,13 @@ func (r *Runtime) LifecycleState() LifecycleState {
 // phase. Only meaningful for focused input fields.
 func (r *Runtime) CursorBlinkVisible() bool { return r.cursorBlinkVisible }
 
+// ResetCursorBlink makes the cursor visible immediately and restarts the
+// blink interval from the current clock time.
+func (r *Runtime) ResetCursorBlink() {
+	r.cursorBlinkVisible = true
+	r.lastBlinkToggle = r.clock.Now()
+}
+
 // Reset clears all runtime state including counters and last image.
 func (r *Runtime) Reset() {
 	r.dirty = false
@@ -147,7 +154,7 @@ func (r *Runtime) Reset() {
 	r.counters = FrameCounters{}
 	r.lifecycle = LifecycleStateMachine{}
 	r.cursorBlinkVisible = true
-	r.lastBlinkToggle = time.Time{}
+	r.lastBlinkToggle = r.clock.Now()
 	r.lastImageWidth = 0
 	r.lastImageHeight = 0
 	r.lastImagePixels = nil
