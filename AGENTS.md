@@ -14,3 +14,6 @@ Type safe
 project in go
 Go idioms and standards
 Quality gate: any command/process must exit 0 to pass.
+Before any agent finishes, run ./verify.sh.
+The task is only passed when ./verify.sh reports success and exits 0.
+Any error/failure from ./verify.sh must be fixed, then ./verify.sh rerun until it exits 0 before finishing.
