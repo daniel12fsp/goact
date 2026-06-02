@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"toolkit/core"
+	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/layout"
@@ -211,16 +212,16 @@ func TestInputIntegration_SelectionShiftArrow(t *testing.T) {
 	injectAndProcess(h, p, rec)
 
 	// After "Hello": cursor=5
-	// Shift+Left first: cursor→4, updateSelection(old=5,new=4,shift=true) → (4,5)
-	// Shift+Left second: cursor→3, updateSelection(old=4,new=3,shift=true) → (3,4)
+	// Shift+Left first anchors at 5 and selects (4,5).
+	// Shift+Left second keeps anchor 5 and extends to (3,5).
 	if *text != "Hello" {
 		t.Errorf("text = %q, want %q", *text, "Hello")
 	}
 	if *cursor != 3 {
 		t.Errorf("cursor = %d, want 3", *cursor)
 	}
-	if *selStart != 3 || *selEnd != 4 {
-		t.Errorf("selection = (%d,%d), want (3,4)", *selStart, *selEnd)
+	if *selStart != 3 || *selEnd != 5 {
+		t.Errorf("selection = (%d,%d), want (3,5)", *selStart, *selEnd)
 	}
 }
 
@@ -815,12 +816,12 @@ func TestInputIntegration_DragSelection(t *testing.T) {
 	// Move to (150,25) with button 1 held — triggers EventDrag.
 	h.Driver.QueueEvent(core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: 150, Y: 25, Button: 1},
+		Data: core.PointerEventData{X: 150, Y: 25, Buttons: 1},
 	})
 	// Release.
 	h.Driver.QueueEvent(core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: 150, Y: 25, Button: 0},
+		Data: core.PointerEventData{X: 150, Y: 25, Buttons: 0},
 	})
 
 	injectAndProcess(h, p, rec)
@@ -1271,12 +1272,12 @@ func TestInputIntegration_DragSelectionPosition(t *testing.T) {
 	// Drag to x=10+24 (3 chars in) with button 1 held.
 	h.Driver.QueueEvent(core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: 34, Y: 25, Button: 1},
+		Data: core.PointerEventData{X: 34, Y: 25, Buttons: 1},
 	})
 	// Release.
 	h.Driver.QueueEvent(core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: 34, Y: 25, Button: 0},
+		Data: core.PointerEventData{X: 34, Y: 25, Buttons: 0},
 	})
 
 	injectAndProcess(h, p, rec)
@@ -1325,5 +1326,111 @@ func TestInputIntegration_ClickAtStartOfText(t *testing.T) {
 
 	if cursor != 0 {
 		t.Errorf("cursor = %d, want 0 (click near start of first char)", cursor)
+	}
+}
+
+// TestInputIntegration_ShiftArrowRendersSelection verifies the full loop:
+// shift+arrow events → state update → render → selection pixels.
+func TestInputIntegration_ShiftArrowRendersSelection(t *testing.T) {
+	h := testkit.NewHarness(800, 600)
+	p := core.NewEventPipeline()
+
+	text := "Hello"
+	cursor := 5
+	selStart := 0
+	selEnd := 0
+	state := input.NewState(&text, &cursor, &selStart, &selEnd)
+	binding := input.NewBinding(input.Props{}, state)
+	rec := newRecorder("input")
+
+	advances := []int{8, 8, 8, 8, 8}
+
+	p.UpdateTree([]core.HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:          flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+			Action:        "input",
+			Z:             1,
+			InputBinding:  binding,
+			TabIndex:      0,
+			GlyphAdvances: advances,
+		},
+	}})
+
+	// Click to focus.
+	seq := testkit.NewInputSequence().
+		Move(50, 25).
+		Click(1)
+	if err := seq.Run(h); err != nil {
+		t.Fatal(err)
+	}
+	injectAndProcess(h, p, rec)
+
+	// Manually dispatch Shift+ArrowLeft (simulating separate frames).
+	// Frame 1: Shift key press — sets modifier, returns false (no position change).
+	h.Driver.QueueEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ShiftLeft", Source: "test"},
+	})
+	handled := injectAndProcess(h, p, rec)
+	// ShiftLeft alone on focused input: no text change, no position change → handled=false.
+	_ = handled
+
+	// Frame 2: ArrowLeft with shift held — cursor moves, selection extends.
+	h.Driver.QueueEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowLeft", Source: "test"},
+	})
+	handled = injectAndProcess(h, p, rec)
+	if !handled {
+		t.Error("Shift+ArrowLeft should be handled (position changed)")
+	}
+	if cursor != 4 {
+		t.Errorf("cursor = %d, want 4 after Shift+ArrowLeft", cursor)
+	}
+	if selStart != 4 || selEnd != 5 {
+		t.Errorf("selection = (%d,%d), want (4,5) after Shift+ArrowLeft", selStart, selEnd)
+	}
+
+	// Frame 3: Another ArrowLeft with shift still held → selection extends further.
+	h.Driver.QueueEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowLeft", Source: "test"},
+	})
+	handled = injectAndProcess(h, p, rec)
+	if !handled {
+		t.Error("Second Shift+ArrowLeft should be handled")
+	}
+	if cursor != 3 {
+		t.Errorf("cursor = %d, want 3 after second Shift+ArrowLeft", cursor)
+	}
+	if selStart != 3 || selEnd != 5 {
+		t.Errorf("selection = (%d,%d), want (3,5) after second Shift+ArrowLeft", selStart, selEnd)
+	}
+
+	// Verify that the RenderNode carries correct selection values.
+	node := dsl.InputField(text, cursor, selStart, selEnd, "", binding)
+	if node.SelectionStart != 3 || node.SelectionEnd != 5 {
+		t.Errorf("render node selection = (%d,%d), want (3,5)", node.SelectionStart, node.SelectionEnd)
+	}
+
+	// Build draw ops and check InputFieldData carries selection.
+	ops := layout.BuildDrawOps([]layout.PositionedNode{{
+		Node: *node,
+		Rect: flex.Rect{X: 10, Y: 10, Width: 200, Height: 30},
+		Z:    1,
+	}})
+
+	var found bool
+	for _, op := range ops {
+		if inp, ok := op.Data.(layout.InputFieldData); ok {
+			if inp.SelectionStart != 3 || inp.SelectionEnd != 5 {
+				t.Errorf("draw op selection = (%d,%d), want (3,5)", inp.SelectionStart, inp.SelectionEnd)
+			}
+			found = true
+		}
+	}
+	if !found {
+		t.Error("no InputFieldData draw op found")
 	}
 }

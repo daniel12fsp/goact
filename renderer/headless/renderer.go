@@ -13,7 +13,7 @@ import (
 )
 
 // SelectionHighlightColor is the colour used for selected text background.
-var SelectionHighlightColor = styles.NewColor(59, 130, 246, 80) // blue-ish, semi-transparent
+var SelectionHighlightColor = styles.NewColor(59, 130, 246, 180) // blue-ish, more visible than 80 alpha
 
 // Rasterizer renders layout.DrawOp slices into RGBA PixelBuffers.
 //

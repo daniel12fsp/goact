@@ -11,6 +11,9 @@ type State struct {
 	cursorPtr   *int
 	selStartPtr *int
 	selEndPtr   *int
+
+	selectionAnchor    int
+	selectionAnchorSet bool
 }
 
 // NewState creates a State bound to the given external pointers.
@@ -109,9 +112,28 @@ func (s *State) SetSelection(start, end int) {
 	}
 }
 
+func (s *State) setSelectionAnchor(pos int) {
+	if pos < 0 {
+		pos = 0
+	}
+	if s.textPtr != nil {
+		if n := utf8.RuneCountInString(*s.textPtr); pos > n {
+			pos = n
+		}
+	}
+	s.selectionAnchor = pos
+	s.selectionAnchorSet = true
+}
+
+func (s *State) clearSelectionAnchor() {
+	s.selectionAnchor = 0
+	s.selectionAnchorSet = false
+}
+
 // ClearSelection resets the selection by setting both start and end to the
 // current cursor position. No-op if selection pointers are nil.
 func (s *State) ClearSelection() {
+	s.clearSelectionAnchor()
 	if s.selStartPtr == nil || s.selEndPtr == nil {
 		return
 	}

@@ -95,10 +95,11 @@ type Action struct {
 
 // PointerEventData carries pointer/click event detail from platform adapters.
 type PointerEventData struct {
-	X      float64
-	Y      float64
-	Button int
-	Source string
+	X       float64
+	Y       float64
+	Button  int   // which button changed (0=none changed, 1=primary, 2=auxiliary, 3=secondary)
+	Buttons uint8 // which buttons are currently held (bit 0=primary, 1=auxiliary, 2=secondary)
+	Source  string
 }
 
 // KeyEventData carries keyboard event detail from platform adapters.

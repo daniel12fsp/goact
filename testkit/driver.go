@@ -48,6 +48,9 @@ type Driver struct {
 	lastX float64
 	lastY float64
 
+	// Buttons bitmask of currently held pointer buttons.
+	heldButtons uint8
+
 	// Recorded events
 	events   []core.Event
 	cursor   core.CursorShape
@@ -156,9 +159,12 @@ func (d *Driver) Chan() <-chan core.Event { return nil }
 func (d *Driver) InjectPointer(x, y float64, button int) {
 	d.lastX = x
 	d.lastY = y
+	if button >= 1 && button <= 3 {
+		d.heldButtons |= 1 << (button - 1)
+	}
 	d.events = append(d.events, core.Event{
 		Type: core.EventClick,
-		Data: core.PointerEventData{X: x, Y: y, Button: button, Source: "testkit"},
+		Data: core.PointerEventData{X: x, Y: y, Button: button, Buttons: d.heldButtons, Source: "testkit"},
 	})
 }
 
@@ -168,16 +174,19 @@ func (d *Driver) InjectPointerMove(x, y float64) {
 	d.lastY = y
 	d.events = append(d.events, core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: x, Y: y, Button: 0, Source: "testkit"},
+		Data: core.PointerEventData{X: x, Y: y, Buttons: d.heldButtons, Source: "testkit"},
 	})
 }
 
 // InjectPointerUp enqueues an EventPointer with the given button at the last
 // known pointer position.
 func (d *Driver) InjectPointerUp(button int) {
+	if button >= 1 && button <= 3 {
+		d.heldButtons &^= 1 << (button - 1)
+	}
 	d.events = append(d.events, core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: d.lastX, Y: d.lastY, Button: button, Source: "testkit"},
+		Data: core.PointerEventData{X: d.lastX, Y: d.lastY, Button: button, Buttons: d.heldButtons, Source: "testkit"},
 	})
 }
 
@@ -254,6 +263,7 @@ func (d *Driver) Reset() {
 	d.clipRead = false
 	d.clipWrite = false
 	d.imageCreated = false
+	d.heldButtons = 0
 	d.events = nil
 	d.pollError = nil
 	d.presentError = nil

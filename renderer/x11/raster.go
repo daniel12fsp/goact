@@ -262,25 +262,6 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	totalW := sumAdvancesX11(glyphAdvances)
 	lineH := face.Metrics().LineHeight
 
-	// Selection highlight.
-	if isInput && inp.SelectionStart != inp.SelectionEnd {
-		selStart, selEnd := normalizeSelectionX11(inp.SelectionStart, inp.SelectionEnd, len(runes))
-		selX := originX + sumAdvancesRangeX11(glyphAdvances, 0, selStart)
-		selW := sumAdvancesRangeX11(glyphAdvances, selStart, selEnd)
-		if selW > 0 {
-			selRR := image.Rect(selX, originY, selX+selW, originY+lineH)
-			selRR = selRR.Intersect(cr)
-			if selRR.Dx() > 0 && selRR.Dy() > 0 {
-				xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{selectionPixelX11})
-				if err := xproto.PolyFillRectangleChecked(r.conn, xproto.Drawable(r.window), gc, []xproto.Rectangle{
-					{X: int16(selRR.Min.X), Y: int16(selRR.Min.Y), Width: uint16(selRR.Dx()), Height: uint16(selRR.Dy())},
-				}).Check(); err != nil {
-					return err
-				}
-			}
-		}
-	}
-
 	// Render text glyphs via PutImage.
 	// We render the full text extent into a temporary BGR buffer.
 	textW := originX + totalW
@@ -295,6 +276,26 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	imgW := dstX1 - dstX0
 	imgH := dstY1 - dstY0
 	imgData := make([]byte, imgW*imgH*4)
+
+	// Selection highlight: fill selection range in imgData with selection color.
+	// Placed before glyph rendering so glyphs paint on top of the selection bg.
+	if isInput && inp.SelectionStart != inp.SelectionEnd {
+		selStart, selEnd := normalizeSelectionX11(inp.SelectionStart, inp.SelectionEnd, len(runes))
+		selXStart := originX + sumAdvancesRangeX11(glyphAdvances, 0, selStart) - dstX0
+		selXEnd := originX + sumAdvancesRangeX11(glyphAdvances, 0, selEnd) - dstX0
+		selPix := selectionPixelX11
+		for py := 0; py < imgH; py++ {
+			for px := selXStart; px < selXEnd && px < imgW; px++ {
+				if px >= 0 {
+					idx := (py*imgW + px) * 4
+					imgData[idx+0] = byte(selPix >> 16)
+					imgData[idx+1] = byte(selPix >> 8)
+					imgData[idx+2] = byte(selPix >> 0)
+					imgData[idx+3] = 255
+				}
+			}
+		}
+	}
 
 	// Fill text pixels.
 	drawColor := fgPixel

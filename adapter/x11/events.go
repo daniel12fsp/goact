@@ -66,6 +66,10 @@ type NormalizedEvent struct {
 	// Button is set for mouse-button and scroll events.
 	Button X11Button
 
+	// Buttons is a bitmask of currently held pointer buttons.
+	// Bit 0=primary, bit 1=auxiliary, bit 2=secondary. Zero means no buttons held.
+	Buttons uint8
+
 	// Keycode is set for keyboard events.
 	Keycode uint
 
@@ -89,10 +93,12 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 	switch xev.Type {
 	case ButtonPress:
 		btn := X11Button(xev.Button)
+		buttons := pressButtonMask(xev.State, uint8(btn))
 		if btn >= Button4 && btn <= Button7 {
 			return NormalizedEvent{
 				EventType: core.EventScroll,
 				Button:    btn,
+				Buttons:   buttons,
 				X:         int(xev.EventX),
 				Y:         int(xev.EventY),
 				SourceX11: true,
@@ -103,6 +109,7 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 			X:         int(xev.EventX),
 			Y:         int(xev.EventY),
 			Button:    btn,
+			Buttons:   buttons,
 			SourceX11: true,
 		}
 
@@ -111,7 +118,8 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 			EventType: core.EventPointer,
 			X:         int(xev.EventX),
 			Y:         int(xev.EventY),
-			Button:    X11Button(xev.Button),
+			Button:    0,
+			Buttons:   stateToButtons(xev.State),
 			SourceX11: true,
 		}
 
@@ -120,6 +128,7 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 			EventType: core.EventPointer,
 			X:         int(xev.EventX),
 			Y:         int(xev.EventY),
+			Buttons:   stateToButtons(xev.State),
 			SourceX11: true,
 		}
 
@@ -167,4 +176,30 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 			SourceX11: true,
 		}
 	}
+}
+
+// stateToButtons converts an X11 button state mask to a PointerEventData.Buttons bitmask.
+// X11 mask values: Button1=256 (0x100), Button2=512 (0x200), Button3=1024 (0x400).
+func stateToButtons(state uint16) uint8 {
+	var b uint8
+	if state&256 != 0 {
+		b |= 1 // primary
+	}
+	if state&512 != 0 {
+		b |= 2 // auxiliary
+	}
+	if state&1024 != 0 {
+		b |= 4 // secondary
+	}
+	return b
+}
+
+// pressButtonMask returns the Buttons bitmask after the given button is pressed.
+// Combines the existing held state from the X11 state mask with the newly pressed button.
+func pressButtonMask(state uint16, btn uint8) uint8 {
+	b := stateToButtons(state)
+	if btn >= 1 && btn <= 3 {
+		b |= 1 << (btn - 1)
+	}
+	return b
 }

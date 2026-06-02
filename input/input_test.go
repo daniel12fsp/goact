@@ -769,7 +769,7 @@ func TestShiftArrowExtendsSelection(t *testing.T) {
 		t.Errorf("selEnd = %d, want 3", selEnd)
 	}
 
-	// Shift+ArrowLeft shrinks then extends left.
+	// Shift+ArrowLeft back to the anchor shrinks the selection to empty.
 	leftEvt := keyEvent("ArrowLeft", core.ShiftMask)
 	if b.ApplyEvent(leftEvt) {
 		t.Error("Shift+ArrowLeft returned true, want false")
@@ -777,21 +777,29 @@ func TestShiftArrowExtendsSelection(t *testing.T) {
 	if s.Cursor() != 2 {
 		t.Errorf("cursor after Shift+Left back = %d, want 2", s.Cursor())
 	}
-	if selStart != 2 {
-		t.Errorf("selStart after Shift+Left back = %d, want 2", selStart)
+	if selStart != 2 || selEnd != 2 {
+		t.Errorf("selection after Shift+Left back = %d/%d, want 2/2", selStart, selEnd)
 	}
-	if selEnd != 3 {
-		t.Errorf("selEnd after Shift+Left back = %d, want 3", selEnd)
+
+	// Keeping Shift held extends from the original anchor in the other direction.
+	if b.ApplyEvent(leftEvt) {
+		t.Error("second Shift+ArrowLeft returned true, want false")
+	}
+	if s.Cursor() != 1 {
+		t.Errorf("cursor after second Shift+Left = %d, want 1", s.Cursor())
+	}
+	if selStart != 1 || selEnd != 2 {
+		t.Errorf("selection after second Shift+Left = %d/%d, want 1/2", selStart, selEnd)
 	}
 
 	// Non-Shift Arrow clears selection.
 	plainLeft := keyEvent("ArrowLeft", 0)
 	b.ApplyEvent(plainLeft)
-	if s.Cursor() != 1 {
-		t.Errorf("cursor after plain left = %d, want 1", s.Cursor())
+	if s.Cursor() != 0 {
+		t.Errorf("cursor after plain left = %d, want 0", s.Cursor())
 	}
-	if selStart != 1 || selEnd != 1 {
-		t.Errorf("sel after plain left = %d/%d, want 1/1", selStart, selEnd)
+	if selStart != 0 || selEnd != 0 {
+		t.Errorf("sel after plain left = %d/%d, want 0/0", selStart, selEnd)
 	}
 }
 
@@ -1626,7 +1634,6 @@ func TestReadOnlyAcceptsShiftArrowSelection(t *testing.T) {
 	b := NewBinding(Props{ReadOnly: true}, s)
 
 	// Shift+ArrowRight extends selection from cursor (2) to cursor+1 (3).
-	// updateSelection uses immediate oldPos/newPos, not original anchor.
 	b.ApplyEvent(keyEvent("ArrowRight", core.ShiftMask))
 	if s.Cursor() != 3 {
 		t.Errorf("cursor after Shift+Right = %d, want 3", s.Cursor())

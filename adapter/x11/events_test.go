@@ -85,8 +85,12 @@ func TestNormalizeEventButtonRelease(t *testing.T) {
 	if ne.X != 50 || ne.Y != 60 {
 		t.Errorf("Position = (%d, %d), want (50, 60)", ne.X, ne.Y)
 	}
-	if ne.Button != Button1 {
-		t.Errorf("Button = %d, want %d", ne.Button, Button1)
+	// ButtonRelease: Button=0 (no button changed), Buttons=0 (no buttons held after release).
+	if ne.Button != 0 {
+		t.Errorf("Button = %d, want 0", ne.Button)
+	}
+	if ne.Buttons != 0 {
+		t.Errorf("Buttons = %d, want 0", ne.Buttons)
 	}
 	if !ne.SourceX11 {
 		t.Error("SourceX11 = false, want true")

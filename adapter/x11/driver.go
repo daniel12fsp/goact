@@ -620,10 +620,11 @@ func normalizeToTyped(ne NormalizedEvent) any {
 	switch ne.EventType {
 	case core.EventClick, core.EventPointer, core.EventScroll:
 		return core.PointerEventData{
-			X:      float64(ne.X),
-			Y:      float64(ne.Y),
-			Button: int(ne.Button),
-			Source: "x11",
+			X:       float64(ne.X),
+			Y:       float64(ne.Y),
+			Button:  int(ne.Button),
+			Buttons: ne.Buttons,
+			Source:  "x11",
 		}
 	case core.EventKeyDown, core.EventKeyUp:
 		r, k := keysym.Lookup(ne.Keycode, 0)

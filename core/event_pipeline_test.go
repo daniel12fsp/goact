@@ -1546,7 +1546,7 @@ func TestPipelineDragStartAndMove(t *testing.T) {
 	// and then the actual move delta (dx=20, dy=15).
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: 30, Y: 25, Button: 1, Source: "test"},
+		Data: PointerEventData{X: 30, Y: 25, Buttons: 1, Source: "test"},
 	}}, rec)
 
 	// Filter for EventDrag events only.
@@ -1605,14 +1605,14 @@ func TestPipelineDragEndOnRelease(t *testing.T) {
 	// Move to (30, 25)
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: 30, Y: 25, Button: 1, Source: "test"},
+		Data: PointerEventData{X: 30, Y: 25, Buttons: 1, Source: "test"},
 	}}, rec)
 
-	// Release: EventPointer with Button=0 signals all buttons up.
+	// Release: EventPointer with Buttons=0 signals all buttons up.
 	rec.events = nil
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: 40, Y: 35, Button: 0, Source: "test"},
+		Data: PointerEventData{X: 40, Y: 35, Buttons: 0, Source: "test"},
 	}}, rec)
 
 	// Should have received EventDragEnd.
@@ -1667,7 +1667,7 @@ func TestPipelineDragClearsState(t *testing.T) {
 	// Release.
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: 5, Y: 5, Button: 0, Source: "test"},
+		Data: PointerEventData{X: 5, Y: 5, Buttons: 0, Source: "test"},
 	}}, rec)
 
 	ms := p.Mouse()
@@ -1729,10 +1729,10 @@ func TestPipelineDragSecondButtonNoTargetChange(t *testing.T) {
 		t.Errorf("buttons = %d, want 3 (bits 0+1) after second press", p.Mouse().buttons)
 	}
 
-	// Release all buttons (Button=0).
+	// Release all buttons (Buttons=0).
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: 75, Y: 25, Button: 0, Source: "test"},
+		Data: PointerEventData{X: 75, Y: 25, Buttons: 0, Source: "test"},
 	}}, recA)
 
 	if p.Mouse().dragTarget != nil {
@@ -1843,7 +1843,7 @@ func TestPipelineDragReleaseOutsideWindow(t *testing.T) {
 	// Move outside window — drag continues with negative coordinates.
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: -10, Y: -5, Button: 1, Source: "test"},
+		Data: PointerEventData{X: -10, Y: -5, Buttons: 1, Source: "test"},
 	}}, rec)
 
 	// Verify EventDrag was dispatched with correct delta from dragStart (50,50) to (-10,-5).
@@ -1862,11 +1862,11 @@ func TestPipelineDragReleaseOutsideWindow(t *testing.T) {
 		t.Errorf("EventDrag delta = (%f,%f), want (-60,-55)", dd.DX, dd.DY)
 	}
 
-	// Release outside window (Button=0).
+	// Release outside window (Buttons=0).
 	rec.events = nil
 	p.Process([]Event{{
 		Type: EventPointer,
-		Data: PointerEventData{X: -10, Y: -5, Button: 0, Source: "test"},
+		Data: PointerEventData{X: -10, Y: -5, Buttons: 0, Source: "test"},
 	}}, rec)
 
 	foundEnd := false
@@ -1921,7 +1921,7 @@ func TestPipelineDragConsecutiveMoves(t *testing.T) {
 	for i, m := range moves {
 		p.Process([]Event{{
 			Type: EventPointer,
-			Data: PointerEventData{X: m.x, Y: m.y, Button: 1, Source: "test"},
+			Data: PointerEventData{X: m.x, Y: m.y, Buttons: 1, Source: "test"},
 		}}, rec)
 
 		// The latest EventDrag should have the correct delta.

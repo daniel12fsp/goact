@@ -126,6 +126,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		if b.State.selEndPtr != nil {
 			*b.State.selEndPtr = runeLen
 		}
+		b.State.setSelectionAnchor(0)
 		*cursorPtr = runeLen
 		return false
 
@@ -307,14 +308,32 @@ func isWordChar(r rune) bool {
 // from oldPos to newPos. Otherwise clears selection.
 func updateSelection(state *State, oldPos, newPos int, shift bool) {
 	if !shift || !state.HasSelection() {
+		state.clearSelectionAnchor()
 		state.SetSelection(newPos, newPos)
 		return
 	}
-	if oldPos < newPos {
-		state.SetSelection(oldPos, newPos)
-	} else {
-		state.SetSelection(newPos, oldPos)
+
+	anchor := state.selectionAnchor
+	if !state.selectionAnchorSet {
+		anchor = oldPos
+		start := *state.selStartPtr
+		end := *state.selEndPtr
+		if start != end {
+			switch oldPos {
+			case start:
+				anchor = end
+			case end:
+				anchor = start
+			}
+		}
+		state.setSelectionAnchor(anchor)
 	}
+
+	start, end := anchor, newPos
+	if start > end {
+		start, end = end, start
+	}
+	state.SetSelection(start, end)
 }
 
 // selectionRange returns the normalized [start, end) of a selection.
@@ -357,4 +376,13 @@ func (b *Binding) SetCursorAndSelection(cursorOffset, selStart, selEnd int) {
 	}
 	b.State.SetCursor(cursorOffset)
 	b.State.SetSelection(selStart, selEnd)
+	if b.State.HasSelection() && selStart != selEnd {
+		anchor := selStart
+		if cursorOffset == selStart {
+			anchor = selEnd
+		}
+		b.State.setSelectionAnchor(anchor)
+	} else {
+		b.State.clearSelectionAnchor()
+	}
 }

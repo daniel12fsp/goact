@@ -727,7 +727,7 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 
 	// Drag handling: dispatch EventDrag on movement, EventDragEnd on release.
 	if ep.mouse.buttons != 0 && ep.mouse.dragTarget != nil {
-		if pd.Button == 0 {
+		if pd.Buttons == 0 {
 			// Release — all buttons up.
 			if ep.mouse.dragActive {
 				ep.disp.DispatchScroll(Event{Type: EventDragEnd}, ep.mouse.dragTarget)
