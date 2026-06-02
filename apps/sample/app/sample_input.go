@@ -20,9 +20,9 @@ type SampleInputProps struct {
 // The label signal updates whenever the component receives EventChange.
 type SampleInput struct {
 	component.ComponentBase
-	props   component.PropsBox[SampleInputProps]
-	binding *input.Binding
-	label   *signal.Signal[string]
+	props    component.PropsBox[SampleInputProps]
+	binding  *input.Binding
+	label    *signal.Signal[string]
 	text     string
 	cursor   int
 	selStart int

@@ -6,26 +6,26 @@ import "toolkit/render"
 type EventType string
 
 const (
-	EventClick            EventType = "click"
-	EventKeyDown          EventType = "keydown"
-	EventKeyUp            EventType = "keyup"
-	EventFocus            EventType = "focus"
-	EventBlur             EventType = "blur"
-	EventResize           EventType = "resize"
-	EventScroll           EventType = "scroll"
-	EventClose            EventType = "close"
-	EventAppQuit          EventType = "app-quit"
-	EventChange           EventType = "change"
+	EventClick   EventType = "click"
+	EventKeyDown EventType = "keydown"
+	EventKeyUp   EventType = "keyup"
+	EventFocus   EventType = "focus"
+	EventBlur    EventType = "blur"
+	EventResize  EventType = "resize"
+	EventScroll  EventType = "scroll"
+	EventClose   EventType = "close"
+	EventAppQuit EventType = "app-quit"
+	EventChange  EventType = "change"
 	// EventPointer is raw pointer motion from the platform adapter.
 	// Used by the pipeline for hover tracking and drag delta calculation.
 	// Components should not handle this directly; use EventPointerEnter/Leave instead.
-	EventPointer          EventType = "pointer"
-	EventPointerEnter     EventType = "pointerenter"
-	EventPointerLeave     EventType = "pointerleave"
+	EventPointer      EventType = "pointer"
+	EventPointerEnter EventType = "pointerenter"
+	EventPointerLeave EventType = "pointerleave"
 	// EventDrag carries a delta (DX, DY) from the previous pointer position.
 	// Data: DragEventData. No separate EventDragStart — first event has dx=dy=0.
-	EventDrag             EventType = "drag"
-	EventDragEnd          EventType = "dragend"
+	EventDrag    EventType = "drag"
+	EventDragEnd EventType = "dragend"
 	// EventContextMenu is dispatched on button-3 press (right-click).
 	// Data: PointerEventData (same as click).
 	EventContextMenu      EventType = "contextmenu"
@@ -33,7 +33,7 @@ const (
 	// EventCompositionUpdate carries intermediate IME composition text.
 	// Data: CompositionEventData.
 	EventCompositionUpdate EventType = "compositionupdate"
-	EventCompositionEnd   EventType = "compositionend"
+	EventCompositionEnd    EventType = "compositionend"
 	// EventSelectionNotify is dispatched when an X11 SelectionNotify response
 	// is received (async clipboard read result).
 	// Data: SelectionNotifyData.
@@ -133,14 +133,14 @@ type ActionEventData struct {
 // ---------------------------------------------------------------------------
 
 const (
-	KeyShiftLeft   = "ShiftLeft"
-	KeyShiftRight  = "ShiftRight"
-	KeyControlLeft = "ControlLeft"
+	KeyShiftLeft    = "ShiftLeft"
+	KeyShiftRight   = "ShiftRight"
+	KeyControlLeft  = "ControlLeft"
 	KeyControlRight = "ControlRight"
-	KeyAltLeft     = "AltLeft"
-	KeyAltRight    = "AltRight"
-	KeyMetaLeft    = "MetaLeft"
-	KeyMetaRight   = "MetaRight"
+	KeyAltLeft      = "AltLeft"
+	KeyAltRight     = "AltRight"
+	KeyMetaLeft     = "MetaLeft"
+	KeyMetaRight    = "MetaRight"
 )
 
 // ---------------------------------------------------------------------------

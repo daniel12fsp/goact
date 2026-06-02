@@ -27,15 +27,15 @@ type seqOp struct {
 	kind seqOpKind
 
 	// Pointer operations
-	x, y      float64
-	x2, y2    float64
-	button    int
-	dx, dy    float64
+	x, y   float64
+	x2, y2 float64
+	button int
+	dx, dy float64
 
 	// Keyboard operations
-	key   string
-	r     rune
-	mods  uint16
+	key  string
+	r    rune
+	mods uint16
 
 	// Wait
 	duration time.Duration

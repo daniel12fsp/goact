@@ -15,9 +15,9 @@ import (
 // It polls a CPUService and renders the CPU icon together with
 // either the integer usage percentage or a red error indicator.
 type CPUSegment struct {
-	svc     hbar.CPUService
-	usage   float64
-	pollErr error
+	svc      hbar.CPUService
+	usage    float64
+	pollErr  error
 	textNode *render.RenderNode
 	iconNode *render.RenderNode
 }

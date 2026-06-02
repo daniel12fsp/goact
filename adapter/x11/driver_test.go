@@ -100,43 +100,51 @@ func TestDriverConfigureNotifyUpdatesWindowSize(t *testing.T) {
 
 // TestDriverInitWithConfig verifies that Init with different configs works.
 func TestDriverInitWithConfig(t *testing.T) {
-	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
-	if err := xh.Start(); err != nil {
-		if errors.Is(err, testkit.ErrXvfbUnavailable) {
-			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
-		}
-		t.Fatalf("XvfbHarness.Start: %v", err)
-	}
-	defer xh.Close()
+	runWithXvfb := func(t *testing.T, fn func(*Driver)) {
+		t.Helper()
 
-	t.Setenv("DISPLAY", xh.Display())
+		xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+		if err := xh.Start(); err != nil {
+			if errors.Is(err, testkit.ErrXvfbUnavailable) {
+				t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+			}
+			t.Fatalf("XvfbHarness.Start: %v", err)
+		}
+		defer xh.Close()
+
+		t.Setenv("DISPLAY", xh.Display())
+
+		d := NewDriver()
+		defer d.Close()
+		fn(d)
+	}
 
 	t.Run("default values", func(t *testing.T) {
-		d := NewDriver()
-		target, err := d.Init(core.WindowConfig{})
-		if err != nil {
-			t.Fatalf("Init: %v", err)
-		}
-		defer d.Close()
-		if target == nil {
-			t.Fatal("Init returned nil target")
-		}
-		w, h := d.Size()
-		if w <= 0 || h <= 0 {
-			t.Errorf("Size = (%d, %d), want positive", w, h)
-		}
+		runWithXvfb(t, func(d *Driver) {
+			target, err := d.Init(core.WindowConfig{})
+			if err != nil {
+				t.Fatalf("Init: %v", err)
+			}
+			if target == nil {
+				t.Fatal("Init returned nil target")
+			}
+			w, h := d.Size()
+			if w <= 0 || h <= 0 {
+				t.Errorf("Size = (%d, %d), want positive", w, h)
+			}
+		})
 	})
 
 	t.Run("explicit title", func(t *testing.T) {
-		d := NewDriver()
-		target, err := d.Init(core.WindowConfig{
-			Width: 1024, Height: 768, Title: "My App",
+		runWithXvfb(t, func(d *Driver) {
+			target, err := d.Init(core.WindowConfig{
+				Width: 1024, Height: 768, Title: "My App",
+			})
+			if err != nil {
+				t.Fatalf("Init: %v", err)
+			}
+			_ = target
 		})
-		if err != nil {
-			t.Fatalf("Init: %v", err)
-		}
-		defer d.Close()
-		_ = target
 	})
 }
 

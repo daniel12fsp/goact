@@ -25,8 +25,8 @@ type Palette struct {
 
 // Spacing defines consistent spacing values.
 type Spacing struct {
-	Unit  float64 // base unit in pixels
-	Small float64
+	Unit   float64 // base unit in pixels
+	Small  float64
 	Medium float64
 	Large  float64
 }

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // XvfbPolicy controls how an XvfbHarness obtains a virtual X11 display.
@@ -116,7 +117,17 @@ func (h *XvfbHarness) Close() error {
 	if h.cmd == nil || h.cmd.Process == nil {
 		return nil
 	}
-	return h.cmd.Process.Kill()
+
+	// Give XGB client goroutines time to finish their own close handshake before
+	// the test display disappears. Killing Xvfb immediately can race xgb.Conn.Close
+	// and panic inside the dependency on a double close of reqChan.
+	time.Sleep(100 * time.Millisecond)
+
+	_ = h.cmd.Process.Kill()
+	_ = h.cmd.Wait()
+	h.cmd = nil
+	h.started = false
+	return nil
 }
 
 // startDisplayOnly validates that DISPLAY is set.
@@ -138,30 +149,56 @@ func (h *XvfbHarness) startXvfb() error {
 		return ErrXvfbUnavailable
 	}
 
-	// Pick a display number. Try :99 first; if port is in use the
-	// caller can use a different display or rely on Xvfb retry.
-	disp := ":99"
-	h.display = disp
+	readFD, writeFD, err := os.Pipe()
+	if err != nil {
+		return fmt.Errorf("testkit: Xvfb display pipe: %w", err)
+	}
+	defer readFD.Close()
 
-	cmd := exec.Command(path, disp, "-screen", "0", "1024x768x24", "-nolisten", "tcp")
+	cmd := exec.Command(path, "-displayfd", "3", "-screen", "0", "1024x768x24", "-nolisten", "tcp")
+	cmd.ExtraFiles = []*os.File{writeFD}
 	// Discard Xvfb output; it goes to stderr by default.
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 
 	if err := cmd.Start(); err != nil {
-		h.display = ""
+		writeFD.Close()
 		return fmt.Errorf("testkit: Xvfb start failed: %w", err)
 	}
+	writeFD.Close()
 
-	h.cmd = cmd
-	h.started = true
+	displayCh := make(chan string, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		buf := make([]byte, 32)
+		n, err := readFD.Read(buf)
+		if err != nil {
+			errCh <- err
+			return
+		}
+		displayCh <- strings.TrimSpace(string(buf[:n]))
+	}()
 
-	// Xvfb needs a brief moment to bind the display before clients
-	// can connect. For tests that need a guarantee, the caller
-	// should retry with a short poll. The harness does not block
-	// here to keep startup predictable.
-
-	return nil
+	select {
+	case displayNum := <-displayCh:
+		if displayNum == "" {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return fmt.Errorf("testkit: Xvfb did not report a display")
+		}
+		h.display = ":" + displayNum
+		h.cmd = cmd
+		h.started = true
+		return nil
+	case err := <-errCh:
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("testkit: Xvfb display read failed: %w", err)
+	case <-time.After(2 * time.Second):
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("testkit: Xvfb did not become ready")
+	}
 }
 
 // ParseDisplayNumber extracts the display number from an X11 display

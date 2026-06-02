@@ -5,14 +5,14 @@ type Shape int
 
 const (
 	Arrow      Shape = iota // default pointer arrow
-	Text                     // I-beam for text selection
-	Hand                     // Hand for clickable items
-	Crosshair                // Crosshair for precision
-	Pointer                  // Pointer / link cursor
-	Wait                     // Busy / loading
-	ResizeNS                 // Vertical resize
-	ResizeEW                 // Horizontal resize
-	NotAllowed               // Action not permitted
+	Text                    // I-beam for text selection
+	Hand                    // Hand for clickable items
+	Crosshair               // Crosshair for precision
+	Pointer                 // Pointer / link cursor
+	Wait                    // Busy / loading
+	ResizeNS                // Vertical resize
+	ResizeEW                // Horizontal resize
+	NotAllowed              // Action not permitted
 )
 
 // String returns the CSS-like cursor name.

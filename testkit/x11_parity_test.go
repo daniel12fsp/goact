@@ -126,7 +126,7 @@ func TestWriteParityArtifacts_WritesFiles(t *testing.T) {
 		headlessPixels[i] = 128 // all gray
 	}
 	// Make pixel (0,0) different between x11 and headless so diff is meaningful.
-	x11Pixels[0], x11Pixels[1], x11Pixels[2], x11Pixels[3] = 255, 0, 0, 255   // red
+	x11Pixels[0], x11Pixels[1], x11Pixels[2], x11Pixels[3] = 255, 0, 0, 255                     // red
 	headlessPixels[0], headlessPixels[1], headlessPixels[2], headlessPixels[3] = 0, 255, 0, 255 // green
 
 	err := WriteParityArtifacts(x11Pixels, headlessPixels, width, height, "artifact-test")
@@ -251,7 +251,7 @@ func TestFillBackground_ZeroAlpha(t *testing.T) {
 // an empty pixel slice without panicking.
 func TestFillBackground_EmptySlice(t *testing.T) {
 	t.Parallel()
-	FillBackground(nil, 4, 4, 255, 0, 0, 255) // should not panic
+	FillBackground(nil, 4, 4, 255, 0, 0, 255)      // should not panic
 	FillBackground([]byte{}, 4, 4, 255, 0, 0, 255) // should not panic
 }
 
@@ -259,7 +259,7 @@ func TestFillBackground_EmptySlice(t *testing.T) {
 // a partial pixel slice (shorter than expected) without panicking.
 func TestFillBackground_PartialSlice(t *testing.T) {
 	t.Parallel()
-	pixels := make([]byte, 8) // only enough for half a 2x2 pixel
+	pixels := make([]byte, 8)                        // only enough for half a 2x2 pixel
 	FillBackground(pixels, 2, 2, 255, 255, 255, 255) // should not panic
 }
 

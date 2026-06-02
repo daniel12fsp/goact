@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	sampleapp "toolkit/apps/sample/app"
 	x11driver "toolkit/adapter/x11"
+	sampleapp "toolkit/apps/sample/app"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"

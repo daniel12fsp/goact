@@ -142,5 +142,3 @@ func ResolveSizeExpr(raw string, axis Axis, baseSize int) (SizeExpr, error) {
 	expr.ResolvedPixels = pixels
 	return expr, nil
 }
-
-

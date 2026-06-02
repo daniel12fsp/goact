@@ -76,9 +76,9 @@ func TestRendererRasterizeMultipleOps(t *testing.T) {
 		LogicalSize: render.Size{Width: 200, Height: 200},
 		DrawOps: []render.DrawOp{
 			{
-				Type:  render.DrawOpFill,
-				Style: "bg",
-				Z:     0,
+				Type:    render.DrawOpFill,
+				Style:   "bg",
+				Z:       0,
 				Payload: render.DrawFillPayload{X: 0, Y: 0, Width: 200, Height: 200, Color: 0x333333FF},
 			},
 			{
@@ -88,9 +88,9 @@ func TestRendererRasterizeMultipleOps(t *testing.T) {
 				Payload: render.DrawTextPayload{X: 10, Y: 10, Text: "Hello", Size: 12, Color: 0xFFFFFFFF},
 			},
 			{
-				Type:  render.DrawOpRect,
-				Style: "border",
-				Z:     2,
+				Type:    render.DrawOpRect,
+				Style:   "border",
+				Z:       2,
 				Payload: render.DrawRectPayload{X: 5, Y: 5, Width: 190, Height: 190, StrokeWidth: 2, Color: 0xFFFFFF00},
 			},
 		},

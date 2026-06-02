@@ -10,11 +10,11 @@ func TestManifestValidate_ValidManifest(t *testing.T) {
 		Version: 1,
 		Fixtures: []FixtureEntry{
 			{
-				ID:     "test-fixture",
-				Source: "local:test",
-				Status: "supported",
+				ID:       "test-fixture",
+				Source:   "local:test",
+				Status:   "supported",
 				Viewport: Viewport{Width: 400, Height: 200},
-				Tree:   json.RawMessage(`{"kind":"row"}`),
+				Tree:     json.RawMessage(`{"kind":"row"}`),
 				ExpectedRects: []ExpectedRect{
 					{X: 0, Y: 0, Width: 200, Height: 200},
 				},
@@ -69,10 +69,10 @@ func TestManifestValidate_DuplicateID(t *testing.T) {
 func TestFixtureValidate_MissingID(t *testing.T) {
 	fx := FixtureEntry{
 		Source: "local:t", Status: "supported",
-		Viewport: Viewport{Width: 100, Height: 100},
-		Tree:     json.RawMessage(`{}`),
+		Viewport:      Viewport{Width: 100, Height: 100},
+		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-		GoldenPath: "t.png",
+		GoldenPath:    "t.png",
 	}
 	if err := fx.Validate(); err == nil {
 		t.Fatal("expected error for empty id, got nil")
@@ -93,10 +93,10 @@ func TestFixtureValidate_InvalidStatus(t *testing.T) {
 func TestFixtureValidate_ZeroViewport(t *testing.T) {
 	fx := FixtureEntry{
 		ID: "bad-viewport", Source: "local:t", Status: "supported",
-		Viewport: Viewport{Width: 0, Height: 100},
-		Tree:     json.RawMessage(`{}`),
+		Viewport:      Viewport{Width: 0, Height: 100},
+		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-		GoldenPath: "t.png",
+		GoldenPath:    "t.png",
 	}
 	if err := fx.Validate(); err == nil {
 		t.Fatal("expected error for zero-width viewport, got nil")
@@ -106,8 +106,8 @@ func TestFixtureValidate_ZeroViewport(t *testing.T) {
 func TestFixtureValidate_SupportedMissingExpectedRects(t *testing.T) {
 	fx := FixtureEntry{
 		ID: "no-rects", Source: "local:t", Status: "supported",
-		Viewport: Viewport{Width: 100, Height: 100},
-		Tree:     json.RawMessage(`{}`),
+		Viewport:   Viewport{Width: 100, Height: 100},
+		Tree:       json.RawMessage(`{}`),
 		GoldenPath: "t.png",
 	}
 	if err := fx.Validate(); err == nil {
@@ -118,8 +118,8 @@ func TestFixtureValidate_SupportedMissingExpectedRects(t *testing.T) {
 func TestFixtureValidate_SupportedMissingGoldenPath(t *testing.T) {
 	fx := FixtureEntry{
 		ID: "no-golden", Source: "local:t", Status: "supported",
-		Viewport: Viewport{Width: 100, Height: 100},
-		Tree:     json.RawMessage(`{}`),
+		Viewport:      Viewport{Width: 100, Height: 100},
+		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
 	}
 	if err := fx.Validate(); err == nil {
@@ -262,13 +262,13 @@ func TestManifestValidate_EmptyFixtureID(t *testing.T) {
 		Version: 1,
 		Fixtures: []FixtureEntry{
 			{
-				ID:     "",
-				Source: "local:bad",
-				Status: "supported",
-				Viewport: Viewport{Width: 100, Height: 100},
-				Tree:   json.RawMessage(`{}`),
+				ID:            "",
+				Source:        "local:bad",
+				Status:        "supported",
+				Viewport:      Viewport{Width: 100, Height: 100},
+				Tree:          json.RawMessage(`{}`),
 				ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-				GoldenPath: "b.png",
+				GoldenPath:    "b.png",
 			},
 		},
 	}
@@ -280,10 +280,10 @@ func TestManifestValidate_EmptyFixtureID(t *testing.T) {
 func TestManifestValidate_MissingSource(t *testing.T) {
 	fx := FixtureEntry{
 		ID: "no-source", Status: "supported",
-		Viewport: Viewport{Width: 100, Height: 100},
-		Tree:     json.RawMessage(`{}`),
+		Viewport:      Viewport{Width: 100, Height: 100},
+		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-		GoldenPath: "t.png",
+		GoldenPath:    "t.png",
 	}
 	if err := fx.Validate(); err == nil {
 		t.Fatal("expected error for missing source, got nil")
@@ -293,9 +293,9 @@ func TestManifestValidate_MissingSource(t *testing.T) {
 func TestManifestValidate_MissingTree(t *testing.T) {
 	fx := FixtureEntry{
 		ID: "no-tree", Source: "local:t", Status: "supported",
-		Viewport: Viewport{Width: 100, Height: 100},
+		Viewport:      Viewport{Width: 100, Height: 100},
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-		GoldenPath: "t.png",
+		GoldenPath:    "t.png",
 	}
 	if err := fx.Validate(); err == nil {
 		t.Fatal("expected error for missing tree, got nil")

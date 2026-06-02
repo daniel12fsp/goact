@@ -102,11 +102,11 @@ func TestBuildFlexTree_ContainerWithContainerChild(t *testing.T) {
 				},
 				Children: []FlexTreeNode{
 					{
-						Kind: "rect",
+						Kind:        "rect",
 						ItemOptions: &ItemOptions{Grow: "1"},
 					},
 					{
-						Kind: "rect",
+						Kind:        "rect",
 						ItemOptions: &ItemOptions{Grow: "1"},
 					},
 				},
@@ -131,9 +131,9 @@ func TestBuildFlexTree_ContainerWithContainerChild(t *testing.T) {
 
 func TestTemplateFor_BasicFixture(t *testing.T) {
 	fx := FixtureEntry{
-		ID:     "test-template",
-		Source: "local:t",
-		Status: "supported",
+		ID:       "test-template",
+		Source:   "local:t",
+		Status:   "supported",
 		Viewport: Viewport{Width: 400, Height: 200},
 		Tree: json.RawMessage(`{
 			"kind": "row",
@@ -174,13 +174,13 @@ func TestTemplateFor_BasicFixture(t *testing.T) {
 
 func TestTemplateFor_InvalidTreeJSON(t *testing.T) {
 	fx := FixtureEntry{
-		ID:     "bad-tree",
-		Source: "local:t",
-		Status: "supported",
-		Viewport: Viewport{Width: 100, Height: 100},
-		Tree:   json.RawMessage(`{invalid`),
+		ID:            "bad-tree",
+		Source:        "local:t",
+		Status:        "supported",
+		Viewport:      Viewport{Width: 100, Height: 100},
+		Tree:          json.RawMessage(`{invalid`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-		GoldenPath: "bad.png",
+		GoldenPath:    "bad.png",
 	}
 	_, err := TemplateFor(fx)
 	if err == nil {
@@ -190,9 +190,9 @@ func TestTemplateFor_InvalidTreeJSON(t *testing.T) {
 
 func TestBuildFromFixture_Valid(t *testing.T) {
 	fx := FixtureEntry{
-		ID:     "build-test",
-		Source: "local:t",
-		Status: "supported",
+		ID:       "build-test",
+		Source:   "local:t",
+		Status:   "supported",
 		Viewport: Viewport{Width: 200, Height: 100},
 		Tree: json.RawMessage(`{
 			"kind": "row",
@@ -208,8 +208,8 @@ func TestBuildFromFixture_Valid(t *testing.T) {
 			]
 		}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 200, Height: 100}},
-		GoldenPath: "testdata/golden/flex_compat/build-test.png",
-		X11Parity:  true,
+		GoldenPath:    "testdata/golden/flex_compat/build-test.png",
+		X11Parity:     true,
 	}
 	n, err := BuildFromFixture(fx)
 	if err != nil {

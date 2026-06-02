@@ -83,7 +83,7 @@ var forbiddenInPackage = map[string][]string{
 // Format: "pkg:rawImport"
 var allowedCrossImports = map[string]bool{
 	// testkit uses headless adapter and renderer for snapshot operations
-	"testkit:toolkit/adapter/headless":   true,
+	"testkit:toolkit/adapter/headless":  true,
 	"testkit:toolkit/renderer/headless": true,
 }
 

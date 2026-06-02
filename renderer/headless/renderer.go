@@ -21,9 +21,9 @@ var SelectionHighlightColor = styles.NewColor(59, 130, 246, 80) // blue-ish, sem
 // Image pixel providers are supplied per Rasterize call because images
 // are resource handles resolved per frame.
 type Rasterizer struct {
-	registry            *styles.Registry
-	fontProvider        font.Provider
-	cursorBlinkVisible  bool
+	registry           *styles.Registry
+	fontProvider       font.Provider
+	cursorBlinkVisible bool
 }
 
 // NewRasterizer creates a Rasterizer that resolves styles via registry and

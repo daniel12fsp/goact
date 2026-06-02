@@ -196,9 +196,9 @@ func TestPopRestoresFocus(t *testing.T) {
 	a := newRecorder("A")
 	fm.Focus(a)
 
-	fm.Push()          // save A, blur
+	fm.Push() // save A, blur
 	a.events = nil
-	fm.Pop()           // restore A
+	fm.Pop() // restore A
 
 	if fm.Focused() != a {
 		t.Errorf("Focused() = %v, want A", fm.Focused())

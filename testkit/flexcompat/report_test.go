@@ -115,11 +115,11 @@ func TestGenerateReport_SupportedFixtureMissingExpectedRects(t *testing.T) {
 		Version: 1,
 		Fixtures: []FixtureEntry{
 			{
-				ID:     "missing-rects",
-				Source: "local:t",
-				Status: "supported",
-				Viewport: Viewport{Width: 100, Height: 100},
-				Tree:   []byte(`{}`),
+				ID:         "missing-rects",
+				Source:     "local:t",
+				Status:     "supported",
+				Viewport:   Viewport{Width: 100, Height: 100},
+				Tree:       []byte(`{}`),
 				GoldenPath: "test.png",
 				X11Parity:  true,
 			},
@@ -142,13 +142,13 @@ func TestGenerateReport_SupportedFixtureMissingGoldenPath(t *testing.T) {
 		Version: 1,
 		Fixtures: []FixtureEntry{
 			{
-				ID:     "no-golden",
-				Source: "local:t",
-				Status: "supported",
-				Viewport: Viewport{Width: 100, Height: 100},
-				Tree:   []byte(`{}`),
+				ID:            "no-golden",
+				Source:        "local:t",
+				Status:        "supported",
+				Viewport:      Viewport{Width: 100, Height: 100},
+				Tree:          []byte(`{}`),
 				ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
-				X11Parity:  true,
+				X11Parity:     true,
 			},
 		},
 	}
@@ -166,11 +166,11 @@ func TestGenerateReport_KnownFailureMissingMetadata(t *testing.T) {
 		Version: 1,
 		Fixtures: []FixtureEntry{
 			{
-				ID:     "kf-no-meta",
-				Source: "local:t",
-				Status: "known-failure",
+				ID:       "kf-no-meta",
+				Source:   "local:t",
+				Status:   "known-failure",
 				Viewport: Viewport{Width: 100, Height: 100},
-				Tree:   []byte(`{}`),
+				Tree:     []byte(`{}`),
 			},
 		},
 	}
@@ -188,11 +188,11 @@ func TestGenerateReport_UnknownStatus(t *testing.T) {
 		Version: 1,
 		Fixtures: []FixtureEntry{
 			{
-				ID:     "weird-status",
-				Source: "local:t",
-				Status: "unknown",
+				ID:       "weird-status",
+				Source:   "local:t",
+				Status:   "unknown",
 				Viewport: Viewport{Width: 100, Height: 100},
-				Tree:   []byte(`{}`),
+				Tree:     []byte(`{}`),
 			},
 		},
 	}

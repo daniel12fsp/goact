@@ -1689,7 +1689,7 @@ func TestPlaceCursor(t *testing.T) {
 
 func TestPlaceCursorNilState(t *testing.T) {
 	t.Parallel()
-	b := &Binding{} // State is nil
+	b := &Binding{}  // State is nil
 	b.PlaceCursor(5) // must not panic
 }
 
@@ -1714,6 +1714,6 @@ func TestSetCursorAndSelection(t *testing.T) {
 
 func TestSetCursorAndSelectionNilState(t *testing.T) {
 	t.Parallel()
-	b := &Binding{} // State is nil
+	b := &Binding{}                  // State is nil
 	b.SetCursorAndSelection(1, 0, 5) // must not panic
 }

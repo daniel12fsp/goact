@@ -911,7 +911,7 @@ func TestRasterize_InputFieldCursor(t *testing.T) {
 			Rect:  rectF(2, 2, 76, 16),
 			Z:     0,
 			Data: layout.InputFieldData{
-				Text:     "AB",
+				Text:      "AB",
 				CursorPos: 1, // cursor after 'A'
 				HasFocus:  true,
 			},
@@ -1100,7 +1100,7 @@ func TestRasterize_InputFieldClampedCursor(t *testing.T) {
 			Rect:  rectF(2, 2, 76, 16),
 			Z:     0,
 			Data: layout.InputFieldData{
-				Text:     "A",
+				Text:      "A",
 				CursorPos: 99, // beyond text length
 				HasFocus:  true,
 			},
@@ -1147,10 +1147,10 @@ func TestRasterize_ConditionalStyleErrorWins(t *testing.T) {
 			Rect:  rectF(2, 2, 56, 16),
 			Z:     0,
 			Data: layout.InputFieldData{
-				Text:        "hello",
-				HasFocus:    true,
-				HasError:    true,
-				StyleError:  "error-style",
+				Text:         "hello",
+				HasFocus:     true,
+				HasError:     true,
+				StyleError:   "error-style",
 				StyleFocused: "focused-style",
 			},
 		},
@@ -1316,7 +1316,7 @@ func TestRasterize_CursorBlinkHiddenNoCursor(t *testing.T) {
 			Rect:  rectF(2, 2, 56, 16),
 			Z:     0,
 			Data: layout.InputFieldData{
-				Text:     "AB",
+				Text:      "AB",
 				CursorPos: 2,
 				HasFocus:  true,
 			},
@@ -1377,7 +1377,7 @@ func TestRasterize_CursorBlinkVisibleShowsCursor(t *testing.T) {
 			Rect:  rectF(2, 2, 56, 16),
 			Z:     0,
 			Data: layout.InputFieldData{
-				Text:     "AB",
+				Text:      "AB",
 				CursorPos: 2,
 				HasFocus:  true,
 			},
@@ -1419,7 +1419,7 @@ func TestRasterize_CursorBlinkNoFocusNoCursor(t *testing.T) {
 			Rect:  rectF(2, 2, 56, 16),
 			Z:     0,
 			Data: layout.InputFieldData{
-				Text:     "AB",
+				Text:      "AB",
 				CursorPos: 2,
 				HasFocus:  false, // not focused
 			},

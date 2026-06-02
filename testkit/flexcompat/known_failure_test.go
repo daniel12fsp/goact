@@ -72,11 +72,11 @@ func TestKnownFailure_ChangedFailureMetadataDetection(t *testing.T) {
 
 	t.Run("missing knownFailure metadata causes validation error", func(t *testing.T) {
 		fx := FixtureEntry{
-			ID:     "kf-no-meta",
-			Source: "local:t",
-			Status: "known-failure",
+			ID:       "kf-no-meta",
+			Source:   "local:t",
+			Status:   "known-failure",
 			Viewport: Viewport{Width: 100, Height: 100},
-			Tree:   json.RawMessage(`{}`),
+			Tree:     json.RawMessage(`{}`),
 		}
 		if err := fx.Validate(); err == nil {
 			t.Fatal("expected validation error for known-failure missing metadata, got nil")
@@ -171,11 +171,11 @@ func TestKnownFailure_ManifestErrorMessagesContainFixtureID(t *testing.T) {
 	// so the user can locate the broken entry.
 	t.Run("missing knownFailure in manifest fixture", func(t *testing.T) {
 		fx := FixtureEntry{
-			ID:     "my-kf",
-			Source: "local:t",
-			Status: "known-failure",
+			ID:       "my-kf",
+			Source:   "local:t",
+			Status:   "known-failure",
 			Viewport: Viewport{Width: 100, Height: 100},
-			Tree:   json.RawMessage(`{}`),
+			Tree:     json.RawMessage(`{}`),
 		}
 		err := fx.Validate()
 		if err == nil {
@@ -188,11 +188,11 @@ func TestKnownFailure_ManifestErrorMessagesContainFixtureID(t *testing.T) {
 
 	t.Run("invalid known-failure in manifest fixture", func(t *testing.T) {
 		fx := FixtureEntry{
-			ID:     "my-kf-2",
-			Source: "local:t",
-			Status: "known-failure",
+			ID:       "my-kf-2",
+			Source:   "local:t",
+			Status:   "known-failure",
 			Viewport: Viewport{Width: 100, Height: 100},
-			Tree:   json.RawMessage(`{}`),
+			Tree:     json.RawMessage(`{}`),
 			KnownFailure: &KnownFailure{
 				Reason:           "broken",
 				ExpectedBrowser:  "works",

@@ -1233,9 +1233,9 @@ func (f *fakeInputBinding) ApplyEvent(evt Event) bool {
 	return true
 }
 
-func (f *fakeInputBinding) Changed() bool { return f.changed }
-func (f *fakeInputBinding) ResetChanged() { f.changed = false }
-func (f *fakeInputBinding) PlaceCursor(int) {}
+func (f *fakeInputBinding) Changed() bool                       { return f.changed }
+func (f *fakeInputBinding) ResetChanged()                       { f.changed = false }
+func (f *fakeInputBinding) PlaceCursor(int)                     {}
 func (f *fakeInputBinding) SetCursorAndSelection(int, int, int) {}
 
 // fakeDriver records SetCursor calls for testing.
@@ -1256,7 +1256,7 @@ func (d *fakeDriver) SetCursor(shape CursorShape) error {
 }
 func (d *fakeDriver) Clipboard() Clipboard                         { return nil }
 func (d *fakeDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
-func (d *fakeDriver) Chan() <-chan Event                          { return nil }
+func (d *fakeDriver) Chan() <-chan Event                           { return nil }
 func (d *fakeDriver) Diagnostics() Metrics                         { return Metrics{} }
 
 func TestPipelineHoverEnter(t *testing.T) {
@@ -1910,7 +1910,7 @@ func TestPipelineDragConsecutiveMoves(t *testing.T) {
 
 	// Consecutive moves.
 	moves := []struct {
-		x, y  float64
+		x, y   float64
 		dx, dy float64 // expected delta from previous position
 	}{
 		{105, 100, 5, 0},
@@ -3043,12 +3043,12 @@ func TestPipelineAutoFocusTargetAlreadyFocusedNoop(t *testing.T) {
 // fakeClipboardAwareBinding extends fakeInputBinding to implement clipboardAwareBinding.
 type fakeClipboardAwareBinding struct {
 	fakeInputBinding
-	text        string
-	cursor      int
-	selStart    int
-	selEnd      int
-	readOnly    bool
-	disabled    bool
+	text     string
+	cursor   int
+	selStart int
+	selEnd   int
+	readOnly bool
+	disabled bool
 }
 
 func (f *fakeClipboardAwareBinding) HasSelection() bool {
@@ -3904,10 +3904,10 @@ type mockInputBinding struct {
 	applied bool
 }
 
-func (m *mockInputBinding) ApplyEvent(Event) bool { m.applied = true; return true }
-func (m *mockInputBinding) Changed() bool          { return m.applied }
-func (m *mockInputBinding) ResetChanged()          { m.applied = false }
-func (m *mockInputBinding) PlaceCursor(int)         {}
+func (m *mockInputBinding) ApplyEvent(Event) bool               { m.applied = true; return true }
+func (m *mockInputBinding) Changed() bool                       { return m.applied }
+func (m *mockInputBinding) ResetChanged()                       { m.applied = false }
+func (m *mockInputBinding) PlaceCursor(int)                     {}
 func (m *mockInputBinding) SetCursorAndSelection(int, int, int) {}
 
 // focusBindingStub implements Target and exposes an InputBinding() any method
@@ -3916,7 +3916,7 @@ type focusBindingStub struct {
 	binding *mockInputBinding
 }
 
-func (f *focusBindingStub) HandleEvent(Event)  {}
+func (f *focusBindingStub) HandleEvent(Event) {}
 func (f *focusBindingStub) InputBinding() any { return f.binding }
 
 // focusNoBindingStub implements Target but does not expose Binding().

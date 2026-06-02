@@ -380,9 +380,9 @@ func (d *contractFakeDriver) Init(config WindowConfig) (Target, error) {
 }
 
 func (d *contractFakeDriver) Poll() ([]Event, error) { d.pollC++; return nil, nil }
-func (d *contractFakeDriver) Present() error   { d.presentC++; return nil }
-func (d *contractFakeDriver) Size() (int, int) { return 800, 600 }
-func (d *contractFakeDriver) Close() error     { d.closeC++; return nil }
+func (d *contractFakeDriver) Present() error         { d.presentC++; return nil }
+func (d *contractFakeDriver) Size() (int, int)       { return 800, 600 }
+func (d *contractFakeDriver) Close() error           { d.closeC++; return nil }
 func (d *contractFakeDriver) SetCursor(shape CursorShape) error {
 	d.cursorC++
 	d.lastCursor = shape
@@ -393,7 +393,7 @@ func (d *contractFakeDriver) CreateImage(data ImageData) (ImageRef, error) {
 	d.lastImage = data
 	return &fakeImageRef{width: data.Width, height: data.Height}, nil
 }
-func (d *contractFakeDriver) Chan() <-chan Event { return nil }
+func (d *contractFakeDriver) Chan() <-chan Event   { return nil }
 func (d *contractFakeDriver) Diagnostics() Metrics { return d.metrics }
 
 type noopTarget struct{}

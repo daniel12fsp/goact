@@ -4,9 +4,9 @@ import "time"
 
 // FrameCounters tracks cumulative frame statistics.
 type FrameCounters struct {
-	TotalFrames  int64
-	IdleFrames   int64
-	SkippedDraws int64
+	TotalFrames   int64
+	IdleFrames    int64
+	SkippedDraws  int64
 	DroppedFrames int64
 }
 

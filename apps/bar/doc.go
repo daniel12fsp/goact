@@ -5,12 +5,13 @@
 // Use --headless for headless execution, --snapshot for deterministic PNG output.
 //
 // Supported CLI flags:
-//   --headless        run without a display
-//   --snapshot        capture deterministic PNG (requires --headless)
-//   --diagnostics     emit frame metrics to stdout
-//   --width=<expr>    override default width
-//   --height=<expr>   override default height
-//   --fps=<n>         override target frame rate
+//
+//	--headless        run without a display
+//	--snapshot        capture deterministic PNG (requires --headless)
+//	--diagnostics     emit frame metrics to stdout
+//	--width=<expr>    override default width
+//	--height=<expr>   override default height
+//	--fps=<n>         override target frame rate
 //
 // This is a command-directory package; all files are package main.
 // Reusable bar logic lives in toolkit/apps/bar/app.

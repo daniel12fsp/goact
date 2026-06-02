@@ -12,13 +12,13 @@ import (
 
 // Capability names for opt-in/opt-out capability control.
 const (
-	CapClipboard          = "clipboard"
-	CapKeyboard           = "keyboard"
-	CapPointer            = "pointer"
-	CapTouch              = "touch"
+	CapClipboard           = "clipboard"
+	CapKeyboard            = "keyboard"
+	CapPointer             = "pointer"
+	CapTouch               = "touch"
 	CapHardwareAccelerated = "hardware-accelerated"
-	CapHighDPI            = "high-dpi"
-	CapAccessibility      = "accessibility"
+	CapHighDPI             = "high-dpi"
+	CapAccessibility       = "accessibility"
 )
 
 // Driver implements core.Driver for deterministic testing.
@@ -49,11 +49,11 @@ type Driver struct {
 	lastY float64
 
 	// Recorded events
-	events       []core.Event
-	cursor       core.CursorShape
-	clipData     string
-	images       []core.ImageRef
-	metrics      core.Metrics
+	events   []core.Event
+	cursor   core.CursorShape
+	clipData string
+	images   []core.ImageRef
+	metrics  core.Metrics
 
 	// Capability overrides for simulating unsupported features.
 	// By default, all capabilities are supported.

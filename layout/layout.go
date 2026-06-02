@@ -13,9 +13,9 @@ import (
 
 // PositionedNode is a render node with its computed absolute layout rect.
 type PositionedNode struct {
-	Node      render.RenderNode
-	Rect      flex.Rect
-	Z         int
+	Node       render.RenderNode
+	Rect       flex.Rect
+	Z          int
 	PaintOrder int // visual paint position (order-modified). 0 for non-flex-item nodes.
 }
 
@@ -23,10 +23,10 @@ type PositionedNode struct {
 type ScrollAxis int
 
 const (
-	ScrollNone      ScrollAxis = 0
-	ScrollVertical  ScrollAxis = 1
+	ScrollNone       ScrollAxis = 0
+	ScrollVertical   ScrollAxis = 1
 	ScrollHorizontal ScrollAxis = 2
-	ScrollBoth      ScrollAxis = 3
+	ScrollBoth       ScrollAxis = 3
 )
 
 // HitRegion defines an interactive area in screen coordinates.

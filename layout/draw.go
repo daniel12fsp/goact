@@ -43,13 +43,13 @@ type BorderDesc struct {
 // priority: error > focused > hover > base.
 type InputFieldData struct {
 	Text           string
-	CursorPos      int    // rune offset
-	SelectionStart int    // rune offset
-	SelectionEnd   int    // rune offset
+	CursorPos      int // rune offset
+	SelectionStart int // rune offset
+	SelectionEnd   int // rune offset
 	Placeholder    string
 	HasFocus       bool
-	Hovered        bool     // pointer is over this field
-	HasError       bool     // binding has a validation error
+	Hovered        bool // pointer is over this field
+	HasError       bool // binding has a validation error
 	StyleHover     styles.ID
 	StyleFocused   styles.ID
 	StyleError     styles.ID

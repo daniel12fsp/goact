@@ -141,7 +141,7 @@ func TestEqual_SameInstance(t *testing.T) {
 }
 
 func TestEqual_EmptyAndNonEmpty(t *testing.T) {
-	empty := adapter.NewPixelBuffer(0, 0)  // clamped to 1x1 internally
+	empty := adapter.NewPixelBuffer(0, 0)    // clamped to 1x1 internally
 	nonEmpty := adapter.NewPixelBuffer(1, 1) // also 1x1
 
 	// Both clamp to 1x1 with all-zero pixels, so they are equal.

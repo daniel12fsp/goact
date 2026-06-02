@@ -93,10 +93,10 @@ func TestMetricsDroppedFramesMixed(t *testing.T) {
 	t.Parallel()
 
 	frames := []core.FrameInfo{
-		{Total: core.FrameBudget - time.Millisecond},       // on budget
-		{Total: core.FrameBudget + time.Millisecond},       // over
-		{Total: core.FrameBudget + 2*time.Millisecond},     // over
-		{Total: core.FrameBudget - 2*time.Millisecond},     // on budget
+		{Total: core.FrameBudget - time.Millisecond},   // on budget
+		{Total: core.FrameBudget + time.Millisecond},   // over
+		{Total: core.FrameBudget + 2*time.Millisecond}, // over
+		{Total: core.FrameBudget - 2*time.Millisecond}, // on budget
 	}
 	m := core.MetricsFromFrames(frames)
 	if m.DroppedFrames != 2 {
@@ -452,9 +452,9 @@ type deterministicClock struct {
 	now time.Time
 }
 
-func (c *deterministicClock) Now() time.Time                    { return c.now }
-func (c *deterministicClock) Since(t time.Time) time.Duration   { return c.now.Sub(t) }
-func (c *deterministicClock) Advance(d time.Duration)           { c.now = c.now.Add(d) }
+func (c *deterministicClock) Now() time.Time                  { return c.now }
+func (c *deterministicClock) Since(t time.Time) time.Duration { return c.now.Sub(t) }
+func (c *deterministicClock) Advance(d time.Duration)         { c.now = c.now.Add(d) }
 
 // mockFrameDriverPerf implements core.Driver for frame loop perf tests.
 type mockFrameDriverPerf struct {
@@ -463,15 +463,17 @@ type mockFrameDriverPerf struct {
 }
 
 func (d *mockFrameDriverPerf) Init(config core.WindowConfig) (core.Target, error) { return nil, nil }
-func (d *mockFrameDriverPerf) Poll() ([]core.Event, error)        { d.pollC++; return nil, nil }
-func (d *mockFrameDriverPerf) Present() error                                      { d.presentC++; return nil }
-func (d *mockFrameDriverPerf) Size() (int, int)                                    { return 100, 100 }
-func (d *mockFrameDriverPerf) Close() error                                        { return nil }
-func (d *mockFrameDriverPerf) SetCursor(shape core.CursorShape) error              { return nil }
-func (d *mockFrameDriverPerf) Clipboard() core.Clipboard                           { return nil }
-func (d *mockFrameDriverPerf) CreateImage(data core.ImageData) (core.ImageRef, error) { return nil, nil }
-func (d *mockFrameDriverPerf) Chan() <-chan core.Event                            { return nil }
-func (d *mockFrameDriverPerf) Diagnostics() core.Metrics                           { return core.Metrics{} }
+func (d *mockFrameDriverPerf) Poll() ([]core.Event, error)                        { d.pollC++; return nil, nil }
+func (d *mockFrameDriverPerf) Present() error                                     { d.presentC++; return nil }
+func (d *mockFrameDriverPerf) Size() (int, int)                                   { return 100, 100 }
+func (d *mockFrameDriverPerf) Close() error                                       { return nil }
+func (d *mockFrameDriverPerf) SetCursor(shape core.CursorShape) error             { return nil }
+func (d *mockFrameDriverPerf) Clipboard() core.Clipboard                          { return nil }
+func (d *mockFrameDriverPerf) CreateImage(data core.ImageData) (core.ImageRef, error) {
+	return nil, nil
+}
+func (d *mockFrameDriverPerf) Chan() <-chan core.Event   { return nil }
+func (d *mockFrameDriverPerf) Diagnostics() core.Metrics { return core.Metrics{} }
 
 // mockSchedulerPerf implements core.Scheduler for frame loop perf tests.
 type mockSchedulerPerf struct {

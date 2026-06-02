@@ -258,12 +258,12 @@ func TestRasterize_SetFontProvider(t *testing.T) {
 func TestResolveConditionalStyle_ErrorWins(t *testing.T) {
 	r := NewRasterizer(nil, 0, 10, 10, nil)
 	result := r.resolveConditionalStyle("base", layout.InputFieldData{
-		HasError:    true,
-		StyleError:  "error-style",
-		HasFocus:    true,
+		HasError:     true,
+		StyleError:   "error-style",
+		HasFocus:     true,
 		StyleFocused: "focused-style",
-		Hovered:     true,
-		StyleHover:  "hover-style",
+		Hovered:      true,
+		StyleHover:   "hover-style",
 	})
 	if result != "error-style" {
 		t.Errorf("expected error-style, got %q", result)

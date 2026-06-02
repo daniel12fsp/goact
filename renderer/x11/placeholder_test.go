@@ -88,5 +88,3 @@ func TestPlaceholderColorSizePassed(t *testing.T) {
 		t.Errorf("height = %d, want 480", capH)
 	}
 }
-
-

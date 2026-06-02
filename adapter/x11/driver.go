@@ -628,9 +628,9 @@ func normalizeToTyped(ne NormalizedEvent) any {
 	case core.EventKeyDown, core.EventKeyUp:
 		r, k := keysym.Lookup(ne.Keycode, 0)
 		return core.KeyEventData{
-			Rune:  r,
-			Key:   k,
-			Code:  uint(ne.Keycode),
+			Rune: r,
+			Key:  k,
+			Code: uint(ne.Keycode),
 			// Modifiers: populated by pipeline updateModifiers.
 			Source: "x11",
 		}

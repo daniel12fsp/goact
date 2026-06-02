@@ -136,14 +136,14 @@ func (im *ImageMeasurer) MeasureImage(source string) (layout.IntrinsicMeasuremen
 	w := float64(dims[0])
 	h := float64(dims[1])
 	return layout.IntrinsicMeasurement{
-		PreferredWidth:    w,
-		PreferredHeight:   h,
-		MinContentWidth:   math.Min(w, 1),
-		MinContentHeight:  math.Min(h, 1),
-		MaxContentWidth:   w,
-		MaxContentHeight:  h,
-		FirstBaseline:     0,
-		HasBaseline:       false,
+		PreferredWidth:   w,
+		PreferredHeight:  h,
+		MinContentWidth:  math.Min(w, 1),
+		MinContentHeight: math.Min(h, 1),
+		MaxContentWidth:  w,
+		MaxContentHeight: h,
+		FirstBaseline:    0,
+		HasBaseline:      false,
 	}, nil
 }
 

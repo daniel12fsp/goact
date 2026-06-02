@@ -121,11 +121,11 @@ func (h *Harness) RunConfig(app core.AppDefinition, snapshot bool) core.RuntimeC
 	lc.Height.ResolvedPixels = h.height
 
 	return core.RuntimeConfig{
-		App:         app,
+		App:          app,
 		LaunchConfig: lc,
-		Driver:      h.Driver,
-		Scheduler:   h.Scheduler,
-		Clock:       h.Clock,
+		Driver:       h.Driver,
+		Scheduler:    h.Scheduler,
+		Clock:        h.Clock,
 	}
 }
 

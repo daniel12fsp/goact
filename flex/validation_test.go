@@ -156,10 +156,10 @@ func TestValidateContainerConfig_EmptyDefaults(t *testing.T) {
 func TestValidateItemConfig_Valid(t *testing.T) {
 	agg := &AggregatedError{}
 	cfg := &CSSItemConfig{
-		Grow:     "1",
-		Shrink:   "0",
-		Basis:    "25%",
-		Order:    "2",
+		Grow:      "1",
+		Shrink:    "0",
+		Basis:     "25%",
+		Order:     "2",
 		AlignSelf: "auto",
 	}
 	ValidateItemConfig(cfg, "root/child[0]", agg)
@@ -237,10 +237,10 @@ func TestValidateItemConfig_ValidNegativeOrder(t *testing.T) {
 func TestValidateItemConfig_MultipleErrors(t *testing.T) {
 	agg := &AggregatedError{}
 	cfg := &CSSItemConfig{
-		Grow:     "abc",
-		Shrink:   "xyz",
-		Basis:    "1em",
-		Order:    "1.5",
+		Grow:      "abc",
+		Shrink:    "xyz",
+		Basis:     "1em",
+		Order:     "1.5",
 		AlignSelf: "invalid",
 	}
 	ValidateItemConfig(cfg, "root/child[0]", agg)
@@ -285,4 +285,3 @@ func TestValidateItemConfig_BorderBoxRejected(t *testing.T) {
 		t.Fatalf("expected error to mention 'border-box':\n%s", msg)
 	}
 }
-

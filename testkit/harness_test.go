@@ -276,20 +276,20 @@ func TestHarnessBuildSnapshot(t *testing.T) {
 
 // testApp is a minimal AppDefinition for testing.
 type testApp struct {
-	identity     core.AppIdentity
-	initCalled   bool
-	closeCalled  bool
-	eventCount   int
-	updateCount  int
-	initError    error
-	closeError   error
+	identity    core.AppIdentity
+	initCalled  bool
+	closeCalled bool
+	eventCount  int
+	updateCount int
+	initError   error
+	closeError  error
 }
 
-func (a *testApp) Identity() core.AppIdentity          { return a.identity }
-func (a *testApp) Init() error                         { a.initCalled = true; return a.initError }
-func (a *testApp) HandleEvent(core.Event)              { a.eventCount++ }
-func (a *testApp) Update(delta float64)                { a.updateCount++ }
-func (a *testApp) Close() error                        { a.closeCalled = true; return a.closeError }
+func (a *testApp) Identity() core.AppIdentity { return a.identity }
+func (a *testApp) Init() error                { a.initCalled = true; return a.initError }
+func (a *testApp) HandleEvent(core.Event)     { a.eventCount++ }
+func (a *testApp) Update(delta float64)       { a.updateCount++ }
+func (a *testApp) Close() error               { a.closeCalled = true; return a.closeError }
 
 func TestNewCommandHarness(t *testing.T) {
 	t.Parallel()
@@ -331,7 +331,7 @@ func TestCommandHarnessRunWithConfig(t *testing.T) {
 
 func TestCommandHarnessRunWithConfigInitError(t *testing.T) {
 	app := &testApp{
-		identity: core.AppSample,
+		identity:  core.AppSample,
 		initError: core.ErrInvalidConfig("init failed"),
 	}
 	ch := NewCommandHarness(app, 400, 300)
@@ -545,7 +545,7 @@ func TestCommandHarnessMissingDependency(t *testing.T) {
 
 	// Create a config missing the scheduler.
 	cfg := core.RuntimeConfig{
-		App:         app,
+		App: app,
 		LaunchConfig: core.LaunchConfig{
 			Width:  core.ParseSizeExpr("100", core.AxisWidth),
 			Height: core.ParseSizeExpr("100", core.AxisHeight),
@@ -567,7 +567,7 @@ func TestCommandHarnessMissingClock(t *testing.T) {
 	h := NewHarness(100, 100)
 
 	cfg := core.RuntimeConfig{
-		App:         app,
+		App: app,
 		LaunchConfig: core.LaunchConfig{
 			Width:  core.ParseSizeExpr("100", core.AxisWidth),
 			Height: core.ParseSizeExpr("100", core.AxisHeight),

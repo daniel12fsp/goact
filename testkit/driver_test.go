@@ -96,9 +96,9 @@ func TestInjectPointerUp(t *testing.T) {
 
 func TestInjectPointerUpTracksPosition(t *testing.T) {
 	d := NewDriver(800, 600)
-	d.InjectPointer(10, 20, 1)     // sets lastX=10, lastY=20
-	d.InjectPointerMove(30, 40)    // updates lastX=30, lastY=40
-	d.Poll()                       // drain both
+	d.InjectPointer(10, 20, 1)  // sets lastX=10, lastY=20
+	d.InjectPointerMove(30, 40) // updates lastX=30, lastY=40
+	d.Poll()                    // drain both
 
 	d.InjectPointerUp(2)
 

@@ -98,8 +98,8 @@ func TestLifecycleCloseRequestedTransitions(t *testing.T) {
 	sm := NewLifecycleStateMachine()
 
 	// Go through happy path to Running.
-	sm.Transition(LifecycleStartRequested)  // -> Initializing
-	sm.Transition(LifecycleInitSucceeded)    // -> Running
+	sm.Transition(LifecycleStartRequested) // -> Initializing
+	sm.Transition(LifecycleInitSucceeded)  // -> Running
 
 	// CloseRequested -> Closing.
 	state, err := sm.Transition(LifecycleCloseRequested)

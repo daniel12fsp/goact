@@ -9,8 +9,8 @@ import (
 	barapp "toolkit/apps/bar/app"
 	"toolkit/core"
 	"toolkit/flex"
-	"toolkit/layout"
 	hbar "toolkit/headless/bar"
+	"toolkit/layout"
 	renderhless "toolkit/renderer/headless"
 	"toolkit/testkit"
 )

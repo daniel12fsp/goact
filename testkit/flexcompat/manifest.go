@@ -14,7 +14,7 @@ import (
 
 // Manifest is the top-level compatibility fixture manifest.
 type Manifest struct {
-	Version int             `json:"version"`
+	Version  int            `json:"version"`
 	Fixtures []FixtureEntry `json:"fixtures"`
 }
 
@@ -47,15 +47,15 @@ func (m *Manifest) Validate() error {
 
 // FixtureEntry defines one compatibility scenario.
 type FixtureEntry struct {
-	ID            string         `json:"id"`
-	Source        string         `json:"source"`
-	Status        string         `json:"status"`
-	Viewport      Viewport       `json:"viewport"`
+	ID            string          `json:"id"`
+	Source        string          `json:"source"`
+	Status        string          `json:"status"`
+	Viewport      Viewport        `json:"viewport"`
 	Tree          json.RawMessage `json:"tree"` // JSON tree DSL; parsed by the runner
 	ExpectedRects []ExpectedRect  `json:"expectedRects,omitempty"`
-	GoldenPath    string         `json:"goldenPath,omitempty"`
-	X11Parity     bool           `json:"x11Parity"`
-	KnownFailure  *KnownFailure  `json:"knownFailure,omitempty"`
+	GoldenPath    string          `json:"goldenPath,omitempty"`
+	X11Parity     bool            `json:"x11Parity"`
+	KnownFailure  *KnownFailure   `json:"knownFailure,omitempty"`
 }
 
 // Validate checks fixture entry invariants.
@@ -105,23 +105,23 @@ type Viewport struct {
 
 // ExpectedRect is a canonical integer pixel rectangle.
 type ExpectedRect struct {
-	X      int `json:"x"`
-	Y      int `json:"y"`
-	Width  int `json:"width"`
-	Height int `json:"height"`
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 	Label  string `json:"label,omitempty"` // optional node label for diagnostics
 }
 
 // KnownFailure holds expected-failure metadata.
 type KnownFailure struct {
-	Reason               string `json:"reason"`
-	ExpectedBrowser      string `json:"expectedBrowser"`
-	CurrentToolkit       string `json:"currentToolkit"`
-	AffectedBehavior     string `json:"affectedBehavior"`
-	RemovalCondition     string `json:"removalCondition"`
-	Stage                string `json:"stage,omitempty"`    // matching stage
-	Path                 string `json:"path,omitempty"`     // matching fixture path
-	AffectedCategory     string `json:"affectedCategory,omitempty"` // behavior category
+	Reason           string `json:"reason"`
+	ExpectedBrowser  string `json:"expectedBrowser"`
+	CurrentToolkit   string `json:"currentToolkit"`
+	AffectedBehavior string `json:"affectedBehavior"`
+	RemovalCondition string `json:"removalCondition"`
+	Stage            string `json:"stage,omitempty"`            // matching stage
+	Path             string `json:"path,omitempty"`             // matching fixture path
+	AffectedCategory string `json:"affectedCategory,omitempty"` // behavior category
 }
 
 // Validate checks that all required known-failure fields are present.

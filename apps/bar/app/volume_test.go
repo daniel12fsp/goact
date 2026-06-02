@@ -348,8 +348,6 @@ func TestVolumeSegmentErrorNoBackground(t *testing.T) {
 	}
 }
 
-
-
 // ──────────────────────────────────────────────
 // Volume segment — interactivity
 // ──────────────────────────────────────────────

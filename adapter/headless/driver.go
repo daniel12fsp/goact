@@ -39,7 +39,6 @@ func (c *Clipboard) Write(mime, data string) error {
 	return nil
 }
 
-
 // Driver is a pure-Go headless implementation of core.Driver.
 //
 // Zero value is not usable; use NewDriver to construct.

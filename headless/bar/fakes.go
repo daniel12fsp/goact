@@ -61,9 +61,9 @@ func (f *FakeCPUService) Reset() {
 // Use SetVolume/SetMuted/SetError to configure the next poll result.
 // Use PushVolume for a sequence of results.
 type FakeVolumeService struct {
-	level float64
-	muted bool
-	err   error
+	level   float64
+	muted   bool
+	err     error
 	results []volResult
 	cursor  int
 }

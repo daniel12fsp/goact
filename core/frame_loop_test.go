@@ -291,4 +291,3 @@ func TestFrameLoopChanDrainManyEvents(t *testing.T) {
 		// Empty — expected.
 	}
 }
-

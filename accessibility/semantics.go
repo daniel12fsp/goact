@@ -6,15 +6,15 @@ package accessibility
 type Role uint8
 
 const (
-	RoleUnknown     Role = iota
-	RoleButton           // interactive button
-	RoleLabel            // text label
-	RoleImage            // image/graphic
-	RoleHeading          // heading text
-	RoleLink             // hyperlink
-	RoleList             // list container
-	RoleListItem         // item within a list
-	RoleTextField        // text input field
+	RoleUnknown   Role = iota
+	RoleButton         // interactive button
+	RoleLabel          // text label
+	RoleImage          // image/graphic
+	RoleHeading        // heading text
+	RoleLink           // hyperlink
+	RoleList           // list container
+	RoleListItem       // item within a list
+	RoleTextField      // text input field
 )
 
 // Node is a single node in the semantic accessibility tree.

@@ -34,7 +34,7 @@ type AppDefinition interface {
 type LaunchMode string
 
 const (
-	ModeX11     LaunchMode = "x11"
+	ModeX11      LaunchMode = "x11"
 	ModeHeadless LaunchMode = "headless"
 )
 

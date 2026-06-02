@@ -89,9 +89,9 @@ type Measurer interface {
 // MeasureCache is a bounded, concurrent-safe cache for measurement results.
 // When the number of entries exceeds the maximum, all entries are cleared.
 type MeasureCache struct {
-	mu    sync.RWMutex
-	max   int
-	data  map[string]any
+	mu   sync.RWMutex
+	max  int
+	data map[string]any
 }
 
 // NewMeasureCache creates a cache that holds at most max entries before clearing.

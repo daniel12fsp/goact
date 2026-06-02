@@ -288,11 +288,11 @@ func TestCSSLayout_EmptyItems(t *testing.T) {
 // --- Table-driven tests for row, column, wrap, center ---
 
 type cssLayoutCase struct {
-	name    string
-	c       Container
-	items   []Item
-	measFn  func(int) IntrinsicMeasurement
-	want    []Rect
+	name   string
+	c      Container
+	items  []Item
+	measFn func(int) IntrinsicMeasurement
+	want   []Rect
 }
 
 func TestCSSLayoutTable_Row(t *testing.T) {
@@ -749,16 +749,16 @@ func TestCSSLayout_FiftyPercentWithPadding_ItemPaddingStored(t *testing.T) {
 
 	items := []Item{
 		{
-			Basis:    CSSLengthValue{Kind: CSSLengthPercent, Value: 50, Raw: "50%"},
-			Padding:  [4]float64{8, 8, 8, 8},
-			Border:   [4]float64{1, 1, 1, 1},
-			Margin:   [4]float64{2, 2, 2, 2},
+			Basis:   CSSLengthValue{Kind: CSSLengthPercent, Value: 50, Raw: "50%"},
+			Padding: [4]float64{8, 8, 8, 8},
+			Border:  [4]float64{1, 1, 1, 1},
+			Margin:  [4]float64{2, 2, 2, 2},
 		},
 		{
-			Basis:    CSSLengthValue{Kind: CSSLengthPercent, Value: 25, Raw: "25%"},
-			Padding:  [4]float64{4, 4, 4, 4},
-			Border:   [4]float64{2, 2, 2, 2},
-			Margin:   [4]float64{1, 1, 1, 1},
+			Basis:   CSSLengthValue{Kind: CSSLengthPercent, Value: 25, Raw: "25%"},
+			Padding: [4]float64{4, 4, 4, 4},
+			Border:  [4]float64{2, 2, 2, 2},
+			Margin:  [4]float64{1, 1, 1, 1},
 		},
 	}
 
@@ -851,7 +851,7 @@ func TestCSSLayout_AutoMarginLeftPushesItemRight(t *testing.T) {
 	items := []Item{
 		{
 			Width:  100,
-			Height: 0, // zero => stretch to container height
+			Height: 0,                                       // zero => stretch to container height
 			Margin: [4]float64{0, 0, 0, MarginAutoSentinel}, // margin-left: auto
 		},
 		{
@@ -893,7 +893,7 @@ func TestCSSLayout_AutoMarginRightOnFirstItem(t *testing.T) {
 	items := []Item{
 		{
 			Width:  80,
-			Height: 0, // zero => stretch
+			Height: 0,                                       // zero => stretch
 			Margin: [4]float64{0, MarginAutoSentinel, 0, 0}, // margin-right: auto
 		},
 		{
@@ -1009,7 +1009,7 @@ func TestCSSLayout_AutoMarginNoAutoMeansNoChange(t *testing.T) {
 	items := []Item{
 		{
 			Width:  80,
-			Height: 0, // zero => stretch
+			Height: 0,                      // zero => stretch
 			Margin: [4]float64{5, 5, 5, 5}, // fixed margin, not auto
 		},
 	}

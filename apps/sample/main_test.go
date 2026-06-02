@@ -212,9 +212,9 @@ func TestSampleMissingSchedulerFails(t *testing.T) {
 	drv := testkit.NewDriver(640, 480)
 
 	cfg := core.RuntimeConfig{
-		App:  appDef,
+		App:    appDef,
 		Driver: drv,
-		Clock: clk,
+		Clock:  clk,
 		// Scheduler is nil — should fail.
 		LaunchConfig: core.LaunchConfig{
 			Width:  core.ParseSizeExpr("640px", core.AxisWidth),
@@ -305,7 +305,7 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 
 	node := screen.Render()
 	// The counter's count signal should now be 1, visible as text content.
-	countRow := &node.Children[0] // first child is the counter row
+	countRow := &node.Children[0]      // first child is the counter row
 	labelView := &countRow.Children[1] // second child is the label view
 	if len(labelView.Children) < 1 {
 		t.Fatal("label view has no children")

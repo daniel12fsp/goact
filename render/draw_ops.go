@@ -7,11 +7,11 @@ package render
 type DrawOpType uint8
 
 const (
-	DrawOpFill   DrawOpType = iota // Fill a rectangular area with a color
-	DrawOpText                     // Render text at a position
-	DrawOpRect                     // Draw a rectangle outline
-	DrawOpClear                    // Clear/erase a region
-	DrawOpUnknown                  // Unspecified or unrecognized operation
+	DrawOpFill    DrawOpType = iota // Fill a rectangular area with a color
+	DrawOpText                      // Render text at a position
+	DrawOpRect                      // Draw a rectangle outline
+	DrawOpClear                     // Clear/erase a region
+	DrawOpUnknown                   // Unspecified or unrecognized operation
 )
 
 // String returns a human-readable name for the draw op type.
@@ -43,12 +43,12 @@ type DrawFillPayload struct {
 
 // DrawTextPayload carries data for a text operation.
 type DrawTextPayload struct {
-	X, Y    int
-	Text    string
-	Size    int // font size in points or pixels
-	Color   uint32
-	Bold    bool
-	Italic  bool
+	X, Y   int
+	Text   string
+	Size   int // font size in points or pixels
+	Color  uint32
+	Bold   bool
+	Italic bool
 }
 
 // DrawRectPayload carries data for a rectangle outline operation.

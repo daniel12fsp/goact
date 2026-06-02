@@ -167,4 +167,3 @@ func ValidateItemConfig(cfg *CSSItemConfig, path string, agg *AggregatedError) {
 		}
 	}
 }
-

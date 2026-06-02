@@ -100,7 +100,7 @@ type Item struct {
 	Shrink    float64
 	Basis     CSSLengthValue // resolved flex-basis (for percentage resolution against inner main size)
 	AlignSelf *AlignSelf
-	Order     int       // CSS order (0 = default); affects layout and paint order
+	Order     int        // CSS order (0 = default); affects layout and paint order
 	Padding   [4]float64 // top, right, bottom, left content-box padding
 	Border    [4]float64 // top, right, bottom, left border widths
 	Margin    [4]float64 // top, right, bottom, left outer margins

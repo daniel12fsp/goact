@@ -16,14 +16,14 @@ import (
 
 // CompatibilityReport summarizes fixture compatibility status from a manifest.
 type CompatibilityReport struct {
-	TotalFixtures       int                    `json:"totalFixtures"`
-	SupportedCount      int                    `json:"supportedCount"`
-	KnownFailureCount   int                    `json:"knownFailureCount"`
-	HasSkippedParity    bool                   `json:"hasSkippedParity"`
-	IsContentBoxPreview bool                   `json:"isContentBoxPreview"`
-	BorderBoxRejected   bool                   `json:"borderBoxRejected"`
-	KnownFailures       []KnownFailureSummary  `json:"knownFailures,omitempty"`
-	SupportedIDs        []string               `json:"supportedIDs,omitempty"`
+	TotalFixtures       int                   `json:"totalFixtures"`
+	SupportedCount      int                   `json:"supportedCount"`
+	KnownFailureCount   int                   `json:"knownFailureCount"`
+	HasSkippedParity    bool                  `json:"hasSkippedParity"`
+	IsContentBoxPreview bool                  `json:"isContentBoxPreview"`
+	BorderBoxRejected   bool                  `json:"borderBoxRejected"`
+	KnownFailures       []KnownFailureSummary `json:"knownFailures,omitempty"`
+	SupportedIDs        []string              `json:"supportedIDs,omitempty"`
 }
 
 // KnownFailureSummary is a condensed view of a known-failure fixture's metadata.

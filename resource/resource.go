@@ -31,10 +31,10 @@ type Error struct {
 type ErrorKind int
 
 const (
-	ErrorKindUnknown   ErrorKind = iota // unclassified failure
-	ErrorKindNotFound                   // resource not found
-	ErrorKindInvalid                    // malformed or invalid resource
-	ErrorKindIO                         // I/O error during loading
+	ErrorKindUnknown  ErrorKind = iota // unclassified failure
+	ErrorKindNotFound                  // resource not found
+	ErrorKindInvalid                   // malformed or invalid resource
+	ErrorKindIO                        // I/O error during loading
 )
 
 func (e Error) Error() string {

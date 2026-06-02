@@ -83,10 +83,10 @@ const defaultClipboardTimeout = 500 * time.Millisecond
 // injectable seam functions, stores owned data for SelectionRequest responses,
 // and provides an async event channel for SelectionNotify delivery.
 type clipboard struct {
-	seams   ClipboardSeams
-	timeout time.Duration
-	stored  map[SelectionAtom][]byte // data we own (for SelectionRequest)
-	notifyCh chan core.Event         // async SelectionNotify channel
+	seams    ClipboardSeams
+	timeout  time.Duration
+	stored   map[SelectionAtom][]byte // data we own (for SelectionRequest)
+	notifyCh chan core.Event          // async SelectionNotify channel
 }
 
 // NewClipboard creates an X11 clipboard adapter.

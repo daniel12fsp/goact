@@ -33,13 +33,13 @@ import (
 // xgb/xproto primitives. A styles.Registry is optional for resolving
 // style IDs to concrete colours.
 type Rasterizer struct {
-	conn                *xgb.Conn
-	window              xproto.Window
-	width               int
-	height              int
-	registry            *styles.Registry
-	fontProvider        font.Provider
-	cursorBlinkVisible  bool
+	conn               *xgb.Conn
+	window             xproto.Window
+	width              int
+	height             int
+	registry           *styles.Registry
+	fontProvider       font.Provider
+	cursorBlinkVisible bool
 }
 
 // NewRasterizer creates an X11 Rasterizer that draws into the given
@@ -48,12 +48,12 @@ type Rasterizer struct {
 // Cursor blink starts visible.
 func NewRasterizer(conn *xgb.Conn, window xproto.Window, width, height int, registry *styles.Registry) *Rasterizer {
 	return &Rasterizer{
-		conn:                conn,
-		window:              window,
-		width:               width,
-		height:              height,
-		registry:            registry,
-		cursorBlinkVisible:  true,
+		conn:               conn,
+		window:             window,
+		width:              width,
+		height:             height,
+		registry:           registry,
+		cursorBlinkVisible: true,
 	}
 }
 

@@ -64,31 +64,31 @@ func isIDRune(r rune) bool {
 type RenderNode struct {
 	Kind         Kind
 	InstanceKey  InstanceKey
-	Text         string // text content (for KindText nodes)
-	ImageSource  string // image source URL/path (for KindImage nodes)
-	InputProps   any    // input props (for KindInputField nodes)
-	InputBinding any    // input binding reference for focus/key routing
-	Payload      any    // arbitrary payload data
+	Text         string              // text content (for KindText nodes)
+	ImageSource  string              // image source URL/path (for KindImage nodes)
+	InputProps   any                 // input props (for KindInputField nodes)
+	InputBinding any                 // input binding reference for focus/key routing
+	Payload      any                 // arbitrary payload data
 	Actions      map[string]ActionID // content display metadata
 	EventActions map[string]ActionID // click, focus, blur, change
 	Style        styles.ID
 	Children     []RenderNode
 
 	// Input metadata fields
-	CursorPos     int          // rune offset of cursor (for text inputs)
-	SelectionStart int         // rune offset of selection start
-	SelectionEnd  int          // rune offset of selection end
-	Placeholder   string       // placeholder text shown when empty
-	HasFocus      bool         // whether this node has focus (set by pipeline at render time)
-	Disabled      bool         // field is disabled
-	ReadOnly      bool         // field is read-only
-	CursorShape   cursor.Shape // cursor to display on hover
-	HoverStyle    styles.ID    // style ID applied on hover
-	FocusedStyle  styles.ID    // style ID applied when focused
-	ErrorStyle    styles.ID    // style ID applied on error state
-	ScrollAxis    int          // scroll direction: 0=none, 1=vertical, 2=horizontal, 3=both
-	TabIndex      int          // sort key for Tab navigation; -1=unset/order last, 0=first
-	GlyphAdvances []int        // per-rune pixel advance widths (nil when unavailable)
+	CursorPos      int          // rune offset of cursor (for text inputs)
+	SelectionStart int          // rune offset of selection start
+	SelectionEnd   int          // rune offset of selection end
+	Placeholder    string       // placeholder text shown when empty
+	HasFocus       bool         // whether this node has focus (set by pipeline at render time)
+	Disabled       bool         // field is disabled
+	ReadOnly       bool         // field is read-only
+	CursorShape    cursor.Shape // cursor to display on hover
+	HoverStyle     styles.ID    // style ID applied on hover
+	FocusedStyle   styles.ID    // style ID applied when focused
+	ErrorStyle     styles.ID    // style ID applied on error state
+	ScrollAxis     int          // scroll direction: 0=none, 1=vertical, 2=horizontal, 3=both
+	TabIndex       int          // sort key for Tab navigation; -1=unset/order last, 0=first
+	GlyphAdvances  []int        // per-rune pixel advance widths (nil when unavailable)
 }
 
 // RenderTree is the full render tree for a frame.
@@ -99,12 +99,12 @@ type RenderTree struct {
 
 // DrawOp represents a single drawing operation.
 type DrawOp struct {
-	Type        DrawOpType   // platform-neutral operation category
-	Kind        Kind         // render node kind
+	Type        DrawOpType // platform-neutral operation category
+	Kind        Kind       // render node kind
 	InstanceKey InstanceKey
 	Style       styles.ID
-	Z           int          // draw order, higher is on top
-	Payload     any          // arbitrary payload data
+	Z           int // draw order, higher is on top
+	Payload     any // arbitrary payload data
 }
 
 // Frame describes a render frame with timing metadata.

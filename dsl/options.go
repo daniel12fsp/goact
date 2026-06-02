@@ -23,25 +23,25 @@ type nodeConfig struct {
 	payload     any
 
 	// New option fields
-	hoverStyle      styles.Descriptor
-	hasHoverStyle   bool
-	focusedStyle    styles.Descriptor
-	hasFocusedStyle bool
-	errorStyle      styles.Descriptor
-	hasErrorStyle   bool
-	cursorShape     cursor.Shape
-	tabIndex        int
-	hasTabIndex     bool
-	scrollAxis      layout.ScrollAxis
-	hasScrollAxis   bool
-	autoFocus       bool
-	hasAutoFocus    bool
-	shortcutKey     string
-	shortcutMods    uint16
-	shortcutAction  render.ActionID
-	hasShortcut     bool
+	hoverStyle        styles.Descriptor
+	hasHoverStyle     bool
+	focusedStyle      styles.Descriptor
+	hasFocusedStyle   bool
+	errorStyle        styles.Descriptor
+	hasErrorStyle     bool
+	cursorShape       cursor.Shape
+	tabIndex          int
+	hasTabIndex       bool
+	scrollAxis        layout.ScrollAxis
+	hasScrollAxis     bool
+	autoFocus         bool
+	hasAutoFocus      bool
+	shortcutKey       string
+	shortcutMods      uint16
+	shortcutAction    render.ActionID
+	hasShortcut       bool
 	contextMenuAction render.ActionID
-	hasContextMenu  bool
+	hasContextMenu    bool
 }
 
 // Option configures a DSL leaf node.

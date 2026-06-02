@@ -6,7 +6,7 @@
 // server-side or CI environments where no GPU, display server, or windowing
 // system (X11, Wayland, EGL) is available.
 //
-// Lifecycle
+// # Lifecycle
 //
 // The driver follows the core.Driver lifecycle: Init, Poll (event draining),
 // Present (buffer swap), Size, Close. All lifecycle methods are safe for

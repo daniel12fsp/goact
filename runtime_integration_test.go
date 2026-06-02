@@ -29,9 +29,9 @@ import (
 // the same runtime state every time.
 func TestHeadlessBarDeterministicRun(t *testing.T) {
 	type runOutput struct {
-		totalFrames  int64
-		idleFrames   int64
-		rendered     bool
+		totalFrames int64
+		idleFrames  int64
+		rendered    bool
 	}
 
 	runOnce := func(t *testing.T, cpu float64, vol float64) runOutput {
@@ -79,7 +79,7 @@ func TestHeadlessBarDeterministicRun(t *testing.T) {
 // for the sample app.
 func TestHeadlessSampleDeterministicRun(t *testing.T) {
 	type runOutput struct {
-		nodeCount int
+		nodeCount   int
 		totalFrames int64
 	}
 
@@ -437,8 +437,8 @@ func TestHeadlessRunnerDeterministic(t *testing.T) {
 	t.Parallel()
 
 	type runResult struct {
-		state       core.LifecycleState
-		hasError    bool
+		state    core.LifecycleState
+		hasError bool
 	}
 
 	runTest := func() runResult {
@@ -488,7 +488,7 @@ func (a *simpleApp) Identity() core.AppIdentity {
 	}
 	return a.identity
 }
-func (a *simpleApp) Init() error              { return nil }
-func (a *simpleApp) Update(float64)           {}
-func (a *simpleApp) HandleEvent(core.Event)   {}
-func (a *simpleApp) Close() error             { return nil }
+func (a *simpleApp) Init() error            { return nil }
+func (a *simpleApp) Update(float64)         {}
+func (a *simpleApp) HandleEvent(core.Event) {}
+func (a *simpleApp) Close() error           { return nil }

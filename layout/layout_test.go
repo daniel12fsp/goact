@@ -132,7 +132,7 @@ func TestLayout_NestedFlex(t *testing.T) {
 func TestHitRegion_Collected(t *testing.T) {
 	action := render.ActionID("nav:back")
 	c1 := render.RenderNode{
-		Kind:    render.KindView,
+		Kind:         render.KindView,
 		EventActions: map[string]render.ActionID{"click": action},
 	}
 	c2 := render.RenderNode{Kind: render.KindView}
@@ -156,11 +156,11 @@ func TestHitRegion_MultipleNodes(t *testing.T) {
 	action1 := render.ActionID("a:first")
 	action2 := render.ActionID("b:second")
 	c1 := render.RenderNode{
-		Kind:    render.KindView,
+		Kind:         render.KindView,
 		EventActions: map[string]render.ActionID{"click": action1},
 	}
 	c2 := render.RenderNode{
-		Kind:    render.KindView,
+		Kind:         render.KindView,
 		EventActions: map[string]render.ActionID{"click": action2},
 	}
 	root := flex.Row(&c1, &c2)
@@ -195,7 +195,7 @@ func TestHitRegion_MultipleNodes(t *testing.T) {
 func TestHitRegion_ZOrder(t *testing.T) {
 	action1 := render.ActionID("a:parent")
 	c1 := render.RenderNode{
-		Kind:    render.KindView,
+		Kind:         render.KindView,
 		EventActions: map[string]render.ActionID{"click": action1},
 	}
 	root := flex.Row(&c1)
@@ -218,7 +218,7 @@ func TestHitRegion_ZOrder(t *testing.T) {
 func TestHitRegion_PropagatesInputMetadata(t *testing.T) {
 	// Verify that TabIndex, ScrollAxis, and CursorShape propagate from RenderNode to HitRegion.
 	node := render.RenderNode{
-		Kind:        render.KindView,
+		Kind:         render.KindView,
 		EventActions: map[string]render.ActionID{"click": "ui:test"},
 		TabIndex:     5,
 		ScrollAxis:   int(ScrollVertical),
@@ -249,9 +249,9 @@ func TestHitRegion_PropagatesInputMetadata(t *testing.T) {
 // --- Table-driven layout tests for row, column, wrap, center ---
 
 type layoutCase struct {
-	name     string
-	root     *render.RenderNode
-	viewport flex.Rect
+	name      string
+	root      *render.RenderNode
+	viewport  flex.Rect
 	wantRects []flex.Rect
 	wantCount int // expected number of PositionedNodes
 }
@@ -271,9 +271,9 @@ func TestLayoutTable_Row(t *testing.T) {
 			root:     root,
 			viewport: flex.Rect{Width: 200, Height: 100},
 			wantRects: []flex.Rect{
-				{X: 0, Y: 0, Width: 200, Height: 100},    // root
-				{X: 0, Y: 0, Width: 80, Height: 100},       // child 0
-				{X: 80, Y: 0, Width: 80, Height: 100},      // child 1
+				{X: 0, Y: 0, Width: 200, Height: 100}, // root
+				{X: 0, Y: 0, Width: 80, Height: 100},  // child 0
+				{X: 80, Y: 0, Width: 80, Height: 100}, // child 1
 			},
 			wantCount: 3,
 		},
@@ -311,10 +311,10 @@ func TestLayoutTable_Wrap(t *testing.T) {
 			root:     root,
 			viewport: flex.Rect{Width: 100, Height: 100},
 			wantRects: []flex.Rect{
-				{X: 0, Y: 0, Width: 100, Height: 100},     // root
-				{X: 0, Y: 0, Width: 60, Height: 40},         // child 0 (line 0)
-				{X: 0, Y: 40, Width: 60, Height: 40},        // child 1 (line 1)
-				{X: 0, Y: 80, Width: 60, Height: 40},        // child 2 (line 2)
+				{X: 0, Y: 0, Width: 100, Height: 100}, // root
+				{X: 0, Y: 0, Width: 60, Height: 40},   // child 0 (line 0)
+				{X: 0, Y: 40, Width: 60, Height: 40},  // child 1 (line 1)
+				{X: 0, Y: 80, Width: 60, Height: 40},  // child 2 (line 2)
 			},
 			wantCount: 4,
 		},
@@ -354,9 +354,9 @@ func TestLayoutTable_Center(t *testing.T) {
 			root:     root,
 			viewport: flex.Rect{Width: 300, Height: 200},
 			wantRects: []flex.Rect{
-				{X: 0, Y: 0, Width: 300, Height: 200},       // root
-				{X: 80, Y: 80, Width: 80, Height: 40},        // child 0
-				{X: 160, Y: 70, Width: 60, Height: 60},       // child 1
+				{X: 0, Y: 0, Width: 300, Height: 200},  // root
+				{X: 80, Y: 80, Width: 80, Height: 40},  // child 0
+				{X: 160, Y: 70, Width: 60, Height: 60}, // child 1
 			},
 			wantCount: 3,
 		},
@@ -396,9 +396,9 @@ func TestLayoutTable_Column(t *testing.T) {
 			root:     root,
 			viewport: flex.Rect{Width: 100, Height: 200},
 			wantRects: []flex.Rect{
-				{X: 0, Y: 0, Width: 100, Height: 200},     // root
-				{X: 0, Y: 0, Width: 100, Height: 80},        // child 0
-				{X: 0, Y: 80, Width: 100, Height: 80},       // child 1
+				{X: 0, Y: 0, Width: 100, Height: 200}, // root
+				{X: 0, Y: 0, Width: 100, Height: 80},  // child 0
+				{X: 0, Y: 80, Width: 100, Height: 80}, // child 1
 			},
 			wantCount: 3,
 		},

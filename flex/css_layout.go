@@ -112,10 +112,10 @@ func CSSLayout(c Container, items []Item, measurementsFn func(int) IntrinsicMeas
 
 	// Subtract container padding from inner size.
 	if mainIsWidth {
-		innerMain -= c.Padding[1] + c.Padding[3] // left + right
+		innerMain -= c.Padding[1] + c.Padding[3]  // left + right
 		innerCross -= c.Padding[0] + c.Padding[2] // top + bottom
 	} else {
-		innerMain -= c.Padding[0] + c.Padding[2] // top + bottom
+		innerMain -= c.Padding[0] + c.Padding[2]  // top + bottom
 		innerCross -= c.Padding[1] + c.Padding[3] // left + right
 	}
 	if innerMain < 0 {

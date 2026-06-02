@@ -166,13 +166,13 @@ func TestEncodePixelsToPNG_DecodeRoundTrip(t *testing.T) {
 	pixels := make([]byte, width*height*4)
 	// Fill with a simple pattern: red, green, blue, white, black, yellow, cyan, magenta
 	colors := [][4]byte{
-		{255, 0, 0, 255},   // red
-		{0, 255, 0, 255},   // green
-		{0, 0, 255, 255},   // blue
+		{255, 0, 0, 255},     // red
+		{0, 255, 0, 255},     // green
+		{0, 0, 255, 255},     // blue
 		{255, 255, 255, 255}, // white
-		{0, 0, 0, 255},     // black
-		{255, 255, 0, 255}, // yellow
-		{0, 255, 255, 255}, // cyan
+		{0, 0, 0, 255},       // black
+		{255, 255, 0, 255},   // yellow
+		{0, 255, 255, 255},   // cyan
 		{128, 128, 128, 255}, // gray
 	}
 	for i, c := range colors {
