@@ -24,6 +24,7 @@ import (
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
 
+	"toolkit/core"
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -207,6 +208,18 @@ func rectFromLayoutOp(op *layout.DrawOp) image.Rectangle {
 
 const selectionPixelX11 uint32 = 0xF4823B // BGR: (59,130,246) → 0xF4823B
 
+// scrollToCaretX11 computes the horizontal scroll offset so that cursorX is
+// visible within the viewport.
+func scrollToCaretX11(cursorX, viewportWidth, currentScroll int) int {
+	if cursorX < currentScroll {
+		return cursorX
+	}
+	if cursorX > currentScroll+viewportWidth {
+		return cursorX - viewportWidth
+	}
+	return currentScroll
+}
+
 func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *rasterClipStack) error {
 	cr := cs.current()
 
@@ -219,12 +232,28 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		return nil
 	}
 
-	padTop := 0.0
-	padLeft := 0.0
-	originX := int(math.Round(op.Rect.X + padLeft))
-	originY := int(math.Round(op.Rect.Y + padTop))
-
 	inp, isInput := op.Data.(layout.InputFieldData)
+
+	padLeft := 0.0
+
+	rectX := int(math.Round(op.Rect.X))
+	rectY := int(math.Round(op.Rect.Y))
+	rectW := int(math.Round(op.Rect.Width))
+	rectH := int(math.Round(op.Rect.Height))
+
+	lineH := face.Metrics().LineHeight
+	if lineH < 1 {
+		lineH = face.Metrics().Height
+	}
+
+	originX := rectX + int(padLeft)
+
+	// Vertical centering: center text/caret within the input rect.
+	originY := rectY
+	if isInput {
+		originY = rectY + (rectH-lineH)/2
+	}
+	baseline := originY + face.Metrics().Ascent
 
 	// Resolve conditional style per D003 priority: error > focused > hover > base.
 	resolvedStyle := r.resolveConditionalStyle(op.Style, inp)
@@ -260,14 +289,42 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	runes := []rune(text)
 	glyphAdvances := computeGlyphAdvancesX11(face, runes)
 	totalW := sumAdvancesX11(glyphAdvances)
-	lineH := face.Metrics().LineHeight
+
+	// Scroll-to-caret: compute viewport and scroll offset for overflowing text.
+	viewportW := rectW - int(padLeft)*2
+	if viewportW < 1 {
+		viewportW = 1
+	}
+	scrollX := 0
+	if isInput {
+		scrollX = core.ClampInputScrollOffset(inp.ScrollOffset, viewportW, glyphAdvances)
+		if totalW > viewportW {
+			scrollX = core.EnsureInputCursorVisible(inp.CursorPos, viewportW, scrollX, glyphAdvances)
+		}
+	}
+
+	drawOriginX := originX - scrollX
+	if isInput && totalW <= viewportW && inp.Alignment == int(core.InputAlignEnd) {
+		drawOriginX = originX + viewportW - totalW
+	}
+
+	// Input-local clip for X11: clip drawn pixels to the input content rect.
+	// We use a push/pop on the raster clip stack.
+	var contentClip image.Rectangle
+	if isInput {
+		contentClip = image.Rect(originX, originY, originX+viewportW, originY+lineH)
+		cs.push(contentClip)
+		defer cs.pop()
+		cr = cs.current()
+	}
 
 	// Render text glyphs via PutImage.
 	// We render the full text extent into a temporary BGR buffer.
-	textW := originX + totalW
-	dstX0 := max(0, originX)
+	textX0 := drawOriginX
+	textX1 := drawOriginX + totalW
+	dstX0 := max(0, textX0)
 	dstY0 := max(0, originY)
-	dstX1 := min(r.width, textW)
+	dstX1 := min(r.width, textX1)
 	dstY1 := min(r.height, originY+lineH)
 	if dstX0 >= dstX1 || dstY0 >= dstY1 {
 		return nil
@@ -281,8 +338,8 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	// Placed before glyph rendering so glyphs paint on top of the selection bg.
 	if isInput && inp.SelectionStart != inp.SelectionEnd {
 		selStart, selEnd := normalizeSelectionX11(inp.SelectionStart, inp.SelectionEnd, len(runes))
-		selXStart := originX + sumAdvancesRangeX11(glyphAdvances, 0, selStart) - dstX0
-		selXEnd := originX + sumAdvancesRangeX11(glyphAdvances, 0, selEnd) - dstX0
+		selXStart := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, selStart) - dstX0
+		selXEnd := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, selEnd) - dstX0
 		selPix := selectionPixelX11
 		for py := 0; py < imgH; py++ {
 			for px := selXStart; px < selXEnd && px < imgW; px++ {
@@ -309,8 +366,7 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		drawColor = dimB<<16 | dimG<<8 | dimR
 	}
 
-	baseline := originY + face.Metrics().Ascent
-	x := originX
+	x := drawOriginX
 	for _, rn := range runes {
 		g := face.Glyph(rn)
 		if g == nil {
@@ -360,6 +416,10 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		return err
 	}
 
+	if isInput {
+		drawOverflowIndicatorsX11(r, gc, inp, originX, originY, viewportW, lineH, scrollX, totalW)
+	}
+
 	// Cursor bar — only draw when blink is visible.
 	if isInput && inp.HasFocus && r.cursorBlinkVisible {
 		cursorPos := inp.CursorPos
@@ -369,12 +429,33 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		if cursorPos < 0 {
 			cursorPos = 0
 		}
-		cursorX := originX + sumAdvancesRangeX11(glyphAdvances, 0, cursorPos)
+		cursorDrawX := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, cursorPos)
 		xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{fgPixel})
-		drawCursorX11(r.conn, r.window, gc, cursorX, originY, face)
+		drawCursorX11(r.conn, r.window, gc, cursorDrawX, originY, face)
 	}
 
 	return nil
+}
+
+func drawOverflowIndicatorsX11(r *Rasterizer, gc xproto.Gcontext, inp layout.InputFieldData, originX, originY, viewportW, lineH, scrollX, totalW int) {
+	if totalW <= viewportW {
+		return
+	}
+	if scrollX > 0 {
+		xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{overflowIndicatorPixelX11(r, inp.OverflowIndicatorLeftStyle)})
+		xproto.PolyFillRectangle(r.conn, xproto.Drawable(r.window), gc, []xproto.Rectangle{{X: int16(originX), Y: int16(originY), Width: 2, Height: uint16(lineH)}})
+	}
+	if scrollX < totalW-viewportW {
+		xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{overflowIndicatorPixelX11(r, inp.OverflowIndicatorRightStyle)})
+		xproto.PolyFillRectangle(r.conn, xproto.Drawable(r.window), gc, []xproto.Rectangle{{X: int16(originX + viewportW - 2), Y: int16(originY), Width: 2, Height: uint16(lineH)}})
+	}
+}
+
+func overflowIndicatorPixelX11(r *Rasterizer, sid styles.ID) uint32 {
+	if sid == "" {
+		return 0x606060
+	}
+	return r.resolveFGPixel(sid)
 }
 
 func drawCursorX11(conn *xgb.Conn, window xproto.Window, gc xproto.Gcontext, x, y int, face font.Face) {

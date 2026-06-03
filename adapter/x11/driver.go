@@ -151,6 +151,14 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 		return nil, fmt.Errorf("x11: init: sync: %w", err)
 	}
 
+	// Wire real X11 clipboard seams now that we have a connection and window.
+	x11Clip, err := NewX11Clipboard(conn, w.Window(), defaultClipboardTimeout)
+	if err != nil {
+		w.Close()
+		return nil, fmt.Errorf("x11: init: clipboard: %w", err)
+	}
+	d.clipboard = x11Clip
+
 	d.initialized = true
 
 	// Start the event polling goroutine.
@@ -551,6 +559,7 @@ func (d *Driver) Diagnostics() core.Metrics {
 // Must be called with d.mu held.
 func (d *Driver) startPolling() {
 	conn := d.window.Conn()
+	clip := d.clipboard
 
 	d.pollWg.Add(1)
 	go func() {
@@ -569,6 +578,9 @@ func (d *Driver) startPolling() {
 			if ev == nil {
 				continue
 			}
+			if routeClipboardXEventAsync(clip, ev) {
+				continue
+			}
 
 			select {
 			case d.eventCh <- ev:
@@ -580,9 +592,42 @@ func (d *Driver) startPolling() {
 
 // processX11Event converts an X11 event to a core.Event with typed
 // payload and adds it to the event queue. Handles close events
-// (WM_DELETE_WINDOW) by emitting a core.EventClose.
+// (WM_DELETE_WINDOW) by emitting a core.EventClose. Routes selection
+// events to the clipboard adapter.
 //
 // Must be called with d.mu held.
+func routeClipboardXEventAsync(clip core.Clipboard, xev xgb.Event) bool {
+	cb, ok := clip.(*clipboard)
+	if !ok {
+		return false
+	}
+	switch ev := xev.(type) {
+	case xproto.SelectionNotifyEvent:
+		cb.HandleSelectionNotifyEvent(ev)
+		return true
+	case xproto.SelectionClearEvent:
+		cb.HandleSelectionClearEvent(ev)
+		return true
+	default:
+		return false
+	}
+}
+
+func routeClipboardXEvent(clip core.Clipboard, xev xgb.Event) bool {
+	if routeClipboardXEventAsync(clip, xev) {
+		return true
+	}
+	cb, ok := clip.(*clipboard)
+	if !ok {
+		return false
+	}
+	if ev, ok := xev.(xproto.SelectionRequestEvent); ok {
+		cb.HandleSelectionRequestEvent(ev)
+		return true
+	}
+	return false
+}
+
 func (d *Driver) processX11Event(xev xgb.Event) {
 	if cm, ok := xev.(xproto.ClientMessageEvent); ok {
 		if isDeleteWindowEvent(cm) {
@@ -591,6 +636,11 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 			})
 			return
 		}
+		return
+	}
+
+	// Route selection events to clipboard.
+	if routeClipboardXEvent(d.clipboard, xev) {
 		return
 	}
 

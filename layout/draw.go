@@ -42,17 +42,21 @@ type BorderDesc struct {
 // an input field and uses these fields to resolve the final style per D003
 // priority: error > focused > hover > base.
 type InputFieldData struct {
-	Text           string
-	CursorPos      int // rune offset
-	SelectionStart int // rune offset
-	SelectionEnd   int // rune offset
-	Placeholder    string
-	HasFocus       bool
-	Hovered        bool // pointer is over this field
-	HasError       bool // binding has a validation error
-	StyleHover     styles.ID
-	StyleFocused   styles.ID
-	StyleError     styles.ID
+	Text                        string
+	CursorPos                   int // rune offset
+	SelectionStart              int // rune offset
+	SelectionEnd                int // rune offset
+	Placeholder                 string
+	ScrollOffset                int // horizontal content scroll offset in pixels
+	Alignment                   int // core.InputAlignment value for anchoring when content fits
+	HasFocus                    bool
+	Hovered                     bool // pointer is over this field
+	HasError                    bool // binding has a validation error
+	StyleHover                  styles.ID
+	StyleFocused                styles.ID
+	StyleError                  styles.ID
+	OverflowIndicatorLeftStyle  styles.ID
+	OverflowIndicatorRightStyle styles.ID
 }
 
 // DrawOpBuilder builds draw ops from positioned nodes.
@@ -171,15 +175,19 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// from the RenderNode for style resolution in the renderer (D003 priority).
 	if n.InputProps != nil {
 		data := InputFieldData{
-			Text:           n.Text,
-			CursorPos:      n.CursorPos,
-			SelectionStart: n.SelectionStart,
-			SelectionEnd:   n.SelectionEnd,
-			Placeholder:    n.Placeholder,
-			HasFocus:       n.HasFocus,
-			StyleHover:     n.HoverStyle,
-			StyleFocused:   n.FocusedStyle,
-			StyleError:     n.ErrorStyle,
+			Text:                        n.Text,
+			CursorPos:                   n.CursorPos,
+			SelectionStart:              n.SelectionStart,
+			SelectionEnd:                n.SelectionEnd,
+			Placeholder:                 n.Placeholder,
+			ScrollOffset:                n.ScrollOffset,
+			Alignment:                   n.Alignment,
+			HasFocus:                    n.HasFocus,
+			StyleHover:                  n.HoverStyle,
+			StyleFocused:                n.FocusedStyle,
+			StyleError:                  n.ErrorStyle,
+			OverflowIndicatorLeftStyle:  n.OverflowIndicatorLeftStyle,
+			OverflowIndicatorRightStyle: n.OverflowIndicatorRightStyle,
 		}
 		b.ops = append(b.ops, DrawOp{
 			Kind:        DrawOpText,

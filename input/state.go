@@ -7,10 +7,11 @@ import "unicode/utf8"
 // D001: all positions are rune offsets.
 // D002: hard break — no signal.Signal dependency.
 type State struct {
-	textPtr     *string
-	cursorPtr   *int
-	selStartPtr *int
-	selEndPtr   *int
+	textPtr         *string
+	cursorPtr       *int
+	selStartPtr     *int
+	selEndPtr       *int
+	scrollOffsetPtr *int
 
 	selectionAnchor    int
 	selectionAnchorSet bool
@@ -25,6 +26,13 @@ func NewState(textPtr *string, cursorPtr *int, selStartPtr *int, selEndPtr *int)
 		selStartPtr: selStartPtr,
 		selEndPtr:   selEndPtr,
 	}
+}
+
+// NewStateWithScrollOffset creates a State with controlled horizontal scroll.
+func NewStateWithScrollOffset(textPtr *string, cursorPtr *int, selStartPtr *int, selEndPtr *int, scrollOffsetPtr *int) *State {
+	s := NewState(textPtr, cursorPtr, selStartPtr, selEndPtr)
+	s.scrollOffsetPtr = scrollOffsetPtr
+	return s
 }
 
 // Text returns the current text value.
@@ -110,6 +118,28 @@ func (s *State) SetSelection(start, end int) {
 	if s.selEndPtr != nil {
 		*s.selEndPtr = end
 	}
+}
+
+// ScrollOffset returns the horizontal content scroll offset in pixels.
+func (s *State) ScrollOffset() int {
+	if s.scrollOffsetPtr == nil {
+		return 0
+	}
+	if *s.scrollOffsetPtr < 0 {
+		return 0
+	}
+	return *s.scrollOffsetPtr
+}
+
+// SetScrollOffset sets the horizontal content scroll offset in pixels.
+func (s *State) SetScrollOffset(px int) {
+	if s.scrollOffsetPtr == nil {
+		return
+	}
+	if px < 0 {
+		px = 0
+	}
+	*s.scrollOffsetPtr = px
 }
 
 func (s *State) setSelectionAnchor(pos int) {

@@ -193,6 +193,26 @@ func TestDriverClipboard(t *testing.T) {
 	}
 }
 
+func TestRouteClipboardXEventHandlesSelectionNotifyImmediately(t *testing.T) {
+	c := NewClipboard(DefaultClipboardSeams(), 0)
+	selection := xproto.Atom(99)
+	pr := &pendingRead{resultCh: make(chan readResult, 1), propAtom: selection, target: TargetUTF8String}
+	c.pending[selection] = pr
+
+	if !routeClipboardXEvent(c, xproto.SelectionNotifyEvent{Selection: selection, Property: 0}) {
+		t.Fatal("routeClipboardXEvent returned false for SelectionNotifyEvent")
+	}
+
+	select {
+	case result := <-pr.resultCh:
+		if !errors.Is(result.err, ErrSelectionUnavailable) {
+			t.Fatalf("result err = %v, want ErrSelectionUnavailable", result.err)
+		}
+	default:
+		t.Fatal("selection notify was not routed to clipboard immediately")
+	}
+}
+
 // TestDriverDiagnostics verifies that Diagnostics returns a zero value.
 func TestDriverDiagnostics(t *testing.T) {
 	d := NewDriver()
@@ -436,5 +456,91 @@ func TestDriverInitNormalizesConfig(t *testing.T) {
 	w, h := d.Size()
 	if w <= 0 || h <= 0 {
 		t.Errorf("Size = (%d, %d), want positive after normalisation", w, h)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Driver clipboard seam wiring tests (T1 reproduction + validation)
+// ---------------------------------------------------------------------------
+
+// TestDriverClipboardUsesRealX11Seams verifies that after Init with a real
+// X11 connection, the driver's clipboard uses non-stub seams and can
+// successfully claim CLIPBOARD ownership. Before the fix, DefaultClipboardSeams
+// returned ErrX11Unavailable — this test proves the wiring is now correct.
+func TestDriverClipboardUsesRealX11Seams(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+
+	t.Setenv("DISPLAY", xh.Display())
+
+	d := NewDriver()
+	_, err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "clipboard-test"})
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer d.Close()
+
+	cb := d.Clipboard()
+	if cb == nil {
+		t.Fatal("Clipboard() returned nil after Init")
+	}
+
+	// Write should succeed (no ErrX11Unavailable).
+	err = cb.Write(core.ClipboardText, "x11-clipboard-data")
+	if err != nil {
+		t.Fatalf("Clipboard.Write() error = %v, want nil (real X11 seams wired)", err)
+	}
+
+	// Verify CLIPBOARD ownership is now ours by checking the selection owner.
+	xcb, ok := cb.(*clipboard)
+	if !ok {
+		t.Fatalf("Clipboard() is not *clipboard, got %T", cb)
+	}
+	selAtom := xcb.atoms.clipboard
+	reply, err := xproto.GetSelectionOwner(xcb.conn, selAtom).Reply()
+	if err != nil {
+		t.Fatalf("GetSelectionOwner: %v", err)
+	}
+	if reply.Owner == 0 {
+		t.Error("CLIPBOARD has no owner after Write")
+	}
+}
+
+// TestDriverClipboardNotUnavailableAfterInit verifies that the driver's
+// clipboard no longer returns ErrX11Unavailable after a successful Init.
+func TestDriverClipboardNotUnavailableAfterInit(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+
+	t.Setenv("DISPLAY", xh.Display())
+
+	d := NewDriver()
+	_, err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "clipboard-stub-test"})
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer d.Close()
+
+	cb := d.Clipboard()
+
+	// Write should work now (real seams wired during Init).
+	err = cb.Write(core.ClipboardText, "data")
+	if errors.Is(err, ErrX11Unavailable) {
+		t.Fatal("Clipboard.Write() returned ErrX11Unavailable — real seams not wired after Init")
+	}
+	if err != nil {
+		t.Fatalf("Clipboard.Write() error = %v", err)
 	}
 }

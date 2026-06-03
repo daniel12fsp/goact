@@ -1,5 +1,20 @@
 package input
 
+import (
+	"toolkit/core"
+	"toolkit/styles"
+)
+
+// Alignment controls horizontal text anchoring when input content fits.
+type Alignment = core.InputAlignment
+
+const (
+	// AlignStart anchors text to the logical start edge (left for LTR).
+	AlignStart = core.InputAlignStart
+	// AlignEnd anchors text to the logical end edge (right for RTL/trailing UI).
+	AlignEnd = core.InputAlignEnd
+)
+
 // Props defines the configurable properties of a text input.
 type Props struct {
 	// Placeholder is shown when the input is empty.
@@ -16,6 +31,12 @@ type Props struct {
 	Disabled bool
 	// ReadOnly prevents edits when true.
 	ReadOnly bool
+	// Alignment anchors non-overflowing text. Zero value is AlignStart.
+	Alignment Alignment
+	// OverflowIndicatorLeftStyle styles the clipped-left indicator.
+	OverflowIndicatorLeftStyle styles.ID
+	// OverflowIndicatorRightStyle styles the clipped-right indicator.
+	OverflowIndicatorRightStyle styles.ID
 	// Validate is an optional validation function.
 	Validate func(string) error
 }

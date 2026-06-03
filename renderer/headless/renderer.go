@@ -169,6 +169,22 @@ func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProvi
 
 // --- bitmap text + input field (cursor, selection, placeholder) ---
 
+// scrollToCaret computes the horizontal scroll offset so that cursorX is
+// visible within the viewport. viewportWidth is the usable width
+// (rect width minus padding). cursorX is the pixel x position of the
+// cursor relative to the text origin. scrollX is the current scroll
+// offset. Returns the new scroll offset clamped so text aligns to left
+// when possible.
+func scrollToCaret(cursorX, viewportWidth, currentScroll int) int {
+	if cursorX < currentScroll {
+		return cursorX
+	}
+	if cursorX > currentScroll+viewportWidth {
+		return cursorX - viewportWidth
+	}
+	return currentScroll
+}
+
 func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
 	cr := cs.current()
 
@@ -181,12 +197,37 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 		return
 	}
 
-	padTop, padLeft := r.resolveTextPadding(op.Style)
-	originX := int(math.Round(op.Rect.X + padLeft))
-	originY := int(math.Round(op.Rect.Y + padTop))
+	inp, isInput := op.Data.(layout.InputFieldData)
+
+	_, padLeft := r.resolveTextPadding(op.Style)
+
+	// Calculate rect boundaries.
+	rectX := int(math.Round(op.Rect.X))
+	rectY := int(math.Round(op.Rect.Y))
+	rectW := int(math.Round(op.Rect.Width))
+	rectH := int(math.Round(op.Rect.Height))
+
+	lineHeight := face.Metrics().LineHeight
+	if lineHeight < 1 {
+		lineHeight = face.Metrics().Height
+	}
+
+	originX := rectX + int(padLeft)
+
+	// Vertical centering: center text/caret within the input rect.
+	originY := rectY
+	if isInput {
+		originY = rectY + (rectH-lineHeight)/2
+	}
 	baseline := originY + face.Metrics().Ascent
 
-	inp, isInput := op.Data.(layout.InputFieldData)
+	// Input-local clip: pixels must not appear outside input content rect.
+	contentRect := image.Rect(originX, originY, originX+rectW-int(padLeft)*2, originY+lineHeight)
+	if isInput {
+		clipRect := intersectRect(contentRect, cr)
+		cs.push(clipRect)
+		defer cs.pop()
+	}
 
 	// Resolve conditional style per D003 priority: error > focused > hover > base.
 	resolvedStyle := r.resolveConditionalStyle(op.Style, inp)
@@ -218,16 +259,34 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	// Compute rune → pixel advance for cursor and selection positioning.
 	glyphAdvances := computeGlyphAdvances(face, text)
-	lineHeight := face.Metrics().Height
+	totalTextW := sumAdvances(glyphAdvances, 0, len(glyphAdvances))
+
+	// Scroll-to-caret: compute viewport and scroll offset for overflowing text.
+	viewportW := rectW - int(padLeft)*2
+	if viewportW < 1 {
+		viewportW = 1
+	}
+	scrollX := 0
+	if isInput {
+		scrollX = core.ClampInputScrollOffset(inp.ScrollOffset, viewportW, glyphAdvances)
+		if totalTextW > viewportW {
+			scrollX = core.EnsureInputCursorVisible(inp.CursorPos, viewportW, scrollX, glyphAdvances)
+		}
+	}
+
+	drawOriginX := originX - scrollX
+	if isInput && totalTextW <= viewportW && inp.Alignment == int(core.InputAlignEnd) {
+		drawOriginX = originX + viewportW - totalTextW
+	}
 
 	// Selection highlight: draw behind the text.
 	if isInput && inp.SelectionStart != inp.SelectionEnd {
 		selStart, selEnd := normalizeSelection(inp.SelectionStart, inp.SelectionEnd, len([]rune(text)))
-		selX := originX + sumAdvances(glyphAdvances, 0, selStart)
+		selX := drawOriginX + sumAdvances(glyphAdvances, 0, selStart)
 		selW := sumAdvances(glyphAdvances, selStart, selEnd)
 		if selW > 0 {
 			selRect := image.Rect(selX, originY, selX+selW, originY+lineHeight)
-			selRect = intersectRect(selRect, cr)
+			selRect = intersectRect(selRect, cs.current())
 			fillRect(buf, selRect, SelectionHighlightColor)
 		}
 	}
@@ -240,7 +299,7 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	}
 
 	// Draw text glyphs.
-	x := originX
+	x := drawOriginX
 	for i, rn := range text {
 		g := face.Glyph(rn)
 		if g == nil {
@@ -249,8 +308,12 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 		}
 		drawX := x + g.BearingX
 		drawY := baseline - g.BearingY
-		rasterizeGlyph(buf, g, drawX, drawY, drawColor, cr)
+		rasterizeGlyph(buf, g, drawX, drawY, drawColor, cs.current())
 		x += g.Advance + face.Kerning(0, rn)
+	}
+
+	if isInput {
+		drawInputOverflowIndicators(buf, r, inp, originX, originY, viewportW, lineHeight, scrollX, totalTextW, cs.current())
 	}
 
 	// Cursor bar: drawn after text only when blink is visible.
@@ -263,9 +326,28 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 		if cursorPos < 0 {
 			cursorPos = 0
 		}
-		cursorX := originX + sumAdvances(glyphAdvances, 0, cursorPos)
-		drawCursor(buf, face, cursorX, originY, baseline, 0, fg, cr)
+		cursorDrawX := drawOriginX + sumAdvances(glyphAdvances, 0, cursorPos)
+		drawCursor(buf, face, cursorDrawX, originY, baseline, 0, fg, cs.current())
 	}
+}
+
+func drawInputOverflowIndicators(buf *adapter.PixelBuffer, r *Rasterizer, inp layout.InputFieldData, originX, originY, viewportW, lineHeight, scrollX, totalTextW int, clipRect image.Rectangle) {
+	if totalTextW <= viewportW {
+		return
+	}
+	if scrollX > 0 {
+		fillRect(buf, intersectRect(image.Rect(originX, originY, originX+2, originY+lineHeight), clipRect), overflowIndicatorColor(r, inp.OverflowIndicatorLeftStyle))
+	}
+	if scrollX < totalTextW-viewportW {
+		fillRect(buf, intersectRect(image.Rect(originX+viewportW-2, originY, originX+viewportW, originY+lineHeight), clipRect), overflowIndicatorColor(r, inp.OverflowIndicatorRightStyle))
+	}
+}
+
+func overflowIndicatorColor(r *Rasterizer, sid styles.ID) styles.Color {
+	if c := r.resolveFGColor(sid); c != nil {
+		return *c
+	}
+	return styles.NewColor(255, 255, 255, 96)
 }
 
 // drawCursor draws a 1px-wide vertical cursor bar at the given x position.

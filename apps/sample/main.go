@@ -216,6 +216,12 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 			rt.MarkDirty()
 		}
 
+		// Schedule blink redraw: mark dirty when focused input exists
+		// and the blink interval has elapsed.
+		if !rt.IsDirty() && pipeline.HasFocusedInput() && rt.CursorBlinkDue() {
+			rt.MarkDirty()
+		}
+
 		if rt.BeginFrame() {
 			frameStart := time.Now()
 			w, h := driver.Size()

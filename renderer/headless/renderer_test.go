@@ -1447,6 +1447,432 @@ func TestRasterize_CursorBlinkNoFocusNoCursor(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Input field clipping, overflow scroll, vertical centering tests (TASK-BROWSE-RENDER)
+// ---------------------------------------------------------------------------
+
+func TestRasterize_InputFieldClipsOverflow(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Input field is 30px wide (from x=3 to x=33). Long text should be clipped.
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(3, 2, 30, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "ABCDEFGHIJKLMNOP", // long text
+				CursorPos: 0,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// No non-zero pixels should exist outside the input width (x >= 33).
+	// Allow some tolerance for glyph bearing/advance that may extend slightly.
+	foundOutside := false
+	for y := 0; y < buf.Height; y++ {
+		for x := 34; x < buf.Width; x++ { // well past input rect
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] > 0 {
+				foundOutside = true
+				t.Logf("pixel at (%d,%d) has alpha=%d", x, y, buf.Pixels[idx+3])
+				break
+			}
+		}
+		if foundOutside {
+			break
+		}
+	}
+	if foundOutside {
+		t.Error("text pixels found outside input field rect (expected clipping)")
+	}
+
+	// But pixels inside the input rect should exist.
+	foundInside := false
+	for y := 2; y < 18 && y < buf.Height; y++ {
+		for x := 3; x < 33 && x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] > 0 {
+				foundInside = true
+				break
+			}
+		}
+	}
+	if !foundInside {
+		t.Error("no text pixels found inside input field rect")
+	}
+}
+
+func TestRasterize_InputFieldClipsOverflowNoTextOutsideRect(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Small input (20px wide). Text is "Hello World" which is longer.
+	buf := adapter.NewPixelBuffer(40, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(5, 4, 20, 12),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "Hello World",
+				CursorPos: 0,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// No green pixels (0,255,0,255) should exist to the right of the input rect (x>=25).
+	for y := 0; y < buf.Height; y++ {
+		for x := 26; x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 0 && buf.Pixels[idx+1] == 255 && buf.Pixels[idx+2] == 0 && buf.Pixels[idx+3] == 255 {
+				t.Errorf("green text pixel found at (%d,%d) outside input rect", x, y)
+				return
+			}
+		}
+	}
+}
+
+func TestRasterize_InputFieldVerticalCentering(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Input is 40px tall. Text should be vertically centered.
+	// The old behavior put text at rect.Y. New behavior centers it.
+	buf := adapter.NewPixelBuffer(100, 50)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(5, 5, 90, 40),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "ABC",
+				CursorPos: 3,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Text should not be at the very top (y=5). It should be vertically centered.
+	// With 40px height and ~12px line height, text starts around y=5+(40-12)/2 ≈ 19.
+	// Check that there are no text pixels at y=5 (rect top).
+	textAtTop := false
+	for x := 5; x < 95; x++ {
+		idx := (5*buf.Width + x) * 4
+		if buf.Pixels[idx+3] > 0 {
+			textAtTop = true
+			break
+		}
+	}
+	if textAtTop {
+		t.Error("text pixels found at rect top (expected vertical centering)")
+	}
+
+	// But text should exist somewhere in the rect.
+	textFound := false
+	for y := 6; y < 44; y++ {
+		for x := 5; x < 95; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] > 0 {
+				textFound = true
+				break
+			}
+		}
+	}
+	if !textFound {
+		t.Error("no text pixels found at all")
+	}
+}
+
+func TestRasterize_InputFieldCursorCentered(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Tall input: 40px. Empty text, cursor should be vertically centered.
+	buf := adapter.NewPixelBuffer(40, 50)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(5, 5, 30, 40),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:        "",
+				Placeholder: "Enter...",
+				CursorPos:   0,
+				HasFocus:    true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Cursor bar should be vertically centered within the rect.
+	// It should NOT start at rect.Y=5. Should be around y=5+(40-12)/2 ≈ 19.
+	cursorAtTop := false
+	for x := 5; x < 10; x++ {
+		idx := (5*buf.Width + x) * 4
+		if buf.Pixels[idx+3] == 255 && buf.Pixels[idx+1] == 255 {
+			cursorAtTop = true
+			break
+		}
+	}
+	if cursorAtTop {
+		t.Error("cursor found at rect top (expected vertical centering)")
+	}
+
+	// But cursor should exist somewhere (visible and focused).
+	cursorFound := false
+	for y := 0; y < buf.Height; y++ {
+		for x := 5; x < 10; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] == 255 && buf.Pixels[idx+1] == 255 {
+				cursorFound = true
+				break
+			}
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found at all")
+	}
+}
+
+func TestRasterize_InputFieldScrollToCaret(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Narrow input (30px). Cursor at end of long text. Should scroll to show cursor.
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(3, 2, 30, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "ABCDEFGHIJKLMNOP",
+				CursorPos: 16, // at end
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// With cursor at end and scrolling active, the cursor bar should be visible
+	// somewhere near the right edge of the input rect (not hidden past it).
+	// Check that a cursor exists somewhere in the input rect.
+	cursorFound := false
+	for x := 3; x < 33; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 6 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found for cursor at end of long text (expected scroll-to-caret)")
+	}
+}
+
+func TestRasterize_InputFieldCaretVisibleWhenTextExactlyFits(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	buf := adapter.NewPixelBuffer(30, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(3, 2, 16, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "AA",
+				CursorPos: 2,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	cursorFound := false
+	for x := 3; x < 19; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 6 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found when text exactly fits viewport")
+	}
+}
+
+func TestRasterize_InputFieldScrollToCaretMiddle(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Narrow input, cursor at position 8 (middle).
+	buf := adapter.NewPixelBuffer(60, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(3, 2, 30, 16),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "ABCDEFGHIJKLMNOP",
+				CursorPos: 8,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Cursor should be visible.
+	cursorFound := false
+	for x := 3; x < 33; x++ {
+		hitCount := 0
+		for y := 2; y < 18 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 6 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found (expected scroll-to-caret)")
+	}
+}
+
+func TestRasterize_InputFieldShortTextNoScroll(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("input", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Wide input, short text. No scrolling needed.
+	buf := adapter.NewPixelBuffer(100, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "input",
+			Rect:  rectF(5, 4, 90, 12),
+			Z:     0,
+			Data: layout.InputFieldData{
+				Text:      "AB",
+				CursorPos: 1,
+				HasFocus:  true,
+			},
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Text should start near the left edge with no scroll offset.
+	// Cursor should also be visible.
+	cursorFound := false
+	for x := 5; x < 95; x++ {
+		hitCount := 0
+		for y := 4; y < 16 && y < buf.Height; y++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+3] == 255 {
+				hitCount++
+			}
+		}
+		if hitCount >= 6 {
+			cursorFound = true
+			break
+		}
+	}
+	if !cursorFound {
+		t.Error("cursor bar not found (no scroll expected)")
+	}
+}
+
+func TestRasterize_InputFieldPlainTextNotClipped(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("text-style", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, font.BitmapProvider())
+
+	// Plain text op (not InputFieldData) should NOT get input-local clipping.
+	buf := adapter.NewPixelBuffer(100, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "text-style",
+			Rect:  rectF(5, 4, 10, 12),
+			Z:     0,
+			Data:  "Hello", // plain string, NOT InputFieldData
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	// Plain text should work (not panic). Text may render beyond the op rect.
+	// Just verify some green pixels exist.
+	found := false
+	for y := 0; y < buf.Height; y++ {
+		for x := 0; x < buf.Width; x++ {
+			idx := (y*buf.Width + x) * 4
+			if buf.Pixels[idx+0] == 0 && buf.Pixels[idx+1] == 255 && buf.Pixels[idx+2] == 0 && buf.Pixels[idx+3] == 255 {
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		t.Error("no green text pixels found for plain text op")
+	}
+}
+
+func TestScrollToCaretUnit(t *testing.T) {
+	// cursorX=10, viewport=30, scroll=0 -> no change
+	if got := scrollToCaret(10, 30, 0); got != 0 {
+		t.Errorf("scrollToCaret(10, 30, 0) = %d, want 0", got)
+	}
+	// cursorX=35, viewport=30, scroll=0 -> scroll to 35-30=5
+	if got := scrollToCaret(35, 30, 0); got != 5 {
+		t.Errorf("scrollToCaret(35, 30, 0) = %d, want 5", got)
+	}
+	// cursorX=5, viewport=30, scroll=10 -> scroll back to 5
+	if got := scrollToCaret(5, 30, 10); got != 5 {
+		t.Errorf("scrollToCaret(5, 30, 10) = %d, want 5", got)
+	}
+	// cursorX=25, viewport=30, scroll=10 -> stays at 10 (visible)
+	if got := scrollToCaret(25, 30, 10); got != 10 {
+		t.Errorf("scrollToCaret(25, 30, 10) = %d, want 10", got)
+	}
+}
+
 // rectF is a convenience to create a flex.Rect from x,y,w,h.
 func rectF(x, y, w, h float64) flex.Rect {
 	return flex.Rect{X: x, Y: y, Width: w, Height: h}

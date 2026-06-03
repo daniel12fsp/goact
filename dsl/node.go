@@ -91,14 +91,18 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 func InputField(text string, cursorPos int, selStart int, selEnd int, placeholder string, binding *input.Binding, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindInputField, opts)
 	n := &render.RenderNode{
-		Kind:           KindInputField,
-		Text:           text,
-		CursorPos:      cursorPos,
-		SelectionStart: selStart,
-		SelectionEnd:   selEnd,
-		Placeholder:    placeholder,
-		InputProps:     &binding.Props,
-		InputBinding:   binding,
+		Kind:                        KindInputField,
+		Text:                        text,
+		CursorPos:                   cursorPos,
+		SelectionStart:              selStart,
+		SelectionEnd:                selEnd,
+		Placeholder:                 placeholder,
+		ScrollOffset:                binding.ScrollOffset(),
+		Alignment:                   int(binding.Props.Alignment),
+		OverflowIndicatorLeftStyle:  binding.Props.OverflowIndicatorLeftStyle,
+		OverflowIndicatorRightStyle: binding.Props.OverflowIndicatorRightStyle,
+		InputProps:                  &binding.Props,
+		InputBinding:                binding,
 		Actions: map[string]render.ActionID{
 			"placeholder": render.ActionID(placeholder),
 		},

@@ -16,6 +16,9 @@ type FrameLoop struct {
 	// diagnosticsHook is called after each Tick with frame diagnostics.
 	// Set via SetDiagnosticsHook. When nil, no diagnostics are recorded.
 	diagnosticsHook func(diag FrameDiagnostics)
+	// blinkActive returns true when a focused text caret exists and blink
+	// redraws should be scheduled even when no other UI state is dirty.
+	blinkActive func() bool
 	// closeRequested is set by RequestClose and checked in Tick.
 	requestedClose bool
 	stopped        bool
@@ -77,6 +80,12 @@ func (fl *FrameLoop) Tick(now time.Time) {
 			}
 		drainDone:
 		}
+	}
+
+	// Schedule caret blink redraws while focused input exists. This keeps the
+	// caret blinking even when the UI is otherwise idle.
+	if !fl.runtime.IsDirty() && fl.blinkActive != nil && fl.blinkActive() && fl.runtime.CursorBlinkDue() {
+		fl.runtime.MarkDirty()
 	}
 
 	// Capture counters before BeginFrame because BeginFrame may call RecordIdle
@@ -160,6 +169,12 @@ func (fl *FrameLoop) RequestClose() {
 // Pass nil to disable. The callback receives one FrameDiagnostics per tick.
 func (fl *FrameLoop) SetDiagnosticsHook(fn func(diag FrameDiagnostics)) {
 	fl.diagnosticsHook = fn
+}
+
+// SetBlinkActiveFunc registers a predicate used to schedule idle caret-blink
+// frames. Return true only while a focused text input is present.
+func (fl *FrameLoop) SetBlinkActiveFunc(fn func() bool) {
+	fl.blinkActive = fn
 }
 
 // Runtime returns the attached Runtime for external dirty signalling.

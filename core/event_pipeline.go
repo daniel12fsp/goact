@@ -338,10 +338,13 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 
 	// Apply key to any input binding associated with the focused target.
 	var binding InputBinding
-	for _, r := range ep.regions {
+	var bindingHit *HitResult
+	for i := range ep.regions {
+		r := &ep.regions[i]
 		if r.Target == focused && r.Region.InputBinding != nil {
 			if ib, ok := r.Region.InputBinding.(InputBinding); ok {
 				binding = ib
+				bindingHit = r
 				break
 			}
 		}
@@ -355,6 +358,7 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 		positionChanged := inputPositionChanged(before, after)
 		inputHandled = textChanged || positionChanged
 		if inputHandled {
+			ensureCursorVisibleForHit(binding, bindingHit)
 			ep.notifyInputActivity()
 		}
 
@@ -707,7 +711,8 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 		hit != nil && hit.Target == ep.mouse.inputDragTarget &&
 		hit.Region.InputBinding != nil {
 		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
-			xPx := pd.X - ep.mouse.inputDragOriginX
+			scroll := updateDragScrollOffset(ib, hit, pd.X)
+			xPx := pd.X - ep.mouse.inputDragOriginX + float64(scroll)
 			advances := IntsToFloat64s(hit.Region.GlyphAdvances)
 			offset := ClosestRuneOffset(xPx, "", advances)
 			if tb, ok2 := ib.(interface{ Text() string }); ok2 {
@@ -715,6 +720,7 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 			}
 			before := snapshotInputPosition(ib)
 			ib.SetCursorAndSelection(offset, ep.mouse.inputDragAnchor, offset)
+			ensureCursorVisibleForHit(ib, hit)
 			after := snapshotInputPosition(ib)
 			if inputPositionChanged(before, after) {
 				ep.notifyInputActivity()
@@ -766,6 +772,22 @@ func (ep *EventPipeline) Dispatcher() *Dispatcher {
 // FocusManager returns the underlying focus manager.
 func (ep *EventPipeline) FocusManager() *FocusManager {
 	return ep.fm
+}
+
+// HasFocusedInput returns true when the currently focused target has an
+// InputBinding in the current hit regions. Used by frame loops to decide
+// whether to schedule blink redraws.
+func (ep *EventPipeline) HasFocusedInput() bool {
+	focused := ep.fm.Focused()
+	if focused == nil {
+		return false
+	}
+	for _, r := range ep.regions {
+		if r.Target == focused && r.Region.InputBinding != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // Regions returns the current hit regions.
@@ -822,7 +844,8 @@ const (
 // handleInputClick routes a button-1 click on an input field to cursor
 // placement, word selection (double-click), or select-all (triple-click).
 func (ep *EventPipeline) handleInputClick(ib InputBinding, hit *HitResult, pd PointerEventData) {
-	xPx := pd.X - hit.Region.Rect.X
+	scroll := inputScrollOffset(ib)
+	xPx := pd.X - hit.Region.Rect.X + float64(scroll)
 	advances := IntsToFloat64s(hit.Region.GlyphAdvances)
 	offset := ClosestRuneOffset(xPx, "", advances)
 
@@ -849,6 +872,8 @@ func (ep *EventPipeline) handleInputClick(ib InputBinding, hit *HitResult, pd Po
 		// Single click: place cursor, clear selection.
 		ib.PlaceCursor(offset)
 	}
+
+	ensureCursorVisibleForHit(ib, hit)
 
 	// Store drag-selection anchor and origin for pointer-move extension.
 	ep.mouse.inputDragAnchor = offset
@@ -879,10 +904,13 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 
 	// Find the binding for the focused target.
 	var binding InputBinding
-	for _, r := range ep.regions {
+	var bindingHit *HitResult
+	for i := range ep.regions {
+		r := &ep.regions[i]
 		if r.Target == focused && r.Region.InputBinding != nil {
 			if ib, ok := r.Region.InputBinding.(InputBinding); ok {
 				binding = ib
+				bindingHit = r
 				break
 			}
 		}
@@ -909,6 +937,7 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 	}
 	after := snapshotInputPosition(binding)
 	if inputPositionChanged(before, after) {
+		ensureCursorVisibleForHit(binding, bindingHit)
 		ep.notifyInputActivity()
 	}
 
@@ -959,6 +988,10 @@ func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, kd *KeyEventData)
 	newRunes = append(newRunes, runes[:start]...)
 	newRunes = append(newRunes, pastedRunes...)
 	newRunes = append(newRunes, runes[end:]...)
+	if maxLengthOf(cb) > 0 && len(newRunes) > maxLengthOf(cb) {
+		rejectInput(cb, "maxLength", text)
+		return
+	}
 
 	cb.SetText(string(newRunes))
 	cb.SetCursor(start + len(pastedRunes))
@@ -1020,6 +1053,90 @@ func propagateFocusWalk(n *render.RenderNode, targetBinding any) {
 	n.HasFocus = n.InputProps != nil && n.InputBinding == targetBinding
 	for i := range n.Children {
 		propagateFocusWalk(&n.Children[i], targetBinding)
+	}
+}
+
+type cursorVisibilityBinding interface {
+	EnsureCursorVisible(viewportWidth int, advances []int)
+}
+
+type scrollOffsetBinding interface {
+	ScrollOffset() int
+	SetScrollOffset(int)
+}
+
+type maxLengthBinding interface {
+	MaxLength() int
+}
+
+type inputRejectBinding interface {
+	RejectInput(reason string, attempted string)
+}
+
+func ensureCursorVisibleForHit(binding InputBinding, hit *HitResult) {
+	if binding == nil || hit == nil {
+		return
+	}
+	if b, ok := binding.(cursorVisibilityBinding); ok {
+		b.EnsureCursorVisible(int(hit.Region.Rect.Width), hit.Region.GlyphAdvances)
+	}
+}
+
+func inputScrollOffset(binding InputBinding) int {
+	if b, ok := binding.(interface{ ScrollOffset() int }); ok {
+		return b.ScrollOffset()
+	}
+	return 0
+}
+
+func updateDragScrollOffset(binding InputBinding, hit *HitResult, pointerX float64) int {
+	b, ok := binding.(scrollOffsetBinding)
+	if !ok || hit == nil {
+		return inputScrollOffset(binding)
+	}
+	scroll := b.ScrollOffset()
+	left := hit.Region.Rect.X
+	right := hit.Region.Rect.X + hit.Region.Rect.Width
+	if pointerX < left {
+		scroll -= int(left-pointerX) + 4
+	} else if pointerX > right {
+		scroll += int(pointerX-right) + 4
+	}
+	scroll = clampInputScroll(scroll, int(hit.Region.Rect.Width), hit.Region.GlyphAdvances)
+	b.SetScrollOffset(scroll)
+	return scroll
+}
+
+func clampInputScroll(scroll, viewportWidth int, advances []int) int {
+	contentWidth := 0
+	for _, adv := range advances {
+		if adv > 0 {
+			contentWidth += adv
+		}
+	}
+	if viewportWidth <= 0 || contentWidth <= viewportWidth {
+		return 0
+	}
+	maxScroll := contentWidth - viewportWidth
+	if scroll < 0 {
+		return 0
+	}
+	if scroll > maxScroll {
+		return maxScroll
+	}
+	return scroll
+}
+
+func maxLengthOf(binding any) int {
+	if b, ok := binding.(maxLengthBinding); ok {
+		return b.MaxLength()
+	}
+	return 0
+}
+
+func rejectInput(binding any, reason, attempted string) {
+	if b, ok := binding.(inputRejectBinding); ok {
+		b.RejectInput(reason, attempted)
 	}
 }
 

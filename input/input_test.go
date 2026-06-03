@@ -1724,3 +1724,111 @@ func TestSetCursorAndSelectionNilState(t *testing.T) {
 	b := &Binding{}                  // State is nil
 	b.SetCursorAndSelection(1, 0, 5) // must not panic
 }
+
+// ---------------------------------------------------------------------------
+// Real binding clipboard API surface (TASK-BROWSE-CLIP)
+// ---------------------------------------------------------------------------
+
+func TestBindingHasSelectionDelegatesToState(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	b := NewBinding(Props{}, NewState(&text, &cursor, nil, nil))
+	if b.HasSelection() {
+		t.Error("HasSelection() = true with nil sel pointers, want false")
+	}
+
+	selS, selE := 0, 0
+	b2 := NewBinding(Props{}, NewState(&text, &cursor, &selS, &selE))
+	if !b2.HasSelection() {
+		t.Error("HasSelection() = false with non-nil sel pointers, want true")
+	}
+}
+
+func TestBindingHasSelectionNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{} // State is nil
+	if b.HasSelection() {
+		t.Error("HasSelection() = true with nil State, want false")
+	}
+}
+
+func TestBindingSelectedTextDelegatesToState(t *testing.T) {
+	t.Parallel()
+	text := "hello world"
+	cursor := 0
+	selS, selE := 0, 5
+	b := NewBinding(Props{}, NewState(&text, &cursor, &selS, &selE))
+	if got := b.SelectedText(); got != "hello" {
+		t.Errorf("SelectedText() = %q, want %q", got, "hello")
+	}
+}
+
+func TestBindingSelectedTextNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{} // State is nil
+	if got := b.SelectedText(); got != "" {
+		t.Errorf("SelectedText() = %q, want empty (nil State)", got)
+	}
+}
+
+func TestBindingSetTextDelegatesToState(t *testing.T) {
+	t.Parallel()
+	text := "before"
+	cursor := 0
+	b := NewBinding(Props{}, NewState(&text, &cursor, nil, nil))
+	b.SetText("after")
+	if text != "after" {
+		t.Errorf("text = %q, want %q", text, "after")
+	}
+	if b.Text() != "after" {
+		t.Errorf("Text() = %q, want %q", b.Text(), "after")
+	}
+}
+
+func TestBindingSetTextNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{}   // State is nil
+	b.SetText("test") // must not panic
+}
+
+func TestBindingSetCursorDelegatesToState(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 0
+	b := NewBinding(Props{}, NewState(&text, &cursor, nil, nil))
+	b.SetCursor(3)
+	if cursor != 3 {
+		t.Errorf("cursor = %d, want 3", cursor)
+	}
+	if b.Cursor() != 3 {
+		t.Errorf("Cursor() = %d, want 3", b.Cursor())
+	}
+}
+
+func TestBindingSetCursorNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{} // State is nil
+	b.SetCursor(5)  // must not panic
+}
+
+func TestBindingClearSelectionDelegatesToState(t *testing.T) {
+	t.Parallel()
+	text := "hello"
+	cursor := 2
+	selS, selE := 0, 5
+	b := NewBinding(Props{}, NewState(&text, &cursor, &selS, &selE))
+	b.ClearSelection()
+	if selS != 2 || selE != 2 {
+		t.Errorf("selection after ClearSelection = (%d,%d), want (2,2)", selS, selE)
+	}
+	if got := b.SelectedText(); got != "" {
+		t.Errorf("SelectedText() after ClearSelection = %q, want empty", got)
+	}
+}
+
+func TestBindingClearSelectionNilState(t *testing.T) {
+	t.Parallel()
+	b := &Binding{}    // State is nil
+	b.ClearSelection() // must not panic
+}

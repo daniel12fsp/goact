@@ -2,12 +2,28 @@ package input
 
 import "unicode/utf8"
 
+// Rejection describes blocked text input.
+type Rejection struct {
+	Reason    string
+	Attempted string
+	MaxLength int
+}
+
+const (
+	// RejectionMaxLength means input would exceed Props.MaxLength.
+	RejectionMaxLength = "maxLength"
+)
+
 // Binding wires Props to State and tracks whether the text changed.
 type Binding struct {
 	Props         Props
 	State         *State
 	changed       bool
 	validationErr error
+
+	textChangedHandlers   []func(oldText, newText string)
+	cursorMovedHandlers   []func(oldPos, newPos int)
+	inputRejectedHandlers []func(Rejection)
 }
 
 // NewBinding creates a Binding with the given props and state.
@@ -89,4 +105,142 @@ func (b *Binding) SelectionRange() (int, int) {
 		return -1, -1
 	}
 	return start, end
+}
+
+// HasSelection returns true when the binding has selection support.
+func (b *Binding) HasSelection() bool {
+	if b.State == nil {
+		return false
+	}
+	return b.State.HasSelection()
+}
+
+// SelectedText returns the selected text, or empty string.
+func (b *Binding) SelectedText() string {
+	if b.State == nil {
+		return ""
+	}
+	return b.State.SelectedText()
+}
+
+// SetText replaces the backing text through the pointer.
+func (b *Binding) SetText(t string) {
+	if b.State == nil {
+		return
+	}
+	if b.Props.MaxLength > 0 && utf8.RuneCountInString(t) > b.Props.MaxLength {
+		b.RejectInput(RejectionMaxLength, t)
+		return
+	}
+	oldText := b.State.Text()
+	oldCursor := b.State.Cursor()
+	b.State.SetText(t)
+	end := utf8.RuneCountInString(t)
+	b.State.SetCursor(end)
+	b.State.ClearSelection()
+	if oldText != t {
+		b.changed = true
+		b.validateAfterMutation()
+		b.emitTextChanged(oldText, t)
+	}
+	if oldCursor != b.State.Cursor() {
+		b.emitCursorMoved(oldCursor, b.State.Cursor())
+	}
+}
+
+// SetCursor sets the cursor position, clamped to valid range.
+func (b *Binding) SetCursor(pos int) {
+	if b.State == nil {
+		return
+	}
+	old := b.State.Cursor()
+	b.State.SetCursor(pos)
+	if next := b.State.Cursor(); old != next {
+		b.emitCursorMoved(old, next)
+	}
+}
+
+// ScrollOffset returns the controlled horizontal scroll offset in pixels.
+func (b *Binding) ScrollOffset() int {
+	if b.State == nil {
+		return 0
+	}
+	return b.State.ScrollOffset()
+}
+
+// SetScrollOffset sets the controlled horizontal scroll offset in pixels.
+func (b *Binding) SetScrollOffset(px int) {
+	if b.State != nil {
+		b.State.SetScrollOffset(px)
+	}
+}
+
+// MaxLength returns Props.MaxLength.
+func (b *Binding) MaxLength() int { return b.Props.MaxLength }
+
+// EnsureCursorVisible updates ScrollOffset so the caret is in view.
+func (b *Binding) EnsureCursorVisible(viewportWidth int, advances []int) {
+	if b.State == nil {
+		return
+	}
+	b.State.SetScrollOffset(EnsureCursorVisible(b.State.Cursor(), viewportWidth, b.State.ScrollOffset(), advances))
+}
+
+// ClampScrollOffset clamps or resets ScrollOffset after resize/content changes.
+func (b *Binding) ClampScrollOffset(viewportWidth int, advances []int) {
+	if b.State == nil {
+		return
+	}
+	b.State.SetScrollOffset(ClampScrollOffset(b.State.ScrollOffset(), viewportWidth, advances))
+}
+
+// ClearSelection resets selection to cursor position.
+func (b *Binding) ClearSelection() {
+	if b.State != nil {
+		b.State.ClearSelection()
+	}
+}
+
+// OnTextChanged registers a textChanged signal callback.
+func (b *Binding) OnTextChanged(fn func(oldText, newText string)) {
+	if fn != nil {
+		b.textChangedHandlers = append(b.textChangedHandlers, fn)
+	}
+}
+
+// OnCursorMoved registers a cursorMoved signal callback.
+func (b *Binding) OnCursorMoved(fn func(oldPos, newPos int)) {
+	if fn != nil {
+		b.cursorMovedHandlers = append(b.cursorMovedHandlers, fn)
+	}
+}
+
+// OnInputRejected registers an inputRejected signal callback.
+func (b *Binding) OnInputRejected(fn func(Rejection)) {
+	if fn != nil {
+		b.inputRejectedHandlers = append(b.inputRejectedHandlers, fn)
+	}
+}
+
+// RejectInput emits inputRejected with the given reason and attempted text.
+func (b *Binding) RejectInput(reason string, attempted string) {
+	b.emitInputRejected(Rejection{Reason: reason, Attempted: attempted, MaxLength: b.Props.MaxLength})
+}
+
+func (b *Binding) emitTextChanged(oldText, newText string) {
+	for _, fn := range b.textChangedHandlers {
+		fn(oldText, newText)
+	}
+}
+
+func (b *Binding) emitCursorMoved(oldPos, newPos int) {
+	for _, fn := range b.cursorMovedHandlers {
+		fn(oldPos, newPos)
+	}
+}
+
+func (b *Binding) emitInputRejected(r Rejection) {
+	for _, fn := range b.inputRejectedHandlers {
+		fn(r)
+	}
 }

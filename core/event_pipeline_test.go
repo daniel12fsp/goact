@@ -4016,3 +4016,77 @@ func TestPropagateFocus_NilRoot(t *testing.T) {
 	// Must not panic.
 	pipeline.PropagateFocus(nil)
 }
+
+// -------------------------------------------------------------------------
+// HasFocusedInput tests (TASK-BROWSE-BLINK)
+// -------------------------------------------------------------------------
+
+func TestPipelineHasFocusedInput_FalseWithoutFocus(t *testing.T) {
+	t.Parallel()
+	p := NewEventPipeline()
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: newRecorder("rec"), Region: region}})
+	// No focus set.
+
+	if p.HasFocusedInput() {
+		t.Error("HasFocusedInput should be false when no target is focused")
+	}
+}
+
+func TestPipelineHasFocusedInput_TrueWithFocusedInput(t *testing.T) {
+	t.Parallel()
+	p := NewEventPipeline()
+	rec := newRecorder("input")
+
+	region := layout.HitRegion{
+		Rect:         flex.Rect{X: 0, Y: 0, Width: 100, Height: 30},
+		Action:       "input",
+		Z:            1,
+		InputBinding: &fakeInputBinding{},
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	if !p.HasFocusedInput() {
+		t.Error("HasFocusedInput should be true when focused target has InputBinding")
+	}
+}
+
+func TestPipelineHasFocusedInput_FalseWithFocusedNonInput(t *testing.T) {
+	t.Parallel()
+	p := NewEventPipeline()
+	rec := newRecorder("btn")
+
+	region := layout.HitRegion{
+		Rect:   flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+		Action: "btn",
+		Z:      1,
+		// No InputBinding.
+	}
+	p.UpdateTree([]HitResult{{Target: rec, Region: region}})
+	p.fm.Focus(rec)
+
+	if p.HasFocusedInput() {
+		t.Error("HasFocusedInput should be false when focused target has no InputBinding")
+	}
+}
+
+func TestPipelineHasFocusedInput_FalseWhenTargetNotInRegions(t *testing.T) {
+	t.Parallel()
+	p := NewEventPipeline()
+	rec := newRecorder("orphan")
+
+	// Focus a target that doesn't appear in the regions.
+	p.fm.Focus(rec)
+	p.UpdateTree(nil)
+
+	if p.HasFocusedInput() {
+		t.Error("HasFocusedInput should be false when focused target not in regions")
+	}
+}

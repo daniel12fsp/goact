@@ -43,6 +43,7 @@ type HitRegion struct {
 	ScrollAxis    int          // scroll direction (0=none, 1=vertical, 2=horizontal, 3=both)
 	CursorShape   cursor.Shape // cursor to display on hover
 	GlyphAdvances []int        // per-rune pixel advance widths (nil when unavailable)
+	ScrollOffset  int          // input horizontal content scroll offset in pixels
 }
 
 const (
@@ -133,6 +134,7 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 			ScrollAxis:    n.ScrollAxis,
 			CursorShape:   n.CursorShape,
 			GlyphAdvances: n.GlyphAdvances,
+			ScrollOffset:  n.ScrollOffset,
 		})
 	}
 	// Also emit a hit region for nodes with an InputBinding (text inputs)
@@ -149,6 +151,7 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 			ScrollAxis:    n.ScrollAxis,
 			CursorShape:   n.CursorShape,
 			GlyphAdvances: n.GlyphAdvances,
+			ScrollOffset:  n.ScrollOffset,
 		})
 	}
 

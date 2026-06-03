@@ -23,12 +23,27 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 		return false
 	}
 
+	if b.State == nil {
+		return false
+	}
+
 	textPtr := b.State.textPtr
 	cursorPtr := b.State.cursorPtr
 
 	if textPtr == nil || cursorPtr == nil {
 		return false
 	}
+
+	oldText := *textPtr
+	oldCursor := b.State.Cursor()
+	defer func() {
+		if *textPtr != oldText {
+			b.emitTextChanged(oldText, *textPtr)
+		}
+		if next := b.State.Cursor(); next != oldCursor {
+			b.emitCursorMoved(oldCursor, next)
+		}
+	}()
 
 	// Disabled: reject all events.
 	if b.Props.Disabled {
@@ -211,6 +226,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 				selEnd = runeLen
 			}
 			if b.Props.MaxLength > 0 && runeLen-(selEnd-selStart)+1 > b.Props.MaxLength {
+				b.RejectInput(RejectionMaxLength, string(ke.Rune))
 				return false
 			}
 			*textPtr = string(append(runes[:selStart], append([]rune{ke.Rune}, runes[selEnd:]...)...))
@@ -221,6 +237,7 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 			return true
 		}
 		if b.Props.MaxLength > 0 && runeLen >= b.Props.MaxLength {
+			b.RejectInput(RejectionMaxLength, string(ke.Rune))
 			return false
 		}
 		*textPtr = string(append(runes[:cursor], append([]rune{ke.Rune}, runes[cursor:]...)...))
@@ -364,8 +381,12 @@ func (b *Binding) PlaceCursor(offset int) {
 	if b.State == nil {
 		return
 	}
+	old := b.State.Cursor()
 	b.State.SetCursor(offset)
 	b.State.ClearSelection()
+	if next := b.State.Cursor(); old != next {
+		b.emitCursorMoved(old, next)
+	}
 }
 
 // SetCursorAndSelection sets cursor to cursorOffset and selection to
@@ -374,6 +395,7 @@ func (b *Binding) SetCursorAndSelection(cursorOffset, selStart, selEnd int) {
 	if b.State == nil {
 		return
 	}
+	old := b.State.Cursor()
 	b.State.SetCursor(cursorOffset)
 	b.State.SetSelection(selStart, selEnd)
 	if b.State.HasSelection() && selStart != selEnd {
@@ -384,5 +406,8 @@ func (b *Binding) SetCursorAndSelection(cursorOffset, selStart, selEnd int) {
 		b.State.setSelectionAnchor(anchor)
 	} else {
 		b.State.clearSelectionAnchor()
+	}
+	if next := b.State.Cursor(); old != next {
+		b.emitCursorMoved(old, next)
 	}
 }

@@ -415,3 +415,87 @@ func TestCursorBlink_ResetShowsCursorAndRestartsTimer(t *testing.T) {
 		t.Fatal("expected blink hidden after a full interval from reset")
 	}
 }
+
+func TestCursorBlinkDue_ReturnsFalseBefore530ms(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// No time passed — not due.
+	if rt.CursorBlinkDue() {
+		t.Error("CursorBlinkDue should be false with no time passed")
+	}
+
+	fc.Advance(400 * time.Millisecond)
+	if rt.CursorBlinkDue() {
+		t.Error("CursorBlinkDue should be false before 530ms")
+	}
+}
+
+func TestCursorBlinkDue_ReturnsTrueAfter530ms(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	fc.Advance(530 * time.Millisecond)
+	if !rt.CursorBlinkDue() {
+		t.Error("CursorBlinkDue should be true after 530ms")
+	}
+}
+
+func TestCursorBlinkDue_ResetsAfterToggle(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// Advance 530ms and EndFrame (toggles blink, resets timer).
+	fc.Advance(530 * time.Millisecond)
+	rt.EndFrame()
+
+	// Immediately after toggle, should not be due.
+	if rt.CursorBlinkDue() {
+		t.Error("CursorBlinkDue should be false immediately after EndFrame")
+	}
+
+	// After another 530ms, due again.
+	fc.Advance(530 * time.Millisecond)
+	if !rt.CursorBlinkDue() {
+		t.Error("CursorBlinkDue should be true after 530ms from last toggle")
+	}
+}
+
+func TestCursorBlinkDue_SchedulingPattern(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	// Simulate the app loop pattern:
+	// if HasFocusedInput && CursorBlinkDue -> MarkDirty -> BeginFrame -> EndFrame
+	type step struct {
+		advance     time.Duration
+		expectDue   bool
+		expectBlink bool
+		runEndFrame bool
+	}
+	steps := []step{
+		{0, false, true, false},
+		{200 * time.Millisecond, false, true, false},
+		{400 * time.Millisecond, true, false, true}, // 600ms total, due! toggle to hidden
+		{200 * time.Millisecond, false, false, false},
+		{400 * time.Millisecond, true, true, true}, // 600ms since toggle, due! toggle back visible
+		{0, false, true, false},
+	}
+
+	for i, s := range steps {
+		fc.Advance(s.advance)
+		if got := rt.CursorBlinkDue(); got != s.expectDue {
+			t.Errorf("step %d: CursorBlinkDue() = %v, want %v", i, got, s.expectDue)
+		}
+		if s.runEndFrame {
+			rt.EndFrame()
+		}
+		if got := rt.CursorBlinkVisible(); got != s.expectBlink {
+			t.Errorf("step %d: CursorBlinkVisible() = %v, want %v", i, got, s.expectBlink)
+		}
+	}
+}

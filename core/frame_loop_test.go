@@ -94,6 +94,56 @@ func TestFrameLoopDiagnosticsHookSkippedFrame(t *testing.T) {
 	}
 }
 
+func TestFrameLoopSchedulesCaretBlinkFrameWhenDue(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+	fl := NewFrameLoop(sched, rt, drv)
+	fl.SetBlinkActiveFunc(func() bool { return true })
+
+	frames := 0
+	fl.OnFrame(func(now time.Time) { frames++ })
+
+	fc.Advance(529 * time.Millisecond)
+	fl.Tick(fc.Now())
+	if frames != 0 {
+		t.Fatalf("frames before blink due = %d, want 0", frames)
+	}
+
+	fc.Advance(time.Millisecond)
+	fl.Tick(fc.Now())
+	if frames != 1 {
+		t.Fatalf("frames after blink due = %d, want 1", frames)
+	}
+	if rt.CursorBlinkVisible() {
+		t.Fatal("CursorBlinkVisible() = true, want toggled false")
+	}
+}
+
+func TestFrameLoopDoesNotScheduleCaretBlinkWithoutFocusedInput(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+	fl := NewFrameLoop(sched, rt, drv)
+	fl.SetBlinkActiveFunc(func() bool { return false })
+
+	frames := 0
+	fl.OnFrame(func(now time.Time) { frames++ })
+
+	fc.Advance(530 * time.Millisecond)
+	fl.Tick(fc.Now())
+	if frames != 0 {
+		t.Fatalf("frames with inactive blink = %d, want 0", frames)
+	}
+	if !rt.CursorBlinkVisible() {
+		t.Fatal("CursorBlinkVisible() toggled without focused input")
+	}
+}
+
 func TestFrameLoopDiagnosticsHookRenderedFrame(t *testing.T) {
 	t.Parallel()
 	fc := &fakeClock{}

@@ -139,6 +139,13 @@ func (r *Runtime) LifecycleState() LifecycleState {
 // phase. Only meaningful for focused input fields.
 func (r *Runtime) CursorBlinkVisible() bool { return r.cursorBlinkVisible }
 
+// CursorBlinkDue returns true when the blink interval (530ms) has elapsed
+// since the last toggle. Callers should schedule a frame (MarkDirty) when
+// this returns true and a focused input field exists.
+func (r *Runtime) CursorBlinkDue() bool {
+	return r.clock.Since(r.lastBlinkToggle) >= 530*time.Millisecond
+}
+
 // ResetCursorBlink makes the cursor visible immediately and restarts the
 // blink interval from the current clock time.
 func (r *Runtime) ResetCursorBlink() {
