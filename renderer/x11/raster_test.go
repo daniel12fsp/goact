@@ -12,6 +12,8 @@ import (
 	"image"
 	"testing"
 
+	"github.com/BurntSushi/xgb/xproto"
+
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -186,6 +188,44 @@ func TestResolvePixelColor_Transparent(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for fully transparent style")
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Rounded rectangle geometry
+// ---------------------------------------------------------------------------
+
+func TestRoundedFillRectanglesOmitsCorner(t *testing.T) {
+	full := image.Rect(1, 1, 11, 11)
+	rects := roundedFillRectangles(full, full, 5)
+	if x11RectsContain(rects, 1, 1) {
+		t.Fatal("rounded fill included top-left corner")
+	}
+	if !x11RectsContain(rects, 6, 6) {
+		t.Fatal("rounded fill omitted center")
+	}
+}
+
+func TestRoundedBorderRectanglesOmitsCorner(t *testing.T) {
+	outer := image.Rect(1, 1, 11, 11)
+	segment := image.Rect(1, 1, 11, 2)
+	rects := roundedBorderRectangles(outer, segment, 5, 1)
+	if x11RectsContain(rects, 1, 1) {
+		t.Fatal("rounded border included top-left corner")
+	}
+	if !x11RectsContain(rects, 6, 1) {
+		t.Fatal("rounded border omitted top edge")
+	}
+}
+
+func x11RectsContain(rects []xproto.Rectangle, x, y int) bool {
+	for _, rr := range rects {
+		x0 := int(rr.X)
+		y0 := int(rr.Y)
+		if x >= x0 && x < x0+int(rr.Width) && y >= y0 && y < y0+int(rr.Height) {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------------------------------------------------------------------------

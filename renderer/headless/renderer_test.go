@@ -9,6 +9,7 @@ import (
 	"toolkit/flex"
 	"toolkit/font"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/styles"
 )
 
@@ -119,6 +120,27 @@ func TestRasterize_RoundedRectCutsCorner(t *testing.T) {
 	centerIdx := (6*12 + 6) * 4
 	if buf.Pixels[centerIdx] != 255 || buf.Pixels[centerIdx+3] != 255 {
 		t.Fatalf("center pixel = [%d,%d,%d,%d], want red", buf.Pixels[centerIdx], buf.Pixels[centerIdx+1], buf.Pixels[centerIdx+2], buf.Pixels[centerIdx+3])
+	}
+}
+
+func TestRasterize_RoundedLayoutBorderKeepsCornerCut(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("rounded", styles.WithBackground(styles.NewColor(255, 0, 0, 255)), styles.WithRadius(5))
+	r := NewRasterizer(reg, nil)
+
+	ops := layout.BuildDrawOps([]layout.PositionedNode{
+		{
+			Node: render.RenderNode{Kind: render.KindView, Style: "rounded"},
+			Rect: flex.Rect{X: 1, Y: 1, Width: 10, Height: 10},
+			Z:    0,
+		},
+	})
+	buf := adapter.NewPixelBuffer(12, 12)
+	r.Rasterize(buf, ops, nil)
+
+	cornerIdx := (1*12 + 1) * 4
+	if buf.Pixels[cornerIdx+3] != 0 {
+		t.Fatalf("rounded layout border corner alpha = %d, want 0", buf.Pixels[cornerIdx+3])
 	}
 }
 

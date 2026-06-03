@@ -81,6 +81,30 @@ func TestDrawOp_BorderEmitsDrawOps(t *testing.T) {
 	}
 }
 
+func TestDrawOp_BorderOpsCarryOuterRect(t *testing.T) {
+	nodes := []PositionedNode{
+		{
+			Node: render.RenderNode{Kind: render.KindView, Style: "rounded"},
+			Rect: flex.Rect{X: 3, Y: 4, Width: 20, Height: 10},
+			Z:    0,
+		},
+	}
+	ops := BuildDrawOps(nodes)
+	borderOps := filterOps(ops, DrawOpBorder)
+	if len(borderOps) != 4 {
+		t.Fatalf("expected 4 border ops, got %d", len(borderOps))
+	}
+	for _, op := range borderOps {
+		bd, ok := op.Data.(BorderDesc)
+		if !ok {
+			t.Fatalf("border op Data = %T, want BorderDesc", op.Data)
+		}
+		if bd.Outer != nodes[0].Rect {
+			t.Fatalf("BorderDesc.Outer = %+v, want %+v", bd.Outer, nodes[0].Rect)
+		}
+	}
+}
+
 func TestDrawOp_KindViewEmitsBorder(t *testing.T) {
 	// A View-kind node should emit border ops.
 	nodes := []PositionedNode{

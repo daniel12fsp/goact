@@ -32,8 +32,10 @@ type DrawOp struct {
 }
 
 // BorderDesc describes border widths for a node.
+// Outer carries the full border box when a side op represents only one strip.
 type BorderDesc struct {
 	Top, Right, Bottom, Left float64
+	Outer                    flex.Rect
 }
 
 // InputFieldData carries rendered input field state (text, cursor, selection,
@@ -128,7 +130,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Style:       n.Style,
 					InstanceKey: n.InstanceKey,
 					Z:           pn.Z + 1,
-					Data:        BorderDesc{Top: borderWidth},
+					Data:        BorderDesc{Top: borderWidth, Outer: r},
 					Payload:     n.Payload,
 				},
 				DrawOp{
@@ -137,7 +139,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Style:       n.Style,
 					InstanceKey: n.InstanceKey,
 					Z:           pn.Z + 1,
-					Data:        BorderDesc{Bottom: borderWidth},
+					Data:        BorderDesc{Bottom: borderWidth, Outer: r},
 					Payload:     n.Payload,
 				},
 				DrawOp{
@@ -146,7 +148,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Style:       n.Style,
 					InstanceKey: n.InstanceKey,
 					Z:           pn.Z + 1,
-					Data:        BorderDesc{Left: borderWidth},
+					Data:        BorderDesc{Left: borderWidth, Outer: r},
 					Payload:     n.Payload,
 				},
 				DrawOp{
@@ -155,7 +157,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Style:       n.Style,
 					InstanceKey: n.InstanceKey,
 					Z:           pn.Z + 1,
-					Data:        BorderDesc{Right: borderWidth},
+					Data:        BorderDesc{Right: borderWidth, Outer: r},
 					Payload:     n.Payload,
 				},
 			)

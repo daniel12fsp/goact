@@ -10,6 +10,7 @@ import (
 
 	adapter "toolkit/adapter/headless"
 	"toolkit/core"
+	"toolkit/flex"
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -187,10 +188,21 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 		return
 	}
 
-	// Border segments: the op rect already represents the border segment
-	// (e.g. a thin strip for each side). Just fill it.
+	if roundedBorderDesc(bd) {
+		rs, ok := r.resolveStyle(op.Style)
+		if ok && rs.Radius > 0 {
+			outer := rectFromFlexRect(bd.Outer)
+			width := borderDescWidth(bd)
+			if rs.Border.Width > width {
+				width = rs.Border.Width
+			}
+			drawRoundedBorderSegment(buf, rr, outer, rs.Radius, width, *fill, cr)
+			return
+		}
+	}
+
+	// Border segments without rounded metadata are already thin strips.
 	fillRect(buf, rr, *fill)
-	_ = bd // border desc carried for side info but rendering is uniform fill.
 }
 
 // Snapshot renders ops into a new PixelBuffer of the given dimensions
@@ -689,14 +701,15 @@ func fillRoundedRect(buf *adapter.PixelBuffer, rr image.Rectangle, radius float6
 		fillRect(buf, intersectRect(rr, clip), c)
 		return
 	}
-	rr = intersectRect(rr, clip)
-	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+	full := rr
+	clipped := intersectRect(rr, clip)
+	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
 		return
 	}
 	r, g, b, a := c.RGBA()
-	for y := rr.Min.Y; y < rr.Max.Y; y++ {
-		for x := rr.Min.X; x < rr.Max.X; x++ {
-			if !insideRoundedRect(x, y, rr, radius) {
+	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
+		for x := clipped.Min.X; x < clipped.Max.X; x++ {
+			if !insideRoundedRect(x, y, full, radius) {
 				continue
 			}
 			idx := (y*buf.Width + x) * 4
@@ -761,6 +774,36 @@ func drawRoundedBorder(buf *adapter.PixelBuffer, rr image.Rectangle, radius floa
 	for y := outer.Min.Y; y < outer.Max.Y; y++ {
 		for x := outer.Min.X; x < outer.Max.X; x++ {
 			if !insideRoundedRect(x, y, rr, radius) {
+				continue
+			}
+			if inner.Dx() > 0 && inner.Dy() > 0 && insideRoundedRect(x, y, inner, innerRadius) {
+				continue
+			}
+			idx := (y*buf.Width + x) * 4
+			blendPixel(buf.Pixels, idx, r, g, b, a)
+		}
+	}
+}
+
+func drawRoundedBorderSegment(buf *adapter.PixelBuffer, strip, outer image.Rectangle, radius, width float64, c styles.Color, clip image.Rectangle) {
+	if width <= 0 || outer.Dx() <= 0 || outer.Dy() <= 0 {
+		return
+	}
+	segment := intersectRect(strip, clip)
+	segment = intersectRect(segment, outer)
+	if segment.Dx() <= 0 || segment.Dy() <= 0 {
+		return
+	}
+	w := int(math.Ceil(width))
+	if w < 1 {
+		w = 1
+	}
+	inner := image.Rect(outer.Min.X+w, outer.Min.Y+w, outer.Max.X-w, outer.Max.Y-w)
+	innerRadius := maxFloat(0, radius-float64(w))
+	r, g, b, a := c.RGBA()
+	for y := segment.Min.Y; y < segment.Max.Y; y++ {
+		for x := segment.Min.X; x < segment.Max.X; x++ {
+			if !insideRoundedRect(x, y, outer, radius) {
 				continue
 			}
 			if inner.Dx() > 0 && inner.Dy() > 0 && insideRoundedRect(x, y, inner, innerRadius) {
@@ -908,11 +951,26 @@ func blendPixel(pixels []byte, idx int, r, g, b, a uint8) {
 // rectFromDrawOp converts a layout.DrawOp rect (flex.Rect with X,Y,Width,Height)
 // into an image.Rectangle for clipping math.
 func rectFromDrawOp(op *layout.DrawOp) image.Rectangle {
-	x := int(math.Round(op.Rect.X))
-	y := int(math.Round(op.Rect.Y))
-	w := int(math.Round(op.Rect.Width))
-	h := int(math.Round(op.Rect.Height))
+	return rectFromFlexRect(op.Rect)
+}
+
+func rectFromFlexRect(r flex.Rect) image.Rectangle {
+	x := int(math.Round(r.X))
+	y := int(math.Round(r.Y))
+	w := int(math.Round(r.Width))
+	h := int(math.Round(r.Height))
 	return image.Rect(x, y, x+w, y+h)
+}
+
+func roundedBorderDesc(bd layout.BorderDesc) bool {
+	return bd.Outer.Width > 0 && bd.Outer.Height > 0
+}
+
+func borderDescWidth(bd layout.BorderDesc) float64 {
+	w := maxFloat(bd.Top, bd.Right)
+	w = maxFloat(w, bd.Bottom)
+	w = maxFloat(w, bd.Left)
+	return w
 }
 
 // intersectRect returns the intersection of a and b.

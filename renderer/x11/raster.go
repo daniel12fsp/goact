@@ -24,6 +24,7 @@ import (
 	"github.com/BurntSushi/xgb/xproto"
 
 	"toolkit/core"
+	"toolkit/flex"
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -131,48 +132,71 @@ func (r *Rasterizer) rasterizeRect(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		return nil
 	}
 
-	rr := rectFromLayoutOp(op)
+	full := rectFromLayoutOp(op)
 	cr := cs.current()
-	rr = rr.Intersect(cr)
-	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+	clipped := full.Intersect(cr)
+	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
+		return nil
+	}
+
+	radius := 0.0
+	if rs, ok := r.resolveStyle(op.Style); ok {
+		radius = rs.Radius
+	}
+	rects := roundedFillRectangles(full, clipped, radius)
+	if len(rects) == 0 {
 		return nil
 	}
 
 	xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{pixel})
-	return xproto.PolyFillRectangleChecked(r.conn, xproto.Drawable(r.window), gc, []xproto.Rectangle{
-		{X: int16(rr.Min.X), Y: int16(rr.Min.Y), Width: uint16(rr.Dx()), Height: uint16(rr.Dy())},
-	}).Check()
+	return xproto.PolyFillRectangleChecked(r.conn, xproto.Drawable(r.window), gc, rects).Check()
 }
 
 // rasterizeBorder fills a border strip rectangle.
 func (r *Rasterizer) rasterizeBorder(op *layout.DrawOp, gc xproto.Gcontext, cs *rasterClipStack) error {
-	pixel, err := r.resolvePixelColor(op.Style)
+	var bd layout.BorderDesc
+	if op.Data != nil {
+		if d, ok := op.Data.(layout.BorderDesc); ok {
+			bd = d
+		}
+	}
+
+	pixel, err := r.resolveBorderPixelColor(op.Style)
 	if err != nil {
 		pixel = 0x808080 // default medium gray
 	}
 
-	rr := rectFromLayoutOp(op)
+	strip := rectFromLayoutOp(op)
 	cr := cs.current()
-	rr = rr.Intersect(cr)
-	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+	segment := strip.Intersect(cr)
+	if segment.Dx() <= 0 || segment.Dy() <= 0 {
+		return nil
+	}
+
+	rects := []xproto.Rectangle{{X: int16(segment.Min.X), Y: int16(segment.Min.Y), Width: uint16(segment.Dx()), Height: uint16(segment.Dy())}}
+	if roundedBorderDescX11(bd) {
+		if rs, ok := r.resolveStyle(op.Style); ok && rs.Radius > 0 {
+			width := borderDescWidthX11(bd)
+			if rs.Border.Width > width {
+				width = rs.Border.Width
+			}
+			rects = roundedBorderRectangles(rectFromFlexRect(bd.Outer), segment, rs.Radius, width)
+		}
+	}
+	if len(rects) == 0 {
 		return nil
 	}
 
 	xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{pixel})
-	return xproto.PolyFillRectangleChecked(r.conn, xproto.Drawable(r.window), gc, []xproto.Rectangle{
-		{X: int16(rr.Min.X), Y: int16(rr.Min.Y), Width: uint16(rr.Dx()), Height: uint16(rr.Dy())},
-	}).Check()
+	return xproto.PolyFillRectangleChecked(r.conn, xproto.Drawable(r.window), gc, rects).Check()
 }
 
 // resolvePixelColor resolves a style ID to an X11 pixel value (BGR).
 // Returns error when no colour can be resolved (caller skips the op).
 func (r *Rasterizer) resolvePixelColor(sid styles.ID) (uint32, error) {
-	if sid == "" || r.registry == nil {
-		return 0, fmt.Errorf("x11: no colour for style %q", sid)
-	}
-	rs, ok := r.registry.Resolve(sid)
+	rs, ok := r.resolveStyle(sid)
 	if !ok {
-		return 0, fmt.Errorf("x11: style %q not found", sid)
+		return 0, fmt.Errorf("x11: no colour for style %q", sid)
 	}
 
 	_, _, _, a := rs.Background.RGBA()
@@ -188,6 +212,26 @@ func (r *Rasterizer) resolvePixelColor(sid styles.ID) (uint32, error) {
 	return 0, fmt.Errorf("x11: style %q has no visible colour", sid)
 }
 
+func (r *Rasterizer) resolveBorderPixelColor(sid styles.ID) (uint32, error) {
+	rs, ok := r.resolveStyle(sid)
+	if !ok {
+		return 0, fmt.Errorf("x11: no colour for style %q", sid)
+	}
+
+	_, _, _, a := rs.Border.Color.RGBA()
+	if rs.Border.Width > 0 && a > 0 {
+		return colorToPixel(rs.Border.Color), nil
+	}
+	return r.resolvePixelColor(sid)
+}
+
+func (r *Rasterizer) resolveStyle(sid styles.ID) (styles.ResolvedStyle, bool) {
+	if sid == "" || r.registry == nil {
+		return styles.ResolvedStyle{}, false
+	}
+	return r.registry.Resolve(sid)
+}
+
 // colorToPixel converts a styles.Color to an X11 pixel (BGR order).
 func colorToPixel(c styles.Color) uint32 {
 	r, g, b, _ := c.RGBA()
@@ -196,11 +240,120 @@ func colorToPixel(c styles.Color) uint32 {
 
 // rectFromLayoutOp converts a layout.DrawOp Rect to image.Rectangle.
 func rectFromLayoutOp(op *layout.DrawOp) image.Rectangle {
-	x := int(math.Round(op.Rect.X))
-	y := int(math.Round(op.Rect.Y))
-	w := int(math.Round(op.Rect.Width))
-	h := int(math.Round(op.Rect.Height))
+	return rectFromFlexRect(op.Rect)
+}
+
+func rectFromFlexRect(r flex.Rect) image.Rectangle {
+	x := int(math.Round(r.X))
+	y := int(math.Round(r.Y))
+	w := int(math.Round(r.Width))
+	h := int(math.Round(r.Height))
 	return image.Rect(x, y, x+w, y+h)
+}
+
+func roundedFillRectangles(full, clipped image.Rectangle, radius float64) []xproto.Rectangle {
+	if radius <= 0 {
+		return rectToX11(clipped)
+	}
+	return maskedRectangles(clipped, func(x, y int) bool {
+		return insideRoundedRectX11(x, y, full, radius)
+	})
+}
+
+func roundedBorderRectangles(outer, segment image.Rectangle, radius, width float64) []xproto.Rectangle {
+	if width <= 0 || radius <= 0 || outer.Dx() <= 0 || outer.Dy() <= 0 {
+		return rectToX11(segment)
+	}
+	w := int(math.Ceil(width))
+	if w < 1 {
+		w = 1
+	}
+	inner := image.Rect(outer.Min.X+w, outer.Min.Y+w, outer.Max.X-w, outer.Max.Y-w)
+	innerRadius := math.Max(0, radius-float64(w))
+	return maskedRectangles(segment.Intersect(outer), func(x, y int) bool {
+		if !insideRoundedRectX11(x, y, outer, radius) {
+			return false
+		}
+		return inner.Dx() <= 0 || inner.Dy() <= 0 || !insideRoundedRectX11(x, y, inner, innerRadius)
+	})
+}
+
+func maskedRectangles(area image.Rectangle, include func(x, y int) bool) []xproto.Rectangle {
+	if area.Dx() <= 0 || area.Dy() <= 0 {
+		return nil
+	}
+	rects := make([]xproto.Rectangle, 0, area.Dy())
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		runStart := -1
+		for x := area.Min.X; x < area.Max.X; x++ {
+			if include(x, y) {
+				if runStart < 0 {
+					runStart = x
+				}
+				continue
+			}
+			if runStart >= 0 {
+				rects = append(rects, xproto.Rectangle{X: int16(runStart), Y: int16(y), Width: uint16(x - runStart), Height: 1})
+				runStart = -1
+			}
+		}
+		if runStart >= 0 {
+			rects = append(rects, xproto.Rectangle{X: int16(runStart), Y: int16(y), Width: uint16(area.Max.X - runStart), Height: 1})
+		}
+	}
+	return rects
+}
+
+func rectToX11(rr image.Rectangle) []xproto.Rectangle {
+	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+		return nil
+	}
+	return []xproto.Rectangle{{X: int16(rr.Min.X), Y: int16(rr.Min.Y), Width: uint16(rr.Dx()), Height: uint16(rr.Dy())}}
+}
+
+func insideRoundedRectX11(x, y int, rr image.Rectangle, radius float64) bool {
+	if x < rr.Min.X || x >= rr.Max.X || y < rr.Min.Y || y >= rr.Max.Y {
+		return false
+	}
+	if radius <= 0 {
+		return true
+	}
+	r := math.Min(radius, float64(min(rr.Dx(), rr.Dy()))/2)
+	if r <= 0 {
+		return true
+	}
+	px := float64(x) + 0.5
+	py := float64(y) + 0.5
+	left := float64(rr.Min.X) + r
+	right := float64(rr.Max.X) - r
+	top := float64(rr.Min.Y) + r
+	bottom := float64(rr.Max.Y) - r
+	cx := px
+	if px < left {
+		cx = left
+	} else if px > right {
+		cx = right
+	}
+	cy := py
+	if py < top {
+		cy = top
+	} else if py > bottom {
+		cy = bottom
+	}
+	dx := px - cx
+	dy := py - cy
+	return dx*dx+dy*dy <= r*r
+}
+
+func roundedBorderDescX11(bd layout.BorderDesc) bool {
+	return bd.Outer.Width > 0 && bd.Outer.Height > 0
+}
+
+func borderDescWidthX11(bd layout.BorderDesc) float64 {
+	w := math.Max(bd.Top, bd.Right)
+	w = math.Max(w, bd.Bottom)
+	w = math.Max(w, bd.Left)
+	return w
 }
 
 // --- text, cursor, selection ---
