@@ -6,7 +6,7 @@ import (
 )
 
 // BitmapProvider returns a minimal monospace bitmap provider for testing.
-// Every glyph is 8x8 pixels with 1 bit per pixel.
+// Every glyph is 8x8 pixels with 8-bit alpha per pixel (0x00 or 0xFF).
 // Only printable ASCII (0x20-0x7E) has defined glyphs; other runes return
 // a fallback "notdef" glyph.
 func BitmapProvider() Provider {
@@ -57,6 +57,7 @@ func (f *bitmapFace) Glyph(r rune) *Glyph {
 	if !ok {
 		return f.notdef()
 	}
+	alpha := packed8x8ToAlpha(&data)
 	return &Glyph{
 		ID:       GlyphID(r),
 		Width:    8,
@@ -64,11 +65,22 @@ func (f *bitmapFace) Glyph(r rune) *Glyph {
 		BearingX: 0,
 		BearingY: 6,
 		Advance:  8,
-		Pixels:   data[:],
+		Pixels:   alpha[:],
 	}
 }
 
 func (f *bitmapFace) notdef() *Glyph {
+	data := [8]byte{
+		0xFF, // ########
+		0x81, // #      #
+		0x81, // #      #
+		0x81, // #      #
+		0x81, // #      #
+		0x81, // #      #
+		0x81, // #      #
+		0xFF, // ########
+	}
+	alpha := packed8x8ToAlpha(&data)
 	return &Glyph{
 		ID:       GlyphID(unicode.ReplacementChar),
 		Width:    8,
@@ -76,21 +88,28 @@ func (f *bitmapFace) notdef() *Glyph {
 		BearingX: 0,
 		BearingY: 6,
 		Advance:  8,
-		Pixels: []byte{
-			0xFF, // ########
-			0x81, // #      #
-			0x81, // #      #
-			0x81, // #      #
-			0x81, // #      #
-			0x81, // #      #
-			0x81, // #      #
-			0xFF, // ########
-		},
+		Pixels:   alpha[:],
 	}
+}
+
+// packed8x8ToAlpha converts 1-bit-per-pixel packed glyph data (8 bytes, MSB-first per row)
+// to 8-bit alpha per pixel (64 bytes, 0x00=transparent, 0xFF=opaque).
+func packed8x8ToAlpha(packed *[8]byte) [64]byte {
+	var alpha [64]byte
+	for row := 0; row < 8; row++ {
+		for col := 0; col < 8; col++ {
+			bit := (packed[row] >> (7 - col)) & 1
+			if bit == 1 {
+				alpha[row*8+col] = 0xFF
+			}
+		}
+	}
+	return alpha
 }
 
 // bitmap8x8 holds 1-bit-per-pixel glyph data for ASCII printable characters.
 // Indexed by rune value; each entry is exactly 8 bytes (8 rows x 1 byte/row).
+// Converted to 8-bit alpha at Glyph() time via packed8x8ToAlpha.
 var bitmap8x8 = map[rune][8]byte{
 	// Space
 	' ': {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},

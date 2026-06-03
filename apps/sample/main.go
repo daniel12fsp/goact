@@ -11,6 +11,7 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/font"
+	fontsystem "toolkit/font/system"
 	"toolkit/layout"
 	renderhless "toolkit/renderer/headless"
 	"toolkit/styles"
@@ -22,6 +23,20 @@ const (
 	defaultWidth  = "640px"
 	defaultHeight = "480px"
 )
+
+// ---------------------------------------------------------------------------
+// Font provider — system fonts with bitmap fallback.
+// ---------------------------------------------------------------------------
+
+// resolveFontProvider creates a font provider preferring system fonts,
+// falling back to the deterministic bitmap provider for testing.
+func resolveFontProvider() font.Provider {
+	sp := fontsystem.NewProvider()
+	if len(sp.Available()) > 0 {
+		return sp
+	}
+	return font.BitmapProvider()
+}
 
 // ---------------------------------------------------------------------------
 // System clock — real time source for the sample app.
@@ -122,7 +137,7 @@ func runSnapshotSample(screen *sampleapp.SampleScreen, driver core.Driver, wPx, 
 	positionedNodes, _ := layout.LayoutNode(&node, viewport)
 	ops := layout.BuildDrawOps(positionedNodes)
 
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
 	buf := rast.Snapshot(wPx, hPx, ops, nil)
 
 	switch cfg.Mode {
@@ -199,7 +214,7 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 	pipeline.SetDriver(driver)
 
 	// Persistent rasterizer for blink state across frames.
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
 
 	// Mark dirty at the start so the first frame renders.
 	rt.MarkDirty()

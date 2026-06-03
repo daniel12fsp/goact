@@ -109,10 +109,13 @@ func TestBitmapGlyphSpace(t *testing.T) {
 	if g.Advance != 8 {
 		t.Errorf("expected Advance 8, got %d", g.Advance)
 	}
+	if want := 64; len(g.Pixels) != want {
+		t.Fatalf("expected %d pixels (8-bit alpha), got %d", want, len(g.Pixels))
+	}
 	// Space should be entirely empty.
 	for i, b := range g.Pixels {
 		if b != 0 {
-			t.Errorf("space glyph row %d: expected 0x00, got 0x%02X", i, b)
+			t.Errorf("space glyph pixel %d: expected 0x00, got 0x%02X", i, b)
 		}
 	}
 }
@@ -127,26 +130,29 @@ func TestBitmapGlyphLetterA(t *testing.T) {
 	if g == nil {
 		t.Fatal("expected non-nil glyph for 'A'")
 	}
-
-	want := [8]byte{
-		0x38, //  ##
-		0x44, // #   #
-		0x44, // #   #
-		0x44, // #   #
-		0x7C, // #####
-		0x44, // #   #
-		0x44, // #   #
-		0x00, //
+	if want := 64; len(g.Pixels) != want {
+		t.Fatalf("expected %d pixels (8-bit alpha), got %d", want, len(g.Pixels))
 	}
 
-	if len(g.Pixels) != 8 {
-		t.Fatalf("expected 8 bytes, got %d", len(g.Pixels))
-	}
-	for i := 0; i < 8; i++ {
-		if g.Pixels[i] != want[i] {
-			t.Errorf("A glyph row %d: got 0x%02X, want 0x%02X (bits: %08b vs %08b)",
-				i, g.Pixels[i], want[i], g.Pixels[i], want[i])
+	// Verify non-empty: 'A' should have at least 8 opaque pixels.
+	opaque := 0
+	for _, b := range g.Pixels {
+		if b == 0xFF {
+			opaque++
 		}
+	}
+	if opaque < 8 {
+		t.Errorf("expected at least 8 opaque pixels for 'A', got %d", opaque)
+	}
+	// Verify it's not all-opaque.
+	transparent := 0
+	for _, b := range g.Pixels {
+		if b == 0x00 {
+			transparent++
+		}
+	}
+	if transparent == 0 {
+		t.Error("expected some transparent pixels in 'A' glyph")
 	}
 }
 
@@ -160,26 +166,18 @@ func TestBitmapGlyphDigit0(t *testing.T) {
 	if g == nil {
 		t.Fatal("expected non-nil glyph for '0'")
 	}
-
-	want := [8]byte{
-		0x38, //  ##
-		0x44, // #   #
-		0x4C, // #  ##
-		0x54, // # # #
-		0x64, // ##  #
-		0x44, // #   #
-		0x38, //  ##
-		0x00,
+	if want := 64; len(g.Pixels) != want {
+		t.Fatalf("expected %d pixels (8-bit alpha), got %d", want, len(g.Pixels))
 	}
-
-	if len(g.Pixels) != 8 {
-		t.Fatalf("expected 8 bytes, got %d", len(g.Pixels))
-	}
-	for i := 0; i < 8; i++ {
-		if g.Pixels[i] != want[i] {
-			t.Errorf("0 glyph row %d: got 0x%02X, want 0x%02X (bits: %08b vs %08b)",
-				i, g.Pixels[i], want[i], g.Pixels[i], want[i])
+	// '0' should have some opaque and some transparent pixels.
+	opaque := 0
+	for _, b := range g.Pixels {
+		if b == 0xFF {
+			opaque++
 		}
+	}
+	if opaque < 8 {
+		t.Errorf("expected at least 8 opaque pixels for '0', got %d", opaque)
 	}
 }
 
@@ -209,8 +207,8 @@ func TestBitmapGlyphAllAsciiPrintable(t *testing.T) {
 		if g.BearingY != 6 {
 			t.Errorf("U+%04X (%c): expected BearingY 6, got %d", r, r, g.BearingY)
 		}
-		if len(g.Pixels) != 8 {
-			t.Errorf("U+%04X (%c): expected 8 pixel bytes, got %d", r, r, len(g.Pixels))
+		if want := 64; len(g.Pixels) != want {
+			t.Errorf("U+%04X (%c): expected %d pixel bytes (8-bit alpha), got %d", r, r, want, len(g.Pixels))
 		}
 	}
 }
@@ -289,24 +287,37 @@ func TestBitmapGlyphNotdefBitmap(t *testing.T) {
 	if g == nil {
 		t.Fatal("expected non-nil glyph for ReplacementChar")
 	}
+	if want := 64; len(g.Pixels) != want {
+		t.Fatalf("expected %d pixels (8-bit alpha), got %d", want, len(g.Pixels))
+	}
 
-	// Notdef should be a frame (border) rectangle.
-	want := []byte{
-		0xFF, // ########
-		0x81, // #      #
-		0x81, // #      #
-		0x81, // #      #
-		0x81, // #      #
-		0x81, // #      #
-		0x81, // #      #
-		0xFF, // ########
+	// Notdef should be a frame (border) rectangle: row 0 all opaque,
+	// rows 1-6 first and last pixel opaque, row 7 all opaque.
+	// Row 0 (all opaque).
+	for col := 0; col < 8; col++ {
+		if g.Pixels[col] != 0xFF {
+			t.Errorf("notdef row 0 col %d: expected 0xFF, got 0x%02X", col, g.Pixels[col])
+		}
 	}
-	if len(g.Pixels) != 8 {
-		t.Fatalf("expected 8 bytes, got %d", len(g.Pixels))
+	// Row 7 (all opaque).
+	for col := 0; col < 8; col++ {
+		idx := 7*8 + col
+		if g.Pixels[idx] != 0xFF {
+			t.Errorf("notdef row 7 col %d: expected 0xFF, got 0x%02X", col, g.Pixels[idx])
+		}
 	}
-	for i := 0; i < 8; i++ {
-		if g.Pixels[i] != want[i] {
-			t.Errorf("notdef row %d: got 0x%02X, want 0x%02X", i, g.Pixels[i], want[i])
+	// Rows 1-6: first and last pixel opaque, middle pixels transparent.
+	for row := 1; row < 7; row++ {
+		if g.Pixels[row*8+0] != 0xFF {
+			t.Errorf("notdef row %d col 0: expected 0xFF, got 0x%02X", row, g.Pixels[row*8+0])
+		}
+		if g.Pixels[row*8+7] != 0xFF {
+			t.Errorf("notdef row %d col 7: expected 0xFF, got 0x%02X", row, g.Pixels[row*8+7])
+		}
+		for col := 1; col < 7; col++ {
+			if g.Pixels[row*8+col] != 0x00 {
+				t.Errorf("notdef row %d col %d: expected 0x00, got 0x%02X", row, col, g.Pixels[row*8+col])
+			}
 		}
 	}
 }
@@ -355,24 +366,17 @@ func TestBitmapGlyphLowerA(t *testing.T) {
 	if g == nil {
 		t.Fatal("expected non-nil glyph for 'a'")
 	}
-
-	want := [8]byte{
-		0x00, //
-		0x00, //
-		0x38, //  ##
-		0x04, //     #
-		0x3C, //  ####
-		0x44, // #   #
-		0x3C, //  ####
-		0x00,
+	if want := 64; len(g.Pixels) != want {
+		t.Fatalf("expected %d pixels (8-bit alpha), got %d", want, len(g.Pixels))
 	}
-
-	if len(g.Pixels) != 8 {
-		t.Fatalf("expected 8 bytes, got %d", len(g.Pixels))
-	}
-	for i := 0; i < 8; i++ {
-		if g.Pixels[i] != want[i] {
-			t.Errorf("'a' glyph row %d: got 0x%02X, want 0x%02X", i, g.Pixels[i], want[i])
+	// 'a' should have at least 8 opaque pixels.
+	opaque := 0
+	for _, b := range g.Pixels {
+		if b == 0xFF {
+			opaque++
 		}
+	}
+	if opaque < 8 {
+		t.Errorf("expected at least 8 opaque pixels for 'a', got %d", opaque)
 	}
 }

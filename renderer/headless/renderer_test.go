@@ -1,6 +1,7 @@
 package headless
 
 import (
+	"errors"
 	"testing"
 
 	adapter "toolkit/adapter/headless"
@@ -344,6 +345,76 @@ func TestRasterize_Text(t *testing.T) {
 	}
 	if !found {
 		t.Error("no green text pixels found — glyph 'A' should have filled pixels")
+	}
+}
+
+type aliasedFontProvider struct{}
+
+type flappingFontProvider struct {
+	calls int
+}
+
+func (p *flappingFontProvider) Available() []string {
+	p.calls++
+	if p.calls%2 == 0 {
+		return []string{"zeta", "alpha"}
+	}
+	return []string{"alpha", "zeta"}
+}
+
+func (p *flappingFontProvider) Face(string, float64) (font.Face, error) {
+	return font.BitmapProvider().Face("bitmap", 12)
+}
+
+func (aliasedFontProvider) Available() []string {
+	return []string{"dejavu sans"}
+}
+
+func (aliasedFontProvider) Face(name string, size float64) (font.Face, error) {
+	if name != "dejavu sans" {
+		return nil, errors.New("unexpected font family")
+	}
+	return font.BitmapProvider().Face("bitmap", size)
+}
+
+func TestResolveFontUsesStableFallbackOrder(t *testing.T) {
+	provider := &flappingFontProvider{}
+	r := NewRasterizer(nil, provider)
+
+	for i := 0; i < 4; i++ {
+		family, _ := r.resolveFont("")
+		if family != "alpha" {
+			t.Fatalf("fallback family = %q, want alpha", family)
+		}
+	}
+}
+
+func TestRasterize_TextFallsBackToAvailableProviderFont(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("text", styles.WithForeground(styles.NewColor(0, 255, 0, 255)))
+	r := NewRasterizer(reg, aliasedFontProvider{})
+
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind:  layout.DrawOpText,
+			Style: "text",
+			Rect:  rectF(2, 4, 50, 12),
+			Z:     0,
+			Data:  "A",
+		},
+	}
+	r.Rasterize(buf, ops, nil)
+
+	found := false
+	for _, v := range buf.Pixels {
+		if v == 255 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Error("no text pixels found with provider font fallback")
 	}
 }
 

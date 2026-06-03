@@ -36,8 +36,8 @@ type Metrics struct {
 
 // Glyph holds metrics and bitmap data for a single glyph.
 //
-// Bitmap data is 1-bit per pixel, row-major, each row padded to a full byte.
-// A 1 bit represents a filled pixel; 0 represents empty.
+// Bitmap data is 8-bit alpha per pixel, row-major, Width×Height bytes with
+// no padding. 0xFF represents fully opaque; 0x00 represents transparent.
 type Glyph struct {
 	// ID is the rune this glyph represents.
 	ID GlyphID

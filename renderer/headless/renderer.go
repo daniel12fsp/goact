@@ -1,9 +1,12 @@
 package headless
 
 import (
+	"fmt"
 	"image"
 	"math"
 	"reflect"
+	"sort"
+	"strings"
 
 	adapter "toolkit/adapter/headless"
 	"toolkit/core"
@@ -24,6 +27,10 @@ type Rasterizer struct {
 	registry           *styles.Registry
 	fontProvider       font.Provider
 	cursorBlinkVisible bool
+
+	// fontCache stores loaded font faces keyed by "family:size".
+	// Faces are reused across frames for performance.
+	fontCache map[string]font.Face
 }
 
 // NewRasterizer creates a Rasterizer that resolves styles via registry and
@@ -34,6 +41,7 @@ func NewRasterizer(registry *styles.Registry, fontProvider font.Provider) *Raste
 		registry:           registry,
 		fontProvider:       fontProvider,
 		cursorBlinkVisible: true,
+		fontCache:          make(map[string]font.Face),
 	}
 }
 
@@ -172,12 +180,13 @@ func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProvi
 func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
 	cr := cs.current()
 
-	// Load the bitmap font face at a default size of 12px.
+	// Load the font face from the style's font properties.
 	if r.fontProvider == nil {
 		return
 	}
-	face, err := r.fontProvider.Face("bitmap", 12)
-	if err != nil {
+	fontFamily, fontSize := r.resolveFont(op.Style)
+	face := r.getFontFace(fontFamily, fontSize)
+	if face == nil {
 		return
 	}
 
@@ -443,6 +452,72 @@ func fgOrDefault(r *Rasterizer, sid styles.ID) *styles.Color {
 	return fg
 }
 
+// getFontFace returns a cached font.Face for the given family and size.
+// Returns nil if the face cannot be loaded.
+func (r *Rasterizer) getFontFace(family string, size float64) font.Face {
+	key := fmt.Sprintf("%s:%.1f", family, size)
+	if f, ok := r.fontCache[key]; ok {
+		return f
+	}
+	f, err := r.fontProvider.Face(family, size)
+	if err != nil {
+		return nil
+	}
+	r.fontCache[key] = f
+	return f
+}
+
+// defaultFontCandidates lists common system fonts in priority order.
+// The first font found on the system is used when no explicit family is set.
+var defaultFontCandidates = []string{
+	"arial",           // Windows, macOS, often Linux
+	"dejavu sans",     // Linux staple
+	"liberation sans", // Linux (Red Hat family)
+	"helvetica",       // macOS
+	"noto sans",       // Cross-platform (Google)
+}
+
+// resolveFont returns the font family and size to use for the given style.
+// Size falls back to 12px when unset. Family falls back to the requested
+// provider's available fonts: explicit style family, common system defaults,
+// then the first available family.
+func (r *Rasterizer) resolveFont(sid styles.ID) (family string, size float64) {
+	size = 12
+	if r.registry != nil && sid != "" {
+		if rs, ok := r.registry.Resolve(sid); ok {
+			family = strings.TrimSpace(rs.FontFamily)
+			if rs.FontSize > 0 {
+				size = rs.FontSize
+			}
+		}
+	}
+
+	avail := append([]string(nil), r.fontProvider.Available()...)
+	sort.Strings(avail)
+	availByLower := make(map[string]string, len(avail))
+	for _, a := range avail {
+		key := strings.ToLower(strings.TrimSpace(a))
+		if key != "" {
+			availByLower[key] = a
+		}
+	}
+
+	if actual, ok := availByLower[strings.ToLower(family)]; ok {
+		return actual, size
+	}
+
+	for _, candidate := range defaultFontCandidates {
+		if actual, ok := availByLower[candidate]; ok {
+			return actual, size
+		}
+	}
+
+	if len(avail) > 0 {
+		return avail[0], size
+	}
+	return "bitmap", size
+}
+
 func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, left float64) {
 	if r.registry == nil || sid == "" {
 		return 0, 0
@@ -493,18 +568,19 @@ func rasterizeGlyph(buf *adapter.PixelBuffer, g *font.Glyph, originX, originY in
 			if !clipRectContains(clip, px, py) {
 				continue
 			}
-			// Check the 1-bit glyph bitmap.
-			byteIdx := row*((g.Width+7)/8) + col/8
-			bitIdx := uint(col % 8)
-			if byteIdx >= len(g.Pixels) {
+			// Read 8-bit alpha directly (row-major, no padding).
+			pixelIdx := row*g.Width + col
+			if pixelIdx >= len(g.Pixels) {
 				continue
 			}
-			if g.Pixels[byteIdx]&(0x80>>bitIdx) == 0 {
+			glyphAlpha := g.Pixels[pixelIdx]
+			if glyphAlpha == 0 {
 				continue
 			}
+			// Scale glyph colour alpha by glyph pixel alpha.
+			scaledA := uint8(uint32(a) * uint32(glyphAlpha) / 255)
 			idx := (py*buf.Width + px) * 4
-			// Alpha-blend the glyph colour onto the buffer.
-			blendPixel(buf.Pixels, idx, r, gComp, b, a)
+			blendPixel(buf.Pixels, idx, r, gComp, b, scaledA)
 		}
 	}
 }
