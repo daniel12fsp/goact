@@ -86,19 +86,37 @@ func (r *Rasterizer) Rasterize(buf *adapter.PixelBuffer, ops []layout.DrawOp, im
 // --- rect fill ---
 
 func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
-	fill := r.resolveFillColor(op.Style)
-	if fill == nil {
+	rs, ok := r.resolveStyle(op.Style)
+	if !ok {
 		return
 	}
 
 	rr := rectFromDrawOp(op)
 	cr := cs.current()
-	rr = intersectRect(rr, cr)
 	if rr.Dx() <= 0 || rr.Dy() <= 0 {
 		return
 	}
 
-	fillRect(buf, rr, *fill)
+	if !rs.Shadow.IsZero() {
+		drawRoundedShadow(buf, rr, rs.Radius, rs.Shadow, cr)
+	}
+
+	fillRR := intersectRect(rr, cr)
+	if fillRR.Dx() > 0 && fillRR.Dy() > 0 {
+		if rs.Gradient.Enabled {
+			fillVerticalGradientRounded(buf, rr, fillRR, rs.Radius, rs.Gradient)
+		} else if visibleColor(rs.Background) {
+			fillRoundedRect(buf, fillRR, rs.Radius, cr, rs.Background)
+		}
+		drawRoundedBorder(buf, rr, rs.Radius, rs.Border, cr)
+	}
+}
+
+func (r *Rasterizer) resolveStyle(sid styles.ID) (styles.ResolvedStyle, bool) {
+	if r.registry == nil || sid == "" {
+		return styles.ResolvedStyle{}, false
+	}
+	return r.registry.Resolve(sid)
 }
 
 func (r *Rasterizer) resolveFillColor(sid styles.ID) *styles.Color {
@@ -129,6 +147,15 @@ func (r *Rasterizer) resolveFGColor(sid styles.ID) *styles.Color {
 	return &c
 }
 
+func (r *Rasterizer) resolveBorderColor(sid styles.ID) *styles.Color {
+	rs, ok := r.resolveStyle(sid)
+	if !ok || rs.Border.Width <= 0 || !visibleColor(rs.Border.Color) {
+		return nil
+	}
+	c := rs.Border.Color
+	return &c
+}
+
 // --- borders ---
 
 func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
@@ -139,7 +166,10 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 		}
 	}
 
-	fill := r.resolveFillColor(op.Style)
+	fill := r.resolveBorderColor(op.Style)
+	if fill == nil {
+		fill = r.resolveFillColor(op.Style)
+	}
 	if fill == nil {
 		// Fall back to foreground if background not set.
 		fill = r.resolveFGColor(op.Style)
@@ -648,6 +678,170 @@ func drawScaledImage(buf *adapter.PixelBuffer, dst image.Rectangle, srcW, srcH i
 }
 
 // --- helpers ---
+
+func visibleColor(c styles.Color) bool {
+	_, _, _, a := c.RGBA()
+	return a > 0
+}
+
+func fillRoundedRect(buf *adapter.PixelBuffer, rr image.Rectangle, radius float64, clip image.Rectangle, c styles.Color) {
+	if radius <= 0 {
+		fillRect(buf, intersectRect(rr, clip), c)
+		return
+	}
+	rr = intersectRect(rr, clip)
+	if rr.Dx() <= 0 || rr.Dy() <= 0 {
+		return
+	}
+	r, g, b, a := c.RGBA()
+	for y := rr.Min.Y; y < rr.Max.Y; y++ {
+		for x := rr.Min.X; x < rr.Max.X; x++ {
+			if !insideRoundedRect(x, y, rr, radius) {
+				continue
+			}
+			idx := (y*buf.Width + x) * 4
+			blendPixel(buf.Pixels, idx, r, g, b, a)
+		}
+	}
+}
+
+func fillVerticalGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
+	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
+		return
+	}
+	if radius <= 0 {
+		for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
+			fillRect(buf, image.Rect(clipped.Min.X, y, clipped.Max.X, y+1), gradientColorAt(full, y, gradient))
+		}
+		return
+	}
+	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
+		c := gradientColorAt(full, y, gradient)
+		r, g, b, a := c.RGBA()
+		for x := clipped.Min.X; x < clipped.Max.X; x++ {
+			if !insideRoundedRect(x, y, full, radius) {
+				continue
+			}
+			idx := (y*buf.Width + x) * 4
+			blendPixel(buf.Pixels, idx, r, g, b, a)
+		}
+	}
+}
+
+func gradientColorAt(rr image.Rectangle, y int, gradient styles.Gradient) styles.Color {
+	denom := rr.Dy() - 1
+	if denom <= 0 {
+		return gradient.From
+	}
+	t := float64(y-rr.Min.Y) / float64(denom)
+	fr, fg, fb, fa := gradient.From.RGBA()
+	tr, tg, tb, ta := gradient.To.RGBA()
+	return styles.NewColor(lerpU8(fr, tr, t), lerpU8(fg, tg, t), lerpU8(fb, tb, t), lerpU8(fa, ta, t))
+}
+
+func lerpU8(a, b uint8, t float64) uint8 {
+	return uint8(math.Round(float64(a) + (float64(b)-float64(a))*t))
+}
+
+func drawRoundedBorder(buf *adapter.PixelBuffer, rr image.Rectangle, radius float64, border styles.Border, clip image.Rectangle) {
+	if border.Width <= 0 || !visibleColor(border.Color) {
+		return
+	}
+	outer := intersectRect(rr, clip)
+	if outer.Dx() <= 0 || outer.Dy() <= 0 {
+		return
+	}
+	w := int(math.Ceil(border.Width))
+	if w < 1 {
+		w = 1
+	}
+	inner := image.Rect(rr.Min.X+w, rr.Min.Y+w, rr.Max.X-w, rr.Max.Y-w)
+	r, g, b, a := border.Color.RGBA()
+	innerRadius := maxFloat(0, radius-float64(w))
+	for y := outer.Min.Y; y < outer.Max.Y; y++ {
+		for x := outer.Min.X; x < outer.Max.X; x++ {
+			if !insideRoundedRect(x, y, rr, radius) {
+				continue
+			}
+			if inner.Dx() > 0 && inner.Dy() > 0 && insideRoundedRect(x, y, inner, innerRadius) {
+				continue
+			}
+			idx := (y*buf.Width + x) * 4
+			blendPixel(buf.Pixels, idx, r, g, b, a)
+		}
+	}
+}
+
+func drawRoundedShadow(buf *adapter.PixelBuffer, rr image.Rectangle, radius float64, shadow styles.Shadow, clip image.Rectangle) {
+	_, _, _, a := shadow.Color.RGBA()
+	if a == 0 {
+		return
+	}
+	blur := int(math.Round(shadow.Blur))
+	steps := max(1, blur/2+1)
+	xOff := int(math.Round(shadow.OffsetX))
+	yOff := int(math.Round(shadow.OffsetY))
+	for i := steps; i >= 1; i-- {
+		expand := i - 1
+		alphaScale := float64(i) / float64(steps*steps)
+		shadowColor := scaleAlpha(shadow.Color, alphaScale)
+		shadowRect := image.Rect(rr.Min.X+xOff-expand, rr.Min.Y+yOff-expand, rr.Max.X+xOff+expand, rr.Max.Y+yOff+expand)
+		fillRoundedRect(buf, shadowRect, radius+float64(expand), clip, shadowColor)
+	}
+}
+
+func scaleAlpha(c styles.Color, scale float64) styles.Color {
+	r, g, b, a := c.RGBA()
+	return styles.NewColor(r, g, b, uint8(math.Round(float64(a)*scale)))
+}
+
+func insideRoundedRect(x, y int, rr image.Rectangle, radius float64) bool {
+	if x < rr.Min.X || x >= rr.Max.X || y < rr.Min.Y || y >= rr.Max.Y {
+		return false
+	}
+	if radius <= 0 {
+		return true
+	}
+	r := minFloat(radius, float64(min(rr.Dx(), rr.Dy()))/2)
+	if r <= 0 {
+		return true
+	}
+	px := float64(x) + 0.5
+	py := float64(y) + 0.5
+	left := float64(rr.Min.X) + r
+	right := float64(rr.Max.X) - r
+	top := float64(rr.Min.Y) + r
+	bottom := float64(rr.Max.Y) - r
+	cx := px
+	if px < left {
+		cx = left
+	} else if px > right {
+		cx = right
+	}
+	cy := py
+	if py < top {
+		cy = top
+	} else if py > bottom {
+		cy = bottom
+	}
+	dx := px - cx
+	dy := py - cy
+	return dx*dx+dy*dy <= r*r
+}
+
+func minFloat(a, b float64) float64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func maxFloat(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
+}
 
 // fillRect fills rr with the given color, clipped by buf bounds.
 func fillRect(buf *adapter.PixelBuffer, rr image.Rectangle, c styles.Color) {

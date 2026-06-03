@@ -279,13 +279,15 @@ func TestSampleRenderTree(t *testing.T) {
 	screen := sampleapp.NewSampleScreen()
 	node := screen.Render()
 
-	// Root should be a flex column with 2 children: counter + input.
-	// Verify structure without depending on exact flex kind values.
+	// Root has a polished card plus a state-guide row.
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
-	// First child: counter row with 3 sub-children (+1, label, -1).
-	counterRow := node.Children[0].Children
+	card := &node.Children[0]
+	if len(card.Children) != 2 {
+		t.Fatalf("card: expected counter + input, got %d children", len(card.Children))
+	}
+	counterRow := card.Children[0].Children
 	if len(counterRow) != 3 {
 		t.Errorf("counter row: expected 3 children, got %d", len(counterRow))
 	}
@@ -305,8 +307,9 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 
 	node := screen.Render()
 	// The counter's count signal should now be 1, visible as text content.
-	countRow := &node.Children[0]      // first child is the counter row
-	labelView := &countRow.Children[1] // second child is the label view
+	card := &node.Children[0]
+	countRow := &card.Children[0]
+	labelView := &countRow.Children[1]
 	if len(labelView.Children) < 1 {
 		t.Fatal("label view has no children")
 	}

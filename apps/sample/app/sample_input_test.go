@@ -4,9 +4,10 @@ import (
 	"testing"
 
 	"toolkit/core"
+	"toolkit/cursor"
 	"toolkit/dsl"
 	"toolkit/flex"
-	"toolkit/render"
+	"toolkit/styles"
 )
 
 func TestSampleInput_OnEventMirrorsText(t *testing.T) {
@@ -107,24 +108,31 @@ func TestSampleInput_RenderContainsInputField(t *testing.T) {
 	}
 }
 
-func TestSampleInput_RenderShowsMirroredLabel(t *testing.T) {
+func TestSampleInput_RenderUsesPolishedInputStyle(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{})
 
-	// Insert text and dispatch change.
-	s.binding.ApplyEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Rune: 'x'},
-	})
-	s.OnEvent(core.Event{Type: core.EventChange})
-
-	// Re-render and verify the label text shows 'x'.
 	node := s.Render()
-	labelText := findInputLabel(node)
-	if labelText == nil {
-		t.Fatal("expected a label text node in the render tree")
+	if len(node.Children) < 1 {
+		t.Fatal("expected input child")
 	}
-	if got := string(labelText.Actions["content"]); got != "x" {
-		t.Errorf("label content = %q, want %q", got, "x")
+	inputNode := &node.Children[0]
+	if inputNode.CursorShape != cursor.Text {
+		t.Errorf("cursor = %v, want text", inputNode.CursorShape)
+	}
+	rs, ok := styles.DefaultRegistry().Resolve(inputNode.Style)
+	if !ok {
+		t.Fatal("input style did not resolve")
+	}
+	if rs.Radius != 7 || rs.Border.Width != 1 {
+		t.Errorf("input style = %+v, want 7px radius and 1px border", rs.Descriptor)
+	}
+	focus, ok := styles.DefaultRegistry().Resolve(inputNode.FocusedStyle)
+	if !ok {
+		t.Fatal("focused input style did not resolve")
+	}
+	_, g, _, _ := focus.Border.Color.RGBA()
+	if focus.Border.Width != 2 || g != 212 {
+		t.Errorf("focused border = %+v, want teal 2px", focus.Border)
 	}
 }
 
@@ -190,16 +198,4 @@ func TestSampleInput_ShiftArrowExtendsSelection(t *testing.T) {
 	if inputNode.CursorPos != 4 {
 		t.Errorf("cursor = %d, want 4", inputNode.CursorPos)
 	}
-}
-
-// findInputLabel walks the render tree to find the label text node
-// (the second child of the column, which is a KindText node).
-func findInputLabel(node render.RenderNode) *render.RenderNode {
-	for i := range node.Children {
-		child := &node.Children[i]
-		if child.Kind == render.KindText {
-			return child
-		}
-	}
-	return nil
 }

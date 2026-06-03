@@ -170,17 +170,8 @@ func TestSampleScreen_GoldenRenderTree(t *testing.T) {
 	rn := screen.Render()
 	golden := normalizeRenderNode(&rn, "")
 
-	// The initial render tree: count=0, empty input.
-	// Root is a flex Col with centered counter row and input column.
-	expected := `Col[] flex{dir:column,justify:center,align:center}
-  Row[] flex{dir:row,justify:center,align:center}
-    Button[click:sample:increment,label:+1]
-    View[]
-      Text[content:0]
-    Button[click:sample:decrement,label:-1]
-  Col[] flex{dir:column,justify:center,align:center}
-    InputField[placeholder:type here]
-    Text[content:]`
+	// The initial render tree: count=0, empty input, plus static state guide.
+	expected := sampleScreenGolden("0")
 
 	if golden != expected {
 		t.Errorf("golden render tree mismatch:\ngot:\n%q\nwant:\n%q", golden, expected)
@@ -209,15 +200,7 @@ func TestSampleScreen_GoldenAfterIncrement(t *testing.T) {
 	golden := normalizeRenderNode(&rn, "")
 
 	// Count should be 2.
-	expected := `Col[] flex{dir:column,justify:center,align:center}
-  Row[] flex{dir:row,justify:center,align:center}
-    Button[click:sample:increment,label:+1]
-    View[]
-      Text[content:2]
-    Button[click:sample:decrement,label:-1]
-  Col[] flex{dir:column,justify:center,align:center}
-    InputField[placeholder:type here]
-    Text[content:]`
+	expected := sampleScreenGolden("2")
 
 	if golden != expected {
 		t.Errorf("golden after increment mismatch:\ngot:\n%q\nwant:\n%q", golden, expected)
@@ -242,19 +225,48 @@ func TestSampleScreen_GoldenAfterDecrement(t *testing.T) {
 	golden := normalizeRenderNode(&rn, "")
 
 	// Count should be 0.
-	expected := `Col[] flex{dir:column,justify:center,align:center}
-  Row[] flex{dir:row,justify:center,align:center}
-    Button[click:sample:increment,label:+1]
-    View[]
-      Text[content:0]
-    Button[click:sample:decrement,label:-1]
-  Col[] flex{dir:column,justify:center,align:center}
-    InputField[placeholder:type here]
-    Text[content:]`
+	expected := sampleScreenGolden("0")
 
 	if golden != expected {
 		t.Errorf("golden after decrement mismatch:\ngot:\n%q\nwant:\n%q", golden, expected)
 	}
+}
+
+func sampleScreenGolden(count string) string {
+	return `Col[] flex{dir:column,justify:center,align:center}
+  Col[] flex{dir:column,justify:center,align:center}
+    Row[] flex{dir:row,justify:center,align:center}
+      Button[click:sample:decrement,label:-1]
+      View[]
+        Text[content:` + count + `]
+      Button[click:sample:increment,label:+1]
+    Col[] flex{dir:column,justify:center,align:center}
+      InputField[placeholder:type here]
+  Row[] flex{dir:row,justify:center,align:center}
+    Col[] flex{dir:column,justify:center,align:center}
+      Text[content:Default]
+      Button[label:+1]
+      Row[] flex{dir:row,justify:center,align:center}
+        Text[content:type here]
+      Text[content:subtle border]
+    Col[] flex{dir:column,justify:center,align:center}
+      Text[content:Hover]
+      Button[label:+1]
+      Row[] flex{dir:row,justify:center,align:center}
+        Text[content:type here]
+      Text[content:brighter + cursor]
+    Col[] flex{dir:column,justify:center,align:center}
+      Text[content:Active]
+      Button[label:+1]
+      Row[] flex{dir:row,justify:center,align:center}
+        Text[content:type here]
+      Text[content:inset/darker]
+    Col[] flex{dir:column,justify:center,align:center}
+      Text[content:Focus]
+      Button[label:+1]
+      Row[] flex{dir:row,justify:center,align:center}
+        Text[content:type here]
+      Text[content:teal input outline]`
 }
 
 // ──────────────────────────────────────────────
@@ -279,8 +291,21 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
 
-	// ── Child 0: counter row ──
-	row := &node.Children[0]
+	// ── Child 0: polished card ──
+	card := &node.Children[0]
+	if card.Kind != flex.KindCol {
+		t.Errorf("card kind = %v, want %v", card.Kind, flex.KindCol)
+	}
+	if len(card.Children) != 2 {
+		t.Fatalf("card has %d children, want 2", len(card.Children))
+	}
+	cardStyle := styles.DefaultRegistry().MustResolve(card.Style)
+	if cardStyle.Radius != 8 || cardStyle.Shadow.Blur != 18 {
+		t.Errorf("card style = %+v, want rounded shadowed card", cardStyle.Descriptor)
+	}
+
+	// ── Card child 0: counter row ──
+	row := &card.Children[0]
 	if row.Kind != flex.KindRow {
 		t.Errorf("counter row kind = %v, want %v", row.Kind, flex.KindRow)
 	}
@@ -290,20 +315,7 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	}
 
 	// ── Text: button labels and count content ──
-	plusBtn := &row.Children[0]
-	if plusBtn.Kind != dsl.KindButton {
-		t.Errorf("expected Button, got %v", plusBtn.Kind)
-	}
-	if got := string(plusBtn.Actions["label"]); got != "+1" {
-		t.Errorf("+1 button label = %q, want %q", got, "+1")
-	}
-
-	// ── Actions: click actions (now in EventActions) ──
-	if got := string(plusBtn.EventActions["click"]); got != "sample:increment" {
-		t.Errorf("+1 button click = %q, want %q", got, "sample:increment")
-	}
-
-	minusBtn := &row.Children[2]
+	minusBtn := &row.Children[0]
 	if minusBtn.Kind != dsl.KindButton {
 		t.Errorf("expected Button, got %v", minusBtn.Kind)
 	}
@@ -314,22 +326,26 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Errorf("-1 button click = %q, want %q", got, "sample:decrement")
 	}
 
-	// ── Colors / backgrounds: +1 button has red bg, -1 has blue bg ──
-	// Check via dsl.StyleFor on the original pointers stored in the component.
-	plusStyle := dsl.StyleFor(screen.count.plusBtn)
-	if plusStyle.Background != (styles.Color{}) {
-		r, g, b, a := plusStyle.Background.RGBA()
-		if r != 255 || g != 0 || b != 0 || a != 255 {
-			t.Errorf("+1 button bg = rgba(%d,%d,%d,%d), want rgba(255,0,0,255)", r, g, b, a)
-		}
+	plusBtn := &row.Children[2]
+	if plusBtn.Kind != dsl.KindButton {
+		t.Errorf("expected Button, got %v", plusBtn.Kind)
+	}
+	if got := string(plusBtn.Actions["label"]); got != "+1" {
+		t.Errorf("+1 button label = %q, want %q", got, "+1")
+	}
+	if got := string(plusBtn.EventActions["click"]); got != "sample:increment" {
+		t.Errorf("+1 button click = %q, want %q", got, "sample:increment")
 	}
 
-	minusStyle := dsl.StyleFor(screen.count.minusBtn)
-	if minusStyle.Background != (styles.Color{}) {
-		r, g, b, a := minusStyle.Background.RGBA()
-		if r != 0 || g != 0 || b != 255 || a != 255 {
-			t.Errorf("-1 button bg = rgba(%d,%d,%d,%d), want rgba(0,0,255,255)", r, g, b, a)
-		}
+	// ── Colors / backgrounds: buttons use polished gradients and radius ──
+	plusStyle := styles.DefaultRegistry().MustResolve(screen.count.plusBtn.Style)
+	if !plusStyle.Gradient.Enabled || plusStyle.Radius != 7 {
+		t.Errorf("+1 style = %+v, want gradient and 7px radius", plusStyle.Descriptor)
+	}
+
+	minusStyle := styles.DefaultRegistry().MustResolve(screen.count.minusBtn.Style)
+	if !minusStyle.Gradient.Enabled || minusStyle.Radius != 7 {
+		t.Errorf("-1 style = %+v, want gradient and 7px radius", minusStyle.Descriptor)
 	}
 
 	// ── Label view and text ──
@@ -348,7 +364,7 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Errorf("count text = %q, want %q", got, "0")
 	}
 
-	// ── Order: counter row has 3 children in order: +1 btn, label view, -1 btn ──
+	// ── Order: counter row has 3 children in order: -1 btn, label view, +1 btn ──
 	if len(row.Children) != 3 {
 		t.Fatalf("counter row has %d children, want 3", len(row.Children))
 	}
@@ -362,8 +378,8 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Errorf("counter child[2] kind = %v, want Button", row.Children[2].Kind)
 	}
 
-	// ── Child 1: input column ──
-	col := &node.Children[1]
+	// ── Card child 1: input column ──
+	col := &card.Children[1]
 	if col.Kind != flex.KindCol {
 		t.Errorf("input column kind = %v, want %v", col.Kind, flex.KindCol)
 	}
@@ -371,8 +387,8 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	if colFlex.JustifyContent != flex.JustifyCenter || colFlex.AlignItems != flex.AlignItemsCenter {
 		t.Errorf("input column alignment = justify %v align %v, want center/center", colFlex.JustifyContent, colFlex.AlignItems)
 	}
-	if len(col.Children) != 2 {
-		t.Fatalf("input column has %d children, want 2", len(col.Children))
+	if len(col.Children) != 1 {
+		t.Fatalf("input column has %d children, want 1", len(col.Children))
 	}
 
 	// Input field.
@@ -384,13 +400,20 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Errorf("placeholder = %q, want %q", got, "type here")
 	}
 
-	// Mirrored label (initially empty).
-	labelCol := &col.Children[1]
-	if labelCol.Kind != render.KindText {
-		t.Errorf("label kind = %v, want %v", labelCol.Kind, render.KindText)
+	// ── Child 1: state guide row ──
+	guide := &node.Children[1]
+	if guide.Kind != flex.KindRow || len(guide.Children) != 4 {
+		t.Fatalf("guide = kind %v children %d, want row with 4 tiles", guide.Kind, len(guide.Children))
 	}
-	if got := string(labelCol.Actions["content"]); got != "" {
-		t.Errorf("initial label content = %q, want %q", got, "")
+	wantTitles := []string{"Default", "Hover", "Active", "Focus"}
+	for i, want := range wantTitles {
+		tile := &guide.Children[i]
+		if tile.Kind != flex.KindCol || len(tile.Children) < 1 {
+			t.Fatalf("guide tile[%d] malformed", i)
+		}
+		if got := string(tile.Children[0].Actions["content"]); got != want {
+			t.Errorf("guide title[%d] = %q, want %q", i, got, want)
+		}
 	}
 }
 

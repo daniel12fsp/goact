@@ -7,6 +7,7 @@ import (
 	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/render"
+	"toolkit/styles"
 )
 
 func TestSampleCount_IncrementUpdatesLabel(t *testing.T) {
@@ -76,18 +77,23 @@ func TestSampleCount_StylesAndStructure(t *testing.T) {
 	s := NewSampleCount()
 	_ = s.Render()
 
-	// Verify +1 button has red background.
-	plusStyle := dsl.StyleFor(s.plusBtn)
-	r, g, b, _ := plusStyle.Background.RGBA()
-	if r != 255 || g != 0 || b != 0 {
-		t.Errorf("+1 button background = rgba(%d,%d,%d,?), want rgba(255,0,0,?)", r, g, b)
+	// Verify +1 button uses the polished primary style.
+	plusStyle, ok := styles.DefaultRegistry().Resolve(s.plusBtn.Style)
+	if !ok {
+		t.Fatal("+1 button style did not resolve")
+	}
+	if !plusStyle.Gradient.Enabled || plusStyle.Radius != 7 {
+		t.Errorf("+1 button style = %+v, want gradient and 7px radius", plusStyle.Descriptor)
 	}
 
-	// Verify -1 button has blue background.
-	minusStyle := dsl.StyleFor(s.minusBtn)
-	r, g, b, _ = minusStyle.Background.RGBA()
-	if r != 0 || g != 0 || b != 255 {
-		t.Errorf("-1 button background = rgba(%d,%d,%d,?), want rgba(0,0,255,?)", r, g, b)
+	// Verify -1 button uses the neutral decrement style.
+	minusStyle, ok := styles.DefaultRegistry().Resolve(s.minusBtn.Style)
+	if !ok {
+		t.Fatal("-1 button style did not resolve")
+	}
+	r, g, b, _ := minusStyle.Gradient.From.RGBA()
+	if r != 71 || g != 85 || b != 105 {
+		t.Errorf("-1 button gradient start = rgba(%d,%d,%d,?), want rgba(71,85,105,?)", r, g, b)
 	}
 
 	// Verify the label is wrapped in a KindView (which triggers border drawing).
@@ -122,16 +128,16 @@ func TestSampleCount_FlexRowStructure(t *testing.T) {
 		t.Fatalf("row has %d children, want 3", len(node.Children))
 	}
 
-	// First child: +1 button.
-	plusChild := &node.Children[0]
-	if plusChild.Kind != dsl.KindButton {
-		t.Errorf("first child kind = %v, want %v", plusChild.Kind, dsl.KindButton)
+	// First child: -1 button.
+	minusChild := &node.Children[0]
+	if minusChild.Kind != dsl.KindButton {
+		t.Errorf("first child kind = %v, want %v", minusChild.Kind, dsl.KindButton)
 	}
-	if got := string(plusChild.Actions["label"]); got != "+1" {
-		t.Errorf("+1 button label = %q, want %q", got, "+1")
+	if got := string(minusChild.Actions["label"]); got != "-1" {
+		t.Errorf("-1 button label = %q, want %q", got, "-1")
 	}
-	if got := string(plusChild.EventActions["click"]); got != "sample:increment" {
-		t.Errorf("+1 button click action = %q, want %q", got, "sample:increment")
+	if got := string(minusChild.EventActions["click"]); got != "sample:decrement" {
+		t.Errorf("-1 button click action = %q, want %q", got, "sample:decrement")
 	}
 
 	// Second child: bordered label (View wrapper).
@@ -140,16 +146,16 @@ func TestSampleCount_FlexRowStructure(t *testing.T) {
 		t.Errorf("label wrapper kind = %v, want %v", labelChild.Kind, render.KindView)
 	}
 
-	// Third child: -1 button.
-	minusChild := &node.Children[2]
-	if minusChild.Kind != dsl.KindButton {
-		t.Errorf("third child kind = %v, want %v", minusChild.Kind, dsl.KindButton)
+	// Third child: +1 button.
+	plusChild := &node.Children[2]
+	if plusChild.Kind != dsl.KindButton {
+		t.Errorf("third child kind = %v, want %v", plusChild.Kind, dsl.KindButton)
 	}
-	if got := string(minusChild.Actions["label"]); got != "-1" {
-		t.Errorf("-1 button label = %q, want %q", got, "-1")
+	if got := string(plusChild.Actions["label"]); got != "+1" {
+		t.Errorf("+1 button label = %q, want %q", got, "+1")
 	}
-	if got := string(minusChild.EventActions["click"]); got != "sample:decrement" {
-		t.Errorf("-1 button click action = %q, want %q", got, "sample:decrement")
+	if got := string(plusChild.EventActions["click"]); got != "sample:increment" {
+		t.Errorf("+1 button click action = %q, want %q", got, "sample:increment")
 	}
 }
 

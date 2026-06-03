@@ -478,6 +478,15 @@ func TestWithFocusedStyle(t *testing.T) {
 	}
 }
 
+func TestStableStyleIDDifferentiatesVisualFields(t *testing.T) {
+	t.Parallel()
+	a := Button("a", WithStyle(styles.WithRadius(6)))
+	b := Button("b", WithStyle(styles.WithRadius(8)))
+	if a.Style == b.Style {
+		t.Fatalf("style IDs should differ when radius differs: %q", a.Style)
+	}
+}
+
 func TestWithValidationErrorStyle(t *testing.T) {
 	t.Parallel()
 	errStyle := styles.New(

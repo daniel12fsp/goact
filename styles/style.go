@@ -31,6 +31,43 @@ type ResolvedStyle struct {
 // Option is a functional style builder option.
 type Option func(*Descriptor)
 
+// Border describes a uniform border.
+type Border struct {
+	Color Color
+	Width float64
+}
+
+// IsZero reports whether b has no visible border settings.
+func (b Border) IsZero() bool {
+	return b == Border{}
+}
+
+// Gradient describes a simple two-stop vertical gradient.
+type Gradient struct {
+	From    Color
+	To      Color
+	Enabled bool
+}
+
+// IsZero reports whether g has no gradient settings.
+func (g Gradient) IsZero() bool {
+	return !g.Enabled
+}
+
+// Shadow describes a deterministic soft drop shadow.
+type Shadow struct {
+	OffsetX float64
+	OffsetY float64
+	Blur    float64
+	Color   Color
+}
+
+// IsZero reports whether s has no visible shadow settings.
+func (s Shadow) IsZero() bool {
+	_, _, _, a := s.Color.RGBA()
+	return s == Shadow{} || a == 0
+}
+
 // Descriptor describes a complete style before resolution.
 // Zero-valued fields are inherited from the parent Descriptor
 // during Registry.Resolve (walking the Parent chain).
@@ -42,6 +79,10 @@ type Descriptor struct {
 	Height     float64
 	Padding    [4]float64 // top, right, bottom, left
 	Margin     [4]float64
+	Border     Border
+	Radius     float64
+	Gradient   Gradient
+	Shadow     Shadow
 
 	// Font properties. Zero values inherit from parent.
 	FontFamily string
@@ -102,6 +143,32 @@ func WithPadding(p float64) Option {
 func WithMargin(m float64) Option {
 	return func(d *Descriptor) {
 		d.Margin = [4]float64{m, m, m, m}
+	}
+}
+
+// WithBorder sets a uniform border.
+func WithBorder(c Color, width float64) Option {
+	return func(d *Descriptor) {
+		d.Border = Border{Color: c, Width: width}
+	}
+}
+
+// WithRadius sets a uniform corner radius in pixels.
+func WithRadius(radius float64) Option {
+	return func(d *Descriptor) { d.Radius = radius }
+}
+
+// WithVerticalGradient sets a two-stop vertical background gradient.
+func WithVerticalGradient(from, to Color) Option {
+	return func(d *Descriptor) {
+		d.Gradient = Gradient{From: from, To: to, Enabled: true}
+	}
+}
+
+// WithShadow sets a deterministic soft drop shadow.
+func WithShadow(offsetX, offsetY, blur float64, c Color) Option {
+	return func(d *Descriptor) {
+		d.Shadow = Shadow{OffsetX: offsetX, OffsetY: offsetY, Blur: blur, Color: c}
 	}
 }
 

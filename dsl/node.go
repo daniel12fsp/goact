@@ -206,7 +206,7 @@ func setStyle(n *render.RenderNode, s styles.Descriptor) {
 
 func stableStyleID(s styles.Descriptor) styles.ID {
 	h := fnv.New64a()
-	if _, err := fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v", s.Background, s.Foreground, s.Opacity, s.Width, s.Height, s.Padding, s.Margin); err != nil {
+	if _, err := fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v|%v|%f|%v|%v|%s|%f|%d|%d|%s", s.Background, s.Foreground, s.Opacity, s.Width, s.Height, s.Padding, s.Margin, s.Border, s.Radius, s.Gradient, s.Shadow, s.FontFamily, s.FontSize, s.FontWeight, s.FontStyle, s.Parent); err != nil {
 		return styles.ID("dsl-hash-error")
 	}
 	return styles.ID(fmt.Sprintf("dsl-%x", h.Sum64()))

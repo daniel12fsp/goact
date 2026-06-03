@@ -3,6 +3,7 @@ package app
 import (
 	"toolkit/component"
 	"toolkit/core"
+	"toolkit/cursor"
 	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/input"
@@ -43,22 +44,16 @@ func NewSampleInput(props SampleInputProps) *SampleInput {
 	return s
 }
 
-// Render returns the component's render tree as a centered flex column
-// containing the input field and the mirrored label.
+// Render returns the component's render tree as a centered text input.
 func (s *SampleInput) Render() render.RenderNode {
-	lbl := dsl.Text(s.label.Get(),
-		dsl.WithStyle(styles.WithForeground(styles.NewColor(226, 232, 240, 255))),
-	)
 	inputNode := dsl.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.binding.Props.Placeholder, s.binding,
-		dsl.WithStyle(
-			styles.WithBackground(styles.NewColor(248, 250, 252, 255)),
-			styles.WithForeground(styles.NewColor(15, 23, 42, 255)),
-			styles.WithPadding(6),
-		),
+		dsl.WithStyle(styles.WithParent(sampleInputIdleStyle)),
+		dsl.WithHover(styles.New(styles.WithParent(sampleInputHoverStyle))),
+		dsl.WithFocusedStyle(styles.New(styles.WithParent(sampleInputFocusStyle))),
+		dsl.WithCursor(cursor.Text),
 	)
 	return *flex.Must(flex.NewCol(
-		flex.Child(inputNode).ItemWidth("240px").ItemHeight("30px"),
-		flex.Child(lbl).ItemHeight("16px"),
+		flex.Child(inputNode).ItemWidth("292px").ItemHeight("38px"),
 	).JustifyContent("center").AlignItems("center").Node())
 }
 

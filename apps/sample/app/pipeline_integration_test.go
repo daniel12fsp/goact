@@ -28,11 +28,14 @@ func TestPipelineIntegration_ClickUpdatesCounter(t *testing.T) {
 	}
 	pipeline.UpdateTree(regions)
 
-	// Simulate a click on the centered +1 button.
-	// At 640x480 the counter row starts at x=200,y=196; +1 starts at x=252,y=200.
+	plusRegion := findRegionByClickAction(regions, "sample:increment")
+	if plusRegion == nil {
+		t.Fatal("no +1 hit region found")
+	}
+	r := plusRegion.Region.Rect
 	events := []core.Event{{
 		Type: core.EventClick,
-		Data: core.PointerEventData{X: 260, Y: 210, Button: 1, Source: "test"},
+		Data: core.PointerEventData{X: r.X + r.Width/2, Y: r.Y + r.Height/2, Button: 1, Source: "test"},
 	}}
 
 	handled := pipeline.Process(events, screen)
@@ -68,11 +71,14 @@ func TestPipelineIntegration_ClickOnMinus(t *testing.T) {
 	}
 	pipeline.UpdateTree(regions)
 
-	// Click on the centered -1 button.
-	// At 640x480 the counter row starts at x=200,y=196; -1 starts at x=340,y=200.
+	minusRegion := findRegionByClickAction(regions, "sample:decrement")
+	if minusRegion == nil {
+		t.Fatal("no -1 hit region found")
+	}
+	r := minusRegion.Region.Rect
 	events := []core.Event{{
 		Type: core.EventClick,
-		Data: core.PointerEventData{X: 350, Y: 210, Button: 1, Source: "test"},
+		Data: core.PointerEventData{X: r.X + r.Width/2, Y: r.Y + r.Height/2, Button: 1, Source: "test"},
 	}}
 
 	pipeline.Process(events, screen)
@@ -81,6 +87,15 @@ func TestPipelineIntegration_ClickOnMinus(t *testing.T) {
 	if count != 4 {
 		t.Errorf("count = %d, want 4 after -1 click", count)
 	}
+}
+
+func findRegionByClickAction(regions []core.HitResult, action string) *core.HitResult {
+	for i := range regions {
+		if string(regions[i].Region.EventActions["click"]) == action {
+			return &regions[i]
+		}
+	}
+	return nil
 }
 
 func TestPipelineIntegration_InputClickFocusesInputAndPropagatesHasFocus(t *testing.T) {

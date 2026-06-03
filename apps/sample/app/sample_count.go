@@ -5,6 +5,7 @@ import (
 
 	"toolkit/component"
 	"toolkit/core"
+	"toolkit/cursor"
 	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/render"
@@ -42,44 +43,42 @@ func NewSampleCount() *SampleCount {
 func (s *SampleCount) Render() render.RenderNode {
 	countStr := strconv.Itoa(s.count.Get())
 
-	s.plusBtn = dsl.Button("+1",
-		dsl.WithStyle(
-			styles.WithBackground(styles.NewColor(255, 0, 0, 255)),
-			styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
-			styles.WithPadding(6),
-		),
-		dsl.OnClick("sample", "increment"),
+	s.minusBtn = dsl.Button("-1",
+		dsl.WithStyle(styles.WithParent(sampleButtonMinusStyle)),
+		dsl.WithHover(styles.New(styles.WithParent(sampleButtonHoverStyle))),
+		dsl.WithCursor(cursor.Hand),
+		dsl.OnClick("sample", "decrement"),
 	)
 
 	s.labelText = dsl.Text(countStr,
 		dsl.WithStyle(
 			styles.WithBackground(styles.NewColor(0, 0, 0, 0)),
-			styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
+			styles.WithForeground(styles.NewColor(226, 232, 240, 255)),
+			styles.FontSize(18),
+			styles.WithFontWeight(styles.FontWeightBold),
 		),
 	)
 	s.labelView = &render.RenderNode{
 		Kind:     render.KindView,
-		Style:    sampleTransparentStyle,
+		Style:    sampleCounterDisplayStyle,
 		Actions:  nil,
 		Children: []render.RenderNode{*s.labelText},
 	}
-	// Store the label text pointer for style verification.
-	// The flex container's children are copies, so we keep the original pointers.
 
-	s.minusBtn = dsl.Button("-1",
-		dsl.WithStyle(
-			styles.WithBackground(styles.NewColor(0, 0, 255, 255)),
-			styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
-			styles.WithPadding(6),
-		),
-		dsl.OnClick("sample", "decrement"),
+	s.plusBtn = dsl.Button("+1",
+		dsl.WithStyle(styles.WithParent(sampleButtonIdleStyle)),
+		dsl.WithHover(styles.New(styles.WithParent(sampleButtonHoverStyle))),
+		dsl.WithCursor(cursor.Hand),
+		dsl.OnClick("sample", "increment"),
 	)
 
-	return *flex.Must(flex.NewRow(
-		flex.Child(s.plusBtn).ItemWidth("48px").ItemHeight("28px"),
-		flex.Child(s.labelView).ItemWidth("40px").ItemHeight("28px"),
-		flex.Child(s.minusBtn).ItemWidth("48px").ItemHeight("28px"),
-	).JustifyContent("center").AlignItems("center").Node())
+	row := *flex.Must(flex.NewRow(
+		flex.Child(s.minusBtn).ItemWidth("62px").ItemHeight("32px"),
+		flex.Child(s.labelView).ItemWidth("72px").ItemHeight("32px"),
+		flex.Child(s.plusBtn).ItemWidth("62px").ItemHeight("32px"),
+	).Gap("12px").JustifyContent("center").AlignItems("center").Node())
+	row.Style = sampleCounterPanelStyle
+	return row
 }
 
 // OnEvent handles click events for increment/decrement actions.

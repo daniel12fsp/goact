@@ -74,6 +74,54 @@ func TestRasterize_PartialFillRect(t *testing.T) {
 	}
 }
 
+func TestRasterize_RoundedGradientBorderAndShadow(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("polished",
+		styles.WithVerticalGradient(styles.NewColor(60, 70, 80, 255), styles.NewColor(30, 40, 50, 255)),
+		styles.WithRadius(4),
+		styles.WithBorder(styles.NewColor(120, 200, 255, 255), 1),
+		styles.WithShadow(1, 2, 4, styles.NewColor(0, 0, 0, 120)),
+	)
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "polished", Rect: rectF(4, 4, 10, 8), Z: 0}}
+	r.Rasterize(buf, ops, nil)
+
+	borderIdx := (4*20 + 8) * 4
+	if buf.Pixels[borderIdx+0] != 120 || buf.Pixels[borderIdx+1] != 200 || buf.Pixels[borderIdx+2] != 255 || buf.Pixels[borderIdx+3] != 255 {
+		t.Fatalf("border pixel = [%d,%d,%d,%d], want [120,200,255,255]", buf.Pixels[borderIdx], buf.Pixels[borderIdx+1], buf.Pixels[borderIdx+2], buf.Pixels[borderIdx+3])
+	}
+	topIdx := (6*20 + 8) * 4
+	bottomIdx := (10*20 + 8) * 4
+	if buf.Pixels[topIdx+0] <= buf.Pixels[bottomIdx+0] {
+		t.Fatalf("gradient did not darken downward: top red=%d bottom red=%d", buf.Pixels[topIdx], buf.Pixels[bottomIdx])
+	}
+	shadowIdx := (13*20 + 8) * 4
+	if buf.Pixels[shadowIdx+3] == 0 {
+		t.Fatal("expected visible shadow alpha below rect")
+	}
+}
+
+func TestRasterize_RoundedRectCutsCorner(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("rounded", styles.WithBackground(styles.NewColor(255, 0, 0, 255)), styles.WithRadius(5))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(12, 12)
+	ops := []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "rounded", Rect: rectF(1, 1, 10, 10), Z: 0}}
+	r.Rasterize(buf, ops, nil)
+
+	cornerIdx := (1*12 + 1) * 4
+	if buf.Pixels[cornerIdx+3] != 0 {
+		t.Fatalf("rounded corner alpha = %d, want 0", buf.Pixels[cornerIdx+3])
+	}
+	centerIdx := (6*12 + 6) * 4
+	if buf.Pixels[centerIdx] != 255 || buf.Pixels[centerIdx+3] != 255 {
+		t.Fatalf("center pixel = [%d,%d,%d,%d], want red", buf.Pixels[centerIdx], buf.Pixels[centerIdx+1], buf.Pixels[centerIdx+2], buf.Pixels[centerIdx+3])
+	}
+}
+
 func TestRasterize_FillRectNoStyle(t *testing.T) {
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(10, 10)

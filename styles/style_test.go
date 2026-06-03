@@ -39,6 +39,10 @@ func TestStyleBuilder(t *testing.T) {
 		WithSize(100, 200),
 		WithPadding(8),
 		WithMargin(4),
+		WithBorder(NewColor(10, 20, 30, 255), 1),
+		WithRadius(7),
+		WithVerticalGradient(NewColor(30, 40, 50, 255), NewColor(20, 30, 40, 255)),
+		WithShadow(0, 4, 8, NewColor(0, 0, 0, 96)),
 	)
 	if d.Background.String() != "rgba(255,0,0,255)" {
 		t.Error("WithBackground not applied")
@@ -58,11 +62,42 @@ func TestStyleBuilder(t *testing.T) {
 	if d.Margin != [4]float64{4, 4, 4, 4} {
 		t.Error("WithMargin not applied")
 	}
+	if d.Border.Width != 1 || d.Border.Color.String() != "rgba(10,20,30,255)" {
+		t.Error("WithBorder not applied")
+	}
+	if d.Radius != 7 {
+		t.Error("WithRadius not applied")
+	}
+	if !d.Gradient.Enabled || d.Gradient.From.String() != "rgba(30,40,50,255)" || d.Gradient.To.String() != "rgba(20,30,40,255)" {
+		t.Error("WithVerticalGradient not applied")
+	}
+	if d.Shadow.OffsetY != 4 || d.Shadow.Blur != 8 || d.Shadow.Color.String() != "rgba(0,0,0,96)" {
+		t.Error("WithShadow not applied")
+	}
 }
 
 func TestStyleBuilderDefaults(t *testing.T) {
 	d := New()
 	if d.Opacity != 1.0 {
 		t.Errorf("default Opacity = %v, want 1.0", d.Opacity)
+	}
+}
+
+func TestRegistryResolveInheritsVisualFields(t *testing.T) {
+	r := NewRegistry()
+	r.Register("parent",
+		WithBorder(NewColor(10, 20, 30, 255), 2),
+		WithRadius(8),
+		WithVerticalGradient(NewColor(30, 40, 50, 255), NewColor(20, 30, 40, 255)),
+		WithShadow(0, 5, 10, NewColor(0, 0, 0, 80)),
+	)
+	r.Register("child", WithParent("parent"), WithForeground(NewColor(255, 255, 255, 255)))
+
+	rs, ok := r.Resolve("child")
+	if !ok {
+		t.Fatal("Resolve(child) failed")
+	}
+	if rs.Border.Width != 2 || rs.Radius != 8 || !rs.Gradient.Enabled || rs.Shadow.Blur != 10 {
+		t.Fatalf("visual fields not inherited: %+v", rs.Descriptor)
 	}
 }

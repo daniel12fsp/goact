@@ -80,6 +80,18 @@ func (r *Registry) resolveLocked(id ID, depth int) (ResolvedStyle, bool) {
 			if resolved.Margin == [4]float64{} {
 				resolved.Margin = parent.Margin
 			}
+			if resolved.Border.IsZero() {
+				resolved.Border = parent.Border
+			}
+			if resolved.Radius == 0 {
+				resolved.Radius = parent.Radius
+			}
+			if resolved.Gradient.IsZero() {
+				resolved.Gradient = parent.Gradient
+			}
+			if resolved.Shadow.IsZero() {
+				resolved.Shadow = parent.Shadow
+			}
 			if resolved.FontFamily == "" {
 				resolved.FontFamily = parent.FontFamily
 			}
