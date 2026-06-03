@@ -9,6 +9,7 @@
 package x11
 
 import (
+	"errors"
 	"testing"
 
 	"toolkit/layout"
@@ -143,7 +144,7 @@ func TestRendererPaintErrorPropagates(t *testing.T) {
 
 	r := NewRendererWithSeams(seams, 100, 100)
 	err := r.Render(render.RenderFrame{})
-	if err != expectedErr {
+	if !errors.Is(err, expectedErr) {
 		t.Errorf("Render error = %v, want %v", err, expectedErr)
 	}
 }

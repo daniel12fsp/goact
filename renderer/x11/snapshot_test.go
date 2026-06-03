@@ -249,7 +249,7 @@ func TestSavePixelsToPNG_WritesFile(t *testing.T) {
 	}
 
 	// Read back and verify via the existing headless PNG loader.
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

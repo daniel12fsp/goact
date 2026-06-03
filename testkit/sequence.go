@@ -174,7 +174,6 @@ func (s *InputSequence) runOps(h *Harness) error {
 
 		case opDrag:
 			drv.InjectPointer(op.x, op.y, op.button)
-			curX, curY = op.x, op.y
 			drv.InjectPointerMove(op.x2, op.y2)
 			curX, curY = op.x2, op.y2
 			drv.InjectPointerUp(op.button)

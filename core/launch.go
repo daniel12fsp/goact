@@ -115,8 +115,5 @@ func (c RuntimeConfig) Validate() error {
 	if c.Clock == nil {
 		return ErrInvalidConfig("runtime: clock is nil")
 	}
-	if err := c.LaunchConfig.Validate(); err != nil {
-		return err
-	}
-	return nil
+	return c.LaunchConfig.Validate()
 }

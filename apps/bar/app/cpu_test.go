@@ -289,7 +289,7 @@ func TestCPUSegmentErrorSignal(t *testing.T) {
 	svc.SetError(testErr)
 	seg.Poll()
 
-	if err := seg.Err(); err != testErr {
+	if err := seg.Err(); !errors.Is(err, testErr) {
 		t.Errorf("Err(): want %v, got %v", testErr, err)
 	}
 }

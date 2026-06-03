@@ -6,6 +6,12 @@ import (
 	"strings"
 )
 
+const (
+	cssFlexStart = "flex-start"
+	cssFlexEnd   = "flex-end"
+	cssCenter    = "center"
+)
+
 // ParseNumber parses a CSS number string. Accepts integers and floats, may be negative.
 // Returns an error for empty, non-numeric, NaN, or infinite values.
 func ParseNumber(s string) (float64, error) {
@@ -208,11 +214,11 @@ func ParseJustifyContent(s string) (Justify, error) {
 		return 0, fmt.Errorf("empty string is not a valid justify-content")
 	}
 	switch strings.ToLower(s) {
-	case "flex-start":
+	case cssFlexStart:
 		return JustifyFlexStart, nil
-	case "flex-end":
+	case cssFlexEnd:
 		return JustifyFlexEnd, nil
-	case "center":
+	case cssCenter:
 		return JustifyCenter, nil
 	case "space-between":
 		return JustifySpaceBetween, nil
@@ -233,11 +239,11 @@ func ParseAlignItems(s string) (AlignItems, error) {
 		return 0, fmt.Errorf("empty string is not a valid align-items")
 	}
 	switch strings.ToLower(s) {
-	case "flex-start":
+	case cssFlexStart:
 		return AlignItemsFlexStart, nil
-	case "flex-end":
+	case cssFlexEnd:
 		return AlignItemsFlexEnd, nil
-	case "center":
+	case cssCenter:
 		return AlignItemsCenter, nil
 	case "stretch":
 		return AlignItemsStretch, nil
@@ -258,11 +264,11 @@ func ParseAlignSelf(s string) (AlignSelf, error) {
 	switch strings.ToLower(s) {
 	case "auto":
 		return AlignSelfAuto, nil
-	case "flex-start":
+	case cssFlexStart:
 		return AlignSelfFlexStart, nil
-	case "flex-end":
+	case cssFlexEnd:
 		return AlignSelfFlexEnd, nil
-	case "center":
+	case cssCenter:
 		return AlignSelfCenter, nil
 	case "stretch":
 		return AlignSelfStretch, nil
@@ -282,11 +288,11 @@ func ParseAlignContent(s string) (AlignContent, error) {
 		return 0, fmt.Errorf("empty string is not a valid align-content")
 	}
 	switch strings.ToLower(s) {
-	case "flex-start":
+	case cssFlexStart:
 		return AlignContentFlexStart, nil
-	case "flex-end":
+	case cssFlexEnd:
 		return AlignContentFlexEnd, nil
-	case "center":
+	case cssCenter:
 		return AlignContentCenter, nil
 	case "space-between":
 		return AlignContentSpaceBetween, nil
@@ -307,10 +313,10 @@ func ValidateBoxSizing(s string) error {
 	if s == "" {
 		return nil
 	}
-	if strings.ToLower(s) == "content-box" {
+	if strings.EqualFold(s, "content-box") {
 		return nil
 	}
-	if strings.ToLower(s) == "border-box" {
+	if strings.EqualFold(s, "border-box") {
 		return fmt.Errorf("box-sizing: border-box is unsupported in the content-box compatibility preview")
 	}
 	return fmt.Errorf("%q is not a valid box-sizing value", s)

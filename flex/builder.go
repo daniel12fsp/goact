@@ -370,6 +370,12 @@ func buildContainer(cfg CSSContainerConfig) Container {
 			c.AlignContent = a
 		}
 	}
+	applyContainerGaps(cfg, &c)
+	applyContainerSize(cfg, &c)
+	return c
+}
+
+func applyContainerGaps(cfg CSSContainerConfig, c *Container) {
 	if cfg.Gap != "" {
 		if lv, err := ParsePXLength(cfg.Gap); err == nil {
 			c.Gap = lv.Value
@@ -385,6 +391,9 @@ func buildContainer(cfg CSSContainerConfig) Container {
 			c.Gap = lv.Value
 		}
 	}
+}
+
+func applyContainerSize(cfg CSSContainerConfig, c *Container) {
 	if cfg.Width != "" {
 		if lv, err := ParsePXLength(cfg.Width); err == nil {
 			c.Width = lv.Value
@@ -395,7 +404,6 @@ func buildContainer(cfg CSSContainerConfig) Container {
 			c.Height = lv.Value
 		}
 	}
-	return c
 }
 
 // buildItem converts a validated CSSItemConfig into a native Item.
@@ -412,19 +420,33 @@ func buildItem(cfg CSSItemConfig) Item {
 			it.Shrink = v
 		}
 	}
-	if cfg.Basis != "" {
-		if lv, err := ParseFlexBasis(cfg.Basis); err == nil {
-			switch lv.Kind {
-			case CSSLengthPX, CSSLengthZero:
-				it.Width = lv.Value
-			}
-		}
-	}
+	applyItemBasis(cfg, &it)
 	if cfg.Order != "" {
 		if v, err := ParseInteger(cfg.Order); err == nil {
 			it.Order = v
 		}
 	}
+	applyItemSizes(cfg, &it)
+	applyItemAlignSelf(cfg, &it)
+	return it
+}
+
+func applyItemBasis(cfg CSSItemConfig, it *Item) {
+	if cfg.Basis == "" {
+		return
+	}
+	lv, err := ParseFlexBasis(cfg.Basis)
+	if err != nil {
+		return
+	}
+	switch lv.Kind {
+	case CSSLengthPX, CSSLengthZero:
+		it.Width = lv.Value
+	case CSSLengthAuto, CSSLengthContent, CSSLengthPercent, CSSLengthNone, CSSLengthNumber:
+	}
+}
+
+func applyItemSizes(cfg CSSItemConfig, it *Item) {
 	if cfg.Width != "" {
 		if lv, err := ParsePXLength(cfg.Width); err == nil {
 			it.Width = lv.Value
@@ -455,13 +477,19 @@ func buildItem(cfg CSSItemConfig) Item {
 			it.MaxHeight = lv.Value
 		}
 	}
-	if cfg.AlignSelf != "" {
-		if a, err := ParseAlignSelf(cfg.AlignSelf); err == nil {
-			switch a {
-			case AlignSelfFlexStart, AlignSelfFlexEnd, AlignSelfCenter, AlignSelfStretch, AlignSelfBaseline:
-				it.AlignSelf = &a
-			}
-		}
+}
+
+func applyItemAlignSelf(cfg CSSItemConfig, it *Item) {
+	if cfg.AlignSelf == "" {
+		return
 	}
-	return it
+	a, err := ParseAlignSelf(cfg.AlignSelf)
+	if err != nil {
+		return
+	}
+	switch a {
+	case AlignSelfFlexStart, AlignSelfFlexEnd, AlignSelfCenter, AlignSelfStretch, AlignSelfBaseline:
+		it.AlignSelf = &a
+	case AlignSelfAuto:
+	}
 }

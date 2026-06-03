@@ -22,7 +22,6 @@
 // Use these helpers in compatibility tests that must verify
 // deterministic draw ops produce identical output through headless
 // and X11 paths.
-
 package testkit
 
 import (
@@ -79,7 +78,11 @@ func AssertParity(x11Pixels, headlessPixels []byte, width, height int, fixtureID
 				x11Pixels[i+2] != headlessPixels[i+2] ||
 				x11Pixels[i+3] != headlessPixels[i+3] {
 				// Write artifacts before returning.
-				_ = WriteParityArtifacts(x11Pixels, headlessPixels, width, height, fixtureID)
+				if err := WriteParityArtifacts(x11Pixels, headlessPixels, width, height, fixtureID); err != nil {
+					artifactDir := parityFixtureDir(fixtureID)
+					return fmt.Errorf("x11 parity %s: pixel (%d,%d) mismatch; artifacts error: %w; artifacts in %s",
+						fixtureID, x, y, err, artifactDir)
+				}
 				artifactDir := parityFixtureDir(fixtureID)
 				return fmt.Errorf("x11 parity %s: pixel (%d,%d) = X11[%d,%d,%d,%d] headless[%d,%d,%d,%d]; artifacts in %s",
 					fixtureID, x, y,
@@ -103,7 +106,7 @@ func AssertParity(x11Pixels, headlessPixels []byte, width, height int, fixtureID
 // does not imply the pixel comparison result.
 func WriteParityArtifacts(x11Pixels, headlessPixels []byte, width, height int, fixtureID string) error {
 	dir := parityFixtureDir(fixtureID)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create parity artifact dir %s: %w", dir, err)
 	}
 

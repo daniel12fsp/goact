@@ -101,9 +101,7 @@ func TestRoleConstantsDistinct(t *testing.T) {
 func TestNodeChildrenEmpty(t *testing.T) {
 	t.Parallel()
 	n := Node{Role: RoleList}
-	if n.Children == nil {
-		// nil slice is fine — IsLeaf should handle it
-	}
+	// nil slice is fine — IsLeaf should handle it
 	if !n.IsLeaf() {
 		t.Fatal("expected nil children to count as leaf")
 	}

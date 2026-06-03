@@ -223,7 +223,7 @@ func (b *Binding) OnInputRejected(fn func(Rejection)) {
 }
 
 // RejectInput emits inputRejected with the given reason and attempted text.
-func (b *Binding) RejectInput(reason string, attempted string) {
+func (b *Binding) RejectInput(reason, attempted string) {
 	b.emitInputRejected(Rejection{Reason: reason, Attempted: attempted, MaxLength: b.Props.MaxLength})
 }
 

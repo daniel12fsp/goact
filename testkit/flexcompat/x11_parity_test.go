@@ -36,7 +36,7 @@ func TestCheckX11Env_ReturnsErrorWhenNoDisplay(t *testing.T) {
 
 func TestCheckX11Env_SucceedsWithDisplay(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	if err := CheckX11Env(); err != nil {
@@ -66,7 +66,7 @@ func TestRunX11Parity_KnownFailureSkipped(t *testing.T) {
 	fx := &FixtureEntry{
 		ID:        "kf-skip-test",
 		Source:    "local:t",
-		Status:    "known-failure",
+		Status:    StatusKnownFailure,
 		Viewport:  Viewport{Width: 100, Height: 100},
 		Tree:      json.RawMessage(`{}`),
 		X11Parity: false,
@@ -94,7 +94,7 @@ func TestRunX11Parity_SupportedMissingX11Parity(t *testing.T) {
 	fx := &FixtureEntry{
 		ID:            "no-x11-parity",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{"kind":"rect"}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -123,7 +123,7 @@ func TestRunX11Parity_FailsWhenX11Unavailable(t *testing.T) {
 	fx := &FixtureEntry{
 		ID:            "x11-unavailable-test",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{"kind":"rect"}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -148,13 +148,13 @@ func TestRunX11Parity_FailsWhenX11Unavailable(t *testing.T) {
 
 func TestRunX11Parity_FakeCaptureMatchingPixels(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	fx := &FixtureEntry{
 		ID:            "fake-match",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 4, Height: 4},
 		Tree:          json.RawMessage(`{"kind":"rect","style":{"background":"rgba(128,0,0,255)"}}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 4, Height: 4}},
@@ -185,13 +185,13 @@ func TestRunX11Parity_FakeCaptureMatchingPixels(t *testing.T) {
 
 func TestRunX11Parity_FakeCaptureMismatchFails(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	fx := &FixtureEntry{
 		ID:            "fake-mismatch",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 2, Height: 2},
 		Tree:          json.RawMessage(`{"kind":"rect","style":{"background":"rgba(0,0,255,255)"}}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 2, Height: 2}},
@@ -223,13 +223,13 @@ func TestRunX11Parity_FakeCaptureMismatchFails(t *testing.T) {
 
 func TestRunX11Parity_FakeCaptureSizeMismatchFails(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	fx := &FixtureEntry{
 		ID:            "size-mismatch",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 2, Height: 2},
 		Tree:          json.RawMessage(`{"kind":"rect"}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 2, Height: 2}},
@@ -253,13 +253,13 @@ func TestRunX11Parity_FakeCaptureSizeMismatchFails(t *testing.T) {
 
 func TestRunX11Parity_FakeCaptureErrorPropagates(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	fx := &FixtureEntry{
 		ID:            "capture-error",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 2, Height: 2},
 		Tree:          json.RawMessage(`{"kind":"rect"}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 2, Height: 2}},
@@ -287,13 +287,13 @@ func TestRunX11Parity_FakeCaptureErrorPropagates(t *testing.T) {
 
 func TestRunX11Parity_InvalidTreeFails(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	fx := &FixtureEntry{
 		ID:            "bad-tree",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{invalid`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -312,13 +312,13 @@ func TestRunX11Parity_InvalidTreeFails(t *testing.T) {
 
 func TestRunX11Parity_UnknownKindFails(t *testing.T) {
 	oldDisplay := os.Getenv("DISPLAY")
-	os.Setenv("DISPLAY", ":99")
+	_ = os.Setenv("DISPLAY", ":99")
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	fx := &FixtureEntry{
 		ID:            "unknown-kind",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{"kind":"bogus"}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -379,7 +379,7 @@ func TestX11Parity_CanonicalFixturesHaveX11Parity(t *testing.T) {
 		if !fx.X11Parity {
 			t.Errorf("canonical fixture %q must have x11Parity=true", id)
 		}
-		if fx.Status != "supported" {
+		if fx.Status != StatusSupported {
 			t.Errorf("canonical fixture %q must be supported, got %q", id, fx.Status)
 		}
 	}
@@ -392,7 +392,7 @@ func TestX11Parity_KnownFailuresDoNotHaveParity(t *testing.T) {
 	}
 
 	for _, fx := range m.Fixtures {
-		if fx.Status != "known-failure" {
+		if fx.Status != StatusKnownFailure {
 			continue
 		}
 		if fx.X11Parity {

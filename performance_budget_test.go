@@ -3,11 +3,14 @@
 package toolkit_ui_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"toolkit/core"
 )
+
+var errPerfMockNotImpl = errors.New("mock: not implemented")
 
 // ──────────────────────────────────────────────
 // Frame budget constants
@@ -462,15 +465,17 @@ type mockFrameDriverPerf struct {
 	presentC int
 }
 
-func (d *mockFrameDriverPerf) Init(config core.WindowConfig) (core.Target, error) { return nil, nil }
-func (d *mockFrameDriverPerf) Poll() ([]core.Event, error)                        { d.pollC++; return nil, nil }
-func (d *mockFrameDriverPerf) Present() error                                     { d.presentC++; return nil }
-func (d *mockFrameDriverPerf) Size() (int, int)                                   { return 100, 100 }
-func (d *mockFrameDriverPerf) Close() error                                       { return nil }
-func (d *mockFrameDriverPerf) SetCursor(shape core.CursorShape) error             { return nil }
-func (d *mockFrameDriverPerf) Clipboard() core.Clipboard                          { return nil }
+func (d *mockFrameDriverPerf) Init(config core.WindowConfig) (core.Target, error) {
+	return nil, errPerfMockNotImpl
+}
+func (d *mockFrameDriverPerf) Poll() ([]core.Event, error)            { d.pollC++; return nil, nil }
+func (d *mockFrameDriverPerf) Present() error                         { d.presentC++; return nil }
+func (d *mockFrameDriverPerf) Size() (int, int)                       { return 100, 100 }
+func (d *mockFrameDriverPerf) Close() error                           { return nil }
+func (d *mockFrameDriverPerf) SetCursor(shape core.CursorShape) error { return nil }
+func (d *mockFrameDriverPerf) Clipboard() core.Clipboard              { return nil }
 func (d *mockFrameDriverPerf) CreateImage(data core.ImageData) (core.ImageRef, error) {
-	return nil, nil
+	return nil, errPerfMockNotImpl
 }
 func (d *mockFrameDriverPerf) Chan() <-chan core.Event   { return nil }
 func (d *mockFrameDriverPerf) Diagnostics() core.Metrics { return core.Metrics{} }

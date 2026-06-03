@@ -1854,25 +1854,6 @@ func TestRasterize_InputFieldPlainTextNotClipped(t *testing.T) {
 	}
 }
 
-func TestScrollToCaretUnit(t *testing.T) {
-	// cursorX=10, viewport=30, scroll=0 -> no change
-	if got := scrollToCaret(10, 30, 0); got != 0 {
-		t.Errorf("scrollToCaret(10, 30, 0) = %d, want 0", got)
-	}
-	// cursorX=35, viewport=30, scroll=0 -> scroll to 35-30=5
-	if got := scrollToCaret(35, 30, 0); got != 5 {
-		t.Errorf("scrollToCaret(35, 30, 0) = %d, want 5", got)
-	}
-	// cursorX=5, viewport=30, scroll=10 -> scroll back to 5
-	if got := scrollToCaret(5, 30, 10); got != 5 {
-		t.Errorf("scrollToCaret(5, 30, 10) = %d, want 5", got)
-	}
-	// cursorX=25, viewport=30, scroll=10 -> stays at 10 (visible)
-	if got := scrollToCaret(25, 30, 10); got != 10 {
-		t.Errorf("scrollToCaret(25, 30, 10) = %d, want 10", got)
-	}
-}
-
 // rectF is a convenience to create a flex.Rect from x,y,w,h.
 func rectF(x, y, w, h float64) flex.Rect {
 	return flex.Rect{X: x, Y: y, Width: w, Height: h}

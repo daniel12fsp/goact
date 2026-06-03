@@ -80,8 +80,8 @@ func TestCompute_GrowUneven(t *testing.T) {
 	}
 	got := Compute(c, items)
 	want := []Rect{
-		{X: 0, Y: 0, Width: 100, Height: 100},   // 50 + (150 * 1/3) = 100
-		{X: 100, Y: 0, Width: 200, Height: 100}, // 100 + (150 * 2/3) = 200
+		{X: 0, Y: 0, Width: 100, Height: 100},
+		{X: 100, Y: 0, Width: 200, Height: 100},
 	}
 	if !rectsEqual(got, want) {
 		t.Errorf("GrowUneven:\ngot  %+v\nwant %+v", got, want)

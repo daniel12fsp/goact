@@ -257,8 +257,8 @@ func TestRuntimeLifecycleReset(t *testing.T) {
 	t.Parallel()
 	rt := NewRuntime(&fakeClock{}, 0)
 	lsm := rt.Lifecycle()
-	lsm.Transition(LifecycleStartRequested)
-	lsm.Transition(LifecycleInitSucceeded)
+	_, _ = lsm.Transition(LifecycleStartRequested)
+	_, _ = lsm.Transition(LifecycleInitSucceeded)
 
 	rt.Reset()
 

@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -455,12 +456,12 @@ func TestDriverCapabilityDisable(t *testing.T) {
 	// Verify clipboard returns unsupported.
 	cb := d.Clipboard()
 	_, err := cb.Read("text/plain")
-	if err != ErrUnsupported {
+	if !errors.Is(err, ErrUnsupported) {
 		t.Errorf("Clipboard.Read: want ErrUnsupported, got %v", err)
 	}
 
 	err = cb.Write("text/plain", "data")
-	if err != ErrUnsupported {
+	if !errors.Is(err, ErrUnsupported) {
 		t.Errorf("Clipboard.Write: want ErrUnsupported, got %v", err)
 	}
 }

@@ -3,7 +3,6 @@
 // PlaceholderColor defines the visible background colour used by the
 // X11 placeholder renderer. The renderer fills the entire X11 window
 // with this colour when rendering a placeholder frame.
-
 package x11
 
 // PlaceholderColor is the default RGBA fill colour for the X11

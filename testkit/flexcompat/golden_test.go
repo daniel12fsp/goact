@@ -116,9 +116,15 @@ func TestAssertPNGGolden_UpdateModeReplacesBaseline(t *testing.T) {
 	redPixels := make([]byte, 2*2*4)
 	for i := 0; i < len(redPixels); i += 4 {
 		redPixels[i+0] = 255
-		redPixels[i+1] = 0
-		redPixels[i+2] = 0
-		redPixels[i+3] = 255
+		if i+3 < len(redPixels) {
+			redPixels[i+1] = 0
+		}
+		if i+3 < len(redPixels) {
+			redPixels[i+2] = 0
+		}
+		if i+3 < len(redPixels) {
+			redPixels[i+3] = 255
+		}
 	}
 	if err := testkit.AssertPNGGolden(redPixels, 2, 2, goldenPath); err != nil {
 		t.Fatalf("create initial baseline: %v", err)
@@ -128,9 +134,15 @@ func TestAssertPNGGolden_UpdateModeReplacesBaseline(t *testing.T) {
 	bluePixels := make([]byte, 2*2*4)
 	for i := 0; i < len(bluePixels); i += 4 {
 		bluePixels[i+0] = 0
-		bluePixels[i+1] = 0
-		bluePixels[i+2] = 255
-		bluePixels[i+3] = 255
+		if i+3 < len(bluePixels) {
+			bluePixels[i+1] = 0
+		}
+		if i+3 < len(bluePixels) {
+			bluePixels[i+2] = 255
+		}
+		if i+3 < len(bluePixels) {
+			bluePixels[i+3] = 255
+		}
 	}
 	if err := testkit.AssertPNGGolden(bluePixels, 2, 2, goldenPath); err != nil {
 		t.Fatalf("update mode should replace baseline: %v", err)

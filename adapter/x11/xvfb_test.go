@@ -50,7 +50,7 @@ func TestX11DriverInitUnderXvfb(t *testing.T) {
 	// The stub always returns ErrX11Unavailable because we haven't
 	// wired a real X11 backend yet. This test just verifies the
 	// harness plumbing is correct.
-	if err == nil || err != ErrX11Unavailable {
+	if err == nil || !errors.Is(err, ErrX11Unavailable) {
 		t.Logf("Driver.Init returned %v (expected %v)", err, ErrX11Unavailable)
 	}
 }
@@ -85,7 +85,7 @@ func TestX11DriverInitDisplayOnly(t *testing.T) {
 	defer os.Setenv("DISPLAY", oldDisplay)
 
 	t.Run("with DISPLAY set", func(t *testing.T) {
-		os.Setenv("DISPLAY", ":99")
+		_ = os.Setenv("DISPLAY", ":99")
 
 		xh := testkit.NewXvfbHarness(testkit.XvfbPolicyDisplayOnly)
 		if err := xh.Start(); err != nil {

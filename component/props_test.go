@@ -1,6 +1,7 @@
 package component
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -41,12 +42,15 @@ func TestPropsFingerprintMismatchErrors(t *testing.T) {
 	// Wrong expected fingerprint
 	if err := box.VerifyFingerprint(0); err == nil {
 		t.Fatal("expected ErrMismatch for wrong fingerprint")
-	} else if e, ok := err.(ErrMismatch); !ok {
-		t.Fatalf("expected ErrMismatch type, got %T: %v", err, err)
-	} else if e.Expected != 0 {
-		t.Errorf("expected Expected=0, got %d", e.Expected)
-	} else if e.Actual != box.Fingerprint() {
-		t.Errorf("expected Actual=%d, got %d", box.Fingerprint(), e.Actual)
+	} else {
+		var e ErrMismatch
+		if !errors.As(err, &e) {
+			t.Fatalf("expected ErrMismatch type, got %T: %v", err, err)
+		} else if e.Expected != 0 {
+			t.Errorf("expected Expected=0, got %d", e.Expected)
+		} else if e.Actual != box.Fingerprint() {
+			t.Errorf("expected Actual=%d, got %d", box.Fingerprint(), e.Actual)
+		}
 	}
 }
 

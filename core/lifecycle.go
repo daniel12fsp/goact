@@ -41,9 +41,11 @@ func (s LifecycleState) String() string {
 	case LifecycleFailed:
 		return "failed"
 	default:
-		return "unknown"
+		return lifecycleUnknownStr
 	}
 }
+
+const lifecycleUnknownStr = "unknown"
 
 // LifecycleEvent categorises events that drive lifecycle state transitions.
 type LifecycleEvent int
@@ -89,7 +91,7 @@ func (e LifecycleEvent) String() string {
 	case LifecycleCleanupFailed:
 		return "cleanup-failed"
 	default:
-		return "unknown"
+		return lifecycleUnknownStr
 	}
 }
 
@@ -184,7 +186,7 @@ func (s CloseSource) String() string {
 	case CloseSourceSnapshot:
 		return "snapshot"
 	default:
-		return "unknown"
+		return lifecycleUnknownStr
 	}
 }
 

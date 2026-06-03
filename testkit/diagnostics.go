@@ -25,19 +25,19 @@ func (d *Diagnostics) Snapshot() core.DiagnosticsSnapshot {
 func (d *Diagnostics) Format() string {
 	snap := d.Snapshot()
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("Frames: %d total, %d idle, %d dropped\n",
-		snap.TotalFrames, snap.IdleFrames, snap.DroppedFrames))
-	b.WriteString(fmt.Sprintf("Budget: %s\n", snap.FrameBudget))
+	fmt.Fprintf(&b, "Frames: %d total, %d idle, %d dropped\n",
+		snap.TotalFrames, snap.IdleFrames, snap.DroppedFrames)
+	fmt.Fprintf(&b, "Budget: %s\n", snap.FrameBudget)
 	return b.String()
 }
 
 // FormatMetrics returns a human-readable metrics string.
 func FormatMetrics(m core.Metrics) string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("Frames: %d\n", len(m.Frames)))
-	b.WriteString(fmt.Sprintf("Min: %s, Max: %s, Avg: %s\n",
-		m.MinFrameTime, m.MaxFrameTime, m.AvgFrameTime))
-	b.WriteString(fmt.Sprintf("Dropped: %d\n", m.DroppedFrames))
+	fmt.Fprintf(&b, "Frames: %d\n", len(m.Frames))
+	fmt.Fprintf(&b, "Min: %s, Max: %s, Avg: %s\n",
+		m.MinFrameTime, m.MaxFrameTime, m.AvgFrameTime)
+	fmt.Fprintf(&b, "Dropped: %d\n", m.DroppedFrames)
 	return b.String()
 }
 

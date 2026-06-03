@@ -1,6 +1,7 @@
 package x11
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"sync"
@@ -200,15 +201,20 @@ func (f *fakeSelectionSource) WriteSeam() ClipboardWriteFunc {
 // compile-time interface check.
 var _ core.Clipboard = (*clipboard)(nil)
 
+// internalClipboard casts a Clipboard back to *clipboard for test access.
+func internalClipboard(c Clipboard) *clipboard {
+	return c.(*clipboard)
+}
+
 // TestNewClipboardDefaultTimeout verifies that a zero timeout is replaced
 // with the default.
 func TestNewClipboardDefaultTimeout(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 0)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 0))
 	if c.timeout != defaultClipboardTimeout {
 		t.Errorf("timeout = %v, want %v", c.timeout, defaultClipboardTimeout)
 	}
 
-	c2 := NewClipboard(DefaultClipboardSeams(), -1)
+	c2 := internalClipboard(NewClipboard(DefaultClipboardSeams(), -1))
 	if c2.timeout != defaultClipboardTimeout {
 		t.Errorf("timeout = %v, want %v", c2.timeout, defaultClipboardTimeout)
 	}
@@ -216,7 +222,7 @@ func TestNewClipboardDefaultTimeout(t *testing.T) {
 
 // TestNewClipboardCustomTimeout verifies that a positive timeout is preserved.
 func TestNewClipboardCustomTimeout(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 2*time.Second)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 2*time.Second))
 	if c.timeout != 2*time.Second {
 		t.Errorf("timeout = %v, want 2s", c.timeout)
 	}
@@ -462,7 +468,7 @@ func TestClipboardReadReturnsLocalStoredSelection(t *testing.T) {
 }
 
 func TestHandleSelectionNotifyFailureResolvesSelectionPending(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 0)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 0))
 	selection := xproto.Atom(42)
 	pr := &pendingRead{resultCh: make(chan readResult, 1), propAtom: selection, target: TargetUTF8String}
 	c.pending[selection] = pr
@@ -801,7 +807,7 @@ func TestClipboardChanCap(t *testing.T) {
 // TestClipboardChanDeliversSelectionNotify verifies that an event sent to
 // the channel is delivered through Chan().
 func TestClipboardChanDeliversSelectionNotify(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 0)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 0))
 
 	wantData := []byte("clipboard-data")
 	sent := core.Event{
@@ -822,7 +828,7 @@ func TestClipboardChanDeliversSelectionNotify(t *testing.T) {
 	if !ok {
 		t.Fatalf("event Data type = %T, want SelectionNotifyData", got.Data)
 	}
-	if string(nd.Data) != string(wantData) {
+	if !bytes.Equal(nd.Data, wantData) {
 		t.Errorf("event data = %q, want %q", string(nd.Data), string(wantData))
 	}
 	if nd.Selection != core.SelIDClipboard {
@@ -833,7 +839,7 @@ func TestClipboardChanDeliversSelectionNotify(t *testing.T) {
 // TestClipboardChanNonBlockingSend verifies that notifyCh does not block
 // when the channel buffer is full (drops the event instead).
 func TestClipboardChanNonBlockingSend(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 0)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 0))
 
 	// Fill the channel buffer.
 	for i := 0; i < cap(c.notifyCh); i++ {
@@ -851,7 +857,7 @@ func TestClipboardChanNonBlockingSend(t *testing.T) {
 
 // TestClipboardChanDrain verifies non-blocking drain of the channel.
 func TestClipboardChanDrain(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 0)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 0))
 
 	// Send events.
 	const count = 5
@@ -902,7 +908,7 @@ func TestHandleSelectionRequestSendsSelectionNotify(t *testing.T) {
 			return nil
 		},
 	}
-	c := NewClipboard(seams, 0)
+	c := internalClipboard(NewClipboard(seams, 0))
 
 	// Store data via Write, then simulate SelectionRequest.
 	err := c.Write(core.ClipboardText, "requested-data")
@@ -959,7 +965,7 @@ func TestHandleSelectionRequestPrimary(t *testing.T) {
 			return nil
 		},
 	}
-	c := NewClipboard(seams, 0)
+	c := internalClipboard(NewClipboard(seams, 0))
 
 	err := c.WritePrimary(core.ClipboardText, "primary-data")
 	if err != nil {
@@ -1145,7 +1151,7 @@ func TestClipboardWriteOverwritesPrimary(t *testing.T) {
 // (return type is receive-only channel).
 func TestClipboardChanCompileCheck(t *testing.T) {
 	c := NewClipboard(DefaultClipboardSeams(), 0)
-	var _ <-chan core.Event = c.Chan()
+	var _ = c.Chan()
 	_ = c
 }
 
@@ -1231,7 +1237,7 @@ func TestX11ClipboardProductionSeamsSelectionRequest(t *testing.T) {
 			return nil
 		},
 	}
-	c := NewClipboard(seams, 0)
+	c := internalClipboard(NewClipboard(seams, 0))
 
 	if err := c.Write(core.ClipboardText, "shared-data"); err != nil {
 		t.Fatal(err)

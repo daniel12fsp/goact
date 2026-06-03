@@ -1141,6 +1141,7 @@ func TestInputIntegration_MousePositionTracking(t *testing.T) {
 			foundEnter = true
 		case core.EventPointerLeave:
 			foundLeave = true
+		default:
 		}
 	}
 	if !foundEnter {

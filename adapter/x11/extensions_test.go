@@ -15,7 +15,7 @@ import (
 func TestDefaultIMESeamsStart(t *testing.T) {
 	s := DefaultIMESeams()
 	ctx, err := s.Start(42, "en_US.UTF-8")
-	if err != ErrX11IMENotAvailable {
+	if !errors.Is(err, ErrX11IMENotAvailable) {
 		t.Errorf("Start error = %v, want %v", err, ErrX11IMENotAvailable)
 	}
 	if ctx != nil {
@@ -26,7 +26,7 @@ func TestDefaultIMESeamsStart(t *testing.T) {
 func TestDefaultIMESeamsStop(t *testing.T) {
 	s := DefaultIMESeams()
 	err := s.Stop(nil)
-	if err != ErrX11IMENotAvailable {
+	if !errors.Is(err, ErrX11IMENotAvailable) {
 		t.Errorf("Stop error = %v, want %v", err, ErrX11IMENotAvailable)
 	}
 }
@@ -34,7 +34,7 @@ func TestDefaultIMESeamsStop(t *testing.T) {
 func TestDefaultIMESeamsForwardEvent(t *testing.T) {
 	s := DefaultIMESeams()
 	err := s.ForwardEvent(nil, core.IMEEvent{Type: core.IMECompositionStart})
-	if err != ErrX11IMENotAvailable {
+	if !errors.Is(err, ErrX11IMENotAvailable) {
 		t.Errorf("ForwardEvent error = %v, want %v", err, ErrX11IMENotAvailable)
 	}
 }
@@ -111,7 +111,7 @@ func TestIMESeamsStartErrorPropagation(t *testing.T) {
 func TestDefaultXDNDSeamsInitiate(t *testing.T) {
 	s := DefaultXDNDSeams()
 	err := s.Initiate(&DragContext{Version: 5})
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("Initiate error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 }
@@ -119,7 +119,7 @@ func TestDefaultXDNDSeamsInitiate(t *testing.T) {
 func TestDefaultXDNDSeamsRequestData(t *testing.T) {
 	s := DefaultXDNDSeams()
 	data, err := s.RequestData(nil, "text/plain")
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("RequestData error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 	if data != nil {
@@ -130,7 +130,7 @@ func TestDefaultXDNDSeamsRequestData(t *testing.T) {
 func TestDefaultXDNDSeamsEnd(t *testing.T) {
 	s := DefaultXDNDSeams()
 	err := s.End(nil, true)
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("End error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 }
@@ -138,7 +138,7 @@ func TestDefaultXDNDSeamsEnd(t *testing.T) {
 func TestDefaultXDNDSeamsEnter(t *testing.T) {
 	s := DefaultXDNDSeams()
 	ctx, err := s.Enter(100, 5, []string{"text/plain"})
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("Enter error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 	if ctx != nil {
@@ -149,7 +149,7 @@ func TestDefaultXDNDSeamsEnter(t *testing.T) {
 func TestDefaultXDNDSeamsPosition(t *testing.T) {
 	s := DefaultXDNDSeams()
 	action, err := s.Position(nil, 100, 200, core.DragActionCopy, core.ModifierKeyState{})
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("Position error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 	if action != 0 {
@@ -160,7 +160,7 @@ func TestDefaultXDNDSeamsPosition(t *testing.T) {
 func TestDefaultXDNDSeamsDrop(t *testing.T) {
 	s := DefaultXDNDSeams()
 	err := s.Drop(nil, 100, 200)
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("Drop error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 }
@@ -168,7 +168,7 @@ func TestDefaultXDNDSeamsDrop(t *testing.T) {
 func TestDefaultXDNDSeamsLeave(t *testing.T) {
 	s := DefaultXDNDSeams()
 	err := s.Leave(nil)
-	if err != ErrX11DnDNotAvailable {
+	if !errors.Is(err, ErrX11DnDNotAvailable) {
 		t.Errorf("Leave error = %v, want %v", err, ErrX11DnDNotAvailable)
 	}
 }
@@ -279,7 +279,7 @@ func TestXDNDSeamsAreReplaceable(t *testing.T) {
 func TestDefaultATSpiSeamsRegister(t *testing.T) {
 	s := DefaultATSpiSeams()
 	err := s.Register(nil, nil)
-	if err != ErrX11ATSpiNotAvailable {
+	if !errors.Is(err, ErrX11ATSpiNotAvailable) {
 		t.Errorf("Register error = %v, want %v", err, ErrX11ATSpiNotAvailable)
 	}
 }
@@ -287,7 +287,7 @@ func TestDefaultATSpiSeamsRegister(t *testing.T) {
 func TestDefaultATSpiSeamsUnregister(t *testing.T) {
 	s := DefaultATSpiSeams()
 	err := s.Unregister(nil)
-	if err != ErrX11ATSpiNotAvailable {
+	if !errors.Is(err, ErrX11ATSpiNotAvailable) {
 		t.Errorf("Unregister error = %v, want %v", err, ErrX11ATSpiNotAvailable)
 	}
 }
@@ -295,7 +295,7 @@ func TestDefaultATSpiSeamsUnregister(t *testing.T) {
 func TestDefaultATSpiSeamsEmitEvent(t *testing.T) {
 	s := DefaultATSpiSeams()
 	err := s.EmitEvent(nil, "focus", nil)
-	if err != ErrX11ATSpiNotAvailable {
+	if !errors.Is(err, ErrX11ATSpiNotAvailable) {
 		t.Errorf("EmitEvent error = %v, want %v", err, ErrX11ATSpiNotAvailable)
 	}
 }
@@ -303,7 +303,7 @@ func TestDefaultATSpiSeamsEmitEvent(t *testing.T) {
 func TestDefaultATSpiSeamsTreeUpdate(t *testing.T) {
 	s := DefaultATSpiSeams()
 	err := s.TreeUpdate(nil, nil, nil, true)
-	if err != ErrX11ATSpiNotAvailable {
+	if !errors.Is(err, ErrX11ATSpiNotAvailable) {
 		t.Errorf("TreeUpdate error = %v, want %v", err, ErrX11ATSpiNotAvailable)
 	}
 }
@@ -373,7 +373,7 @@ func TestATSpiSeamsAreReplaceable(t *testing.T) {
 func TestDefaultSHMSeamsCreateSegment(t *testing.T) {
 	s := DefaultSHMSeams()
 	info, err := s.CreateSegment(800, 600, 32)
-	if err != ErrX11SHMNotAvailable {
+	if !errors.Is(err, ErrX11SHMNotAvailable) {
 		t.Errorf("CreateSegment error = %v, want %v", err, ErrX11SHMNotAvailable)
 	}
 	if info != nil {
@@ -384,7 +384,7 @@ func TestDefaultSHMSeamsCreateSegment(t *testing.T) {
 func TestDefaultSHMSeamsDestroySegment(t *testing.T) {
 	s := DefaultSHMSeams()
 	err := s.DestroySegment(&core.X11SharedMemoryInfo{ShmID: 1})
-	if err != ErrX11SHMNotAvailable {
+	if !errors.Is(err, ErrX11SHMNotAvailable) {
 		t.Errorf("DestroySegment error = %v, want %v", err, ErrX11SHMNotAvailable)
 	}
 }
@@ -392,7 +392,7 @@ func TestDefaultSHMSeamsDestroySegment(t *testing.T) {
 func TestDefaultSHMSeamsPutImage(t *testing.T) {
 	s := DefaultSHMSeams()
 	err := s.PutImage(nil, nil, nil)
-	if err != ErrX11SHMNotAvailable {
+	if !errors.Is(err, ErrX11SHMNotAvailable) {
 		t.Errorf("PutImage error = %v, want %v", err, ErrX11SHMNotAvailable)
 	}
 }
@@ -400,7 +400,7 @@ func TestDefaultSHMSeamsPutImage(t *testing.T) {
 func TestDefaultSHMSeamsGetImage(t *testing.T) {
 	s := DefaultSHMSeams()
 	data, err := s.GetImage(nil)
-	if err != ErrX11SHMNotAvailable {
+	if !errors.Is(err, ErrX11SHMNotAvailable) {
 		t.Errorf("GetImage error = %v, want %v", err, ErrX11SHMNotAvailable)
 	}
 	if data != nil {
@@ -501,7 +501,7 @@ func TestSHMSeamsAreReplaceable(t *testing.T) {
 func TestDefaultXRenderSeamsCreatePicture(t *testing.T) {
 	s := DefaultXRenderSeams()
 	pic, err := s.CreatePicture(42, 800, 600)
-	if err != ErrX11RenderNotAvailable {
+	if !errors.Is(err, ErrX11RenderNotAvailable) {
 		t.Errorf("CreatePicture error = %v, want %v", err, ErrX11RenderNotAvailable)
 	}
 	if pic != nil {
@@ -512,7 +512,7 @@ func TestDefaultXRenderSeamsCreatePicture(t *testing.T) {
 func TestDefaultXRenderSeamsFreePicture(t *testing.T) {
 	s := DefaultXRenderSeams()
 	err := s.FreePicture(&core.X11RenderPicture{PictureID: 1})
-	if err != ErrX11RenderNotAvailable {
+	if !errors.Is(err, ErrX11RenderNotAvailable) {
 		t.Errorf("FreePicture error = %v, want %v", err, ErrX11RenderNotAvailable)
 	}
 }
@@ -520,7 +520,7 @@ func TestDefaultXRenderSeamsFreePicture(t *testing.T) {
 func TestDefaultXRenderSeamsComposite(t *testing.T) {
 	s := DefaultXRenderSeams()
 	err := s.Composite(nil, nil, nil, 0, 0, 0, 0, 0, 0, 100, 100)
-	if err != ErrX11RenderNotAvailable {
+	if !errors.Is(err, ErrX11RenderNotAvailable) {
 		t.Errorf("Composite error = %v, want %v", err, ErrX11RenderNotAvailable)
 	}
 }
@@ -528,7 +528,7 @@ func TestDefaultXRenderSeamsComposite(t *testing.T) {
 func TestDefaultXRenderSeamsFillRectangle(t *testing.T) {
 	s := DefaultXRenderSeams()
 	err := s.FillRectangle(nil, 0, 0, 100, 100, 0xffff, 0, 0, 0xffff)
-	if err != ErrX11RenderNotAvailable {
+	if !errors.Is(err, ErrX11RenderNotAvailable) {
 		t.Errorf("FillRectangle error = %v, want %v", err, ErrX11RenderNotAvailable)
 	}
 }
@@ -707,7 +707,7 @@ func TestSHMCompletionCallbackWithError(t *testing.T) {
 	})
 	injected := errors.New("shm error")
 	cb(0, injected)
-	if capturedErr != injected {
+	if !errors.Is(capturedErr, injected) {
 		t.Errorf("captured error = %v, want %v", capturedErr, injected)
 	}
 }

@@ -23,7 +23,7 @@ func TestDigest_Deterministic(t *testing.T) {
 	if d1 != d2 {
 		t.Fatalf("digest not deterministic: %s vs %s", d1, d2)
 	}
-	if d1 == "nil" || len(d1) == 0 {
+	if d1 == "nil" || d1 == "" {
 		t.Fatalf("unexpected digest: %s", d1)
 	}
 }

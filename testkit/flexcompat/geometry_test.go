@@ -34,8 +34,8 @@ func TestCanonicalFixtures_AllPresent(t *testing.T) {
 			t.Errorf("missing canonical fixture %q in manifest", wantID)
 			continue
 		}
-		if fx.Status != "supported" {
-			t.Errorf("fixture %q: expected status %q, got %q", wantID, "supported", fx.Status)
+		if fx.Status != StatusSupported {
+			t.Errorf("fixture %q: expected status %q, got %q", wantID, StatusSupported, fx.Status)
 		}
 		if len(fx.ExpectedRects) == 0 {
 			t.Errorf("fixture %q: supported fixture must have non-empty expectedRects", wantID)

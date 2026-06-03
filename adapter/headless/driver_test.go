@@ -61,7 +61,7 @@ func TestInitError(t *testing.T) {
 	sentinel := errors.New("init failed")
 	d.SetInitError(sentinel)
 	_, err := d.Init(core.WindowConfig{})
-	if err != sentinel {
+	if !errors.Is(err, sentinel) {
 		t.Fatalf("Init returned %v, want %v", err, sentinel)
 	}
 }
@@ -77,7 +77,7 @@ func TestPollError(t *testing.T) {
 	d := NewDriver(100, 100)
 	sentinel := errors.New("poll failed")
 	d.SetPollError(sentinel)
-	if _, err := d.Poll(); err != sentinel {
+	if _, err := d.Poll(); !errors.Is(err, sentinel) {
 		t.Errorf("Poll returned %v, want %v", err, sentinel)
 	}
 }
@@ -111,14 +111,14 @@ func TestPresentError(t *testing.T) {
 	d := NewDriver(100, 100)
 	sentinel := errors.New("present failed")
 	d.SetPresentError(sentinel)
-	if err := d.Present(); err != sentinel {
+	if err := d.Present(); !errors.Is(err, sentinel) {
 		t.Errorf("Present returned %v, want %v", err, sentinel)
 	}
 }
 
 func TestCloseClearsState(t *testing.T) {
 	d := NewDriver(100, 100)
-	d.Init(core.WindowConfig{Width: 100, Height: 100})
+	_, _ = d.Init(core.WindowConfig{Width: 100, Height: 100})
 	_ = d.Present()
 	_ = d.Present()
 
@@ -170,7 +170,7 @@ func TestSetCursorError(t *testing.T) {
 	d := NewDriver(100, 100)
 	sentinel := errors.New("cursor error")
 	d.SetCursorError(sentinel)
-	if err := d.SetCursor(core.CursorHand); err != sentinel {
+	if err := d.SetCursor(core.CursorHand); !errors.Is(err, sentinel) {
 		t.Errorf("SetCursor returned %v, want %v", err, sentinel)
 	}
 }
@@ -417,7 +417,7 @@ func TestHeadlessTargetHandleEvent(t *testing.T) {
 
 func TestReset(t *testing.T) {
 	d := NewDriver(200, 150)
-	d.Init(core.WindowConfig{Width: 200, Height: 150})
+	_, _ = d.Init(core.WindowConfig{Width: 200, Height: 150})
 	_ = d.Present()
 	_ = d.Present()
 
@@ -619,7 +619,7 @@ func TestDriverImageAfterFrontBufferWrite(t *testing.T) {
 func TestDriverImageAfterClose(t *testing.T) {
 	d := NewDriver(4, 4)
 	_ = d.Present()
-	d.Close()
+	_ = d.Close()
 
 	// After Close, buffers are nil so Image should return zeros/nil.
 	w, h, pixels := d.Image()
@@ -640,7 +640,7 @@ func TestPollConsumesOneShotError(t *testing.T) {
 	d.SetPollError(sentinel)
 
 	// First call returns the error.
-	if _, err := d.Poll(); err != sentinel {
+	if _, err := d.Poll(); !errors.Is(err, sentinel) {
 		t.Errorf("first Poll returned %v, want %v", err, sentinel)
 	}
 
@@ -686,8 +686,8 @@ func TestPollEventsAvailableAfterDrain(t *testing.T) {
 
 func TestPollAfterCloseReturnsNoError(t *testing.T) {
 	d := NewDriver(100, 100)
-	d.Init(core.WindowConfig{Width: 100, Height: 100})
-	d.Close()
+	_, _ = d.Init(core.WindowConfig{Width: 100, Height: 100})
+	_ = d.Close()
 
 	// Poll after close should still work (no error).
 	if _, err := d.Poll(); err != nil {
@@ -714,7 +714,7 @@ func TestCloseMultipleTimes(t *testing.T) {
 
 func TestCloseAfterInit(t *testing.T) {
 	d := NewDriver(100, 100)
-	d.Init(core.WindowConfig{Width: 200, Height: 150})
+	_, _ = d.Init(core.WindowConfig{Width: 200, Height: 150})
 
 	// Close should clear state regardless of Init.
 	if err := d.Close(); err != nil {
@@ -729,7 +729,7 @@ func TestCloseAfterInit(t *testing.T) {
 
 func TestInitAfterClose(t *testing.T) {
 	d := NewDriver(100, 100)
-	d.Close()
+	_ = d.Close()
 
 	// Should be able to re-init after close.
 	target, err := d.Init(core.WindowConfig{Width: 300, Height: 200})

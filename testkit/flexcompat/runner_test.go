@@ -133,7 +133,7 @@ func TestTemplateFor_BasicFixture(t *testing.T) {
 	fx := FixtureEntry{
 		ID:       "test-template",
 		Source:   "local:t",
-		Status:   "supported",
+		Status:   StatusSupported,
 		Viewport: Viewport{Width: 400, Height: 200},
 		Tree: json.RawMessage(`{
 			"kind": "row",
@@ -176,7 +176,7 @@ func TestTemplateFor_InvalidTreeJSON(t *testing.T) {
 	fx := FixtureEntry{
 		ID:            "bad-tree",
 		Source:        "local:t",
-		Status:        "supported",
+		Status:        StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{invalid`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -192,7 +192,7 @@ func TestBuildFromFixture_Valid(t *testing.T) {
 	fx := FixtureEntry{
 		ID:       "build-test",
 		Source:   "local:t",
-		Status:   "supported",
+		Status:   StatusSupported,
 		Viewport: Viewport{Width: 200, Height: 100},
 		Tree: json.RawMessage(`{
 			"kind": "row",

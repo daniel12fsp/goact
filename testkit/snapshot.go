@@ -172,11 +172,14 @@ func GoldenPath(pkgDir, testName string) string {
 // the golden path subdirectory structure.
 func artifactDir(goldenPath string) string {
 	// Convert e.g. "testdata/golden/flex_compat/foo.png" to "testdata/artifacts/flex_compat/"
-	rel, _ := filepath.Rel("testdata/golden", filepath.Dir(goldenPath))
+	rel, err := filepath.Rel("testdata/golden", filepath.Dir(goldenPath))
+	if err != nil {
+		return "testdata/artifacts"
+	}
 	if rel == "." || rel == "" {
 		return "testdata/artifacts"
 	}
-	return filepath.Join("testdata/artifacts", rel)
+	return filepath.Join("testdata", "artifacts", rel)
 }
 
 // artifactName strips the .png extension from a golden path and returns
@@ -222,7 +225,7 @@ func writeDiffPixelBuffer(actual, expected *adapter.PixelBuffer) *adapter.PixelB
 // if it does not exist.
 func writeFailureArtifacts(actualPixels []byte, width, height int, goldenPath string) error {
 	dir := artifactDir(goldenPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create artifact dir %s: %w", dir, err)
 	}
 
@@ -264,7 +267,7 @@ func writeFailureArtifacts(actualPixels []byte, width, height int, goldenPath st
 func AssertPNGGolden(pixels []byte, width, height int, goldenPath string) error {
 	// If update mode is enabled, create or overwrite the golden file and return.
 	if updateModeEnabled() {
-		if err := os.MkdirAll(filepath.Dir(goldenPath), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o750); err != nil {
 			return fmt.Errorf("create golden dir %s: %w", filepath.Dir(goldenPath), err)
 		}
 		pb := adapter.NewPixelBuffer(width, height)
@@ -291,7 +294,10 @@ func AssertPNGGolden(pixels []byte, width, height int, goldenPath string) error 
 	}
 
 	if golden.Width != width || golden.Height != height {
-		_ = writeFailureArtifacts(pixels, width, height, goldenPath)
+		if werr := writeFailureArtifacts(pixels, width, height, goldenPath); werr != nil {
+			return fmt.Errorf("golden %s: size %dx%d, want %dx%d; artifacts error: %w",
+				goldenPath, golden.Width, golden.Height, width, height, werr)
+		}
 		return fmt.Errorf("golden %s: size %dx%d, want %dx%d",
 			goldenPath, golden.Width, golden.Height, width, height)
 	}
@@ -305,7 +311,9 @@ func AssertPNGGolden(pixels []byte, width, height int, goldenPath string) error 
 				pixels[i+1] != golden.Pixels[gi+1] ||
 				pixels[i+2] != golden.Pixels[gi+2] ||
 				pixels[i+3] != golden.Pixels[gi+3] {
-				_ = writeFailureArtifacts(pixels, width, height, goldenPath)
+				if err := writeFailureArtifacts(pixels, width, height, goldenPath); err != nil {
+					return fmt.Errorf("golden %s: pixel (%d,%d) mismatch; artifacts error: %w", goldenPath, x, y, err)
+				}
 				return fmt.Errorf("golden %s: pixel (%d,%d) = [%d,%d,%d,%d], want [%d,%d,%d,%d]; artifacts written to %s",
 					goldenPath, x, y,
 					pixels[i+0], pixels[i+1], pixels[i+2], pixels[i+3],
@@ -342,16 +350,16 @@ func AssertPNGGoldenDigest(pixels []byte, width, height int, goldenPath string) 
 
 	// Update mode: create or overwrite digest.
 	if updateModeEnabled() {
-		if err := os.MkdirAll(filepath.Dir(goldenDigestPath), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(goldenDigestPath), 0o750); err != nil {
 			return fmt.Errorf("create digest dir %s: %w", filepath.Dir(goldenDigestPath), err)
 		}
-		if err := os.WriteFile(goldenDigestPath, []byte(digest), 0644); err != nil {
+		if err := os.WriteFile(goldenDigestPath, []byte(digest), 0o600); err != nil {
 			return fmt.Errorf("save golden digest %s: %w", goldenDigestPath, err)
 		}
 		return nil
 	}
 
-	data, err := os.ReadFile(goldenDigestPath)
+	data, err := os.ReadFile(filepath.Clean(goldenDigestPath))
 	if os.IsNotExist(err) {
 		return fmt.Errorf("golden digest %s does not exist; set UPDATE_GOLDEN=1 to create it", goldenDigestPath)
 	}

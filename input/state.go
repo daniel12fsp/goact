@@ -19,7 +19,7 @@ type State struct {
 
 // NewState creates a State bound to the given external pointers.
 // selStartPtr and selEndPtr may be nil (no selection support).
-func NewState(textPtr *string, cursorPtr *int, selStartPtr *int, selEndPtr *int) *State {
+func NewState(textPtr *string, cursorPtr, selStartPtr, selEndPtr *int) *State {
 	return &State{
 		textPtr:     textPtr,
 		cursorPtr:   cursorPtr,
@@ -29,7 +29,7 @@ func NewState(textPtr *string, cursorPtr *int, selStartPtr *int, selEndPtr *int)
 }
 
 // NewStateWithScrollOffset creates a State with controlled horizontal scroll.
-func NewStateWithScrollOffset(textPtr *string, cursorPtr *int, selStartPtr *int, selEndPtr *int, scrollOffsetPtr *int) *State {
+func NewStateWithScrollOffset(textPtr *string, cursorPtr, selStartPtr, selEndPtr, scrollOffsetPtr *int) *State {
 	s := NewState(textPtr, cursorPtr, selStartPtr, selEndPtr)
 	s.scrollOffsetPtr = scrollOffsetPtr
 	return s

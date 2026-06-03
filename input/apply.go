@@ -7,6 +7,25 @@ import (
 	"toolkit/core"
 )
 
+const (
+	keyArrowLeft  = "ArrowLeft"
+	keyArrowRight = "ArrowRight"
+	keyBackspace  = "Backspace"
+	keyDelete     = "Delete"
+)
+
+// applyCtx holds resolved state for a single key event dispatch.
+type applyCtx struct {
+	textPtr   *string
+	cursorPtr *int
+	runes     []rune
+	runeLen   int
+	cursor    int
+	ctrl      bool
+	shift     bool
+	ke        core.KeyEventData
+}
+
 // ApplyEvent processes a core.Event and mutates the binding's state through
 // external pointers. All positions are rune offsets (D001).
 //
@@ -58,198 +77,230 @@ func (b *Binding) ApplyEvent(evt core.Event) bool {
 	shift := ke.Modifiers&core.ShiftMask != 0
 
 	// ReadOnly: allow cursor/selection events only, reject mutations.
-	if b.Props.ReadOnly {
-		switch {
-		case ke.Key == "ArrowLeft",
-			ke.Key == "ArrowRight",
-			ke.Key == "Home",
-			ke.Key == "End",
-			ctrl && ke.Key == "ArrowLeft",
-			ctrl && ke.Key == "ArrowRight",
-			ctrl && ke.Rune == 'a':
-			// Cursor/selection allowed — fall through to main switch.
-		default:
-			return false
-		}
+	if b.Props.ReadOnly && !isNavigationKey(ke, ctrl) {
+		return false
 	}
 
+	ctx := &applyCtx{
+		textPtr:   textPtr,
+		cursorPtr: cursorPtr,
+		runes:     runes,
+		runeLen:   runeLen,
+		cursor:    cursor,
+		ctrl:      ctrl,
+		shift:     shift,
+		ke:        ke,
+	}
+	return b.dispatchKeyEvent(ctx)
+}
+
+// isNavigationKey returns true for keys that move cursor/selection
+// without modifying text content.
+func isNavigationKey(ke core.KeyEventData, ctrl bool) bool {
 	switch {
-	case ctrl && ke.Key == "ArrowLeft":
-		newPos := wordBoundary(runes, cursor, -1)
-		if newPos == cursor {
-			return false
-		}
-		*cursorPtr = newPos
-		updateSelection(b.State, cursor, newPos, shift)
-		return false
-
-	case ctrl && ke.Key == "ArrowRight":
-		newPos := wordBoundary(runes, cursor, 1)
-		if newPos == cursor {
-			return false
-		}
-		*cursorPtr = newPos
-		updateSelection(b.State, cursor, newPos, shift)
-		return false
-
-	case ctrl && ke.Key == "Backspace":
-		if start, end := selectionRange(b.State, runeLen); start >= 0 {
-			*textPtr = string(append(runes[:start], runes[end:]...))
-			*cursorPtr = start
-			b.changed = true
-			updateSelection(b.State, cursor, start, false)
-			b.validateAfterMutation()
-			return true
-		}
-		if cursor == 0 {
-			return false
-		}
-		newPos := wordBoundary(runes, cursor, -1)
-		*textPtr = string(append(runes[:newPos], runes[cursor:]...))
-		*cursorPtr = newPos
-		b.changed = true
-		updateSelection(b.State, cursor, newPos, false)
-		b.validateAfterMutation()
+	case ke.Key == keyArrowLeft, ke.Key == keyArrowRight,
+		ke.Key == "Home", ke.Key == "End",
+		ctrl && ke.Key == keyArrowLeft,
+		ctrl && ke.Key == keyArrowRight,
+		ctrl && ke.Rune == 'a':
 		return true
+	}
+	return false
+}
 
-	case ctrl && ke.Key == "Delete":
-		if start, end := selectionRange(b.State, runeLen); start >= 0 {
-			*textPtr = string(append(runes[:start], runes[end:]...))
-			*cursorPtr = start
-			b.changed = true
-			updateSelection(b.State, cursor, start, false)
-			b.validateAfterMutation()
-			return true
-		}
-		if cursor >= runeLen {
-			return false
-		}
-		endPos := wordBoundary(runes, cursor, 1)
-		*textPtr = string(append(runes[:cursor], runes[endPos:]...))
-		b.changed = true
-		updateSelection(b.State, cursor, cursor, false)
-		b.validateAfterMutation()
-		return true
+func (b *Binding) dispatchKeyEvent(ctx *applyCtx) bool {
+	switch {
+	case ctx.ctrl && ctx.ke.Key == keyArrowLeft, ctx.ctrl && ctx.ke.Key == keyArrowRight,
+		ctx.ke.Key == keyArrowLeft, ctx.ke.Key == keyArrowRight,
+		ctx.ke.Key == "Home", ctx.ke.Key == "End",
+		ctx.ctrl && ctx.ke.Rune == 'a':
+		return b.handleNavigation(ctx)
 
-	case ctrl && ke.Rune == 'a':
-		if runeLen == 0 {
+	case ctx.ctrl && ctx.ke.Key == keyBackspace, ctx.ctrl && ctx.ke.Key == keyDelete,
+		ctx.ke.Key == keyBackspace, ctx.ke.Key == keyDelete:
+		return b.handleDeletion(ctx)
+
+	case ctx.ke.Rune != 0 && !ctx.ctrl:
+		return b.handleCharInput(ctx)
+
+	default:
+		return false
+	}
+}
+
+func (b *Binding) handleNavigation(ctx *applyCtx) bool {
+	switch {
+	case ctx.ctrl && ctx.ke.Key == keyArrowLeft:
+		newPos := wordBoundary(ctx.runes, ctx.cursor, -1)
+		return b.navigateTo(ctx, newPos)
+
+	case ctx.ctrl && ctx.ke.Key == keyArrowRight:
+		newPos := wordBoundary(ctx.runes, ctx.cursor, 1)
+		return b.navigateTo(ctx, newPos)
+
+	case ctx.ctrl && ctx.ke.Rune == 'a':
+		if ctx.runeLen == 0 {
 			return false
 		}
 		if b.State.selStartPtr != nil {
 			*b.State.selStartPtr = 0
 		}
 		if b.State.selEndPtr != nil {
-			*b.State.selEndPtr = runeLen
+			*b.State.selEndPtr = ctx.runeLen
 		}
 		b.State.setSelectionAnchor(0)
-		*cursorPtr = runeLen
+		*ctx.cursorPtr = ctx.runeLen
 		return false
 
-	case ke.Key == "Delete":
-		if start, end := selectionRange(b.State, runeLen); start >= 0 {
-			*textPtr = string(append(runes[:start], runes[end:]...))
-			*cursorPtr = start
+	case ctx.ke.Key == "Home":
+		return b.navigateTo(ctx, 0)
+
+	case ctx.ke.Key == "End":
+		return b.navigateTo(ctx, ctx.runeLen)
+
+	case ctx.ke.Key == keyArrowLeft:
+		if ctx.cursor > 0 {
+			return b.navigateTo(ctx, ctx.cursor-1)
+		}
+		return false
+
+	case ctx.ke.Key == keyArrowRight:
+		if ctx.cursor < ctx.runeLen {
+			return b.navigateTo(ctx, ctx.cursor+1)
+		}
+		return false
+
+	default:
+		return false
+	}
+}
+
+func (b *Binding) navigateTo(ctx *applyCtx, newPos int) bool {
+	if newPos == ctx.cursor {
+		return false
+	}
+	*ctx.cursorPtr = newPos
+	updateSelection(b.State, ctx.cursor, newPos, ctx.shift)
+	return false
+}
+
+func (b *Binding) handleDeletion(ctx *applyCtx) bool {
+	switch {
+	case ctx.ctrl && ctx.ke.Key == keyBackspace:
+		if start, end := selectionRange(b.State, ctx.runeLen); start >= 0 {
+			*ctx.textPtr = string(append(ctx.runes[:start], ctx.runes[end:]...))
+			*ctx.cursorPtr = start
 			b.changed = true
-			updateSelection(b.State, cursor, start, false)
+			updateSelection(b.State, ctx.cursor, start, false)
 			b.validateAfterMutation()
 			return true
 		}
-		if cursor >= runeLen {
+		if ctx.cursor == 0 {
 			return false
 		}
-		*textPtr = string(append(runes[:cursor], runes[cursor+1:]...))
+		newPos := wordBoundary(ctx.runes, ctx.cursor, -1)
+		*ctx.textPtr = string(append(ctx.runes[:newPos], ctx.runes[ctx.cursor:]...))
+		*ctx.cursorPtr = newPos
 		b.changed = true
-		updateSelection(b.State, cursor, cursor, false)
+		updateSelection(b.State, ctx.cursor, newPos, false)
 		b.validateAfterMutation()
 		return true
 
-	case ke.Key == "Home":
-		if cursor == 0 {
-			return false
-		}
-		*cursorPtr = 0
-		updateSelection(b.State, cursor, 0, shift)
-		return false
-
-	case ke.Key == "End":
-		if cursor == runeLen {
-			return false
-		}
-		*cursorPtr = runeLen
-		updateSelection(b.State, cursor, runeLen, shift)
-		return false
-
-	case ke.Key == "Backspace":
-		if start, end := selectionRange(b.State, runeLen); start >= 0 {
-			*textPtr = string(append(runes[:start], runes[end:]...))
-			*cursorPtr = start
+	case ctx.ctrl && ctx.ke.Key == keyDelete:
+		if start, end := selectionRange(b.State, ctx.runeLen); start >= 0 {
+			*ctx.textPtr = string(append(ctx.runes[:start], ctx.runes[end:]...))
+			*ctx.cursorPtr = start
 			b.changed = true
-			updateSelection(b.State, cursor, start, false)
+			updateSelection(b.State, ctx.cursor, start, false)
 			b.validateAfterMutation()
 			return true
 		}
-		if cursor == 0 {
+		if ctx.cursor >= ctx.runeLen {
 			return false
 		}
-		*textPtr = string(append(runes[:cursor-1], runes[cursor:]...))
-		*cursorPtr = cursor - 1
+		endPos := wordBoundary(ctx.runes, ctx.cursor, 1)
+		*ctx.textPtr = string(append(ctx.runes[:ctx.cursor], ctx.runes[endPos:]...))
 		b.changed = true
-		updateSelection(b.State, cursor, cursor-1, false)
+		updateSelection(b.State, ctx.cursor, ctx.cursor, false)
 		b.validateAfterMutation()
 		return true
 
-	case ke.Key == "ArrowLeft":
-		if cursor > 0 {
-			*cursorPtr = cursor - 1
-			updateSelection(b.State, cursor, cursor-1, shift)
-		}
-		return false
-
-	case ke.Key == "ArrowRight":
-		if cursor < runeLen {
-			*cursorPtr = cursor + 1
-			updateSelection(b.State, cursor, cursor+1, shift)
-		}
-		return false
-
-	case ke.Rune != 0 && !ctrl:
-		if b.State.HasSelection() {
-			selStart := *b.State.selStartPtr
-			selEnd := *b.State.selEndPtr
-			if selStart > selEnd {
-				selStart, selEnd = selEnd, selStart
-			}
-			if selStart < 0 {
-				selStart = 0
-			}
-			if selEnd > runeLen {
-				selEnd = runeLen
-			}
-			if b.Props.MaxLength > 0 && runeLen-(selEnd-selStart)+1 > b.Props.MaxLength {
-				b.RejectInput(RejectionMaxLength, string(ke.Rune))
-				return false
-			}
-			*textPtr = string(append(runes[:selStart], append([]rune{ke.Rune}, runes[selEnd:]...)...))
-			*cursorPtr = selStart + 1
+	case ctx.ke.Key == keyDelete:
+		if start, end := selectionRange(b.State, ctx.runeLen); start >= 0 {
+			*ctx.textPtr = string(append(ctx.runes[:start], ctx.runes[end:]...))
+			*ctx.cursorPtr = start
 			b.changed = true
-			updateSelection(b.State, selStart, selStart+1, false)
+			updateSelection(b.State, ctx.cursor, start, false)
 			b.validateAfterMutation()
 			return true
 		}
-		if b.Props.MaxLength > 0 && runeLen >= b.Props.MaxLength {
-			b.RejectInput(RejectionMaxLength, string(ke.Rune))
+		if ctx.cursor >= ctx.runeLen {
 			return false
 		}
-		*textPtr = string(append(runes[:cursor], append([]rune{ke.Rune}, runes[cursor:]...)...))
-		*cursorPtr = cursor + 1
+		*ctx.textPtr = string(append(ctx.runes[:ctx.cursor], ctx.runes[ctx.cursor+1:]...))
 		b.changed = true
-		updateSelection(b.State, cursor, cursor+1, false)
+		updateSelection(b.State, ctx.cursor, ctx.cursor, false)
+		b.validateAfterMutation()
+		return true
+
+	case ctx.ke.Key == keyBackspace:
+		if start, end := selectionRange(b.State, ctx.runeLen); start >= 0 {
+			*ctx.textPtr = string(append(ctx.runes[:start], ctx.runes[end:]...))
+			*ctx.cursorPtr = start
+			b.changed = true
+			updateSelection(b.State, ctx.cursor, start, false)
+			b.validateAfterMutation()
+			return true
+		}
+		if ctx.cursor == 0 {
+			return false
+		}
+		*ctx.textPtr = string(append(ctx.runes[:ctx.cursor-1], ctx.runes[ctx.cursor:]...))
+		*ctx.cursorPtr = ctx.cursor - 1
+		b.changed = true
+		updateSelection(b.State, ctx.cursor, ctx.cursor-1, false)
 		b.validateAfterMutation()
 		return true
 
 	default:
 		return false
 	}
+}
+
+func (b *Binding) handleCharInput(ctx *applyCtx) bool {
+	if b.State.HasSelection() {
+		selStart := *b.State.selStartPtr
+		selEnd := *b.State.selEndPtr
+		if selStart > selEnd {
+			selStart, selEnd = selEnd, selStart
+		}
+		if selStart < 0 {
+			selStart = 0
+		}
+		if selEnd > ctx.runeLen {
+			selEnd = ctx.runeLen
+		}
+		if b.Props.MaxLength > 0 && ctx.runeLen-(selEnd-selStart)+1 > b.Props.MaxLength {
+			b.RejectInput(RejectionMaxLength, string(ctx.ke.Rune))
+			return false
+		}
+		*ctx.textPtr = string(append(ctx.runes[:selStart], append([]rune{ctx.ke.Rune}, ctx.runes[selEnd:]...)...))
+		*ctx.cursorPtr = selStart + 1
+		b.changed = true
+		updateSelection(b.State, selStart, selStart+1, false)
+		b.validateAfterMutation()
+		return true
+	}
+	if b.Props.MaxLength > 0 && ctx.runeLen >= b.Props.MaxLength {
+		b.RejectInput(RejectionMaxLength, string(ctx.ke.Rune))
+		return false
+	}
+	*ctx.textPtr = string(append(ctx.runes[:ctx.cursor], append([]rune{ctx.ke.Rune}, ctx.runes[ctx.cursor:]...)...))
+	*ctx.cursorPtr = ctx.cursor + 1
+	b.changed = true
+	updateSelection(b.State, ctx.cursor, ctx.cursor+1, false)
+	b.validateAfterMutation()
+	return true
 }
 
 // validateAfterMutation calls Props.Validate on the current text after a
@@ -260,11 +311,12 @@ func (b *Binding) validateAfterMutation() {
 		return
 	}
 	text := *b.State.textPtr
-	if b.Props.Required && text == "" {
+	switch {
+	case b.Props.Required && text == "":
 		b.validationErr = errors.New("required")
-	} else if b.Props.Validate != nil {
+	case b.Props.Validate != nil:
 		b.validationErr = b.Props.Validate(text)
-	} else {
+	default:
 		b.validationErr = nil
 	}
 }
@@ -273,7 +325,7 @@ func (b *Binding) validateAfterMutation() {
 // direction: 1 for forward, -1 for backward.
 // Word chars: unicode.IsLetter, unicode.IsDigit, and '_'.
 // Everything else is a boundary char.
-func wordBoundary(runes []rune, pos int, direction int) int {
+func wordBoundary(runes []rune, pos, direction int) int {
 	n := len(runes)
 	if n == 0 {
 		return pos

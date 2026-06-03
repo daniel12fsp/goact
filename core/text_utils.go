@@ -20,12 +20,13 @@ func ClosestRuneOffset(xPx float64, text string, advances []float64) int {
 		n = len(advances)
 	}
 	var cumulative float64
-	for i := 0; i < n; i++ {
-		midpoint := cumulative + advances[i]/2
+	for i := range advances[:n] {
+		adv := advances[i]
+		midpoint := cumulative + adv/2
 		if xPx < midpoint {
 			return i
 		}
-		cumulative += advances[i]
+		cumulative += adv
 	}
 	return n
 }

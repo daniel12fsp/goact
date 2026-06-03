@@ -64,7 +64,6 @@ type Driver struct {
 	pollWg  sync.WaitGroup
 
 	// Diagnostics counters.
-	frameCount    int
 	presentCount  int
 	lastFrameTime time.Time
 }
@@ -141,20 +140,26 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 
 	// Map (show) the window.
 	if err := w.Map(); err != nil {
-		w.Close()
+		if cerr := w.Close(); cerr != nil {
+			return nil, fmt.Errorf("x11: init: map: %w (close: %w)", err, cerr)
+		}
 		return nil, fmt.Errorf("x11: init: map: %w", err)
 	}
 
 	// Sync to ensure window creation and mapping are complete.
 	if err := w.Sync(); err != nil {
-		w.Close()
+		if cerr := w.Close(); cerr != nil {
+			return nil, fmt.Errorf("x11: init: sync: %w (close: %w)", err, cerr)
+		}
 		return nil, fmt.Errorf("x11: init: sync: %w", err)
 	}
 
 	// Wire real X11 clipboard seams now that we have a connection and window.
 	x11Clip, err := NewX11Clipboard(conn, w.Window(), defaultClipboardTimeout)
 	if err != nil {
-		w.Close()
+		if cerr := w.Close(); cerr != nil {
+			return nil, fmt.Errorf("x11: init: clipboard: %w (close: %w)", err, cerr)
+		}
 		return nil, fmt.Errorf("x11: init: clipboard: %w", err)
 	}
 	d.clipboard = x11Clip
@@ -358,7 +363,11 @@ func (d *Driver) Clipboard() core.Clipboard {
 // Chan returns the clipboard's async event channel.
 // SelectionNotify events are delivered through this channel.
 func (d *Driver) Chan() <-chan core.Event {
-	return d.clipboard.(*clipboard).Chan()
+	cb, ok := d.clipboard.(Clipboard)
+	if !ok {
+		return nil
+	}
+	return cb.Chan()
 }
 
 // CreateImage implements core.Driver.CreateImage.
@@ -483,6 +492,7 @@ func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, er
 			}).Check(); err != nil {
 				return nil, fmt.Errorf("x11: snapshot render: %w", err)
 			}
+		case layout.DrawOpText, layout.DrawOpImage, layout.DrawOpClip, layout.DrawOpClipPop:
 		}
 	}
 
@@ -597,7 +607,7 @@ func (d *Driver) startPolling() {
 //
 // Must be called with d.mu held.
 func routeClipboardXEventAsync(clip core.Clipboard, xev xgb.Event) bool {
-	cb, ok := clip.(*clipboard)
+	cb, ok := clip.(Clipboard)
 	if !ok {
 		return false
 	}
@@ -617,7 +627,7 @@ func routeClipboardXEvent(clip core.Clipboard, xev xgb.Event) bool {
 	if routeClipboardXEventAsync(clip, xev) {
 		return true
 	}
-	cb, ok := clip.(*clipboard)
+	cb, ok := clip.(Clipboard)
 	if !ok {
 		return false
 	}
@@ -681,7 +691,7 @@ func normalizeToTyped(ne NormalizedEvent) any {
 		return core.KeyEventData{
 			Rune: r,
 			Key:  k,
-			Code: uint(ne.Keycode),
+			Code: ne.Keycode,
 			// Modifiers: populated by pipeline updateModifiers.
 			Source: "x11",
 		}
@@ -717,8 +727,8 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Detail:  int(e.Detail),
 			Keycode: uint(e.Detail),
 			State:   e.State,
-			EventX:  int16(e.EventX),
-			EventY:  int16(e.EventY),
+			EventX:  e.EventX,
+			EventY:  e.EventY,
 		}
 
 	case xproto.KeyReleaseEvent:
@@ -728,8 +738,8 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Detail:  int(e.Detail),
 			Keycode: uint(e.Detail),
 			State:   e.State,
-			EventX:  int16(e.EventX),
-			EventY:  int16(e.EventY),
+			EventX:  e.EventX,
+			EventY:  e.EventY,
 		}
 
 	case xproto.ButtonPressEvent:
@@ -737,10 +747,10 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Type:   ButtonPress,
 			Window: uint(e.Event),
 			Detail: int(e.Detail),
-			RootX:  int16(e.RootX),
-			RootY:  int16(e.RootY),
-			EventX: int16(e.EventX),
-			EventY: int16(e.EventY),
+			RootX:  e.RootX,
+			RootY:  e.RootY,
+			EventX: e.EventX,
+			EventY: e.EventY,
 			State:  e.State,
 			Button: uint8(e.Detail),
 		}
@@ -750,10 +760,10 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Type:   ButtonRelease,
 			Window: uint(e.Event),
 			Detail: int(e.Detail),
-			RootX:  int16(e.RootX),
-			RootY:  int16(e.RootY),
-			EventX: int16(e.EventX),
-			EventY: int16(e.EventY),
+			RootX:  e.RootX,
+			RootY:  e.RootY,
+			EventX: e.EventX,
+			EventY: e.EventY,
 			State:  e.State,
 			Button: uint8(e.Detail),
 		}
@@ -762,10 +772,10 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 		return &X11Event{
 			Type:   MotionNotify,
 			Window: uint(e.Event),
-			RootX:  int16(e.RootX),
-			RootY:  int16(e.RootY),
-			EventX: int16(e.EventX),
-			EventY: int16(e.EventY),
+			RootX:  e.RootX,
+			RootY:  e.RootY,
+			EventX: e.EventX,
+			EventY: e.EventY,
 			State:  e.State,
 		}
 
@@ -774,8 +784,8 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Type:   EnterNotify,
 			Window: uint(e.Event),
 			Detail: int(e.Detail),
-			EventX: int16(e.EventX),
-			EventY: int16(e.EventY),
+			EventX: e.EventX,
+			EventY: e.EventY,
 		}
 
 	case xproto.LeaveNotifyEvent:
@@ -783,8 +793,8 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Type:   LeaveNotify,
 			Window: uint(e.Event),
 			Detail: int(e.Detail),
-			EventX: int16(e.EventX),
-			EventY: int16(e.EventY),
+			EventX: e.EventX,
+			EventY: e.EventY,
 		}
 
 	case xproto.FocusInEvent:
@@ -821,8 +831,8 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 			Window: uint(e.Window),
 			Width:  int(e.Width),
 			Height: int(e.Height),
-			EventX: int16(e.X),
-			EventY: int16(e.Y),
+			EventX: e.X,
+			EventY: e.Y,
 		}
 
 	case xproto.MapNotifyEvent:

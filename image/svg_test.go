@@ -173,7 +173,7 @@ func TestSVGProviderWarmInvalidFormat(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "invalid.svg")
-	if err := os.WriteFile(path, []byte("not an svg"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("not an svg"), 0o600); err != nil {
 		t.Fatalf("write temp file: %v", err)
 	}
 
@@ -225,7 +225,7 @@ func writeTestSVG(t *testing.T, content string) string {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test.svg")
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write temp SVG: %v", err)
 	}
 	return path

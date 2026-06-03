@@ -72,7 +72,7 @@ func TestLifecycleStateMachineStartRequested(t *testing.T) {
 func TestLifecycleStateMachineInitSucceeded(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested) // -> Initializing
+	_, _ = sm.Transition(LifecycleStartRequested) // -> Initializing
 	state, err := sm.Transition(LifecycleInitSucceeded)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -85,7 +85,7 @@ func TestLifecycleStateMachineInitSucceeded(t *testing.T) {
 func TestLifecycleStateMachineInitFailed(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested) // -> Initializing
+	_, _ = sm.Transition(LifecycleStartRequested) // -> Initializing
 	state, err := sm.Transition(LifecycleInitFailed)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -98,8 +98,8 @@ func TestLifecycleStateMachineInitFailed(t *testing.T) {
 func TestLifecycleStateMachineCloseRequested(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitSucceeded) // -> Running
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitSucceeded) // -> Running
 	state, err := sm.Transition(LifecycleCloseRequested)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -112,8 +112,8 @@ func TestLifecycleStateMachineCloseRequested(t *testing.T) {
 func TestLifecycleStateMachineFatalError(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitSucceeded) // -> Running
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitSucceeded) // -> Running
 	state, err := sm.Transition(LifecycleFatalError)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -126,9 +126,9 @@ func TestLifecycleStateMachineFatalError(t *testing.T) {
 func TestLifecycleStateMachineCleanupSucceeded(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitSucceeded)
-	sm.Transition(LifecycleCloseRequested) // -> Closing
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitSucceeded)
+	_, _ = sm.Transition(LifecycleCloseRequested) // -> Closing
 	state, err := sm.Transition(LifecycleCleanupSucceeded)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -141,9 +141,9 @@ func TestLifecycleStateMachineCleanupSucceeded(t *testing.T) {
 func TestLifecycleStateMachineCleanupFailed(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitSucceeded)
-	sm.Transition(LifecycleCloseRequested) // -> Closing
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitSucceeded)
+	_, _ = sm.Transition(LifecycleCloseRequested) // -> Closing
 	state, err := sm.Transition(LifecycleCleanupFailed)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -195,7 +195,7 @@ func TestLifecycleStateMachineFullFailurePath(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
 
-	sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleStartRequested)
 	state, _ := sm.Transition(LifecycleInitFailed)
 	if state != LifecycleFailed {
 		t.Fatalf("want Failed, got %v", state)
@@ -237,10 +237,10 @@ func TestNormalizeCloseSource(t *testing.T) {
 func TestLifecycleStateMachineCannotTransitionFromExited(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitSucceeded)
-	sm.Transition(LifecycleCloseRequested)
-	sm.Transition(LifecycleCleanupSucceeded) // -> Exited
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitSucceeded)
+	_, _ = sm.Transition(LifecycleCloseRequested)
+	_, _ = sm.Transition(LifecycleCleanupSucceeded) // -> Exited
 
 	// Exited -> anything is invalid
 	_, err := sm.Transition(LifecycleStartRequested)
@@ -252,8 +252,8 @@ func TestLifecycleStateMachineCannotTransitionFromExited(t *testing.T) {
 func TestLifecycleStateMachineCannotTransitionFromFailed(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitFailed) // -> Failed
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitFailed) // -> Failed
 
 	_, err := sm.Transition(LifecycleStartRequested)
 	if err == nil {

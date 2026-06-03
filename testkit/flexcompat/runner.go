@@ -373,7 +373,7 @@ func RunX11Parity(fx *FixtureEntry, captureX11Pixels CaptureX11Func) error {
 	}
 
 	// Known-failure fixtures are not subject to X11 parity.
-	if fx.Status == "known-failure" {
+	if fx.Status == StatusKnownFailure {
 		return nil
 	}
 

@@ -43,26 +43,26 @@ func (r *CompatibilityReport) String() string {
 	var b strings.Builder
 	b.WriteString("CSS Flexbox Content-Box Compatibility Preview\n")
 	b.WriteString("=============================================\n\n")
-	b.WriteString(fmt.Sprintf("Total fixtures:    %d\n", r.TotalFixtures))
-	b.WriteString(fmt.Sprintf("Supported:         %d\n", r.SupportedCount))
-	b.WriteString(fmt.Sprintf("Known failures:    %d\n", r.KnownFailureCount))
-	b.WriteString(fmt.Sprintf("Content-box only:  %v\n", r.IsContentBoxPreview))
-	b.WriteString(fmt.Sprintf("Border-box:        explicitly rejected\n\n"))
+	fmt.Fprintf(&b, "Total fixtures:    %d\n", r.TotalFixtures)
+	fmt.Fprintf(&b, "Supported:         %d\n", r.SupportedCount)
+	fmt.Fprintf(&b, "Known failures:    %d\n", r.KnownFailureCount)
+	fmt.Fprintf(&b, "Content-box only:  %v\n", r.IsContentBoxPreview)
+	b.WriteString("Border-box:        explicitly rejected\n\n")
 
 	if r.KnownFailureCount > 0 {
 		b.WriteString("Known Failures:\n")
 		b.WriteString("---------------\n")
 		for _, kf := range r.KnownFailures {
-			b.WriteString(fmt.Sprintf("  %s: %s\n", kf.ID, kf.Reason))
-			b.WriteString(fmt.Sprintf("    Expected browser: %s\n", kf.ExpectedBrowser))
-			b.WriteString(fmt.Sprintf("    Current toolkit:  %s\n", kf.CurrentToolkit))
-			b.WriteString(fmt.Sprintf("    Affected:         %s\n", kf.AffectedBehavior))
-			b.WriteString(fmt.Sprintf("    Remove when:      %s\n", kf.RemovalCondition))
+			fmt.Fprintf(&b, "  %s: %s\n", kf.ID, kf.Reason)
+			fmt.Fprintf(&b, "    Expected browser: %s\n", kf.ExpectedBrowser)
+			fmt.Fprintf(&b, "    Current toolkit:  %s\n", kf.CurrentToolkit)
+			fmt.Fprintf(&b, "    Affected:         %s\n", kf.AffectedBehavior)
+			fmt.Fprintf(&b, "    Remove when:      %s\n", kf.RemovalCondition)
 			if kf.Stage != "" {
-				b.WriteString(fmt.Sprintf("    Stage:            %s\n", kf.Stage))
+				fmt.Fprintf(&b, "    Stage:            %s\n", kf.Stage)
 			}
 			if kf.Path != "" {
-				b.WriteString(fmt.Sprintf("    Path:             %s\n", kf.Path))
+				fmt.Fprintf(&b, "    Path:             %s\n", kf.Path)
 			}
 		}
 		b.WriteString("\n")
@@ -71,7 +71,7 @@ func (r *CompatibilityReport) String() string {
 	if r.SupportedCount > 0 {
 		b.WriteString("Supported Fixtures:\n")
 		for _, id := range r.SupportedIDs {
-			b.WriteString(fmt.Sprintf("  ✓ %s\n", id))
+			fmt.Fprintf(&b, "  ✓ %s\n", id)
 		}
 		b.WriteString("\n")
 	}
@@ -102,7 +102,7 @@ func GenerateReport(m *Manifest) (*CompatibilityReport, error) {
 
 	for _, fx := range m.Fixtures {
 		switch fx.Status {
-		case "supported":
+		case StatusSupported:
 			r.SupportedCount++
 			r.SupportedIDs = append(r.SupportedIDs, fx.ID)
 			// A supported fixture with x11Parity=false means parity was
@@ -118,7 +118,7 @@ func GenerateReport(m *Manifest) (*CompatibilityReport, error) {
 				return nil, fmt.Errorf("compatibility report: supported fixture %q has no goldenPath", fx.ID)
 			}
 
-		case "known-failure":
+		case StatusKnownFailure:
 			r.KnownFailureCount++
 			if fx.KnownFailure == nil {
 				return nil, fmt.Errorf("compatibility report: known-failure fixture %q has no knownFailure metadata", fx.ID)

@@ -9,7 +9,6 @@
 //
 // The capture uses injectable GetImage seams so tests can verify the
 // pixel conversion and PNG encoding without a real X display.
-
 package x11
 
 import (
@@ -166,7 +165,7 @@ func SavePixelsToPNG(width, height int, pixels []byte, path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	return os.WriteFile(path, data, 0o600)
 }
 
 // pngBuffer is a bytes.Buffer-like writer for PNG encoding.

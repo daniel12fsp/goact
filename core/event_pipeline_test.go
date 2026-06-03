@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"testing"
 
 	"toolkit/flex"
@@ -1125,7 +1126,7 @@ func TestPipelineShortcutCtrlShiftCombo(t *testing.T) {
 	region := layout.HitRegion{
 		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 100},
 		Action:       "parent",
-		EventActions: map[string]render.ActionID{"shortcut:s:3": "app:save-as"}, // CtrlMask(2)|ShiftMask(1)=3
+		EventActions: map[string]render.ActionID{"shortcut:s:3": "app:save-as"},
 		Z:            1,
 	}
 	p.UpdateTree([]HitResult{{Target: parent, Region: region}})
@@ -1238,13 +1239,15 @@ func (f *fakeInputBinding) ResetChanged()                       { f.changed = fa
 func (f *fakeInputBinding) PlaceCursor(int)                     {}
 func (f *fakeInputBinding) SetCursorAndSelection(int, int, int) {}
 
+var errFakeNotImpl = errors.New("fake: not implemented")
+
 // fakeDriver records SetCursor calls for testing.
 type fakeDriver struct {
 	lastCursor  CursorShape
 	cursorCalls int
 }
 
-func (d *fakeDriver) Init(config WindowConfig) (Target, error) { return nil, nil }
+func (d *fakeDriver) Init(config WindowConfig) (Target, error) { return nil, errFakeNotImpl }
 func (d *fakeDriver) Poll() ([]Event, error)                   { return nil, nil }
 func (d *fakeDriver) Present() error                           { return nil }
 func (d *fakeDriver) Size() (int, int)                         { return 0, 0 }
@@ -1255,7 +1258,7 @@ func (d *fakeDriver) SetCursor(shape CursorShape) error {
 	return nil
 }
 func (d *fakeDriver) Clipboard() Clipboard                         { return nil }
-func (d *fakeDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
+func (d *fakeDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, errFakeNotImpl }
 func (d *fakeDriver) Chan() <-chan Event                           { return nil }
 func (d *fakeDriver) Diagnostics() Metrics                         { return Metrics{} }
 
@@ -3875,6 +3878,7 @@ func TestPipelineCompositionMultipleInFrame(t *testing.T) {
 			gotUpdate++
 		case EventCompositionEnd:
 			gotEnd++
+		default:
 		}
 	}
 

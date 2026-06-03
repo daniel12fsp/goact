@@ -77,15 +77,16 @@ func (s *VolumeSegment) Render() *render.RenderNode {
 	s.iconNode = iconNode
 
 	var textNode *render.RenderNode
-	if s.pollErr != nil {
+	switch {
+	case s.pollErr != nil:
 		textNode = dsl.Text("ERR", dsl.WithStyle(
 			styles.WithForeground(styles.NewColor(255, 0, 0, 255)),
 		))
-	} else if s.muted {
+	case s.muted:
 		textNode = dsl.Text(fmt.Sprintf("%d%%", int(s.level)), dsl.WithStyle(
 			styles.WithForeground(styles.NewColor(255, 0, 0, 255)),
 		))
-	} else {
+	default:
 		textNode = dsl.Text(fmt.Sprintf("%d%%", int(s.level)))
 	}
 	s.textNode = textNode

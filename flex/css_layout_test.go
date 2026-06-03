@@ -1,6 +1,7 @@
 package flex
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -721,7 +722,7 @@ func TestErrUnsupportedWritingMode(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for vertical-rl")
 	}
-	if err != ErrUnsupportedWritingMode {
+	if !errors.Is(err, ErrUnsupportedWritingMode) {
 		t.Errorf("got %v, want %v", err, ErrUnsupportedWritingMode)
 	}
 }
@@ -731,7 +732,7 @@ func TestErrUnsupportedTextDirection(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for rtl")
 	}
-	if err != ErrUnsupportedTextDirection {
+	if !errors.Is(err, ErrUnsupportedTextDirection) {
 		t.Errorf("got %v, want %v", err, ErrUnsupportedTextDirection)
 	}
 }

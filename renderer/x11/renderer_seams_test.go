@@ -1,6 +1,7 @@
 package x11
 
 import (
+	"errors"
 	"testing"
 
 	"toolkit/core"
@@ -19,7 +20,7 @@ func TestDefaultRendererSeamsCreateTexture(t *testing.T) {
 		Format: core.ImageRGBA8,
 		Pixels: make([]byte, 64*64*4),
 	})
-	if err != ErrGLTextureCreate {
+	if !errors.Is(err, ErrGLTextureCreate) {
 		t.Errorf("CreateTexture error = %v, want %v", err, ErrGLTextureCreate)
 	}
 	if id != 0 {
@@ -40,7 +41,7 @@ func TestDefaultRendererSeamsCreateAtlas(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, err := s.Font.CreateAtlas(face)
-	if err != ErrGLFontAtlasCreate {
+	if !errors.Is(err, ErrGLFontAtlasCreate) {
 		t.Errorf("CreateAtlas error = %v, want %v", err, ErrGLFontAtlasCreate)
 	}
 	if id != 0 {
@@ -57,7 +58,7 @@ func TestDefaultRendererSeamsDeleteAtlas(t *testing.T) {
 func TestDefaultRendererSeamsUploadImage(t *testing.T) {
 	s := DefaultRendererSeams()
 	id, err := s.Image.UploadImage(nil)
-	if err != ErrGLImageUpload {
+	if !errors.Is(err, ErrGLImageUpload) {
 		t.Errorf("UploadImage error = %v, want %v", err, ErrGLImageUpload)
 	}
 	if id != 0 {
@@ -342,7 +343,7 @@ func TestDiagnosticSinkUsageInSeam(t *testing.T) {
 func TestDefaultPaintReturnsErrX11Paint(t *testing.T) {
 	seams := DefaultRendererSeams()
 	err := seams.Paint(100, 50, [4]uint8{0x2E, 0x3B, 0x4E, 0xFF})
-	if err != ErrX11Paint {
+	if !errors.Is(err, ErrX11Paint) {
 		t.Errorf("default Paint error = %v, want %v", err, ErrX11Paint)
 	}
 }

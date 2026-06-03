@@ -81,6 +81,7 @@ func WithItem(n *render.RenderNode, opts ...ItemOption) {
 
 // Row creates a flex row container render node.
 // Nil entries in children are silently filtered out.
+//
 // Deprecated: use NewRow() with Child wrappers for the canonical API.
 func Row(children ...*render.RenderNode) *render.RenderNode {
 	return newNode(KindRow, children...)
@@ -88,6 +89,7 @@ func Row(children ...*render.RenderNode) *render.RenderNode {
 
 // Col creates a flex column container render node.
 // Nil entries in children are silently filtered out.
+//
 // Deprecated: use NewCol() with Child wrappers for the canonical API.
 func Col(children ...*render.RenderNode) *render.RenderNode {
 	return newNode(KindCol, children...)

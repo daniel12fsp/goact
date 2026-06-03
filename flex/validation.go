@@ -35,7 +35,7 @@ func (e *AggregatedError) Error() string {
 		return "no validation errors"
 	}
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("%d validation error(s):\n", len(e.Errors)))
+	fmt.Fprintf(&b, "%d validation error(s):\n", len(e.Errors))
 	for i, ve := range e.Errors {
 		if i > 0 {
 			b.WriteString("\n")

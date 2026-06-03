@@ -281,15 +281,26 @@ func SnapshotEqual(a, b RuntimeSnapshot) bool {
 			return false
 		}
 	}
-	if a.Diagnostics.TotalFrames != b.Diagnostics.TotalFrames ||
-		a.Diagnostics.IdleFrames != b.Diagnostics.IdleFrames ||
-		a.Diagnostics.DroppedFrames != b.Diagnostics.DroppedFrames ||
-		a.Diagnostics.FrameBudget != b.Diagnostics.FrameBudget {
+	if !diagSnapshotsEqual(a.Diagnostics, b.Diagnostics) {
 		return false
 	}
-	// Deep compare Metrics (contains a slice, cannot use ==).
-	am := a.Diagnostics.Metrics
-	bm := b.Diagnostics.Metrics
+	if !metricsEqual(a.Diagnostics.Metrics, b.Diagnostics.Metrics) {
+		return false
+	}
+	if !componentsEqual(a.Components(), b.Components()) {
+		return false
+	}
+	return true
+}
+
+func diagSnapshotsEqual(a, b DiagnosticsSnapshot) bool {
+	return a.TotalFrames == b.TotalFrames &&
+		a.IdleFrames == b.IdleFrames &&
+		a.DroppedFrames == b.DroppedFrames &&
+		a.FrameBudget == b.FrameBudget
+}
+
+func metricsEqual(am, bm Metrics) bool {
 	if len(am.Frames) != len(bm.Frames) {
 		return false
 	}
@@ -298,20 +309,26 @@ func SnapshotEqual(a, b RuntimeSnapshot) bool {
 			return false
 		}
 	}
-	// Compare components by matching names.
-	aComps := make(map[string]ComponentSnapshot)
-	for _, c := range a.Components() {
-		aComps[c.Name] = c
+	return am.MinFrameTime == bm.MinFrameTime &&
+		am.MaxFrameTime == bm.MaxFrameTime &&
+		am.AvgFrameTime == bm.AvgFrameTime &&
+		am.DroppedFrames == bm.DroppedFrames
+}
+
+func componentsEqual(aComps, bComps []ComponentSnapshot) bool {
+	aMap := make(map[string]ComponentSnapshot)
+	for _, c := range aComps {
+		aMap[c.Name] = c
 	}
-	bComps := make(map[string]ComponentSnapshot)
-	for _, c := range b.Components() {
-		bComps[c.Name] = c
+	bMap := make(map[string]ComponentSnapshot)
+	for _, c := range bComps {
+		bMap[c.Name] = c
 	}
-	if len(aComps) != len(bComps) {
+	if len(aMap) != len(bMap) {
 		return false
 	}
-	for name, ac := range aComps {
-		bc, ok := bComps[name]
+	for name, ac := range aMap {
+		bc, ok := bMap[name]
 		if !ok {
 			return false
 		}
@@ -319,8 +336,5 @@ func SnapshotEqual(a, b RuntimeSnapshot) bool {
 			return false
 		}
 	}
-	return am.MinFrameTime == bm.MinFrameTime &&
-		am.MaxFrameTime == bm.MaxFrameTime &&
-		am.AvgFrameTime == bm.AvgFrameTime &&
-		am.DroppedFrames == bm.DroppedFrames
+	return true
 }

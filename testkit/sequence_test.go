@@ -112,7 +112,7 @@ func TestInputSequenceKeyDownUp(t *testing.T) {
 	t.Parallel()
 	h := NewHarness(800, 600)
 	seq := NewInputSequence().
-		KeyDown("a", uint16(core.ShiftMask)).
+		KeyDown("a", core.ShiftMask).
 		KeyUp("a", 0)
 
 	if err := seq.Run(h); err != nil {
@@ -131,7 +131,7 @@ func TestInputSequenceKeyDownUp(t *testing.T) {
 	if !ok {
 		t.Fatalf("events[0].Data = %T", events[0].Data)
 	}
-	if kd.Key != "a" || kd.Modifiers != uint16(core.ShiftMask) {
+	if kd.Key != "a" || kd.Modifiers != core.ShiftMask {
 		t.Errorf("KeyDown: got Key=%q Mods=%d", kd.Key, kd.Modifiers)
 	}
 
@@ -449,9 +449,9 @@ func TestInputSequenceKeyboardModifiers(t *testing.T) {
 	t.Parallel()
 	h := NewHarness(800, 600)
 	seq := NewInputSequence().
-		KeyDown("ControlLeft", uint16(core.CtrlMask)).
-		Key('c', uint16(core.CtrlMask)).
-		KeyUp("ControlLeft", uint16(core.CtrlMask))
+		KeyDown("ControlLeft", core.CtrlMask).
+		Key('c', core.CtrlMask).
+		KeyUp("ControlLeft", core.CtrlMask)
 
 	if err := seq.Run(h); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -466,7 +466,7 @@ func TestInputSequenceKeyboardModifiers(t *testing.T) {
 		t.Errorf("events[0] = %v", events[0].Type)
 	}
 	kd, _ := events[0].Data.(core.KeyEventData)
-	if kd.Key != "ControlLeft" || kd.Modifiers != uint16(core.CtrlMask) {
+	if kd.Key != "ControlLeft" || kd.Modifiers != core.CtrlMask {
 		t.Errorf("KeyDown: %+v", kd)
 	}
 
@@ -474,7 +474,7 @@ func TestInputSequenceKeyboardModifiers(t *testing.T) {
 		t.Errorf("events[1] = %v", events[1].Type)
 	}
 	kr, _ := events[1].Data.(core.KeyEventData)
-	if kr.Rune != 'c' || kr.Modifiers != uint16(core.CtrlMask) {
+	if kr.Rune != 'c' || kr.Modifiers != core.CtrlMask {
 		t.Errorf("Key: %+v", kr)
 	}
 

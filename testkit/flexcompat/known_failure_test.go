@@ -25,7 +25,7 @@ func TestKnownFailure_UnexpectedPassDetected(t *testing.T) {
 	}
 
 	for _, fx := range m.Fixtures {
-		if fx.Status != "known-failure" {
+		if fx.Status != StatusKnownFailure {
 			continue
 		}
 
@@ -74,7 +74,7 @@ func TestKnownFailure_ChangedFailureMetadataDetection(t *testing.T) {
 		fx := FixtureEntry{
 			ID:       "kf-no-meta",
 			Source:   "local:t",
-			Status:   "known-failure",
+			Status:   StatusKnownFailure,
 			Viewport: Viewport{Width: 100, Height: 100},
 			Tree:     json.RawMessage(`{}`),
 		}
@@ -148,7 +148,7 @@ func TestKnownFailure_ManifestKnownFailuresAreValid(t *testing.T) {
 
 	knownFailureCount := 0
 	for _, fx := range m.Fixtures {
-		if fx.Status != "known-failure" {
+		if fx.Status != StatusKnownFailure {
 			continue
 		}
 		knownFailureCount++
@@ -173,7 +173,7 @@ func TestKnownFailure_ManifestErrorMessagesContainFixtureID(t *testing.T) {
 		fx := FixtureEntry{
 			ID:       "my-kf",
 			Source:   "local:t",
-			Status:   "known-failure",
+			Status:   StatusKnownFailure,
 			Viewport: Viewport{Width: 100, Height: 100},
 			Tree:     json.RawMessage(`{}`),
 		}
@@ -190,7 +190,7 @@ func TestKnownFailure_ManifestErrorMessagesContainFixtureID(t *testing.T) {
 		fx := FixtureEntry{
 			ID:       "my-kf-2",
 			Source:   "local:t",
-			Status:   "known-failure",
+			Status:   StatusKnownFailure,
 			Viewport: Viewport{Width: 100, Height: 100},
 			Tree:     json.RawMessage(`{}`),
 			KnownFailure: &KnownFailure{

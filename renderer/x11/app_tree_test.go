@@ -9,6 +9,7 @@
 package x11
 
 import (
+	"errors"
 	"testing"
 
 	"toolkit/flex"
@@ -229,7 +230,7 @@ func TestRasterizeFuncInjected(t *testing.T) {
 		{Kind: layout.DrawOpRect, Style: "test", Z: 0},
 	}
 	err := r.Rasterize(ops)
-	if err != expectedErr {
+	if !errors.Is(err, expectedErr) {
 		t.Errorf("Rasterize error = %v, want %v", err, expectedErr)
 	}
 	if !called {

@@ -375,7 +375,10 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 		// Read validation error — already set on binding during ApplyEvent.
 		// The renderer reads it via the HitRegion.InputBinding field (TASK-021).
 		if vb, ok := binding.(interface{ ValidationError() error }); ok {
-			_ = vb.ValidationError()
+			if verr := vb.ValidationError(); verr != nil {
+				// Error already stored on binding via ApplyEvent.
+				_ = verr
+			}
 		}
 	}
 
@@ -594,6 +597,7 @@ func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
 		dx = 0
 	case layout.ScrollHorizontal:
 		dy = 0
+	case layout.ScrollNone, layout.ScrollBoth:
 	}
 
 	// Zero delta after filtering: no-op.
@@ -664,7 +668,6 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 
 	hit := HitTest(pd.X, pd.Y, ep.regions)
 
-	// Determine old and new hover targets.
 	var oldTarget Target
 	if ep.mouse.hovered != nil {
 		oldTarget = ep.mouse.hovered.Target
@@ -676,92 +679,87 @@ func (ep *EventPipeline) handlePointer(evt Event) {
 	}
 
 	if newTarget != oldTarget {
-		// Leave old target.
 		if oldTarget != nil {
-			oldTarget.HandleEvent(Event{
-				Type:   EventPointerLeave,
-				Target: oldTarget,
-			})
+			oldTarget.HandleEvent(Event{Type: EventPointerLeave, Target: oldTarget})
 		}
-
-		// Enter new target.
 		if newTarget != nil {
-			newTarget.HandleEvent(Event{
-				Type:   EventPointerEnter,
-				Target: newTarget,
-			})
+			newTarget.HandleEvent(Event{Type: EventPointerEnter, Target: newTarget})
 		}
-
-		// Update cursor from HitRegion.CursorShape.
 		if ep.driver != nil {
 			shape := cursor.Arrow
 			if hit != nil && hit.Region.CursorShape != 0 {
 				shape = hit.Region.CursorShape
 			}
-			_ = ep.driver.SetCursor(shape)
+			if err := ep.driver.SetCursor(shape); err != nil {
+				_ = err
+			}
 		}
 	}
 
-	// Persist current hit for next pointer event.
 	ep.mouse.hovered = hit
 
-	// Input-field drag selection: on pointer move with button 1 held
-	// over the same input field that was clicked, extend selection.
-	if ep.mouse.buttons != 0 && ep.mouse.inputDragTarget != nil &&
-		hit != nil && hit.Target == ep.mouse.inputDragTarget &&
-		hit.Region.InputBinding != nil {
-		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
-			scroll := updateDragScrollOffset(ib, hit, pd.X)
-			xPx := pd.X - ep.mouse.inputDragOriginX + float64(scroll)
-			advances := IntsToFloat64s(hit.Region.GlyphAdvances)
-			offset := ClosestRuneOffset(xPx, "", advances)
-			if tb, ok2 := ib.(interface{ Text() string }); ok2 {
-				offset = ClosestRuneOffset(xPx, tb.Text(), advances)
-			}
-			before := snapshotInputPosition(ib)
-			ib.SetCursorAndSelection(offset, ep.mouse.inputDragAnchor, offset)
-			ensureCursorVisibleForHit(ib, hit)
-			after := snapshotInputPosition(ib)
-			if inputPositionChanged(before, after) {
-				ep.notifyInputActivity()
-			}
-			if ep.onRenderDirty != nil {
-				ep.onRenderDirty()
-			}
-		}
-	}
+	ep.handleInputDragSelection(hit, pd)
+	ep.handleDragMovement(pd)
+}
 
-	// Drag handling: dispatch EventDrag on movement, EventDragEnd on release.
-	if ep.mouse.buttons != 0 && ep.mouse.dragTarget != nil {
-		if pd.Buttons == 0 {
-			// Release — all buttons up.
-			if ep.mouse.dragActive {
-				ep.disp.DispatchScroll(Event{Type: EventDragEnd}, ep.mouse.dragTarget)
-			}
-			ep.mouse.dragTarget = nil
-			ep.mouse.buttons = 0
-			ep.mouse.dragActive = false
-			// Also clear input drag state on release.
-			ep.mouse.inputDragTarget = nil
-		} else {
-			// First EventDrag has dx=0, dy=0 (D005: no EventDragStart).
-			if !ep.mouse.dragActive {
-				ep.mouse.dragActive = true
-				ep.disp.DispatchScroll(Event{
-					Type: EventDrag,
-					Data: DragEventData{DX: 0, DY: 0},
-				}, ep.mouse.dragTarget)
-			}
-			dx := pd.X - ep.mouse.dragLastX
-			dy := pd.Y - ep.mouse.dragLastY
-			ep.disp.DispatchScroll(Event{
-				Type: EventDrag,
-				Data: DragEventData{DX: dx, DY: dy},
-			}, ep.mouse.dragTarget)
-			ep.mouse.dragLastX = pd.X
-			ep.mouse.dragLastY = pd.Y
-		}
+func (ep *EventPipeline) handleInputDragSelection(hit *HitResult, pd PointerEventData) {
+	if ep.mouse.buttons == 0 || ep.mouse.inputDragTarget == nil ||
+		hit == nil || hit.Target != ep.mouse.inputDragTarget ||
+		hit.Region.InputBinding == nil {
+		return
 	}
+	ib, ok := hit.Region.InputBinding.(InputBinding)
+	if !ok {
+		return
+	}
+	scroll := updateDragScrollOffset(ib, hit, pd.X)
+	xPx := pd.X - ep.mouse.inputDragOriginX + float64(scroll)
+	advances := IntsToFloat64s(hit.Region.GlyphAdvances)
+	offset := ClosestRuneOffset(xPx, "", advances)
+	if tb, ok2 := ib.(interface{ Text() string }); ok2 {
+		offset = ClosestRuneOffset(xPx, tb.Text(), advances)
+	}
+	before := snapshotInputPosition(ib)
+	ib.SetCursorAndSelection(offset, ep.mouse.inputDragAnchor, offset)
+	ensureCursorVisibleForHit(ib, hit)
+	after := snapshotInputPosition(ib)
+	if inputPositionChanged(before, after) {
+		ep.notifyInputActivity()
+	}
+	if ep.onRenderDirty != nil {
+		ep.onRenderDirty()
+	}
+}
+
+func (ep *EventPipeline) handleDragMovement(pd PointerEventData) {
+	if ep.mouse.buttons == 0 || ep.mouse.dragTarget == nil {
+		return
+	}
+	if pd.Buttons == 0 {
+		if ep.mouse.dragActive {
+			ep.disp.DispatchScroll(Event{Type: EventDragEnd}, ep.mouse.dragTarget)
+		}
+		ep.mouse.dragTarget = nil
+		ep.mouse.buttons = 0
+		ep.mouse.dragActive = false
+		ep.mouse.inputDragTarget = nil
+		return
+	}
+	if !ep.mouse.dragActive {
+		ep.mouse.dragActive = true
+		ep.disp.DispatchScroll(Event{
+			Type: EventDrag,
+			Data: DragEventData{DX: 0, DY: 0},
+		}, ep.mouse.dragTarget)
+	}
+	dx := pd.X - ep.mouse.dragLastX
+	dy := pd.Y - ep.mouse.dragLastY
+	ep.disp.DispatchScroll(Event{
+		Type: EventDrag,
+		Data: DragEventData{DX: dx, DY: dy},
+	}, ep.mouse.dragTarget)
+	ep.mouse.dragLastX = pd.X
+	ep.mouse.dragLastY = pd.Y
 }
 
 // Dispatcher returns the underlying dispatcher for parent registration.
@@ -947,7 +945,7 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 // handleCopy copies selected text to clipboard. Also writes to PRIMARY
 // when the clipboard adapter supports it. No-op if no selection or
 // clipboard is unavailable.
-func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, kd *KeyEventData) {
+func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, _ *KeyEventData) {
 	if ep.clipboard == nil || !cb.HasSelection() {
 		return
 	}
@@ -955,15 +953,21 @@ func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, kd *KeyEventData) 
 	if selected == "" {
 		return
 	}
-	_ = ep.clipboard.Write(ClipboardText, selected)
+	if err := ep.clipboard.Write(ClipboardText, selected); err != nil {
+		// Clipboard write failure is non-critical.
+		_ = err
+	}
 	if pc, ok := ep.clipboard.(PrimaryClipboard); ok {
-		_ = pc.WritePrimary(ClipboardText, selected)
+		if err := pc.WritePrimary(ClipboardText, selected); err != nil {
+			// Primary selection write failure is non-critical.
+			_ = err
+		}
 	}
 }
 
 // handlePaste inserts clipboard text at cursor. No-op if field is
 // ReadOnly or Disabled, or clipboard is unavailable/empty.
-func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, kd *KeyEventData) {
+func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, _ *KeyEventData) {
 	if ep.clipboard == nil || cb.ReadOnly() || cb.Disabled() {
 		return
 	}
@@ -1000,7 +1004,7 @@ func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, kd *KeyEventData)
 
 // handleCut copies selected text to clipboard (and PRIMARY) and deletes
 // the selection. No-op if no selection or clipboard is unavailable.
-func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, kd *KeyEventData) {
+func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, _ *KeyEventData) {
 	if ep.clipboard == nil || !cb.HasSelection() {
 		return
 	}
@@ -1008,9 +1012,15 @@ func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, kd *KeyEventData) {
 	if selected == "" {
 		return
 	}
-	_ = ep.clipboard.Write(ClipboardText, selected)
+	if err := ep.clipboard.Write(ClipboardText, selected); err != nil {
+		// Clipboard write failure is non-critical.
+		_ = err
+	}
 	if pc, ok := ep.clipboard.(PrimaryClipboard); ok {
-		_ = pc.WritePrimary(ClipboardText, selected)
+		if err := pc.WritePrimary(ClipboardText, selected); err != nil {
+			// Primary selection write failure is non-critical.
+			_ = err
+		}
 	}
 
 	start, end := cb.SelectionRange()

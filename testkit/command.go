@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -110,7 +111,9 @@ func runConfig(cfg core.RuntimeConfig) core.RunnerResult {
 
 	// Run the scheduler (blocks until Stop).
 	if err := cfg.Scheduler.Run(); err != nil {
-		_ = app.Close()
+		if cerr := app.Close(); cerr != nil {
+			err = fmt.Errorf("scheduler: %w; close: %w", err, cerr)
+		}
 		return core.RunnerResult{
 			App:   app.Identity(),
 			State: core.LifecycleFailed,
@@ -140,5 +143,5 @@ var ErrUnsupported = fmt.Errorf("testkit: unsupported capability")
 
 // IsUnsupported reports whether err indicates an unsupported capability.
 func IsUnsupported(err error) bool {
-	return err == ErrUnsupported
+	return errors.Is(err, ErrUnsupported)
 }

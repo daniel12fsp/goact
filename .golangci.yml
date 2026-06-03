@@ -1,0 +1,144 @@
+version: "2"
+
+run:
+  modules-download-mode: readonly
+  tests: true
+
+linters:
+  default: none
+
+  enable:
+    # Core correctness / bug detection
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - errcheck
+    - errorlint
+    - exhaustive
+    - govet
+    - ineffassign
+    - makezero
+    - nilnil
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+
+    # Security
+    - gosec
+
+    # Maintainability / readability
+    - cyclop
+    - dupl
+    - goconst
+    - gocritic
+    - revive
+
+    # Hygiene
+    - misspell
+    - nolintlint
+    - prealloc
+    - whitespace
+
+  settings:
+    cyclop:
+      max-complexity: 20
+      package-average: 10.0
+
+    dupl:
+      threshold: 150
+
+    errcheck:
+      disable-default-exclusions: false
+      check-type-assertions: true
+      check-blank: true
+      exclude-functions:
+        - (*os.File).Close
+        - (*database/sql.Rows).Close
+
+    exhaustive:
+      check:
+        - switch
+      default-signifies-exhaustive: true
+
+    goconst:
+      min-len: 3
+      min-occurrences: 4
+      numbers: false
+      ignore-tests: true
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - performance
+        - style
+      disabled-checks:
+        - hugeParam
+        - rangeValCopy
+        - unnamedResult
+
+    gosec:
+      excludes:
+        - G115
+        - G204
+
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+
+    prealloc:
+      simple: true
+      range-loops: true
+      for-loops: false
+
+    revive:
+      severity: warning
+      rules:
+        - name: blank-imports
+        - name: context-keys-type
+        - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: if-return
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: var-naming
+
+  exclusions:
+    generated: lax
+    paths:
+      - (^|/)third_party($|/)
+      - (^|/)vendor($|/)
+      - (^|/)builtin($|/)
+      - (^|/)examples($|/)
+    rules:
+      - path: _test\.go
+        linters:
+          - cyclop
+          - dupl
+          - errcheck
+          - goconst
+          - gosec
+          - gocritic
+
+issues:
+  max-same-issues: 50
+  new: false
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+  exclusions:
+    generated: lax
+    paths:
+      - (^|/)third_party($|/)
+      - (^|/)vendor($|/)
+      - (^|/)builtin($|/)
+      - (^|/)examples($|/)

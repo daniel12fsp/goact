@@ -96,19 +96,74 @@ func ClampAndFloorRect(r flex.Rect) flex.Rect {
 	return r
 }
 
+func buildHitRegion(n *render.RenderNode, myRect flex.Rect, z int) HitRegion {
+	ea := make(map[string]render.ActionID, len(n.EventActions))
+	for k, v := range n.EventActions {
+		ea[k] = v
+	}
+	return HitRegion{
+		Rect:          myRect,
+		Action:        n.EventActions["click"],
+		EventActions:  ea,
+		Z:             z,
+		NodeKind:      n.Kind,
+		InstanceKey:   n.InstanceKey,
+		InputBinding:  n.InputBinding,
+		TabIndex:      n.TabIndex,
+		ScrollAxis:    n.ScrollAxis,
+		CursorShape:   n.CursorShape,
+		GlyphAdvances: n.GlyphAdvances,
+		ScrollOffset:  n.ScrollOffset,
+	}
+}
+
+func buildHitRegionNoAction(n *render.RenderNode, myRect flex.Rect, z int) HitRegion {
+	return HitRegion{
+		Rect:          myRect,
+		Action:        "",
+		Z:             z,
+		NodeKind:      n.Kind,
+		InstanceKey:   n.InstanceKey,
+		InputBinding:  n.InputBinding,
+		TabIndex:      n.TabIndex,
+		ScrollAxis:    n.ScrollAxis,
+		CursorShape:   n.CursorShape,
+		GlyphAdvances: n.GlyphAdvances,
+		ScrollOffset:  n.ScrollOffset,
+	}
+}
+
 func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {
 	isFlex := n.Kind == flex.KindRow || n.Kind == flex.KindCol
 
 	var nodes []PositionedNode
 	var regions []HitRegion
 
-	// Self node positioned at container rect (its allocated space).
 	myRect := containerRect
 	nodes = append(nodes, PositionedNode{Node: *n, Rect: myRect, Z: z})
 
-	// Check if this node needs a hit region: interactive actions (click/focus/blur/change),
-	// shortcuts, or contextmenu. Display-only actions ("content", "label", etc.) are
-	// never emitted as hit regions.
+	regions = appendHitRegions(regions, n, myRect, z)
+
+	if len(n.Children) == 0 {
+		return nodes, regions
+	}
+
+	if isFlex {
+		cn, cr := layoutFlexChildren(n, myRect, z)
+		nodes = append(nodes, cn...)
+		regions = append(regions, cr...)
+	} else {
+		for i := range n.Children {
+			cn, cr := layoutNode(&n.Children[i], myRect, z+1)
+			nodes = append(nodes, cn...)
+			regions = append(regions, cr...)
+		}
+	}
+
+	return nodes, regions
+}
+
+func appendHitRegions(regions []HitRegion, n *render.RenderNode, myRect flex.Rect, z int) []HitRegion {
 	needsRegion := false
 	for key := range n.EventActions {
 		if key == "click" || key == "focus" || key == "blur" || key == "change" || strings.HasPrefix(key, "shortcut:") || key == "contextmenu" {
@@ -117,98 +172,55 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 		}
 	}
 	if needsRegion {
-		// Copy the full EventActions map so the pipeline can inspect shortcut keys.
-		ea := make(map[string]render.ActionID, len(n.EventActions))
-		for k, v := range n.EventActions {
-			ea[k] = v
-		}
-		regions = append(regions, HitRegion{
-			Rect:          myRect,
-			Action:        n.EventActions["click"],
-			EventActions:  ea,
-			Z:             z,
-			NodeKind:      n.Kind,
-			InstanceKey:   n.InstanceKey,
-			InputBinding:  n.InputBinding,
-			TabIndex:      n.TabIndex,
-			ScrollAxis:    n.ScrollAxis,
-			CursorShape:   n.CursorShape,
-			GlyphAdvances: n.GlyphAdvances,
-			ScrollOffset:  n.ScrollOffset,
-		})
+		regions = append(regions, buildHitRegion(n, myRect, z))
 	}
-	// Also emit a hit region for nodes with an InputBinding (text inputs)
-	// even without explicit EventActions, so they can receive focus via click.
 	if n.InputBinding != nil && len(n.EventActions) == 0 {
-		regions = append(regions, HitRegion{
-			Rect:          myRect,
-			Action:        "",
-			Z:             z,
-			NodeKind:      n.Kind,
-			InstanceKey:   n.InstanceKey,
-			InputBinding:  n.InputBinding,
-			TabIndex:      n.TabIndex,
-			ScrollAxis:    n.ScrollAxis,
-			CursorShape:   n.CursorShape,
-			GlyphAdvances: n.GlyphAdvances,
-			ScrollOffset:  n.ScrollOffset,
-		})
+		regions = append(regions, buildHitRegionNoAction(n, myRect, z))
 	}
+	return regions
+}
 
-	if len(n.Children) == 0 {
-		return nodes, regions
-	}
-
-	if isFlex {
-		c := flex.ContainerFor(n)
-		if c == (flex.Container{}) {
-			if n.Kind == flex.KindCol {
-				c = flex.NewContainer(flex.WithDirection(flex.DirectionColumn))
-			} else {
-				c = flex.NewContainer()
-			}
-		}
-		if c.Width == 0 {
-			c.Width = myRect.Width
-		}
-		if c.Height == 0 {
-			c.Height = myRect.Height
-		}
-
-		items := make([]flex.Item, len(n.Children))
-		for i := range n.Children {
-			items[i] = flex.ItemFor(&n.Children[i])
-		}
-
-		childRects := flex.Compute(c, items)
-
-		// Compute paint order from CSS order values.
-		orders := make([]int, len(n.Children))
-		for i := range n.Children {
-			orders[i] = items[i].Order
-		}
-		paintOrder := flex.PaintOrderFromVisual(flex.VisualOrder(orders))
-
-		for i := range n.Children {
-			childRect := childRects[i]
-			childRect.X += myRect.X
-			childRect.Y += myRect.Y
-			cn, cr := layoutNode(&n.Children[i], childRect, z+1)
-			// Attach paint order to every node in the child's subtree.
-			for j := range cn {
-				cn[j].PaintOrder = paintOrder[i]
-			}
-			nodes = append(nodes, cn...)
-			regions = append(regions, cr...)
-		}
-	} else {
-		// Non-flex container: children share the parent rect (stack layout).
-		for i := range n.Children {
-			cn, cr := layoutNode(&n.Children[i], myRect, z+1)
-			nodes = append(nodes, cn...)
-			regions = append(regions, cr...)
+func layoutFlexChildren(n *render.RenderNode, myRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {
+	c := flex.ContainerFor(n)
+	if c == (flex.Container{}) {
+		if n.Kind == flex.KindCol {
+			c = flex.NewContainer(flex.WithDirection(flex.DirectionColumn))
+		} else {
+			c = flex.NewContainer()
 		}
 	}
+	if c.Width == 0 {
+		c.Width = myRect.Width
+	}
+	if c.Height == 0 {
+		c.Height = myRect.Height
+	}
 
+	items := make([]flex.Item, len(n.Children))
+	for i := range n.Children {
+		items[i] = flex.ItemFor(&n.Children[i])
+	}
+
+	childRects := flex.Compute(c, items)
+
+	orders := make([]int, len(n.Children))
+	for i := range n.Children {
+		orders[i] = items[i].Order
+	}
+	paintOrder := flex.PaintOrderFromVisual(flex.VisualOrder(orders))
+
+	var nodes []PositionedNode
+	var regions []HitRegion
+	for i := range n.Children {
+		childRect := childRects[i]
+		childRect.X += myRect.X
+		childRect.Y += myRect.Y
+		cn, cr := layoutNode(&n.Children[i], childRect, z+1)
+		for j := range cn {
+			cn[j].PaintOrder = paintOrder[i]
+		}
+		nodes = append(nodes, cn...)
+		regions = append(regions, cr...)
+	}
 	return nodes, regions
 }

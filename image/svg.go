@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/srwiley/oksvg"
@@ -49,12 +50,16 @@ func NewSVGProvider() *SVGProvider {
 // Warm decodes and rasterizes an SVG file at the given path and caches the
 // result. The output dimensions are determined by the SVG's intrinsic viewBox
 // or width/height attributes. Returns nil on success or a diagnostic error.
-func (p *SVGProvider) Warm(path string) error {
-	f, err := os.Open(path)
+func (p *SVGProvider) Warm(path string) (err error) {
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 
 	icon, err := oksvg.ReadIconStream(f, oksvg.IgnoreErrorMode)
 	if err != nil {

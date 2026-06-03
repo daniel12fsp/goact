@@ -1,4 +1,4 @@
-// Frame and render pipeline contracts.
+// Package render provides frame and render pipeline contracts.
 package render
 
 // Size represents logical rendering dimensions.

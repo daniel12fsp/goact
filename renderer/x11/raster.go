@@ -13,7 +13,6 @@
 //
 // Text and image ops are no-ops in this minimal pass. The clip
 // stack is local to each Rasterize call.
-
 package x11
 
 import (
@@ -208,22 +207,9 @@ func rectFromLayoutOp(op *layout.DrawOp) image.Rectangle {
 
 const selectionPixelX11 uint32 = 0xF4823B // BGR: (59,130,246) → 0xF4823B
 
-// scrollToCaretX11 computes the horizontal scroll offset so that cursorX is
-// visible within the viewport.
-func scrollToCaretX11(cursorX, viewportWidth, currentScroll int) int {
-	if cursorX < currentScroll {
-		return cursorX
-	}
-	if cursorX > currentScroll+viewportWidth {
-		return cursorX - viewportWidth
-	}
-	return currentScroll
-}
-
 func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *rasterClipStack) error {
 	cr := cs.current()
 
-	// Need font for glyph advances and rendering.
 	if r.fontProvider == nil {
 		return nil
 	}
@@ -247,34 +233,16 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	}
 
 	originX := rectX + int(padLeft)
-
-	// Vertical centering: center text/caret within the input rect.
 	originY := rectY
 	if isInput {
 		originY = rectY + (rectH-lineH)/2
 	}
 	baseline := originY + face.Metrics().Ascent
 
-	// Resolve conditional style per D003 priority: error > focused > hover > base.
 	resolvedStyle := r.resolveConditionalStyle(op.Style, inp)
 
-	var text string
-	var isPlaceholder bool
-	if isInput {
-		if inp.Text != "" {
-			text = inp.Text
-		} else {
-			text = inp.Placeholder
-			isPlaceholder = true
-		}
-	} else if s, ok := op.Data.(string); ok {
-		text = s
-	} else {
-		return nil
-	}
-
+	text, isPlaceholder := r.extractText(op, inp, isInput)
 	if text == "" {
-		// Cursor on empty focused field when blink visible.
 		if isInput && inp.HasFocus && r.cursorBlinkVisible {
 			fgPixelEmpty := r.resolveFGPixel(resolvedStyle)
 			xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{fgPixelEmpty})
@@ -284,42 +252,89 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	}
 
 	fgPixel := r.resolveFGPixel(resolvedStyle)
-
-	// Compute glyph advances for cursor and selection positions.
 	runes := []rune(text)
 	glyphAdvances := computeGlyphAdvancesX11(face, runes)
 	totalW := sumAdvancesX11(glyphAdvances)
 
-	// Scroll-to-caret: compute viewport and scroll offset for overflowing text.
 	viewportW := rectW - int(padLeft)*2
 	if viewportW < 1 {
 		viewportW = 1
 	}
-	scrollX := 0
+	scrollX, drawOriginX := r.computeTextScrollX11(inp, isInput, viewportW, originX, glyphAdvances, totalW)
+
+	if isInput {
+		contentClip := image.Rect(originX, originY, originX+viewportW, originY+lineH)
+		cs.push(contentClip)
+		defer cs.pop()
+		cr = cs.current()
+	}
+
+	if err := r.renderTextPixels(face, runes, glyphAdvances, drawOriginX, baseline, originY, lineH,
+		totalW, fgPixel, isPlaceholder, cr, inp, isInput, gc); err != nil {
+		return err
+	}
+
+	if isInput {
+		drawOverflowIndicatorsX11(r, gc, inp, originX, originY, viewportW, lineH, scrollX, totalW)
+	}
+
+	r.drawCursorIfFocused(isInput, inp, runes, fgPixel, drawOriginX, originY, face, glyphAdvances, gc)
+	return nil
+}
+
+func (r *Rasterizer) computeTextScrollX11(inp layout.InputFieldData, isInput bool, viewportW, originX int, glyphAdvances []int, totalW int) (scrollX, drawOriginX int) {
 	if isInput {
 		scrollX = core.ClampInputScrollOffset(inp.ScrollOffset, viewportW, glyphAdvances)
 		if totalW > viewportW {
 			scrollX = core.EnsureInputCursorVisible(inp.CursorPos, viewportW, scrollX, glyphAdvances)
 		}
 	}
-
-	drawOriginX := originX - scrollX
+	drawOriginX = originX - scrollX
 	if isInput && totalW <= viewportW && inp.Alignment == int(core.InputAlignEnd) {
 		drawOriginX = originX + viewportW - totalW
 	}
+	return
+}
 
-	// Input-local clip for X11: clip drawn pixels to the input content rect.
-	// We use a push/pop on the raster clip stack.
-	var contentClip image.Rectangle
-	if isInput {
-		contentClip = image.Rect(originX, originY, originX+viewportW, originY+lineH)
-		cs.push(contentClip)
-		defer cs.pop()
-		cr = cs.current()
+func (r *Rasterizer) drawCursorIfFocused(isInput bool, inp layout.InputFieldData, runes []rune, fgPixel uint32, drawOriginX, originY int, face font.Face, glyphAdvances []int, gc xproto.Gcontext) {
+	if !isInput || !inp.HasFocus || !r.cursorBlinkVisible {
+		return
 	}
+	cursorPos := inp.CursorPos
+	if cursorPos > len(runes) {
+		cursorPos = len(runes)
+	}
+	if cursorPos < 0 {
+		cursorPos = 0
+	}
+	cursorDrawX := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, cursorPos)
+	xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{fgPixel})
+	drawCursorX11(r.conn, r.window, gc, cursorDrawX, originY, face)
+}
 
-	// Render text glyphs via PutImage.
-	// We render the full text extent into a temporary BGR buffer.
+// extractText returns the text content and whether it's a placeholder
+// from an input field or plain string draw op.
+func (r *Rasterizer) extractText(op *layout.DrawOp, inp layout.InputFieldData, isInput bool) (string, bool) {
+	if isInput {
+		if inp.Text != "" {
+			return inp.Text, false
+		}
+		return inp.Placeholder, true
+	}
+	if s, ok := op.Data.(string); ok {
+		return s, false
+	}
+	return "", false
+}
+
+// renderTextPixels renders selection highlight and glyphs into a BGR
+// pixel buffer and sends it to the X11 window via PutImage.
+func (r *Rasterizer) renderTextPixels(
+	face font.Face, runes []rune, glyphAdvances []int,
+	drawOriginX, baseline, originY, lineH, totalW int,
+	fgPixel uint32, isPlaceholder bool, clip image.Rectangle,
+	inp layout.InputFieldData, isInput bool, gc xproto.Gcontext,
+) error {
 	textX0 := drawOriginX
 	textX1 := drawOriginX + totalW
 	dstX0 := max(0, textX0)
@@ -334,38 +349,15 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	imgH := dstY1 - dstY0
 	imgData := make([]byte, imgW*imgH*4)
 
-	// Selection highlight: fill selection range in imgData with selection color.
-	// Placed before glyph rendering so glyphs paint on top of the selection bg.
-	if isInput && inp.SelectionStart != inp.SelectionEnd {
-		selStart, selEnd := normalizeSelectionX11(inp.SelectionStart, inp.SelectionEnd, len(runes))
-		selXStart := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, selStart) - dstX0
-		selXEnd := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, selEnd) - dstX0
-		selPix := selectionPixelX11
-		for py := 0; py < imgH; py++ {
-			for px := selXStart; px < selXEnd && px < imgW; px++ {
-				if px >= 0 {
-					idx := (py*imgW + px) * 4
-					imgData[idx+0] = byte(selPix >> 16)
-					imgData[idx+1] = byte(selPix >> 8)
-					imgData[idx+2] = byte(selPix >> 0)
-					imgData[idx+3] = 255
-				}
-			}
-		}
-	}
+	// Selection highlight behind text.
+	r.drawSelectionHighlightX11(imgData, isInput, inp, runes, drawOriginX, glyphAdvances, dstX0, imgW, imgH)
 
-	// Fill text pixels.
 	drawColor := fgPixel
 	if isPlaceholder {
-		r8 := uint8((fgPixel >> 0) & 0xFF)
-		g8 := uint8((fgPixel >> 8) & 0xFF)
-		b8 := uint8((fgPixel >> 16) & 0xFF)
-		dimR := uint32(r8) * 100 / 255
-		dimG := uint32(g8) * 100 / 255
-		dimB := uint32(b8) * 100 / 255
-		drawColor = dimB<<16 | dimG<<8 | dimR
+		drawColor = dimPixelX11(fgPixel)
 	}
 
+	// Render glyphs into BGR buffer.
 	x := drawOriginX
 	for _, rn := range runes {
 		g := face.Glyph(rn)
@@ -388,7 +380,7 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 				if px < dstX0 || px >= dstX1 || py < dstY0 || py >= dstY1 {
 					continue
 				}
-				if !clipRectContainsX11(cr, px, py) {
+				if !clipRectContainsX11(clip, px, py) {
 					continue
 				}
 				idx := ((py-dstY0)*imgW + (px - dstX0)) * 4
@@ -401,8 +393,7 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		x += g.Advance
 	}
 
-	// PutImage to copy text pixels to window.
-	if err := xproto.PutImageChecked(
+	return xproto.PutImageChecked(
 		r.conn,
 		xproto.ImageFormatZPixmap,
 		xproto.Drawable(r.window),
@@ -412,29 +403,40 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 		0,
 		24,
 		imgData,
-	).Check(); err != nil {
-		return err
-	}
+	).Check()
+}
 
-	if isInput {
-		drawOverflowIndicatorsX11(r, gc, inp, originX, originY, viewportW, lineH, scrollX, totalW)
+func (r *Rasterizer) drawSelectionHighlightX11(imgData []byte, isInput bool, inp layout.InputFieldData, runes []rune, drawOriginX int, glyphAdvances []int, dstX0, imgW, imgH int) {
+	if !isInput || inp.SelectionStart == inp.SelectionEnd {
+		return
 	}
-
-	// Cursor bar — only draw when blink is visible.
-	if isInput && inp.HasFocus && r.cursorBlinkVisible {
-		cursorPos := inp.CursorPos
-		if cursorPos > len(runes) {
-			cursorPos = len(runes)
+	selStart, selEnd := normalizeSelectionX11(inp.SelectionStart, inp.SelectionEnd, len(runes))
+	selXStart := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, selStart) - dstX0
+	selXEnd := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, selEnd) - dstX0
+	selPix := selectionPixelX11
+	for py := 0; py < imgH; py++ {
+		for px := selXStart; px < selXEnd && px < imgW; px++ {
+			if px < 0 {
+				continue
+			}
+			idx := (py*imgW + px) * 4
+			imgData[idx+0] = byte(selPix >> 16)
+			imgData[idx+1] = byte(selPix >> 8)
+			imgData[idx+2] = byte(selPix >> 0)
+			imgData[idx+3] = 255
 		}
-		if cursorPos < 0 {
-			cursorPos = 0
-		}
-		cursorDrawX := drawOriginX + sumAdvancesRangeX11(glyphAdvances, 0, cursorPos)
-		xproto.ChangeGC(r.conn, gc, xproto.GcForeground, []uint32{fgPixel})
-		drawCursorX11(r.conn, r.window, gc, cursorDrawX, originY, face)
 	}
+}
 
-	return nil
+// dimPixelX11 approximates 40% brightness for placeholder text.
+func dimPixelX11(pixel uint32) uint32 {
+	r8 := uint8((pixel >> 0) & 0xFF)
+	g8 := uint8((pixel >> 8) & 0xFF)
+	b8 := uint8((pixel >> 16) & 0xFF)
+	dimR := uint32(r8) * 100 / 255
+	dimG := uint32(g8) * 100 / 255
+	dimB := uint32(b8) * 100 / 255
+	return dimB<<16 | dimG<<8 | dimR
 }
 
 func drawOverflowIndicatorsX11(r *Rasterizer, gc xproto.Gcontext, inp layout.InputFieldData, originX, originY, viewportW, lineH, scrollX, totalW int) {

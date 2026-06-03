@@ -128,12 +128,38 @@ type clipboard struct {
 	pendingMu sync.Mutex
 }
 
+// Clipboard is the exported interface for X11 clipboard adapters.
+type Clipboard interface {
+	core.Clipboard
+
+	// ReadPrimary reads data from the PRIMARY selection.
+	ReadPrimary(mime string) (string, error)
+
+	// WritePrimary writes data to the PRIMARY selection.
+	WritePrimary(mime, data string) error
+
+	// Chan returns the async event channel for SelectionNotify delivery.
+	Chan() <-chan core.Event
+
+	// HandleSelectionRequest is called when another client requests selection data.
+	HandleSelectionRequest(sel SelectionAtom, target TargetAtom) error
+
+	// HandleSelectionNotifyEvent processes an X11 SelectionNotify event.
+	HandleSelectionNotifyEvent(ev xproto.SelectionNotifyEvent)
+
+	// HandleSelectionRequestEvent processes an X11 SelectionRequest event.
+	HandleSelectionRequestEvent(ev xproto.SelectionRequestEvent)
+
+	// HandleSelectionClearEvent processes an X11 SelectionClear event.
+	HandleSelectionClearEvent(ev xproto.SelectionClearEvent)
+}
+
 // NewClipboard creates an X11 clipboard adapter.
 //
 // The given seams are used for all selection operations. If timeout is zero
 // or negative, a default of 500 ms is used. An internal async event channel
 // (buffer 16) is created for SelectionNotify delivery.
-func NewClipboard(s ClipboardSeams, timeout time.Duration) *clipboard {
+func NewClipboard(s ClipboardSeams, timeout time.Duration) Clipboard {
 	if timeout <= 0 {
 		timeout = defaultClipboardTimeout
 	}
@@ -151,7 +177,7 @@ func NewClipboard(s ClipboardSeams, timeout time.Duration) *clipboard {
 // It initializes X11 atoms for clipboard targets (UTF8_STRING, STRING, TEXT,
 // TARGETS) and wires the internal seams to use the X server connection and
 // window for real selection read/write operations.
-func NewX11Clipboard(conn *xgb.Conn, win xproto.Window, timeout time.Duration) (*clipboard, error) {
+func NewX11Clipboard(conn *xgb.Conn, win xproto.Window, timeout time.Duration) (Clipboard, error) {
 	if timeout <= 0 {
 		timeout = defaultClipboardTimeout
 	}
@@ -436,7 +462,12 @@ func (c *clipboard) sendSelectionNotify(requestor xproto.Window, selection, targ
 	if c.conn == nil {
 		return
 	}
-	defer func() { _ = recover() }()
+	defer func() {
+		if r := recover(); r != nil {
+			// Connection closed; event cannot be sent.
+			_ = r
+		}
+	}()
 	ev := xproto.SelectionNotifyEvent{
 		Time:      xproto.TimeCurrentTime,
 		Requestor: requestor,
@@ -444,16 +475,27 @@ func (c *clipboard) sendSelectionNotify(requestor xproto.Window, selection, targ
 		Target:    target,
 		Property:  property,
 	}
-	_ = xproto.SendEventChecked(c.conn, false, requestor, 0, string(ev.Bytes())).Check()
+	if err := xproto.SendEventChecked(c.conn, false, requestor, 0, string(ev.Bytes())).Check(); err != nil {
+		// SendEvent failure is non-critical for clipboard operations.
+		_ = err
+	}
 }
 
 // respondWithData sets a property on the given window with data.
-func (c *clipboard) respondWithData(win xproto.Window, prop xproto.Atom, type_ xproto.Atom, format byte, data []byte) {
+func (c *clipboard) respondWithData(win xproto.Window, prop, typeAtom xproto.Atom, format byte, data []byte) {
 	if c.conn == nil {
 		return
 	}
-	defer func() { _ = recover() }()
-	_ = xproto.ChangePropertyChecked(c.conn, xproto.PropModeReplace, win, prop, type_, format, uint32(len(data)/(int(format)/8)), data).Check()
+	defer func() {
+		if r := recover(); r != nil {
+			// Connection closed; property cannot be set.
+			_ = r
+		}
+	}()
+	if err := xproto.ChangePropertyChecked(c.conn, xproto.PropModeReplace, win, prop, typeAtom, format, uint32(len(data)/(int(format)/8)), data).Check(); err != nil {
+		// ChangeProperty failure is non-critical for clipboard.
+		_ = err
+	}
 }
 
 // isINCRAtom checks whether the atom represents the INCR protocol atom.

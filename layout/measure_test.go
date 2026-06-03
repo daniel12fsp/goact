@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"errors"
 	"math"
 	"testing"
 )
@@ -142,8 +143,8 @@ func TestIntrinsicMeasurement_ErrorField(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	ierr, ok := err.(*ErrInvalidMeasurement)
-	if !ok {
+	var ierr *ErrInvalidMeasurement
+	if !errors.As(err, &ierr) {
 		t.Fatalf("expected *ErrInvalidMeasurement, got %T", err)
 	}
 	if ierr.Field != "PreferredWidth" {

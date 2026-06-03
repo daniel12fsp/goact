@@ -3,9 +3,10 @@ package image
 import (
 	"errors"
 	stdlibimage "image"
-	_ "image/jpeg"
-	_ "image/png"
+	_ "image/jpeg" // register JPEG decoder
+	_ "image/png"  // register PNG decoder
 	"os"
+	"path/filepath"
 	"sync"
 
 	"toolkit/core"
@@ -29,9 +30,8 @@ func (h Handle) String() string { return h.path }
 // ErrNotCached. This two-phase design supports deterministic pre-loading
 // in performance-sensitive paths.
 type Provider struct {
-	mu     sync.Mutex
-	cache  map[string]*cachedImage
-	nextID uint64
+	mu    sync.Mutex
+	cache map[string]*cachedImage
 }
 
 type cachedImage struct {
@@ -48,12 +48,16 @@ func NewProvider() *Provider {
 
 // Warm decodes a PNG or JPEG image from path and caches it.
 // Returns nil on success or a diagnostic error on decode failure.
-func (p *Provider) Warm(path string) error {
-	f, err := os.Open(path)
+func (p *Provider) Warm(path string) (err error) {
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 
 	img, _, err := stdlibimage.Decode(f)
 	if err != nil {

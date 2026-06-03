@@ -34,7 +34,7 @@ func TestHeadlessBarDeterministicRun(t *testing.T) {
 		rendered    bool
 	}
 
-	runOnce := func(t *testing.T, cpu float64, vol float64) runOutput {
+	runOnce := func(_ *testing.T, cpu float64, vol float64) runOutput {
 		clk := testkit.NewClockAt(time.Date(2026, 5, 26, 10, 0, 0, 0, time.UTC))
 		cpuSvc := hbar.NewFakeCPUService()
 		volSvc := hbar.NewFakeVolumeService()
@@ -157,7 +157,7 @@ func TestSnapshotTempDirHygiene(t *testing.T) {
 
 	// Simulate a snapshot write: create a file as the snapshot would.
 	snapshotFile := "snapshot-bar.png"
-	if err := os.WriteFile(snapshotFile, []byte("dummy-png"), 0644); err != nil {
+	if err := os.WriteFile(snapshotFile, []byte("dummy-png"), 0600); err != nil {
 		t.Fatalf("failed to write snapshot: %v", err)
 	}
 
@@ -190,12 +190,12 @@ func TestSnapshotOverwrite(t *testing.T) {
 
 	// Write an initial snapshot file.
 	snapshotFile := "snapshot-sample.png"
-	if err := os.WriteFile(snapshotFile, []byte("initial-png"), 0644); err != nil {
+	if err := os.WriteFile(snapshotFile, []byte("initial-png"), 0600); err != nil {
 		t.Fatalf("failed to write initial snapshot: %v", err)
 	}
 
 	// "Overwrite" it with new content.
-	if err := os.WriteFile(snapshotFile, []byte("overwritten-png"), 0644); err != nil {
+	if err := os.WriteFile(snapshotFile, []byte("overwritten-png"), 0600); err != nil {
 		t.Fatalf("failed to overwrite snapshot: %v", err)
 	}
 

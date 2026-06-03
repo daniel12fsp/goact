@@ -6,6 +6,17 @@ import (
 	"strings"
 )
 
+// nextArg returns the next argument after the current index, advancing i by 1.
+// Returns an error if there is no next argument.
+func nextArg(args []string, i *int) (string, error) {
+	idx := *i + 1
+	if idx >= len(args) {
+		return "", fmt.Errorf("missing value")
+	}
+	*i = idx
+	return args[idx], nil
+}
+
 // SupportedCLIFlag names (without "--" prefix) that the command contract accepts.
 var SupportedCLIFlags = map[string]bool{
 	"headless":    true,
@@ -41,8 +52,6 @@ func ParseCLIArgs(args []string) (CLIOverrides, error) {
 			return o, fmt.Errorf("cli: unsupported argument %q", arg)
 		}
 		name, val, hasExplicitVal := strings.Cut(arg, "=")
-
-		// Remove "--" prefix for flag name lookup.
 		flagName := strings.TrimPrefix(name, "--")
 
 		if !SupportedCLIFlags[flagName] {
@@ -55,58 +64,36 @@ func ParseCLIArgs(args []string) (CLIOverrides, error) {
 				return o, fmt.Errorf("cli: --headless does not take a value")
 			}
 			o.Headless = true
-
 		case "snapshot":
 			if hasExplicitVal {
 				return o, fmt.Errorf("cli: --snapshot does not take a value")
 			}
 			o.Snapshot = true
-
 		case "diagnostics":
 			if hasExplicitVal {
 				return o, fmt.Errorf("cli: --diagnostics does not take a value")
 			}
 			o.Diagnostics = true
-
 		case "width":
-			if !hasExplicitVal {
-				// Next arg is the value.
-				if i+1 >= len(args) {
-					return o, fmt.Errorf("cli: --width requires a value")
-				}
-				i++
-				val = args[i]
-			}
-			// Validate expression is parsable.
-			if strings.TrimSpace(val) == "" {
-				return o, fmt.Errorf("cli: --width value cannot be empty")
-			}
-			o.Width = val
-
-		case "height":
-			if !hasExplicitVal {
-				if i+1 >= len(args) {
-					return o, fmt.Errorf("cli: --height requires a value")
-				}
-				i++
-				val = args[i]
-			}
-			if strings.TrimSpace(val) == "" {
-				return o, fmt.Errorf("cli: --height value cannot be empty")
-			}
-			o.Height = val
-
-		case "fps":
-			if !hasExplicitVal {
-				if i+1 >= len(args) {
-					return o, fmt.Errorf("cli: --fps requires a value")
-				}
-				i++
-				val = args[i]
-			}
-			n, err := strconv.Atoi(strings.TrimSpace(val))
+			v, err := resolveFlagValue(flagName, val, hasExplicitVal, args, &i)
 			if err != nil {
-				return o, fmt.Errorf("cli: --fps value %q is not a valid integer", val)
+				return o, err
+			}
+			o.Width = v
+		case "height":
+			v, err := resolveFlagValue(flagName, val, hasExplicitVal, args, &i)
+			if err != nil {
+				return o, err
+			}
+			o.Height = v
+		case "fps":
+			v, err := resolveFlagValue(flagName, val, hasExplicitVal, args, &i)
+			if err != nil {
+				return o, err
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil {
+				return o, fmt.Errorf("cli: --fps value %q is not a valid integer", v)
 			}
 			if n <= 0 {
 				return o, fmt.Errorf("cli: --fps value %d must be positive", n)
@@ -115,6 +102,20 @@ func ParseCLIArgs(args []string) (CLIOverrides, error) {
 		}
 	}
 	return o, nil
+}
+
+func resolveFlagValue(flagName, val string, hasExplicitVal bool, args []string, i *int) (string, error) {
+	if !hasExplicitVal {
+		var err error
+		val, err = nextArg(args, i)
+		if err != nil {
+			return "", fmt.Errorf("cli: --%s requires a value", flagName)
+		}
+	}
+	if strings.TrimSpace(val) == "" {
+		return "", fmt.Errorf("cli: --%s value cannot be empty", flagName)
+	}
+	return val, nil
 }
 
 // ApplyCLIOverrides returns a LaunchConfig with CLI overrides applied.

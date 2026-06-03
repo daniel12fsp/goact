@@ -24,7 +24,7 @@ func encodeTestPNG(t *testing.T, width, height int, c color.RGBA) string {
 	}
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "test.png")
+	path := filepath.Clean(filepath.Join(dir, "test.png"))
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatalf("create temp file: %v", err)
@@ -144,8 +144,8 @@ func TestProviderWarmInvalidFormat(t *testing.T) {
 	p := NewProvider()
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "not_an_image.bin")
-	if err := os.WriteFile(path, []byte("not an image"), 0o644); err != nil {
+	path := filepath.Clean(filepath.Join(dir, "not_an_image.bin"))
+	if err := os.WriteFile(path, []byte("not an image"), 0o600); err != nil {
 		t.Fatalf("write temp file: %v", err)
 	}
 

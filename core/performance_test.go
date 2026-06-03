@@ -1,9 +1,12 @@
 package core
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
+
+var errPerfMockNotImpl = errors.New("mock: not implemented")
 
 // fakeClock implements Clock for deterministic testing.
 // (Defined here rather than imported because runtime_test.go defines
@@ -159,6 +162,7 @@ type mockScheduler struct {
 func (s *mockScheduler) RequestFrame(fn func(now time.Time)) { s.cb = fn }
 func (s *mockScheduler) CancelFrame(fn func(now time.Time)) {
 	if s.cb != nil && &s.cb != &fn {
+		_ = fn
 	}
 }
 func (s *mockScheduler) Run() error {
@@ -176,7 +180,7 @@ type mockFrameDriver struct {
 	lastImagePix  []byte
 }
 
-func (d *mockFrameDriver) Init(config WindowConfig) (Target, error) { return nil, nil }
+func (d *mockFrameDriver) Init(config WindowConfig) (Target, error) { return nil, errPerfMockNotImpl }
 func (d *mockFrameDriver) Poll() ([]Event, error) {
 	d.pollCalled++
 	return nil, nil
@@ -185,15 +189,17 @@ func (d *mockFrameDriver) Present() error {
 	d.presentCalled++
 	return nil
 }
-func (d *mockFrameDriver) Size() (int, int)                             { return 100, 100 }
-func (d *mockFrameDriver) Close() error                                 { return nil }
-func (d *mockFrameDriver) SetCursor(shape CursorShape) error            { return nil }
-func (d *mockFrameDriver) Clipboard() Clipboard                         { return nil }
-func (d *mockFrameDriver) CreateImage(data ImageData) (ImageRef, error) { return nil, nil }
-func (d *mockFrameDriver) Chan() <-chan Event                           { return nil }
-func (d *mockFrameDriver) Diagnostics() Metrics                         { return Metrics{} }
-func (d *mockFrameDriver) SetDPI(x, y float64)                          {}
-func (d *mockFrameDriver) SetCursorPosition(x, y int)                   {}
+func (d *mockFrameDriver) Size() (int, int)                  { return 100, 100 }
+func (d *mockFrameDriver) Close() error                      { return nil }
+func (d *mockFrameDriver) SetCursor(shape CursorShape) error { return nil }
+func (d *mockFrameDriver) Clipboard() Clipboard              { return nil }
+func (d *mockFrameDriver) CreateImage(data ImageData) (ImageRef, error) {
+	return nil, errPerfMockNotImpl
+}
+func (d *mockFrameDriver) Chan() <-chan Event         { return nil }
+func (d *mockFrameDriver) Diagnostics() Metrics       { return Metrics{} }
+func (d *mockFrameDriver) SetDPI(x, y float64)        {}
+func (d *mockFrameDriver) SetCursorPosition(x, y int) {}
 func (d *mockFrameDriver) Image() (width, height int, pixels []byte) {
 	return d.lastImageW, d.lastImageH, d.lastImagePix
 }
@@ -522,7 +528,7 @@ func TestFrameLoopDiagnosticsFrameIndexMonotonic(t *testing.T) {
 	fl.Tick(fc.Now()) // idle: idx=0
 	fc.Advance(time.Millisecond)
 	rt.MarkDirty()
-	fl.Tick(fc.Now()) // rendered: idx=1
+	fl.Tick(fc.Now())
 	fc.Advance(time.Millisecond)
 	fl.Tick(fc.Now()) // idle: idx=2
 

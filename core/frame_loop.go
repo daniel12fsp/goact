@@ -54,104 +54,82 @@ func (fl *FrameLoop) Tick(now time.Time) {
 		return
 	}
 
-	// Check for close request before processing this tick.
 	if fl.requestedClose {
 		fl.Stop()
 		return
 	}
 
-	// Always poll platform events regardless of dirty state.
-	if fl.driver != nil {
-		_, _ = fl.driver.Poll()
+	fl.pollAndDrain()
 
-		// Non-blocking drain of async platform events (e.g. X11 clipboard
-		// SelectionNotify). Events are discarded here — the frame loop
-		// integrates these through the same pipeline as polled events in
-		// future tasks.
-		if ch := fl.driver.Chan(); ch != nil {
-			for {
-				select {
-				case <-ch:
-					// Async event consumed (e.g. SelectionNotify).
-					// Drained for future wiring into event pipeline.
-				default:
-					goto drainDone
-				}
-			}
-		drainDone:
-		}
-	}
-
-	// Schedule caret blink redraws while focused input exists. This keeps the
-	// caret blinking even when the UI is otherwise idle.
+	// Schedule caret blink redraws while focused input exists.
 	if !fl.runtime.IsDirty() && fl.blinkActive != nil && fl.blinkActive() && fl.runtime.CursorBlinkDue() {
 		fl.runtime.MarkDirty()
 	}
 
-	// Capture counters before BeginFrame because BeginFrame may call RecordIdle
-	// internally, which would change the counter state used for diagnostics.
 	preCounters := fl.runtime.Counters()
 	tickStart := now
 
-	// Check if we should do frame work.
 	if !fl.runtime.BeginFrame() {
-		// No work needed this tick (idle frame).
-		// Record diagnostics for skipped frame.
-		if fl.diagnosticsHook != nil {
-			totalDur := fl.runtime.clock.Since(tickStart)
-			diag := FrameDiagnostics{
-				FrameIndex:         preCounters.TotalFrames + preCounters.IdleFrames,
-				TotalFrameDuration: totalDur,
-				Rendered:           false,
-				SkippedReason:      "clean",
-			}
-			fl.diagnosticsHook(diag)
-		}
+		fl.recordDiagnostics(preCounters, tickStart, false, "clean", time.Duration(0))
 		return
 	}
 
-	// Invoke the onFrame hook for layout/render/hit-test/accessibility.
-	// Time the UI work separately from total frame duration.
 	var uiWorkStart time.Time
 	if fl.onFrame != nil {
 		uiWorkStart = fl.runtime.clock.Now()
 		fl.onFrame(now)
 	}
 
-	// Present the frame.
 	if fl.driver != nil {
-		_ = fl.driver.Present()
-
-		// After Present, capture pixel data if the driver implements
-		// RasterTarget. This stores the presented frame's pixel buffer
-		// on the Runtime for later snapshot capture.
+		if err := fl.driver.Present(); err != nil {
+			_ = err
+		}
 		if rt, ok := fl.driver.(RasterTarget); ok {
 			w, h, pixels := rt.Image()
 			fl.runtime.SetLastImage(w, h, pixels)
 		}
 	}
 
-	// Record diagnostics for rendered frame using pre-BeginFrame counters
-	// (captured earlier as preCounters) so the index is consistent with idle.
 	fl.runtime.EndFrame()
 
-	if fl.diagnosticsHook != nil {
-		totalDur := fl.runtime.clock.Since(tickStart)
-		var uiDur time.Duration
-		if fl.onFrame != nil {
-			// onFrame was called, so uiWorkStart is valid even if the
-			// clock started at zero time (IsZero is not a reliable check
-			// because a zero time.Time is a valid start).
-			uiDur = fl.runtime.clock.Since(uiWorkStart)
-		}
-		diag := FrameDiagnostics{
-			FrameIndex:         preCounters.TotalFrames + preCounters.IdleFrames,
-			TotalFrameDuration: totalDur,
-			UIWorkDuration:     uiDur,
-			Rendered:           true,
-		}
-		fl.diagnosticsHook(diag)
+	var uiDur time.Duration
+	if fl.onFrame != nil {
+		uiDur = fl.runtime.clock.Since(uiWorkStart)
 	}
+	fl.recordDiagnostics(preCounters, tickStart, true, "", uiDur)
+}
+
+func (fl *FrameLoop) pollAndDrain() {
+	if fl.driver == nil {
+		return
+	}
+	if _, err := fl.driver.Poll(); err != nil {
+		_ = err
+	}
+	if ch := fl.driver.Chan(); ch != nil {
+		for {
+			select {
+			case <-ch:
+			default:
+				return
+			}
+		}
+	}
+}
+
+func (fl *FrameLoop) recordDiagnostics(preCounters FrameCounters, tickStart time.Time, rendered bool, skipReason string, uiDur time.Duration) {
+	if fl.diagnosticsHook == nil {
+		return
+	}
+	totalDur := fl.runtime.clock.Since(tickStart)
+	diag := FrameDiagnostics{
+		FrameIndex:         preCounters.TotalFrames + preCounters.IdleFrames,
+		TotalFrameDuration: totalDur,
+		Rendered:           rendered,
+		SkippedReason:      skipReason,
+		UIWorkDuration:     uiDur,
+	}
+	fl.diagnosticsHook(diag)
 }
 
 // OnFrame sets the callback invoked every frame when work should occur.

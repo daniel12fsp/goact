@@ -606,7 +606,7 @@ func TestClampAndFloorRect_ZeroRect(t *testing.T) {
 }
 
 func TestClampAndFloorRect_NegativeZero(t *testing.T) {
-	r := flex.Rect{X: -0.0, Y: -0.0, Width: -0.0, Height: -0.0}
+	r := flex.Rect{X: math.Copysign(0, -1), Y: math.Copysign(0, -1), Width: math.Copysign(0, -1), Height: math.Copysign(0, -1)}
 	got := ClampAndFloorRect(r)
 	// math.Floor(-0.0) = -0, but after clamping to 0 it stays 0
 	// -0.0 < 0 is false in Go, so it stays -0.0, then math.Floor(-0.0) = -0

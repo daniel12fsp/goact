@@ -61,7 +61,7 @@ func ScrollToCaret(cursorX, viewportWidth, currentScroll, contentWidth, padding 
 }
 
 // EnsureCursorVisible returns a scroll offset for cursor and advances.
-func EnsureCursorVisible(cursor int, viewportWidth, currentScroll int, advances []int) int {
+func EnsureCursorVisible(cursor, viewportWidth, currentScroll int, advances []int) int {
 	contentWidth := ContentWidth(advances)
 	cursorX := CursorPixelOffset(advances, cursor)
 	return ScrollToCaret(cursorX, viewportWidth, currentScroll, contentWidth, defaultCaretPaddingPx)

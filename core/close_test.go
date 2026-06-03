@@ -98,8 +98,8 @@ func TestLifecycleCloseRequestedTransitions(t *testing.T) {
 	sm := NewLifecycleStateMachine()
 
 	// Go through happy path to Running.
-	sm.Transition(LifecycleStartRequested) // -> Initializing
-	sm.Transition(LifecycleInitSucceeded)  // -> Running
+	_, _ = sm.Transition(LifecycleStartRequested) // -> Initializing
+	_, _ = sm.Transition(LifecycleInitSucceeded)  // -> Running
 
 	// CloseRequested -> Closing.
 	state, err := sm.Transition(LifecycleCloseRequested)
@@ -123,8 +123,8 @@ func TestLifecycleCloseRequestedTransitions(t *testing.T) {
 func TestLifecycleFatalErrorAlsoTransitionsToClosing(t *testing.T) {
 	t.Parallel()
 	sm := NewLifecycleStateMachine()
-	sm.Transition(LifecycleStartRequested)
-	sm.Transition(LifecycleInitSucceeded) // -> Running
+	_, _ = sm.Transition(LifecycleStartRequested)
+	_, _ = sm.Transition(LifecycleInitSucceeded) // -> Running
 
 	state, err := sm.Transition(LifecycleFatalError)
 	if err != nil {

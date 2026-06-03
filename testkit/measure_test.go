@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"errors"
 	"testing"
 
 	"toolkit/layout"
@@ -210,7 +211,8 @@ func TestImageMeasurer_EmptyRegistry(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for empty registry")
 	}
-	if _, ok := err.(ErrMissingImageProvider); !ok {
+	var e ErrMissingImageProvider
+	if !errors.As(err, &e) {
 		t.Errorf("expected ErrMissingImageProvider, got %T", err)
 	}
 }

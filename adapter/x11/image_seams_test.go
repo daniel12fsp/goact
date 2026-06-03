@@ -14,7 +14,7 @@ import (
 func TestDefaultImageSeamsDecode(t *testing.T) {
 	s := DefaultImageSeams()
 	h, err := s.DecodeImage("/nonexistent/image.png")
-	if err != ErrImageDecode {
+	if !errors.Is(err, ErrImageDecode) {
 		t.Errorf("DecodeImage error = %v, want %v", err, ErrImageDecode)
 	}
 	if h.String() != "" {
@@ -25,7 +25,7 @@ func TestDefaultImageSeamsDecode(t *testing.T) {
 func TestDefaultImageSeamsResize(t *testing.T) {
 	s := DefaultImageSeams()
 	data, err := s.ResizeImage(ImageHandle{}, 100, 100)
-	if err != ErrImageResize {
+	if !errors.Is(err, ErrImageResize) {
 		t.Errorf("ResizeImage error = %v, want %v", err, ErrImageResize)
 	}
 	if data.Width != 0 || data.Height != 0 {
@@ -36,7 +36,7 @@ func TestDefaultImageSeamsResize(t *testing.T) {
 func TestDefaultImageSeamsPixelAccess(t *testing.T) {
 	s := DefaultImageSeams()
 	prov, err := s.PixelAccess(ImageHandle{})
-	if err != ErrPixelAccess {
+	if !errors.Is(err, ErrPixelAccess) {
 		t.Errorf("PixelAccess error = %v, want %v", err, ErrPixelAccess)
 	}
 	if prov != nil {

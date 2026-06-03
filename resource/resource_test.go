@@ -223,7 +223,7 @@ func encodeTestPNG(t *testing.T, width, height int) string {
 	}
 
 	dir := t.TempDir()
-	path := filepath.Join(dir, "test.png")
+	path := filepath.Clean(filepath.Join(dir, "test.png"))
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatalf("create temp file: %v", err)

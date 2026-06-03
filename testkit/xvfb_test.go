@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"errors"
 	"os"
 	"testing"
 )
@@ -66,7 +67,7 @@ func TestXvfbHarnessDisplayOnlyEmptyDisplay(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for empty DISPLAY with DisplayOnly policy")
 	}
-	if err != ErrDisplayUnavailable {
+	if !errors.Is(err, ErrDisplayUnavailable) {
 		t.Errorf("error = %v, want %v", err, ErrDisplayUnavailable)
 	}
 	if h.Display() != "" {
@@ -111,7 +112,7 @@ func TestXvfbHarnessAutoFallsBackToXvfb(t *testing.T) {
 	// with ErrXvfbUnavailable (fast fail, no side effects).
 	err := h.Start()
 	if err != nil {
-		if err != ErrXvfbUnavailable {
+		if !errors.Is(err, ErrXvfbUnavailable) {
 			t.Fatalf("Start: unexpected error: %v", err)
 		}
 		// Xvfb not on PATH — expected for non-X11 CI.
@@ -146,7 +147,7 @@ func TestXvfbHarnessXvfbOnlyPolicy(t *testing.T) {
 
 	err := h.Start()
 	if err != nil {
-		if err != ErrXvfbUnavailable {
+		if !errors.Is(err, ErrXvfbUnavailable) {
 			t.Fatalf("Start: unexpected error: %v", err)
 		}
 		// Xvfb not on PATH — expected for non-X11 CI.

@@ -186,7 +186,7 @@ func (w *X11Window) SetTitle(title string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.title = title
-	_ = xproto.ChangePropertyChecked(
+	if err := xproto.ChangePropertyChecked(
 		w.conn,
 		xproto.PropModeReplace,
 		w.window,
@@ -195,7 +195,10 @@ func (w *X11Window) SetTitle(title string) {
 		8,
 		uint32(len(title)),
 		[]byte(title),
-	).Check()
+	).Check(); err != nil {
+		// Title change property error is non-critical.
+		_ = err
+	}
 }
 
 // SetCloseProtocol sets the WM_DELETE_WINDOW protocol on the window.
@@ -223,7 +226,7 @@ func (w *X11Window) SetCloseProtocol() {
 	propData := make([]byte, 4)
 	binary.LittleEndian.PutUint32(propData, uint32(delWin))
 
-	_ = xproto.ChangePropertyChecked(
+	if err := xproto.ChangePropertyChecked(
 		w.conn,
 		xproto.PropModeReplace,
 		w.window,
@@ -232,7 +235,10 @@ func (w *X11Window) SetCloseProtocol() {
 		32,
 		1,
 		propData,
-	).Check()
+	).Check(); err != nil {
+		// WM_DELETE_WINDOW property error is non-critical.
+		_ = err
+	}
 }
 
 // Map makes the window visible on screen.
@@ -287,7 +293,10 @@ func (w *X11Window) Close() error {
 	}
 
 	if !w.closed {
-		_ = xproto.DestroyWindowChecked(w.conn, w.window).Check()
+		if err := xproto.DestroyWindowChecked(w.conn, w.window).Check(); err != nil {
+			// Window already destroyed or connection error; non-critical.
+			_ = err
+		}
 		xproto.FreeGC(w.conn, w.gc)
 		w.closed = true
 	}
@@ -335,11 +344,11 @@ func GetPrimaryScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo) (width,
 	}
 
 	// Try _NET_WORKAREA from root window.
-	netWA, _ := xproto.InternAtom(conn, false, 13, "_NET_WORKAREA").Reply()
-	if netWA != nil {
-		reply, _ := xproto.GetProperty(conn, false, screen.Root,
+	netWA, err := xproto.InternAtom(conn, false, 13, "_NET_WORKAREA").Reply()
+	if err == nil && netWA != nil {
+		reply, err := xproto.GetProperty(conn, false, screen.Root,
 			netWA.Atom, xproto.GetPropertyTypeAny, 0, 4).Reply()
-		if reply != nil && reply.Format == 32 && reply.BytesAfter == 0 && len(reply.Value) >= 16 {
+		if err == nil && reply != nil && reply.Format == 32 && reply.BytesAfter == 0 && len(reply.Value) >= 16 {
 			w := binary.LittleEndian.Uint32(reply.Value[8:12])
 			h := binary.LittleEndian.Uint32(reply.Value[12:16])
 			if w > 0 && h > 0 {

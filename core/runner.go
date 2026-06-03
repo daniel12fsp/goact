@@ -51,71 +51,56 @@ func appIdentity(app AppDefinition) AppIdentity {
 // Run validates config, orchestrates lifecycle, runs the frame loop,
 // and returns the final result.
 func (r *AppRunner) Run(cfg RuntimeConfig) RunnerResult {
-	// 1. Validate config before any side effects.
 	if err := cfg.Validate(); err != nil {
-		return RunnerResult{
-			App:   appIdentity(cfg.App),
-			State: LifecycleFailed,
-			Error: err,
-		}
+		return RunnerResult{App: appIdentity(cfg.App), State: LifecycleFailed, Error: err}
 	}
 
-	// 2. Create lifecycle state machine.
 	lc := NewLifecycleStateMachine()
 
-	// 3. Start (NotStarted -> Initializing).
 	if _, err := lc.Transition(LifecycleStartRequested); err != nil {
-		return RunnerResult{
-			App:   appIdentity(cfg.App),
-			State: lc.State(),
-			Error: err,
-		}
+		return RunnerResult{App: appIdentity(cfg.App), State: lc.State(), Error: err}
 	}
 
-	// 4. Resolve size expressions if not already done.
+	if err := r.initDriverAndApp(cfg, lc); err != nil {
+		return RunnerResult{App: cfg.App.Identity(), State: LifecycleFailed, Error: err}
+	}
+
+	if _, err := lc.Transition(LifecycleInitSucceeded); err != nil {
+		return RunnerResult{App: cfg.App.Identity(), State: lc.State(), Error: err}
+	}
+
+	closeSource, runErr := r.runLoop(cfg, lc)
+
+	return r.finalize(cfg, lc, closeSource, runErr)
+}
+
+func (r *AppRunner) initDriverAndApp(cfg RuntimeConfig, lc *LifecycleStateMachine) error {
 	widthPx, heightPx := cfg.LaunchConfig.Width.ResolvedPixels, cfg.LaunchConfig.Height.ResolvedPixels
 	if widthPx <= 0 {
-		widthPx = 800 // fallback default
+		widthPx = 800
 	}
 	if heightPx <= 0 {
 		heightPx = 600
 	}
-	windowCfg := WindowConfig{
-		Width:  widthPx,
-		Height: heightPx,
-	}
-	if _, err := cfg.Driver.Init(windowCfg); err != nil {
-		lc.Transition(LifecycleInitFailed)
-		return RunnerResult{
-			App:   cfg.App.Identity(),
-			State: LifecycleFailed,
-			Error: err,
+	if _, err := cfg.Driver.Init(WindowConfig{Width: widthPx, Height: heightPx}); err != nil {
+		if _, tre := lc.Transition(LifecycleInitFailed); tre != nil {
+			err = fmt.Errorf("init failed: %w; transition error: %w", err, tre)
 		}
+		return err
 	}
-
-	// 5. Initialize app.
 	if err := cfg.App.Init(); err != nil {
-		cfg.Driver.Close()
-		lc.Transition(LifecycleInitFailed)
-		return RunnerResult{
-			App:   cfg.App.Identity(),
-			State: LifecycleFailed,
-			Error: err,
+		if cerr := cfg.Driver.Close(); cerr != nil {
+			err = fmt.Errorf("init failed: %w; driver close: %w", err, cerr)
 		}
-	}
-
-	// 6. Transition to Running.
-	if _, err := lc.Transition(LifecycleInitSucceeded); err != nil {
-		cfg.Driver.Close()
-		cfg.App.Close()
-		return RunnerResult{
-			App:   cfg.App.Identity(),
-			State: lc.State(),
-			Error: err,
+		if _, tre := lc.Transition(LifecycleInitFailed); tre != nil {
+			err = fmt.Errorf("init failed: %w; transition error: %w", err, tre)
 		}
+		return err
 	}
+	return nil
+}
 
-	// 7. Create Runtime and FrameLoop.
+func (r *AppRunner) runLoop(cfg RuntimeConfig, lc *LifecycleStateMachine) (CloseSource, error) {
 	targetFPS := cfg.TargetFPS
 	if targetFPS <= 0 {
 		targetFPS = 60
@@ -123,51 +108,57 @@ func (r *AppRunner) Run(cfg RuntimeConfig) RunnerResult {
 	rt := NewRuntime(cfg.Clock, float64(targetFPS))
 	fl := NewFrameLoop(cfg.Scheduler, rt, cfg.Driver)
 
-	// 8. Wire onFrame callback for app updates.
-	var closeSource CloseSource
 	fl.OnFrame(func(now time.Time) {
 		if lc.State() == LifecycleRunning {
 			cfg.App.Update(0)
 		}
 	})
 
-	// 9. Wire diagnostics hook when enabled.
 	if cfg.DiagnosticsEnabled || cfg.LaunchConfig.DiagnosticsEnabled {
-		fl.SetDiagnosticsHook(func(diag FrameDiagnostics) {
-			_ = diag
-		})
+		fl.SetDiagnosticsHook(func(diag FrameDiagnostics) { _ = diag })
 	}
 
-	// 10. Run the frame loop (blocks until scheduler stops).
 	runErr := fl.Run()
-
-	// 11. Handle close/fatal lifecycle transition.
+	var cs CloseSource
 	if runErr != nil {
-		lc.Transition(LifecycleFatalError)
+		if _, terr := lc.Transition(LifecycleFatalError); terr != nil {
+			runErr = fmt.Errorf("%w; transition error: %w", runErr, terr)
+		}
 	} else {
-		lc.Transition(LifecycleCloseRequested)
+		if _, terr := lc.Transition(LifecycleCloseRequested); terr != nil {
+			runErr = terr
+		}
 	}
-	closeSource = CloseSourceWindow
+	cs = CloseSourceWindow
+	return cs, runErr
+}
 
-	// 12. Cleanup: driver then app.
+func (r *AppRunner) finalize(cfg RuntimeConfig, lc *LifecycleStateMachine, closeSource CloseSource, runErr error) RunnerResult {
 	driverErr := cfg.Driver.Close()
 	appErr := cfg.App.Close()
 
+	if runErr != nil {
+		driverErr = fmt.Errorf("run error: %w; driver close: %w", runErr, driverErr)
+	}
 	if driverErr != nil || appErr != nil {
-		lc.Transition(LifecycleCleanupFailed)
+		if _, err := lc.Transition(LifecycleCleanupFailed); err != nil {
+			return RunnerResult{
+				App: cfg.App.Identity(), State: LifecycleFailed, CloseSource: closeSource,
+				Error: fmt.Errorf("cleanup: driver=%w, app=%w; transition error: %w", driverErr, appErr, err),
+			}
+		}
 		return RunnerResult{
-			App:         cfg.App.Identity(),
-			State:       LifecycleFailed,
-			CloseSource: closeSource,
-			Error:       fmt.Errorf("cleanup: driver=%v, app=%v", driverErr, appErr),
+			App: cfg.App.Identity(), State: LifecycleFailed, CloseSource: closeSource,
+			Error: fmt.Errorf("cleanup: driver=%w, app=%w", driverErr, appErr),
 		}
 	}
 
-	lc.Transition(LifecycleCleanupSucceeded)
-
-	return RunnerResult{
-		App:         cfg.App.Identity(),
-		State:       LifecycleExited,
-		CloseSource: closeSource,
+	if _, err := lc.Transition(LifecycleCleanupSucceeded); err != nil {
+		return RunnerResult{
+			App: cfg.App.Identity(), State: LifecycleFailed, CloseSource: closeSource,
+			Error: fmt.Errorf("cleanup ok but transition failed: %w", err),
+		}
 	}
+
+	return RunnerResult{App: cfg.App.Identity(), State: LifecycleExited, CloseSource: closeSource}
 }

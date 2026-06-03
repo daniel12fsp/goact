@@ -48,26 +48,30 @@ func (e *ErrInvalidMeasurement) Error() string {
 // Validate checks that all numeric fields are finite and >= 0.
 // Returns nil if valid, or an error describing the first invalid field.
 func (m IntrinsicMeasurement) Validate() error {
-	if math.IsNaN(m.PreferredWidth) || math.IsInf(m.PreferredWidth, 0) || m.PreferredWidth < 0 {
-		return &ErrInvalidMeasurement{Field: "PreferredWidth", Value: m.PreferredWidth}
+	if err := validateField("PreferredWidth", m.PreferredWidth); err != nil {
+		return err
 	}
-	if math.IsNaN(m.PreferredHeight) || math.IsInf(m.PreferredHeight, 0) || m.PreferredHeight < 0 {
-		return &ErrInvalidMeasurement{Field: "PreferredHeight", Value: m.PreferredHeight}
+	if err := validateField("PreferredHeight", m.PreferredHeight); err != nil {
+		return err
 	}
-	if math.IsNaN(m.MinContentWidth) || math.IsInf(m.MinContentWidth, 0) || m.MinContentWidth < 0 {
-		return &ErrInvalidMeasurement{Field: "MinContentWidth", Value: m.MinContentWidth}
+	if err := validateField("MinContentWidth", m.MinContentWidth); err != nil {
+		return err
 	}
-	if math.IsNaN(m.MinContentHeight) || math.IsInf(m.MinContentHeight, 0) || m.MinContentHeight < 0 {
-		return &ErrInvalidMeasurement{Field: "MinContentHeight", Value: m.MinContentHeight}
+	if err := validateField("MinContentHeight", m.MinContentHeight); err != nil {
+		return err
 	}
-	if math.IsNaN(m.MaxContentWidth) || math.IsInf(m.MaxContentWidth, 0) || m.MaxContentWidth < 0 {
-		return &ErrInvalidMeasurement{Field: "MaxContentWidth", Value: m.MaxContentWidth}
+	if err := validateField("MaxContentWidth", m.MaxContentWidth); err != nil {
+		return err
 	}
-	if math.IsNaN(m.MaxContentHeight) || math.IsInf(m.MaxContentHeight, 0) || m.MaxContentHeight < 0 {
-		return &ErrInvalidMeasurement{Field: "MaxContentHeight", Value: m.MaxContentHeight}
+	if err := validateField("MaxContentHeight", m.MaxContentHeight); err != nil {
+		return err
 	}
-	if math.IsNaN(m.FirstBaseline) || math.IsInf(m.FirstBaseline, 0) || m.FirstBaseline < 0 {
-		return &ErrInvalidMeasurement{Field: "FirstBaseline", Value: m.FirstBaseline}
+	return validateField("FirstBaseline", m.FirstBaseline)
+}
+
+func validateField(name string, v float64) error {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return &ErrInvalidMeasurement{Field: name, Value: v}
 	}
 	return nil
 }
@@ -89,19 +93,19 @@ type Measurer interface {
 // MeasureCache is a bounded, concurrent-safe cache for measurement results.
 // When the number of entries exceeds the maximum, all entries are cleared.
 type MeasureCache struct {
-	mu   sync.RWMutex
-	max  int
-	data map[string]any
+	mu         sync.RWMutex
+	maxEntries int
+	data       map[string]any
 }
 
-// NewMeasureCache creates a cache that holds at most max entries before clearing.
-func NewMeasureCache(max int) *MeasureCache {
-	if max < 1 {
-		max = 1
+// NewMeasureCache creates a cache that holds at most maxEntries before clearing.
+func NewMeasureCache(maxEntries int) *MeasureCache {
+	if maxEntries < 1 {
+		maxEntries = 1
 	}
 	return &MeasureCache{
-		max:  max,
-		data: make(map[string]any),
+		maxEntries: maxEntries,
+		data:       make(map[string]any),
 	}
 }
 
@@ -121,7 +125,7 @@ func (c *MeasureCache) Put(key string, value any) {
 
 	c.data[key] = value
 
-	if len(c.data) > c.max {
+	if len(c.data) > c.maxEntries {
 		// Clear on overflow; keep only the new entry.
 		c.data = map[string]any{key: value}
 	}

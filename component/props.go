@@ -72,7 +72,9 @@ func (b *PropsBox[P]) SetBudget(d time.Duration) { b.budget = d }
 // fingerprintOf computes a deterministic hash of v using FNV-1a.
 func fingerprintOf(v any) uint64 {
 	h := fnv.New64a()
-	_, _ = fmt.Fprint(h, v)
+	if _, err := fmt.Fprint(h, v); err != nil {
+		panic(fmt.Sprintf("fingerprintOf: Fprint failed: %v", err))
+	}
 	return h.Sum64()
 }
 
@@ -81,12 +83,17 @@ func deepCopy[T any](v T) T {
 	src := reflect.ValueOf(v)
 	dst := reflect.New(src.Type()).Elem()
 	deepCopyValue(dst, src)
-	return dst.Interface().(T)
+	v, ok := dst.Interface().(T)
+	if !ok {
+		var zero T
+		return zero
+	}
+	return v
 }
 
 func deepCopyValue(dst, src reflect.Value) {
 	switch src.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if src.IsNil() {
 			return
 		}

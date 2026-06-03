@@ -12,7 +12,7 @@ func TestManifestValidate_ValidManifest(t *testing.T) {
 			{
 				ID:       "test-fixture",
 				Source:   "local:test",
-				Status:   "supported",
+				Status:   StatusSupported,
 				Viewport: Viewport{Width: 400, Height: 200},
 				Tree:     json.RawMessage(`{"kind":"row"}`),
 				ExpectedRects: []ExpectedRect{
@@ -32,7 +32,7 @@ func TestManifestValidate_ZeroVersion(t *testing.T) {
 	m := Manifest{
 		Version: 0,
 		Fixtures: []FixtureEntry{
-			{ID: "f1", Source: "local:t", Status: "supported", Viewport: Viewport{Width: 100, Height: 100},
+			{ID: "f1", Source: "local:t", Status: StatusSupported, Viewport: Viewport{Width: 100, Height: 100},
 				Tree: json.RawMessage(`{}`), ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
 				GoldenPath: "test.png", X11Parity: false},
 		},
@@ -53,10 +53,10 @@ func TestManifestValidate_DuplicateID(t *testing.T) {
 	m := Manifest{
 		Version: 1,
 		Fixtures: []FixtureEntry{
-			{ID: "dup", Source: "local:a", Status: "supported", Viewport: Viewport{Width: 100, Height: 100},
+			{ID: "dup", Source: "local:a", Status: StatusSupported, Viewport: Viewport{Width: 100, Height: 100},
 				Tree: json.RawMessage(`{}`), ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
 				GoldenPath: "a.png"},
-			{ID: "dup", Source: "local:b", Status: "supported", Viewport: Viewport{Width: 100, Height: 100},
+			{ID: "dup", Source: "local:b", Status: StatusSupported, Viewport: Viewport{Width: 100, Height: 100},
 				Tree: json.RawMessage(`{}`), ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
 				GoldenPath: "b.png"},
 		},
@@ -68,7 +68,7 @@ func TestManifestValidate_DuplicateID(t *testing.T) {
 
 func TestFixtureValidate_MissingID(t *testing.T) {
 	fx := FixtureEntry{
-		Source: "local:t", Status: "supported",
+		Source: "local:t", Status: StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -92,7 +92,7 @@ func TestFixtureValidate_InvalidStatus(t *testing.T) {
 
 func TestFixtureValidate_ZeroViewport(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "bad-viewport", Source: "local:t", Status: "supported",
+		ID: "bad-viewport", Source: "local:t", Status: StatusSupported,
 		Viewport:      Viewport{Width: 0, Height: 100},
 		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -105,7 +105,7 @@ func TestFixtureValidate_ZeroViewport(t *testing.T) {
 
 func TestFixtureValidate_SupportedMissingExpectedRects(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "no-rects", Source: "local:t", Status: "supported",
+		ID: "no-rects", Source: "local:t", Status: StatusSupported,
 		Viewport:   Viewport{Width: 100, Height: 100},
 		Tree:       json.RawMessage(`{}`),
 		GoldenPath: "t.png",
@@ -117,7 +117,7 @@ func TestFixtureValidate_SupportedMissingExpectedRects(t *testing.T) {
 
 func TestFixtureValidate_SupportedMissingGoldenPath(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "no-golden", Source: "local:t", Status: "supported",
+		ID: "no-golden", Source: "local:t", Status: StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -129,7 +129,7 @@ func TestFixtureValidate_SupportedMissingGoldenPath(t *testing.T) {
 
 func TestFixtureValidate_KnownFailureMissingMetadata(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "kf-no-meta", Source: "local:t", Status: "known-failure",
+		ID: "kf-no-meta", Source: "local:t", Status: StatusKnownFailure,
 		Viewport: Viewport{Width: 100, Height: 100},
 		Tree:     json.RawMessage(`{}`),
 	}
@@ -140,7 +140,7 @@ func TestFixtureValidate_KnownFailureMissingMetadata(t *testing.T) {
 
 func TestFixtureValidate_KnownFailureValid(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "kf-valid", Source: "local:t", Status: "known-failure",
+		ID: "kf-valid", Source: "local:t", Status: StatusKnownFailure,
 		Viewport: Viewport{Width: 100, Height: 100},
 		Tree:     json.RawMessage(`{}`),
 		KnownFailure: &KnownFailure{
@@ -211,8 +211,8 @@ func TestLoadManifest_Smoke(t *testing.T) {
 	if fx0.ID != "smoke-row-two-rects" {
 		t.Errorf("expected fixture id %q, got %q", "smoke-row-two-rects", fx0.ID)
 	}
-	if fx0.Status != "supported" {
-		t.Errorf("expected status %q, got %q", "supported", fx0.Status)
+	if fx0.Status != StatusSupported {
+		t.Errorf("expected status %q, got %q", StatusSupported, fx0.Status)
 	}
 	if len(fx0.ExpectedRects) != 2 {
 		t.Errorf("expected 2 expected rects, got %d", len(fx0.ExpectedRects))
@@ -222,8 +222,8 @@ func TestLoadManifest_Smoke(t *testing.T) {
 	if fx1.ID != "known-failure-placeholder" {
 		t.Errorf("expected fixture id %q, got %q", "known-failure-placeholder", fx1.ID)
 	}
-	if fx1.Status != "known-failure" {
-		t.Errorf("expected status %q, got %q", "known-failure", fx1.Status)
+	if fx1.Status != StatusKnownFailure {
+		t.Errorf("expected status %q, got %q", StatusKnownFailure, fx1.Status)
 	}
 	if fx1.KnownFailure == nil {
 		t.Fatal("expected knownFailure metadata")
@@ -264,7 +264,7 @@ func TestManifestValidate_EmptyFixtureID(t *testing.T) {
 			{
 				ID:            "",
 				Source:        "local:bad",
-				Status:        "supported",
+				Status:        StatusSupported,
 				Viewport:      Viewport{Width: 100, Height: 100},
 				Tree:          json.RawMessage(`{}`),
 				ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -279,7 +279,7 @@ func TestManifestValidate_EmptyFixtureID(t *testing.T) {
 
 func TestManifestValidate_MissingSource(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "no-source", Status: "supported",
+		ID: "no-source", Status: StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		Tree:          json.RawMessage(`{}`),
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -292,7 +292,7 @@ func TestManifestValidate_MissingSource(t *testing.T) {
 
 func TestManifestValidate_MissingTree(t *testing.T) {
 	fx := FixtureEntry{
-		ID: "no-tree", Source: "local:t", Status: "supported",
+		ID: "no-tree", Source: "local:t", Status: StatusSupported,
 		Viewport:      Viewport{Width: 100, Height: 100},
 		ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
 		GoldenPath:    "t.png",

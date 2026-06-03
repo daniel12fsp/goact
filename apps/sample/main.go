@@ -104,58 +104,73 @@ func main() {
 
 	// 11. Snapshot mode: render one frame, capture PNG, exit.
 	if cfg.Snapshot {
-		node := screen.Render()
-		viewport := flex.Rect{Width: float64(wPx), Height: float64(hPx)}
-		positionedNodes, _ := layout.LayoutNode(&node, viewport)
-		ops := layout.BuildDrawOps(positionedNodes)
-
-		var buf *headless.PixelBuffer
-		rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
-
-		switch cfg.Mode {
-		case core.ModeHeadless:
-			// Headless snapshot path: render into PixelBuffer via headless rasterizer.
-			buf = rast.Snapshot(wPx, hPx, ops, nil)
-
-			hdrv, ok := driver.(*headless.Driver)
-			if !ok {
-				fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
-				_ = driver.Close()
-				os.Exit(1)
-			}
-			if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
-				fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
-				_ = driver.Close()
-				os.Exit(1)
-			}
-			if err := driver.Present(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
-				_ = driver.Close()
-				os.Exit(1)
-			}
-
-		default:
-			buf = rast.Snapshot(wPx, hPx, ops, nil)
-			if x11drv, ok := driver.(*x11driver.Driver); ok {
-				_ = x11drv.DrawPixelBuffer(buf)
-				_ = driver.Present()
-			}
-		}
-
-		if err := renderhless.SavePNG(buf, "snapshot-sample.png"); err != nil {
-			fmt.Fprintf(os.Stderr, "error: snapshot: %v\n", err)
-			_ = driver.Close()
-			os.Exit(1)
-		}
-
-		_ = driver.Close()
-		os.Exit(0)
+		runSnapshotSample(screen, driver, wPx, hPx, cfg)
+		return
 	}
 
 	// 12. Run: render the screen, present frames, clean up on exit.
 	exitCode := run(screen, rt, driver, fps, cfg.DiagnosticsEnabled)
-	_ = driver.Close()
+	if err := driver.Close(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+	}
 	os.Exit(exitCode)
+}
+
+func runSnapshotSample(screen *sampleapp.SampleScreen, driver core.Driver, wPx, hPx int, cfg core.LaunchConfig) {
+	node := screen.Render()
+	viewport := flex.Rect{Width: float64(wPx), Height: float64(hPx)}
+	positionedNodes, _ := layout.LayoutNode(&node, viewport)
+	ops := layout.BuildDrawOps(positionedNodes)
+
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	buf := rast.Snapshot(wPx, hPx, ops, nil)
+
+	switch cfg.Mode {
+	case core.ModeHeadless:
+		hdrv, ok := driver.(*headless.Driver)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
+			if err := driver.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+			}
+			os.Exit(1)
+		}
+		if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
+			if err := driver.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+			}
+			os.Exit(1)
+		}
+		if err := driver.Present(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+			if err := driver.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+			}
+			os.Exit(1)
+		}
+	default:
+		if x11drv, ok := driver.(*x11driver.Driver); ok {
+			if err := x11drv.DrawPixelBuffer(buf); err != nil {
+				fmt.Fprintf(os.Stderr, "error: snapshot draw: %v\n", err)
+			}
+			if err := driver.Present(); err != nil {
+				fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+			}
+		}
+	}
+
+	if err := renderhless.SavePNG(buf, "snapshot-sample.png"); err != nil {
+		fmt.Fprintf(os.Stderr, "error: snapshot: %v\n", err)
+		if err := driver.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+		}
+		os.Exit(1)
+	}
+	if err := driver.Close(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+	}
+	os.Exit(0)
 }
 
 // run drives the sample app lifecycle: mark dirty, present each frame.
@@ -264,7 +279,9 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 					TotalFrameDuration: time.Since(frameStart),
 					Rendered:           true,
 				}
-				_ = diagWriter.WriteFrame(diag)
+				if err := diagWriter.WriteFrame(diag); err != nil {
+					fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
+				}
 			}
 		} else if diagWriter != nil {
 			cs := rt.Counters()
@@ -273,7 +290,9 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 				Rendered:      false,
 				SkippedReason: "clean",
 			}
-			_ = diagWriter.WriteFrame(diag)
+			if err := diagWriter.WriteFrame(diag); err != nil {
+				fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
+			}
 		}
 	}
 	return 0

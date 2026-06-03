@@ -114,17 +114,11 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 		})
 	}
 
-	// Borders: emit if the node has a border descriptor in Actions or
-	// a BorderDesc can be inferred. For now, emit border ops for any node
-	// that has a non-zero border in an associated BorderDesc.
+	// Borders: emit border ops for view/container nodes.
+	// Default border width = 1px for view nodes.
 	if n.Kind == render.KindView || n.Kind == flex.KindRow || n.Kind == flex.KindCol {
-		// Emit a border outline for any node that represents a view/container.
-		// Default border width = 1px for view nodes.
 		borderWidth := 1.0
-		if bd, ok := b.borderFor(n); ok {
-			// Use actual border widths if available; default to 1.
-			_ = bd
-		}
+		_ = b.borderFor(n) // reserved for future per-border extraction
 		if pn.Rect.Width > 0 && pn.Rect.Height > 0 && borderWidth > 0 {
 			r := pn.Rect
 			b.ops = append(b.ops,
@@ -240,14 +234,10 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	}
 }
 
-// borderFor returns a BorderDesc for the node if one exists.
-func (b *DrawOpBuilder) borderFor(n *render.RenderNode) (BorderDesc, bool) {
-	if raw, ok := n.Actions["border"]; ok {
-		// Attempt to extract border info; for now return zero.
-		_ = raw
-		return BorderDesc{}, true
-	}
-	return BorderDesc{}, false
+// borderFor reports whether the node has a border action.
+func (b *DrawOpBuilder) borderFor(n *render.RenderNode) bool {
+	_, ok := n.Actions["border"]
+	return ok
 }
 
 // BuildDrawOps is a convenience wrapper for NewDrawOpBuilder().Build(nodes).

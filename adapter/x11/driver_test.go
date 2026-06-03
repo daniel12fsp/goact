@@ -194,7 +194,7 @@ func TestDriverClipboard(t *testing.T) {
 }
 
 func TestRouteClipboardXEventHandlesSelectionNotifyImmediately(t *testing.T) {
-	c := NewClipboard(DefaultClipboardSeams(), 0)
+	c := internalClipboard(NewClipboard(DefaultClipboardSeams(), 0))
 	selection := xproto.Atom(99)
 	pr := &pendingRead{resultCh: make(chan readResult, 1), propAtom: selection, target: TargetUTF8String}
 	c.pending[selection] = pr

@@ -12,11 +12,6 @@ type mockCloser struct {
 
 func (m *mockCloser) Close() { m.closed.Store(true) }
 
-// signalCloserState holds the order of close vs unmount checks.
-type signalCloserState struct {
-	signalClosedBeforeUnmount atomic.Bool
-}
-
 func TestUnmountClosesSignalsBeforeWillUnmount(t *testing.T) {
 	t.Parallel()
 	s := NewScope()

@@ -51,9 +51,10 @@ func BenchmarkDrawOpBuilder_100Nodes(b *testing.B) {
 	nodes := make([]PositionedNode, 100)
 	for i := range nodes {
 		kind := render.KindView
-		if i%3 == 0 {
+		switch i % 3 {
+		case 0:
 			kind = render.KindText
-		} else if i%3 == 1 {
+		case 1:
 			kind = render.KindImage
 		}
 		nodes[i] = PositionedNode{

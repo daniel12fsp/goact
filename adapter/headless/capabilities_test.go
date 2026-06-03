@@ -101,7 +101,7 @@ func TestDriverImplementsCapabilitiesMethod(t *testing.T) {
 	// Type assertion that the outer driver type has a Capabilities method.
 	d := NewDriver(100, 100)
 	_ = d.Capabilities()
-	_ = (interface{ Capabilities() core.Capabilities })(d)
+	_ = interface{ Capabilities() core.Capabilities }(d)
 }
 
 func TestMissingDependencySentinel(t *testing.T) {
@@ -129,7 +129,7 @@ func TestInitWithMissingRequirementReportsBeforeSideEffects(t *testing.T) {
 	// Set init error to simulate a missing dependency.
 	d.SetInitError(ErrMissingDependency)
 	_, err := d.Init(config)
-	if err != ErrMissingDependency {
+	if !errors.Is(err, ErrMissingDependency) {
 		t.Fatalf("Init returned %v, want ErrMissingDependency", err)
 	}
 

@@ -28,9 +28,11 @@ func (a Axis) String() string {
 	case AxisHeight:
 		return "height"
 	default:
-		return "unknown"
+		return axisUnknownStr
 	}
 }
+
+const axisUnknownStr = "unknown"
 
 // SizeExpr represents an explicit width or height configuration
 // before runtime startup. It supports positive pixel values,
@@ -62,9 +64,7 @@ func (e SizeExpr) IsPercentage() bool {
 // (bare integer or integer with "px" suffix).
 func (e SizeExpr) IsPixels() bool {
 	raw := strings.TrimSpace(e.Raw)
-	if strings.HasSuffix(raw, "px") {
-		raw = strings.TrimSuffix(raw, "px")
-	}
+	raw = strings.TrimSuffix(raw, "px")
 	_, err := strconv.Atoi(raw)
 	return err == nil
 }
@@ -100,9 +100,7 @@ func (e SizeExpr) Resolve(baseSize int) (int, error) {
 		return pixels, nil
 	}
 
-	if strings.HasSuffix(raw, "px") {
-		raw = strings.TrimSuffix(raw, "px")
-	}
+	raw = strings.TrimSuffix(raw, "px")
 	pixels, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil {
 		return 0, ErrInvalidConfig(fmt.Sprintf("invalid pixel expression %q", e.Raw))

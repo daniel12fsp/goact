@@ -88,7 +88,7 @@ func Image(props image.Props, opts ...Option) *render.RenderNode {
 
 // InputField creates a text input leaf node with the given text content, cursor
 // position, selection range, placeholder, binding, and options.
-func InputField(text string, cursorPos int, selStart int, selEnd int, placeholder string, binding *input.Binding, opts ...Option) *render.RenderNode {
+func InputField(text string, cursorPos, selStart, selEnd int, placeholder string, binding *input.Binding, opts ...Option) *render.RenderNode {
 	cfg := applyOptions(KindInputField, opts)
 	n := &render.RenderNode{
 		Kind:                        KindInputField,
@@ -206,7 +206,9 @@ func setStyle(n *render.RenderNode, s styles.Descriptor) {
 
 func stableStyleID(s styles.Descriptor) styles.ID {
 	h := fnv.New64a()
-	_, _ = fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v", s.Background, s.Foreground, s.Opacity, s.Width, s.Height, s.Padding, s.Margin)
+	if _, err := fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v", s.Background, s.Foreground, s.Opacity, s.Width, s.Height, s.Padding, s.Margin); err != nil {
+		return styles.ID("dsl-hash-error")
+	}
 	return styles.ID(fmt.Sprintf("dsl-%x", h.Sum64()))
 }
 

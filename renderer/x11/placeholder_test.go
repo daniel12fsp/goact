@@ -1,6 +1,7 @@
 package x11
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -34,6 +35,9 @@ func TestPlaceholderColorRoundTrip(t *testing.T) {
 	paintCalled := false
 
 	paint := func(width, height int, color [4]uint8) error {
+		if width <= 0 || height <= 0 {
+			return errors.New("invalid dimensions")
+		}
 		paintCalled = true
 		captured = color
 		return nil

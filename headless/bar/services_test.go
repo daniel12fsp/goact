@@ -56,7 +56,7 @@ func TestFakeCPUServiceError(t *testing.T) {
 
 	f.SetError(errTest)
 	_, err := f.CPU()
-	if err != errTest {
+	if !errors.Is(err, errTest) {
 		t.Errorf("CPU error: want %v, got %v", errTest, err)
 	}
 }
@@ -77,7 +77,7 @@ func TestFakeCPUServicePushSequence(t *testing.T) {
 
 	// Second call returns second pushed result.
 	u2, err2 := f.CPU()
-	if u2 != 20.0 || err2 != errTest {
+	if u2 != 20.0 || !errors.Is(err2, errTest) {
 		t.Errorf("second push: want (20, errTest), got (%v, %v)", u2, err2)
 	}
 
@@ -134,7 +134,7 @@ func TestFakeVolumeServiceError(t *testing.T) {
 
 	f.SetError(errTest)
 	_, _, err := f.Volume()
-	if err != errTest {
+	if !errors.Is(err, errTest) {
 		t.Errorf("Volume error: want %v, got %v", errTest, err)
 	}
 }
@@ -170,7 +170,7 @@ func TestFakeVolumeServicePushSequence(t *testing.T) {
 
 	// Second call.
 	l2, m2, e2 := f.Volume()
-	if l2 != 0.0 || !m2 || e2 != errTest {
+	if l2 != 0.0 || !m2 || !errors.Is(e2, errTest) {
 		t.Errorf("second push: want (0, true, errTest), got (%v, %v, %v)", l2, m2, e2)
 	}
 }
@@ -275,7 +275,7 @@ func TestVolumeSnapshot(t *testing.T) {
 	if !snap.Muted {
 		t.Error("expected Muted=true")
 	}
-	if snap.Error != errTest {
+	if !errors.Is(snap.Error, errTest) {
 		t.Errorf("Error: want %v, got %v", errTest, snap.Error)
 	}
 }

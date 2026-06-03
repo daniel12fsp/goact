@@ -12,7 +12,6 @@
 //
 // Seams are injectable: tests replace the rasterizer to verify
 // the renderer behaviour without connecting to an X display.
-
 package x11
 
 import (

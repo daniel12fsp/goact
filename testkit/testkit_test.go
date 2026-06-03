@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"errors"
 	"go/parser"
 	"go/token"
 	"os"
@@ -184,15 +185,15 @@ func TestDriverErrorInjection(t *testing.T) {
 	d.SetPresentError(ErrTest)
 
 	_, err := d.Init(core.WindowConfig{})
-	if err != ErrTest {
+	if !errors.Is(err, ErrTest) {
 		t.Errorf("Init: want ErrTest, got %v", err)
 	}
 
-	if _, err := d.Poll(); err != ErrTest {
+	if _, err := d.Poll(); !errors.Is(err, ErrTest) {
 		t.Errorf("Poll: want ErrTest, got %v", err)
 	}
 
-	if err := d.Present(); err != ErrTest {
+	if err := d.Present(); !errors.Is(err, ErrTest) {
 		t.Errorf("Present: want ErrTest, got %v", err)
 	}
 }
@@ -465,7 +466,7 @@ func TestDriverSetCursorError(t *testing.T) {
 
 	d.SetCursorError(ErrTest)
 	err := d.SetCursor(core.CursorText)
-	if err != ErrTest {
+	if !errors.Is(err, ErrTest) {
 		t.Errorf("SetCursor: want ErrTest, got %v", err)
 	}
 }
@@ -507,11 +508,11 @@ func TestDriverClipboardError(t *testing.T) {
 	cb := d.Clipboard()
 
 	_, err := cb.Read(core.ClipboardText)
-	if err != ErrTest {
+	if !errors.Is(err, ErrTest) {
 		t.Errorf("Clipboard.Read: want ErrTest, got %v", err)
 	}
 
-	if err := cb.Write(core.ClipboardText, "x"); err != ErrTest {
+	if err := cb.Write(core.ClipboardText, "x"); !errors.Is(err, ErrTest) {
 		t.Errorf("Clipboard.Write: want ErrTest, got %v", err)
 	}
 }
@@ -696,7 +697,7 @@ func TestDiagnosticsFormat(t *testing.T) {
 	rt := core.NewRuntime(NewClock(), 0)
 	diag := NewDiagnostics(rt)
 	s := diag.Format()
-	if len(s) == 0 {
+	if s == "" {
 		t.Error("expected non-empty diagnostics string")
 	}
 }

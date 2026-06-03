@@ -169,22 +169,6 @@ func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProvi
 
 // --- bitmap text + input field (cursor, selection, placeholder) ---
 
-// scrollToCaret computes the horizontal scroll offset so that cursorX is
-// visible within the viewport. viewportWidth is the usable width
-// (rect width minus padding). cursorX is the pixel x position of the
-// cursor relative to the text origin. scrollX is the current scroll
-// offset. Returns the new scroll offset clamped so text aligns to left
-// when possible.
-func scrollToCaret(cursorX, viewportWidth, currentScroll int) int {
-	if cursorX < currentScroll {
-		return cursorX
-	}
-	if cursorX > currentScroll+viewportWidth {
-		return cursorX - viewportWidth
-	}
-	return currentScroll
-}
-
 func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
 	cr := cs.current()
 
@@ -257,28 +241,34 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	fg := fgOrDefault(r, resolvedStyle)
 
-	// Compute rune → pixel advance for cursor and selection positioning.
 	glyphAdvances := computeGlyphAdvances(face, text)
 	totalTextW := sumAdvances(glyphAdvances, 0, len(glyphAdvances))
 
-	// Scroll-to-caret: compute viewport and scroll offset for overflowing text.
 	viewportW := rectW - int(padLeft)*2
 	if viewportW < 1 {
 		viewportW = 1
 	}
-	scrollX := 0
+	scrollX, drawOriginX := r.computeTextScroll(inp, isInput, viewportW, originX, glyphAdvances, totalTextW)
+
+	r.renderTextContent(buf, cs, inp, isInput, face, text, isPlaceholder,
+		fg, glyphAdvances, totalTextW, viewportW, drawOriginX, originY, baseline, lineHeight, scrollX)
+}
+
+func (r *Rasterizer) computeTextScroll(inp layout.InputFieldData, isInput bool, viewportW, originX int, glyphAdvances []int, totalTextW int) (scrollX, drawOriginX int) {
 	if isInput {
 		scrollX = core.ClampInputScrollOffset(inp.ScrollOffset, viewportW, glyphAdvances)
 		if totalTextW > viewportW {
 			scrollX = core.EnsureInputCursorVisible(inp.CursorPos, viewportW, scrollX, glyphAdvances)
 		}
 	}
-
-	drawOriginX := originX - scrollX
+	drawOriginX = originX - scrollX
 	if isInput && totalTextW <= viewportW && inp.Alignment == int(core.InputAlignEnd) {
 		drawOriginX = originX + viewportW - totalTextW
 	}
+	return
+}
 
+func (r *Rasterizer) renderTextContent(buf *adapter.PixelBuffer, cs *clipStack, inp layout.InputFieldData, isInput bool, face font.Face, text string, isPlaceholder bool, fg *styles.Color, glyphAdvances []int, totalTextW, viewportW, drawOriginX, originY, baseline, lineHeight, scrollX int) {
 	// Selection highlight: draw behind the text.
 	if isInput && inp.SelectionStart != inp.SelectionEnd {
 		selStart, selEnd := normalizeSelection(inp.SelectionStart, inp.SelectionEnd, len([]rune(text)))
@@ -294,7 +284,7 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	// For placeholder text, dim the foreground.
 	drawColor := fg
 	if isPlaceholder {
-		dimmed := dimColor(*fg, 100) // ~40% opacity
+		dimmed := dimColor(*fg, 100)
 		drawColor = &dimmed
 	}
 
@@ -313,21 +303,21 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	}
 
 	if isInput {
-		drawInputOverflowIndicators(buf, r, inp, originX, originY, viewportW, lineHeight, scrollX, totalTextW, cs.current())
-	}
+		drawInputOverflowIndicators(buf, r, inp, drawOriginX+scrollX, originY, viewportW, lineHeight, scrollX, totalTextW, cs.current())
 
-	// Cursor bar: drawn after text only when blink is visible.
-	if isInput && inp.HasFocus && r.cursorBlinkVisible {
-		cursorPos := inp.CursorPos
-		runes := []rune(text)
-		if cursorPos > len(runes) {
-			cursorPos = len(runes)
+		// Cursor bar: drawn after text only when blink is visible.
+		if inp.HasFocus && r.cursorBlinkVisible {
+			cursorPos := inp.CursorPos
+			runes := []rune(text)
+			if cursorPos > len(runes) {
+				cursorPos = len(runes)
+			}
+			if cursorPos < 0 {
+				cursorPos = 0
+			}
+			cursorDrawX := drawOriginX + sumAdvances(glyphAdvances, 0, cursorPos)
+			drawCursor(buf, face, cursorDrawX, originY, baseline, 0, fg, cs.current())
 		}
-		if cursorPos < 0 {
-			cursorPos = 0
-		}
-		cursorDrawX := drawOriginX + sumAdvances(glyphAdvances, 0, cursorPos)
-		drawCursor(buf, face, cursorDrawX, originY, baseline, 0, fg, cs.current())
 	}
 }
 
@@ -352,7 +342,7 @@ func overflowIndicatorColor(r *Rasterizer, sid styles.ID) styles.Color {
 
 // drawCursor draws a 1px-wide vertical cursor bar at the given x position.
 // The cursor spans the full line height (LineHeight from font metrics).
-func drawCursor(buf *adapter.PixelBuffer, face font.Face, x, y, baseline int, _ int, color *styles.Color, clipRect image.Rectangle) {
+func drawCursor(buf *adapter.PixelBuffer, face font.Face, x, y, _, _ int, color *styles.Color, clipRect image.Rectangle) {
 	cursorH := face.Metrics().LineHeight
 	if cursorH < 1 {
 		cursorH = face.Metrics().Height

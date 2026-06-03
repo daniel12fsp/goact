@@ -177,7 +177,7 @@ func TestBarX11SnapshotOverwrite(t *testing.T) {
 	if err := renderhless.SavePNG(buf1, outputPath); err != nil {
 		t.Fatalf("first SavePNG: %v", err)
 	}
-	drv1.Close()
+	_ = drv1.Close()
 
 	// Second snapshot with different state.
 	drv2 := x11driver.NewDriver()
@@ -209,7 +209,7 @@ func TestBarX11SnapshotOverwrite(t *testing.T) {
 	if err := renderhless.SavePNG(buf2, outputPath); err != nil {
 		t.Fatalf("second SavePNG: %v", err)
 	}
-	drv2.Close()
+	_ = drv2.Close()
 
 	// Verify the overwritten file is valid.
 	info, err := os.Stat(outputPath)
@@ -242,7 +242,7 @@ func TestBarX11SnapshotNoDisplay(t *testing.T) {
 	drv := x11driver.NewDriver()
 	_, err := drv.Init(core.WindowConfig{Width: 800, Height: 32, Title: "No Display Test"})
 	if err == nil {
-		drv.Close()
+		_ = drv.Close()
 		t.Fatal("expected driver init error when DISPLAY is unset, got nil")
 	}
 	// The driver init error when no display is available should mention

@@ -117,7 +117,7 @@ func TestGenerateReport_SupportedFixtureMissingExpectedRects(t *testing.T) {
 			{
 				ID:         "missing-rects",
 				Source:     "local:t",
-				Status:     "supported",
+				Status:     StatusSupported,
 				Viewport:   Viewport{Width: 100, Height: 100},
 				Tree:       []byte(`{}`),
 				GoldenPath: "test.png",
@@ -144,7 +144,7 @@ func TestGenerateReport_SupportedFixtureMissingGoldenPath(t *testing.T) {
 			{
 				ID:            "no-golden",
 				Source:        "local:t",
-				Status:        "supported",
+				Status:        StatusSupported,
 				Viewport:      Viewport{Width: 100, Height: 100},
 				Tree:          []byte(`{}`),
 				ExpectedRects: []ExpectedRect{{X: 0, Y: 0, Width: 50, Height: 50}},
@@ -168,7 +168,7 @@ func TestGenerateReport_KnownFailureMissingMetadata(t *testing.T) {
 			{
 				ID:       "kf-no-meta",
 				Source:   "local:t",
-				Status:   "known-failure",
+				Status:   StatusKnownFailure,
 				Viewport: Viewport{Width: 100, Height: 100},
 				Tree:     []byte(`{}`),
 			},
@@ -223,7 +223,7 @@ func TestGenerateReport_KnownFailuresListed(t *testing.T) {
 	// Collect fixture IDs from manifest that are known-failure.
 	wantIDs := make(map[string]bool)
 	for _, fx := range m.Fixtures {
-		if fx.Status == "known-failure" {
+		if fx.Status == StatusKnownFailure {
 			wantIDs[fx.ID] = true
 		}
 	}
@@ -284,7 +284,7 @@ func TestGenerateReport_SupportedIDsListed(t *testing.T) {
 
 	// All supported fixture IDs must be in the SupportedIDs list.
 	for _, fx := range m.Fixtures {
-		if fx.Status != "supported" {
+		if fx.Status != StatusSupported {
 			continue
 		}
 		found := false

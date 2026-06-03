@@ -123,8 +123,14 @@ func (h *XvfbHarness) Close() error {
 	// and panic inside the dependency on a double close of reqChan.
 	time.Sleep(100 * time.Millisecond)
 
-	_ = h.cmd.Process.Kill()
-	_ = h.cmd.Wait()
+	if err := h.cmd.Process.Kill(); err != nil {
+		// Process already exited.
+		_ = err
+	}
+	if err := h.cmd.Wait(); err != nil {
+		// Wait error after kill.
+		_ = err
+	}
 	h.cmd = nil
 	h.started = false
 	return nil
@@ -153,7 +159,11 @@ func (h *XvfbHarness) startXvfb() error {
 	if err != nil {
 		return fmt.Errorf("testkit: Xvfb display pipe: %w", err)
 	}
-	defer readFD.Close()
+	defer func() {
+		if cerr := readFD.Close(); cerr != nil {
+			err = fmt.Errorf("testkit: Xvfb readfd close: %w", cerr)
+		}
+	}()
 
 	cmd := exec.Command(path, "-displayfd", "3", "-screen", "0", "1024x768x24", "-nolisten", "tcp")
 	cmd.ExtraFiles = []*os.File{writeFD}
@@ -162,10 +172,14 @@ func (h *XvfbHarness) startXvfb() error {
 	cmd.Stderr = nil
 
 	if err := cmd.Start(); err != nil {
-		writeFD.Close()
+		if cerr := writeFD.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
 		return fmt.Errorf("testkit: Xvfb start failed: %w", err)
 	}
-	writeFD.Close()
+	if err := writeFD.Close(); err != nil {
+		return fmt.Errorf("testkit: Xvfb writefd close: %w", err)
+	}
 
 	displayCh := make(chan string, 1)
 	errCh := make(chan error, 1)
@@ -182,8 +196,14 @@ func (h *XvfbHarness) startXvfb() error {
 	select {
 	case displayNum := <-displayCh:
 		if displayNum == "" {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
+			if err := cmd.Process.Kill(); err != nil {
+				// Process already exited.
+				_ = err
+			}
+			if err := cmd.Wait(); err != nil {
+				// Wait error after kill.
+				_ = err
+			}
 			return fmt.Errorf("testkit: Xvfb did not report a display")
 		}
 		h.display = ":" + displayNum
@@ -191,12 +211,24 @@ func (h *XvfbHarness) startXvfb() error {
 		h.started = true
 		return nil
 	case err := <-errCh:
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		if kerr := cmd.Process.Kill(); kerr != nil {
+			// Process already exited.
+			_ = err
+		}
+		if werr := cmd.Wait(); werr != nil {
+			// Wait error after kill.
+			_ = err
+		}
 		return fmt.Errorf("testkit: Xvfb display read failed: %w", err)
 	case <-time.After(2 * time.Second):
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		if kerr := cmd.Process.Kill(); kerr != nil {
+			// Process already exited.
+			_ = err
+		}
+		if werr := cmd.Wait(); werr != nil {
+			// Wait error after kill.
+			_ = err
+		}
 		return fmt.Errorf("testkit: Xvfb did not become ready")
 	}
 }

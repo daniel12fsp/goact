@@ -6,6 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+)
+
+// Fixture status constants.
+const (
+	StatusSupported    = "supported"
+	StatusKnownFailure = "known-failure"
 )
 
 // ---------------------------------------------------------------------------
@@ -66,9 +73,9 @@ func (fx *FixtureEntry) Validate() error {
 	if fx.Source == "" {
 		return fmt.Errorf("fixture %q: source is required", fx.ID)
 	}
-	if fx.Status != "supported" && fx.Status != "known-failure" {
+	if fx.Status != StatusSupported && fx.Status != StatusKnownFailure {
 		return fmt.Errorf("fixture %q: status must be %q or %q, got %q",
-			fx.ID, "supported", "known-failure", fx.Status)
+			fx.ID, StatusSupported, StatusKnownFailure, fx.Status)
 	}
 	if fx.Viewport.Width <= 0 || fx.Viewport.Height <= 0 {
 		return fmt.Errorf("fixture %q: viewport width and height must be positive, got %dx%d",
@@ -77,7 +84,7 @@ func (fx *FixtureEntry) Validate() error {
 	if len(fx.Tree) == 0 {
 		return fmt.Errorf("fixture %q: tree field is required", fx.ID)
 	}
-	if fx.Status == "supported" {
+	if fx.Status == StatusSupported {
 		if len(fx.ExpectedRects) == 0 {
 			return fmt.Errorf("fixture %q: supported fixtures must specify expectedRects", fx.ID)
 		}
@@ -86,7 +93,7 @@ func (fx *FixtureEntry) Validate() error {
 			return fmt.Errorf("fixture %q: supported fixtures must specify goldenPath", fx.ID)
 		}
 	}
-	if fx.Status == "known-failure" {
+	if fx.Status == StatusKnownFailure {
 		if fx.KnownFailure == nil {
 			return fmt.Errorf("fixture %q: known-failure fixtures must include knownFailure metadata", fx.ID)
 		}
@@ -150,7 +157,7 @@ func (kf *KnownFailure) Validate() error {
 
 // LoadManifest reads, parses, and validates a manifest from the given path.
 func LoadManifest(path string) (*Manifest, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("reading manifest: %w", err)
 	}

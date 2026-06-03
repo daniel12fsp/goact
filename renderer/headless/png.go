@@ -2,12 +2,16 @@ package headless
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/png"
 	"os"
+	"path/filepath"
 
 	adapter "toolkit/adapter/headless"
 )
+
+var errInvalidImageDimensions = errors.New("headless: invalid image dimensions")
 
 // EncodePNG encodes a PixelBuffer into PNG-format bytes. The encoded PNG
 // uses NRGBA colour model so every pixel is explicitly stored regardless
@@ -46,7 +50,7 @@ func DecodePNG(data []byte) (*adapter.PixelBuffer, error) {
 	w := bounds.Dx()
 	h := bounds.Dy()
 	if w <= 0 || h <= 0 {
-		return nil, nil
+		return nil, errInvalidImageDimensions
 	}
 	buf := adapter.NewPixelBuffer(w, h)
 
@@ -89,14 +93,14 @@ func SavePNG(buf *adapter.PixelBuffer, path string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	return os.WriteFile(path, data, 0o600)
 }
 
 // LoadPNG reads a PNG file from the given path and decodes it into a new
 // PixelBuffer. Returns an error if the file cannot be read or is not a
 // valid PNG image.
 func LoadPNG(path string) (*adapter.PixelBuffer, error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}

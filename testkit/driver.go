@@ -10,6 +10,8 @@ import (
 	"toolkit/core"
 )
 
+const evtSourceTestkit = "testkit"
+
 // Capability names for opt-in/opt-out capability control.
 const (
 	CapClipboard           = "clipboard"
@@ -164,7 +166,7 @@ func (d *Driver) InjectPointer(x, y float64, button int) {
 	}
 	d.events = append(d.events, core.Event{
 		Type: core.EventClick,
-		Data: core.PointerEventData{X: x, Y: y, Button: button, Buttons: d.heldButtons, Source: "testkit"},
+		Data: core.PointerEventData{X: x, Y: y, Button: button, Buttons: d.heldButtons, Source: evtSourceTestkit},
 	})
 }
 
@@ -174,7 +176,7 @@ func (d *Driver) InjectPointerMove(x, y float64) {
 	d.lastY = y
 	d.events = append(d.events, core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: x, Y: y, Buttons: d.heldButtons, Source: "testkit"},
+		Data: core.PointerEventData{X: x, Y: y, Buttons: d.heldButtons, Source: evtSourceTestkit},
 	})
 }
 
@@ -186,7 +188,7 @@ func (d *Driver) InjectPointerUp(button int) {
 	}
 	d.events = append(d.events, core.Event{
 		Type: core.EventPointer,
-		Data: core.PointerEventData{X: d.lastX, Y: d.lastY, Button: button, Buttons: d.heldButtons, Source: "testkit"},
+		Data: core.PointerEventData{X: d.lastX, Y: d.lastY, Button: button, Buttons: d.heldButtons, Source: evtSourceTestkit},
 	})
 }
 
@@ -194,7 +196,7 @@ func (d *Driver) InjectPointerUp(button int) {
 func (d *Driver) InjectKeyDown(key string, mods uint16) {
 	d.events = append(d.events, core.Event{
 		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Rune: 0, Key: key, Modifiers: mods, Source: "testkit"},
+		Data: core.KeyEventData{Rune: 0, Key: key, Modifiers: mods, Source: evtSourceTestkit},
 	})
 }
 
@@ -202,7 +204,7 @@ func (d *Driver) InjectKeyDown(key string, mods uint16) {
 func (d *Driver) InjectKeyUp(key string, mods uint16) {
 	d.events = append(d.events, core.Event{
 		Type: core.EventKeyUp,
-		Data: core.KeyEventData{Rune: 0, Key: key, Modifiers: mods, Source: "testkit"},
+		Data: core.KeyEventData{Rune: 0, Key: key, Modifiers: mods, Source: evtSourceTestkit},
 	})
 }
 
@@ -211,7 +213,7 @@ func (d *Driver) InjectKeyUp(key string, mods uint16) {
 func (d *Driver) InjectRune(r rune, mods uint16) {
 	d.events = append(d.events, core.Event{
 		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Rune: r, Key: keyNameFromRune(r), Modifiers: mods, Source: "testkit"},
+		Data: core.KeyEventData{Rune: r, Key: keyNameFromRune(r), Modifiers: mods, Source: evtSourceTestkit},
 	})
 }
 

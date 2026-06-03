@@ -1,4 +1,4 @@
-// Draw operation types and helpers for platform-neutral rendering.
+// Package render provides draw operation types and helpers for platform-neutral rendering.
 package render
 
 // DrawOpType classifies a draw operation beyond the render node Kind.

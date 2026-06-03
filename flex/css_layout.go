@@ -20,17 +20,6 @@ func isMarginMainAuto(it Item, mainIsWidth bool) (startAuto, endAuto bool) {
 	return it.Margin[0] == MarginAutoSentinel, it.Margin[2] == MarginAutoSentinel
 }
 
-// isMarginCrossAuto reports whether the start or end side has an auto
-// margin on the cross axis.
-func isMarginCrossAuto(it Item, mainIsWidth bool) (startAuto, endAuto bool) {
-	if mainIsWidth {
-		// [top, right, bottom, left]
-		return it.Margin[0] == MarginAutoSentinel, it.Margin[2] == MarginAutoSentinel
-	}
-	// [top, right, bottom, left]
-	return it.Margin[3] == MarginAutoSentinel, it.Margin[1] == MarginAutoSentinel
-}
-
 // ErrUnsupportedWritingMode is returned when an input implies a non-LTR
 // or vertical writing mode, which is outside the content-box compatibility
 // preview scope (REQ-CSS-011).
@@ -130,43 +119,7 @@ func CSSLayout(c Container, items []Item, measurementsFn func(int) IntrinsicMeas
 	copy(resolved, items)
 
 	// Resolve flex-basis for each item.
-	for i := range resolved {
-		basis := resolved[i].Basis
-		switch basis.Kind {
-		case CSSLengthPercent:
-			// Percentage basis resolves against definite inner main size.
-			basisMain := innerMain * basis.Value / 100.0
-			if mainIsWidth {
-				resolved[i].Width = basisMain
-			} else {
-				resolved[i].Height = basisMain
-			}
-
-		case CSSLengthPX, CSSLengthZero:
-			// Px or zero basis sets the content-box main size.
-			if mainIsWidth {
-				resolved[i].Width = basis.Value
-			} else {
-				resolved[i].Height = basis.Value
-			}
-
-		case CSSLengthContent:
-			// Content basis uses intrinsic measurements.
-			if measurementsFn != nil {
-				m := measurementsFn(i)
-				if mainIsWidth {
-					resolved[i].Width = m.PreferredWidth
-				} else {
-					resolved[i].Height = m.PreferredHeight
-				}
-			}
-			// Fallback: if no measurements, keep existing Width/Height.
-
-		case CSSLengthAuto:
-			// Auto basis: defer to the item's existing Width/Height.
-			// No action needed.
-		}
-	}
+	resolveFlexBasisItems(resolved, innerMain, mainIsWidth, measurementsFn)
 
 	rects := Compute(c, resolved)
 
@@ -199,6 +152,40 @@ func CSSLayout(c Container, items []Item, measurementsFn func(int) IntrinsicMeas
 	resolveBaselineAlignment(rects, resolved, c, innerCross, mainIsWidth, measurementsFn)
 
 	return rects
+}
+
+// resolveFlexBasisItems resolves each item's flex-basis into Width or Height
+// on the main axis. resolved is modified in place.
+func resolveFlexBasisItems(resolved []Item, innerMain float64, mainIsWidth bool, measurementsFn func(int) IntrinsicMeasurement) {
+	for i := range resolved {
+		basis := resolved[i].Basis
+		switch basis.Kind {
+		case CSSLengthPercent:
+			basisMain := innerMain * basis.Value / 100.0
+			if mainIsWidth {
+				resolved[i].Width = basisMain
+			} else {
+				resolved[i].Height = basisMain
+			}
+		case CSSLengthPX, CSSLengthZero:
+			if mainIsWidth {
+				resolved[i].Width = basis.Value
+			} else {
+				resolved[i].Height = basis.Value
+			}
+		case CSSLengthContent:
+			if measurementsFn != nil {
+				m := measurementsFn(i)
+				if mainIsWidth {
+					resolved[i].Width = m.PreferredWidth
+				} else {
+					resolved[i].Height = m.PreferredHeight
+				}
+			}
+		case CSSLengthAuto:
+		case CSSLengthNone, CSSLengthNumber:
+		}
+	}
 }
 
 // InnerMainSize returns the container's inner main-axis content-box size
@@ -419,7 +406,7 @@ func resolveBaselineAlignment(rects []Rect, items []Item, c Container, innerCros
 
 // resolveBaselineLine aligns items within a single line using their
 // first baseline offset.
-func resolveBaselineLine(rects []Rect, items []Item, c Container, indices []int, lineCross float64, mainIsWidth bool, measurementsFn func(int) IntrinsicMeasurement) {
+func resolveBaselineLine(rects []Rect, items []Item, c Container, indices []int, _ float64, mainIsWidth bool, measurementsFn func(int) IntrinsicMeasurement) {
 	if len(indices) == 0 {
 		return
 	}
