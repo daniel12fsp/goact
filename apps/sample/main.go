@@ -3,11 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
-	"time"
 
-	headless "toolkit/adapter/headless"
-	x11driver "toolkit/adapter/x11"
 	sampleapp "toolkit/apps/sample/app"
+	boot "toolkit/bootstrap"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/font"
@@ -15,7 +13,6 @@ import (
 	"toolkit/layout"
 	renderhless "toolkit/renderer/headless"
 	"toolkit/styles"
-	"toolkit/ui"
 )
 
 const (
@@ -31,11 +28,6 @@ func resolveFontProvider() font.Provider {
 	return font.BitmapProvider()
 }
 
-type sysClock struct{}
-
-func (sysClock) Now() time.Time                  { return time.Now() }
-func (sysClock) Since(t time.Time) time.Duration { return time.Since(t) }
-
 func main() {
 	overrides, err := core.ParseCLIArgs(os.Args[1:])
 	if err != nil {
@@ -43,230 +35,75 @@ func main() {
 		os.Exit(1)
 	}
 
-	cfg := core.LaunchConfig{
-		Width:  core.ParseSizeExpr(defaultWidth, core.AxisWidth),
-		Height: core.ParseSizeExpr(defaultHeight, core.AxisHeight),
-	}
-	cfg = cfg.ApplyCLIOverrides(overrides)
-	if err := cfg.Validate(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-	if err := cfg.ValidateSnapshot(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-
-	fps := cfg.TargetFPS
-	if fps <= 0 {
-		fps = 60
-	}
-
-	clk := &sysClock{}
-	rt := core.NewRuntime(clk, float64(fps))
-
-	screen := sampleapp.NewSampleScreen()
-
-	baseW, baseH := 1920, 1080
-	wPx, hPx, err := cfg.ResolveLaunchSizes(baseW, baseH)
+	driver, _, _, launchCfg, err := boot.Bootstrap(overrides, defaultWidth, defaultHeight)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
 
-	var driver core.Driver
-	switch cfg.Mode {
-	case core.ModeHeadless:
-		driver = headless.NewDriver(wPx, hPx)
-	default:
-		driver = x11driver.NewDriver()
+	fps := launchCfg.TargetFPS
+	if fps <= 0 {
+		fps = 60
 	}
 
-	wc := core.WindowConfig{Width: wPx, Height: hPx, Title: "Sample"}
-	if _, err := driver.Init(wc); err != nil {
-		fmt.Fprintf(os.Stderr, "error: driver init: %v\n", err)
-		os.Exit(1)
+	screen := sampleapp.NewSampleScreen()
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
+
+	renderFrame := func(w, h int, ops []layout.DrawOp) error {
+		buf := rast.Snapshot(w, h, ops, nil)
+		if d, ok := driver.(core.FrameBufferDrawer); ok {
+			return d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels})
+		}
+		return fmt.Errorf("driver does not support frame buffer drawing")
 	}
 
-	if cfg.Snapshot {
-		runSnapshotSample(screen, driver, wPx, hPx, cfg)
-		return
+	// Snapshot mode: render one frame, save PNG, exit.
+	if launchCfg.Snapshot {
+		exitCode := snapshotSample(screen, driver, rast)
+		os.Exit(exitCode)
 	}
 
-	exitCode := run(screen, rt, driver, fps, cfg.DiagnosticsEnabled)
-	if err := driver.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
-	}
+	exitCode := core.Run(driver, screen, renderFrame, core.RunConfig{
+		FPS:         fps,
+		Diagnostics: launchCfg.DiagnosticsEnabled,
+	})
 	os.Exit(exitCode)
 }
 
-func runSnapshotSample(screen *sampleapp.SampleScreen, driver core.Driver, wPx, hPx int, cfg core.LaunchConfig) {
-	node := screen.Render(nil)
-	tree := ui.Convert(node)
-	viewport := flex.Rect{Width: float64(wPx), Height: float64(hPx)}
-	positionedNodes, _ := layout.LayoutNode(&tree.Root, viewport)
-	ops := layout.BuildDrawOps(positionedNodes)
+// snapshotSample renders a single frame and saves to snapshot-sample.png.
+func snapshotSample(app core.AppDefinition, driver core.Driver, rast *renderhless.Rasterizer) int {
+	w, h := driver.Size()
+	if w <= 0 {
+		w = 640
+	}
+	if h <= 0 {
+		h = 480
+	}
+	vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
-	buf := rast.Snapshot(wPx, hPx, ops, nil)
+	tree := app.Render(vp)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
 
-	switch cfg.Mode {
-	case core.ModeHeadless:
-		hdrv, ok := driver.(*headless.Driver)
-		if !ok {
-			fmt.Fprintf(os.Stderr, "error: snapshot requires headless driver\n")
-			if err := driver.Close(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
-			}
-			os.Exit(1)
-		}
-		if err := hdrv.WriteBackBuffer(buf.Pixels); err != nil {
-			fmt.Fprintf(os.Stderr, "error: snapshot back buffer: %v\n", err)
-			if err := driver.Close(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
-			}
-			os.Exit(1)
-		}
-		if err := driver.Present(); err != nil {
-			fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
-			if err := driver.Close(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
-			}
-			os.Exit(1)
-		}
-	default:
-		if x11drv, ok := driver.(*x11driver.Driver); ok {
-			if err := x11drv.DrawPixelBuffer(buf); err != nil {
-				fmt.Fprintf(os.Stderr, "error: snapshot draw: %v\n", err)
-			}
-			if err := driver.Present(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
-			}
+	buf := rast.Snapshot(w, h, ops, nil)
+
+	if d, ok := driver.(core.FrameBufferDrawer); ok {
+		if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot draw: %v\n", err)
 		}
 	}
-
+	if err := driver.Present(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+	}
 	if err := renderhless.SavePNG(buf, "snapshot-sample.png"); err != nil {
 		fmt.Fprintf(os.Stderr, "error: snapshot: %v\n", err)
-		if err := driver.Close(); err != nil {
-			fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+		if cerr := driver.Close(); cerr != nil {
+			fmt.Fprintf(os.Stderr, "error: driver close: %v\n", cerr)
 		}
-		os.Exit(1)
+		return 1
 	}
 	if err := driver.Close(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
-	}
-	os.Exit(0)
-}
-
-type pixelBufferDrawer interface {
-	DrawPixelBuffer(*headless.PixelBuffer) error
-}
-
-func drawFrame(rast *renderhless.Rasterizer, driver core.Driver, width, height int, ops []layout.DrawOp) error {
-	buf := rast.Snapshot(width, height, ops, nil)
-	if d, ok := driver.(*headless.Driver); ok {
-		return d.WriteBackBuffer(buf.Pixels)
-	}
-	if d, ok := driver.(pixelBufferDrawer); ok {
-		return d.DrawPixelBuffer(buf)
-	}
-	return nil
-}
-
-func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, fps int, diagnosticsEnabled bool) int {
-	pipeline := core.NewEventPipeline()
-	pipeline.SetDirtyCallback(func() { rt.MarkDirty() })
-	pipeline.SetInputActivityCallback(func() { rt.ResetCursorBlink() })
-	pipeline.SetClipboard(driver.Clipboard())
-	pipeline.SetDriver(driver)
-
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
-	rt.MarkDirty()
-
-	var diagWriter *core.DiagnosticsWriter
-	if diagnosticsEnabled {
-		diagWriter = core.NewDiagnosticsWriter(os.Stdout)
-	}
-
-	period := time.Second / time.Duration(fps)
-	ticker := time.NewTicker(period)
-	defer ticker.Stop()
-
-	lastW, lastH := driver.Size()
-
-	for range ticker.C {
-		events, err := driver.Poll()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
-			return 1
-		}
-		if pipeline.Process(events, screen) {
-			rt.MarkDirty()
-		}
-		curW, curH := driver.Size()
-		if curW != lastW || curH != lastH {
-			lastW, lastH = curW, curH
-			rt.MarkDirty()
-		}
-
-		if !rt.IsDirty() && pipeline.HasFocusedInput() && rt.CursorBlinkDue() {
-			rt.MarkDirty()
-		}
-
-		if rt.BeginFrame() {
-			frameStart := time.Now()
-			w, h := driver.Size()
-			if w <= 0 {
-				w = 640
-			}
-			if h <= 0 {
-				h = 480
-			}
-			viewport := flex.Rect{Width: float64(w), Height: float64(h)}
-
-			node := screen.Render(nil)
-			tree := ui.Convert(node)
-			pipeline.PropagateStatus(&tree.Root)
-			pipeline.PropagateFocus(&tree.Root)
-			positionedNodes, regions := layout.LayoutNode(&tree.Root, viewport)
-			ops := layout.BuildDrawOps(positionedNodes)
-
-			hitResults := make([]core.HitResult, len(regions))
-			for i, r := range regions {
-				hitResults[i] = core.HitResult{Target: screen.TargetForRegion(r), Region: r}
-			}
-			pipeline.UpdateTree(hitResults)
-
-			rast.SetCursorBlinkVisible(rt.CursorBlinkVisible())
-
-			if err := drawFrame(rast, driver, w, h, ops); err != nil {
-				fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
-				return 1
-			}
-			if err := driver.Present(); err != nil {
-				fmt.Fprintf(os.Stderr, "error: driver present: %v\n", err)
-				return 1
-			}
-			rt.EndFrame()
-
-			if diagWriter != nil {
-				cs := rt.Counters()
-				diag := core.FrameDiagnostics{
-					FrameIndex:         cs.TotalFrames + cs.IdleFrames - 1,
-					TotalFrameDuration: time.Since(frameStart),
-					Rendered:           true,
-				}
-				_ = diagWriter.WriteFrame(diag) //nolint:errcheck // diagnostics write failures are non-critical
-			}
-		} else if diagWriter != nil {
-			cs := rt.Counters()
-			diag := core.FrameDiagnostics{
-				FrameIndex:    cs.TotalFrames + cs.IdleFrames - 1,
-				Rendered:      false,
-				SkippedReason: "clean",
-			}
-			_ = diagWriter.WriteFrame(diag) //nolint:errcheck // diagnostics write failures are non-critical
-		}
 	}
 	return 0
 }

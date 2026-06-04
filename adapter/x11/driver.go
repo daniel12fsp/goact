@@ -207,6 +207,13 @@ func (d *Driver) Poll() ([]core.Event, error) {
 	return events, nil
 }
 
+// DrawFrameBuffer implements core.FrameBufferDrawer.
+func (d *Driver) DrawFrameBuffer(buf core.FrameBuffer) error {
+	pb := adapter.NewPixelBuffer(buf.Width, buf.Height)
+	copy(pb.Pixels, buf.Pixels)
+	return d.DrawPixelBuffer(pb)
+}
+
 // DrawPixelBuffer writes an RGBA pixel buffer into the visible X11 window.
 func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
 	d.mu.Lock()

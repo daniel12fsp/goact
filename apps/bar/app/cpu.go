@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"toolkit/render"
+	"toolkit/signal"
 	"toolkit/ui"
 )
 
@@ -11,37 +11,36 @@ var cpuErrStyle = ui.NewStyle(
 	ui.Foreground(ui.RGB(255, 0, 0)),
 )
 
+// CPUSegment renders CPU usage from signals.
 type CPUSegment struct {
-	usage   float64
-	pollErr error
+	usage *signal.Signal[float64]
+	err   *signal.Signal[bool]
 }
 
-func NewCPUSegment() *CPUSegment {
-	return &CPUSegment{}
+// NewCPUSegment creates a CPUSegment bound to the given signals.
+func NewCPUSegment(usage *signal.Signal[float64], err *signal.Signal[bool]) *CPUSegment {
+	return &CPUSegment{usage: usage, err: err}
 }
 
-func (s *CPUSegment) Update(usage float64, err error) {
-	s.usage = usage
-	s.pollErr = err
-}
+// Usage returns the current usage value for testing.
+func (s *CPUSegment) Usage() float64 { return s.usage.Get() }
 
-func (s *CPUSegment) Usage() float64 { return s.usage }
-func (s *CPUSegment) Err() error     { return s.pollErr }
+// HasErr returns whether there is a poll error for testing.
+func (s *CPUSegment) HasErr() bool { return s.err.Get() }
 
-func (s *CPUSegment) renderNode() *ui.Node {
+// Render returns the CPU segment render tree.
+func (s *CPUSegment) Render() *ui.Node {
 	iconNode := ui.Image(IconCPUSource)
 
+	usage := s.usage.Get()
+	hasErr := s.err.Get()
+
 	var textNode *ui.Node
-	if s.pollErr != nil {
+	if hasErr {
 		textNode = ui.Text("ERR", ui.WithStyle(cpuErrStyle))
 	} else {
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(s.usage)))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(usage)))
 	}
 
 	return ui.View([]any{iconNode, textNode})
-}
-
-func (s *CPUSegment) Render() *render.RenderNode {
-	tree := ui.Convert(s.renderNode())
-	return &tree.Root
 }

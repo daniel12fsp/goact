@@ -1,5 +1,10 @@
 package core
 
+import (
+	"toolkit/flex"
+	"toolkit/render"
+)
+
 // AppIdentity identifies a runnable application.
 type AppIdentity string
 
@@ -9,22 +14,21 @@ const (
 )
 
 // AppDefinition is the interface a reusable application implements.
-// Apps live outside command directories and implement this contract
-// so the shared runner can start, update, and close them.
+// Apps are signal-driven: the framework calls Render when any tracked
+// signal changes. Goroutines owned by the app push updates to signals.
+//
+// AppDefinition also implements Target so it can be used directly
+// with the event pipeline.
 type AppDefinition interface {
+	Target
+
 	// Identity returns the unique app identity.
 	Identity() AppIdentity
 
-	// Init initialises app state. Called once before the frame loop.
-	// A nil error indicates successful initialisation.
-	Init() error
-
-	// HandleEvent delivers a platform or lifecycle event to the app.
-	HandleEvent(event Event)
-
-	// Update advances app state by the given delta time in seconds.
-	// Called on every active frame tick.
-	Update(delta float64)
+	// Render returns the current render tree for the given viewport.
+	// Called inside a signal.Tracker.Track scope — any signal.Get()
+	// calls inside Render automatically register dependencies.
+	Render(viewport flex.Rect) *render.RenderTree
 
 	// Close releases app resources. Called during shutdown.
 	Close() error
@@ -76,44 +80,31 @@ func (c LaunchConfig) Validate() error {
 	return nil
 }
 
-// RuntimeConfig aggregates all dependencies needed to launch an app.
-type RuntimeConfig struct {
-	// App is the application to run. Required, non-nil.
-	App AppDefinition
+// RunConfig supplies optional parameters to core.Run.
+type RunConfig struct {
+	// FPS is the target frames per second. Zero means default (60).
+	FPS int
 
-	// LaunchConfig supplies explicit startup parameters.
-	LaunchConfig LaunchConfig
+	// ImageProviders supplies pixel image sources for rasterisation.
+	ImageProviders map[string]PixelImageProvider
 
-	// Driver is the platform lifecycle and event source. Required.
-	Driver Driver
+	// Snapshot requests a single-frame render and PNG save, then exit.
+	Snapshot bool
 
-	// Scheduler drives frame timing. Required, deterministic in tests.
-	Scheduler Scheduler
+	// SnapshotOutput names the output PNG file. Defaults to "snapshot.png".
+	SnapshotOutput string
 
-	// Clock supplies time. Required, deterministic in tests.
+	// Diagnostics enables per-frame JSON Lines diagnostics on stdout.
+	Diagnostics bool
+
+	// Clock supplies time. When nil, a real system clock is used.
+	// Set to a testkit clock for deterministic tests.
 	Clock Clock
-
-	// TargetFPS overrides LaunchConfig.TargetFPS when set.
-	TargetFPS int
-
-	// DiagnosticsEnabled overrides LaunchConfig.DiagnosticsEnabled when set.
-	DiagnosticsEnabled bool
 }
 
-// Validate checks that all required dependencies are present.
-// Returns the first validation error encountered.
-func (c RuntimeConfig) Validate() error {
-	if c.App == nil {
-		return ErrInvalidConfig("runtime: app is nil")
-	}
-	if c.Driver == nil {
-		return ErrInvalidConfig("runtime: driver is nil")
-	}
-	if c.Scheduler == nil {
-		return ErrInvalidConfig("runtime: scheduler is nil")
-	}
-	if c.Clock == nil {
-		return ErrInvalidConfig("runtime: clock is nil")
-	}
-	return c.LaunchConfig.Validate()
+// Starter is an optional interface apps implement when they need to
+// start background goroutines after construction but before the
+// render loop begins.
+type Starter interface {
+	Start() error
 }

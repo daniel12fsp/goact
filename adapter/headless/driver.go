@@ -420,11 +420,17 @@ func (d *Driver) Image() (width, height int, pixels []byte) {
 	return d.frontBuf.Width, d.frontBuf.Height, cp
 }
 
+// DrawFrameBuffer implements core.FrameBufferDrawer.
+func (d *Driver) DrawFrameBuffer(buf core.FrameBuffer) error {
+	return d.WriteBackBuffer(buf.Pixels)
+}
+
 // compile-time interface checks.
 var (
-	_ core.Driver       = (*Driver)(nil)
-	_ core.RasterTarget = (*Driver)(nil)
-	_ core.Clipboard    = (*Clipboard)(nil)
-	_ core.ImageRef     = (*headlessImage)(nil)
-	_ core.Target       = (*headlessTarget)(nil)
+	_ core.Driver            = (*Driver)(nil)
+	_ core.RasterTarget      = (*Driver)(nil)
+	_ core.FrameBufferDrawer = (*Driver)(nil)
+	_ core.Clipboard         = (*Clipboard)(nil)
+	_ core.ImageRef          = (*headlessImage)(nil)
+	_ core.Target            = (*headlessTarget)(nil)
 )

@@ -104,28 +104,10 @@ func (h *Harness) BuildSnapshot() core.RuntimeSnapshot {
 		Build()
 }
 
-// RunConfig creates a RuntimeConfig wired to this harness's components.
-// The LaunchConfig is populated with the harness surface dimensions
-// as pixel size expressions. The caller must provide a non-nil AppDefinition.
-func (h *Harness) RunConfig(app core.AppDefinition, snapshot bool) core.RuntimeConfig {
-	lc := core.LaunchConfig{
-		Width:  core.ParseSizeExpr(intToStr(h.width), core.AxisWidth),
-		Height: core.ParseSizeExpr(intToStr(h.height), core.AxisHeight),
-		Mode:   core.ModeHeadless,
-	}
-	if snapshot {
-		lc.Snapshot = true
-	}
-	// Resolve size expressions immediately so Validate works.
-	lc.Width.ResolvedPixels = h.width
-	lc.Height.ResolvedPixels = h.height
-
-	return core.RuntimeConfig{
-		App:          app,
-		LaunchConfig: lc,
-		Driver:       h.Driver,
-		Scheduler:    h.Scheduler,
-		Clock:        h.Clock,
+// TestRunConfig returns a core.RunConfig wired to this harness's clock.
+func (h *Harness) TestRunConfig() core.RunConfig {
+	return core.RunConfig{
+		Clock: h.Clock,
 	}
 }
 
@@ -165,31 +147,6 @@ func (h *Harness) Width() int { return h.width }
 
 // Height returns the configured surface height.
 func (h *Harness) Height() int { return h.height }
-
-// intToStr is a small helper that avoids importing strconv in test harness.
-func intToStr(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	buf := make([]byte, 0, 12)
-	neg := false
-	if n < 0 {
-		neg = true
-		n = -n
-	}
-	for n > 0 {
-		buf = append(buf, byte('0'+n%10))
-		n /= 10
-	}
-	if neg {
-		buf = append(buf, '-')
-	}
-	// Reverse
-	for i, j := 0, len(buf)-1; i < j; i, j = i+1, j-1 {
-		buf[i], buf[j] = buf[j], buf[i]
-	}
-	return string(buf)
-}
 
 // AssertRequiredDependency checks that dep is non-nil. If nil, it
 // returns ErrMissingDependency with the given name.

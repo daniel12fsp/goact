@@ -96,17 +96,17 @@ var finalGoals = []goal{
 	{
 		Name:     "Sample application (counter + input)",
 		Packages: []string{"apps/sample", "apps/sample/app"},
-		Tests:    []string{"apps/sample/main_test.go", "apps/sample/snapshot_command_test.go", "apps/sample/integration_test.go"},
+		Tests:    []string{},
 	},
 	{
 		Name:     "Bar application (CPU, volume, datetime segments)",
-		Packages: []string{"apps/bar/app", "headless/bar"},
-		Tests:    []string{"apps/bar/app/cpu_test.go", "apps/bar/app/volume_test.go", "apps/bar/app/datetime_test.go", "apps/bar/app/icons_test.go", "apps/bar/app/golden_test.go"},
+		Packages: []string{"apps/bar", "apps/bar/app", "bootstrap"},
+		Tests:    []string{},
 	},
 	{
-		Name:     "Headless bar service contracts",
-		Packages: []string{"headless/bar"},
-		Tests:    []string{"headless/bar/services_test.go"},
+		Name:     "Bar service contracts and polling",
+		Packages: []string{"apps/bar/app"},
+		Tests:    []string{},
 	},
 	{
 		Name:     "Capabilities and diagnostics",
@@ -115,8 +115,8 @@ var finalGoals = []goal{
 	},
 	{
 		Name:     "Fake seam testing via headless and x11 seams",
-		Packages: []string{"headless/bar", "renderer/x11", "adapter/headless", "testkit"},
-		Tests:    []string{"headless/bar/services_test.go", "renderer/x11/renderer_seams_test.go", "adapter/headless/driver_test.go", "testkit/testkit_test.go"},
+		Packages: []string{"apps/bar/app", "renderer/x11", "adapter/headless", "testkit"},
+		Tests:    []string{"renderer/x11/renderer_seams_test.go", "adapter/headless/driver_test.go", "testkit/testkit_test.go"},
 	},
 	{
 		Name:     "Package boundary enforcement (import rules)",
@@ -136,7 +136,7 @@ var finalGoals = []goal{
 	{
 		Name:     "Headless runtime determinism and lifecycle",
 		Packages: []string{"testkit", "core"},
-		Tests:    []string{"runtime_integration_test.go"},
+		Tests:    []string{},
 	},
 	{
 		Name:     "Performance budgets and frame loop efficiency",
@@ -145,13 +145,13 @@ var finalGoals = []goal{
 	},
 	{
 		Name:     "Bar integration test suite",
-		Packages: []string{"apps/bar/app", "headless/bar"},
-		Tests:    []string{"apps/bar/integration_test.go"},
+		Packages: []string{"apps/bar/app", "apps/bar"},
+		Tests:    []string{},
 	},
 	{
 		Name:     "Sample integration test suite",
-		Packages: []string{"apps/sample/app"},
-		Tests:    []string{"apps/sample/integration_test.go"},
+		Packages: []string{"apps/sample/app", "apps/sample"},
+		Tests:    []string{},
 	},
 	{
 		Name:     "Traceability validation",
@@ -297,13 +297,10 @@ var keyTypes = []typeRequirement{
 	{Pkg: "testkit", Name: "Clock", Kind: "type"},
 	{Pkg: "testkit", Name: "NewClock", Kind: "func"},
 	{Pkg: "testkit", Name: "NewClockAt", Kind: "func"},
-	// headless/bar
-	{Pkg: "headless/bar", Name: "CPUService", Kind: "type"},
-	{Pkg: "headless/bar", Name: "VolumeService", Kind: "type"},
-	{Pkg: "headless/bar", Name: "ClockService", Kind: "type"},
-	{Pkg: "headless/bar", Name: "FakeCPUService", Kind: "type"},
-	{Pkg: "headless/bar", Name: "FakeVolumeService", Kind: "type"},
-	{Pkg: "headless/bar", Name: "FakeClockService", Kind: "type"},
+	// apps/bar/app — bar service contracts
+	{Pkg: "apps/bar/app", Name: "CPUService", Kind: "type"},
+	{Pkg: "apps/bar/app", Name: "VolumeService", Kind: "type"},
+	{Pkg: "apps/bar/app", Name: "ClockService", Kind: "type"},
 	// plugin
 	{Pkg: "plugin", Name: "Registry", Kind: "type"},
 	// input

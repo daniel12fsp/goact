@@ -3,7 +3,7 @@ package app
 import (
 	"fmt"
 
-	"toolkit/render"
+	"toolkit/signal"
 	"toolkit/ui"
 )
 
@@ -12,25 +12,26 @@ var (
 	volMutedFg  = ui.NewStyle(ui.Foreground(ui.RGB(255, 0, 0)))
 )
 
+// VolumeSegment renders volume level from signals.
 type VolumeSegment struct {
-	level   float64
-	muted   bool
-	pollErr error
+	level *signal.Signal[float64]
+	muted *signal.Signal[bool]
+	err   *signal.Signal[bool]
 }
 
-func NewVolumeSegment() *VolumeSegment {
-	return &VolumeSegment{}
+// NewVolumeSegment creates a VolumeSegment bound to the given signals.
+func NewVolumeSegment(level *signal.Signal[float64], muted, err *signal.Signal[bool]) *VolumeSegment {
+	return &VolumeSegment{level: level, muted: muted, err: err}
 }
 
-func (s *VolumeSegment) Update(level float64, muted bool, err error) {
-	s.level = level
-	s.muted = muted
-	s.pollErr = err
-}
+// Level returns the current volume level for testing.
+func (s *VolumeSegment) Level() float64 { return s.level.Get() }
 
-func (s *VolumeSegment) Level() float64 { return s.level }
-func (s *VolumeSegment) Muted() bool    { return s.muted }
-func (s *VolumeSegment) Err() error     { return s.pollErr }
+// Muted returns the current mute state for testing.
+func (s *VolumeSegment) Muted() bool { return s.muted.Get() }
+
+// HasErr returns whether there is a poll error for testing.
+func (s *VolumeSegment) HasErr() bool { return s.err.Get() }
 
 func iconForLevel(level float64, muted bool) string {
 	if muted || level == 0 {
@@ -46,30 +47,24 @@ func iconForLevel(level float64, muted bool) string {
 	}
 }
 
-func (s *VolumeSegment) renderNode() *ui.Node {
-	iconSource := iconForLevel(s.level, s.muted)
+// Render returns the volume segment render tree.
+func (s *VolumeSegment) Render() *ui.Node {
+	level := s.level.Get()
+	muted := s.muted.Get()
+	hasErr := s.err.Get()
+
+	iconSource := iconForLevel(level, muted)
 	iconNode := ui.Image(iconSource)
 
 	var textNode *ui.Node
 	switch {
-	case s.pollErr != nil:
+	case hasErr:
 		textNode = ui.Text("ERR", ui.WithStyle(volErrStyle))
-	case s.muted:
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(s.level)), ui.WithStyle(volMutedFg))
+	case muted:
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)), ui.WithStyle(volMutedFg))
 	default:
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(s.level)))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)))
 	}
 
 	return ui.View([]any{iconNode, textNode})
-}
-
-func (s *VolumeSegment) Render() *render.RenderNode {
-	tree := ui.Convert(s.renderNode())
-	root := &tree.Root
-	root.Actions = map[string]render.ActionID{
-		"click":       "volume:toggle",
-		"scroll-up":   "volume:scroll+5",
-		"scroll-down": "volume:scroll-5",
-	}
-	return root
 }

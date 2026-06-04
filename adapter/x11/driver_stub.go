@@ -74,6 +74,11 @@ func (d *Driver) Diagnostics() core.Metrics {
 	return core.Metrics{}
 }
 
+// DrawFrameBuffer implements core.FrameBufferDrawer.
+func (d *Driver) DrawFrameBuffer(_ core.FrameBuffer) error {
+	return ErrX11Unavailable
+}
+
 // stubClipboard implements core.Clipboard and returns
 // ErrX11Unavailable for all operations.
 type stubClipboard struct{}
