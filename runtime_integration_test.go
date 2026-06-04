@@ -18,6 +18,7 @@ import (
 	hbar "toolkit/headless/bar"
 	"toolkit/render"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 // ──────────────────────────────────────────────
@@ -494,9 +495,9 @@ func (a *simpleApp) HandleEvent(core.Event) {}
 func (a *simpleApp) NodeIdentity() string   { return "" }
 func (a *simpleApp) Close() error           { return nil }
 
-// renderScreen is a test helper that creates a RenderContext and renders the screen.
+// renderScreen is a test helper that renders the screen and converts to a RenderNode.
 func renderScreen(s *sampleapp.SampleScreen) render.RenderNode {
-	ep := core.NewEventPipeline()
-	rc := core.NewRenderContext(ep)
-	return s.Render(rc)
+	node := s.Render(nil)
+	tree := ui.Convert(node)
+	return tree.Root
 }

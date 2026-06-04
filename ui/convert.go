@@ -1,0 +1,384 @@
+package ui
+
+import (
+	"fmt"
+	"hash/fnv"
+	"sync"
+
+	"toolkit/flex"
+	"toolkit/render"
+	"toolkit/styles"
+)
+
+// Convert resolves the tree (renders Components, calls Funcs) and converts
+// it to a render.RenderTree for consumption by the existing layout pipeline.
+func Convert(root *Node) render.RenderTree {
+	resolved := Resolve(root)
+	rn := convertNode(resolved)
+	return render.RenderTree{Root: *rn}
+}
+
+func convertNode(n *Node) *render.RenderNode {
+	if n == nil {
+		return nil
+	}
+
+	rn := &render.RenderNode{
+		Kind:        convertKind(n.Kind),
+		InstanceKey: render.InstanceKey(n.InstanceKey),
+	}
+
+	// Convert children
+	if len(n.Children) > 0 {
+		rn.Children = make([]render.RenderNode, 0, len(n.Children))
+		for _, child := range n.Children {
+			if cn, ok := child.(*Node); ok && cn != nil {
+				converted := convertNode(cn)
+				if converted != nil {
+					rn.Children = append(rn.Children, *converted)
+				}
+			}
+		}
+	}
+
+	// Convert props-specific data
+	convertProps(rn, n)
+
+	// Convert flex item props if present
+	if n.Item != nil {
+		convertFlexItem(rn, n.Item)
+	}
+
+	return rn
+}
+
+func convertProps(rn *render.RenderNode, n *Node) {
+	switch p := n.Props.(type) {
+	case *TextProps:
+		rn.Text = p.Content
+		rn.Actions = map[string]render.ActionID{
+			"content": render.ActionID(p.Content),
+		}
+		rn.Style = registerStyle(p.Style)
+		rn.HoverStyle = registerStyle(p.Hover)
+		rn.PressedStyle = registerStyle(p.Pressed)
+		rn.FocusedStyle = registerStyle(p.Focused)
+		rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
+		rn.ErrorStyle = registerStyle(p.Error)
+		rn.CursorShape = p.Cursor
+
+	case *ButtonProps:
+		rn.Text = p.Label
+		rn.Actions = map[string]render.ActionID{
+			"label": render.ActionID(p.Label),
+		}
+		rn.Style = registerStyle(p.Style)
+		rn.HoverStyle = registerStyle(p.Hover)
+		rn.PressedStyle = registerStyle(p.Pressed)
+		rn.FocusedStyle = registerStyle(p.Focused)
+		rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
+		rn.ErrorStyle = registerStyle(p.Error)
+		rn.CursorShape = p.Cursor
+		rn.TabIndex = p.TabIndex
+		if p.AutoFocus {
+			rn.NodeStatus |= render.StatusFocused
+		}
+		if p.OnClick != nil {
+			rn.EventActions = map[string]render.ActionID{
+				"click": render.ActionID(registerHandler(p.OnClick)),
+			}
+		}
+
+	case *ImageProps:
+		rn.ImageSource = p.Source
+		rn.Actions = map[string]render.ActionID{
+			"source": render.ActionID(p.Source),
+		}
+		rn.Style = registerStyle(p.Style)
+
+	case *InputProps:
+		convertInputProps(rn, p)
+
+	case *FlexProps:
+		convertFlexContainer(rn, p)
+
+	case *rectProps:
+		rn.Style = registerStyle(p.Style)
+		if p.OnClick != nil {
+			rn.EventActions = map[string]render.ActionID{
+				"click": render.ActionID(registerHandler(p.OnClick)),
+			}
+		}
+
+	case *leafProps:
+		rn.Style = registerStyle(p.Style)
+	}
+}
+
+func convertInputProps(rn *render.RenderNode, p *InputProps) {
+	rn.Text = p.Text
+	rn.Style = registerStyle(p.Style)
+	rn.HoverStyle = registerStyle(p.Hover)
+	rn.FocusedStyle = registerStyle(p.Focused)
+	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
+	rn.ErrorStyle = registerStyle(p.Error)
+	rn.CursorShape = p.Cursor
+	rn.TabIndex = p.TabIndex
+	if p.AutoFocus {
+		rn.NodeStatus |= render.StatusFocused
+	}
+	rn.InputProps = p
+	rn.InputBinding = p
+	rn.Actions = map[string]render.ActionID{
+		"content": render.ActionID(p.Text),
+	}
+	if p.Placeholder != "" {
+		if rn.Actions == nil {
+			rn.Actions = make(map[string]render.ActionID)
+		}
+		rn.Actions["placeholder"] = render.ActionID(p.Placeholder)
+	}
+	rn.CursorPos = p.CursorPos
+	rn.SelectionStart = p.SelectionStart
+	rn.SelectionEnd = p.SelectionEnd
+	rn.Placeholder = p.Placeholder
+	rn.ScrollOffset = p.ScrollOffset
+	rn.Alignment = p.Alignment
+	rn.GlyphAdvances = p.GlyphAdvances
+	rn.OverflowIndicatorLeftStyle = registerStyle(p.OverflowLeftStyle)
+	rn.OverflowIndicatorRightStyle = registerStyle(p.OverflowRightStyle)
+	if p.OnChange != nil {
+		rn.EventActions = map[string]render.ActionID{
+			"change": render.ActionID(registerHandler(func() {})),
+		}
+	}
+}
+
+func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
+	rn.Style = registerStyle(p.Style)
+	c := flex.Container{
+		Direction:      convertDirection(p.Direction),
+		JustifyContent: convertJustify(p.JustifyContent),
+		AlignItems:     convertAlign(p.AlignItems),
+		AlignContent:   convertAlignContent(p.AlignContent),
+		Wrap:           convertWrap(p.Wrap),
+		Gap:            p.Gap,
+		CrossGap:       p.CrossGap,
+		Padding:        p.Padding,
+		Margin:         p.Margin,
+	}
+	flex.WithContainer(rn,
+		flex.WithDirection(c.Direction),
+		flex.WithJustifyContent(c.JustifyContent),
+		flex.WithAlignItems(c.AlignItems),
+		flex.WithAlignContent(c.AlignContent),
+		flex.WithWrap(c.Wrap),
+		flex.WithGap(c.Gap),
+		flex.WithCrossGap(c.CrossGap),
+	)
+}
+
+func convertDirection(d Direction) flex.Direction {
+	switch d {
+	case DirectionRow:
+		return flex.DirectionRow
+	case DirectionColumn:
+		return flex.DirectionColumn
+	case DirectionRowReverse:
+		return flex.DirectionRowReverse
+	case DirectionColumnReverse:
+		return flex.DirectionColumnReverse
+	default:
+		return flex.DirectionRow
+	}
+}
+
+func convertJustify(j Justify) flex.Justify {
+	switch j {
+	case JustifyFlexStart:
+		return flex.JustifyFlexStart
+	case JustifyFlexEnd:
+		return flex.JustifyFlexEnd
+	case JustifyCenter:
+		return flex.JustifyCenter
+	case JustifySpaceBetween:
+		return flex.JustifySpaceBetween
+	case JustifySpaceAround:
+		return flex.JustifySpaceAround
+	case JustifySpaceEvenly:
+		return flex.JustifySpaceEvenly
+	default:
+		return flex.JustifyFlexStart
+	}
+}
+
+func convertAlign(a Align) flex.AlignItems {
+	switch a {
+	case AlignFlexStart:
+		return flex.AlignItemsFlexStart
+	case AlignFlexEnd:
+		return flex.AlignItemsFlexEnd
+	case AlignCenter:
+		return flex.AlignItemsCenter
+	case AlignStretch:
+		return flex.AlignItemsStretch
+	case AlignBaseline:
+		return flex.AlignItemsBaseline
+	default:
+		return flex.AlignItemsStretch
+	}
+}
+
+func convertAlignContent(a Align) flex.AlignContent {
+	switch a {
+	case AlignFlexStart:
+		return flex.AlignContentFlexStart
+	case AlignFlexEnd:
+		return flex.AlignContentFlexEnd
+	case AlignCenter:
+		return flex.AlignContentCenter
+	default:
+		return flex.AlignContentStretch
+	}
+}
+
+func convertWrap(w Wrap) flex.Wrap {
+	switch w {
+	case WrapNoWrap:
+		return flex.WrapNoWrap
+	case WrapWrap:
+		return flex.WrapWrap
+	case WrapReverse:
+		return flex.WrapReverse
+	default:
+		return flex.WrapNoWrap
+	}
+}
+
+func convertFlexItem(rn *render.RenderNode, item *FlexItemProps) {
+	it := flex.Item{
+		Width:     item.Width,
+		Height:    item.Height,
+		MinWidth:  item.MinWidth,
+		MaxWidth:  item.MaxWidth,
+		MinHeight: item.MinHeight,
+		MaxHeight: item.MaxHeight,
+		Grow:      item.Grow,
+		Shrink:    item.Shrink,
+		Order:     item.Order,
+		Padding:   item.Padding,
+		Border:    item.Border,
+		Margin:    item.Margin,
+	}
+	if item.AlignSelf != nil {
+		as := convertAlignSelf(*item.AlignSelf)
+		it.AlignSelf = &as
+	}
+	flex.WithItem(rn,
+		flex.WithItemWidth(it.Width),
+		flex.WithItemHeight(it.Height),
+		flex.WithItemMinWidth(it.MinWidth),
+		flex.WithItemMaxWidth(it.MaxWidth),
+		flex.WithItemMinHeight(it.MinHeight),
+		flex.WithItemMaxHeight(it.MaxHeight),
+		flex.WithItemGrow(it.Grow),
+		flex.WithItemShrink(it.Shrink),
+		flex.WithItemOrder(it.Order),
+	)
+	if it.AlignSelf != nil {
+		flex.WithItem(rn, flex.WithItemAlignSelf(*it.AlignSelf))
+	}
+}
+
+func convertAlignSelf(a Align) flex.AlignSelf {
+	switch a {
+	case AlignFlexStart:
+		return flex.AlignSelfFlexStart
+	case AlignFlexEnd:
+		return flex.AlignSelfFlexEnd
+	case AlignCenter:
+		return flex.AlignSelfCenter
+	case AlignStretch:
+		return flex.AlignSelfStretch
+	case AlignBaseline:
+		return flex.AlignSelfBaseline
+	default:
+		return flex.AlignSelfAuto
+	}
+}
+
+func convertKind(k Kind) render.Kind {
+	switch k {
+	case KindView:
+		return render.KindView
+	case KindText:
+		return render.KindText
+	case KindImage:
+		return render.KindImage
+	case KindStack:
+		return render.KindStack
+	case KindRow:
+		return flex.KindRow
+	case KindCol:
+		return flex.KindCol
+	case KindButton:
+		return render.Kind(200)
+	case KindInputField:
+		return render.Kind(201)
+	case KindRect:
+		return render.Kind(202)
+	case KindSeparator:
+		return render.Kind(203)
+	case KindSpacer:
+		return render.Kind(204)
+	default:
+		return render.KindUnknown
+	}
+}
+
+var (
+	handlerMu      sync.Mutex
+	handlerByID    = make(map[string]func())
+	handlerCounter int
+)
+
+func registerHandler(fn func()) string {
+	if fn == nil {
+		return ""
+	}
+	handlerMu.Lock()
+	defer handlerMu.Unlock()
+	handlerCounter++
+	id := fmt.Sprintf("ui-handler-%d", handlerCounter)
+	handlerByID[id] = fn
+	return id
+}
+
+// LookupHandler returns the handler function for the given action ID.
+func LookupHandler(id string) func() {
+	handlerMu.Lock()
+	defer handlerMu.Unlock()
+	return handlerByID[id]
+}
+
+func registerStyle(s styles.Descriptor) styles.ID {
+	if s == (styles.Descriptor{}) {
+		return ""
+	}
+	id := stableStyleID(s)
+	styles.DefaultRegistry().RegisterDescriptor(id, s)
+	return id
+}
+
+func stableStyleID(s styles.Descriptor) styles.ID {
+	h := fnv.New64a()
+	// Hash write never fails on fnv hasher.
+	if _, err := fmt.Fprintf(h, "%v|%v|%f|%f|%f|%v|%v|%v|%f|%v|%v|%s|%f|%d|%d|%s",
+		s.Background, s.Foreground, s.Opacity, s.Width, s.Height,
+		s.Padding, s.Margin, s.Border, s.Radius,
+		s.Gradient, s.Shadow, s.FontFamily, s.FontSize,
+		s.FontWeight, s.FontStyle, s.Parent); err != nil {
+		_ = err // unreachable: hash.Write never fails
+	}
+	return styles.ID(fmt.Sprintf("ui-%x", h.Sum64()))
+}

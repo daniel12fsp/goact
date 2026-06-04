@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"toolkit/core"
-	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 // ──────────────────────────────────────────────
@@ -1411,8 +1411,10 @@ func TestInputIntegration_ShiftArrowRendersSelection(t *testing.T) {
 		t.Errorf("selection = (%d,%d), want (3,5) after second Shift+ArrowLeft", selStart, selEnd)
 	}
 
-	// Verify that the RenderNode carries correct selection values.
-	node := dsl.InputField(text, cursor, selStart, selEnd, "", binding)
+	// Verify that the ui.Node carries correct selection values.
+	unode := ui.InputField(text, cursor, selStart, selEnd, "")
+	tree := ui.Convert(unode)
+	node := &tree.Root
 	if node.SelectionStart != 3 || node.SelectionEnd != 5 {
 		t.Errorf("render node selection = (%d,%d), want (3,5)", node.SelectionStart, node.SelectionEnd)
 	}

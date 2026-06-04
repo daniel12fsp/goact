@@ -1,50 +1,35 @@
 package app
 
 import (
-	"toolkit/dsl"
 	"toolkit/render"
-	"toolkit/styles"
-
-	hbar "toolkit/headless/bar"
+	"toolkit/ui"
 )
 
-// DatetimeSegment is a bar segment that displays the current time.
-// It polls a ClockService and renders the formatted time string with
-// a dark background and light foreground. The segment has no interactive
-// actions.
+var dtStyle = ui.NewStyle(
+	ui.Background(ui.RGB(30, 30, 30)),
+	ui.Foreground(ui.RGB(220, 220, 220)),
+)
+
 type DatetimeSegment struct {
-	svc      hbar.ClockService
-	timeStr  string
-	textNode *render.RenderNode
+	timeStr string
 }
 
-// NewDatetimeSegment creates a DatetimeSegment backed by the given clock service.
-func NewDatetimeSegment(svc hbar.ClockService) *DatetimeSegment {
-	return &DatetimeSegment{svc: svc}
+func NewDatetimeSegment() *DatetimeSegment {
+	return &DatetimeSegment{}
 }
 
-// Poll fetches the latest formatted time from the underlying service.
-func (s *DatetimeSegment) Poll() {
-	s.timeStr = s.svc.Now()
+func (s *DatetimeSegment) Update(timeStr string) {
+	s.timeStr = timeStr
 }
 
-// TimeStr returns the last polled formatted time string.
 func (s *DatetimeSegment) TimeStr() string { return s.timeStr }
 
-// Render builds the render tree for the datetime segment.
-//
-// The container is a plain View with no actions. The single child is a
-// Text node showing the formatted time with a dark background (rgb(30,30,30))
-// and light foreground (rgb(220,220,220)).
-func (s *DatetimeSegment) Render() *render.RenderNode {
-	textNode := dsl.Text(s.timeStr, dsl.WithStyle(
-		styles.WithBackground(styles.NewColor(30, 30, 30, 255)),
-		styles.WithForeground(styles.NewColor(220, 220, 220, 255)),
-	))
-	s.textNode = textNode
+func (s *DatetimeSegment) renderNode() *ui.Node {
+	textNode := ui.Text(s.timeStr, ui.WithStyle(dtStyle))
+	return ui.View([]any{textNode})
+}
 
-	return &render.RenderNode{
-		Kind:     render.KindView,
-		Children: []render.RenderNode{*textNode},
-	}
+func (s *DatetimeSegment) Render() *render.RenderNode {
+	tree := ui.Convert(s.renderNode())
+	return &tree.Root
 }

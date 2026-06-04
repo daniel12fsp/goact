@@ -3,53 +3,35 @@ package app
 import (
 	"fmt"
 
-	"toolkit/dsl"
-	"toolkit/image"
 	"toolkit/render"
-	"toolkit/styles"
-
-	hbar "toolkit/headless/bar"
+	"toolkit/ui"
 )
 
-// VolumeSegment is a bar segment that displays audio volume.
-// It polls a VolumeService and renders the appropriate volume icon together
-// with the level, mute state, or error indicator.
-// The container carries click (toggle mute) and scroll (+/-5) actions
-// for immediate interaction.
+var (
+	volErrStyle = ui.NewStyle(ui.Foreground(ui.RGB(255, 0, 0)))
+	volMutedFg  = ui.NewStyle(ui.Foreground(ui.RGB(255, 0, 0)))
+)
+
 type VolumeSegment struct {
-	svc      hbar.VolumeService
-	level    float64
-	muted    bool
-	pollErr  error
-	textNode *render.RenderNode
-	iconNode *render.RenderNode
+	level   float64
+	muted   bool
+	pollErr error
 }
 
-// NewVolumeSegment creates a VolumeSegment backed by the given service.
-func NewVolumeSegment(svc hbar.VolumeService) *VolumeSegment {
-	return &VolumeSegment{svc: svc}
+func NewVolumeSegment() *VolumeSegment {
+	return &VolumeSegment{}
 }
 
-// Poll fetches the latest volume reading from the underlying service.
-func (s *VolumeSegment) Poll() {
-	level, muted, err := s.svc.Volume()
+func (s *VolumeSegment) Update(level float64, muted bool, err error) {
 	s.level = level
 	s.muted = muted
 	s.pollErr = err
 }
 
-// Level returns the last polled volume level as a percentage [0, 100].
 func (s *VolumeSegment) Level() float64 { return s.level }
+func (s *VolumeSegment) Muted() bool    { return s.muted }
+func (s *VolumeSegment) Err() error     { return s.pollErr }
 
-// Muted returns whether audio was muted on the last poll.
-func (s *VolumeSegment) Muted() bool { return s.muted }
-
-// Err returns the last poll error, or nil.
-func (s *VolumeSegment) Err() error { return s.pollErr }
-
-// iconForLevel returns the appropriate icon source based on volume level
-// and mute state. Muted always returns the muted icon. Otherwise the
-// icon is selected by threshold: 0→muted, 1-33→low, 34-66→medium, 67+→high.
 func iconForLevel(level float64, muted bool) string {
 	if muted || level == 0 {
 		return IconVolumeMutedSource
@@ -64,40 +46,30 @@ func iconForLevel(level float64, muted bool) string {
 	}
 }
 
-// Render builds the render tree for the volume segment.
-//
-// Normal state: volume icon + integer percent text with no special styling.
-// Muted   state: muted icon + integer percent text with red foreground.
-// Error   state: muted icon + red "ERR" text with no background.
-//
-// The container carries click (volume:toggle) and scroll (+5/-5) actions.
-func (s *VolumeSegment) Render() *render.RenderNode {
+func (s *VolumeSegment) renderNode() *ui.Node {
 	iconSource := iconForLevel(s.level, s.muted)
-	iconNode := dsl.Image(image.Props{Source: iconSource})
-	s.iconNode = iconNode
+	iconNode := ui.Image(iconSource)
 
-	var textNode *render.RenderNode
+	var textNode *ui.Node
 	switch {
 	case s.pollErr != nil:
-		textNode = dsl.Text("ERR", dsl.WithStyle(
-			styles.WithForeground(styles.NewColor(255, 0, 0, 255)),
-		))
+		textNode = ui.Text("ERR", ui.WithStyle(volErrStyle))
 	case s.muted:
-		textNode = dsl.Text(fmt.Sprintf("%d%%", int(s.level)), dsl.WithStyle(
-			styles.WithForeground(styles.NewColor(255, 0, 0, 255)),
-		))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(s.level)), ui.WithStyle(volMutedFg))
 	default:
-		textNode = dsl.Text(fmt.Sprintf("%d%%", int(s.level)))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(s.level)))
 	}
-	s.textNode = textNode
 
-	return &render.RenderNode{
-		Kind: render.KindView,
-		Actions: map[string]render.ActionID{
-			"click":       "volume:toggle",
-			"scroll-up":   "volume:scroll+5",
-			"scroll-down": "volume:scroll-5",
-		},
-		Children: []render.RenderNode{*iconNode, *textNode},
+	return ui.View([]any{iconNode, textNode})
+}
+
+func (s *VolumeSegment) Render() *render.RenderNode {
+	tree := ui.Convert(s.renderNode())
+	root := &tree.Root
+	root.Actions = map[string]render.ActionID{
+		"click":       "volume:toggle",
+		"scroll-up":   "volume:scroll+5",
+		"scroll-down": "volume:scroll-5",
 	}
+	return root
 }

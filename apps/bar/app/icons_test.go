@@ -4,10 +4,9 @@ import (
 	"os"
 	"testing"
 
-	"toolkit/dsl"
-	"toolkit/image"
 	"toolkit/render"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 // ──────────────────────────────────────────────
@@ -108,14 +107,15 @@ func TestIconAltTextConstants(t *testing.T) {
 func TestImageNodeCarriesSource(t *testing.T) {
 	t.Parallel()
 
-	props := image.Props{Source: IconCPUSource}
-	node := dsl.Image(props)
+	node := ui.Image(IconCPUSource)
+	tree := ui.Convert(node)
+	root := tree.Root
 
-	if node.Kind != render.KindImage {
-		t.Errorf("node.Kind: want %d (KindImage), got %d", render.KindImage, node.Kind)
+	if root.Kind != render.KindImage {
+		t.Errorf("node.Kind: want %d (KindImage), got %d", render.KindImage, root.Kind)
 	}
 
-	srcAction, ok := node.Actions["source"]
+	srcAction, ok := root.Actions["source"]
 	if !ok {
 		t.Fatal("node.Actions missing 'source' key")
 	}
@@ -127,14 +127,15 @@ func TestImageNodeCarriesSource(t *testing.T) {
 func TestImageNodeCarriesSourceWithVolumeIcon(t *testing.T) {
 	t.Parallel()
 
-	props := image.Props{Source: IconVolumeHighSource}
-	node := dsl.Image(props)
+	node := ui.Image(IconVolumeHighSource)
+	tree := ui.Convert(node)
+	root := tree.Root
 
-	if node.Kind != render.KindImage {
-		t.Errorf("node.Kind: want %d (KindImage), got %d", render.KindImage, node.Kind)
+	if root.Kind != render.KindImage {
+		t.Errorf("node.Kind: want %d (KindImage), got %d", render.KindImage, root.Kind)
 	}
 
-	srcAction, ok := node.Actions["source"]
+	srcAction, ok := root.Actions["source"]
 	if !ok {
 		t.Fatal("node.Actions missing 'source' key")
 	}

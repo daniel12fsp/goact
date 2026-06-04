@@ -1,0 +1,166 @@
+package ui
+
+import (
+	"toolkit/cursor"
+	"toolkit/styles"
+)
+
+// --- Style options ---
+
+// WithStyle sets the primary style for an element.
+func WithStyle(s styles.Descriptor) Option {
+	return func(c *nodeConfig) { c.style = s }
+}
+
+// WithHover sets the hover state style.
+func WithHover(s styles.Descriptor) Option {
+	return func(c *nodeConfig) { c.hoverStyle = s }
+}
+
+// WithPressed sets the pressed state style.
+func WithPressed(s styles.Descriptor) Option {
+	return func(c *nodeConfig) { c.pressedStyle = s }
+}
+
+// WithFocused sets the focused state style.
+func WithFocused(s styles.Descriptor) Option {
+	return func(c *nodeConfig) { c.focusedStyle = s }
+}
+
+// WithFocusVisible sets the focus-visible state style.
+func WithFocusVisible(s styles.Descriptor) Option {
+	return func(c *nodeConfig) { c.focusVisibleStyle = s }
+}
+
+// WithError sets the error state style.
+func WithError(s styles.Descriptor) Option {
+	return func(c *nodeConfig) { c.errorStyle = s }
+}
+
+// --- Event options ---
+
+// OnClick sets the click handler for interactive elements.
+func OnClick(fn func()) Option {
+	return func(c *nodeConfig) { c.onClick = fn }
+}
+
+// OnChange sets the text change handler for input fields.
+func OnChange(fn func(text string)) Option {
+	return func(c *nodeConfig) { c.onChange = fn }
+}
+
+// --- Cursor & focus ---
+
+// WithCursor sets the cursor shape for an element.
+func WithCursor(shape cursor.Shape) Option {
+	return func(c *nodeConfig) { c.cursor = int(shape) }
+}
+
+// WithTabIndex sets the tab navigation order.
+func WithTabIndex(n int) Option {
+	return func(c *nodeConfig) {
+		c.tabIndex = n
+		c.hasTabIndex = true
+	}
+}
+
+// WithAutoFocus marks the element to receive focus on mount.
+func WithAutoFocus() Option {
+	return func(c *nodeConfig) { c.autoFocus = true }
+}
+
+// --- Flex container options ---
+
+// Dir sets the main axis direction.
+func Dir(d Direction) Option {
+	return func(c *nodeConfig) { c.direction = d }
+}
+
+// JustifyContent sets main-axis alignment.
+func JustifyContent(j Justify) Option {
+	return func(c *nodeConfig) { c.justifyContent = j }
+}
+
+// AlignItems sets cross-axis alignment for children.
+func AlignItems(a Align) Option {
+	return func(c *nodeConfig) { c.alignItems = a }
+}
+
+// AlignContent sets cross-axis alignment for wrapped lines.
+func AlignContent(a Align) Option {
+	return func(c *nodeConfig) { c.alignContent = a }
+}
+
+// FlexWrap sets wrapping behavior.
+func FlexWrap(w Wrap) Option {
+	return func(c *nodeConfig) { c.wrap = w }
+}
+
+// Gap sets the main-axis gap between children.
+func Gap(g float64) Option {
+	return func(c *nodeConfig) { c.gap = g }
+}
+
+// CrossGap sets the cross-axis gap between wrapped lines.
+func CrossGap(g float64) Option {
+	return func(c *nodeConfig) { c.crossGap = g }
+}
+
+// --- Flex item options ---
+
+// FlexItem sets the flex grow factor for a child in a flex container.
+func FlexItem(grow float64) Option {
+	return func(c *nodeConfig) { c.grow = grow }
+}
+
+// ItemWidth sets the preferred width of a flex child.
+func ItemWidth(w float64) Option {
+	return func(c *nodeConfig) { c.width = w }
+}
+
+// ItemHeight sets the preferred height of a flex child.
+func ItemHeight(h float64) Option {
+	return func(c *nodeConfig) { c.height = h }
+}
+
+// ItemMinWidth sets the minimum width of a flex child.
+func ItemMinWidth(w float64) Option {
+	return func(c *nodeConfig) { c.minWidth = w }
+}
+
+// ItemMaxWidth sets the maximum width of a flex child.
+func ItemMaxWidth(w float64) Option {
+	return func(c *nodeConfig) { c.maxWidth = w }
+}
+
+// ItemMinHeight sets the minimum height of a flex child.
+func ItemMinHeight(h float64) Option {
+	return func(c *nodeConfig) { c.minHeight = h }
+}
+
+// ItemMaxHeight sets the maximum height of a flex child.
+func ItemMaxHeight(h float64) Option {
+	return func(c *nodeConfig) { c.maxHeight = h }
+}
+
+// FlexShrink sets the flex-shrink factor of a flex child.
+func FlexShrink(s float64) Option {
+	return func(c *nodeConfig) { c.shrink = s }
+}
+
+// ItemOrder sets the CSS order of a flex child.
+func ItemOrder(n int) Option {
+	return func(c *nodeConfig) { c.order = n }
+}
+
+// AlignSelf sets the cross-axis alignment override for a flex child.
+func AlignSelf(a Align) Option {
+	return func(c *nodeConfig) { c.alignSelf = &a }
+}
+
+// --- Identity ---
+
+// WithInstanceKey sets an explicit InstanceKey on the node.
+func WithInstanceKey(key InstanceKey) Option {
+	return func(c *nodeConfig) { c.instanceKey = key }
+}

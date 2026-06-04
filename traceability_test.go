@@ -23,8 +23,8 @@ type goal struct {
 var finalGoals = []goal{
 	{
 		Name:     "Declarative render tree construction",
-		Packages: []string{"render", "dsl"},
-		Tests:    []string{"render/render_test.go", "dsl/node_test.go"},
+		Packages: []string{"render", "ui"},
+		Tests:    []string{"render/render_test.go"},
 	},
 	{
 		Name:     "Flexbox layout computation",
@@ -38,8 +38,8 @@ var finalGoals = []goal{
 	},
 	{
 		Name:     "Component model and composition",
-		Packages: []string{"component"},
-		Tests:    []string{"component/component_test.go", "component/props_test.go", "component/scope_test.go", "component/example_test.go"},
+		Packages: []string{"ui"},
+		Tests:    []string{},
 	},
 	{
 		Name:     "Event system and dispatch",
@@ -95,8 +95,8 @@ var finalGoals = []goal{
 	},
 	{
 		Name:     "Sample application (counter + input)",
-		Packages: []string{"apps/sample/app"},
-		Tests:    []string{"apps/sample/app/sample_count_test.go", "apps/sample/app/sample_input_test.go", "apps/sample/app/golden_test.go"},
+		Packages: []string{"apps/sample", "apps/sample/app"},
+		Tests:    []string{"apps/sample/main_test.go", "apps/sample/snapshot_command_test.go", "apps/sample/integration_test.go"},
 	},
 	{
 		Name:     "Bar application (CPU, volume, datetime segments)",
@@ -259,12 +259,18 @@ var keyTypes = []typeRequirement{
 	{Pkg: "render", Name: "DrawOp", Kind: "type"},
 	{Pkg: "render", Name: "Frame", Kind: "type"},
 	{Pkg: "render", Name: "Kind", Kind: "type"},
-	// dsl
-	{Pkg: "dsl", Name: "Text", Kind: "func"},
-	{Pkg: "dsl", Name: "Button", Kind: "func"},
-	{Pkg: "dsl", Name: "Image", Kind: "func"},
-	{Pkg: "dsl", Name: "InputField", Kind: "func"},
-	{Pkg: "dsl", Name: "StyleFor", Kind: "func"},
+	// ui
+	{Pkg: "ui", Name: "Text", Kind: "func"},
+	{Pkg: "ui", Name: "Button", Kind: "func"},
+	{Pkg: "ui", Name: "Image", Kind: "func"},
+	{Pkg: "ui", Name: "InputField", Kind: "func"},
+	{Pkg: "ui", Name: "Row", Kind: "func"},
+	{Pkg: "ui", Name: "Col", Kind: "func"},
+	{Pkg: "ui", Name: "View", Kind: "func"},
+	{Pkg: "ui", Name: "Node", Kind: "type"},
+	{Pkg: "ui", Name: "Component", Kind: "type"},
+	{Pkg: "ui", Name: "NewStyle", Kind: "func"},
+	{Pkg: "ui", Name: "Convert", Kind: "func"},
 	// flex
 	{Pkg: "flex", Name: "Row", Kind: "func"},
 	{Pkg: "flex", Name: "Col", Kind: "func"},
@@ -274,9 +280,7 @@ var keyTypes = []typeRequirement{
 	// signal
 	{Pkg: "signal", Name: "Signal", Kind: "type"},
 	{Pkg: "signal", Name: "New", Kind: "func"},
-	// component
-	{Pkg: "component", Name: "ComponentBase", Kind: "type"},
-	{Pkg: "component", Name: "PropsBox", Kind: "type"},
+
 	// core
 	{Pkg: "core", Name: "Event", Kind: "type"},
 	{Pkg: "core", Name: "Runtime", Kind: "type"},

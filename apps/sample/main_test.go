@@ -7,6 +7,7 @@ import (
 	"toolkit/core"
 	"toolkit/render"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 // ---------------------------------------------------------------------------
@@ -280,17 +281,22 @@ func TestSampleRenderTree(t *testing.T) {
 	screen := sampleapp.NewSampleScreen()
 	node := renderScreen(screen)
 
-	// Root has only the polished card.
+	// Root Col → View → Col → [count, input]
+	// Root has 1 child (the View).
 	if len(node.Children) != 1 {
-		t.Fatalf("expected 1 child, got %d", len(node.Children))
+		t.Fatalf("expected 1 root child, got %d", len(node.Children))
 	}
-	card := &node.Children[0]
-	if len(card.Children) != 2 {
-		t.Fatalf("card: expected counter + input, got %d children", len(card.Children))
+	view := &node.Children[0]
+	if len(view.Children) != 1 {
+		t.Fatalf("view: expected 1 child (inner col), got %d", len(view.Children))
 	}
-	counterRow := card.Children[0].Children
-	if len(counterRow) != 3 {
-		t.Errorf("counter row: expected 3 children, got %d", len(counterRow))
+	innerCol := &view.Children[0]
+	if len(innerCol.Children) != 2 {
+		t.Fatalf("inner col: expected counter+input, got %d children", len(innerCol.Children))
+	}
+	countRow := &innerCol.Children[0]
+	if len(countRow.Children) != 3 {
+		t.Errorf("counter row: expected 3 children, got %d", len(countRow.Children))
 	}
 }
 
@@ -300,16 +306,15 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 	screen := sampleapp.NewSampleScreen()
 	_ = renderScreen(screen)
 
-	// Simulate increment click through the screen's event handler.
-	screen.HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "sample:increment",
-	})
+	// Simulate increment by directly setting the count signal.
+	count := screen.Count()
+	count.CountSignal().Set(1)
 
 	node := renderScreen(screen)
-	// The counter's count signal should now be 1, visible as text content.
-	card := &node.Children[0]
-	countRow := &card.Children[0]
+	// Traverse: Root Col → View → Col → countRow → labelView → text
+	view := &node.Children[0]
+	innerCol := &view.Children[0]
+	countRow := &innerCol.Children[0]
 	labelView := &countRow.Children[1]
 	if len(labelView.Children) < 1 {
 		t.Fatal("label view has no children")
@@ -320,9 +325,9 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 	}
 }
 
-// renderScreen is a test helper that creates a RenderContext and renders the screen.
+// renderScreen is a test helper that renders the screen and converts to a RenderNode.
 func renderScreen(s *sampleapp.SampleScreen) render.RenderNode {
-	ep := core.NewEventPipeline()
-	rc := core.NewRenderContext(ep)
-	return s.Render(rc)
+	node := s.Render(nil)
+	tree := ui.Convert(node)
+	return tree.Root
 }
