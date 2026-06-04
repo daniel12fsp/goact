@@ -7,30 +7,30 @@ import (
 	"toolkit/render"
 )
 
-func TestAppDefinitionIdentity(t *testing.T) {
-	t.Parallel()
-	if AppBar != "bar" {
-		t.Errorf("AppBar = %q, want %q", AppBar, "bar")
-	}
-	if AppSample != "sample" {
-		t.Errorf("AppSample = %q, want %q", AppSample, "sample")
-	}
-}
-
 // compile-time check: ensure AppDefinition interface compiles.
 type testApp struct {
-	id AppIdentity
+	defaultWidth  string
+	defaultHeight string
 }
 
-func (a *testApp) Identity() AppIdentity                        { return a.id }
-func (a *testApp) NodeIdentity() string                         { return string(a.id) }
+func (a *testApp) DefaultSize() (string, string)                { return a.defaultWidth, a.defaultHeight }
+func (a *testApp) NodeIdentity() string                         { return "test" }
 func (a *testApp) HandleEvent(Event)                            {}
 func (a *testApp) Render(viewport flex.Rect) *render.RenderTree { return &render.RenderTree{} }
 func (a *testApp) Close() error                                 { return nil }
 
 func TestAppDefinitionCompiles(t *testing.T) {
 	t.Parallel()
-	var _ AppDefinition = &testApp{id: AppBar}
+	var _ AppDefinition = &testApp{defaultWidth: "640px", defaultHeight: "480px"}
+}
+
+func TestAppDefinitionDefaultSize(t *testing.T) {
+	t.Parallel()
+	app := &testApp{defaultWidth: "100%", defaultHeight: "32px"}
+	w, h := app.DefaultSize()
+	if w != "100%" || h != "32px" {
+		t.Errorf("DefaultSize = (%q, %q), want (%q, %q)", w, h, "100%", "32px")
+	}
 }
 
 func TestLaunchConfigValidateMissingWidth(t *testing.T) {

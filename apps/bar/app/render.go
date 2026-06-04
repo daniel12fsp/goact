@@ -77,8 +77,8 @@ func (b *Bar) Close() error {
 	return nil
 }
 
-// Identity returns the app identity.
-func (b *Bar) Identity() core.AppIdentity { return core.AppBar }
+// DefaultSize returns "100%" x "32px".
+func (b *Bar) DefaultSize() (string, string) { return "100%", "32px" }
 
 // NodeIdentity returns the instance key for event routing.
 func (b *Bar) NodeIdentity() string { return "bar" }

@@ -35,6 +35,9 @@ type SampleScreen struct {
 	input *SampleInput
 }
 
+// DefaultSize returns "640px" x "480px".
+func (s *SampleScreen) DefaultSize() (string, string) { return "640px", "480px" }
+
 // NewSampleScreen creates a new sample screen.
 func NewSampleScreen() *SampleScreen {
 	return &SampleScreen{
@@ -42,9 +45,6 @@ func NewSampleScreen() *SampleScreen {
 		input: NewSampleInput("type here"),
 	}
 }
-
-// Identity returns the app identity.
-func (s *SampleScreen) Identity() core.AppIdentity { return core.AppSample }
 
 // NodeIdentity returns the instance key for event routing.
 func (s *SampleScreen) NodeIdentity() string { return "sample-screen" }

@@ -1,0 +1,177 @@
+// Package framework provides the shared entry-point wiring
+// for all toolkit applications. Import and call Launch from main().
+package framework
+
+import (
+	"fmt"
+	"os"
+
+	headlessdriver "toolkit/adapter/headless"
+	x11driver "toolkit/adapter/x11"
+	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/font"
+	fontsystem "toolkit/font/system"
+	"toolkit/layout"
+	renderhless "toolkit/renderer/headless"
+	"toolkit/styles"
+)
+
+// Launch bootstraps the platform driver, creates the rasterizer, and
+// starts the main render loop. It blocks until the app exits or an
+// error occurs.
+//
+// The app must be fully constructed (including service injection) before
+// calling Launch. The opts parameter sets dimensions, FPS, mode, snapshot,
+// and diagnostics. Zero/empty fields fall back to app.DefaultSize() and
+// sensible defaults (X11 mode, 60 FPS).
+func Launch(app core.AppDefinition, opts LaunchOpts) error {
+	cfg, err := buildLaunchConfig(app, opts)
+	if err != nil {
+		return fmt.Errorf("framework: %w", err)
+	}
+
+	driver, _, _, err := bootstrap(cfg)
+	if err != nil {
+		return fmt.Errorf("framework: %w", err)
+	}
+	defer func() {
+		if cerr := driver.Close(); cerr != nil {
+			fmt.Fprintf(os.Stderr, "error: driver close: %v\n", cerr)
+		}
+	}()
+	defer func() {
+		if cerr := app.Close(); cerr != nil {
+			fmt.Fprintf(os.Stderr, "error: app close: %v\n", cerr)
+		}
+	}()
+
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
+
+	renderFrame := func(w, h int, ops []layout.DrawOp) error {
+		buf := rast.Snapshot(w, h, ops, opts.ImageProviders)
+		if d, ok := driver.(core.FrameBufferDrawer); ok {
+			return d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels})
+		}
+		return fmt.Errorf("driver does not support frame buffer drawing")
+	}
+
+	// Snapshot mode: render one frame, save PNG, return.
+	if cfg.Snapshot {
+		return snapshot(app, driver, rast, opts)
+	}
+
+	fps := cfg.TargetFPS
+	if fps <= 0 {
+		fps = 60
+	}
+
+	exitCode := core.Run(driver, app, renderFrame, core.RunConfig{
+		FPS:         fps,
+		Diagnostics: opts.Diagnostics,
+	})
+	if exitCode != 0 {
+		return fmt.Errorf("framework: exit code %d", exitCode)
+	}
+	return nil
+}
+
+// resolveFontProvider returns the system font provider when available,
+// falling back to the bitmap provider.
+func resolveFontProvider() font.Provider {
+	sp := fontsystem.NewProvider()
+	if len(sp.Available()) > 0 {
+		return sp
+	}
+	return font.BitmapProvider()
+}
+
+// buildLaunchConfig builds a core.LaunchConfig from the app defaults
+// and the user-supplied LaunchOpts.
+func buildLaunchConfig(app core.AppDefinition, opts LaunchOpts) (core.LaunchConfig, error) {
+	defW, defH := app.DefaultSize()
+
+	widthStr := opts.Width
+	if widthStr == "" {
+		widthStr = defW
+	}
+	heightStr := opts.Height
+	if heightStr == "" {
+		heightStr = defH
+	}
+
+	cfg := core.LaunchConfig{
+		Width:              core.ParseSizeExpr(widthStr, core.AxisWidth),
+		Height:             core.ParseSizeExpr(heightStr, core.AxisHeight),
+		TargetFPS:          opts.FPS,
+		Snapshot:           opts.Snapshot != "",
+		DiagnosticsEnabled: opts.Diagnostics,
+	}
+
+	if opts.Mode != "" {
+		cfg.Mode = core.LaunchMode(opts.Mode)
+	}
+
+	if err := cfg.Validate(); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
+}
+
+// bootstrap selects and initialises the platform driver.
+func bootstrap(cfg core.LaunchConfig) (core.Driver, int, int, error) {
+	baseW, baseH := 1920, 1080
+	wPx, hPx, err := cfg.ResolveLaunchSizes(baseW, baseH)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+
+	var driver core.Driver
+	switch cfg.Mode {
+	case core.ModeHeadless:
+		driver = headlessdriver.NewDriver(wPx, hPx)
+	default:
+		driver = x11driver.NewDriver()
+	}
+
+	wc := core.WindowConfig{Width: wPx, Height: hPx}
+	if _, err := driver.Init(wc); err != nil {
+		return nil, 0, 0, fmt.Errorf("driver init: %w", err)
+	}
+
+	return driver, wPx, hPx, nil
+}
+
+// snapshot renders a single frame, saves to the configured PNG path,
+// and closes the driver.
+func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rasterizer, opts LaunchOpts) error {
+	w, h := driver.Size()
+	if w <= 0 {
+		w = 640
+	}
+	if h <= 0 {
+		h = 480
+	}
+	vp := flex.Rect{Width: float64(w), Height: float64(h)}
+
+	tree := app.Render(vp)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
+
+	buf := rast.Snapshot(w, h, ops, opts.ImageProviders)
+
+	// Push to driver for visibility.
+	if d, ok := driver.(core.FrameBufferDrawer); ok {
+		if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
+			fmt.Fprintf(os.Stderr, "error: snapshot draw: %v\n", err)
+		}
+	}
+	if err := driver.Present(); err != nil {
+		fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+	}
+
+	if err := renderhless.SavePNG(buf, opts.Snapshot); err != nil {
+		return fmt.Errorf("snapshot save: %w", err)
+	}
+	return nil
+}

@@ -100,7 +100,7 @@ var finalGoals = []goal{
 	},
 	{
 		Name:     "Bar application (CPU, volume, datetime segments)",
-		Packages: []string{"apps/bar", "apps/bar/app", "bootstrap"},
+		Packages: []string{"apps/bar", "apps/bar/app", "framework"},
 		Tests:    []string{},
 	},
 	{

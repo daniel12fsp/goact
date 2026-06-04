@@ -5,14 +5,6 @@ import (
 	"toolkit/render"
 )
 
-// AppIdentity identifies a runnable application.
-type AppIdentity string
-
-const (
-	AppBar    AppIdentity = "bar"
-	AppSample AppIdentity = "sample"
-)
-
 // AppDefinition is the interface a reusable application implements.
 // Apps are signal-driven: the framework calls Render when any tracked
 // signal changes. Goroutines owned by the app push updates to signals.
@@ -22,8 +14,10 @@ const (
 type AppDefinition interface {
 	Target
 
-	// Identity returns the unique app identity.
-	Identity() AppIdentity
+	// DefaultSize returns the app's preferred width and height expressions.
+	// e.g. ("640px", "480px") or ("100%", "32px"). Used when LaunchOpts
+	// does not override dimensions.
+	DefaultSize() (width, height string)
 
 	// Render returns the current render tree for the given viewport.
 	// Called inside a signal.Tracker.Track scope — any signal.Get()
