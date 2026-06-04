@@ -127,6 +127,13 @@ func TestSampleInput_RenderUsesPolishedInputStyle(t *testing.T) {
 	if rs.Radius != 7 || rs.Border.Width != 1 {
 		t.Errorf("input style = %+v, want 7px radius and 1px border", rs.Descriptor)
 	}
+	hover, ok := styles.DefaultRegistry().Resolve(inputNode.HoverStyle)
+	if !ok {
+		t.Fatal("hover input style did not resolve")
+	}
+	if hover.Border.Width != 1 {
+		t.Errorf("hover border width = %v, want 1", hover.Border.Width)
+	}
 	focus, ok := styles.DefaultRegistry().Resolve(inputNode.FocusedStyle)
 	if !ok {
 		t.Fatal("focused input style did not resolve")

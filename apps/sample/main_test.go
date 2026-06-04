@@ -280,9 +280,9 @@ func TestSampleRenderTree(t *testing.T) {
 	screen := sampleapp.NewSampleScreen()
 	node := renderScreen(screen)
 
-	// Root has a polished card plus a state-guide row.
-	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children, got %d", len(node.Children))
+	// Root has only the polished card.
+	if len(node.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(node.Children))
 	}
 	card := &node.Children[0]
 	if len(card.Children) != 2 {

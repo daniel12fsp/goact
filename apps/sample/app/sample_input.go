@@ -51,6 +51,7 @@ func (s *SampleInput) Render(ctx component.Context) render.RenderNode {
 		dsl.WithHover(styles.New(styles.WithParent(sampleInputHoverStyle))),
 		dsl.WithFocusedStyle(styles.New(styles.WithParent(sampleInputFocusStyle))),
 		dsl.WithCursor(cursor.Text),
+		dsl.WithInstanceKey("sample:input-field"),
 	)
 	return *flex.Must(flex.NewCol(
 		flex.Child(inputNode).ItemWidth("292px").ItemHeight("38px"),

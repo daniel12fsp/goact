@@ -16,6 +16,7 @@ import (
 
 	"toolkit/font"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/styles"
 )
 
@@ -332,6 +333,45 @@ func TestResolveConditionalStyle_HoverWins(t *testing.T) {
 	})
 	if result != "hover-style" {
 		t.Errorf("expected hover-style, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyle_FocusVisibleWins(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	result := r.resolveConditionalStyle("base", layout.InputFieldData{
+		FocusVisible:      true,
+		StyleFocusVisible: "focus-visible-style",
+		HasFocus:          true,
+		StyleFocused:      "focused-style",
+	})
+	if result != "focus-visible-style" {
+		t.Errorf("expected focus-visible-style, got %q", result)
+	}
+}
+
+func TestResolveConditionalStyleFromOp_PressedWinsOverHover(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	op := layout.DrawOp{
+		Style:        "base",
+		NodeStatus:   render.StatusPressed | render.StatusHovered,
+		StylePressed: "pressed-style",
+		StyleHover:   "hover-style",
+	}
+	if got := r.resolveConditionalStyleFromOp(&op); got != "pressed-style" {
+		t.Errorf("expected pressed-style, got %q", got)
+	}
+}
+
+func TestResolveConditionalStyleFromOp_FocusedWinsOverPressed(t *testing.T) {
+	r := NewRasterizer(nil, 0, 10, 10, nil)
+	op := layout.DrawOp{
+		Style:        "base",
+		NodeStatus:   render.StatusFocused | render.StatusPressed,
+		StyleFocused: "focused-style",
+		StylePressed: "pressed-style",
+	}
+	if got := r.resolveConditionalStyleFromOp(&op); got != "focused-style" {
+		t.Errorf("expected focused-style, got %q", got)
 	}
 }
 

@@ -16,6 +16,18 @@ const (
 	StatusPressed
 	StatusDisabled
 	StatusError
+	StatusFocusVisible
+)
+
+// FocusMode controls whether a render node participates in toolkit focus.
+// FocusAuto infers focusability from explicit focus/focus-visible styles or
+// input bindings; FocusEnabled forces focusability; FocusDisabled opts out.
+type FocusMode uint8
+
+const (
+	FocusAuto FocusMode = iota
+	FocusEnabled
+	FocusDisabled
 )
 
 // Context carries per-frame interaction state into Render.
@@ -104,8 +116,12 @@ type RenderNode struct {
 	ReadOnly                    bool         // field is read-only
 	CursorShape                 cursor.Shape // cursor to display on hover
 	HoverStyle                  styles.ID    // style ID applied on hover
+	PressedStyle                styles.ID    // style ID applied when pressed
 	FocusedStyle                styles.ID    // style ID applied when focused
+	FocusVisibleStyle           styles.ID    // style ID applied when focus-visible
 	ErrorStyle                  styles.ID    // style ID applied on error state
+	FocusMode                   FocusMode    // focusability policy
+	FocusVisibleOnPointer       bool         // pointer-acquired focus should render focus-visible
 	ScrollAxis                  int          // scroll direction: 0=none, 1=vertical, 2=horizontal, 3=both
 	TabIndex                    int          // sort key for Tab navigation; -1=unset/order last, 0=first
 	GlyphAdvances               []int        // per-rune pixel advance widths (nil when unavailable)

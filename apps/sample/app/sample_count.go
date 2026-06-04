@@ -46,7 +46,9 @@ func (s *SampleCount) Render(ctx component.Context) render.RenderNode {
 	s.minusBtn = dsl.Button("-1",
 		dsl.WithStyle(styles.WithParent(sampleButtonMinusStyle)),
 		dsl.WithHover(styles.New(styles.WithParent(sampleButtonHoverStyle))),
+		dsl.WithPressedStyle(styles.New(styles.WithParent(sampleButtonActiveStyle))),
 		dsl.WithCursor(cursor.Hand),
+		dsl.WithInstanceKey("sample:decrement-button"),
 		dsl.OnClick("sample", "decrement"),
 	)
 
@@ -68,7 +70,9 @@ func (s *SampleCount) Render(ctx component.Context) render.RenderNode {
 	s.plusBtn = dsl.Button("+1",
 		dsl.WithStyle(styles.WithParent(sampleButtonIdleStyle)),
 		dsl.WithHover(styles.New(styles.WithParent(sampleButtonHoverStyle))),
+		dsl.WithPressedStyle(styles.New(styles.WithParent(sampleButtonActiveStyle))),
 		dsl.WithCursor(cursor.Hand),
+		dsl.WithInstanceKey("sample:increment-button"),
 		dsl.OnClick("sample", "increment"),
 	)
 

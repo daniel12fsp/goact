@@ -103,6 +103,7 @@ func InputField(text string, cursorPos, selStart, selEnd int, placeholder string
 		OverflowIndicatorRightStyle: binding.Props.OverflowIndicatorRightStyle,
 		InputProps:                  &binding.Props,
 		InputBinding:                binding,
+		FocusVisibleOnPointer:       true,
 		Actions: map[string]render.ActionID{
 			"placeholder": render.ActionID(placeholder),
 		},
@@ -233,8 +234,20 @@ func applyExtraConfig(n *render.RenderNode, cfg nodeConfig) {
 	if cfg.hasHoverStyle {
 		n.HoverStyle = registerDescriptor(cfg.hoverStyle)
 	}
+	if cfg.hasPressedStyle {
+		n.PressedStyle = registerDescriptor(cfg.pressedStyle)
+	}
 	if cfg.hasFocusedStyle {
 		n.FocusedStyle = registerDescriptor(cfg.focusedStyle)
+	}
+	if cfg.hasFocusVisibleStyle {
+		n.FocusVisibleStyle = registerDescriptor(cfg.focusVisibleStyle)
+	}
+	if cfg.hasFocusMode {
+		n.FocusMode = cfg.focusMode
+	}
+	if cfg.focusVisibleOnPointer {
+		n.FocusVisibleOnPointer = true
 	}
 	if cfg.hasErrorStyle {
 		n.ErrorStyle = registerDescriptor(cfg.errorStyle)

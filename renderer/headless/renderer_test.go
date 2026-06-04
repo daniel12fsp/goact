@@ -1403,6 +1403,32 @@ func TestRasterize_ConditionalStyleHoverWins(t *testing.T) {
 	}
 }
 
+func TestResolveConditionalStyleFromOp_PressedWinsOverHover(t *testing.T) {
+	r := NewRasterizer(styles.NewRegistry(), font.BitmapProvider())
+	op := layout.DrawOp{
+		Style:        "base",
+		NodeStatus:   render.StatusPressed | render.StatusHovered,
+		StylePressed: "pressed-style",
+		StyleHover:   "hover-style",
+	}
+	if got := r.resolveConditionalStyleFromOp(&op); got != "pressed-style" {
+		t.Errorf("style = %q, want pressed-style", got)
+	}
+}
+
+func TestResolveConditionalStyleFromOp_FocusWinsOverPressed(t *testing.T) {
+	r := NewRasterizer(styles.NewRegistry(), font.BitmapProvider())
+	op := layout.DrawOp{
+		Style:        "base",
+		NodeStatus:   render.StatusFocused | render.StatusPressed,
+		StyleFocused: "focused-style",
+		StylePressed: "pressed-style",
+	}
+	if got := r.resolveConditionalStyleFromOp(&op); got != "focused-style" {
+		t.Errorf("style = %q, want focused-style", got)
+	}
+}
+
 func TestRasterize_ConditionalStyleBaseFallback(t *testing.T) {
 	reg := styles.NewRegistry()
 	reg.Register("base", styles.WithForeground(styles.NewColor(200, 200, 200, 255)))

@@ -86,6 +86,14 @@ func TestSampleCount_StylesAndStructure(t *testing.T) {
 	if !plusStyle.Gradient.Enabled || plusStyle.Radius != 7 {
 		t.Errorf("+1 button style = %+v, want gradient and 7px radius", plusStyle.Descriptor)
 	}
+	plusPressed, ok := styles.DefaultRegistry().Resolve(s.plusBtn.PressedStyle)
+	if !ok {
+		t.Fatal("+1 pressed style did not resolve")
+	}
+	pressedR, pressedG, pressedB, _ := plusPressed.Gradient.From.RGBA()
+	if pressedR != 30 || pressedG != 64 || pressedB != 175 {
+		t.Errorf("+1 pressed gradient start = rgba(%d,%d,%d,?), want rgba(30,64,175,?)", pressedR, pressedG, pressedB)
+	}
 
 	// Verify -1 button uses the neutral decrement style.
 	minusStyle, ok := styles.DefaultRegistry().Resolve(s.minusBtn.Style)
@@ -95,6 +103,9 @@ func TestSampleCount_StylesAndStructure(t *testing.T) {
 	r, g, b, _ := minusStyle.Gradient.From.RGBA()
 	if r != 71 || g != 85 || b != 105 {
 		t.Errorf("-1 button gradient start = rgba(%d,%d,%d,?), want rgba(71,85,105,?)", r, g, b)
+	}
+	if s.minusBtn.PressedStyle == "" {
+		t.Error("-1 pressed style is empty")
 	}
 
 	// Verify the label is wrapped in a KindView (which triggers border drawing).

@@ -1332,7 +1332,9 @@ func TestPipelineHoverLeave(t *testing.T) {
 		Type: EventPointer,
 		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
 	}}
-	p.Process(events, rec)
+	if !p.Process(events, rec) {
+		t.Error("hover enter should mark dirty")
+	}
 	rec.events = nil // clear enter events
 
 	// Second pointer move: outside the region → leave.
@@ -1340,7 +1342,9 @@ func TestPipelineHoverLeave(t *testing.T) {
 		Type: EventPointer,
 		Data: PointerEventData{X: 200, Y: 200, Source: "test"},
 	}}
-	p.Process(events, rec)
+	if !p.Process(events, rec) {
+		t.Error("hover leave should mark dirty")
+	}
 
 	// Verify EventPointerLeave was dispatched.
 	foundLeave := false
@@ -1411,12 +1415,16 @@ func TestPipelineHoverSamePositionNoDispatch(t *testing.T) {
 		Type: EventPointer,
 		Data: PointerEventData{X: 50, Y: 20, Source: "test"},
 	}}
-	p.Process(events, rec)
+	if !p.Process(events, rec) {
+		t.Error("hover enter should mark dirty")
+	}
 	rec.events = nil
 	drv.cursorCalls = 0
 
 	// Second pointer at same position: no change.
-	p.Process(events, rec)
+	if p.Process(events, rec) {
+		t.Error("same-region pointer move should stay clean")
+	}
 
 	// No additional events should be dispatched.
 	if len(rec.events) != 0 {
@@ -1425,6 +1433,39 @@ func TestPipelineHoverSamePositionNoDispatch(t *testing.T) {
 	// SetCursor should not be called again (cursor already correct).
 	if drv.cursorCalls != 0 {
 		t.Errorf("SetCursor calls = %d, want 0 (same position)", drv.cursorCalls)
+	}
+}
+
+func TestPipelineHoverMoveBetweenSameTargetInstanceKeysMarksDirty(t *testing.T) {
+	t.Parallel()
+
+	p := NewEventPipeline()
+	rec := newRecorder("screen")
+	regionA := layout.HitRegion{
+		Rect:        flex.Rect{X: 0, Y: 0, Width: 50, Height: 40},
+		Action:      "btn-a",
+		Z:           1,
+		InstanceKey: "button:a",
+	}
+	regionB := layout.HitRegion{
+		Rect:        flex.Rect{X: 50, Y: 0, Width: 50, Height: 40},
+		Action:      "btn-b",
+		Z:           1,
+		InstanceKey: "button:b",
+	}
+	p.UpdateTree([]HitResult{
+		{Target: rec, Region: regionA},
+		{Target: rec, Region: regionB},
+	})
+
+	if !p.Process([]Event{{Type: EventPointer, Data: PointerEventData{X: 25, Y: 20, Source: "test"}}}, rec) {
+		t.Error("initial hover should mark dirty")
+	}
+	if !p.Process([]Event{{Type: EventPointer, Data: PointerEventData{X: 75, Y: 20, Source: "test"}}}, rec) {
+		t.Error("same-target instance-key hover change should mark dirty")
+	}
+	if p.Process([]Event{{Type: EventPointer, Data: PointerEventData{X: 80, Y: 20, Source: "test"}}}, rec) {
+		t.Error("same instance-key pointer move should stay clean")
 	}
 }
 
@@ -3898,6 +3939,128 @@ func TestPipelineCompositionMultipleInFrame(t *testing.T) {
 type assertError struct{}
 
 func (assertError) Error() string { return "assert error" }
+
+// -------------------------------------------------------------------------
+// PropagateStatus tests
+// -------------------------------------------------------------------------
+
+func TestPropagateStatus_SetsHoveredByHitRegionInstanceKey(t *testing.T) {
+	p := NewEventPipeline()
+	rec := newRecorder("screen")
+	p.UpdateTree([]HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:        flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+			InstanceKey: "button:primary",
+		},
+	}})
+
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 10, Y: 10, Source: "test"},
+	}}, rec)
+
+	root := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{Kind: render.KindText, InstanceKey: "button:primary", Text: "hit"},
+			{Kind: render.KindText, InstanceKey: "button:secondary", Text: "miss"},
+		},
+	}
+	p.PropagateStatus(root)
+
+	if root.Children[0].NodeStatus&render.StatusHovered == 0 {
+		t.Error("expected hovered status on matching instance key")
+	}
+	if root.Children[1].NodeStatus&render.StatusHovered != 0 {
+		t.Error("did not expect hovered status on non-matching instance key")
+	}
+}
+
+func TestPropagateStatus_SetsPressedByHitRegionInstanceKey(t *testing.T) {
+	p := NewEventPipeline()
+	rec := newRecorder("screen")
+	p.UpdateTree([]HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:        flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+			Action:      "sample:increment",
+			InstanceKey: "button:primary",
+		},
+	}})
+
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 10, Y: 10, Button: 1, Source: "test"},
+	}}, rec)
+
+	root := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{Kind: render.KindText, InstanceKey: "button:primary", Text: "hit"},
+			{Kind: render.KindText, InstanceKey: "button:secondary", Text: "miss"},
+		},
+	}
+	p.PropagateStatus(root)
+
+	if root.Children[0].NodeStatus&render.StatusPressed == 0 {
+		t.Error("expected pressed status on matching instance key")
+	}
+	if root.Children[1].NodeStatus&render.StatusPressed != 0 {
+		t.Error("did not expect pressed status on non-matching instance key")
+	}
+}
+
+func TestPointerReleaseClearsPressedAndMarksDirty(t *testing.T) {
+	p := NewEventPipeline()
+	rec := newRecorder("screen")
+	p.UpdateTree([]HitResult{{
+		Target: rec,
+		Region: layout.HitRegion{
+			Rect:        flex.Rect{X: 0, Y: 0, Width: 100, Height: 40},
+			Action:      "sample:increment",
+			InstanceKey: "button:primary",
+		},
+	}})
+
+	p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 10, Y: 10, Source: "test"},
+	}}, rec)
+	p.Process([]Event{{
+		Type: EventClick,
+		Data: PointerEventData{X: 10, Y: 10, Button: 1, Buttons: 1, Source: "test"},
+	}}, rec)
+
+	pressedRoot := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{Kind: render.KindText, InstanceKey: "button:primary", Text: "hit"},
+		},
+	}
+	p.PropagateStatus(pressedRoot)
+	if pressedRoot.Children[0].NodeStatus&render.StatusPressed == 0 {
+		t.Fatal("expected pressed status before release")
+	}
+
+	if !p.Process([]Event{{
+		Type: EventPointer,
+		Data: PointerEventData{X: 10, Y: 10, Buttons: 0, Source: "test"},
+	}}, rec) {
+		t.Error("release should mark dirty so pressed style can clear")
+	}
+
+	releasedRoot := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{Kind: render.KindText, InstanceKey: "button:primary", Text: "hit"},
+		},
+	}
+	p.PropagateStatus(releasedRoot)
+	if releasedRoot.Children[0].NodeStatus&render.StatusPressed != 0 {
+		t.Error("did not expect pressed status after release")
+	}
+}
 
 // -------------------------------------------------------------------------
 // PropagateFocus tests

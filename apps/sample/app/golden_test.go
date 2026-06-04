@@ -170,7 +170,7 @@ func TestSampleScreen_GoldenRenderTree(t *testing.T) {
 	rn := renderScreen(screen)
 	golden := normalizeRenderNode(&rn, "")
 
-	// The initial render tree: count=0, empty input, plus static state guide.
+	// The initial render tree: count=0, empty input.
 	expected := sampleScreenGolden("0")
 
 	if golden != expected {
@@ -241,32 +241,7 @@ func sampleScreenGolden(count string) string {
         Text[content:` + count + `]
       Button[click:sample:increment,label:+1]
     Col[] flex{dir:column,justify:center,align:center}
-      InputField[placeholder:type here]
-  Row[] flex{dir:row,justify:center,align:center}
-    Col[] flex{dir:column,justify:center,align:center}
-      Text[content:Default]
-      Button[label:+1]
-      Row[] flex{dir:row,justify:center,align:center}
-        Text[content:type here]
-      Text[content:subtle border]
-    Col[] flex{dir:column,justify:center,align:center}
-      Text[content:Hover]
-      Button[label:+1]
-      Row[] flex{dir:row,justify:center,align:center}
-        Text[content:type here]
-      Text[content:brighter + cursor]
-    Col[] flex{dir:column,justify:center,align:center}
-      Text[content:Active]
-      Button[label:+1]
-      Row[] flex{dir:row,justify:center,align:center}
-        Text[content:type here]
-      Text[content:inset/darker]
-    Col[] flex{dir:column,justify:center,align:center}
-      Text[content:Focus]
-      Button[label:+1]
-      Row[] flex{dir:row,justify:center,align:center}
-        Text[content:type here]
-      Text[content:teal input outline]`
+      InputField[placeholder:type here]`
 }
 
 // ──────────────────────────────────────────────
@@ -287,8 +262,8 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 		t.Errorf("root alignment = justify %v align %v, want center/center", rootFlex.JustifyContent, rootFlex.AlignItems)
 	}
 
-	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children, got %d", len(node.Children))
+	if len(node.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(node.Children))
 	}
 
 	// ── Child 0: polished card ──
@@ -398,22 +373,6 @@ func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	}
 	if got := string(inputNode.Actions["placeholder"]); got != "type here" {
 		t.Errorf("placeholder = %q, want %q", got, "type here")
-	}
-
-	// ── Child 1: state guide row ──
-	guide := &node.Children[1]
-	if guide.Kind != flex.KindRow || len(guide.Children) != 4 {
-		t.Fatalf("guide = kind %v children %d, want row with 4 tiles", guide.Kind, len(guide.Children))
-	}
-	wantTitles := []string{"Default", "Hover", "Active", "Focus"}
-	for i, want := range wantTitles {
-		tile := &guide.Children[i]
-		if tile.Kind != flex.KindCol || len(tile.Children) < 1 {
-			t.Fatalf("guide tile[%d] malformed", i)
-		}
-		if got := string(tile.Children[0].Actions["content"]); got != want {
-			t.Errorf("guide title[%d] = %q, want %q", i, got, want)
-		}
 	}
 }
 

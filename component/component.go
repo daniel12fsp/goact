@@ -7,11 +7,21 @@ import "toolkit/render"
 type Status = render.Status
 
 const (
-	StatusHovered  = render.StatusHovered
-	StatusFocused  = render.StatusFocused
-	StatusPressed  = render.StatusPressed
-	StatusDisabled = render.StatusDisabled
-	StatusError    = render.StatusError
+	StatusHovered      = render.StatusHovered
+	StatusFocused      = render.StatusFocused
+	StatusPressed      = render.StatusPressed
+	StatusDisabled     = render.StatusDisabled
+	StatusError        = render.StatusError
+	StatusFocusVisible = render.StatusFocusVisible
+)
+
+// FocusMode controls whether a component participates in toolkit focus.
+type FocusMode = render.FocusMode
+
+const (
+	FocusAuto     = render.FocusAuto
+	FocusEnabled  = render.FocusEnabled
+	FocusDisabled = render.FocusDisabled
 )
 
 // Context carries per-frame interaction state into Render.

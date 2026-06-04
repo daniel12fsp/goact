@@ -119,7 +119,7 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 			X:         int(xev.EventX),
 			Y:         int(xev.EventY),
 			Button:    0,
-			Buttons:   stateToButtons(xev.State),
+			Buttons:   releaseButtonMask(xev.State, xev.Button),
 			SourceX11: true,
 		}
 
@@ -200,6 +200,16 @@ func pressButtonMask(state uint16, btn uint8) uint8 {
 	b := stateToButtons(state)
 	if btn >= 1 && btn <= 3 {
 		b |= 1 << (btn - 1)
+	}
+	return b
+}
+
+// releaseButtonMask returns the Buttons bitmask after the given button is released.
+// X11 ButtonRelease state can still include the button being released, so clear it.
+func releaseButtonMask(state uint16, btn uint8) uint8 {
+	b := stateToButtons(state)
+	if btn >= 1 && btn <= 3 {
+		b &^= 1 << (btn - 1)
 	}
 	return b
 }

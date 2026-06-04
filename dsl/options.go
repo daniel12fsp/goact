@@ -23,25 +23,32 @@ type nodeConfig struct {
 	payload     any
 
 	// New option fields
-	hoverStyle        styles.Descriptor
-	hasHoverStyle     bool
-	focusedStyle      styles.Descriptor
-	hasFocusedStyle   bool
-	errorStyle        styles.Descriptor
-	hasErrorStyle     bool
-	cursorShape       cursor.Shape
-	tabIndex          int
-	hasTabIndex       bool
-	scrollAxis        layout.ScrollAxis
-	hasScrollAxis     bool
-	autoFocus         bool
-	hasAutoFocus      bool
-	shortcutKey       string
-	shortcutMods      uint16
-	shortcutAction    render.ActionID
-	hasShortcut       bool
-	contextMenuAction render.ActionID
-	hasContextMenu    bool
+	hoverStyle            styles.Descriptor
+	hasHoverStyle         bool
+	pressedStyle          styles.Descriptor
+	hasPressedStyle       bool
+	focusedStyle          styles.Descriptor
+	hasFocusedStyle       bool
+	focusVisibleStyle     styles.Descriptor
+	hasFocusVisibleStyle  bool
+	errorStyle            styles.Descriptor
+	hasErrorStyle         bool
+	cursorShape           cursor.Shape
+	tabIndex              int
+	hasTabIndex           bool
+	scrollAxis            layout.ScrollAxis
+	hasScrollAxis         bool
+	autoFocus             bool
+	hasAutoFocus          bool
+	focusMode             render.FocusMode
+	hasFocusMode          bool
+	focusVisibleOnPointer bool
+	shortcutKey           string
+	shortcutMods          uint16
+	shortcutAction        render.ActionID
+	hasShortcut           bool
+	contextMenuAction     render.ActionID
+	hasContextMenu        bool
 }
 
 // Option configures a DSL leaf node.
@@ -201,11 +208,43 @@ func WithHover(s styles.Descriptor) Option {
 	}
 }
 
+// WithPressedStyle sets the style descriptor applied while the node is pressed.
+func WithPressedStyle(s styles.Descriptor) Option {
+	return func(c *nodeConfig) {
+		c.pressedStyle = s
+		c.hasPressedStyle = true
+	}
+}
+
 // WithFocusedStyle sets the style descriptor applied when the node is focused.
 func WithFocusedStyle(s styles.Descriptor) Option {
 	return func(c *nodeConfig) {
 		c.focusedStyle = s
 		c.hasFocusedStyle = true
+	}
+}
+
+// WithFocusVisibleStyle sets the style descriptor applied when the node has
+// browser-like focus-visible state.
+func WithFocusVisibleStyle(s styles.Descriptor) Option {
+	return func(c *nodeConfig) {
+		c.focusVisibleStyle = s
+		c.hasFocusVisibleStyle = true
+	}
+}
+
+// WithFocusMode controls whether the node can receive toolkit focus.
+func WithFocusMode(mode render.FocusMode) Option {
+	return func(c *nodeConfig) {
+		c.focusMode = mode
+		c.hasFocusMode = true
+	}
+}
+
+// WithFocusVisibleOnPointer makes pointer-acquired focus render focus-visible.
+func WithFocusVisibleOnPointer() Option {
+	return func(c *nodeConfig) {
+		c.focusVisibleOnPointer = true
 	}
 }
 

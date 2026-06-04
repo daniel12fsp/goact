@@ -479,6 +479,24 @@ func TestWithFocusedStyle(t *testing.T) {
 	}
 }
 
+func TestWithPressedStyle(t *testing.T) {
+	t.Parallel()
+	pressed := styles.New(
+		styles.WithBackground(styles.NewColor(30, 64, 175, 255)),
+	)
+	n := Button("press", WithPressedStyle(pressed))
+	if n.PressedStyle == "" {
+		t.Fatal("PressedStyle should be set")
+	}
+	rs, ok := styles.DefaultRegistry().Resolve(n.PressedStyle)
+	if !ok {
+		t.Fatal("PressedStyle descriptor not found in registry")
+	}
+	if rs.Background.String() != "rgba(30,64,175,255)" {
+		t.Errorf("PressedStyle background = %s, want rgba(30,64,175,255)", rs.Background)
+	}
+}
+
 func TestStableStyleIDDifferentiatesVisualFields(t *testing.T) {
 	t.Parallel()
 	a := Button("a", WithStyle(styles.WithRadius(6)))
@@ -644,11 +662,13 @@ func TestInputFieldWithAllNewOptions(t *testing.T) {
 	}()
 
 	hover := styles.New(styles.WithBackground(styles.NewColor(200, 200, 255, 255)))
+	pressed := styles.New(styles.WithBackground(styles.NewColor(30, 64, 175, 255)))
 	focus := styles.New(styles.WithForeground(styles.NewColor(0, 100, 0, 255)))
 	errStyle := styles.New(styles.WithForeground(styles.NewColor(255, 0, 0, 255)))
 
 	n := InputField("test", 2, 0, 4, "placeholder", b,
 		WithHover(hover),
+		WithPressedStyle(pressed),
 		WithFocusedStyle(focus),
 		WithValidationErrorStyle(errStyle),
 		WithCursor(cursor.Text),
@@ -693,6 +713,9 @@ func TestInputFieldWithAllNewOptions(t *testing.T) {
 	}
 	if n.HoverStyle == "" {
 		t.Error("HoverStyle not set")
+	}
+	if n.PressedStyle == "" {
+		t.Error("PressedStyle not set")
 	}
 	if n.FocusedStyle == "" {
 		t.Error("FocusedStyle not set")

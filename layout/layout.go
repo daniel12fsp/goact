@@ -44,6 +44,10 @@ type HitRegion struct {
 	CursorShape   cursor.Shape // cursor to display on hover
 	GlyphAdvances []int        // per-rune pixel advance widths (nil when unavailable)
 	ScrollOffset  int          // input horizontal content scroll offset in pixels
+
+	Focusable             bool   // participates in toolkit focus
+	FocusVisibleOnPointer bool   // pointer focus should set focus-visible
+	FocusabilitySource    string // FocusEnabled, styles.focus, styles.focusVisible, or input
 }
 
 const (
@@ -101,35 +105,43 @@ func buildHitRegion(n *render.RenderNode, myRect flex.Rect, z int) HitRegion {
 	for k, v := range n.EventActions {
 		ea[k] = v
 	}
+	focusable, source := resolveFocusability(n)
 	return HitRegion{
-		Rect:          myRect,
-		Action:        n.EventActions["click"],
-		EventActions:  ea,
-		Z:             z,
-		NodeKind:      n.Kind,
-		InstanceKey:   n.InstanceKey,
-		InputBinding:  n.InputBinding,
-		TabIndex:      n.TabIndex,
-		ScrollAxis:    n.ScrollAxis,
-		CursorShape:   n.CursorShape,
-		GlyphAdvances: n.GlyphAdvances,
-		ScrollOffset:  n.ScrollOffset,
+		Rect:                  myRect,
+		Action:                n.EventActions["click"],
+		EventActions:          ea,
+		Z:                     z,
+		NodeKind:              n.Kind,
+		InstanceKey:           n.InstanceKey,
+		InputBinding:          n.InputBinding,
+		TabIndex:              n.TabIndex,
+		ScrollAxis:            n.ScrollAxis,
+		CursorShape:           n.CursorShape,
+		GlyphAdvances:         n.GlyphAdvances,
+		ScrollOffset:          n.ScrollOffset,
+		Focusable:             focusable,
+		FocusVisibleOnPointer: n.FocusVisibleOnPointer,
+		FocusabilitySource:    source,
 	}
 }
 
 func buildHitRegionNoAction(n *render.RenderNode, myRect flex.Rect, z int) HitRegion {
+	focusable, source := resolveFocusability(n)
 	return HitRegion{
-		Rect:          myRect,
-		Action:        "",
-		Z:             z,
-		NodeKind:      n.Kind,
-		InstanceKey:   n.InstanceKey,
-		InputBinding:  n.InputBinding,
-		TabIndex:      n.TabIndex,
-		ScrollAxis:    n.ScrollAxis,
-		CursorShape:   n.CursorShape,
-		GlyphAdvances: n.GlyphAdvances,
-		ScrollOffset:  n.ScrollOffset,
+		Rect:                  myRect,
+		Action:                "",
+		Z:                     z,
+		NodeKind:              n.Kind,
+		InstanceKey:           n.InstanceKey,
+		InputBinding:          n.InputBinding,
+		TabIndex:              n.TabIndex,
+		ScrollAxis:            n.ScrollAxis,
+		CursorShape:           n.CursorShape,
+		GlyphAdvances:         n.GlyphAdvances,
+		ScrollOffset:          n.ScrollOffset,
+		Focusable:             focusable,
+		FocusVisibleOnPointer: n.FocusVisibleOnPointer,
+		FocusabilitySource:    source,
 	}
 }
 
@@ -171,13 +183,33 @@ func appendHitRegions(regions []HitRegion, n *render.RenderNode, myRect flex.Rec
 			break
 		}
 	}
+	focusable, _ := resolveFocusability(n)
 	if needsRegion {
 		regions = append(regions, buildHitRegion(n, myRect, z))
 	}
-	if n.InputBinding != nil && len(n.EventActions) == 0 {
+	if !needsRegion && (n.InputBinding != nil || focusable) {
 		regions = append(regions, buildHitRegionNoAction(n, myRect, z))
 	}
 	return regions
+}
+
+func resolveFocusability(n *render.RenderNode) (bool, string) {
+	if n == nil || n.Disabled || n.FocusMode == render.FocusDisabled {
+		return false, ""
+	}
+	if n.FocusMode == render.FocusEnabled {
+		return true, "FocusEnabled"
+	}
+	if n.FocusedStyle != "" {
+		return true, "styles.focus"
+	}
+	if n.FocusVisibleStyle != "" {
+		return true, "styles.focusVisible"
+	}
+	if n.InputBinding != nil {
+		return true, "input"
+	}
+	return false, ""
 }
 
 func layoutFlexChildren(n *render.RenderNode, myRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {

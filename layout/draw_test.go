@@ -388,6 +388,29 @@ func TestDrawOp_CarriesPayload(t *testing.T) {
 	}
 }
 
+func TestDrawOp_CarriesPressedStyle(t *testing.T) {
+	nodes := []PositionedNode{
+		{
+			Node: render.RenderNode{
+				Kind:         render.KindView,
+				Style:        "base",
+				PressedStyle: "pressed",
+			},
+			Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 50},
+			Z:    0,
+		},
+	}
+	ops := BuildDrawOps(nodes)
+
+	rectOps := filterOps(ops, DrawOpRect)
+	if len(rectOps) == 0 {
+		t.Fatal("expected at least one DrawOpRect")
+	}
+	if rectOps[0].StylePressed != "pressed" {
+		t.Errorf("StylePressed = %q, want pressed", rectOps[0].StylePressed)
+	}
+}
+
 func TestDrawOp_CarriesInputFieldData(t *testing.T) {
 	props := struct{ Placeholder string }{Placeholder: "Enter name"}
 

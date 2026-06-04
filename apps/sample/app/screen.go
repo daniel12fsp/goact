@@ -3,8 +3,6 @@ package app
 import (
 	"toolkit/component"
 	"toolkit/core"
-	"toolkit/cursor"
-	"toolkit/dsl"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
@@ -16,7 +14,6 @@ type SampleScreenProps struct{}
 
 const (
 	sampleScreenStyle         styles.ID = "sample-screen-slate"
-	sampleTransparentStyle    styles.ID = "sample-transparent"
 	sampleCardStyle           styles.ID = "sample-card-polished"
 	sampleCounterPanelStyle   styles.ID = "sample-counter-panel"
 	sampleCounterDisplayStyle styles.ID = "sample-counter-display"
@@ -27,18 +24,11 @@ const (
 	sampleButtonHoverStyle    styles.ID = "sample-button-hover"
 	sampleButtonActiveStyle   styles.ID = "sample-button-active"
 	sampleButtonMinusStyle    styles.ID = "sample-button-minus"
-	sampleGuideTileStyle      styles.ID = "sample-guide-tile"
-	sampleGuideTextStyle      styles.ID = "sample-guide-text"
-	sampleGuideMutedStyle     styles.ID = "sample-guide-muted"
 )
 
 func init() {
 	styles.DefaultRegistry().Register(sampleScreenStyle,
 		styles.WithBackground(styles.NewColor(45, 55, 72, 255)),
-	)
-	styles.DefaultRegistry().Register(sampleTransparentStyle,
-		styles.WithBackground(styles.NewColor(0, 0, 0, 0)),
-		styles.WithForeground(styles.NewColor(0, 0, 0, 0)),
 	)
 	styles.DefaultRegistry().Register(sampleCardStyle,
 		styles.WithBackground(styles.NewColor(30, 41, 59, 242)),
@@ -110,23 +100,6 @@ func init() {
 		styles.WithVerticalGradient(styles.NewColor(71, 85, 105, 255), styles.NewColor(51, 65, 85, 255)),
 		styles.WithBorder(styles.NewColor(148, 163, 184, 150), 1),
 	)
-	styles.DefaultRegistry().Register(sampleGuideTileStyle,
-		styles.WithBackground(styles.NewColor(15, 23, 42, 180)),
-		styles.WithBorder(styles.NewColor(100, 116, 139, 110), 1),
-		styles.WithRadius(8),
-		styles.WithPadding(8),
-	)
-	styles.DefaultRegistry().Register(sampleGuideTextStyle,
-		styles.WithBackground(styles.NewColor(0, 0, 0, 0)),
-		styles.WithForeground(styles.NewColor(226, 232, 240, 255)),
-		styles.FontSize(12),
-		styles.WithFontWeight(styles.FontWeightBold),
-	)
-	styles.DefaultRegistry().Register(sampleGuideMutedStyle,
-		styles.WithBackground(styles.NewColor(0, 0, 0, 0)),
-		styles.WithForeground(styles.NewColor(148, 163, 184, 255)),
-		styles.FontSize(11),
-	)
 }
 
 // SampleScreen is a composite screen that renders SampleCount and SampleInput
@@ -162,55 +135,13 @@ func (s *SampleScreen) Render(rc *core.RenderContext) render.RenderNode {
 	).Gap("16px").JustifyContent("center").AlignItems("center").Node())
 	card.Style = sampleCardStyle
 
-	guide := sampleStateGuide()
 	root := *flex.Must(flex.NewCol(
 		flex.Child(&card).ItemWidth("360px").ItemHeight("178px"),
-		flex.Child(&guide).ItemWidth("660px").ItemHeight("164px"),
-	).Gap("18px").JustifyContent("center").AlignItems("center").Node())
+	).JustifyContent("center").AlignItems("center").Node())
 	root.Style = sampleScreenStyle
 
 	rc.Finalize(&root)
 	return root
-}
-
-func sampleStateGuide() render.RenderNode {
-	defaultTile := sampleStateTile("Default", "subtle border", sampleButtonIdleStyle, sampleInputIdleStyle)
-	hoverTile := sampleStateTile("Hover", "brighter + cursor", sampleButtonHoverStyle, sampleInputHoverStyle)
-	activeTile := sampleStateTile("Active", "inset/darker", sampleButtonActiveStyle, sampleInputIdleStyle)
-	focusTile := sampleStateTile("Focus", "teal input outline", sampleButtonIdleStyle, sampleInputFocusStyle)
-	guide := *flex.Must(flex.NewRow(
-		flex.Child(&defaultTile).ItemWidth("154px").ItemHeight("144px"),
-		flex.Child(&hoverTile).ItemWidth("154px").ItemHeight("144px"),
-		flex.Child(&activeTile).ItemWidth("154px").ItemHeight("144px"),
-		flex.Child(&focusTile).ItemWidth("154px").ItemHeight("144px"),
-	).Gap("12px").JustifyContent("center").AlignItems("center").Node())
-	guide.Style = sampleTransparentStyle
-	return guide
-}
-
-func sampleStateTile(title, note string, buttonStyle, inputStyle styles.ID) render.RenderNode {
-	titleNode := dsl.Text(title, dsl.WithStyle(styles.WithParent(sampleGuideTextStyle)))
-	button := dsl.Button("+1", dsl.WithStyle(styles.WithParent(buttonStyle)), dsl.WithCursor(cursor.Hand))
-	inputBox := sampleStaticInput(inputStyle)
-	noteNode := dsl.Text(note, dsl.WithStyle(styles.WithParent(sampleGuideMutedStyle)))
-	tile := *flex.Must(flex.NewCol(
-		flex.Child(titleNode).ItemWidth("122px").ItemHeight("18px"),
-		flex.Child(button).ItemWidth("64px").ItemHeight("30px"),
-		flex.Child(&inputBox).ItemWidth("122px").ItemHeight("30px"),
-		flex.Child(noteNode).ItemWidth("122px").ItemHeight("18px"),
-	).Gap("8px").JustifyContent("center").AlignItems("center").Node())
-	tile.Style = sampleGuideTileStyle
-	return tile
-}
-
-func sampleStaticInput(style styles.ID) render.RenderNode {
-	placeholder := dsl.Text("type here", dsl.WithStyle(styles.WithParent(sampleGuideMutedStyle)))
-	box := *flex.Must(flex.NewRow(
-		flex.Child(placeholder).ItemWidth("90px").ItemHeight("16px"),
-	).JustifyContent("center").AlignItems("center").Node())
-	box.Style = style
-	box.CursorShape = cursor.Text
-	return box
 }
 
 // DrawOps builds a slice of layout.DrawOp from the sample screen's

@@ -4,8 +4,14 @@ package core
 // lifecycle, including automatic blur when the focused target disappears
 // from the active tree.
 type FocusManager struct {
-	focused Target
-	stack   []Target
+	focused      Target
+	focusVisible bool
+	stack        []focusSnapshot
+}
+
+type focusSnapshot struct {
+	target       Target
+	focusVisible bool
 }
 
 // NewFocusManager creates a FocusManager with no active focus.
@@ -17,13 +23,21 @@ func NewFocusManager() *FocusManager {
 // receives a blur event first. If t is nil, it is equivalent to Blur.
 // If t is already focused, this is a no-op.
 func (fm *FocusManager) Focus(t Target) {
+	fm.FocusVisibleTarget(t, true)
+}
+
+// FocusVisibleTarget sets focus and records whether the focus-visible visual
+// state should be exposed for the focused target.
+func (fm *FocusManager) FocusVisibleTarget(t Target, focusVisible bool) {
 	if fm.focused == t {
+		fm.focusVisible = focusVisible && t != nil
 		return
 	}
 	if fm.focused != nil {
 		fm.focused.HandleEvent(Event{Type: EventBlur, Target: fm.focused})
 	}
 	fm.focused = t
+	fm.focusVisible = focusVisible && t != nil
 	if t != nil {
 		t.HandleEvent(Event{Type: EventFocus, Target: t})
 	}
@@ -34,12 +48,18 @@ func (fm *FocusManager) Focused() Target {
 	return fm.focused
 }
 
+// FocusVisible reports whether the focused target should render focus-visible.
+func (fm *FocusManager) FocusVisible() bool {
+	return fm.focused != nil && fm.focusVisible
+}
+
 // Blur removes focus from the current target, dispatching a blur event.
 // If nothing is focused, this is a no-op.
 func (fm *FocusManager) Blur() {
 	if fm.focused != nil {
 		fm.focused.HandleEvent(Event{Type: EventBlur, Target: fm.focused})
 		fm.focused = nil
+		fm.focusVisible = false
 	}
 }
 
@@ -47,7 +67,7 @@ func (fm *FocusManager) Blur() {
 // allowing a modal or overlay to take focus temporarily. If nothing is focused,
 // nil is saved on the stack.
 func (fm *FocusManager) Push() {
-	fm.stack = append(fm.stack, fm.focused)
+	fm.stack = append(fm.stack, focusSnapshot{target: fm.focused, focusVisible: fm.focusVisible})
 	fm.Blur()
 }
 
@@ -60,7 +80,7 @@ func (fm *FocusManager) Pop() {
 	}
 	saved := fm.stack[len(fm.stack)-1]
 	fm.stack = fm.stack[:len(fm.stack)-1]
-	fm.Focus(saved)
+	fm.FocusVisibleTarget(saved.target, saved.focusVisible)
 }
 
 // HandleDisappearance checks whether the focused target still exists in the
@@ -70,5 +90,6 @@ func (fm *FocusManager) HandleDisappearance(active map[Target]bool) {
 	if fm.focused != nil && !active[fm.focused] {
 		fm.focused.HandleEvent(Event{Type: EventBlur, Target: fm.focused})
 		fm.focused = nil
+		fm.focusVisible = false
 	}
 }

@@ -22,17 +22,19 @@ const (
 
 // DrawOp is a positioned draw operation built from a laid-out node.
 type DrawOp struct {
-	Kind         DrawOpKind
-	Rect         flex.Rect
-	Style        styles.ID
-	NodeStatus   render.Status // bitmask for conditional style resolution
-	StyleHover   styles.ID     // style ID applied on hover
-	StyleFocused styles.ID     // style ID applied when focused
-	StyleError   styles.ID     // style ID applied on error state
-	InstanceKey  render.InstanceKey
-	Z            int
-	Data         any // extra data (text content, image ref, border widths, input props, etc.)
-	Payload      any // arbitrary payload data
+	Kind              DrawOpKind
+	Rect              flex.Rect
+	Style             styles.ID
+	NodeStatus        render.Status // bitmask for conditional style resolution
+	StyleHover        styles.ID     // style ID applied on hover
+	StylePressed      styles.ID     // style ID applied when pressed
+	StyleFocused      styles.ID     // style ID applied when focused
+	StyleFocusVisible styles.ID     // style ID applied when focus-visible
+	StyleError        styles.ID     // style ID applied on error state
+	InstanceKey       render.InstanceKey
+	Z                 int
+	Data              any // extra data (text content, image ref, border widths, input props, etc.)
+	Payload           any // arbitrary payload data
 }
 
 // BorderDesc describes border widths for a node.
@@ -45,8 +47,7 @@ type BorderDesc struct {
 // InputFieldData carries rendered input field state (text, cursor, selection,
 // placeholder, focus, conditional styles, hover/error) from layout to
 // renderers. The renderer reads this from DrawOp.Data when the op represents
-// an input field and uses these fields to resolve the final style per D003
-// priority: error > focused > hover > base.
+// an input field and uses these fields to resolve the final conditional style.
 type InputFieldData struct {
 	Text                        string
 	CursorPos                   int // rune offset
@@ -56,10 +57,12 @@ type InputFieldData struct {
 	ScrollOffset                int // horizontal content scroll offset in pixels
 	Alignment                   int // core.InputAlignment value for anchoring when content fits
 	HasFocus                    bool
+	FocusVisible                bool
 	Hovered                     bool // pointer is over this field
 	HasError                    bool // binding has a validation error
 	StyleHover                  styles.ID
 	StyleFocused                styles.ID
+	StyleFocusVisible           styles.ID
 	StyleError                  styles.ID
 	OverflowIndicatorLeftStyle  styles.ID
 	OverflowIndicatorRightStyle styles.ID
@@ -111,16 +114,18 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// make it a background rectangle.
 	if n.Style != "" {
 		b.ops = append(b.ops, DrawOp{
-			Kind:         DrawOpRect,
-			Rect:         pn.Rect,
-			Style:        n.Style,
-			NodeStatus:   n.NodeStatus,
-			StyleHover:   n.HoverStyle,
-			StyleFocused: n.FocusedStyle,
-			StyleError:   n.ErrorStyle,
-			InstanceKey:  n.InstanceKey,
-			Z:            pn.Z,
-			Payload:      n.Payload,
+			Kind:              DrawOpRect,
+			Rect:              pn.Rect,
+			Style:             n.Style,
+			NodeStatus:        n.NodeStatus,
+			StyleHover:        n.HoverStyle,
+			StylePressed:      n.PressedStyle,
+			StyleFocused:      n.FocusedStyle,
+			StyleFocusVisible: n.FocusVisibleStyle,
+			StyleError:        n.ErrorStyle,
+			InstanceKey:       n.InstanceKey,
+			Z:                 pn.Z,
+			Payload:           n.Payload,
 		})
 	}
 
@@ -133,56 +138,64 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			r := pn.Rect
 			b.ops = append(b.ops,
 				DrawOp{
-					Kind:         DrawOpBorder,
-					Rect:         flex.Rect{X: r.X, Y: r.Y, Width: r.Width, Height: borderWidth},
-					Style:        n.Style,
-					NodeStatus:   n.NodeStatus,
-					StyleHover:   n.HoverStyle,
-					StyleFocused: n.FocusedStyle,
-					StyleError:   n.ErrorStyle,
-					InstanceKey:  n.InstanceKey,
-					Z:            pn.Z + 1,
-					Data:         BorderDesc{Top: borderWidth, Outer: r},
-					Payload:      n.Payload,
+					Kind:              DrawOpBorder,
+					Rect:              flex.Rect{X: r.X, Y: r.Y, Width: r.Width, Height: borderWidth},
+					Style:             n.Style,
+					NodeStatus:        n.NodeStatus,
+					StyleHover:        n.HoverStyle,
+					StylePressed:      n.PressedStyle,
+					StyleFocused:      n.FocusedStyle,
+					StyleFocusVisible: n.FocusVisibleStyle,
+					StyleError:        n.ErrorStyle,
+					InstanceKey:       n.InstanceKey,
+					Z:                 pn.Z + 1,
+					Data:              BorderDesc{Top: borderWidth, Outer: r},
+					Payload:           n.Payload,
 				},
 				DrawOp{
-					Kind:         DrawOpBorder,
-					Rect:         flex.Rect{X: r.X, Y: r.Y + r.Height - borderWidth, Width: r.Width, Height: borderWidth},
-					Style:        n.Style,
-					NodeStatus:   n.NodeStatus,
-					StyleHover:   n.HoverStyle,
-					StyleFocused: n.FocusedStyle,
-					StyleError:   n.ErrorStyle,
-					InstanceKey:  n.InstanceKey,
-					Z:            pn.Z + 1,
-					Data:         BorderDesc{Bottom: borderWidth, Outer: r},
-					Payload:      n.Payload,
+					Kind:              DrawOpBorder,
+					Rect:              flex.Rect{X: r.X, Y: r.Y + r.Height - borderWidth, Width: r.Width, Height: borderWidth},
+					Style:             n.Style,
+					NodeStatus:        n.NodeStatus,
+					StyleHover:        n.HoverStyle,
+					StylePressed:      n.PressedStyle,
+					StyleFocused:      n.FocusedStyle,
+					StyleFocusVisible: n.FocusVisibleStyle,
+					StyleError:        n.ErrorStyle,
+					InstanceKey:       n.InstanceKey,
+					Z:                 pn.Z + 1,
+					Data:              BorderDesc{Bottom: borderWidth, Outer: r},
+					Payload:           n.Payload,
 				},
 				DrawOp{
-					Kind:         DrawOpBorder,
-					Rect:         flex.Rect{X: r.X, Y: r.Y, Width: borderWidth, Height: r.Height},
-					Style:        n.Style,
-					NodeStatus:   n.NodeStatus,
-					StyleHover:   n.HoverStyle,
-					StyleFocused: n.FocusedStyle,
-					StyleError:   n.ErrorStyle,
-					InstanceKey:  n.InstanceKey,
-					Z:            pn.Z + 1,
-					Data:         BorderDesc{Left: borderWidth, Outer: r},
-					Payload:      n.Payload,
+					Kind:              DrawOpBorder,
+					Rect:              flex.Rect{X: r.X, Y: r.Y, Width: borderWidth, Height: r.Height},
+					Style:             n.Style,
+					NodeStatus:        n.NodeStatus,
+					StyleHover:        n.HoverStyle,
+					StylePressed:      n.PressedStyle,
+					StyleFocused:      n.FocusedStyle,
+					StyleFocusVisible: n.FocusVisibleStyle,
+					StyleError:        n.ErrorStyle,
+					InstanceKey:       n.InstanceKey,
+					Z:                 pn.Z + 1,
+					Data:              BorderDesc{Left: borderWidth, Outer: r},
+					Payload:           n.Payload,
 				},
 				DrawOp{
-					Kind:         DrawOpBorder,
-					Rect:         flex.Rect{X: r.X + r.Width - borderWidth, Y: r.Y, Width: borderWidth, Height: r.Height},
-					Style:        n.Style,
-					NodeStatus:   n.NodeStatus,
-					StyleHover:   n.HoverStyle,
-					StyleFocused: n.FocusedStyle,
-					StyleError:   n.ErrorStyle,
-					InstanceKey:  n.InstanceKey,
-					Z:            pn.Z + 1,
-					Data:         BorderDesc{Right: borderWidth, Outer: r},
-					Payload:      n.Payload,
+					Kind:              DrawOpBorder,
+					Rect:              flex.Rect{X: r.X + r.Width - borderWidth, Y: r.Y, Width: borderWidth, Height: r.Height},
+					Style:             n.Style,
+					NodeStatus:        n.NodeStatus,
+					StyleHover:        n.HoverStyle,
+					StylePressed:      n.PressedStyle,
+					StyleFocused:      n.FocusedStyle,
+					StyleFocusVisible: n.FocusVisibleStyle,
+					StyleError:        n.ErrorStyle,
+					InstanceKey:       n.InstanceKey,
+					Z:                 pn.Z + 1,
+					Data:              BorderDesc{Right: borderWidth, Outer: r},
+					Payload:           n.Payload,
 				},
 			)
 		}
@@ -201,26 +214,30 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			ScrollOffset:                n.ScrollOffset,
 			Alignment:                   n.Alignment,
 			HasFocus:                    n.NodeStatus&render.StatusFocused != 0,
+			FocusVisible:                n.NodeStatus&render.StatusFocusVisible != 0,
 			Hovered:                     n.NodeStatus&render.StatusHovered != 0,
 			HasError:                    n.NodeStatus&render.StatusError != 0,
 			StyleHover:                  n.HoverStyle,
 			StyleFocused:                n.FocusedStyle,
+			StyleFocusVisible:           n.FocusVisibleStyle,
 			StyleError:                  n.ErrorStyle,
 			OverflowIndicatorLeftStyle:  n.OverflowIndicatorLeftStyle,
 			OverflowIndicatorRightStyle: n.OverflowIndicatorRightStyle,
 		}
 		b.ops = append(b.ops, DrawOp{
-			Kind:         DrawOpText,
-			Rect:         pn.Rect,
-			Style:        n.Style,
-			NodeStatus:   n.NodeStatus,
-			StyleHover:   n.HoverStyle,
-			StyleFocused: n.FocusedStyle,
-			StyleError:   n.ErrorStyle,
-			InstanceKey:  n.InstanceKey,
-			Z:            pn.Z,
-			Data:         data,
-			Payload:      n.Payload,
+			Kind:              DrawOpText,
+			Rect:              pn.Rect,
+			Style:             n.Style,
+			NodeStatus:        n.NodeStatus,
+			StyleHover:        n.HoverStyle,
+			StylePressed:      n.PressedStyle,
+			StyleFocused:      n.FocusedStyle,
+			StyleFocusVisible: n.FocusVisibleStyle,
+			StyleError:        n.ErrorStyle,
+			InstanceKey:       n.InstanceKey,
+			Z:                 pn.Z,
+			Data:              data,
+			Payload:           n.Payload,
 		})
 		return
 	}
@@ -229,49 +246,55 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// nodes and custom leaves such as buttons.
 	if n.Kind == render.KindText || n.Text != "" {
 		b.ops = append(b.ops, DrawOp{
-			Kind:         DrawOpText,
-			Rect:         pn.Rect,
-			Style:        n.Style,
-			NodeStatus:   n.NodeStatus,
-			StyleHover:   n.HoverStyle,
-			StyleFocused: n.FocusedStyle,
-			StyleError:   n.ErrorStyle,
-			InstanceKey:  n.InstanceKey,
-			Z:            pn.Z,
-			Data:         n.Text,
-			Payload:      n.Payload,
+			Kind:              DrawOpText,
+			Rect:              pn.Rect,
+			Style:             n.Style,
+			NodeStatus:        n.NodeStatus,
+			StyleHover:        n.HoverStyle,
+			StylePressed:      n.PressedStyle,
+			StyleFocused:      n.FocusedStyle,
+			StyleFocusVisible: n.FocusVisibleStyle,
+			StyleError:        n.ErrorStyle,
+			InstanceKey:       n.InstanceKey,
+			Z:                 pn.Z,
+			Data:              n.Text,
+			Payload:           n.Payload,
 		})
 	}
 
 	// Image nodes: carry image source in Data and InstanceKey/Payload.
 	if n.Kind == render.KindImage {
 		b.ops = append(b.ops, DrawOp{
-			Kind:         DrawOpImage,
-			Rect:         pn.Rect,
-			Style:        n.Style,
-			NodeStatus:   n.NodeStatus,
-			StyleHover:   n.HoverStyle,
-			StyleFocused: n.FocusedStyle,
-			StyleError:   n.ErrorStyle,
-			InstanceKey:  n.InstanceKey,
-			Z:            pn.Z,
-			Data:         n.ImageSource,
-			Payload:      n.Payload,
+			Kind:              DrawOpImage,
+			Rect:              pn.Rect,
+			Style:             n.Style,
+			NodeStatus:        n.NodeStatus,
+			StyleHover:        n.HoverStyle,
+			StylePressed:      n.PressedStyle,
+			StyleFocused:      n.FocusedStyle,
+			StyleFocusVisible: n.FocusVisibleStyle,
+			StyleError:        n.ErrorStyle,
+			InstanceKey:       n.InstanceKey,
+			Z:                 pn.Z,
+			Data:              n.ImageSource,
+			Payload:           n.Payload,
 		})
 	}
 
 	// Clip for stack containers
 	if n.Kind == render.KindStack {
 		b.ops = append(b.ops, DrawOp{
-			Kind:         DrawOpClip,
-			Rect:         pn.Rect,
-			NodeStatus:   n.NodeStatus,
-			StyleHover:   n.HoverStyle,
-			StyleFocused: n.FocusedStyle,
-			StyleError:   n.ErrorStyle,
-			InstanceKey:  n.InstanceKey,
-			Z:            pn.Z,
-			Payload:      n.Payload,
+			Kind:              DrawOpClip,
+			Rect:              pn.Rect,
+			NodeStatus:        n.NodeStatus,
+			StyleHover:        n.HoverStyle,
+			StylePressed:      n.PressedStyle,
+			StyleFocused:      n.FocusedStyle,
+			StyleFocusVisible: n.FocusVisibleStyle,
+			StyleError:        n.ErrorStyle,
+			InstanceKey:       n.InstanceKey,
+			Z:                 pn.Z,
+			Payload:           n.Payload,
 		})
 	}
 }

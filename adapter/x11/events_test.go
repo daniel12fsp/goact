@@ -97,6 +97,17 @@ func TestNormalizeEventButtonRelease(t *testing.T) {
 	}
 }
 
+func TestNormalizeEventButtonReleaseClearsReleasedButtonFromState(t *testing.T) {
+	ne := NormalizeEvent(X11Event{
+		Type:   ButtonRelease,
+		Button: 1,
+		State:  256 | 512,
+	})
+	if ne.Buttons != 2 {
+		t.Errorf("Buttons = %d, want 2 after releasing button 1 with button 2 still held", ne.Buttons)
+	}
+}
+
 func TestNormalizeEventMotion(t *testing.T) {
 	ne := NormalizeEvent(X11Event{
 		Type:   MotionNotify,

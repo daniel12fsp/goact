@@ -470,13 +470,14 @@ func dimColor(c styles.Color, alpha uint8) styles.Color {
 	return styles.NewColor(r, g, b, a)
 }
 
-// resolveConditionalStyle selects the active style per D003 priority:
-// error > focused > hover > base (op.Style). Returns the base style when
-// no conditional style applies or the conditional style is empty.
+// resolveConditionalStyle selects the active style using browser-like state
+// flags. Error remains highest priority; focus-visible narrows focus.
 func (r *Rasterizer) resolveConditionalStyle(base styles.ID, inp layout.InputFieldData) styles.ID {
-	// Error > focused > hover > base.
 	if inp.HasError && inp.StyleError != "" {
 		return inp.StyleError
+	}
+	if inp.FocusVisible && inp.StyleFocusVisible != "" {
+		return inp.StyleFocusVisible
 	}
 	if inp.HasFocus && inp.StyleFocused != "" {
 		return inp.StyleFocused
@@ -487,15 +488,21 @@ func (r *Rasterizer) resolveConditionalStyle(base styles.ID, inp layout.InputFie
 	return base
 }
 
-// resolveConditionalStyleFromOp selects the active style per D003 priority
-// for any draw op using its NodeStatus and conditional style fields.
+// resolveConditionalStyleFromOp selects the active style for any draw op using
+// its NodeStatus and conditional style fields.
 func (r *Rasterizer) resolveConditionalStyleFromOp(op *layout.DrawOp) styles.ID {
 	s := op.NodeStatus
 	if s&render.StatusError != 0 && op.StyleError != "" {
 		return op.StyleError
 	}
+	if s&render.StatusFocusVisible != 0 && op.StyleFocusVisible != "" {
+		return op.StyleFocusVisible
+	}
 	if s&render.StatusFocused != 0 && op.StyleFocused != "" {
 		return op.StyleFocused
+	}
+	if s&render.StatusPressed != 0 && op.StylePressed != "" {
+		return op.StylePressed
 	}
 	if s&render.StatusHovered != 0 && op.StyleHover != "" {
 		return op.StyleHover
