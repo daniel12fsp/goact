@@ -19,6 +19,7 @@ func resolveNode(n *Node) *Node {
 	out := &Node{
 		Kind:        n.Kind,
 		Props:       n.Props,
+		Item:        n.Item,
 		InstanceKey: n.InstanceKey,
 	}
 

@@ -226,13 +226,14 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 
 			node := screen.Render(nil)
 			tree := ui.Convert(node)
+			pipeline.PropagateStatus(&tree.Root)
 			pipeline.PropagateFocus(&tree.Root)
 			positionedNodes, regions := layout.LayoutNode(&tree.Root, viewport)
 			ops := layout.BuildDrawOps(positionedNodes)
 
 			hitResults := make([]core.HitResult, len(regions))
 			for i, r := range regions {
-				hitResults[i] = core.HitResult{Target: screen, Region: r}
+				hitResults[i] = core.HitResult{Target: screen.TargetForRegion(r), Region: r}
 			}
 			pipeline.UpdateTree(hitResults)
 

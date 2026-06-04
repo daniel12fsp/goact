@@ -49,6 +49,11 @@ func OnChange(fn func(text string)) Option {
 	return func(c *nodeConfig) { c.onChange = fn }
 }
 
+// WithInputBinding sets the core-compatible input binding for input fields.
+func WithInputBinding(binding any) Option {
+	return func(c *nodeConfig) { c.inputBinding = binding }
+}
+
 // --- Cursor & focus ---
 
 // WithCursor sets the cursor shape for an element.

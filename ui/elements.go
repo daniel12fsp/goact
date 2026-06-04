@@ -100,6 +100,7 @@ func InputField(text string, cursorPos, selStart, selEnd int, placeholder string
 	ip.FocusVisible = getStyle(cfg.focusVisibleStyle)
 	ip.Error = getStyle(cfg.errorStyle)
 	ip.OnChange = cfg.onChange
+	ip.Binding = cfg.inputBinding
 	ip.Cursor = cursor.Shape(cfg.cursor)
 	ip.TabIndex = cfg.tabIndex
 	ip.AutoFocus = cfg.autoFocus
@@ -235,12 +236,16 @@ func flexNode(kind Kind, args ...any) *Node {
 		fp.Style = getStyle(cfg.style)
 	}
 
-	return &Node{
+	n := &Node{
 		Kind:        kind,
 		Props:       fp,
 		Children:    children,
 		InstanceKey: cfg.instanceKey,
 	}
+	if hasItemOpts(cfg) {
+		n.Item = buildFlexItem(cfg)
+	}
+	return n
 }
 
 func hasItemOpts(cfg nodeConfig) bool {

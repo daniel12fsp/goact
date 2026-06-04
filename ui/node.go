@@ -98,6 +98,7 @@ type InputProps struct {
 	FocusVisible       styles.Descriptor
 	Error              styles.Descriptor
 	OnChange           func(text string)
+	Binding            any
 	Cursor             cursor.Shape
 	TabIndex           int
 	AutoFocus          bool

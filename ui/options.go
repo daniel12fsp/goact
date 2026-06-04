@@ -15,6 +15,7 @@ type nodeConfig struct {
 	errorStyle        any
 	onClick           func()
 	onChange          func(text string)
+	inputBinding      any
 	cursor            int // cursor.Shape
 	tabIndex          int
 	hasTabIndex       bool

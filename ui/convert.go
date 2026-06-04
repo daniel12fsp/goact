@@ -36,6 +36,12 @@ func convertNode(n *Node) *render.RenderNode {
 				converted := convertNode(cn)
 				if converted != nil {
 					rn.Children = append(rn.Children, *converted)
+					// flex item metadata is keyed by *RenderNode. Re-attach it to the
+					// actual slice element used by layout, not only to the temporary
+					// converted pointer that was copied into Children.
+					if cn.Item != nil {
+						convertFlexItem(&rn.Children[len(rn.Children)-1], cn.Item)
+					}
 				}
 			}
 		}
@@ -129,6 +135,10 @@ func convertInputProps(rn *render.RenderNode, p *InputProps) {
 	}
 	rn.InputProps = p
 	rn.InputBinding = p
+	if p.Binding != nil {
+		rn.InputBinding = p.Binding
+	}
+	rn.FocusVisibleOnPointer = true
 	rn.Actions = map[string]render.ActionID{
 		"content": render.ActionID(p.Text),
 	}
