@@ -58,7 +58,7 @@ func TestSampleRuntimeLifecycle(t *testing.T) {
 	if !rt.BeginFrame() {
 		t.Fatal("expected BeginFrame to succeed after MarkDirty")
 	}
-	node := screen.Render()
+	node := renderScreen(screen)
 	if len(node.Children) == 0 {
 		t.Fatal("expected render node with children")
 	}
@@ -121,6 +121,6 @@ type sampleIntegrationDef struct {
 
 func (a *sampleIntegrationDef) Identity() core.AppIdentity { return core.AppSample }
 func (a *sampleIntegrationDef) Init() error                { return nil }
-func (a *sampleIntegrationDef) Update(float64)             { _ = a.screen.Render() }
+func (a *sampleIntegrationDef) Update(float64)             { _ = renderScreen(a.screen) }
 func (a *sampleIntegrationDef) HandleEvent(core.Event)     {}
 func (a *sampleIntegrationDef) Close() error               { return nil }

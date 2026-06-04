@@ -3,6 +3,7 @@ package dsl
 import (
 	"testing"
 
+	"toolkit/component"
 	"toolkit/cursor"
 	"toolkit/image"
 	"toolkit/input"
@@ -620,7 +621,7 @@ func TestWithOnContextMenu(t *testing.T) {
 func TestWithAutoFocus(t *testing.T) {
 	t.Parallel()
 	n := Button("first", WithAutoFocus())
-	if !n.HasFocus {
+	if n.NodeStatus&component.StatusFocused == 0 {
 		t.Error("expected HasFocus=true with WithAutoFocus")
 	}
 }
@@ -628,7 +629,7 @@ func TestWithAutoFocus(t *testing.T) {
 func TestWithAutoFocusDefault(t *testing.T) {
 	t.Parallel()
 	n := Button("default")
-	if n.HasFocus {
+	if n.NodeStatus&component.StatusFocused != 0 {
 		t.Error("expected HasFocus=false by default")
 	}
 }

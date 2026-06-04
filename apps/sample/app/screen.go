@@ -153,9 +153,9 @@ func NewSampleScreen() *SampleScreen {
 
 // Render returns the screen's render tree: a flex column filling the viewport
 // with counter and input centered vertically and horizontally.
-func (s *SampleScreen) Render() render.RenderNode {
-	countNode := s.count.Render()
-	inputNode := s.input.Render()
+func (s *SampleScreen) Render(rc *core.RenderContext) render.RenderNode {
+	countNode := rc.RenderComponent(s.count, s.count.Render)
+	inputNode := rc.RenderComponent(s.input, s.input.Render)
 	card := *flex.Must(flex.NewCol(
 		flex.Child(&countNode).ItemWidth("292px").ItemHeight("48px"),
 		flex.Child(&inputNode).ItemWidth("292px").ItemHeight("42px"),
@@ -168,6 +168,8 @@ func (s *SampleScreen) Render() render.RenderNode {
 		flex.Child(&guide).ItemWidth("660px").ItemHeight("164px"),
 	).Gap("18px").JustifyContent("center").AlignItems("center").Node())
 	root.Style = sampleScreenStyle
+
+	rc.Finalize(&root)
 	return root
 }
 
@@ -222,7 +224,9 @@ func (s *SampleScreen) DrawOps(viewport flex.Rect) []layout.DrawOp {
 // DrawOpsWithRegions builds draw ops and returns hit regions for the
 // event pipeline.
 func (s *SampleScreen) DrawOpsWithRegions(viewport flex.Rect) ([]layout.DrawOp, []layout.HitRegion) {
-	node := s.Render()
+	ep := core.NewEventPipeline()
+	rc := core.NewRenderContext(ep)
+	node := s.Render(rc)
 	return s.RenderToOps(&node, viewport)
 }
 

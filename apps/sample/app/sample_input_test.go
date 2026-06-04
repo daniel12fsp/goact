@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"toolkit/component"
 	"toolkit/core"
 	"toolkit/cursor"
 	"toolkit/dsl"
@@ -84,7 +85,7 @@ func TestSampleInput_BackspaceUpdatesLabel(t *testing.T) {
 
 func TestSampleInput_RenderContainsInputField(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{Placeholder: "type here"})
-	node := s.Render()
+	node := s.Render(component.Context{})
 
 	// Root should be a centered flex column.
 	if node.Kind != flex.KindCol {
@@ -111,7 +112,7 @@ func TestSampleInput_RenderContainsInputField(t *testing.T) {
 func TestSampleInput_RenderUsesPolishedInputStyle(t *testing.T) {
 	s := NewSampleInput(SampleInputProps{})
 
-	node := s.Render()
+	node := s.Render(component.Context{})
 	if len(node.Children) < 1 {
 		t.Fatal("expected input child")
 	}
@@ -159,7 +160,7 @@ func TestSampleInput_CtrlASelectAllRendersSelection(t *testing.T) {
 		Data: core.KeyEventData{Rune: 'a', Modifiers: core.CtrlMask},
 	})
 
-	node := s.Render()
+	node := s.Render(component.Context{})
 	if len(node.Children) < 1 {
 		t.Fatal("expected at least 1 child")
 	}
@@ -187,7 +188,7 @@ func TestSampleInput_ShiftArrowExtendsSelection(t *testing.T) {
 		Data: core.KeyEventData{Key: "ArrowLeft", Modifiers: core.ShiftMask},
 	})
 
-	node := s.Render()
+	node := s.Render(component.Context{})
 	if len(node.Children) < 1 {
 		t.Fatal("expected at least 1 child")
 	}

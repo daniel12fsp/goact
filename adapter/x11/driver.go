@@ -862,3 +862,6 @@ func (t *x11Target) HandleEvent(ev core.Event) {
 	defer t.driver.mu.Unlock()
 	t.driver.events = append(t.driver.events, ev)
 }
+
+// NodeIdentity returns an empty string — x11 driver targets have no render identity.
+func (t *x11Target) NodeIdentity() string { return "" }

@@ -35,7 +35,7 @@ func TestSampleSnapshotCommand(t *testing.T) {
 	width, height := 640, 480
 
 	// Snapshot pipeline (mirrors the main.go snapshot path).
-	node := screen.Render()
+	node := renderScreen(screen)
 	viewport := flex.Rect{Width: float64(width), Height: float64(height)}
 	positionedNodes, _ := layout.LayoutNode(&node, viewport)
 	ops := layout.BuildDrawOps(positionedNodes)
@@ -90,7 +90,7 @@ func TestSampleSnapshotCommandOverwrite(t *testing.T) {
 
 	// First snapshot: initial state (count=0, empty input).
 	screen1 := sampleapp.NewSampleScreen()
-	node1 := screen1.Render()
+	node1 := renderScreen(screen1)
 	viewport := flex.Rect{Width: float64(width), Height: float64(height)}
 	positionedNodes1, _ := layout.LayoutNode(&node1, viewport)
 	ops1 := layout.BuildDrawOps(positionedNodes1)
@@ -119,7 +119,7 @@ func TestSampleSnapshotCommandOverwrite(t *testing.T) {
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
-	node2 := screen2.Render()
+	node2 := renderScreen(screen2)
 	positionedNodes2, _ := layout.LayoutNode(&node2, viewport)
 	ops2 := layout.BuildDrawOps(positionedNodes2)
 
@@ -166,7 +166,7 @@ func TestSampleSnapshotCommandDeterminism(t *testing.T) {
 
 	// First run.
 	screen1 := sampleapp.NewSampleScreen()
-	node1 := screen1.Render()
+	node1 := renderScreen(screen1)
 	viewport := flex.Rect{Width: 640, Height: 480}
 	positionedNodes1, _ := layout.LayoutNode(&node1, viewport)
 	ops1 := layout.BuildDrawOps(positionedNodes1)
@@ -181,7 +181,7 @@ func TestSampleSnapshotCommandDeterminism(t *testing.T) {
 
 	// Second run with identical state.
 	screen2 := sampleapp.NewSampleScreen()
-	node2 := screen2.Render()
+	node2 := renderScreen(screen2)
 	positionedNodes2, _ := layout.LayoutNode(&node2, viewport)
 	ops2 := layout.BuildDrawOps(positionedNodes2)
 

@@ -13,6 +13,7 @@ import (
 	"toolkit/flex"
 	"toolkit/font"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/styles"
 )
 
@@ -87,7 +88,8 @@ func (r *Rasterizer) Rasterize(buf *adapter.PixelBuffer, ops []layout.DrawOp, im
 // --- rect fill ---
 
 func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
-	rs, ok := r.resolveStyle(op.Style)
+	style := r.resolveConditionalStyleFromOp(op)
+	rs, ok := r.resolveStyle(style)
 	if !ok {
 		return
 	}
@@ -167,13 +169,14 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 		}
 	}
 
-	fill := r.resolveBorderColor(op.Style)
+	style := r.resolveConditionalStyleFromOp(op)
+	fill := r.resolveBorderColor(style)
 	if fill == nil {
-		fill = r.resolveFillColor(op.Style)
+		fill = r.resolveFillColor(style)
 	}
 	if fill == nil {
 		// Fall back to foreground if background not set.
-		fill = r.resolveFGColor(op.Style)
+		fill = r.resolveFGColor(style)
 	}
 	if fill == nil {
 		// If neither, use a default medium gray so borders are visible.
@@ -189,7 +192,7 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 	}
 
 	if roundedBorderDesc(bd) {
-		rs, ok := r.resolveStyle(op.Style)
+		rs, ok := r.resolveStyle(style)
 		if ok && rs.Radius > 0 {
 			outer := rectFromFlexRect(bd.Outer)
 			width := borderDescWidth(bd)
@@ -482,6 +485,22 @@ func (r *Rasterizer) resolveConditionalStyle(base styles.ID, inp layout.InputFie
 		return inp.StyleHover
 	}
 	return base
+}
+
+// resolveConditionalStyleFromOp selects the active style per D003 priority
+// for any draw op using its NodeStatus and conditional style fields.
+func (r *Rasterizer) resolveConditionalStyleFromOp(op *layout.DrawOp) styles.ID {
+	s := op.NodeStatus
+	if s&render.StatusError != 0 && op.StyleError != "" {
+		return op.StyleError
+	}
+	if s&render.StatusFocused != 0 && op.StyleFocused != "" {
+		return op.StyleFocused
+	}
+	if s&render.StatusHovered != 0 && op.StyleHover != "" {
+		return op.StyleHover
+	}
+	return op.Style
 }
 
 // fgOrDefault resolves the foreground color, returning white as default.

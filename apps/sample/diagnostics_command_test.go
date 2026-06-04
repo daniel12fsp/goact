@@ -29,7 +29,7 @@ func TestSampleDiagnosticsOutput(t *testing.T) {
 
 	// Simulate one rendered frame (the sample's run-loop pattern).
 	if rt.BeginFrame() {
-		_ = screen.Render()
+		_ = renderScreen(screen)
 		rt.EndFrame()
 
 		cs := rt.Counters()
@@ -109,7 +109,7 @@ func TestSampleDiagnosticsMultipleFrames(t *testing.T) {
 	// Frame 1: rendered.
 	rt.MarkDirty()
 	if rt.BeginFrame() {
-		_ = screen.Render()
+		_ = renderScreen(screen)
 		rt.EndFrame()
 	}
 	cs := rt.Counters()
@@ -130,7 +130,7 @@ func TestSampleDiagnosticsMultipleFrames(t *testing.T) {
 	// Frame 3: rendered.
 	rt.MarkDirty()
 	if rt.BeginFrame() {
-		_ = screen.Render()
+		_ = renderScreen(screen)
 		rt.EndFrame()
 	}
 	cs = rt.Counters()

@@ -5,6 +5,7 @@ import (
 
 	sampleapp "toolkit/apps/sample/app"
 	"toolkit/core"
+	"toolkit/render"
 	"toolkit/testkit"
 )
 
@@ -255,7 +256,7 @@ type sampleDef struct {
 
 func (a *sampleDef) Identity() core.AppIdentity { return core.AppSample }
 func (a *sampleDef) Init() error                { return nil }
-func (a *sampleDef) Update(float64)             { _ = a.screen.Render() }
+func (a *sampleDef) Update(float64)             { _ = renderScreen(a.screen) }
 func (a *sampleDef) HandleEvent(core.Event)     {}
 func (a *sampleDef) Close() error               { return nil }
 
@@ -277,7 +278,7 @@ func TestSampleRenderTree(t *testing.T) {
 	t.Parallel()
 
 	screen := sampleapp.NewSampleScreen()
-	node := screen.Render()
+	node := renderScreen(screen)
 
 	// Root has a polished card plus a state-guide row.
 	if len(node.Children) != 2 {
@@ -297,7 +298,7 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 	t.Parallel()
 
 	screen := sampleapp.NewSampleScreen()
-	_ = screen.Render()
+	_ = renderScreen(screen)
 
 	// Simulate increment click through the screen's event handler.
 	screen.HandleEvent(core.Event{
@@ -305,7 +306,7 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 		Data: "sample:increment",
 	})
 
-	node := screen.Render()
+	node := renderScreen(screen)
 	// The counter's count signal should now be 1, visible as text content.
 	card := &node.Children[0]
 	countRow := &card.Children[0]
@@ -317,4 +318,11 @@ func TestSampleRenderAfterIncrement(t *testing.T) {
 	if string(labelText.Actions["content"]) != "1" {
 		t.Errorf("label after increment: want %q, got %q", "1", string(labelText.Actions["content"]))
 	}
+}
+
+// renderScreen is a test helper that creates a RenderContext and renders the screen.
+func renderScreen(s *sampleapp.SampleScreen) render.RenderNode {
+	ep := core.NewEventPipeline()
+	rc := core.NewRenderContext(ep)
+	return s.Render(rc)
 }

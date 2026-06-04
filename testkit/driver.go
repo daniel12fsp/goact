@@ -335,6 +335,9 @@ type noopTarget struct{}
 
 func (noopTarget) HandleEvent(core.Event) {}
 
+// NodeIdentity returns an empty string — noop targets have no render identity.
+func (noopTarget) NodeIdentity() string { return "" }
+
 // fakeClipboard implements core.Clipboard using in-memory storage.
 type fakeClipboard struct {
 	driver *Driver

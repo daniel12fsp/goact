@@ -11,7 +11,7 @@ func ExampleComponent() {
 	// Component[P] is the core contract. Any type implementing Render()
 	// satisfies it.
 	var c component.Component[string] = &stringComponent{msg: "hello"}
-	node := c.Render()
+	node := c.Render(component.Context{})
 	fmt.Println(node.Kind)
 	// Output: 1
 }
@@ -20,7 +20,7 @@ type stringComponent struct {
 	msg string
 }
 
-func (s *stringComponent) Render() render.RenderNode {
+func (s *stringComponent) Render(ctx component.Context) render.RenderNode {
 	return render.RenderNode{Kind: render.KindView}
 }
 

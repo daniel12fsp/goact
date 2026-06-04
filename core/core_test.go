@@ -8,7 +8,8 @@ import (
 // mockTarget is a bare-minimum Target for tests.
 type mockTarget struct{}
 
-func (mockTarget) HandleEvent(Event) {}
+func (mockTarget) HandleEvent(Event)    {}
+func (mockTarget) NodeIdentity() string { return "" }
 
 func TestEventDefaultPrevented(t *testing.T) {
 	t.Parallel()

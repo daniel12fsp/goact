@@ -40,7 +40,7 @@ func NewSampleCount() *SampleCount {
 }
 
 // Render returns the component's render tree as a centered flex row.
-func (s *SampleCount) Render() render.RenderNode {
+func (s *SampleCount) Render(ctx component.Context) render.RenderNode {
 	countStr := strconv.Itoa(s.count.Get())
 
 	s.minusBtn = dsl.Button("-1",

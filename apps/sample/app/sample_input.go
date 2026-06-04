@@ -45,7 +45,7 @@ func NewSampleInput(props SampleInputProps) *SampleInput {
 }
 
 // Render returns the component's render tree as a centered text input.
-func (s *SampleInput) Render() render.RenderNode {
+func (s *SampleInput) Render(ctx component.Context) render.RenderNode {
 	inputNode := dsl.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.binding.Props.Placeholder, s.binding,
 		dsl.WithStyle(styles.WithParent(sampleInputIdleStyle)),
 		dsl.WithHover(styles.New(styles.WithParent(sampleInputHoverStyle))),

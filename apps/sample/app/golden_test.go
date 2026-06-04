@@ -167,7 +167,7 @@ func alignName(a flex.AlignItems) string {
 
 func TestSampleScreen_GoldenRenderTree(t *testing.T) {
 	screen := NewSampleScreen()
-	rn := screen.Render()
+	rn := renderScreen(screen)
 	golden := normalizeRenderNode(&rn, "")
 
 	// The initial render tree: count=0, empty input, plus static state guide.
@@ -184,7 +184,7 @@ func TestSampleScreen_GoldenRenderTree(t *testing.T) {
 
 func TestSampleScreen_GoldenAfterIncrement(t *testing.T) {
 	screen := NewSampleScreen()
-	_ = screen.Render()
+	_ = renderScreen(screen)
 
 	// Increment twice.
 	screen.count.OnEvent(core.Event{
@@ -196,7 +196,7 @@ func TestSampleScreen_GoldenAfterIncrement(t *testing.T) {
 		Data: "sample:increment",
 	})
 
-	rn := screen.Render()
+	rn := renderScreen(screen)
 	golden := normalizeRenderNode(&rn, "")
 
 	// Count should be 2.
@@ -209,7 +209,7 @@ func TestSampleScreen_GoldenAfterIncrement(t *testing.T) {
 
 func TestSampleScreen_GoldenAfterDecrement(t *testing.T) {
 	screen := NewSampleScreen()
-	_ = screen.Render()
+	_ = renderScreen(screen)
 
 	// Increment then decrement.
 	screen.count.OnEvent(core.Event{
@@ -221,7 +221,7 @@ func TestSampleScreen_GoldenAfterDecrement(t *testing.T) {
 		Data: "sample:decrement",
 	})
 
-	rn := screen.Render()
+	rn := renderScreen(screen)
 	golden := normalizeRenderNode(&rn, "")
 
 	// Count should be 0.
@@ -275,7 +275,7 @@ func sampleScreenGolden(count string) string {
 
 func TestSampleScreen_GoldenAssertions(t *testing.T) {
 	screen := NewSampleScreen()
-	rn := screen.Render()
+	rn := renderScreen(screen)
 	node := &rn
 
 	// ── Root: flex column ──
@@ -451,4 +451,11 @@ func TestSampleScreen_GoldenComponentSnapshot(t *testing.T) {
 	)) {
 		t.Errorf("input.label component snapshot mismatch: %+v", c2)
 	}
+}
+
+// renderScreen is a test helper that creates a RenderContext and renders the screen.
+func renderScreen(s *SampleScreen) render.RenderNode {
+	ep := core.NewEventPipeline()
+	rc := core.NewRenderContext(ep)
+	return s.Render(rc)
 }

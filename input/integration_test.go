@@ -39,6 +39,8 @@ func (r *recorder) HandleEvent(e core.Event) {
 	r.events = append(r.events, e)
 }
 
+func (r *recorder) NodeIdentity() string { return "" }
+
 func TestIntegration_RealBindingCopy(t *testing.T) {
 	t.Parallel()
 	p := core.NewEventPipeline()

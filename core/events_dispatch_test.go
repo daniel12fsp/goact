@@ -28,6 +28,8 @@ func (tr *testRecorder) HandleEvent(evt Event) {
 	}
 }
 
+func (tr *testRecorder) NodeIdentity() string { return tr.name }
+
 func (tr *testRecorder) PropagationStopped() bool { return tr.stopped }
 
 func (tr *testRecorder) DefaultPrevented() bool { return tr.prevented }

@@ -27,6 +27,7 @@ import (
 	"toolkit/flex"
 	"toolkit/font"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/styles"
 )
 
@@ -127,7 +128,8 @@ func (r *Rasterizer) Rasterize(ops []layout.DrawOp, gc xproto.Gcontext) error {
 
 // rasterizeRect fills a rectangle with the resolved style colour.
 func (r *Rasterizer) rasterizeRect(op *layout.DrawOp, gc xproto.Gcontext, cs *rasterClipStack) error {
-	pixel, err := r.resolvePixelColor(op.Style)
+	style := r.resolveConditionalStyleFromOp(op)
+	pixel, err := r.resolvePixelColor(style)
 	if err != nil {
 		return nil
 	}
@@ -140,7 +142,7 @@ func (r *Rasterizer) rasterizeRect(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	}
 
 	radius := 0.0
-	if rs, ok := r.resolveStyle(op.Style); ok {
+	if rs, ok := r.resolveStyle(style); ok {
 		radius = rs.Radius
 	}
 	rects := roundedFillRectangles(full, clipped, radius)
@@ -161,7 +163,8 @@ func (r *Rasterizer) rasterizeBorder(op *layout.DrawOp, gc xproto.Gcontext, cs *
 		}
 	}
 
-	pixel, err := r.resolveBorderPixelColor(op.Style)
+	style := r.resolveConditionalStyleFromOp(op)
+	pixel, err := r.resolveBorderPixelColor(style)
 	if err != nil {
 		pixel = 0x808080 // default medium gray
 	}
@@ -175,7 +178,7 @@ func (r *Rasterizer) rasterizeBorder(op *layout.DrawOp, gc xproto.Gcontext, cs *
 
 	rects := []xproto.Rectangle{{X: int16(segment.Min.X), Y: int16(segment.Min.Y), Width: uint16(segment.Dx()), Height: uint16(segment.Dy())}}
 	if roundedBorderDescX11(bd) {
-		if rs, ok := r.resolveStyle(op.Style); ok && rs.Radius > 0 {
+		if rs, ok := r.resolveStyle(style); ok && rs.Radius > 0 {
 			width := borderDescWidthX11(bd)
 			if rs.Border.Width > width {
 				width = rs.Border.Width
@@ -641,6 +644,22 @@ func (r *Rasterizer) resolveConditionalStyle(base styles.ID, inp layout.InputFie
 		return inp.StyleHover
 	}
 	return base
+}
+
+// resolveConditionalStyleFromOp selects the active style per D003 priority
+// for any draw op using its NodeStatus and conditional style fields.
+func (r *Rasterizer) resolveConditionalStyleFromOp(op *layout.DrawOp) styles.ID {
+	s := op.NodeStatus
+	if s&render.StatusError != 0 && op.StyleError != "" {
+		return op.StyleError
+	}
+	if s&render.StatusFocused != 0 && op.StyleFocused != "" {
+		return op.StyleFocused
+	}
+	if s&render.StatusHovered != 0 && op.StyleHover != "" {
+		return op.StyleHover
+	}
+	return op.Style
 }
 
 func (r *Rasterizer) resolveFGPixel(sid styles.ID) uint32 {

@@ -132,7 +132,9 @@ func main() {
 }
 
 func runSnapshotSample(screen *sampleapp.SampleScreen, driver core.Driver, wPx, hPx int, cfg core.LaunchConfig) {
-	node := screen.Render()
+	ep := core.NewEventPipeline()
+	rc := core.NewRenderContext(ep)
+	node := screen.Render(rc)
 	viewport := flex.Rect{Width: float64(wPx), Height: float64(hPx)}
 	positionedNodes, _ := layout.LayoutNode(&node, viewport)
 	ops := layout.BuildDrawOps(positionedNodes)
@@ -213,6 +215,9 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 	pipeline.SetClipboard(driver.Clipboard())
 	pipeline.SetDriver(driver)
 
+	// Render context for per-frame status injection.
+	rc := core.NewRenderContext(pipeline)
+
 	// Persistent rasterizer for blink state across frames.
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
 
@@ -262,7 +267,7 @@ func run(screen *sampleapp.SampleScreen, rt *core.Runtime, driver core.Driver, f
 				h = 480
 			}
 			viewport := flex.Rect{Width: float64(w), Height: float64(h)}
-			node := screen.Render()
+			node := screen.Render(rc)
 			pipeline.PropagateFocus(&node)
 			ops, regions := screen.RenderToOps(&node, viewport)
 

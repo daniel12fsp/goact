@@ -65,7 +65,7 @@ func TestSampleX11SnapshotWithXvfb(t *testing.T) {
 
 	// Build sample app draw ops.
 	screen := sampleapp.NewSampleScreen()
-	node := screen.Render()
+	node := renderScreen(screen)
 	viewport := flex.Rect{Width: 640, Height: 480}
 	positionedNodes, _ := layout.LayoutNode(&node, viewport)
 	ops := layout.BuildDrawOps(positionedNodes)
@@ -138,7 +138,7 @@ func TestSampleX11SnapshotOverwrite(t *testing.T) {
 	}
 
 	screen1 := sampleapp.NewSampleScreen()
-	node1 := screen1.Render()
+	node1 := renderScreen(screen1)
 	viewport := flex.Rect{Width: 640, Height: 480}
 	positionedNodes1, _ := layout.LayoutNode(&node1, viewport)
 	ops1 := layout.BuildDrawOps(positionedNodes1)
@@ -172,7 +172,7 @@ func TestSampleX11SnapshotOverwrite(t *testing.T) {
 		Type: core.EventClick,
 		Data: "sample:increment",
 	})
-	node2 := screen2.Render()
+	node2 := renderScreen(screen2)
 	positionedNodes2, _ := layout.LayoutNode(&node2, viewport)
 	ops2 := layout.BuildDrawOps(positionedNodes2)
 

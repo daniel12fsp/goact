@@ -58,6 +58,13 @@ const (
 // Target is an interface for anything that can receive and handle events.
 type Target interface {
 	HandleEvent(event Event)
+	NodeIdentity() string // InstanceKey for status propagation
+}
+
+// ErrorState is optionally implemented by components to report error state.
+// Pipeline reads it during StatusFor and PropagateStatus.
+type ErrorState interface {
+	ErrorStatus() error // nil = no error
 }
 
 // Event represents a single UI event flowing through the tree.

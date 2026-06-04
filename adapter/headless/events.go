@@ -17,5 +17,8 @@ func (t *headlessTarget) HandleEvent(evt core.Event) {
 	t.driver.events = append(t.driver.events, evt)
 }
 
+// NodeIdentity returns an empty string — headless targets have no render identity.
+func (t *headlessTarget) NodeIdentity() string { return "" }
+
 // compile-time interface check.
 var _ core.Target = (*headlessTarget)(nil)

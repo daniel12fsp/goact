@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"toolkit/component"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
@@ -19,7 +20,7 @@ func TestPipelineIntegration_ClickUpdatesCounter(t *testing.T) {
 	pipeline.SetDirtyCallback(func() { dirty = true })
 
 	// Build initial render tree and register hit regions.
-	node := screen.Render()
+	node := renderScreen(screen)
 	_, layoutRegions := layout.LayoutNode(&node, flex.Rect{Width: 640, Height: 480})
 
 	regions := make([]core.HitResult, len(layoutRegions))
@@ -62,7 +63,7 @@ func TestPipelineIntegration_ClickOnMinus(t *testing.T) {
 	// Pre-set count to 5.
 	screen.Count().CountSignal().Set(5)
 
-	node := screen.Render()
+	node := renderScreen(screen)
 	_, layoutRegions := layout.LayoutNode(&node, flex.Rect{Width: 640, Height: 480})
 
 	regions := make([]core.HitResult, len(layoutRegions))
@@ -105,7 +106,7 @@ func TestPipelineIntegration_InputClickFocusesInputAndPropagatesHasFocus(t *test
 	pipeline := core.NewEventPipeline()
 
 	// Build render tree and layout hit regions.
-	node := screen.Render()
+	node := renderScreen(screen)
 	_, layoutRegions := layout.LayoutNode(&node, flex.Rect{Width: 640, Height: 480})
 
 	regions := make([]core.HitResult, len(layoutRegions))
@@ -146,7 +147,7 @@ func TestPipelineIntegration_InputClickFocusesInputAndPropagatesHasFocus(t *test
 	}
 
 	// Now simulate the next frame's render: PropagateFocus on a fresh tree.
-	node2 := screen.Render()
+	node2 := renderScreen(screen)
 	pipeline.PropagateFocus(&node2)
 
 	// Walk the tree and verify the input node has HasFocus=true.
@@ -159,7 +160,7 @@ func hasFocusedInputNode(n *render.RenderNode) bool {
 	if n == nil {
 		return false
 	}
-	if n.InputProps != nil && n.HasFocus {
+	if n.InputProps != nil && n.NodeStatus&component.StatusFocused != 0 {
 		return true
 	}
 	for i := range n.Children {
@@ -176,7 +177,7 @@ func TestPipelineIntegration_ClickMissLeavesCountUnchanged(t *testing.T) {
 	screen := NewSampleScreen()
 	pipeline := core.NewEventPipeline()
 
-	node := screen.Render()
+	node := renderScreen(screen)
 	_, layoutRegions := layout.LayoutNode(&node, flex.Rect{Width: 640, Height: 480})
 
 	regions := make([]core.HitResult, len(layoutRegions))

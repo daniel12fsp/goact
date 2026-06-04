@@ -92,7 +92,7 @@ func TestHeadlessSampleDeterministicRun(t *testing.T) {
 		rendered := rt.BeginFrame()
 		var nodeCount int
 		if rendered {
-			node := screen.Render()
+			node := renderScreen(screen)
 			nodeCount = countChildren(&node)
 			rt.EndFrame()
 		}
@@ -491,4 +491,12 @@ func (a *simpleApp) Identity() core.AppIdentity {
 func (a *simpleApp) Init() error            { return nil }
 func (a *simpleApp) Update(float64)         {}
 func (a *simpleApp) HandleEvent(core.Event) {}
+func (a *simpleApp) NodeIdentity() string   { return "" }
 func (a *simpleApp) Close() error           { return nil }
+
+// renderScreen is a test helper that creates a RenderContext and renders the screen.
+func renderScreen(s *sampleapp.SampleScreen) render.RenderNode {
+	ep := core.NewEventPipeline()
+	rc := core.NewRenderContext(ep)
+	return s.Render(rc)
+}

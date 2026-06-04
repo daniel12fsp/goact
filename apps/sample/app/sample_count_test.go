@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"toolkit/component"
 	"toolkit/core"
 	"toolkit/dsl"
 	"toolkit/flex"
@@ -14,7 +15,7 @@ func TestSampleCount_IncrementUpdatesLabel(t *testing.T) {
 	s := NewSampleCount()
 
 	// Initially count is 0.
-	node := s.Render()
+	node := s.Render(component.Context{})
 	labelText := findCountLabel(node)
 	if labelText == nil {
 		t.Fatal("expected a count label text node in the render tree")
@@ -30,7 +31,7 @@ func TestSampleCount_IncrementUpdatesLabel(t *testing.T) {
 	})
 
 	// Re-render and check updated label.
-	node = s.Render()
+	node = s.Render(component.Context{})
 	labelText = findCountLabel(node)
 	if labelText == nil {
 		t.Fatal("expected a count label text node after increment")
@@ -47,7 +48,7 @@ func TestSampleCount_DecrementUpdatesLabel(t *testing.T) {
 	s.count.Set(1)
 
 	// Verify initial state.
-	node := s.Render()
+	node := s.Render(component.Context{})
 	labelText := findCountLabel(node)
 	if labelText == nil {
 		t.Fatal("expected a count label text node")
@@ -63,7 +64,7 @@ func TestSampleCount_DecrementUpdatesLabel(t *testing.T) {
 	})
 
 	// Re-render and check updated label.
-	node = s.Render()
+	node = s.Render(component.Context{})
 	labelText = findCountLabel(node)
 	if labelText == nil {
 		t.Fatal("expected a count label text node after decrement")
@@ -75,7 +76,7 @@ func TestSampleCount_DecrementUpdatesLabel(t *testing.T) {
 
 func TestSampleCount_StylesAndStructure(t *testing.T) {
 	s := NewSampleCount()
-	_ = s.Render()
+	_ = s.Render(component.Context{})
 
 	// Verify +1 button uses the polished primary style.
 	plusStyle, ok := styles.DefaultRegistry().Resolve(s.plusBtn.Style)
@@ -112,7 +113,7 @@ func TestSampleCount_StylesAndStructure(t *testing.T) {
 
 func TestSampleCount_FlexRowStructure(t *testing.T) {
 	s := NewSampleCount()
-	node := s.Render()
+	node := s.Render(component.Context{})
 
 	// Root should be a centered flex row.
 	if node.Kind != flex.KindRow {

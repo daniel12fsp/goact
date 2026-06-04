@@ -7,6 +7,22 @@ import (
 	"toolkit/theme"
 )
 
+// Status is a bitmask of component interaction states.
+type Status uint8
+
+const (
+	StatusHovered Status = 1 << iota
+	StatusFocused
+	StatusPressed
+	StatusDisabled
+	StatusError
+)
+
+// Context carries per-frame interaction state into Render.
+type Context struct {
+	Status Status
+}
+
 // InstanceKey uniquely identifies a render node across frames.
 type InstanceKey string
 
@@ -83,7 +99,7 @@ type RenderNode struct {
 	Alignment                   int          // core.InputAlignment value for horizontal anchoring
 	OverflowIndicatorLeftStyle  styles.ID    // style ID for clipped-left indicator
 	OverflowIndicatorRightStyle styles.ID    // style ID for clipped-right indicator
-	HasFocus                    bool         // whether this node has focus (set by pipeline at render time)
+	NodeStatus                  Status       // bitmask set by pipeline PropagateStatus
 	Disabled                    bool         // field is disabled
 	ReadOnly                    bool         // field is read-only
 	CursorShape                 cursor.Shape // cursor to display on hover

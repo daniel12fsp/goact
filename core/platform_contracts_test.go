@@ -398,7 +398,8 @@ func (d *contractFakeDriver) Diagnostics() Metrics { return d.metrics }
 
 type noopTarget struct{}
 
-func (noopTarget) HandleEvent(Event) {}
+func (noopTarget) HandleEvent(Event)    {}
+func (noopTarget) NodeIdentity() string { return "" }
 
 func TestFakeDriverContractInit(t *testing.T) {
 	t.Parallel()

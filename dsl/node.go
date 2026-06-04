@@ -240,6 +240,6 @@ func applyExtraConfig(n *render.RenderNode, cfg nodeConfig) {
 		n.ErrorStyle = registerDescriptor(cfg.errorStyle)
 	}
 	if cfg.hasAutoFocus {
-		n.HasFocus = cfg.autoFocus
+		n.NodeStatus |= render.StatusFocused
 	}
 }

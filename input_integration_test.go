@@ -34,6 +34,8 @@ func (tr *testRecorder) HandleEvent(evt core.Event) {
 	tr.events = append(tr.events, evt)
 }
 
+func (tr *testRecorder) NodeIdentity() string { return tr.name }
+
 // clipboardPipelineBinding wraps input.Binding to also satisfy the
 // clipboardAwareBinding interface (HasSelection, SelectedText, etc.).
 type clipboardPipelineBinding struct {

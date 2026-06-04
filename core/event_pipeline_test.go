@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"toolkit/component"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
@@ -3920,13 +3921,15 @@ type focusBindingStub struct {
 	binding *mockInputBinding
 }
 
-func (f *focusBindingStub) HandleEvent(Event) {}
-func (f *focusBindingStub) InputBinding() any { return f.binding }
+func (f *focusBindingStub) HandleEvent(Event)    {}
+func (f *focusBindingStub) NodeIdentity() string { return "" }
+func (f *focusBindingStub) InputBinding() any    { return f.binding }
 
 // focusNoBindingStub implements Target but does not expose Binding().
 type focusNoBindingStub struct{}
 
-func (f *focusNoBindingStub) HandleEvent(Event) {}
+func (f *focusNoBindingStub) HandleEvent(Event)    {}
+func (f *focusNoBindingStub) NodeIdentity() string { return "" }
 
 func TestPropagateFocus_SetsHasFocus(t *testing.T) {
 	pipeline := NewEventPipeline()
@@ -3940,9 +3943,8 @@ func TestPropagateFocus_SetsHasFocus(t *testing.T) {
 		Children: []render.RenderNode{
 			{
 				Kind:         kindInputField,
-				InputProps:   &struct{}{}, // non-nil to satisfy InputProps check
+				InputProps:   &struct{}{},
 				InputBinding: b,
-				HasFocus:     false,
 			},
 			{
 				Kind: render.KindText,
@@ -3953,11 +3955,11 @@ func TestPropagateFocus_SetsHasFocus(t *testing.T) {
 
 	pipeline.PropagateFocus(root)
 
-	if !root.Children[0].HasFocus {
-		t.Error("expected HasFocus=true on matching input node")
+	if root.Children[0].NodeStatus&component.StatusFocused == 0 {
+		t.Error("expected Focused=true on matching input node")
 	}
-	if root.Children[1].HasFocus {
-		t.Error("expected HasFocus=false on non-input sibling")
+	if root.Children[1].NodeStatus&component.StatusFocused != 0 {
+		t.Error("expected Focused=false on non-input sibling")
 	}
 }
 
@@ -3973,18 +3975,18 @@ func TestPropagateFocus_NoFocusedTarget(t *testing.T) {
 				Kind:         kindInputField,
 				InputProps:   &struct{}{},
 				InputBinding: b,
-				HasFocus:     true, // pre-set, should be cleared
+				NodeStatus:   component.StatusFocused, // pre-set
 			},
 		},
 	}
 
-	// No focused target → no HasFocus changes (early return).
+	// No focused target → no NodeStatus changes (early return).
 	pipeline.PropagateFocus(root)
 
-	// HasFocus should remain true because the function bails early
+	// NodeStatus should remain set because the function bails early
 	// when focused is nil without walking the tree.
-	if !root.Children[0].HasFocus {
-		t.Error("expected HasFocus unchanged when no target is focused (early return)")
+	if root.Children[0].NodeStatus&component.StatusFocused == 0 {
+		t.Error("expected Focused unchanged when no target is focused (early return)")
 	}
 }
 
@@ -4001,7 +4003,7 @@ func TestPropagateFocus_NoBindingOnTarget(t *testing.T) {
 				Kind:         kindInputField,
 				InputProps:   &struct{}{},
 				InputBinding: b,
-				HasFocus:     true, // pre-set, should be cleared
+				NodeStatus:   component.StatusFocused, // pre-set
 			},
 		},
 	}
@@ -4009,9 +4011,9 @@ func TestPropagateFocus_NoBindingOnTarget(t *testing.T) {
 	pipeline.PropagateFocus(root)
 
 	// Since the target doesn't implement Binding() any, the walk is skipped.
-	// HasFocus should remain unchanged.
-	if !root.Children[0].HasFocus {
-		t.Error("expected HasFocus unchanged when focused target has no Binding() method")
+	// NodeStatus should remain unchanged.
+	if root.Children[0].NodeStatus&component.StatusFocused == 0 {
+		t.Error("expected Focused unchanged when focused target has no Binding() method")
 	}
 }
 

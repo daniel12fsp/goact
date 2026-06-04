@@ -401,7 +401,7 @@ func TestDrawOp_CarriesInputFieldData(t *testing.T) {
 				SelectionStart: 1,
 				SelectionEnd:   4,
 				Placeholder:    "Enter name",
-				HasFocus:       true,
+				NodeStatus:     render.StatusFocused,
 				InputProps:     props,
 			},
 			Rect: flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},

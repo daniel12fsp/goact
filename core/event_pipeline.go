@@ -34,14 +34,15 @@ type EventPipeline struct {
 // nil means no target is under the pointer.
 // dragActive is true once at least one EventDrag has been dispatched.
 type MouseState struct {
-	hovered    *HitResult
-	buttons    uint8
-	dragTarget Target
-	dragStartX float64
-	dragStartY float64
-	dragLastX  float64
-	dragLastY  float64
-	dragActive bool
+	hovered       *HitResult
+	buttons       uint8
+	dragTarget    Target
+	dragStartX    float64
+	dragStartY    float64
+	dragLastX     float64
+	dragLastY     float64
+	dragActive    bool
+	pressedTarget Target // target under pointer when button was pressed
 
 	// Double/triple-click tracking.
 	lastClickTarget Target
@@ -260,6 +261,7 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	if pd.Button >= 1 {
 		if ep.mouse.buttons == 0 {
 			ep.mouse.dragTarget = hit.Target
+			ep.mouse.pressedTarget = hit.Target
 			ep.mouse.dragStartX = pd.X
 			ep.mouse.dragStartY = pd.Y
 			ep.mouse.dragLastX = pd.X
@@ -740,6 +742,7 @@ func (ep *EventPipeline) handleDragMovement(pd PointerEventData) {
 			ep.disp.DispatchScroll(Event{Type: EventDragEnd}, ep.mouse.dragTarget)
 		}
 		ep.mouse.dragTarget = nil
+		ep.mouse.pressedTarget = nil
 		ep.mouse.buttons = 0
 		ep.mouse.dragActive = false
 		ep.mouse.inputDragTarget = nil
@@ -1060,7 +1063,9 @@ func propagateFocusWalk(n *render.RenderNode, targetBinding any) {
 	if n == nil {
 		return
 	}
-	n.HasFocus = n.InputProps != nil && n.InputBinding == targetBinding
+	if n.InputProps != nil && n.InputBinding == targetBinding {
+		n.NodeStatus |= render.StatusFocused
+	}
 	for i := range n.Children {
 		propagateFocusWalk(&n.Children[i], targetBinding)
 	}
@@ -1156,4 +1161,64 @@ func abs(x float64) float64 {
 		return -x
 	}
 	return x
+}
+
+// StatusFor returns the composite interaction status for the given target.
+func (ep *EventPipeline) StatusFor(t Target) render.Status {
+	var s render.Status
+	if t == nil {
+		return s
+	}
+	if ep.mouse.hovered != nil && ep.mouse.hovered.Target == t {
+		s |= render.StatusHovered
+	}
+	if ep.fm.Focused() == t {
+		s |= render.StatusFocused
+	}
+	if ep.mouse.pressedTarget == t {
+		s |= render.StatusPressed
+	}
+	if ep.disabledTargets[t] {
+		s |= render.StatusDisabled
+	}
+	if es, ok := t.(ErrorState); ok && es.ErrorStatus() != nil {
+		s |= render.StatusError
+	}
+	return s
+}
+
+// hoveredTarget returns the target under the pointer, or nil.
+func (ep *EventPipeline) hoveredTarget() Target {
+	if ep.mouse.hovered == nil {
+		return nil
+	}
+	return ep.mouse.hovered.Target
+}
+
+// PropagateStatus walks the render tree setting NodeStatus on nodes
+// whose InstanceKey matches the relevant targets.
+func (ep *EventPipeline) PropagateStatus(root *render.RenderNode) {
+	propagateStatusWalk(root, ep.hoveredTarget(), ep.fm.Focused(), ep.mouse.pressedTarget)
+}
+
+func propagateStatusWalk(n *render.RenderNode, hovered, focused, pressed Target) {
+	if n == nil {
+		return
+	}
+	id := string(n.InstanceKey)
+	if hovered != nil && hovered.NodeIdentity() == id {
+		n.NodeStatus |= render.StatusHovered
+	}
+	if focused != nil && focused.NodeIdentity() == id {
+		n.NodeStatus |= render.StatusFocused
+	}
+	if pressed != nil && pressed.NodeIdentity() == id {
+		n.NodeStatus |= render.StatusPressed
+	}
+	if es, ok := focused.(ErrorState); ok && focused.NodeIdentity() == id && es.ErrorStatus() != nil {
+		n.NodeStatus |= render.StatusError
+	}
+	for i := range n.Children {
+		propagateStatusWalk(&n.Children[i], hovered, focused, pressed)
+	}
 }

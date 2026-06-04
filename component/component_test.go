@@ -16,7 +16,7 @@ type viewComponent struct {
 	props viewProps
 }
 
-func (v *viewComponent) Render() render.RenderNode {
+func (v *viewComponent) Render(ctx Context) render.RenderNode {
 	return render.RenderNode{
 		Kind: render.KindView,
 		Actions: map[string]render.ActionID{
@@ -33,7 +33,7 @@ func TestInternalRenderWrapsRoot(t *testing.T) {
 	c.ComponentBase = NewComponentBase()
 	c.Scope().SetOnMount(func() { mounted = true })
 
-	node := c.Render()
+	node := c.Render(Context{})
 	got := c.InternalRender(node)
 
 	if !mounted {
@@ -55,7 +55,7 @@ func TestInternalRenderIdempotentMount(t *testing.T) {
 	c.ComponentBase = NewComponentBase()
 	c.Scope().SetOnMount(func() { mountCount++ })
 
-	node := c.Render()
+	node := c.Render(Context{})
 	c.InternalRender(node) // first call fires mount
 	c.InternalRender(node) // second call must not fire mount again
 
@@ -92,7 +92,7 @@ func TestNewSignalWithComponentLifecycle(t *testing.T) {
 	}
 
 	// After unmount, signal is closed; Get still returns last value.
-	node := c.Render()
+	node := c.Render(Context{})
 	c.InternalRender(node)
 	c.Scope().Unmount()
 
