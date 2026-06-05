@@ -82,6 +82,10 @@ func (s *SampleInput) HandleEvent(evt core.Event) {
 // Binding returns the underlying input binding for focus routing.
 func (s *SampleInput) Binding() *input.Binding { return s.binding }
 
+// InputBinding returns the input binding reference for focus routing.
+// The event pipeline calls this to propagate focused status to render nodes.
+func (s *SampleInput) InputBinding() any { return s.binding }
+
 // LabelSignal returns the label signal for testing.
 func (s *SampleInput) LabelSignal() *signal.Signal[string] {
 	return s.label

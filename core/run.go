@@ -42,7 +42,7 @@ type runState struct {
 	tracker    *signal.Tracker
 	pipeline   *EventPipeline
 	diagWriter *DiagnosticsWriter
-	renderFn   func(w, h int, ops []layout.DrawOp) error
+	renderFn   func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error
 	lastW      int
 	lastH      int
 }
@@ -74,7 +74,7 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock) boo
 	hits := buildHitResults(app, regions)
 	s.pipeline.UpdateTree(hits)
 
-	if err := s.renderFn(w, h, ops); err != nil {
+	if err := s.renderFn(w, h, ops, s.rt.CursorBlinkVisible()); err != nil {
 		fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
 		return true
 	}
@@ -118,7 +118,7 @@ func (s *runState) recordIdleFrame() {
 //
 // renderFrame is called each active frame with the viewport dimensions
 // and draw ops. The implementation rasterises and pushes to the driver.
-func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layout.DrawOp) error, cfg RunConfig) int {
+func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error, cfg RunConfig) int {
 	fps := cfg.FPS
 	if fps <= 0 {
 		fps = 60

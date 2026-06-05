@@ -48,7 +48,8 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
 
-	renderFrame := func(w, h int, ops []layout.DrawOp) error {
+	renderFrame := func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error {
+		rast.SetCursorBlinkVisible(cursorBlinkVisible)
 		buf := rast.Snapshot(w, h, ops)
 		if d, ok := driver.(core.FrameBufferDrawer); ok {
 			return d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels})

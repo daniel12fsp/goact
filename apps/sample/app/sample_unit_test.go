@@ -175,6 +175,56 @@ func TestSampleInput_Render(t *testing.T) {
 	}
 }
 
+func TestSampleInput_InputBinding(t *testing.T) {
+	t.Parallel()
+	in := sampleapp.NewSampleInput("placeholder")
+
+	// Verify the binding provider interface used by PropagateFocus.
+	type bindingProvider interface{ InputBinding() any }
+	bp, ok := interface{}(in).(bindingProvider)
+	if !ok {
+		t.Fatal("SampleInput does not implement InputBinding() any for PropagateFocus")
+	}
+
+	fb := bp.InputBinding()
+	if fb == nil {
+		t.Fatal("InputBinding() returned nil")
+	}
+
+	// InputBinding() and Binding() must return the same binding instance.
+	if fb != in.Binding() {
+		t.Error("InputBinding() and Binding() returned different binding instances")
+	}
+
+	// Verify the binding supports cursor management used for caret blink:
+	// the pipeline calls Cursor(), SetCursor(), ScrollOffset(), EnsureCursorVisible.
+	type cursorBinding interface {
+		Cursor() int
+		ScrollOffset() int
+	}
+	cb, ok := fb.(cursorBinding)
+	if !ok {
+		t.Fatal("binding does not implement Cursor/ScrollOffset for caret blink")
+	}
+
+	// Initial cursor and scroll offset should be zero.
+	if cb.Cursor() != 0 {
+		t.Errorf("initial cursor = %d, want 0", cb.Cursor())
+	}
+	if cb.ScrollOffset() != 0 {
+		t.Errorf("initial scroll offset = %d, want 0", cb.ScrollOffset())
+	}
+
+	// Binding supports SetCursor via the cursorVisibilityBinding used by
+	// EnsureCursorVisible in the pipeline.
+	type visibilityBinding interface {
+		EnsureCursorVisible(viewportWidth int, advances []int)
+	}
+	if _, ok2 := fb.(visibilityBinding); !ok2 {
+		t.Fatal("binding does not implement EnsureCursorVisible for caret scroll management")
+	}
+}
+
 // ── SampleScreen ──
 
 func TestSampleScreen_New(t *testing.T) {
