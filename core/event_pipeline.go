@@ -560,8 +560,8 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 	return true
 }
 
-// handleScroll processes a scroll event: hit-tests coordinates, finds the
-// deepest scrollable ancestor, filters dx/dy by scroll axis, and dispatches.
+// handleScroll processes a scroll event: hit-tests coordinates, checks
+// for inline scroll actions, finds scrollable ancestors, and dispatches.
 func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
 	pd, ok := evt.Data.(PointerEventData)
 	if !ok {
@@ -569,24 +569,18 @@ func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
 	}
 
 	// Convert X11 scroll button (4/5/6/7) to dx/dy delta.
-	// button4=dy>0 (scroll up), button5=dy<0 (scroll down),
-	// button6=dx>0 (scroll left), button7=dx<0 (scroll right).
-	dx, dy := 0, 0
-	switch pd.Button {
-	case 4:
-		dy = 1
-	case 5:
-		dy = -1
-	case 6:
-		dx = 1
-	case 7:
-		dx = -1
-	default:
+	dx, dy := scrollButtonDelta(pd.Button)
+	if dx == 0 && dy == 0 {
 		return false
 	}
 
 	// Hit-test to find the target under the scroll coordinates.
 	hit := HitTest(pd.X, pd.Y, ep.regions)
+
+	// Check for inline scroll actions on the hit region.
+	if ep.dispatchScrollAction(hit, dy) {
+		return true
+	}
 
 	// Walk parent chain from hit target to find first scrollable ancestor.
 	var scrollableTarget Target
@@ -1265,4 +1259,43 @@ func propagateStatusWalk(n *render.RenderNode, hovered Target, hoveredKey render
 	for i := range n.Children {
 		propagateStatusWalk(&n.Children[i], hovered, hoveredKey, focused, focusVisible, pressed, pressedKey)
 	}
+}
+
+// scrollButtonDelta converts X11 scroll button codes to dx/dy deltas.
+// button4=dy>0 (up), button5=dy<0 (down), button6=dx>0 (left), button7=dx<0 (right).
+func scrollButtonDelta(button int) (dx, dy int) {
+	switch button {
+	case 4:
+		return 0, 1
+	case 5:
+		return 0, -1
+	case 6:
+		return 1, 0
+	case 7:
+		return -1, 0
+	default:
+		return 0, 0
+	}
+}
+
+// dispatchScrollAction checks for inline scroll-up/scroll-down EventActions
+// on the hit region and dispatches if found.
+func (ep *EventPipeline) dispatchScrollAction(hit *HitResult, dy int) bool {
+	if hit == nil || hit.Region.EventActions == nil || dy == 0 {
+		return false
+	}
+	var actionKey string
+	if dy > 0 {
+		actionKey = "scroll-up"
+	} else {
+		actionKey = "scroll-down"
+	}
+	if actionID, ok := hit.Region.EventActions[actionKey]; ok {
+		hit.Target.HandleEvent(Event{
+			Type: EventClick,
+			Data: string(actionID),
+		})
+		return true
+	}
+	return false
 }

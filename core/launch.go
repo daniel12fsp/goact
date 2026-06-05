@@ -2,7 +2,7 @@ package core
 
 import (
 	"toolkit/flex"
-	"toolkit/render"
+	"toolkit/ui"
 )
 
 // AppDefinition is the interface a reusable application implements.
@@ -19,10 +19,10 @@ type AppDefinition interface {
 	// does not override dimensions.
 	DefaultSize() (width, height string)
 
-	// Render returns the current render tree for the given viewport.
+	// Render returns the current UI node tree for the given viewport.
 	// Called inside a signal.Tracker.Track scope — any signal.Get()
 	// calls inside Render automatically register dependencies.
-	Render(viewport flex.Rect) *render.RenderTree
+	Render(viewport flex.Rect) *ui.Node
 
 	// Close releases app resources. Called during shutdown.
 	Close() error
@@ -91,11 +91,8 @@ type RunConfig struct {
 	// Clock supplies time. When nil, a real system clock is used.
 	// Set to a testkit clock for deterministic tests.
 	Clock Clock
-}
 
-// Starter is an optional interface apps implement when they need to
-// start background goroutines after construction but before the
-// render loop begins.
-type Starter interface {
-	Start() error
+	// ImageLoader loads pixel data for ui.Image elements.
+	// When nil, images render without pixel data.
+	ImageLoader func(src string) (pixels []byte, width, height int, err error)
 }

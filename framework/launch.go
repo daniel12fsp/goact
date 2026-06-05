@@ -3,6 +3,7 @@
 package framework
 
 import (
+	"context"
 	"fmt"
 	"os"
 
@@ -12,9 +13,11 @@ import (
 	"toolkit/flex"
 	"toolkit/font"
 	fontsystem "toolkit/font/system"
+	toolkitimage "toolkit/image"
 	"toolkit/layout"
 	renderhless "toolkit/renderer/headless"
 	"toolkit/styles"
+	"toolkit/ui"
 )
 
 // Launch bootstraps the platform driver, creates the rasterizer, and
@@ -70,6 +73,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	exitCode := core.Run(driver, app, renderFrame, core.RunConfig{
 		FPS:         fps,
 		Diagnostics: opts.Diagnostics,
+		ImageLoader: toolkitimage.NewLoader(toolkitimage.DefaultProvider(0)),
 	})
 	if exitCode != 0 {
 		return fmt.Errorf("framework: exit code %d", exitCode)
@@ -155,7 +159,9 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	}
 	vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
-	tree := app.Render(vp)
+	ctx := context.Background()
+	node := app.Render(vp)
+	tree, _ := ui.Convert(node, ctx, nil)
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 

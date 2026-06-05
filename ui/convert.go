@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"hash/fnv"
 	"sync"
@@ -10,15 +11,103 @@ import (
 	"toolkit/styles"
 )
 
-// Convert resolves the tree (renders Components, calls Funcs) and converts
-// it to a render.RenderTree for consumption by the existing layout pipeline.
-func Convert(root *Node) render.RenderTree {
-	resolved := Resolve(root)
-	rn := convertNode(resolved)
-	return render.RenderTree{Root: *rn}
+// ImageLoader loads pixel data from a source path.
+// Returns pixels, width, height, and error.
+type ImageLoader func(src string) (pixels []byte, width, height int, err error)
+
+// Convert resolves the tree (renders Components, calls Funcs), mounts
+// any MountedComponent instances discovered during resolution, and converts
+// the result to a render.RenderTree. Mounted components are returned for
+// later Unmount by the framework.
+func Convert(root *Node, ctx context.Context, imgLoader ImageLoader) (render.RenderTree, []MountedComponent) {
+	tracker := &mountTracker{mounted: make(map[MountedComponent]bool)}
+	resolved := resolveWithMount(root, ctx, tracker)
+	rn := convertNode(resolved, imgLoader)
+	return render.RenderTree{Root: *rn}, tracker.list()
 }
 
-func convertNode(n *Node) *render.RenderNode {
+type mountTracker struct {
+	mu      sync.Mutex
+	mounted map[MountedComponent]bool
+	order   []MountedComponent
+}
+
+func (t *mountTracker) mountOnce(c MountedComponent, ctx context.Context) error {
+	t.mu.Lock()
+	if t.mounted[c] {
+		t.mu.Unlock()
+		return nil
+	}
+	t.mounted[c] = true
+	t.order = append(t.order, c)
+	t.mu.Unlock()
+	return c.Mount(ctx)
+}
+
+func (t *mountTracker) list() []MountedComponent {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make([]MountedComponent, len(t.order))
+	copy(out, t.order)
+	return out
+}
+
+// resolveWithMount walks the node tree, rendering Components and Funcs,
+// and mounts any MountedComponent instances on first encounter.
+func resolveWithMount(n *Node, ctx context.Context, tracker *mountTracker) *Node {
+	if n == nil {
+		return nil
+	}
+
+	out := &Node{
+		Kind:        n.Kind,
+		Props:       n.Props,
+		Item:        n.Item,
+		InstanceKey: n.InstanceKey,
+	}
+
+	if len(n.Children) > 0 {
+		out.Children = make([]any, 0, len(n.Children))
+		for _, child := range n.Children {
+			resolved := resolveChildWithMount(child, ctx, tracker)
+			if resolved != nil {
+				out.Children = append(out.Children, resolved)
+			}
+		}
+	}
+
+	return out
+}
+
+func resolveChildWithMount(child any, ctx context.Context, tracker *mountTracker) *Node {
+	switch v := child.(type) {
+	case *Node:
+		return resolveWithMount(v, ctx, tracker)
+
+	case Component:
+		if mc, ok := v.(MountedComponent); ok {
+			if err := tracker.mountOnce(mc, ctx); err != nil {
+				return nil
+			}
+		}
+		n := v.Render(nil)
+		if n != nil {
+			if ident, ok := v.(interface{ NodeIdentity() string }); ok {
+				n.InstanceKey = InstanceKey(ident.NodeIdentity())
+			}
+			return resolveWithMount(n, ctx, tracker)
+		}
+		return nil
+
+	case Func:
+		return resolveWithMount(v(), ctx, tracker)
+
+	default:
+		return nil
+	}
+}
+
+func convertNode(n *Node, imgLoader ImageLoader) *render.RenderNode {
 	if n == nil {
 		return nil
 	}
@@ -33,7 +122,7 @@ func convertNode(n *Node) *render.RenderNode {
 		rn.Children = make([]render.RenderNode, 0, len(n.Children))
 		for _, child := range n.Children {
 			if cn, ok := child.(*Node); ok && cn != nil {
-				converted := convertNode(cn)
+				converted := convertNode(cn, imgLoader)
 				if converted != nil {
 					rn.Children = append(rn.Children, *converted)
 					// flex item metadata is keyed by *RenderNode. Re-attach it to the
@@ -48,7 +137,7 @@ func convertNode(n *Node) *render.RenderNode {
 	}
 
 	// Convert props-specific data
-	convertProps(rn, n)
+	convertProps(rn, n, imgLoader)
 
 	// Convert flex item props if present
 	if n.Item != nil {
@@ -58,7 +147,7 @@ func convertNode(n *Node) *render.RenderNode {
 	return rn
 }
 
-func convertProps(rn *render.RenderNode, n *Node) {
+func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 	switch p := n.Props.(type) {
 	case *TextProps:
 		rn.Text = p.Content
@@ -97,13 +186,20 @@ func convertProps(rn *render.RenderNode, n *Node) {
 
 	case *ImageProps:
 		rn.ImageSource = p.Source
-		rn.ImagePixels = p.Pixels
-		rn.ImageWidth = p.ImgWidth
-		rn.ImageHeight = p.ImgHeight
 		rn.Actions = map[string]render.ActionID{
 			"source": render.ActionID(p.Source),
 		}
 		rn.Style = registerStyle(p.Style)
+		if p.Pixels == nil && imgLoader != nil {
+			if pixels, iw, ih, err := imgLoader(p.Source); err == nil {
+				p.Pixels = pixels
+				p.ImgWidth = iw
+				p.ImgHeight = ih
+			}
+		}
+		rn.ImagePixels = p.Pixels
+		rn.ImageWidth = p.ImgWidth
+		rn.ImageHeight = p.ImgHeight
 
 	case *InputProps:
 		convertInputProps(rn, p)
@@ -189,6 +285,18 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
 		flex.WithGap(c.Gap),
 		flex.WithCrossGap(c.CrossGap),
 	)
+	if p.OnClick != nil || p.OnScrollUp != nil || p.OnScrollDown != nil {
+		rn.EventActions = make(map[string]render.ActionID)
+	}
+	if p.OnClick != nil {
+		rn.EventActions["click"] = render.ActionID(registerHandler(p.OnClick))
+	}
+	if p.OnScrollUp != nil {
+		rn.EventActions["scroll-up"] = render.ActionID(registerHandler(p.OnScrollUp))
+	}
+	if p.OnScrollDown != nil {
+		rn.EventActions["scroll-down"] = render.ActionID(registerHandler(p.OnScrollDown))
+	}
 }
 
 func convertDirection(d Direction) flex.Direction {

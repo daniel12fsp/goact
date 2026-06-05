@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	toolkitimage "toolkit/image"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -15,18 +14,17 @@ var (
 	volMutedFg  = ui.NewStyle(ui.Foreground(ui.RGB(255, 0, 0)))
 )
 
-// VolumeSignals exposes Volume segment signals for testing.
+// VolumeSignals exposes Volume component signals for testing.
 type VolumeSignals struct {
 	Level *signal.Signal[float64]
 	Muted *signal.Signal[bool]
 	Err   *signal.Signal[bool]
 }
 
-// VolumeSegment renders volume level from signals and runs its own poll goroutine.
-type VolumeSegment struct {
+// Volume renders volume level from signals and runs its own poll goroutine.
+type Volume struct {
 	signals  VolumeSignals
 	svc      VolumeService
-	icon     *toolkitimage.Component
 	interval time.Duration
 
 	ctx    context.Context
@@ -36,57 +34,43 @@ type VolumeSegment struct {
 // DefaultVolumePollInterval is the default poll cadence.
 const DefaultVolumePollInterval = 500 * time.Millisecond
 
-// NewVolumeSegment creates a VolumeSegment. Goroutine starts when Start is called.
-func NewVolumeSegment(svc VolumeService, imgProvider toolkitimage.PixelProvider, pollInterval time.Duration) *VolumeSegment {
-	s := &VolumeSegment{
+// NewVolume creates a Volume. Goroutine starts when Mount is called.
+func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
+	v := &Volume{
 		svc:      svc,
-		icon:     toolkitimage.NewWithProvider(IconVolumeMutedSource, imgProvider),
 		interval: pollInterval,
 	}
-	s.signals.Level = signal.New("vol.level", 0.0)
-	s.signals.Muted = signal.New("vol.muted", false)
-	s.signals.Err = signal.New("vol.err", false)
-	return s
+	v.signals.Level = signal.New(0.0)
+	v.signals.Muted = signal.New(false)
+	v.signals.Err = signal.New(false)
+	return v
 }
 
 // Signals returns the test harness for signal access.
-func (s *VolumeSegment) Signals() VolumeSignals { return s.signals }
+func (v *Volume) Signals() VolumeSignals { return v.signals }
 
-// Icon returns the image component for test provider injection.
-func (s *VolumeSegment) Icon() *toolkitimage.Component { return s.icon }
-
-// Level returns the current volume level.
-func (s *VolumeSegment) Level() float64 { return s.signals.Level.Get() }
-
-// Muted returns the current mute state.
-func (s *VolumeSegment) Muted() bool { return s.signals.Muted.Get() }
-
-// HasErr returns whether there is a poll error.
-func (s *VolumeSegment) HasErr() bool { return s.signals.Err.Get() }
-
-// Start begins the background volume poll goroutine.
-func (s *VolumeSegment) Start(ctx context.Context) {
-	s.ctx, s.cancel = context.WithCancel(ctx)
-	go s.poll()
+// Mount starts the background volume poll goroutine.
+func (v *Volume) Mount(ctx context.Context) error {
+	v.ctx, v.cancel = context.WithCancel(ctx)
+	go v.poll()
+	return nil
 }
 
-// Close stops the poll goroutine.
-func (s *VolumeSegment) Close() {
-	if s.cancel != nil {
-		s.cancel()
+// Unmount stops the poll goroutine.
+func (v *Volume) Unmount() error {
+	if v.cancel != nil {
+		v.cancel()
 	}
+	return nil
 }
 
-// Render returns the volume segment render tree.
-func (s *VolumeSegment) Render() *ui.Node {
-	level := s.signals.Level.Get()
-	muted := s.signals.Muted.Get()
-	hasErr := s.signals.Err.Get()
+// Render returns the volume render tree.
+func (v *Volume) Render() *ui.Node {
+	level := v.signals.Level.Get()
+	muted := v.signals.Muted.Get()
+	hasErr := v.signals.Err.Get()
 
 	iconSource := iconForLevel(level, muted)
-	s.icon.SetSource(iconSource)
-
-	iconNode := s.icon.Render(nil)
 
 	var textNode *ui.Node
 	switch {
@@ -98,21 +82,25 @@ func (s *VolumeSegment) Render() *ui.Node {
 		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)))
 	}
 
-	return ui.View([]any{iconNode, textNode})
+	return ui.View([]any{ui.Image(iconSource), textNode},
+		ui.OnClick(func() { v.svc.ToggleMute() }),
+		ui.OnScrollUp(func() { v.svc.AdjustVolume(+5) }),
+		ui.OnScrollDown(func() { v.svc.AdjustVolume(-5) }),
+	)
 }
 
-func (s *VolumeSegment) poll() {
-	ticker := time.NewTicker(s.interval)
+func (v *Volume) poll() {
+	ticker := time.NewTicker(v.interval)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.ctx.Done():
+		case <-v.ctx.Done():
 			return
 		case <-ticker.C:
-			level, muted, err := s.svc.Volume()
-			s.signals.Level.Set(level)
-			s.signals.Muted.Set(muted)
-			s.signals.Err.Set(err != nil)
+			level, muted, err := v.svc.Volume()
+			v.signals.Level.Set(level)
+			v.signals.Muted.Set(muted)
+			v.signals.Err.Set(err != nil)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 
@@ -12,6 +13,7 @@ import (
 	renderhless "toolkit/renderer/headless"
 	"toolkit/styles"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 // SnapshotOpts configures a snapshot capture.
@@ -54,7 +56,8 @@ func Capture(h *testkit.Harness, app core.AppDefinition) (*adapter.PixelBuffer, 
 
 	vp := flex.Rect{Width: float64(w), Height: float64(hPx)}
 
-	tree := app.Render(vp)
+	node := app.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil)
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 

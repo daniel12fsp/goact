@@ -13,13 +13,13 @@ var dtStyle = ui.NewStyle(
 	ui.Foreground(ui.RGB(220, 220, 220)),
 )
 
-// DatetimeSignals exposes Datetime segment signals for testing.
+// DatetimeSignals exposes DateTime component signals for testing.
 type DatetimeSignals struct {
 	Time *signal.Signal[string]
 }
 
-// DatetimeSegment renders the current time from a signal and runs its own poll goroutine.
-type DatetimeSegment struct {
+// DateTime renders the current time from a signal and runs its own poll goroutine.
+type DateTime struct {
 	signals  DatetimeSignals
 	svc      ClockService
 	interval time.Duration
@@ -31,51 +31,50 @@ type DatetimeSegment struct {
 // DefaultClockTickInterval is the default clock poll cadence.
 const DefaultClockTickInterval = 1 * time.Second
 
-// NewDatetimeSegment creates a DatetimeSegment. Goroutine starts when Start is called.
-func NewDatetimeSegment(svc ClockService, pollInterval time.Duration) *DatetimeSegment {
-	s := &DatetimeSegment{
+// NewDateTime creates a DateTime. Goroutine starts when Mount is called.
+func NewDateTime(svc ClockService, pollInterval time.Duration) *DateTime {
+	d := &DateTime{
 		svc:      svc,
 		interval: pollInterval,
 	}
-	s.signals.Time = signal.New("clock.time", "")
-	return s
+	d.signals.Time = signal.New("")
+	return d
 }
 
 // Signals returns the test harness for signal access.
-func (s *DatetimeSegment) Signals() DatetimeSignals { return s.signals }
+func (d *DateTime) Signals() DatetimeSignals { return d.signals }
 
-// TimeStr returns the current time string.
-func (s *DatetimeSegment) TimeStr() string { return s.signals.Time.Get() }
-
-// Start begins the background clock poll goroutine.
-func (s *DatetimeSegment) Start(ctx context.Context) {
-	s.ctx, s.cancel = context.WithCancel(ctx)
-	go s.poll()
+// Mount starts the background clock poll goroutine.
+func (d *DateTime) Mount(ctx context.Context) error {
+	d.ctx, d.cancel = context.WithCancel(ctx)
+	go d.poll()
+	return nil
 }
 
-// Close stops the poll goroutine.
-func (s *DatetimeSegment) Close() {
-	if s.cancel != nil {
-		s.cancel()
+// Unmount stops the poll goroutine.
+func (d *DateTime) Unmount() error {
+	if d.cancel != nil {
+		d.cancel()
 	}
+	return nil
 }
 
-// Render returns the datetime segment render tree.
-func (s *DatetimeSegment) Render() *ui.Node {
+// Render returns the datetime render tree.
+func (d *DateTime) Render() *ui.Node {
 	return ui.View([]any{
-		ui.Text(s.signals.Time.Get(), ui.WithStyle(dtStyle)),
+		ui.Text(d.signals.Time.Get(), ui.WithStyle(dtStyle)),
 	})
 }
 
-func (s *DatetimeSegment) poll() {
-	ticker := time.NewTicker(s.interval)
+func (d *DateTime) poll() {
+	ticker := time.NewTicker(d.interval)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.ctx.Done():
+		case <-d.ctx.Done():
 			return
 		case <-ticker.C:
-			s.signals.Time.Set(s.svc.Now())
+			d.signals.Time.Set(d.svc.Now())
 		}
 	}
 }

@@ -44,6 +44,16 @@ func OnClick(fn func()) Option {
 	return func(c *nodeConfig) { c.onClick = fn }
 }
 
+// OnScrollUp sets the scroll-up handler for scrollable containers.
+func OnScrollUp(fn func()) Option {
+	return func(c *nodeConfig) { c.onScrollUp = fn }
+}
+
+// OnScrollDown sets the scroll-down handler for scrollable containers.
+func OnScrollDown(fn func()) Option {
+	return func(c *nodeConfig) { c.onScrollDown = fn }
+}
+
 // OnChange sets the text change handler for input fields.
 func OnChange(fn func(text string)) Option {
 	return func(c *nodeConfig) { c.onChange = fn }

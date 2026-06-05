@@ -21,11 +21,11 @@ func goldenPath(name string) string {
 
 func TestBarIntegration_DefaultRender(t *testing.T) {
 	h := testkit.NewHarness(800, 32)
+	testImgProvider()
 	bar := barapp.NewBar(
 		&fakeCPUService{usage: 25},
 		&fakeVolumeService{level: 50, muted: false},
 		&fakeClockService{time: "3:00PM"},
-		testImgProvider(),
 	)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
@@ -38,13 +38,13 @@ func TestBarIntegration_DefaultRender(t *testing.T) {
 
 func TestBarIntegration_CPUError(t *testing.T) {
 	h := testkit.NewHarness(800, 32)
+	testImgProvider()
 	bar := barapp.NewBar(
 		&fakeCPUService{usage: 0},
 		&fakeVolumeService{level: 50, muted: false},
 		&fakeClockService{time: "3:00PM"},
-		testImgProvider(),
 	)
-	bar.CPUSegment().Signals().Err.Set(true)
+	bar.CPU().Signals().Err.Set(true)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_cpu_err"),
@@ -56,11 +56,11 @@ func TestBarIntegration_CPUError(t *testing.T) {
 
 func TestBarIntegration_VolumeMuted(t *testing.T) {
 	h := testkit.NewHarness(800, 32)
+	testImgProvider()
 	bar := barapp.NewBar(
 		&fakeCPUService{usage: 25},
 		&fakeVolumeService{level: 50, muted: true},
 		&fakeClockService{time: "3:00PM"},
-		testImgProvider(),
 	)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
@@ -73,13 +73,13 @@ func TestBarIntegration_VolumeMuted(t *testing.T) {
 
 func TestBarIntegration_VolumeError(t *testing.T) {
 	h := testkit.NewHarness(800, 32)
+	testImgProvider()
 	bar := barapp.NewBar(
 		&fakeCPUService{usage: 25},
 		&fakeVolumeService{level: 0, muted: false},
 		&fakeClockService{time: "3:00PM"},
-		testImgProvider(),
 	)
-	bar.VolumeSegment().Signals().Err.Set(true)
+	bar.Volume().Signals().Err.Set(true)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_vol_err"),
@@ -94,17 +94,10 @@ func TestBarIntegration_Lifecycle_StartStop(t *testing.T) {
 		&fakeCPUService{usage: 25},
 		&fakeVolumeService{level: 50, muted: false},
 		&fakeClockService{time: "3:00PM"},
-		testImgProvider(),
 	)
 
-	if err := bar.Start(); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
 	if err := bar.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
-	}
-	if err := bar.Close(); err != nil {
-		t.Fatalf("second Close: %v", err)
 	}
 }
 
@@ -113,11 +106,7 @@ func TestBarIntegration_Lifecycle_DoubleStart(t *testing.T) {
 		&fakeCPUService{usage: 25},
 		&fakeVolumeService{level: 50, muted: false},
 		&fakeClockService{time: "3:00PM"},
-		testImgProvider(),
 	)
 
-	if err := bar.Start(); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
 	_ = bar.Close()
 }

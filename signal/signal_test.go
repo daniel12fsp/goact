@@ -3,7 +3,7 @@ package signal
 import "testing"
 
 func TestSignalGetSet(t *testing.T) {
-	s := New("counter", 0)
+	s := New(0)
 	if got := s.Get(); got != 0 {
 		t.Fatalf("expected initial 0, got %v", got)
 	}
@@ -17,15 +17,8 @@ func TestSignalGetSet(t *testing.T) {
 	}
 }
 
-func TestNamed(t *testing.T) {
-	s := New("my-counter", 0)
-	if got := s.Named(); got != "my-counter" {
-		t.Fatalf("expected name 'my-counter', got %q", got)
-	}
-}
-
 func TestIdenticalWriteNoop(t *testing.T) {
-	s := New("noop", 10)
+	s := New(10)
 	var calls int
 	s.notifyOnChange(func() { calls++ })
 
@@ -41,7 +34,7 @@ func TestIdenticalWriteNoop(t *testing.T) {
 }
 
 func TestCloseNoop(t *testing.T) {
-	s := New("closable", 1)
+	s := New(1)
 	s.Close()
 	s.Close() // second close must not panic or fail
 	s.Set(2)  // set after close must be no-op
@@ -51,8 +44,8 @@ func TestCloseNoop(t *testing.T) {
 }
 
 func TestDependencyHookReset(t *testing.T) {
-	a := New("a", 1)
-	b := New("b", 2)
+	a := New(1)
+	b := New(2)
 	tr := NewTracker(nil)
 
 	tr.Track(func() {
@@ -71,7 +64,7 @@ func TestDependencyHookReset(t *testing.T) {
 
 func TestDirtyCallbackOnChange(t *testing.T) {
 	var called bool
-	s := New("dirty", 0)
+	s := New(0)
 	tr := NewTracker(func() { called = true })
 
 	tr.Track(func() {
@@ -95,7 +88,7 @@ func TestDirtyCallbackOnChange(t *testing.T) {
 }
 
 func TestDirtyResetClearsFlag(t *testing.T) {
-	s := New("reset", 0)
+	s := New(0)
 	tr := NewTracker(nil)
 
 	tr.Track(func() { _ = s.Get() })

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"testing"
 
 	"toolkit/flex"
@@ -22,7 +23,7 @@ func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {
 		sizedComponent{},
 	)
 
-	tree := Convert(root)
+	tree, _ := Convert(root, context.Background(), nil)
 	if len(tree.Root.Children) != 1 {
 		t.Fatalf("root children = %d, want 1", len(tree.Root.Children))
 	}

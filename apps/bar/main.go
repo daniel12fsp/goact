@@ -23,6 +23,8 @@ func (sysCPUService) CPU() (float64, error) { return 0, nil }
 type sysVolumeService struct{}
 
 func (sysVolumeService) Volume() (float64, bool, error) { return 0, false, nil }
+func (sysVolumeService) ToggleMute()                    {}
+func (sysVolumeService) AdjustVolume(delta float64)     {}
 
 type sysClockService struct {
 	clock  core.Clock
@@ -38,7 +40,8 @@ func main() {
 	clkSvc := &sysClockService{clock: clk, layout: time.Kitchen}
 
 	imgProvider := toolkitimage.NewSVGAdapter()
-	bar := barapp.NewBar(cpuSvc, volSvc, clkSvc, imgProvider)
+	toolkitimage.SetDefaultProvider(imgProvider)
+	bar := barapp.NewBar(cpuSvc, volSvc, clkSvc)
 
 	if err := framework.Launch(bar, framework.LaunchOpts{
 		Diagnostics: hasFlag("--diagnostics"),

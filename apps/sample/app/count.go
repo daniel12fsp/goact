@@ -52,7 +52,7 @@ type SampleCount struct {
 
 // NewSampleCount creates a counter starting at zero.
 func NewSampleCount() *SampleCount {
-	return &SampleCount{count: signal.New("count", 0)}
+	return &SampleCount{count: signal.New(0)}
 }
 
 // NodeIdentity returns the instance key for status propagation.

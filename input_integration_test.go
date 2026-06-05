@@ -3,6 +3,7 @@
 package toolkit_ui_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -1413,7 +1414,7 @@ func TestInputIntegration_ShiftArrowRendersSelection(t *testing.T) {
 
 	// Verify that the ui.Node carries correct selection values.
 	unode := ui.InputField(text, cursor, selStart, selEnd, "")
-	tree := ui.Convert(unode)
+	tree, _ := ui.Convert(unode, context.Background(), nil)
 	node := &tree.Root
 	if node.SelectionStart != 3 || node.SelectionEnd != 5 {
 		t.Errorf("render node selection = (%d,%d), want (3,5)", node.SelectionStart, node.SelectionEnd)

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/signal"
+	"toolkit/ui"
 )
 
 // systemClock implements Clock using the real system time.
@@ -43,12 +45,14 @@ type runState struct {
 	pipeline   *EventPipeline
 	diagWriter *DiagnosticsWriter
 	renderFn   func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error
+	imgLoader  ui.ImageLoader
 	lastW      int
 	lastH      int
+	mounted    []ui.MountedComponent
 }
 
 // processFrame handles one active frame: render, layout, draw, present.
-func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock) bool {
+func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx context.Context) bool {
 	w, h := driver.Size()
 	if w <= 0 {
 		w = 640
@@ -62,7 +66,8 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock) boo
 
 	var tree render.RenderTree
 	s.tracker.Track(func() {
-		tree = *app.Render(vp)
+		node := app.Render(vp)
+		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader)
 	})
 
 	s.pipeline.PropagateStatus(&tree.Root)
@@ -132,10 +137,14 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	rt := NewRuntime(clk, float64(fps))
 	tracker := signal.NewTracker(func() { rt.MarkDirty() })
 
-	// Start background goroutines if the app implements Starter.
-	if s, ok := app.(Starter); ok {
-		if err := s.Start(); err != nil {
-			fmt.Fprintf(os.Stderr, "error: app start: %v\n", err)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	imgLoader := ui.ImageLoader(cfg.ImageLoader)
+
+	if mc, ok := app.(ui.MountedComponent); ok {
+		if err := mc.Mount(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "error: app mount: %v\n", err)
 			closeDriverAndApp(driver, app)
 			return 1
 		}
@@ -158,6 +167,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		pipeline:   pipeline,
 		diagWriter: diagWriter,
 		renderFn:   renderFrame,
+		imgLoader:  imgLoader,
 	}
 
 	period := time.Second / time.Duration(fps)
@@ -188,7 +198,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		}
 
 		if rt.BeginFrame() {
-			if state.processFrame(driver, app, clk) {
+			if state.processFrame(driver, app, clk, ctx) {
 				break
 			}
 		} else {
@@ -196,6 +206,12 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		}
 	}
 
+	// Unmount all components in reverse mount order.
+	for i := len(state.mounted) - 1; i >= 0; i-- {
+		if err := state.mounted[i].Unmount(); err != nil {
+			fmt.Fprintf(os.Stderr, "error: component unmount: %v\n", err)
+		}
+	}
 	closeDriverAndApp(driver, app)
 	return 0
 }

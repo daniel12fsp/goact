@@ -14,6 +14,8 @@ type nodeConfig struct {
 	focusVisibleStyle any
 	errorStyle        any
 	onClick           func()
+	onScrollUp        func()
+	onScrollDown      func()
 	onChange          func(text string)
 	inputBinding      any
 	cursor            int // cursor.Shape

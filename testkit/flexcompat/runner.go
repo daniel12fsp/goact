@@ -1,6 +1,7 @@
 package flexcompat
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,7 +68,7 @@ func BuildFlexTree(node FlexTreeNode) (*render.RenderNode, error) {
 	if err != nil {
 		return nil, err
 	}
-	tree := ui.Convert(n)
+	tree, _ := ui.Convert(n, context.Background(), nil)
 	return &tree.Root, nil
 }
 

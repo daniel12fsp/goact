@@ -181,9 +181,13 @@ func View(children []any, opts ...Option) *Node {
 		Kind:        KindView,
 		InstanceKey: cfg.instanceKey,
 	}
-	vp := &leafProps{}
-	vp.Style = getStyle(cfg.style)
-	n.Props = vp
+	fp := &FlexProps{
+		OnClick:      cfg.onClick,
+		OnScrollUp:   cfg.onScrollUp,
+		OnScrollDown: cfg.onScrollDown,
+	}
+	fp.Style = getStyle(cfg.style)
+	n.Props = fp
 	n.Children = children
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)
@@ -228,6 +232,9 @@ func flexNode(kind Kind, args ...any) *Node {
 		Wrap:           cfg.wrap,
 		Gap:            cfg.gap,
 		CrossGap:       cfg.crossGap,
+		OnClick:        cfg.onClick,
+		OnScrollUp:     cfg.onScrollUp,
+		OnScrollDown:   cfg.onScrollDown,
 	}
 	if kind == KindCol {
 		fp.Direction = DirectionColumn

@@ -42,7 +42,7 @@ type SampleInput struct {
 // NewSampleInput creates a text input with the given placeholder.
 func NewSampleInput(placeholder string) *SampleInput {
 	s := &SampleInput{
-		label: signal.New("input.label", ""),
+		label: signal.New(""),
 	}
 	s.binding = input.NewBinding(input.Props{Placeholder: placeholder}, input.NewState(&s.text, &s.cursor, &s.selStart, &s.selEnd))
 	return s

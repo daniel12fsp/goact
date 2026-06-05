@@ -1,6 +1,7 @@
 package image
 
 import (
+	"strings"
 	"sync"
 
 	"toolkit/ui"
@@ -20,6 +21,21 @@ const (
 	KindPNG
 	KindJPEG
 )
+
+// DetectKind returns the image kind based on the file extension.
+// Returns KindPNG for unrecognized extensions.
+func DetectKind(src string) Kind {
+	switch {
+	case strings.HasSuffix(strings.ToLower(src), ".svg"):
+		return KindSVG
+	case strings.HasSuffix(strings.ToLower(src), ".png"):
+		return KindPNG
+	case strings.HasSuffix(strings.ToLower(src), ".jpg"), strings.HasSuffix(strings.ToLower(src), ".jpeg"):
+		return KindJPEG
+	default:
+		return KindPNG
+	}
+}
 
 // Component is a stateful image component that loads pixels via a provider,
 // caches them, and renders a *ui.Node with the pixel data embedded.
@@ -146,6 +162,42 @@ func defaultProvider(k Kind) PixelProvider {
 		return &svgAdapter{svg: NewSVGProvider()}
 	default:
 		return &bitmapAdapter{p: NewProvider()}
+	}
+}
+
+var (
+	globalProvider   PixelProvider
+	globalProviderMu sync.RWMutex
+)
+
+// SetDefaultProvider sets the global image provider used by ui.Image.
+// Call before rendering. Tests call this to inject fake providers.
+func SetDefaultProvider(p PixelProvider) {
+	globalProviderMu.Lock()
+	defer globalProviderMu.Unlock()
+	globalProvider = p
+}
+
+// DefaultProvider returns the global image provider, or creates a
+// suitable one for the given kind if none is set.
+func DefaultProvider(kind Kind) PixelProvider {
+	globalProviderMu.RLock()
+	p := globalProvider
+	globalProviderMu.RUnlock()
+	if p != nil {
+		return p
+	}
+	return defaultProvider(kind)
+}
+
+// NewLoader returns an ImageLoader function for the given PixelProvider.
+// The loader auto-detects the image format from the source extension.
+func NewLoader(provider PixelProvider) func(src string) ([]byte, int, int, error) {
+	if provider == nil {
+		return nil
+	}
+	return func(src string) ([]byte, int, int, error) {
+		return provider.Load(src)
 	}
 }
 

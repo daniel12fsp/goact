@@ -5,6 +5,7 @@ import (
 
 	barapp "toolkit/apps/bar/app"
 	"toolkit/flex"
+	toolkitimage "toolkit/image"
 	"toolkit/ui"
 )
 
@@ -18,50 +19,50 @@ func (p *fakePixelProvider) Load(src string) ([]byte, int, int, error) {
 	return p.pixels, p.w, p.h, nil
 }
 
-func testImgProvider() *fakePixelProvider {
-	return &fakePixelProvider{
+func testImgProvider() {
+	toolkitimage.SetDefaultProvider(&fakePixelProvider{
 		w: 2, h: 2,
 		pixels: []byte{255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255},
+	})
+}
+
+func TestCPU_New(t *testing.T) {
+	t.Parallel()
+	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	if c == nil {
+		t.Fatal("NewCPU returned nil")
 	}
 }
 
-func TestCPUSegment_New(t *testing.T) {
+func TestCPU_Usage(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewCPUSegment(&fakeCPUService{}, testImgProvider(), barapp.DefaultCPUPollInterval)
-	if seg == nil {
-		t.Fatal("NewCPUSegment returned nil")
-	}
-}
-
-func TestCPUSegment_Usage(t *testing.T) {
-	t.Parallel()
-	seg := barapp.NewCPUSegment(&fakeCPUService{}, testImgProvider(), barapp.DefaultCPUPollInterval)
-	seg.Signals().Usage.Set(75.0)
-	if u := seg.Usage(); u != 75.0 {
+	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c.Signals().Usage.Set(75.0)
+	if u := c.Signals().Usage.Get(); u != 75.0 {
 		t.Errorf("Usage = %f, want 75.0", u)
 	}
 }
 
-func TestCPUSegment_HasErr(t *testing.T) {
+func TestCPU_HasErr(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewCPUSegment(&fakeCPUService{}, testImgProvider(), barapp.DefaultCPUPollInterval)
-	seg.Signals().Err.Set(true)
-	if !seg.HasErr() {
+	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c.Signals().Err.Set(true)
+	if !c.Signals().Err.Get() {
 		t.Error("HasErr should be true")
 	}
-	seg.Signals().Err.Set(false)
-	if seg.HasErr() {
+	c.Signals().Err.Set(false)
+	if c.Signals().Err.Get() {
 		t.Error("HasErr should be false after set")
 	}
 }
 
-func TestCPUSegment_Render_Normal(t *testing.T) {
+func TestCPU_Render_Normal(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewCPUSegment(&fakeCPUService{}, testImgProvider(), barapp.DefaultCPUPollInterval)
-	seg.Signals().Usage.Set(42.0)
-	seg.Signals().Err.Set(false)
+	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c.Signals().Usage.Set(42.0)
+	c.Signals().Err.Set(false)
 
-	node := seg.Render()
+	node := c.Render()
 	if node.Kind != ui.KindView {
 		t.Errorf("expected KindView, got %v", node.Kind)
 	}
@@ -83,12 +84,12 @@ func TestCPUSegment_Render_Normal(t *testing.T) {
 	}
 }
 
-func TestCPUSegment_Render_Error(t *testing.T) {
+func TestCPU_Render_Error(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewCPUSegment(&fakeCPUService{}, testImgProvider(), barapp.DefaultCPUPollInterval)
-	seg.Signals().Err.Set(true)
+	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c.Signals().Err.Set(true)
 
-	node := seg.Render()
+	node := c.Render()
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -100,51 +101,51 @@ func TestCPUSegment_Render_Error(t *testing.T) {
 	}
 }
 
-// ── VolumeSegment ──
+// ── Volume ──
 
-func TestVolumeSegment_New(t *testing.T) {
+func TestVolume_New(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewVolumeSegment(&fakeVolumeService{}, testImgProvider(), barapp.DefaultVolumePollInterval)
-	if seg == nil {
-		t.Fatal("NewVolumeSegment returned nil")
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	if v == nil {
+		t.Fatal("NewVolume returned nil")
 	}
 }
 
-func TestVolumeSegment_Level(t *testing.T) {
+func TestVolume_Level(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewVolumeSegment(&fakeVolumeService{}, testImgProvider(), barapp.DefaultVolumePollInterval)
-	seg.Signals().Level.Set(75.0)
-	if l := seg.Level(); l != 75.0 {
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(75.0)
+	if l := v.Signals().Level.Get(); l != 75.0 {
 		t.Errorf("Level = %f, want 75.0", l)
 	}
 }
 
-func TestVolumeSegment_Muted(t *testing.T) {
+func TestVolume_Muted(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewVolumeSegment(&fakeVolumeService{level: 50}, testImgProvider(), barapp.DefaultVolumePollInterval)
-	seg.Signals().Muted.Set(true)
-	if !seg.Muted() {
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Muted.Set(true)
+	if !v.Signals().Muted.Get() {
 		t.Error("Muted should be true")
 	}
 }
 
-func TestVolumeSegment_HasErr(t *testing.T) {
+func TestVolume_HasErr(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewVolumeSegment(&fakeVolumeService{}, testImgProvider(), barapp.DefaultVolumePollInterval)
-	seg.Signals().Err.Set(true)
-	if !seg.HasErr() {
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Err.Set(true)
+	if !v.Signals().Err.Get() {
 		t.Error("HasErr should be true")
 	}
 }
 
-func TestVolumeSegment_Render_Muted(t *testing.T) {
+func TestVolume_Render_Muted(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewVolumeSegment(&fakeVolumeService{level: 50}, testImgProvider(), barapp.DefaultVolumePollInterval)
-	seg.Signals().Level.Set(50.0)
-	seg.Signals().Muted.Set(true)
-	seg.Signals().Err.Set(false)
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(50.0)
+	v.Signals().Muted.Set(true)
+	v.Signals().Err.Set(false)
 
-	node := seg.Render()
+	node := v.Render()
 	if node.Kind != ui.KindView {
 		t.Errorf("expected KindView, got %v", node.Kind)
 	}
@@ -166,12 +167,12 @@ func TestVolumeSegment_Render_Muted(t *testing.T) {
 	}
 }
 
-func TestVolumeSegment_Render_Error(t *testing.T) {
+func TestVolume_Render_Error(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewVolumeSegment(&fakeVolumeService{}, testImgProvider(), barapp.DefaultVolumePollInterval)
-	seg.Signals().Err.Set(true)
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Err.Set(true)
 
-	node := seg.Render()
+	node := v.Render()
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "ERR" {
@@ -180,31 +181,31 @@ func TestVolumeSegment_Render_Error(t *testing.T) {
 	}
 }
 
-// ── DatetimeSegment ──
+// ── DateTime ──
 
-func TestDatetimeSegment_New(t *testing.T) {
+func TestDateTime_New(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewDatetimeSegment(&fakeClockService{time: "12:00PM"}, barapp.DefaultClockTickInterval)
-	if seg == nil {
-		t.Fatal("NewDatetimeSegment returned nil")
+	d := barapp.NewDateTime(&fakeClockService{time: "12:00PM"}, barapp.DefaultClockTickInterval)
+	if d == nil {
+		t.Fatal("NewDateTime returned nil")
 	}
 }
 
-func TestDatetimeSegment_TimeStr(t *testing.T) {
+func TestDateTime_TimeStr(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewDatetimeSegment(&fakeClockService{time: "3:45PM"}, barapp.DefaultClockTickInterval)
-	seg.Signals().Time.Set("3:45PM")
-	if got := seg.TimeStr(); got != "3:45PM" {
+	d := barapp.NewDateTime(&fakeClockService{time: "3:45PM"}, barapp.DefaultClockTickInterval)
+	d.Signals().Time.Set("3:45PM")
+	if got := d.Signals().Time.Get(); got != "3:45PM" {
 		t.Errorf("TimeStr = %q, want %q", got, "3:45PM")
 	}
 }
 
-func TestDatetimeSegment_Render(t *testing.T) {
+func TestDateTime_Render(t *testing.T) {
 	t.Parallel()
-	seg := barapp.NewDatetimeSegment(&fakeClockService{time: "4:20PM"}, barapp.DefaultClockTickInterval)
-	seg.Signals().Time.Set("4:20PM")
+	d := barapp.NewDateTime(&fakeClockService{time: "4:20PM"}, barapp.DefaultClockTickInterval)
+	d.Signals().Time.Set("4:20PM")
 
-	node := seg.Render()
+	node := d.Render()
 	if node.Kind != ui.KindView {
 		t.Errorf("expected KindView, got %v", node.Kind)
 	}
@@ -226,7 +227,7 @@ func TestDatetimeSegment_Render(t *testing.T) {
 
 func TestBar_New(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{usage: 50}, &fakeVolumeService{level: 75, muted: false}, &fakeClockService{time: "12:00PM"}, testImgProvider())
+	bar := barapp.NewBar(&fakeCPUService{usage: 50}, &fakeVolumeService{level: 75, muted: false}, &fakeClockService{time: "12:00PM"})
 	if bar == nil {
 		t.Fatal("NewBar returned nil")
 	}
@@ -234,73 +235,58 @@ func TestBar_New(t *testing.T) {
 
 func TestBar_DefaultSize(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{}, testImgProvider())
+	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{})
 	w, h := bar.DefaultSize()
 	if w != "100%" || h != "32px" {
 		t.Errorf("DefaultSize = (%q, %q), want (%q, %q)", w, h, "100%", "32px")
 	}
 }
 
-func TestBar_SegmentAccessors(t *testing.T) {
+func TestBar_ComponentAccessors(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{}, testImgProvider())
-	if seg := bar.CPUSegment(); seg == nil {
-		t.Error("CPUSegment returned nil")
+	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{})
+	if c := bar.CPU(); c == nil {
+		t.Error("CPU returned nil")
 	}
-	if seg := bar.VolumeSegment(); seg == nil {
-		t.Error("VolumeSegment returned nil")
+	if v := bar.Volume(); v == nil {
+		t.Error("Volume returned nil")
 	}
-	if seg := bar.DatetimeSegment(); seg == nil {
-		t.Error("DatetimeSegment returned nil")
+	if d := bar.DateTime(); d == nil {
+		t.Error("DateTime returned nil")
 	}
 }
 
 func TestBar_SignalAccessors(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{}, testImgProvider())
-	if sig := bar.CPUSegment().Signals(); sig.Usage == nil {
+	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{})
+	if sig := bar.CPU().Signals(); sig.Usage == nil {
 		t.Error("CPU Usage signal is nil")
 	}
-	if sig := bar.VolumeSegment().Signals(); sig.Level == nil {
+	if sig := bar.Volume().Signals(); sig.Level == nil {
 		t.Error("Volume Level signal is nil")
 	}
-	if sig := bar.DatetimeSegment().Signals(); sig.Time == nil {
+	if sig := bar.DateTime().Signals(); sig.Time == nil {
 		t.Error("Datetime Time signal is nil")
 	}
 }
 
 func TestBar_NodeIdentity(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{}, testImgProvider())
+	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{})
 	if id := bar.NodeIdentity(); id != "bar" {
 		t.Errorf("NodeIdentity = %q, want %q", id, "bar")
 	}
 }
 
-func TestBar_StartStop(t *testing.T) {
-	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{}, &fakeVolumeService{}, &fakeClockService{}, testImgProvider())
-	if err := bar.Start(); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if err := bar.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	// Second close should be safe.
-	if err := bar.Close(); err != nil {
-		t.Fatalf("second Close: %v", err)
-	}
-}
-
 func TestBar_Render(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(&fakeCPUService{usage: 42}, &fakeVolumeService{level: 50, muted: false}, &fakeClockService{time: "3:00PM"}, testImgProvider())
+	bar := barapp.NewBar(&fakeCPUService{usage: 42}, &fakeVolumeService{level: 50, muted: false}, &fakeClockService{time: "3:00PM"})
 	vp := flex.Rect{Width: 800, Height: 32}
-	tree := bar.Render(vp)
-	if tree == nil {
+	node := bar.Render(vp)
+	if node == nil {
 		t.Fatal("Render returned nil")
 	}
-	if len(tree.Root.Children) == 0 {
+	if len(node.Children) == 0 {
 		t.Error("Render tree root has no children")
 	}
 }
@@ -317,6 +303,8 @@ type fakeVolumeService struct {
 }
 
 func (f *fakeVolumeService) Volume() (float64, bool, error) { return f.level, f.muted, nil }
+func (f *fakeVolumeService) ToggleMute()                    { f.muted = !f.muted }
+func (f *fakeVolumeService) AdjustVolume(delta float64)     { f.level += delta }
 
 type fakeClockService struct{ time string }
 

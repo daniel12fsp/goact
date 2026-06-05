@@ -280,11 +280,11 @@ func TestSampleScreen_Render(t *testing.T) {
 	t.Parallel()
 	s := sampleapp.NewSampleScreen()
 	vp := flex.Rect{Width: 640, Height: 480}
-	tree := s.Render(vp)
-	if tree == nil {
+	node := s.Render(vp)
+	if node == nil {
 		t.Fatal("Render returned nil")
 	}
-	if len(tree.Root.Children) == 0 {
+	if len(node.Children) == 0 {
 		t.Error("Render tree root has no children")
 	}
 }

@@ -5,22 +5,14 @@ import "sync"
 // Signal holds a reactive comparable value.
 type Signal[T comparable] struct {
 	mu     sync.Mutex
-	name   string
 	value  T
 	closed bool
 	subs   []func()
 }
 
-// New creates a new signal with the given name and initial value.
-func New[T comparable](name string, initial T) *Signal[T] {
-	return &Signal[T]{name: name, value: initial}
-}
-
-// Named returns the signal's name.
-func (s *Signal[T]) Named() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.name
+// New creates a new signal with the given initial value.
+func New[T comparable](initial T) *Signal[T] {
+	return &Signal[T]{value: initial}
 }
 
 // Get returns the current value and registers a dependency if a tracker is active.

@@ -178,7 +178,7 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 func appendHitRegions(regions []HitRegion, n *render.RenderNode, myRect flex.Rect, z int) []HitRegion {
 	needsRegion := false
 	for key := range n.EventActions {
-		if key == "click" || key == "focus" || key == "blur" || key == "change" || strings.HasPrefix(key, "shortcut:") || key == "contextmenu" {
+		if key == "click" || key == "focus" || key == "blur" || key == "change" || key == "scroll-up" || key == "scroll-down" || strings.HasPrefix(key, "shortcut:") || key == "contextmenu" {
 			needsRegion = true
 			break
 		}

@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 func pkgDir() string {
@@ -105,7 +107,8 @@ func TestSampleIntegration_CaretVisibilityOnFocus(t *testing.T) {
 	h.Runtime.MarkDirty()
 	h.Runtime.BeginFrame()
 	vp := flex.Rect{Width: float64(h.Width()), Height: float64(h.Height())}
-	tree := screen.Render(vp)
+	node := screen.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil)
 
 	// Simulate correct frame order from run.go:
 	// PropagateFocus BEFORE layout so NodeStatus flows into draw ops.

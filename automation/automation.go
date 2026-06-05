@@ -8,6 +8,7 @@
 package automation
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 // Matcher is a predicate over render.RenderNode. Find returns the first
@@ -173,12 +175,13 @@ func renderApp(h *testkit.Harness, app core.AppDefinition) *render.RenderTree {
 		h.Runtime.MarkDirty()
 		h.Runtime.BeginFrame()
 	}
-	tree := app.Render(flex.Rect{
+	node := app.Render(flex.Rect{
 		Width:  float64(h.Width()),
 		Height: float64(h.Height()),
 	})
+	tree, _ := ui.Convert(node, context.Background(), nil)
 	h.Runtime.EndFrame()
-	return tree
+	return &tree
 }
 
 // dispatchEvents drains the driver event queue, builds a fresh event
@@ -229,10 +232,12 @@ func dispatchEvents(h *testkit.Harness, app core.AppDefinition) {
 // the runtime. Use this when the caller already manages the frame lifecycle
 // (e.g. inside dispatchEvents where the pipeline drives dirty/mark).
 func renderAppRaw(h *testkit.Harness, app core.AppDefinition) *render.RenderTree {
-	return app.Render(flex.Rect{
+	node := app.Render(flex.Rect{
 		Width:  float64(h.Width()),
 		Height: float64(h.Height()),
 	})
+	tree, _ := ui.Convert(node, context.Background(), nil)
+	return &tree
 }
 
 // collectNodes walks a render tree and collects all non-root nodes

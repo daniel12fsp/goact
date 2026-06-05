@@ -6,7 +6,6 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
-	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -49,15 +48,8 @@ func NewSampleScreen() *SampleScreen {
 // NodeIdentity returns the instance key for event routing.
 func (s *SampleScreen) NodeIdentity() string { return "sample-screen" }
 
-// Render returns the current render tree for the given viewport.
-func (s *SampleScreen) Render(vp flex.Rect) *render.RenderTree {
-	node := s.renderNode()
-	tree := ui.Convert(node)
-	return &tree
-}
-
-// renderNode builds the ui.Node tree.
-func (s *SampleScreen) renderNode() *ui.Node {
+// Render returns the current UI node tree for the given viewport.
+func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
 	return ui.Col(
 		ui.JustifyContent(ui.JustifyCenter),
 		ui.AlignItems(ui.AlignCenter),

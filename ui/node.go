@@ -122,6 +122,9 @@ type FlexProps struct {
 	Padding        [4]float64
 	Margin         [4]float64
 	Style          styles.Descriptor
+	OnClick        func()
+	OnScrollUp     func()
+	OnScrollDown   func()
 }
 
 // FlexItemProps carries item-sizing configuration for children of flex containers.
