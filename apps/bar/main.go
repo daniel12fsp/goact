@@ -16,16 +16,6 @@ type sysClock struct{}
 func (sysClock) Now() time.Time                  { return time.Now() }
 func (sysClock) Since(t time.Time) time.Duration { return time.Since(t) }
 
-type sysCPUService struct{}
-
-func (sysCPUService) CPU() (float64, error) { return 0, nil }
-
-type sysVolumeService struct{}
-
-func (sysVolumeService) Volume() (float64, bool, error) { return 0, false, nil }
-func (sysVolumeService) ToggleMute()                    {}
-func (sysVolumeService) AdjustVolume(delta float64)     {}
-
 type sysClockService struct {
 	clock  core.Clock
 	layout string
@@ -35,8 +25,8 @@ func (s *sysClockService) Now() string { return s.clock.Now().Format(s.layout) }
 
 func main() {
 	clk := &sysClock{}
-	cpuSvc := &sysCPUService{}
-	volSvc := &sysVolumeService{}
+	cpuSvc := newSysCPUService()
+	volSvc := newSysVolumeService()
 	clkSvc := &sysClockService{clock: clk, layout: time.Kitchen}
 
 	imgProvider := toolkitimage.NewSVGAdapter()

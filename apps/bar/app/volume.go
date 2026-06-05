@@ -9,11 +9,6 @@ import (
 	"toolkit/ui"
 )
 
-var (
-	volErrStyle = ui.NewStyle(ui.Foreground(ui.RGB(255, 0, 0)))
-	volMutedFg  = ui.NewStyle(ui.Foreground(ui.RGB(255, 0, 0)))
-)
-
 // VolumeSignals exposes Volume component signals for testing.
 type VolumeSignals struct {
 	Level *signal.Signal[float64]
@@ -43,6 +38,14 @@ func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
 	v.signals.Level = signal.New(0.0)
 	v.signals.Muted = signal.New(false)
 	v.signals.Err = signal.New(false)
+	if svc != nil {
+		level, muted, err := svc.Volume()
+		if err == nil {
+			v.signals.Level.Set(level)
+			v.signals.Muted.Set(muted)
+		}
+		v.signals.Err.Set(err != nil)
+	}
 	return v
 }
 
@@ -52,7 +55,9 @@ func (v *Volume) Signals() VolumeSignals { return v.signals }
 // Mount starts the background volume poll goroutine.
 func (v *Volume) Mount(ctx context.Context) error {
 	v.ctx, v.cancel = context.WithCancel(ctx)
-	go v.poll()
+	if v.svc != nil {
+		go v.poll()
+	}
 	return nil
 }
 
@@ -75,17 +80,37 @@ func (v *Volume) Render() *ui.Node {
 	var textNode *ui.Node
 	switch {
 	case hasErr:
-		textNode = ui.Text("ERR", ui.WithStyle(volErrStyle))
+		textNode = ui.Text("ERR", ui.WithStyle(errTextStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
 	case muted:
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)), ui.WithStyle(volMutedFg))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)), ui.WithStyle(mutedTextStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
 	default:
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)), ui.WithStyle(metricTextStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
 	}
 
-	return ui.View([]any{ui.Image(iconSource), textNode},
-		ui.OnClick(func() { v.svc.ToggleMute() }),
-		ui.OnScrollUp(func() { v.svc.AdjustVolume(+5) }),
-		ui.OnScrollDown(func() { v.svc.AdjustVolume(-5) }),
+	return ui.Row(
+		ui.WithStyle(volumeSegmentStyle),
+		ui.AlignItems(ui.AlignCenter),
+		ui.Gap(6),
+		ui.ItemWidth(volumeSegmentWidth),
+		ui.ItemHeight(barSegmentHeight),
+		ui.WithInstanceKey("bar:volume"),
+		ui.OnClick(func() {
+			if v.svc != nil {
+				v.svc.ToggleMute()
+			}
+		}),
+		ui.OnScrollUp(func() {
+			if v.svc != nil {
+				v.svc.AdjustVolume(+5)
+			}
+		}),
+		ui.OnScrollDown(func() {
+			if v.svc != nil {
+				v.svc.AdjustVolume(-5)
+			}
+		}),
+		ui.Image(iconSource, ui.WithStyle(volumeIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:volume-icon")),
+		textNode,
 	)
 }
 
@@ -98,8 +123,10 @@ func (v *Volume) poll() {
 			return
 		case <-ticker.C:
 			level, muted, err := v.svc.Volume()
-			v.signals.Level.Set(level)
-			v.signals.Muted.Set(muted)
+			if err == nil {
+				v.signals.Level.Set(level)
+				v.signals.Muted.Set(muted)
+			}
 			v.signals.Err.Set(err != nil)
 		}
 	}

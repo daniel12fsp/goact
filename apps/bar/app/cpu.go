@@ -9,10 +9,6 @@ import (
 	"toolkit/ui"
 )
 
-var cpuErrStyle = ui.NewStyle(
-	ui.Foreground(ui.RGB(255, 0, 0)),
-)
-
 // CPUSignals exposes CPU component signals for testing.
 type CPUSignals struct {
 	Usage *signal.Signal[float64]
@@ -40,6 +36,13 @@ func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 	}
 	c.signals.Usage = signal.New(0.0)
 	c.signals.Err = signal.New(false)
+	if svc != nil {
+		usage, err := svc.CPU()
+		if err == nil {
+			c.signals.Usage.Set(usage)
+		}
+		c.signals.Err.Set(err != nil)
+	}
 	return c
 }
 
@@ -48,7 +51,9 @@ func (c *CPU) Signals() CPUSignals { return c.signals }
 // Mount starts the background CPU poll goroutine.
 func (c *CPU) Mount(ctx context.Context) error {
 	c.ctx, c.cancel = context.WithCancel(ctx)
-	go c.poll()
+	if c.svc != nil {
+		go c.poll()
+	}
 	return nil
 }
 
@@ -67,12 +72,21 @@ func (c *CPU) Render() *ui.Node {
 
 	var textNode *ui.Node
 	if hasErr {
-		textNode = ui.Text("ERR", ui.WithStyle(cpuErrStyle))
+		textNode = ui.Text("ERR", ui.WithStyle(errTextStyle), ui.ItemWidth(cpuValueWidth), ui.ItemHeight(16))
 	} else {
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(usage)))
+		textNode = ui.Text(fmt.Sprintf("%d%%", int(usage)), ui.WithStyle(metricTextStyle), ui.ItemWidth(cpuValueWidth), ui.ItemHeight(16))
 	}
 
-	return ui.View([]any{ui.Image(IconCPUSource), textNode})
+	return ui.Row(
+		ui.WithStyle(cpuSegmentStyle),
+		ui.AlignItems(ui.AlignCenter),
+		ui.Gap(6),
+		ui.ItemWidth(cpuSegmentWidth),
+		ui.ItemHeight(barSegmentHeight),
+		ui.WithInstanceKey("bar:cpu"),
+		ui.Image(IconCPUSource, ui.WithStyle(cpuIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:cpu-icon")),
+		textNode,
+	)
 }
 
 func (c *CPU) poll() {
@@ -84,7 +98,9 @@ func (c *CPU) poll() {
 			return
 		case <-ticker.C:
 			usage, err := c.svc.CPU()
-			c.signals.Usage.Set(usage)
+			if err == nil {
+				c.signals.Usage.Set(usage)
+			}
 			c.signals.Err.Set(err != nil)
 		}
 	}

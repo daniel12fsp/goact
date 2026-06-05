@@ -63,9 +63,7 @@ func TestCPU_Render_Normal(t *testing.T) {
 	c.Signals().Err.Set(false)
 
 	node := c.Render()
-	if node.Kind != ui.KindView {
-		t.Errorf("expected KindView, got %v", node.Kind)
-	}
+	assertVisibleSegment(t, node)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -146,9 +144,7 @@ func TestVolume_Render_Muted(t *testing.T) {
 	v.Signals().Err.Set(false)
 
 	node := v.Render()
-	if node.Kind != ui.KindView {
-		t.Errorf("expected KindView, got %v", node.Kind)
-	}
+	assertVisibleSegment(t, node)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -206,9 +202,7 @@ func TestDateTime_Render(t *testing.T) {
 	d.Signals().Time.Set("4:20PM")
 
 	node := d.Render()
-	if node.Kind != ui.KindView {
-		t.Errorf("expected KindView, got %v", node.Kind)
-	}
+	assertVisibleSegment(t, node)
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child, got %d", len(node.Children))
 	}
@@ -286,8 +280,47 @@ func TestBar_Render(t *testing.T) {
 	if node == nil {
 		t.Fatal("Render returned nil")
 	}
-	if len(node.Children) == 0 {
-		t.Error("Render tree root has no children")
+	if node.Kind != ui.KindRow {
+		t.Errorf("expected root KindRow, got %v", node.Kind)
+	}
+	if len(node.Children) != 3 {
+		t.Fatalf("expected 3 visible bar segments, got %d", len(node.Children))
+	}
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok {
+		t.Fatalf("expected FlexProps, got %T", node.Props)
+	}
+	_, _, _, bgA := fp.Style.Background.RGBA()
+	if bgA == 0 {
+		t.Error("bar root background is transparent")
+	}
+	for i, child := range node.Children {
+		childNode, ok := child.(*ui.Node)
+		if !ok {
+			t.Fatalf("child %d is %T, want *ui.Node", i, child)
+		}
+		assertVisibleSegment(t, childNode)
+	}
+}
+
+func assertVisibleSegment(t *testing.T, node *ui.Node) {
+	t.Helper()
+	if node.Kind != ui.KindRow {
+		t.Errorf("expected visible segment KindRow, got %v", node.Kind)
+	}
+	if node.Item == nil {
+		t.Fatal("visible segment has no flex item sizing")
+	}
+	if node.Item.Width <= 0 || node.Item.Height <= 0 {
+		t.Fatalf("visible segment size = (%v,%v), want positive", node.Item.Width, node.Item.Height)
+	}
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok {
+		t.Fatalf("expected FlexProps, got %T", node.Props)
+	}
+	_, _, _, bgA := fp.Style.Background.RGBA()
+	if bgA == 0 && !fp.Style.Gradient.Enabled {
+		t.Error("visible segment has no background or gradient")
 	}
 }
 

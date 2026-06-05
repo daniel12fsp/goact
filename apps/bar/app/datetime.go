@@ -8,11 +8,6 @@ import (
 	"toolkit/ui"
 )
 
-var dtStyle = ui.NewStyle(
-	ui.Background(ui.RGB(30, 30, 30)),
-	ui.Foreground(ui.RGB(220, 220, 220)),
-)
-
 // DatetimeSignals exposes DateTime component signals for testing.
 type DatetimeSignals struct {
 	Time *signal.Signal[string]
@@ -37,7 +32,13 @@ func NewDateTime(svc ClockService, pollInterval time.Duration) *DateTime {
 		svc:      svc,
 		interval: pollInterval,
 	}
-	d.signals.Time = signal.New("")
+	timeText := "--:--"
+	if svc != nil {
+		if now := svc.Now(); now != "" {
+			timeText = now
+		}
+	}
+	d.signals.Time = signal.New(timeText)
 	return d
 }
 
@@ -47,7 +48,9 @@ func (d *DateTime) Signals() DatetimeSignals { return d.signals }
 // Mount starts the background clock poll goroutine.
 func (d *DateTime) Mount(ctx context.Context) error {
 	d.ctx, d.cancel = context.WithCancel(ctx)
-	go d.poll()
+	if d.svc != nil {
+		go d.poll()
+	}
 	return nil
 }
 
@@ -61,9 +64,14 @@ func (d *DateTime) Unmount() error {
 
 // Render returns the datetime render tree.
 func (d *DateTime) Render() *ui.Node {
-	return ui.View([]any{
-		ui.Text(d.signals.Time.Get(), ui.WithStyle(dtStyle)),
-	})
+	return ui.Row(
+		ui.WithStyle(dtSegmentStyle),
+		ui.AlignItems(ui.AlignCenter),
+		ui.ItemWidth(dateTimeSegmentWidth),
+		ui.ItemHeight(barSegmentHeight),
+		ui.WithInstanceKey("bar:datetime"),
+		ui.Text(d.signals.Time.Get(), ui.WithStyle(dtTextStyle), ui.ItemWidth(dateTimeValueWidth), ui.ItemHeight(16)),
+	)
 }
 
 func (d *DateTime) poll() {
