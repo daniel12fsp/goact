@@ -49,7 +49,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
 
 	renderFrame := func(w, h int, ops []layout.DrawOp) error {
-		buf := rast.Snapshot(w, h, ops, opts.ImageProviders)
+		buf := rast.Snapshot(w, h, ops)
 		if d, ok := driver.(core.FrameBufferDrawer); ok {
 			return d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels})
 		}
@@ -158,7 +158,7 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 
-	buf := rast.Snapshot(w, h, ops, opts.ImageProviders)
+	buf := rast.Snapshot(w, h, ops)
 
 	// Push to driver for visibility.
 	if d, ok := driver.(core.FrameBufferDrawer); ok {

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	adapter "toolkit/adapter/headless"
-	"toolkit/core"
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -13,13 +12,12 @@ import (
 // goldenTest is a rendering scenario whose output must be deterministic
 // across runs and platforms.
 type goldenTest struct {
-	name      string
-	width     int
-	height    int
-	registry  func() *styles.Registry
-	fontProv  font.Provider
-	ops       []layout.DrawOp
-	providers map[string]testImageProvider
+	name     string
+	width    int
+	height   int
+	registry func() *styles.Registry
+	fontProv font.Provider
+	ops      []layout.DrawOp
 	// checks are pixel assertions in the form (x, y) -> expected RGBA.
 	checks []pixelCheck
 }
@@ -28,14 +26,6 @@ type pixelCheck struct {
 	x, y       int
 	r, g, b, a uint8
 }
-
-type testImageProvider struct {
-	w, h   int
-	pixels []byte
-}
-
-func (p testImageProvider) Size() (int, int) { return p.w, p.h }
-func (p testImageProvider) Pixels() []byte   { return p.pixels }
 
 func TestGolden_RectFill(t *testing.T) {
 	runGolden(t,
@@ -110,19 +100,18 @@ func TestGolden_RectWithBorder(t *testing.T) {
 }
 
 func TestGolden_ImageAtOrigin(t *testing.T) {
-	prov := testImageProvider{w: 2, h: 2, pixels: []byte{
+	pixels := []byte{
 		255, 0, 0, 255, 0, 255, 0, 255,
 		0, 0, 255, 255, 255, 255, 255, 255,
-	}}
+	}
 	runGolden(t,
 		goldenTest{
 			name:   "image_2x2_at_origin_4x4",
 			width:  4,
 			height: 4,
 			ops: []layout.DrawOp{
-				{Kind: layout.DrawOpImage, Rect: rectF(0, 0, 4, 4), Z: 0, Data: "img"},
+				{Kind: layout.DrawOpImage, Rect: rectF(0, 0, 4, 4), Z: 0, Data: layout.ImageData{Pixels: pixels, Width: 2, Height: 2}},
 			},
-			providers: map[string]testImageProvider{"img": prov},
 			checks: []pixelCheck{
 				// (0,0) maps to source (0,0) = red
 				{0, 0, 255, 0, 0, 255},
@@ -248,7 +237,7 @@ func TestGolden_PNGSnapshotSimple(t *testing.T) {
 	ops := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "red", Rect: rectF(0, 0, 8, 8), Z: 0},
 	}
-	buf := r.Snapshot(8, 8, ops, nil)
+	buf := r.Snapshot(8, 8, ops)
 
 	pngData, err := EncodePNG(buf)
 	if err != nil {
@@ -289,7 +278,7 @@ func TestGolden_PNGSnapshotComposite(t *testing.T) {
 		{Kind: layout.DrawOpRect, Style: "bg", Rect: rectF(0, 0, 16, 16), Z: 0},
 		{Kind: layout.DrawOpText, Style: "fg", Rect: rectF(4, 4, 10, 10), Z: 1, Data: "A"},
 	}
-	buf := r.Snapshot(16, 16, ops, nil)
+	buf := r.Snapshot(16, 16, ops)
 
 	pngData, err := EncodePNG(buf)
 	if err != nil {
@@ -330,7 +319,7 @@ func TestGolden_PNGSnapshotOverwrites(t *testing.T) {
 	opsA := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "a", Rect: rectF(0, 0, 4, 4), Z: 0},
 	}
-	bufA := r.Snapshot(4, 4, opsA, nil)
+	bufA := r.Snapshot(4, 4, opsA)
 
 	dir := t.TempDir()
 	path := dir + "/golden_overwrite.png"
@@ -347,7 +336,7 @@ func TestGolden_PNGSnapshotOverwrites(t *testing.T) {
 	opsB := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "b", Rect: rectF(0, 0, 4, 4), Z: 0},
 	}
-	bufB := r2.Snapshot(4, 4, opsB, nil)
+	bufB := r2.Snapshot(4, 4, opsB)
 	if err := SavePNG(bufB, path); err != nil {
 		t.Fatalf("SavePNG second: %v", err)
 	}
@@ -378,16 +367,7 @@ func runGolden(t *testing.T, gt goldenTest) {
 		r := NewRasterizer(reg, gt.fontProv)
 		buf := adapter.NewPixelBuffer(gt.width, gt.height)
 
-		// Convert testImageProvider map to core.PixelImageProvider map.
-		var imgProvs map[string]core.PixelImageProvider
-		if len(gt.providers) > 0 {
-			imgProvs = make(map[string]core.PixelImageProvider, len(gt.providers))
-			for k, v := range gt.providers {
-				imgProvs[k] = v
-			}
-		}
-
-		r.Rasterize(buf, gt.ops, imgProvs)
+		r.Rasterize(buf, gt.ops)
 
 		for _, ch := range gt.checks {
 			if ch.x < 0 || ch.x >= gt.width || ch.y < 0 || ch.y >= gt.height {

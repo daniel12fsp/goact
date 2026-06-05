@@ -79,8 +79,11 @@ type ButtonProps struct {
 
 // ImageProps carries configuration for KindImage nodes.
 type ImageProps struct {
-	Source string
-	Style  styles.Descriptor
+	Source    string
+	Pixels    []byte
+	ImgWidth  int
+	ImgHeight int
+	Style     styles.Descriptor
 }
 
 // InputProps carries configuration for KindInputField nodes.

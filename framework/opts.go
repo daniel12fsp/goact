@@ -1,7 +1,5 @@
 package framework
 
-import "toolkit/core"
-
 // LaunchOpts configures framework.Launch. Zero values trigger sensible defaults:
 // dimensions from app.DefaultSize(), mode "x11", 60 FPS.
 type LaunchOpts struct {
@@ -24,8 +22,4 @@ type LaunchOpts struct {
 
 	// Diagnostics enables per-frame JSON Lines diagnostics on stdout.
 	Diagnostics bool
-
-	// ImageProviders supplies pixel image sources for rasterisation.
-	// When nil, image nodes are rendered as placeholders.
-	ImageProviders map[string]core.PixelImageProvider
 }

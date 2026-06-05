@@ -1,0 +1,195 @@
+package image
+
+import (
+	"sync"
+
+	"toolkit/ui"
+)
+
+// PixelProvider loads pixel data from a source.
+// Implementations handle file I/O, decoding, and format specifics.
+type PixelProvider interface {
+	Load(src string) (pixels []byte, width, height int, err error)
+}
+
+// Kind classifies the image format for provider selection.
+type Kind int
+
+const (
+	KindSVG Kind = iota
+	KindPNG
+	KindJPEG
+)
+
+// Component is a stateful image component that loads pixels via a provider,
+// caches them, and renders a *ui.Node with the pixel data embedded.
+// It implements ui.Component.
+type Component struct {
+	mu       sync.Mutex
+	src      string
+	kind     Kind
+	provider PixelProvider
+
+	pixels []byte
+	imgW   int
+	imgH   int
+	loaded bool
+
+	width  float64 // 0 = auto (from image)
+	height float64 // 0 = auto (from image)
+}
+
+// Option configures a Component.
+type Option func(*Component)
+
+// WithWidth sets the rendered width in pixels. 0 = auto.
+func WithWidth(w float64) Option {
+	return func(c *Component) { c.width = w }
+}
+
+// WithHeight sets the rendered height in pixels. 0 = auto.
+func WithHeight(h float64) Option {
+	return func(c *Component) { c.height = h }
+}
+
+// New creates a Component for the given source and format kind.
+// The provider is selected automatically from the kind.
+func New(src string, kind Kind, opts ...Option) *Component {
+	c := &Component{
+		src:  src,
+		kind: kind,
+	}
+	for _, o := range opts {
+		o(c)
+	}
+	c.provider = defaultProvider(kind)
+	return c
+}
+
+// NewWithProvider creates a Component with an explicit provider.
+// Use in tests to inject a fake provider.
+func NewWithProvider(src string, provider PixelProvider, opts ...Option) *Component {
+	c := &Component{
+		src:      src,
+		provider: provider,
+	}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
+}
+
+// SetProvider replaces the provider and invalidates the cache.
+// Use in tests to swap in a fake provider on an already-constructed segment.
+func (c *Component) SetProvider(p PixelProvider) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.provider = p
+	c.loaded = false
+	c.pixels = nil
+}
+
+// SetSource changes the image source and invalidates the cache.
+// The next render will re-load from the new source.
+func (c *Component) SetSource(src string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.src != src {
+		c.src = src
+		c.loaded = false
+		c.pixels = nil
+	}
+}
+
+// Source returns the current image source path.
+func (c *Component) Source() string { return c.src }
+
+// Render returns a *ui.Node for the image.
+// Implements ui.Component. The props parameter is unused (Component interface requirement).
+func (c *Component) Render(props any) *ui.Node {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if !c.loaded && c.provider != nil {
+		pixels, w, h, err := c.provider.Load(c.src)
+		if err == nil {
+			c.pixels = pixels
+			c.imgW = w
+			c.imgH = h
+			c.loaded = true
+		}
+	}
+
+	imgW, imgH := c.imgW, c.imgH
+	if c.width > 0 {
+		imgW = int(c.width)
+	}
+	if c.height > 0 {
+		imgH = int(c.height)
+	}
+
+	n := &ui.Node{Kind: ui.KindImage}
+	ip := &ui.ImageProps{
+		Source:    c.src,
+		Pixels:    c.pixels,
+		ImgWidth:  imgW,
+		ImgHeight: imgH,
+	}
+	n.Props = ip
+	return n
+}
+
+// defaultProvider returns a real provider for the given kind.
+func defaultProvider(k Kind) PixelProvider {
+	switch k {
+	case KindSVG:
+		return &svgAdapter{svg: NewSVGProvider()}
+	default:
+		return &bitmapAdapter{p: NewProvider()}
+	}
+}
+
+// svgAdapter wraps SVGProvider to implement PixelProvider.
+type svgAdapter struct {
+	svg *SVGProvider
+}
+
+// NewSVGAdapter creates a PixelProvider backed by an SVGProvider.
+func NewSVGAdapter() PixelProvider { return &svgAdapter{svg: NewSVGProvider()} }
+
+func (a *svgAdapter) Load(src string) ([]byte, int, int, error) {
+	if err := a.svg.Warm(src); err != nil {
+		return nil, 0, 0, err
+	}
+	h, err := a.svg.Load(src)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	pip, err := a.svg.Get(h)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	iw, ih := pip.Size()
+	return pip.Pixels(), iw, ih, nil
+}
+
+// bitmapAdapter wraps Provider to implement PixelProvider.
+type bitmapAdapter struct {
+	p *Provider
+}
+
+func (a *bitmapAdapter) Load(src string) ([]byte, int, int, error) {
+	if err := a.p.Warm(src); err != nil {
+		return nil, 0, 0, err
+	}
+	h, err := a.p.Load(src)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	pip, err := a.p.Get(h)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	iw, ih := pip.Size()
+	return pip.Pixels(), iw, ih, nil
+}

@@ -97,6 +97,9 @@ func convertProps(rn *render.RenderNode, n *Node) {
 
 	case *ImageProps:
 		rn.ImageSource = p.Source
+		rn.ImagePixels = p.Pixels
+		rn.ImageWidth = p.ImgWidth
+		rn.ImageHeight = p.ImgHeight
 		rn.Actions = map[string]render.ActionID{
 			"source": render.ActionID(p.Source),
 		}

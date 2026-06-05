@@ -79,9 +79,6 @@ type RunConfig struct {
 	// FPS is the target frames per second. Zero means default (60).
 	FPS int
 
-	// ImageProviders supplies pixel image sources for rasterisation.
-	ImageProviders map[string]PixelImageProvider
-
 	// Snapshot requests a single-frame render and PNG save, then exit.
 	Snapshot bool
 

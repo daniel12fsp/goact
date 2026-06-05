@@ -81,7 +81,7 @@ func Run(root *Node, opts AppOptions) {
 			positionedNodes, _ := layout.LayoutNode(&tree.Root, viewport)
 			ops := layout.BuildDrawOps(positionedNodes)
 
-			buf := rast.Snapshot(w, h, ops, nil)
+			buf := rast.Snapshot(w, h, ops)
 			blitBuffer(opts.Driver, buf)
 			if err := opts.Driver.Present(); err != nil {
 				// Present failure is non-fatal.

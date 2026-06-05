@@ -94,6 +94,9 @@ type RenderNode struct {
 	InstanceKey  InstanceKey
 	Text         string              // text content (for KindText nodes)
 	ImageSource  string              // image source URL/path (for KindImage nodes)
+	ImagePixels  []byte              // pre-loaded RGBA pixel data for KindImage nodes
+	ImageWidth   int                 // image width in pixels
+	ImageHeight  int                 // image height in pixels
 	InputProps   any                 // input props (for KindInputField nodes)
 	InputBinding any                 // input binding reference for focus/key routing
 	Payload      any                 // arbitrary payload data

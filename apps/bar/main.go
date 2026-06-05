@@ -37,11 +37,11 @@ func main() {
 	volSvc := &sysVolumeService{}
 	clkSvc := &sysClockService{clock: clk, layout: time.Kitchen}
 
-	bar := barapp.NewBar(cpuSvc, volSvc, clkSvc)
+	imgProvider := toolkitimage.NewSVGAdapter()
+	bar := barapp.NewBar(cpuSvc, volSvc, clkSvc, imgProvider)
 
 	if err := framework.Launch(bar, framework.LaunchOpts{
-		Diagnostics:    hasFlag("--diagnostics"),
-		ImageProviders: barImageProviders(),
+		Diagnostics: hasFlag("--diagnostics"),
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -55,25 +55,4 @@ func hasFlag(name string) bool {
 		}
 	}
 	return false
-}
-
-func barImageProviders() map[string]core.PixelImageProvider {
-	paths := []string{barapp.IconCPUSource, barapp.IconVolumeMutedSource, barapp.IconVolumeLowSource, barapp.IconVolumeMediumSource, barapp.IconVolumeHighSource}
-	provider := toolkitimage.NewSVGProvider()
-	out := make(map[string]core.PixelImageProvider, len(paths))
-	for _, src := range paths {
-		path := "apps/bar/" + src
-		if err := provider.Warm(path); err != nil {
-			continue
-		}
-		h, err := provider.Load(path)
-		if err != nil {
-			continue
-		}
-		px, err := provider.Get(h)
-		if err == nil {
-			out[src] = px
-		}
-	}
-	return out
 }

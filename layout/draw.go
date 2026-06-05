@@ -37,6 +37,13 @@ type DrawOp struct {
 	Payload           any // arbitrary payload data
 }
 
+// ImageData carries pre-loaded pixel data for an image draw operation.
+type ImageData struct {
+	Pixels []byte
+	Width  int
+	Height int
+}
+
 // BorderDesc describes border widths for a node.
 // Outer carries the full border box when a side op represents only one strip.
 type BorderDesc struct {
@@ -262,23 +269,29 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 		})
 	}
 
-	// Image nodes: carry image source in Data and InstanceKey/Payload.
+	// Image nodes: carry pixel data in Data.
 	if n.Kind == render.KindImage {
-		b.ops = append(b.ops, DrawOp{
-			Kind:              DrawOpImage,
-			Rect:              pn.Rect,
-			Style:             n.Style,
-			NodeStatus:        n.NodeStatus,
-			StyleHover:        n.HoverStyle,
-			StylePressed:      n.PressedStyle,
-			StyleFocused:      n.FocusedStyle,
-			StyleFocusVisible: n.FocusVisibleStyle,
-			StyleError:        n.ErrorStyle,
-			InstanceKey:       n.InstanceKey,
-			Z:                 pn.Z,
-			Data:              n.ImageSource,
-			Payload:           n.Payload,
-		})
+		if len(n.ImagePixels) > 0 {
+			b.ops = append(b.ops, DrawOp{
+				Kind:              DrawOpImage,
+				Rect:              pn.Rect,
+				Style:             n.Style,
+				NodeStatus:        n.NodeStatus,
+				StyleHover:        n.HoverStyle,
+				StylePressed:      n.PressedStyle,
+				StyleFocused:      n.FocusedStyle,
+				StyleFocusVisible: n.FocusVisibleStyle,
+				StyleError:        n.ErrorStyle,
+				InstanceKey:       n.InstanceKey,
+				Z:                 pn.Z,
+				Data: ImageData{
+					Pixels: n.ImagePixels,
+					Width:  n.ImageWidth,
+					Height: n.ImageHeight,
+				},
+				Payload: n.Payload,
+			})
+		}
 	}
 
 	// Clip for stack containers

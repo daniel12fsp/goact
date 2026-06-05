@@ -150,8 +150,11 @@ func TestDrawOp_KindImageEmitsImageOp(t *testing.T) {
 	nodes := []PositionedNode{
 		{
 			Node: render.RenderNode{
-				Kind:  render.KindImage,
-				Style: "photo",
+				Kind:        render.KindImage,
+				Style:       "photo",
+				ImagePixels: []byte{0, 0, 0, 0}, // minimal pixel data
+				ImageWidth:  1,
+				ImageHeight: 1,
 			},
 			Rect: flex.Rect{X: 0, Y: 0, Width: 64, Height: 64},
 			Z:    3,
@@ -269,6 +272,9 @@ func TestDrawOp_CarriesInstanceKey(t *testing.T) {
 				Style:       "photo",
 				InstanceKey: "my-image",
 				ImageSource: "photo.png",
+				ImagePixels: []byte{0, 0, 0, 0},
+				ImageWidth:  1,
+				ImageHeight: 1,
 			},
 			Rect: flex.Rect{X: 10, Y: 40, Width: 32, Height: 32},
 			Z:    2,
@@ -331,6 +337,9 @@ func TestDrawOp_CarriesImageSource(t *testing.T) {
 				Kind:        render.KindImage,
 				Style:       "photo",
 				ImageSource: "icon.png",
+				ImagePixels: []byte{1, 2, 3, 4},
+				ImageWidth:  1,
+				ImageHeight: 1,
 			},
 			Rect: flex.Rect{X: 0, Y: 0, Width: 64, Height: 64},
 			Z:    0,
@@ -343,13 +352,16 @@ func TestDrawOp_CarriesImageSource(t *testing.T) {
 		t.Fatal("expected at least one DrawOpImage")
 	}
 
-	// Image source should be carried in the Data field.
-	data, ok := imageOps[0].Data.(string)
+	// Image data should be carried as ImageData in the Data field.
+	imgData, ok := imageOps[0].Data.(ImageData)
 	if !ok {
-		t.Fatalf("Data field is %T, want string", imageOps[0].Data)
+		t.Fatalf("Data field is %T, want ImageData", imageOps[0].Data)
 	}
-	if data != "icon.png" {
-		t.Errorf("image source = %q, want %q", data, "icon.png")
+	if imgData.Width != 1 || imgData.Height != 1 {
+		t.Errorf("image dimensions = (%d, %d), want (1, 1)", imgData.Width, imgData.Height)
+	}
+	if len(imgData.Pixels) != 4 {
+		t.Errorf("pixels length = %d, want 4", len(imgData.Pixels))
 	}
 }
 

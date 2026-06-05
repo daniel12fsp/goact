@@ -1,7 +1,5 @@
 package app
 
-import "time"
-
 // CPUService provides CPU utilisation readings.
 type CPUService interface {
 	CPU() (float64, error)
@@ -16,10 +14,3 @@ type VolumeService interface {
 type ClockService interface {
 	Now() string
 }
-
-// Default poll intervals for service goroutines.
-const (
-	DefaultCPUPollInterval    = 2 * time.Second
-	DefaultVolumePollInterval = 500 * time.Millisecond
-	DefaultClockTickInterval  = 1 * time.Second
-)

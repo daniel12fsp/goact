@@ -25,7 +25,7 @@ func TestPNG_RoundTrip_SimpleRect(t *testing.T) {
 	ops := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "red", Rect: flex.Rect{X: 0, Y: 0, Width: 8, Height: 8}, Z: 0},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	data, err := EncodePNG(buf)
 	if err != nil {
@@ -63,7 +63,7 @@ func TestPNG_RoundTrip_CompositeScene(t *testing.T) {
 		{Kind: layout.DrawOpText, Style: "title", Rect: flex.Rect{X: 6, Y: 6, Width: 20, Height: 10}, Z: 2, Data: "Hi"},
 		{Kind: layout.DrawOpRect, Style: "btn", Rect: flex.Rect{X: 8, Y: 14, Width: 16, Height: 5}, Z: 3},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	data, err := EncodePNG(buf)
 	if err != nil {
@@ -137,7 +137,7 @@ func TestPNG_SaveLoadRoundTrip(t *testing.T) {
 	ops := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "blue", Rect: flex.Rect{X: 0, Y: 0, Width: 10, Height: 10}, Z: 0},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test.png")

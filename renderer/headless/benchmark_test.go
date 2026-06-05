@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	adapter "toolkit/adapter/headless"
-	"toolkit/core"
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -25,7 +24,7 @@ func BenchmarkFillRect(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -40,7 +39,7 @@ func BenchmarkFillRectLarge(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -55,7 +54,7 @@ func BenchmarkFillRectPartial(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -74,7 +73,7 @@ func BenchmarkTextRendering(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -90,7 +89,7 @@ func BenchmarkTextRenderingLong(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -99,40 +98,36 @@ func BenchmarkTextRenderingLong(b *testing.B) {
 // ---------------------------------------------------------------------------
 
 func BenchmarkImageRendering(b *testing.B) {
-	prov := &testPixelProvider{width: 16, height: 16}
-	prov.pixels = make([]byte, 16*16*4)
-	for i := range prov.pixels {
-		prov.pixels[i] = 128
+	pixels := make([]byte, 16*16*4)
+	for i := range pixels {
+		pixels[i] = 128
 	}
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(200, 200)
 	ops := []layout.DrawOp{
-		{Kind: layout.DrawOpImage, Rect: rectF(0, 0, 200, 200), Z: 0, Data: "img"},
+		{Kind: layout.DrawOpImage, Rect: rectF(0, 0, 200, 200), Z: 0, Data: layout.ImageData{Pixels: pixels, Width: 16, Height: 16}},
 	}
-	providers := map[string]core.PixelImageProvider{"img": prov}
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, providers)
+		r.Rasterize(buf, ops)
 	}
 }
 
 func BenchmarkImageRenderingSmall(b *testing.B) {
-	prov := &testPixelProvider{width: 4, height: 4}
-	prov.pixels = make([]byte, 4*4*4)
-	for i := range prov.pixels {
-		prov.pixels[i] = 200
+	pixels := make([]byte, 4*4*4)
+	for i := range pixels {
+		pixels[i] = 200
 	}
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(32, 32)
 	ops := []layout.DrawOp{
-		{Kind: layout.DrawOpImage, Rect: rectF(0, 0, 32, 32), Z: 0, Data: "img"},
+		{Kind: layout.DrawOpImage, Rect: rectF(0, 0, 32, 32), Z: 0, Data: layout.ImageData{Pixels: pixels, Width: 4, Height: 4}},
 	}
-	providers := map[string]core.PixelImageProvider{"img": prov}
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, providers)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -151,7 +146,7 @@ func BenchmarkBorder(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -180,7 +175,7 @@ func BenchmarkCompositeScene(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -194,7 +189,7 @@ func BenchmarkEmptyOps(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, nil, nil)
+		r.Rasterize(buf, nil)
 	}
 }
 
@@ -203,7 +198,7 @@ func BenchmarkNilBuffer(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(nil, nil, nil)
+		r.Rasterize(nil, nil)
 	}
 }
 
@@ -217,7 +212,7 @@ func BenchmarkNoOpRects(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -233,7 +228,7 @@ func BenchmarkNoOpTextNoFont(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 
@@ -253,7 +248,7 @@ func BenchmarkDeterministicSameOps(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r.Rasterize(buf, ops, nil)
+		r.Rasterize(buf, ops)
 	}
 }
 

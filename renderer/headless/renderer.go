@@ -54,13 +54,12 @@ func (r *Rasterizer) SetCursorBlinkVisible(v bool) {
 	r.cursorBlinkVisible = v
 }
 
-// Rasterize renders ops into buf in order. imageProviders maps an image
-// source path (the value carried in layout.DrawOp.Data) to a
-// core.PixelImageProvider for sampled rendering.
+// Rasterize renders ops into buf in order. DrawOpImage ops must carry
+// layout.ImageData in their Data field with pre-loaded pixel data.
 //
 // The clip stack is local to this call — subsequent calls start with an
 // empty clip stack (i.e. no clipping).
-func (r *Rasterizer) Rasterize(buf *adapter.PixelBuffer, ops []layout.DrawOp, imageProviders map[string]core.PixelImageProvider) {
+func (r *Rasterizer) Rasterize(buf *adapter.PixelBuffer, ops []layout.DrawOp) {
 	if buf == nil || len(ops) == 0 {
 		return
 	}
@@ -76,7 +75,7 @@ func (r *Rasterizer) Rasterize(buf *adapter.PixelBuffer, ops []layout.DrawOp, im
 		case layout.DrawOpText:
 			r.rasterizeText(buf, &op, clipStack)
 		case layout.DrawOpImage:
-			r.rasterizeImage(buf, &op, clipStack, imageProviders)
+			r.rasterizeImage(buf, &op, clipStack)
 		case layout.DrawOpClip:
 			clipStack.push(rectFromDrawOp(&op))
 		case layout.DrawOpClipPop:
@@ -212,11 +211,9 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 // and returns the buffer. This is a convenience for snapshot capture and
 // PNG encoding — the caller can immediately pass the result to EncodePNG
 // or SavePNG without creating an intermediate buffer.
-//
-// imageProviders may be nil when no DrawOpImage ops use custom providers.
-func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp, imageProviders map[string]core.PixelImageProvider) *adapter.PixelBuffer {
+func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp) *adapter.PixelBuffer {
 	buf := adapter.NewPixelBuffer(width, height)
-	r.Rasterize(buf, ops, imageProviders)
+	r.Rasterize(buf, ops)
 	return buf
 }
 
@@ -655,24 +652,14 @@ func rasterizeGlyph(buf *adapter.PixelBuffer, g *font.Glyph, originX, originY in
 
 // --- images ---
 
-func (r *Rasterizer) rasterizeImage(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack, providers map[string]core.PixelImageProvider) {
-	source, ok := op.Data.(string)
-	if !ok || source == "" {
+func (r *Rasterizer) rasterizeImage(buf *adapter.PixelBuffer, op *layout.DrawOp, cs *clipStack) {
+	imgData, ok := op.Data.(layout.ImageData)
+	if !ok || len(imgData.Pixels) == 0 {
 		return
 	}
-	if providers == nil {
+	if imgData.Width <= 0 || imgData.Height <= 0 {
 		return
 	}
-	prov, ok := providers[source]
-	if !ok {
-		return
-	}
-
-	imgW, imgH := prov.Size()
-	if imgW <= 0 || imgH <= 0 {
-		return
-	}
-	imgPixels := prov.Pixels()
 
 	rr := rectFromDrawOp(op)
 	cr := cs.current()
@@ -681,9 +668,7 @@ func (r *Rasterizer) rasterizeImage(buf *adapter.PixelBuffer, op *layout.DrawOp,
 		return
 	}
 
-	// Nearest-neighbour bilinear-ish scale — for MVP simplicity use
-	// point sampling (nearest neighbour).
-	drawScaledImage(buf, rr, imgW, imgH, imgPixels)
+	drawScaledImage(buf, rr, imgData.Width, imgData.Height, imgData.Pixels)
 }
 
 func drawScaledImage(buf *adapter.PixelBuffer, dst image.Rectangle, srcW, srcH int, srcPixels []byte) {

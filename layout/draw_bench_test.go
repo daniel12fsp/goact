@@ -58,7 +58,7 @@ func BenchmarkDrawOpBuilder_100Nodes(b *testing.B) {
 			kind = render.KindImage
 		}
 		nodes[i] = PositionedNode{
-			Node: render.RenderNode{Kind: kind, Style: "item"},
+			Node: render.RenderNode{Kind: kind, Style: "item", ImagePixels: []byte{0, 0, 0, 0}, ImageWidth: 1, ImageHeight: 1},
 			Rect: flex.Rect{X: float64((i % 10) * 80), Y: float64((i / 10) * 60), Width: 70, Height: 50},
 			Z:    i,
 		}
@@ -74,7 +74,7 @@ func BenchmarkDrawOpBuilder_MixedKinds(b *testing.B) {
 	nodes := []PositionedNode{
 		{Node: render.RenderNode{Kind: render.KindView, Style: "bg"}, Rect: flex.Rect{X: 0, Y: 0, Width: 200, Height: 200}, Z: 0},
 		{Node: render.RenderNode{Kind: render.KindText, Style: "title"}, Rect: flex.Rect{X: 10, Y: 10, Width: 180, Height: 30}, Z: 1},
-		{Node: render.RenderNode{Kind: render.KindImage, Style: "photo"}, Rect: flex.Rect{X: 10, Y: 50, Width: 64, Height: 64}, Z: 2},
+		{Node: render.RenderNode{Kind: render.KindImage, Style: "photo", ImagePixels: []byte{0, 0, 0, 0}, ImageWidth: 1, ImageHeight: 1}, Rect: flex.Rect{X: 10, Y: 50, Width: 64, Height: 64}, Z: 2},
 		{Node: render.RenderNode{Kind: render.KindStack, Style: ""}, Rect: flex.Rect{X: 0, Y: 0, Width: 200, Height: 200}, Z: 0},
 		{Node: render.RenderNode{Kind: render.KindView, Style: "overlay"}, Rect: flex.Rect{X: 50, Y: 50, Width: 100, Height: 100}, Z: 3},
 	}

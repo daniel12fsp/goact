@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	adapter "toolkit/adapter/headless"
-	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/font"
 	"toolkit/layout"
@@ -31,7 +30,7 @@ func TestRasterize_FillRect(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Every pixel should be fully red opaque.
 	for y := 0; y < 10; y++ {
@@ -60,7 +59,7 @@ func TestRasterize_PartialFillRect(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Center (10,10) should be blue.
 	idx := (10*20 + 10) * 4
@@ -87,7 +86,7 @@ func TestRasterize_RoundedGradientBorderAndShadow(t *testing.T) {
 
 	buf := adapter.NewPixelBuffer(20, 20)
 	ops := []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "polished", Rect: rectF(4, 4, 10, 8), Z: 0}}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	borderIdx := (4*20 + 8) * 4
 	if buf.Pixels[borderIdx+0] != 120 || buf.Pixels[borderIdx+1] != 200 || buf.Pixels[borderIdx+2] != 255 || buf.Pixels[borderIdx+3] != 255 {
@@ -111,7 +110,7 @@ func TestRasterize_RoundedRectCutsCorner(t *testing.T) {
 
 	buf := adapter.NewPixelBuffer(12, 12)
 	ops := []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "rounded", Rect: rectF(1, 1, 10, 10), Z: 0}}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	cornerIdx := (1*12 + 1) * 4
 	if buf.Pixels[cornerIdx+3] != 0 {
@@ -136,7 +135,7 @@ func TestRasterize_RoundedLayoutBorderKeepsCornerCut(t *testing.T) {
 		},
 	})
 	buf := adapter.NewPixelBuffer(12, 12)
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	cornerIdx := (1*12 + 1) * 4
 	if buf.Pixels[cornerIdx+3] != 0 {
@@ -154,7 +153,7 @@ func TestRasterize_FillRectNoStyle(t *testing.T) {
 			Z:    0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// No style — rect should not be drawn (all transparent).
 	for i := 0; i < len(buf.Pixels); i++ {
@@ -179,7 +178,7 @@ func TestRasterize_FillRectClipsToBuffer(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// All pixels should be green (filled because clip to buffer).
 	for y := 0; y < 5; y++ {
@@ -214,7 +213,7 @@ func TestRasterize_Border(t *testing.T) {
 			Data:  layout.BorderDesc{Top: 1},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// The 1px top border should be filled with the style's background.
 	for x := 0; x < 10; x++ {
@@ -242,7 +241,7 @@ func TestRasterize_BorderFallsBackToFG(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	idx := 0 // first pixel
 	if buf.Pixels[idx+0] != 200 || buf.Pixels[idx+1] != 200 || buf.Pixels[idx+2] != 0 || buf.Pixels[idx+3] != 255 {
@@ -262,7 +261,7 @@ func TestRasterize_BorderDefaultColor(t *testing.T) {
 			Z:    0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	idx := 0
 	if buf.Pixels[idx+0] != 128 || buf.Pixels[idx+1] != 128 || buf.Pixels[idx+2] != 128 || buf.Pixels[idx+3] != 255 {
@@ -292,7 +291,7 @@ func TestRasterize_ClipRect(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// (3,3) inside clip: should be red.
 	idxIn := (3*10 + 3) * 4
@@ -325,7 +324,7 @@ func TestRasterize_ClipNested(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// (10,10) inside both clips: should be blue.
 	idxIn := (10*20 + 10) * 4
@@ -365,7 +364,7 @@ func TestRasterize_ClipPop(t *testing.T) {
 			Z:     0,
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// All pixels should now be green.
 	for y := 0; y < 10; y++ {
@@ -399,7 +398,7 @@ func TestRasterize_Text(t *testing.T) {
 			Data:  "A", // capital A should have non-zero pixels
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Capital A has a filled pixel pattern. Check that at least some
 	// pixels in the glyph area are green.
@@ -474,7 +473,7 @@ func TestRasterize_TextFallsBackToAvailableProviderFont(t *testing.T) {
 			Data:  "A",
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	found := false
 	for _, v := range buf.Pixels {
@@ -500,7 +499,7 @@ func TestRasterize_TextEmptyString(t *testing.T) {
 			Data:  "",
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Should not panic, buffer should remain transparent.
 	for _, v := range buf.Pixels {
@@ -524,7 +523,7 @@ func TestRasterize_TextDefaultFG(t *testing.T) {
 			Data:  "A",
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Capital A has some filled pixels.
 	found := false
@@ -555,7 +554,7 @@ func TestRasterize_TextWithAlphaFG(t *testing.T) {
 			Data:  "A",
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Check that some pixels have alpha blend (not fully opaque).
 	foundNonOpaque := false
@@ -578,21 +577,19 @@ func TestRasterize_TextWithAlphaFG(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestRasterize_Image(t *testing.T) {
-	// Create a 4x4 checkerboard image via a test provider.
-	prov := &testPixelProvider{width: 4, height: 4}
-	// Fill with pattern: red at (0,0), blue at (2,2)
-	prov.pixels = make([]byte, 4*4*4)
+	// Create a 4x4 checkerboard image.
+	pixels := make([]byte, 4*4*4)
 	// (0,0) = red
-	prov.pixels[0] = 255
-	prov.pixels[1] = 0
-	prov.pixels[2] = 0
-	prov.pixels[3] = 255
+	pixels[0] = 255
+	pixels[1] = 0
+	pixels[2] = 0
+	pixels[3] = 255
 	// (2,2) = blue
 	idx := (2*4 + 2) * 4
-	prov.pixels[idx+0] = 0
-	prov.pixels[idx+1] = 0
-	prov.pixels[idx+2] = 255
-	prov.pixels[idx+3] = 255
+	pixels[idx+0] = 0
+	pixels[idx+1] = 0
+	pixels[idx+2] = 255
+	pixels[idx+3] = 255
 
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(8, 8)
@@ -601,12 +598,12 @@ func TestRasterize_Image(t *testing.T) {
 			Kind: layout.DrawOpImage,
 			Rect: rectF(0, 0, 8, 8),
 			Z:    0,
-			Data: "test-img",
+			Data: layout.ImageData{Pixels: pixels, Width: 4, Height: 4},
 		},
 	}
-	r.Rasterize(buf, ops, map[string]core.PixelImageProvider{"test-img": prov})
+	r.Rasterize(buf, ops)
 
-	// (0,0) should be red (from source).
+	// (0,0) should be red.
 	idx00 := 0
 	if buf.Pixels[idx00+0] != 255 || buf.Pixels[idx00+1] != 0 || buf.Pixels[idx00+2] != 0 || buf.Pixels[idx00+3] != 255 {
 		t.Errorf("pixel (0,0) = [%d,%d,%d,%d], want [255,0,0,255]",
@@ -620,7 +617,7 @@ func TestRasterize_Image(t *testing.T) {
 	}
 }
 
-func TestRasterize_ImageMissingProvider(t *testing.T) {
+func TestRasterize_ImageMissingData(t *testing.T) {
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(4, 4)
 	ops := []layout.DrawOp{
@@ -628,11 +625,10 @@ func TestRasterize_ImageMissingProvider(t *testing.T) {
 			Kind: layout.DrawOpImage,
 			Rect: rectF(0, 0, 4, 4),
 			Z:    0,
-			Data: "missing-img",
+			Data: "not-image-data", // wrong type
 		},
 	}
-	// No image providers — should be no-op.
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	for _, v := range buf.Pixels {
 		if v != 0 {
@@ -642,7 +638,7 @@ func TestRasterize_ImageMissingProvider(t *testing.T) {
 	}
 }
 
-func TestRasterize_ImageEmptySource(t *testing.T) {
+func TestRasterize_ImageEmptyPixels(t *testing.T) {
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(4, 4)
 	ops := []layout.DrawOp{
@@ -650,34 +646,31 @@ func TestRasterize_ImageEmptySource(t *testing.T) {
 			Kind: layout.DrawOpImage,
 			Rect: rectF(0, 0, 4, 4),
 			Z:    0,
-			Data: "",
+			Data: layout.ImageData{},
 		},
 	}
-	r.Rasterize(buf, ops, map[string]core.PixelImageProvider{})
+	r.Rasterize(buf, ops)
 	// Should not panic.
 }
 
 func TestRasterize_ImageScaledClipped(t *testing.T) {
-	prov := &testPixelProvider{width: 2, height: 2, pixels: make([]byte, 2*2*4)}
-	// All white
-	for i := range prov.pixels {
-		prov.pixels[i] = 255
+	pixels := make([]byte, 2*2*4)
+	for i := range pixels {
+		pixels[i] = 255
 	}
 
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(4, 4)
-	// Draw image beyond buffer bounds — should clip.
 	ops := []layout.DrawOp{
 		{
 			Kind: layout.DrawOpImage,
 			Rect: rectF(-2, -2, 8, 8),
 			Z:    0,
-			Data: "big",
+			Data: layout.ImageData{Pixels: pixels, Width: 2, Height: 2},
 		},
 	}
-	r.Rasterize(buf, ops, map[string]core.PixelImageProvider{"big": prov})
+	r.Rasterize(buf, ops)
 
-	// All pixels should be white.
 	for y := 0; y < 4; y++ {
 		for x := 0; x < 4; x++ {
 			idx := (y*4 + x) * 4
@@ -720,7 +713,7 @@ func TestRasterize_CompositeScene(t *testing.T) {
 		// Button border top
 		{Kind: layout.DrawOpBorder, Style: "button", Rect: rectF(30, 35, 40, 1), Z: 4, Data: layout.BorderDesc{Top: 1}},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// (50,30) is inside the panel area, should be panel-colored (200,200,200).
 	idxPanel := (30*100 + 50) * 4
@@ -775,10 +768,10 @@ func TestRasterize_Deterministic(t *testing.T) {
 
 	// Rasterize twice and compare.
 	buf1 := adapter.NewPixelBuffer(10, 10)
-	r.Rasterize(buf1, ops, nil)
+	r.Rasterize(buf1, ops)
 
 	buf2 := adapter.NewPixelBuffer(10, 10)
-	r.Rasterize(buf2, ops, nil)
+	r.Rasterize(buf2, ops)
 
 	if len(buf1.Pixels) != len(buf2.Pixels) {
 		t.Fatalf("pixel lengths differ: %d vs %d", len(buf1.Pixels), len(buf2.Pixels))
@@ -798,14 +791,14 @@ func TestRasterize_Deterministic(t *testing.T) {
 func TestRasterize_NilBuffer(t *testing.T) {
 	r := NewRasterizer(nil, nil)
 	// Should not panic.
-	r.Rasterize(nil, nil, nil)
+	r.Rasterize(nil, nil)
 }
 
 func TestRasterize_EmptyOps(t *testing.T) {
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(5, 5)
-	r.Rasterize(buf, nil, nil)
-	r.Rasterize(buf, []layout.DrawOp{}, nil)
+	r.Rasterize(buf, nil)
+	r.Rasterize(buf, []layout.DrawOp{})
 	// Buffer should remain untouched.
 	for _, v := range buf.Pixels {
 		if v != 0 {
@@ -826,7 +819,7 @@ func TestRasterize_OverlappingRects(t *testing.T) {
 		{Kind: layout.DrawOpRect, Style: "a", Rect: rectF(0, 0, 10, 10), Z: 0},
 		{Kind: layout.DrawOpRect, Style: "b", Rect: rectF(0, 0, 10, 10), Z: 1},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Blue drawn over red. Since blue is semi-transparent, pixel should
 	// be a blend: (255*128 + 255*127)/255 = 255, g=0, b=(0*128+255*127)/255 = 127
@@ -852,7 +845,7 @@ func TestRasterize_ClipOnlyNoDraw(t *testing.T) {
 		{Kind: layout.DrawOpClip, Rect: rectF(0, 0, 2, 2), Z: 0},
 		{Kind: layout.DrawOpClipPop, Z: 0},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 	// All transparent.
 	for _, v := range buf.Pixels {
 		if v != 0 {
@@ -869,7 +862,7 @@ func TestRasterize_ClipPopOnEmptyStack(t *testing.T) {
 	ops := []layout.DrawOp{
 		{Kind: layout.DrawOpClipPop, Z: 0},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 	// Should not panic.
 }
 
@@ -885,7 +878,7 @@ func TestRasterize_NonStringData(t *testing.T) {
 			Data: 42, // int, not string
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 }
 
 // ---------------------------------------------------------------------------
@@ -900,7 +893,7 @@ func TestSnapshot_ReturnsFilledBuffer(t *testing.T) {
 	ops := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "green", Rect: rectF(0, 0, 5, 5), Z: 0},
 	}
-	buf := r.Snapshot(5, 5, ops, nil)
+	buf := r.Snapshot(5, 5, ops)
 	if buf == nil {
 		t.Fatal("Snapshot returned nil")
 	}
@@ -927,7 +920,7 @@ func TestSnapshot_CanEncodeToPNG(t *testing.T) {
 	ops := []layout.DrawOp{
 		{Kind: layout.DrawOpRect, Style: "blue", Rect: rectF(0, 0, 10, 10), Z: 0},
 	}
-	buf := r.Snapshot(10, 10, ops, nil)
+	buf := r.Snapshot(10, 10, ops)
 
 	data, err := EncodePNG(buf)
 	if err != nil {
@@ -948,7 +941,7 @@ func TestSnapshot_CanEncodeToPNG(t *testing.T) {
 
 func TestSnapshot_EmptyOps(t *testing.T) {
 	r := NewRasterizer(nil, nil)
-	buf := r.Snapshot(5, 5, nil, nil)
+	buf := r.Snapshot(5, 5, nil)
 	if buf == nil {
 		t.Fatal("Snapshot with nil ops returned nil")
 	}
@@ -959,19 +952,6 @@ func TestSnapshot_EmptyOps(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// test helpers
-// ---------------------------------------------------------------------------
-
-// testPixelProvider implements core.PixelImageProvider for testing.
-type testPixelProvider struct {
-	width, height int
-	pixels        []byte
-}
-
-func (p *testPixelProvider) Size() (int, int) { return p.width, p.height }
-func (p *testPixelProvider) Pixels() []byte   { return p.pixels }
 
 // ---------------------------------------------------------------------------
 // Input field tests: placeholder, cursor, selection
@@ -996,7 +976,7 @@ func TestRasterize_InputFieldPlaceholder(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Placeholder should be rendered dimmed (alpha < 255).
 	dimmed := false
@@ -1058,7 +1038,7 @@ func TestRasterize_InputFieldCursor(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Cursor bar should be a thin vertical line somewhere after the 'A' glyph.
 	// The exact pixel position depends on glyph advance of 'A' in the bitmap font.
@@ -1102,7 +1082,7 @@ func TestRasterize_InputFieldSelection(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Selection highlight should be a blue-ish filled rect behind "BC".
 	// The highlight color is SelectionHighlightColor (59,130,246,80) - semi-transparent.
@@ -1165,7 +1145,7 @@ func TestRasterize_InputFieldNoSelectionWhenEqual(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// No selection highlight should be drawn.
 	highlightFound := false
@@ -1206,7 +1186,7 @@ func TestRasterize_InputFieldEmptyFocusedShowsCursor(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Cursor bar should appear at origin, even with empty text.
 	cursorFound := false
@@ -1247,7 +1227,7 @@ func TestRasterize_InputFieldClampedCursor(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Should not panic. Cursor should be drawn after the single glyph.
 	cursorFound := false
@@ -1296,7 +1276,7 @@ func TestRasterize_ConditionalStyleErrorWins(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Text should be red (error-style foreground), not green (focused-style).
 	redFound := false
@@ -1343,7 +1323,7 @@ func TestRasterize_ConditionalStyleFocusedWins(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	greenFound := false
 	blueFound := false
@@ -1386,7 +1366,7 @@ func TestRasterize_ConditionalStyleHoverWins(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	blueFound := false
 	for y := 2; y < 18 && y < buf.Height; y++ {
@@ -1448,7 +1428,7 @@ func TestRasterize_ConditionalStyleBaseFallback(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	grayFound := false
 	for y := 2; y < 18 && y < buf.Height; y++ {
@@ -1489,7 +1469,7 @@ func TestRasterize_CursorBlinkHiddenNoCursor(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// No cursor bar should be drawn when blink is off.
 	// A cursor is a vertical line of at least 8 contiguous pixels in one column.
@@ -1550,7 +1530,7 @@ func TestRasterize_CursorBlinkVisibleShowsCursor(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Cursor bar should appear when blink is visible.
 	cursorFound := false
@@ -1592,7 +1572,7 @@ func TestRasterize_CursorBlinkNoFocusNoCursor(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// No cursor when not focused, even with blink visible.
 	cursorFound := false
@@ -1638,7 +1618,7 @@ func TestRasterize_InputFieldClipsOverflow(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// No non-zero pixels should exist outside the input width (x >= 33).
 	// Allow some tolerance for glyph bearing/advance that may extend slightly.
@@ -1696,7 +1676,7 @@ func TestRasterize_InputFieldClipsOverflowNoTextOutsideRect(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// No green pixels (0,255,0,255) should exist to the right of the input rect (x>=25).
 	for y := 0; y < buf.Height; y++ {
@@ -1731,7 +1711,7 @@ func TestRasterize_InputFieldVerticalCentering(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Text should not be at the very top (y=5). It should be vertically centered.
 	// With 40px height and ~12px line height, text starts around y=5+(40-12)/2 ≈ 19.
@@ -1785,7 +1765,7 @@ func TestRasterize_InputFieldCursorCentered(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Cursor bar should be vertically centered within the rect.
 	// It should NOT start at rect.Y=5. Should be around y=5+(40-12)/2 ≈ 19.
@@ -1837,7 +1817,7 @@ func TestRasterize_InputFieldScrollToCaret(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// With cursor at end and scrolling active, the cursor bar should be visible
 	// somewhere near the right edge of the input rect (not hidden past it).
@@ -1880,7 +1860,7 @@ func TestRasterize_InputFieldCaretVisibleWhenTextExactlyFits(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	cursorFound := false
 	for x := 3; x < 19; x++ {
@@ -1921,7 +1901,7 @@ func TestRasterize_InputFieldScrollToCaretMiddle(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Cursor should be visible.
 	cursorFound := false
@@ -1963,7 +1943,7 @@ func TestRasterize_InputFieldShortTextNoScroll(t *testing.T) {
 			},
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Text should start near the left edge with no scroll offset.
 	// Cursor should also be visible.
@@ -2002,7 +1982,7 @@ func TestRasterize_InputFieldPlainTextNotClipped(t *testing.T) {
 			Data:  "Hello", // plain string, NOT InputFieldData
 		},
 	}
-	r.Rasterize(buf, ops, nil)
+	r.Rasterize(buf, ops)
 
 	// Plain text should work (not panic). Text may render beyond the op rect.
 	// Just verify some green pixels exist.

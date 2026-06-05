@@ -333,7 +333,7 @@ func RunX11Parity(fx *FixtureEntry, captureX11Pixels CaptureX11Func) error {
 	positioned, _ := layout.LayoutNode(root, viewport)
 	ops := layout.BuildDrawOps(positioned)
 	hRast := headless.NewRasterizer(styles.DefaultRegistry(), nil)
-	headlessBuf := hRast.Snapshot(fx.Viewport.Width, fx.Viewport.Height, ops, nil)
+	headlessBuf := hRast.Snapshot(fx.Viewport.Width, fx.Viewport.Height, ops)
 	x11Pixels, err := captureX11Pixels(fx.Viewport.Width, fx.Viewport.Height)
 	if err != nil {
 		return fmt.Errorf("x11 parity %s: capture X11 pixels: %w", fx.ID, err)

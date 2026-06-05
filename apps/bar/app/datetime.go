@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"time"
+
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -10,22 +13,69 @@ var dtStyle = ui.NewStyle(
 	ui.Foreground(ui.RGB(220, 220, 220)),
 )
 
-// DatetimeSegment renders the current time from a signal.
+// DatetimeSignals exposes Datetime segment signals for testing.
+type DatetimeSignals struct {
+	Time *signal.Signal[string]
+}
+
+// DatetimeSegment renders the current time from a signal and runs its own poll goroutine.
 type DatetimeSegment struct {
-	timeStr *signal.Signal[string]
+	signals  DatetimeSignals
+	svc      ClockService
+	interval time.Duration
+
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
-// NewDatetimeSegment creates a DatetimeSegment bound to the given signal.
-func NewDatetimeSegment(timeStr *signal.Signal[string]) *DatetimeSegment {
-	return &DatetimeSegment{timeStr: timeStr}
+// DefaultClockTickInterval is the default clock poll cadence.
+const DefaultClockTickInterval = 1 * time.Second
+
+// NewDatetimeSegment creates a DatetimeSegment. Goroutine starts when Start is called.
+func NewDatetimeSegment(svc ClockService, pollInterval time.Duration) *DatetimeSegment {
+	s := &DatetimeSegment{
+		svc:      svc,
+		interval: pollInterval,
+	}
+	s.signals.Time = signal.New("clock.time", "")
+	return s
 }
 
-// TimeStr returns the current time string for testing.
-func (s *DatetimeSegment) TimeStr() string { return s.timeStr.Get() }
+// Signals returns the test harness for signal access.
+func (s *DatetimeSegment) Signals() DatetimeSignals { return s.signals }
+
+// TimeStr returns the current time string.
+func (s *DatetimeSegment) TimeStr() string { return s.signals.Time.Get() }
+
+// Start begins the background clock poll goroutine.
+func (s *DatetimeSegment) Start(ctx context.Context) {
+	s.ctx, s.cancel = context.WithCancel(ctx)
+	go s.poll()
+}
+
+// Close stops the poll goroutine.
+func (s *DatetimeSegment) Close() {
+	if s.cancel != nil {
+		s.cancel()
+	}
+}
 
 // Render returns the datetime segment render tree.
 func (s *DatetimeSegment) Render() *ui.Node {
 	return ui.View([]any{
-		ui.Text(s.timeStr.Get(), ui.WithStyle(dtStyle)),
+		ui.Text(s.signals.Time.Get(), ui.WithStyle(dtStyle)),
 	})
+}
+
+func (s *DatetimeSegment) poll() {
+	ticker := time.NewTicker(s.interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-ticker.C:
+			s.signals.Time.Set(s.svc.Now())
+		}
+	}
 }
