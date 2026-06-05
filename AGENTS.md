@@ -39,6 +39,7 @@
 ## Quality Gate
 
 - Any command/process must exit 0 to pass.
-- Before any agent finishes, run `./verify.sh`.
-- The task is only passed when `./verify.sh` reports success and exits 0.
+- Before finishing code changes, run `./verify.sh`.
+- Commit workflow exception: if `./verify.sh` passed immediately before `git commit` and no files changed after the commit, do not rerun `./verify.sh` after committing.
+- The task is only passed when the required pre-finish/pre-commit `./verify.sh` reports success and exits 0.
 - Any error/failure from `./verify.sh` must be fixed, then `./verify.sh` rerun until it exits 0 before finishing.
