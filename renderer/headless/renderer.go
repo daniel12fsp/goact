@@ -692,10 +692,7 @@ func drawScaledImage(buf *adapter.PixelBuffer, dst image.Rectangle, srcW, srcH i
 				continue
 			}
 			dstIdx := (dy*buf.Width + dx) * 4
-			buf.Pixels[dstIdx+0] = srcPixels[srcIdx+0]
-			buf.Pixels[dstIdx+1] = srcPixels[srcIdx+1]
-			buf.Pixels[dstIdx+2] = srcPixels[srcIdx+2]
-			buf.Pixels[dstIdx+3] = srcPixels[srcIdx+3]
+			blendPixel(buf.Pixels, dstIdx, srcPixels[srcIdx+0], srcPixels[srcIdx+1], srcPixels[srcIdx+2], srcPixels[srcIdx+3])
 		}
 	}
 }

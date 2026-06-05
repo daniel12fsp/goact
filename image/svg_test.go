@@ -63,6 +63,34 @@ func TestSVGProviderWarmFromBytes(t *testing.T) {
 	}
 }
 
+func TestSVGProviderWarmCurrentColor(t *testing.T) {
+	t.Parallel()
+	p := NewSVGProvider()
+	name := "current-color-icon"
+	data := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">
+		<path d="M1 1 L3 1 L3 3 L1 3 Z" fill="currentColor"/>
+	</svg>`)
+
+	if err := p.WarmFromBytes(name, data); err != nil {
+		t.Fatalf("WarmFromBytes currentColor: unexpected error: %v", err)
+	}
+	h, err := p.Load(name)
+	if err != nil {
+		t.Fatalf("Load after WarmFromBytes: unexpected error: %v", err)
+	}
+	pip, err := p.Get(h)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	pixels := pip.Pixels()
+	for i := 0; i+3 < len(pixels); i += 4 {
+		if pixels[i+3] != 0 {
+			return
+		}
+	}
+	t.Fatal("expected currentColor SVG to produce visible pixels")
+}
+
 func TestSVGProviderGetReturnsPixelImageProvider(t *testing.T) {
 	t.Parallel()
 	p := NewSVGProvider()

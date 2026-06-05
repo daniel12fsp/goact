@@ -161,7 +161,7 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 
 	ctx := context.Background()
 	node := app.Render(vp)
-	tree, _ := ui.Convert(node, ctx, nil)
+	tree, _ := ui.Convert(node, ctx, toolkitimage.NewLoader(toolkitimage.DefaultProvider(0)))
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 

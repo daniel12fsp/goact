@@ -50,18 +50,16 @@ func NewSVGProvider() *SVGProvider {
 // Warm decodes and rasterizes an SVG file at the given path and caches the
 // result. The output dimensions are determined by the SVG's intrinsic viewBox
 // or width/height attributes. Returns nil on success or a diagnostic error.
-func (p *SVGProvider) Warm(path string) (err error) {
-	f, err := os.Open(filepath.Clean(path))
+func (p *SVGProvider) Warm(path string) error {
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if cerr := f.Close(); cerr != nil && err == nil {
-			err = cerr
-		}
-	}()
+	return p.warmBytes(path, data)
+}
 
-	icon, err := oksvg.ReadIconStream(f, oksvg.IgnoreErrorMode)
+func (p *SVGProvider) warmBytes(name string, data []byte) error {
+	icon, err := oksvg.ReadIconStream(bytes.NewReader(normalizeSVGCurrentColor(data)), oksvg.IgnoreErrorMode)
 	if err != nil {
 		return err
 	}
@@ -77,7 +75,7 @@ func (p *SVGProvider) Warm(path string) (err error) {
 	}
 
 	p.mu.Lock()
-	p.cache[path] = &cachedSVG{
+	p.cache[name] = &cachedSVG{
 		img:    rgba,
 		pixels: rgba.Pix,
 	}
@@ -132,28 +130,13 @@ func (sp *svgPixels) Pixels() []byte { return sp.pixels }
 // for tests and embedded resources where the SVG content is available in
 // memory rather than on disk. The name parameter is used as the cache key.
 func (p *SVGProvider) WarmFromBytes(name string, data []byte) error {
-	icon, err := oksvg.ReadIconStream(bytes.NewReader(data), oksvg.IgnoreErrorMode)
-	if err != nil {
-		return err
-	}
+	return p.warmBytes(name, data)
+}
 
-	w, h := iconSize(icon)
-	if w <= 0 || h <= 0 {
-		return errors.New("svg has invalid viewBox dimensions")
-	}
-
-	rgba := rasterize(icon, w, h)
-	if rgba == nil {
-		return errors.New("svg rasterization produced nil image")
-	}
-
-	p.mu.Lock()
-	p.cache[name] = &cachedSVG{
-		img:    rgba,
-		pixels: rgba.Pix,
-	}
-	p.mu.Unlock()
-	return nil
+func normalizeSVGCurrentColor(data []byte) []byte {
+	data = bytes.ReplaceAll(data, []byte("currentColor"), []byte("#ffffff"))
+	data = bytes.ReplaceAll(data, []byte("currentcolor"), []byte("#ffffff"))
+	return data
 }
 
 // iconSize returns the rasterisation dimensions derived from the SVG viewBox.

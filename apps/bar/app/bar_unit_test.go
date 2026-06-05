@@ -9,21 +9,28 @@ import (
 	"toolkit/ui"
 )
 
-// fakePixelProvider implements toolkit/image.PixelProvider for tests.
-type fakePixelProvider struct {
-	pixels []byte
-	w, h   int
-}
-
-func (p *fakePixelProvider) Load(src string) ([]byte, int, int, error) {
-	return p.pixels, p.w, p.h, nil
-}
-
 func testImgProvider() {
-	toolkitimage.SetDefaultProvider(&fakePixelProvider{
-		w: 2, h: 2,
-		pixels: []byte{255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255},
-	})
+	toolkitimage.SetDefaultProvider(toolkitimage.NewSVGAdapter())
+}
+
+func TestIconSourcesLoadSVG(t *testing.T) {
+	t.Parallel()
+	provider := toolkitimage.NewSVGAdapter()
+	for _, src := range []string{
+		barapp.IconCPUSource,
+		barapp.IconVolumeMutedSource,
+		barapp.IconVolumeLowSource,
+		barapp.IconVolumeMediumSource,
+		barapp.IconVolumeHighSource,
+	} {
+		pixels, w, h, err := provider.Load(src)
+		if err != nil {
+			t.Fatalf("Load(%q): %v", src, err)
+		}
+		if w <= 0 || h <= 0 || len(pixels) == 0 {
+			t.Fatalf("Load(%q) = %dx%d len=%d, want visible pixels", src, w, h, len(pixels))
+		}
+	}
 }
 
 func TestCPU_New(t *testing.T) {

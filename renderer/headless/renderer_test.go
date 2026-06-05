@@ -617,6 +617,36 @@ func TestRasterize_Image(t *testing.T) {
 	}
 }
 
+func TestRasterize_ImageAlphaBlendsOverExistingPixels(t *testing.T) {
+	pixels := []byte{
+		0, 0, 0, 0,
+		255, 255, 255, 255,
+	}
+
+	r := NewRasterizer(nil, nil)
+	buf := adapter.NewPixelBuffer(2, 1)
+	buf.Pixels[0] = 10
+	buf.Pixels[1] = 20
+	buf.Pixels[2] = 30
+	buf.Pixels[3] = 255
+	buf.Pixels[4] = 10
+	buf.Pixels[5] = 20
+	buf.Pixels[6] = 30
+	buf.Pixels[7] = 255
+	r.Rasterize(buf, []layout.DrawOp{{
+		Kind: layout.DrawOpImage,
+		Rect: rectF(0, 0, 2, 1),
+		Data: layout.ImageData{Pixels: pixels, Width: 2, Height: 1},
+	}})
+
+	if got := buf.Pixels[:4]; got[0] != 10 || got[1] != 20 || got[2] != 30 || got[3] != 255 {
+		t.Fatalf("transparent image pixel = [%d,%d,%d,%d], want existing [10,20,30,255]", got[0], got[1], got[2], got[3])
+	}
+	if got := buf.Pixels[4:8]; got[0] != 255 || got[1] != 255 || got[2] != 255 || got[3] != 255 {
+		t.Fatalf("opaque image pixel = [%d,%d,%d,%d], want [255,255,255,255]", got[0], got[1], got[2], got[3])
+	}
+}
+
 func TestRasterize_ImageMissingData(t *testing.T) {
 	r := NewRasterizer(nil, nil)
 	buf := adapter.NewPixelBuffer(4, 4)
