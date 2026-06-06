@@ -1,75 +1,60 @@
 package main
 
 import (
-	"strings"
 	"testing"
-
-	"toolkit/core"
 )
 
-func TestParseDifftoolArgsDirectDiffWithFlags(t *testing.T) {
-	cfg, err := parseDifftoolArgs([]string{
-		"--diagnostics",
-		"--headless",
-		"--snapshot",
-		"--width=800px",
-		"--height", "600px",
-		"--fps=30",
-		"left.txt",
-		"right.txt",
-	})
-	if err != nil {
-		t.Fatalf("parseDifftoolArgs: %v", err)
-	}
-	if cfg.leftPath != "left.txt" || cfg.rightPath != "right.txt" {
-		t.Fatalf("paths = (%q,%q), want direct diff paths", cfg.leftPath, cfg.rightPath)
-	}
-	if cfg.rootPath != "." {
-		t.Fatalf("rootPath = %q, want default", cfg.rootPath)
-	}
-	if !cfg.opts.Diagnostics {
-		t.Fatal("Diagnostics = false, want true")
-	}
-	if cfg.opts.Mode != string(core.ModeHeadless) {
-		t.Fatalf("Mode = %q, want %q", cfg.opts.Mode, core.ModeHeadless)
-	}
-	if cfg.opts.Snapshot != "snapshot.png" {
-		t.Fatalf("Snapshot = %q, want snapshot.png", cfg.opts.Snapshot)
-	}
-	if cfg.opts.Width != "800px" || cfg.opts.Height != "600px" || cfg.opts.FPS != 30 {
-		t.Fatalf("opts = %+v, want width/height/fps", cfg.opts)
+func TestParseFlagsDiagnostics(t *testing.T) {
+	opts := parseFlags([]string{"--diagnostics"})
+	if !opts.Diagnostics {
+		t.Fatal("expected diagnostics enabled")
 	}
 }
 
-func TestParseDifftoolArgsPickerRoot(t *testing.T) {
-	cfg, err := parseDifftoolArgs([]string{"/tmp/root"})
-	if err != nil {
-		t.Fatalf("parseDifftoolArgs: %v", err)
-	}
-	if cfg.rootPath != "/tmp/root" {
-		t.Fatalf("rootPath = %q, want /tmp/root", cfg.rootPath)
-	}
-	if cfg.leftPath != "" || cfg.rightPath != "" {
-		t.Fatalf("direct diff paths set unexpectedly: (%q,%q)", cfg.leftPath, cfg.rightPath)
+func TestParseFlagsHeadless(t *testing.T) {
+	opts := parseFlags([]string{"--headless"})
+	if opts.Mode != "headless" {
+		t.Fatalf("expected headless mode, got %s", opts.Mode)
 	}
 }
 
-func TestParseDifftoolArgsRejectsExtraPositional(t *testing.T) {
-	_, err := parseDifftoolArgs([]string{"left.txt", "right.txt", "replace"})
-	if err == nil {
-		t.Fatal("expected extra positional error")
-	}
-	if !strings.Contains(err.Error(), "extra_positionals") || !strings.Contains(err.Error(), "replace") {
-		t.Fatalf("error = %v, want extra_positionals with replace", err)
+func TestParseFlagsSnapshot(t *testing.T) {
+	opts := parseFlags([]string{"--snapshot"})
+	if opts.Snapshot != "snapshot.png" {
+		t.Fatalf("expected snapshot.png, got %s", opts.Snapshot)
 	}
 }
 
-func TestParseDifftoolArgsRejectsFlagValueForBool(t *testing.T) {
-	_, err := parseDifftoolArgs([]string{"--headless=true"})
-	if err == nil {
-		t.Fatal("expected bool flag value error")
+func TestParseFlagsWidth(t *testing.T) {
+	opts := parseFlags([]string{"--width=800px"})
+	if opts.Width != "800px" {
+		t.Fatalf("expected 800px, got %s", opts.Width)
 	}
-	if !strings.Contains(err.Error(), "hasValue") {
-		t.Fatalf("error = %v, want hasValue", err)
+}
+
+func TestParseFlagsHeight(t *testing.T) {
+	opts := parseFlags([]string{"--height=600px"})
+	if opts.Height != "600px" {
+		t.Fatalf("expected 600px, got %s", opts.Height)
+	}
+}
+
+func TestParseFlagsCombined(t *testing.T) {
+	opts := parseFlags([]string{"--diagnostics", "--headless", "--width=800px", "--height=600px"})
+	if !opts.Diagnostics {
+		t.Fatal("expected diagnostics")
+	}
+	if opts.Mode != "headless" {
+		t.Fatal("expected headless")
+	}
+	if opts.Width != "800px" || opts.Height != "600px" {
+		t.Fatal("expected width/height")
+	}
+}
+
+func TestParseFlagsIgnoresNonFlagArgs(t *testing.T) {
+	opts := parseFlags([]string{"left.txt", "right.txt", "--width=800px"})
+	if opts.Width != "800px" {
+		t.Fatalf("expected 800px, got %s", opts.Width)
 	}
 }

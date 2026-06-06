@@ -1,360 +1,471 @@
 package app
 
 import (
-	"context"
-	"os"
-	"sync"
+	"strconv"
+	"unicode/utf8"
 
-	"toolkit/core"
-	"toolkit/signal"
+	"toolkit/styles"
 	"toolkit/ui"
 )
 
-// DiffView manages the side-by-side diff display with async computation.
-type DiffView struct {
-	engine      DiffEngine
-	leftPath    *signal.Signal[string]
-	rightPath   *signal.Signal[string]
-	diffResult  *signal.Signal[*DiffResult]
-	diffOffset  *signal.Signal[int]
-	viewportH   int
-	state       *DiffState
-	leftPane    *DiffPane
-	rightPane   *DiffPane
-	gutter      *DiffGutter
-	minimap     *MinimapTrack
-	mu          sync.Mutex
-	ctx         context.Context
-	cancel      context.CancelFunc
-	activeLeft  string
-	activeRight string
-	errorSig    *signal.Signal[string]
-	onDirty     func()
-}
+// paneSide identifies which side of the diff a pane renders.
+type paneSide int
 
-// NewDiffView creates a new DiffView.
-func NewDiffView(
-	engine DiffEngine,
-	leftPath *signal.Signal[string],
-	rightPath *signal.Signal[string],
-	diffOffset *signal.Signal[int],
-	viewportHeight int,
-) *DiffView {
-	result := signal.New[*DiffResult](nil)
-	errSig := signal.New("")
+const (
+	paneLeft paneSide = iota
+	paneRight
+)
 
-	dv := &DiffView{
-		engine:     engine,
-		leftPath:   leftPath,
-		rightPath:  rightPath,
-		diffResult: result,
-		diffOffset: diffOffset,
-		viewportH:  viewportHeight,
-		errorSig:   errSig,
+const (
+	diffLineHeight      = 20.0
+	diffLineNumberWidth = 50.0
+	diffCharWidth       = 8.0
+	diffFontSize        = 13.0
+
+	headerHeight = 32.0
+	footerHeight = 24.0
+	gutterWidth  = 40.0
+
+	appBgR = 11
+	appBgG = 15
+	appBgB = 25
+)
+
+// RenderDiffScreen builds the full conflict-merge screen node tree.
+// result must be non-nil and already computed.
+// offset is the zero-based index of the first visible diff line.
+// viewportWidth and viewportHeight are the pixel dimensions of the viewport.
+// onMergeLR/onMergeRL are called when the user clicks a gutter arrow, with the
+// absolute index into result.Lines.
+func RenderDiffScreen(result *DiffResult, offset int, viewportWidth float64, viewportHeight int, onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
+	bodyHeight := viewportHeight - int(headerHeight) - int(footerHeight)
+	if bodyHeight < 1 {
+		bodyHeight = 1
 	}
-	dv.state = NewDiffState(result, diffOffset, viewportHeight, engine)
 
-	dv.leftPane = NewDiffPane(result, diffOffset, viewportHeight, paneLeft, dv.state)
-	dv.rightPane = NewDiffPane(result, diffOffset, viewportHeight, paneRight, dv.state)
-	dv.gutter = NewDiffGutter(result, diffOffset, viewportHeight, dv.state,
-		func() { dv.state.MergeLR(); dv.notifyDirty() },
-		func() { dv.state.MergeRL(); dv.notifyDirty() },
+	visibleCount := bodyHeight / int(diffLineHeight)
+	if visibleCount < 1 {
+		visibleCount = 1
+	}
+
+	lines := result.Lines
+	maxOff := len(lines) - visibleCount
+	if maxOff < 0 {
+		maxOff = 0
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > maxOff {
+		offset = maxOff
+	}
+
+	start := offset
+	end := start + visibleCount
+	if end > len(lines) {
+		end = len(lines)
+	}
+	visible := lines[start:end]
+
+	header := renderHeader(result)
+	body := renderBody(visible, bodyHeight, start, onMergeLR, onMergeRL)
+	footer := renderFooter()
+
+	return ui.Col(
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
+		ui.ItemWidth(viewportWidth),
+		ui.ItemHeight(float64(viewportHeight)),
+		header,
+		body,
+		footer,
 	)
-	dv.minimap = NewMinimapTrack(result, diffOffset, viewportHeight, dv.state)
-
-	return dv
 }
 
-// SetDirtyCallback registers a callback invoked when async diff state changes.
-func (dv *DiffView) SetDirtyCallback(onDirty func()) {
-	dv.onDirty = onDirty
+func renderHeader(result *DiffResult) *ui.Node {
+	leftName := result.LeftFile
+	rightName := result.RightFile
+	if leftName == "" {
+		leftName = "left"
+	}
+	if rightName == "" {
+		rightName = "right"
+	}
+	return ui.Row(
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
+		)),
+		ui.ItemHeight(headerHeight),
+		ui.FlexItem(1),
+		ui.Text("Conflict Merge View",
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(226, 232, 240)),
+				ui.FontSize(14),
+				styles.WithFontWeight(styles.FontWeightBold),
+			)),
+		),
+		ui.Spacer(ui.FlexItem(1)),
+		renderFilePath("A:", leftName),
+		ui.Spacer(ui.ItemWidth(24)),
+		renderFilePath("B:", rightName),
+		ui.Spacer(ui.ItemWidth(8)),
+	)
 }
 
-// SetViewportHeight updates the viewport cached by all diff subcomponents.
-func (dv *DiffView) SetViewportHeight(height int) {
-	if height < 1 {
-		height = 1
-	}
-	dv.viewportH = height
-	if dv.leftPane != nil {
-		dv.leftPane.viewport = height
-	}
-	if dv.rightPane != nil {
-		dv.rightPane.viewport = height
-	}
-	if dv.gutter != nil {
-		dv.gutter.viewport = height
-	}
-	if dv.minimap != nil {
-		dv.minimap.viewport = height
-	}
-	if dv.state != nil {
-		dv.state.SetViewportHeight(height)
-	}
+func renderFilePath(label, path string) *ui.Node {
+	return ui.Row(
+		ui.ItemHeight(headerHeight),
+		ui.Text(label+" ",
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(148, 163, 184)),
+				ui.FontSize(12),
+			)),
+		),
+		ui.Text(path,
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(100, 116, 139)),
+				ui.FontSize(12),
+				ui.FontName("monospace"),
+			)),
+		),
+	)
 }
 
-// State returns the DiffState for external access (save, dirty flags).
-func (dv *DiffView) State() *DiffState {
-	return dv.state
+func renderFooter() *ui.Node {
+	return ui.Row(
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(11, 15, 25)),
+		)),
+		ui.ItemHeight(footerHeight),
+		ui.FlexItem(1),
+		ui.Spacer(ui.FlexItem(1)),
+		ui.Text("[PgUp/PgDn] Scroll",
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(71, 85, 105)),
+				ui.FontSize(11),
+			)),
+		),
+		ui.Spacer(ui.FlexItem(1)),
+	)
 }
 
-func (dv *DiffView) notifyDirty() {
-	if dv.onDirty != nil {
-		dv.onDirty()
-	}
+func renderBody(visible []DiffLine, bodyHeight, absoluteStart int, onMergeLR, onMergeRL func(int)) *ui.Node {
+	return ui.Row(
+		ui.ItemHeight(float64(bodyHeight)),
+		renderPane(visible, paneLeft, bodyHeight),
+		renderGutter(visible, bodyHeight, absoluteStart, onMergeLR, onMergeRL),
+		renderPane(visible, paneRight, bodyHeight),
+	)
 }
 
-// NodeIdentity implements core.Target.
-func (dv *DiffView) NodeIdentity() string {
-	return "diff-view"
-}
-
-// HandleEvent implements core.Target.
-func (dv *DiffView) HandleEvent(evt core.Event) {
-	switch evt.Type {
-	case core.EventKeyDown:
-		dv.handleKey(evt)
-	case core.EventScroll:
-		dv.handleScroll(evt)
-	default:
+func renderPane(visible []DiffLine, side paneSide, bodyHeight int) *ui.Node {
+	rowArgs := []any{
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
+		)),
+		ui.ItemHeight(float64(bodyHeight)),
+		ui.FlexItem(1),
 	}
-}
 
-func (dv *DiffView) handleKey(evt core.Event) {
-	data, ok := evt.Data.(core.KeyEventData)
-	if !ok {
-		return
+	for _, line := range visible {
+		rowArgs = append(rowArgs, renderDiffRow(line, side))
 	}
-	altHeld := data.Modifiers&core.AltMask != 0
-	switch {
-	case altHeld && data.Key == keyArrowRight:
-		dv.state.MergeLR()
-		dv.notifyDirty()
-	case altHeld && data.Key == keyArrowLeft:
-		dv.state.MergeRL()
-		dv.notifyDirty()
-	case data.Key == keyArrowDown:
-		dv.state.SelectNextChunk()
-	case data.Key == keyArrowUp:
-		dv.state.SelectPrevChunk()
-	case data.Key == "j":
-		dv.ScrollBy(1)
-	case data.Key == "k":
-		dv.ScrollBy(-1)
-	case data.Key == "Home":
-		dv.state.SelectFirstChunk()
-	case data.Key == "End":
-		dv.state.SelectLastChunk()
-	case data.Key == "PageDown":
-		dv.ScrollBy(dv.viewportH / int(diffLineHeight))
-	case data.Key == "PageUp":
-		dv.ScrollBy(-(dv.viewportH / int(diffLineHeight)))
-	case data.Key == "n":
-		dv.jumpNextHunk()
-	case data.Key == "p":
-		dv.jumpPrevHunk()
-	}
-}
 
-func (dv *DiffView) handleScroll(evt core.Event) {
-	data, ok := evt.Data.(core.DragEventData)
-	if !ok {
-		return
-	}
-	lines := int(data.DY / diffLineHeight)
-	if lines == 0 {
-		if data.DY > 0 {
-			lines = 1
-		} else if data.DY < 0 {
-			lines = -1
-		}
-	}
-	dv.ScrollBy(lines)
-}
-
-// Mount starts async diff computation. Implements ui.MountedComponent.
-func (dv *DiffView) Mount(ctx context.Context) error {
-	left := dv.leftPath.Get()
-	right := dv.rightPath.Get()
-
-	dv.mu.Lock()
-	if dv.cancel != nil && dv.activeLeft == left && dv.activeRight == right {
-		dv.mu.Unlock()
-		return nil
-	}
-	if dv.cancel != nil {
-		dv.cancel()
-	}
-	computeCtx, cancel := context.WithCancel(ctx)
-	dv.ctx = computeCtx
-	dv.cancel = cancel
-	dv.activeLeft = left
-	dv.activeRight = right
-	dv.mu.Unlock()
-
-	dv.diffResult.Set(nil)
-	dv.errorSig.Set("")
-	dv.diffOffset.Set(0)
-	go dv.computeDiff(computeCtx, left, right)
-	return nil
-}
-
-// Unmount cancels ongoing computation. Implements ui.MountedComponent.
-func (dv *DiffView) Unmount() error {
-	dv.mu.Lock()
-	if dv.cancel != nil {
-		dv.cancel()
-		dv.cancel = nil
-	}
-	dv.activeLeft = ""
-	dv.activeRight = ""
-	dv.mu.Unlock()
-	return nil
-}
-
-// Render returns the side-by-side diff view with gutter and minimap.
-func (dv *DiffView) Render(props any) *ui.Node {
-	err := dv.errorSig.Get()
-	if err != "" {
-		return ui.Col(
+	// Fill remaining space with empty rows so pane spans full height.
+	used := len(visible) * int(diffLineHeight)
+	remaining := bodyHeight - used
+	if remaining > 0 {
+		rowArgs = append(rowArgs, ui.Rect(
+			ui.ItemHeight(float64(remaining)),
 			ui.FlexItem(1),
-			ui.ItemHeight(float64(dv.viewportH)),
-			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(2, 6, 23)))),
-			ui.Text("Error: "+err,
-				ui.ItemHeight(diffLineHeight),
-				ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(239, 68, 68)), ui.FontSize(12))),
+			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
+		))
+	}
+
+	return ui.Col(rowArgs...)
+}
+
+func renderDiffRow(line DiffLine, side paneSide) *ui.Node {
+	op := line.Op
+	lineNo := line.LeftLineNo
+	text := line.LeftText
+	spans := line.LeftSpans
+	if side == paneRight {
+		lineNo = line.RightLineNo
+		text = line.RightText
+		spans = line.RightSpans
+	}
+
+	bg, markerColor, markerChar := rowAppearance(op, side)
+
+	// Line number gutter.
+	gutterText := "      "
+	if lineNo > 0 {
+		gutterText = padLineNo(lineNo)
+	}
+
+	rowArgs := []any{
+		ui.WithStyle(bg),
+		ui.ItemHeight(diffLineHeight),
+	}
+
+	// Marker column.
+	if markerChar != "" {
+		rowArgs = append(rowArgs,
+			ui.Text(markerChar,
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(markerColor),
+					ui.FontSize(diffFontSize-1),
+					ui.FontName("monospace"),
+				)),
+				ui.ItemWidth(14),
 			),
 		)
+	} else {
+		rowArgs = append(rowArgs, ui.Spacer(ui.ItemWidth(14)))
 	}
 
-	return ui.Row(
-		ui.FlexItem(1),
-		ui.ItemHeight(float64(dv.viewportH)),
-		dv.leftPane,
-		dv.gutter,
-		dv.rightPane,
-		dv.minimap,
+	// Line number.
+	rowArgs = append(rowArgs,
+		ui.Text(gutterText,
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(71, 85, 105)),
+				ui.FontSize(diffFontSize),
+				ui.FontName("monospace"),
+			)),
+			ui.ItemWidth(diffLineNumberWidth),
+		),
 	)
-}
 
-func (dv *DiffView) computeDiff(ctx context.Context, left, right string) {
-	select {
-	case <-ctx.Done():
-		return
-	default:
-	}
-
-	if left == "" || right == "" {
-		dv.errorSig.Set("no files selected")
-		dv.notifyDirty()
-		return
-	}
-
-	leftIsDir, rightIsDir := isDir(left), isDir(right)
-
+	// Text content.
 	switch {
-	case leftIsDir || rightIsDir:
-		result, err := dv.engine.DiffDirs(left, right)
-		if err != nil {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-			}
-			dv.errorSig.Set(err.Error())
-			dv.notifyDirty()
-			return
-		}
-		dv.diffResult.Set(result)
-		dv.state.DetectChunks()
-		dv.notifyDirty()
+	case op == DiffModified && len(spans) > 0:
+		rowArgs = append(rowArgs, renderModifiedSpans(spans))
+	case text != "" || op == DiffContext:
+		rowArgs = append(rowArgs,
+			ui.Text(text,
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(ui.RGB(226, 232, 240)),
+					ui.FontSize(diffFontSize),
+					ui.FontName("monospace"),
+				)),
+				ui.FlexItem(1),
+				ui.FlexShrink(1),
+			),
+		)
 	default:
-		if err := dv.state.LoadFiles(left, right); err != nil {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-			}
-			dv.errorSig.Set(err.Error())
-			dv.notifyDirty()
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		default:
-		}
-		dv.state.InitialDiff()
-		dv.notifyDirty()
+		rowArgs = append(rowArgs, ui.Spacer(ui.FlexItem(1)))
+	}
+
+	return ui.Row(rowArgs...)
+}
+
+func rowAppearance(op DiffOp, _ paneSide) (bg styles.Descriptor, markerColor styles.Color, markerChar string) {
+	switch op {
+	case DiffModified:
+		return ui.NewStyle(ui.Background(ui.RGBA(180, 120, 20, 60))),
+			ui.RGB(234, 179, 8),
+			"•"
+	case DiffAdded:
+		return ui.NewStyle(ui.Background(ui.RGBA(22, 101, 52, 90))),
+			ui.RGB(34, 197, 94),
+			"+"
+	case DiffRemoved:
+		return ui.NewStyle(ui.Background(ui.RGBA(127, 29, 29, 90))),
+			ui.RGB(239, 68, 68),
+			"-"
+	case DiffHeader:
+		return ui.NewStyle(ui.Background(ui.RGBA(49, 46, 129, 120))),
+			ui.RGB(129, 140, 248),
+			""
+	default:
+		return ui.NewStyle(ui.Background(ui.RGBA(0, 0, 0, 0))),
+			ui.RGB(0, 0, 0),
+			""
 	}
 }
 
-// ScrollBy adjusts the diff offset by delta lines.
-func (dv *DiffView) ScrollBy(delta int) {
-	off := dv.diffOffset.Get()
-	res := dv.diffResult.Get()
-	maxOff := 0
-	if res != nil {
-		visible := dv.viewportH / int(diffLineHeight)
-		if visible < 1 {
-			visible = 1
+func renderModifiedSpans(spans []ModifiedSpan) *ui.Node {
+	children := make([]any, 0, len(spans)+1)
+	children = append(children, ui.FlexItem(1), ui.FlexShrink(1))
+	for _, sp := range spans {
+		s := ui.NewStyle(
+			ui.Foreground(ui.RGB(226, 232, 240)),
+			ui.FontSize(diffFontSize),
+			ui.FontName("monospace"),
+		)
+		switch sp.Kind {
+		case KindSame:
+		case KindOld:
+			s = ui.Extend(s, ui.Background(ui.RGBA(185, 28, 28, 80)))
+		case KindNew:
+			s = ui.Extend(s, ui.Background(ui.RGBA(22, 101, 52, 90)))
 		}
-		maxOff = len(res.Lines) - visible
-		if maxOff < 0 {
-			maxOff = 0
+		children = append(children, ui.Text(sp.Text,
+			ui.WithStyle(s),
+			ui.ItemWidth(diffTextWidth(sp.Text)),
+		))
+	}
+	return ui.Row(children...)
+}
+
+func diffTextWidth(text string) float64 {
+	width := 0.0
+	for _, r := range text {
+		if r == '\t' {
+			width += diffCharWidth * 4
+			continue
 		}
-	}
-
-	newOff := off + delta
-	if newOff < 0 {
-		newOff = 0
-	}
-	if newOff > maxOff {
-		newOff = maxOff
-	}
-	dv.diffOffset.Set(newOff)
-}
-
-func (dv *DiffView) jumpNextHunk() {
-	res := dv.diffResult.Get()
-	if res == nil {
-		return
-	}
-	off := dv.diffOffset.Get()
-	for i := off + 1; i < len(res.Lines); i++ {
-		if res.Lines[i].Op == DiffHeader && i > off {
-			dv.diffOffset.Set(i)
-			return
+		if r == '\n' || r == '\r' {
+			continue
 		}
+		width += diffCharWidth
+	}
+	if width == 0 && text != "" && !utf8.ValidString(text) {
+		width = float64(len(text)) * diffCharWidth
+	}
+	return width
+}
+
+func renderGutter(visible []DiffLine, bodyHeight, offset int, onMergeLR, onMergeRL func(int)) *ui.Node {
+	rowArgs := []any{
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(11, 15, 25)),
+		)),
+		ui.ItemWidth(gutterWidth),
+		ui.ItemHeight(float64(bodyHeight)),
+	}
+
+	for i, line := range visible {
+		rowArgs = append(rowArgs, renderGutterRow(line, offset+i, onMergeLR, onMergeRL))
+	}
+
+	// Fill remaining.
+	used := len(visible) * int(diffLineHeight)
+	remaining := bodyHeight - used
+	if remaining > 0 {
+		rowArgs = append(rowArgs, ui.Rect(
+			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(11, 15, 25)))),
+			ui.ItemHeight(float64(remaining)),
+			ui.ItemWidth(gutterWidth),
+		))
+	}
+
+	return ui.Col(rowArgs...)
+}
+
+func renderGutterRow(line DiffLine, absIdx int, onMergeLR, onMergeRL func(int)) *ui.Node {
+	leftMark, rightMark, leftColor, rightColor := gutterMarks(line.Op)
+
+	children := []any{
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(11, 15, 25)),
+		)),
+		ui.ItemHeight(diffLineHeight),
+	}
+
+	// Left arrow zone.
+	switch {
+	case leftMark && onMergeRL != nil:
+		idx := absIdx
+		children = append(children,
+			ui.Row(
+				ui.OnClick(func() { onMergeRL(idx) }),
+				ui.ItemWidth(14),
+				ui.Text("\u2190",
+					ui.WithStyle(ui.NewStyle(
+						ui.Foreground(leftColor),
+						ui.FontSize(diffFontSize),
+					)),
+				),
+			),
+		)
+	case leftMark:
+		children = append(children,
+			ui.Text("\u2190",
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(leftColor),
+					ui.FontSize(diffFontSize),
+				)),
+				ui.ItemWidth(14),
+			),
+		)
+	default:
+		children = append(children, ui.Spacer(ui.ItemWidth(14)))
+	}
+
+	// Center vertical divider.
+	children = append(children,
+		ui.Rect(
+			ui.WithStyle(ui.NewStyle(
+				ui.Background(ui.RGBA(71, 85, 105, 140)),
+			)),
+			ui.ItemWidth(2),
+			ui.ItemHeight(diffLineHeight),
+		),
+		ui.Spacer(ui.ItemWidth(8)),
+	)
+
+	// Right arrow zone.
+	switch {
+	case rightMark && onMergeLR != nil:
+		idx := absIdx
+		children = append(children,
+			ui.Row(
+				ui.OnClick(func() { onMergeLR(idx) }),
+				ui.ItemWidth(14),
+				ui.Text("\u2192",
+					ui.WithStyle(ui.NewStyle(
+						ui.Foreground(rightColor),
+						ui.FontSize(diffFontSize),
+					)),
+				),
+			),
+		)
+	case rightMark:
+		children = append(children,
+			ui.Text("\u2192",
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(rightColor),
+					ui.FontSize(diffFontSize),
+				)),
+				ui.ItemWidth(14),
+			),
+		)
+	default:
+		children = append(children, ui.Spacer(ui.ItemWidth(14)))
+	}
+
+	// Fill remaining gutter width.
+	children = append(children, ui.Spacer(ui.FlexItem(1)))
+
+	return ui.Row(children...)
+}
+
+func gutterMarks(op DiffOp) (left, right bool, leftColor, rightColor styles.Color) {
+	switch op {
+	case DiffModified:
+		return true, true, ui.RGB(234, 179, 8), ui.RGB(234, 179, 8)
+	case DiffRemoved:
+		return true, false, ui.RGB(239, 68, 68), ui.RGB(0, 0, 0)
+	case DiffAdded:
+		return false, true, ui.RGB(0, 0, 0), ui.RGB(34, 197, 94)
+	case DiffHeader:
+		return true, true, ui.RGB(129, 140, 248), ui.RGB(129, 140, 248)
+	default:
+		return false, false, ui.RGB(0, 0, 0), ui.RGB(0, 0, 0)
 	}
 }
 
-func (dv *DiffView) jumpPrevHunk() {
-	res := dv.diffResult.Get()
-	if res == nil {
-		return
+func padLineNo(n int) string {
+	s := strconv.Itoa(n)
+	padding := 6 - len(s)
+	if padding < 0 {
+		padding = 0
 	}
-	off := dv.diffOffset.Get()
-	for i := off - 1; i >= 0; i-- {
-		if res.Lines[i].Op == DiffHeader {
-			dv.diffOffset.Set(i)
-			return
-		}
+	result := ""
+	for i := 0; i < padding; i++ {
+		result += " "
 	}
-}
-
-// Result returns the diff result signal for testing.
-func (dv *DiffView) Result() *signal.Signal[*DiffResult] {
-	return dv.diffResult
-}
-
-// Offset returns the offset signal for testing.
-func (dv *DiffView) Offset() *signal.Signal[int] {
-	return dv.diffOffset
-}
-
-// isDir reports whether path is a directory.
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	result += s + " "
+	return result
 }

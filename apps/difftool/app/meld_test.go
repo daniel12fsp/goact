@@ -1,178 +1,340 @@
 package app
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/render"
+	"toolkit/ui"
 )
 
-func TestMeldCreation(t *testing.T) {
-	m := NewMeld("/", 600)
-	if m == nil {
-		t.Fatal("expected Meld screen")
+func findRenderText(rn *render.RenderNode, substr string) bool {
+	if rn == nil {
+		return false
 	}
-	if m.View().Get() != MeldViewPicker {
-		t.Fatal("expected picker view initially")
+	if containsStr(rn.Text, substr) {
+		return true
 	}
-	if m.LeftPath().Get() != "" {
-		t.Fatal("expected empty left path")
+	for i := range rn.Children {
+		if findRenderText(&rn.Children[i], substr) {
+			return true
+		}
 	}
-	if m.RightPath().Get() != "" {
-		t.Fatal("expected empty right path")
+	return false
+}
+
+func containsStr(s, substr string) bool {
+	for i := 0; i <= len(s)-len(substr); i++ {
+		if s[i:i+len(substr)] == substr {
+			return true
+		}
 	}
-	if m.LeftPicker() == nil {
-		t.Fatal("expected left picker")
+	return false
+}
+
+func TestNewMeldFromFiles(t *testing.T) {
+	m, err := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	if err != nil {
+		t.Fatalf("NewMeld: %v", err)
 	}
-	if m.RightPicker() == nil {
-		t.Fatal("expected right picker")
+	if m.Result() == nil {
+		t.Fatal("result is nil")
+	}
+	if m.Offset().Get() != 0 {
+		t.Fatal("expected offset 0")
 	}
 }
 
-func TestMeldViewSwitching(t *testing.T) {
-	m := NewMeld("/", 600)
-
-	// Initially picker.
-	if m.View().Get() != MeldViewPicker {
-		t.Fatal("expected picker view")
-	}
-
-	// Switch to diff.
-	m.View().Set(MeldViewDiff)
-	if m.View().Get() != MeldViewDiff {
-		t.Fatal("expected diff view")
-	}
-
-	// Switch back to picker.
-	m.View().Set(MeldViewPicker)
-	if m.View().Get() != MeldViewPicker {
-		t.Fatal("expected picker view")
-	}
-}
-
-func TestMeldRenderPicker(t *testing.T) {
-	m := NewMeld("/", 600)
-	vp := flex.Rect{Width: 960, Height: 600}
-
-	node := m.Render(vp)
-	if node == nil {
-		t.Fatal("expected node from render")
-	}
-	// Should be a Col with status bar + picker row.
-	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children (statusBar, pickerRow), got %d", len(node.Children))
-	}
-}
-
-func TestMeldFileSelection(t *testing.T) {
-	m := NewMeld("/", 600)
-
-	// Set left file.
-	m.LeftPath().Set("/tmp/left.txt")
-	if m.LeftPath().Get() != "/tmp/left.txt" {
-		t.Fatal("expected left path set")
-	}
-
-	// Set right file.
-	m.RightPath().Set("/tmp/right.txt")
-	if m.RightPath().Get() != "/tmp/right.txt" {
-		t.Fatal("expected right path set")
-	}
-}
-
-func TestMeldHandlePickerKeys(t *testing.T) {
-	m := NewMeld("/", 600)
-
-	// Send ArrowDown to left picker (framework dispatches to focused picker).
-	evt := core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "ArrowDown"},
-	}
-	m.LeftPicker().HandleEvent(evt)
-	// Just verify no panic.
-	_ = m
-}
-
-func TestMeldTabSwitchesFocus(t *testing.T) {
-	m := NewMeld("/", 600)
-
-	// Tab focus is managed by the framework's pipeline Tab navigation.
-	// The pane containers are focusable with TabIndex 0 (left) and 1 (right).
-	// We verify that both pane containers are set up correctly.
-
-	// Both panes start with their pickers.
-	if m.LeftPicker() == nil || m.RightPicker() == nil {
-		t.Fatal("both pickers should exist")
-	}
-
-	// Render to create pane containers.
-	node := m.Render(flex.Rect{Width: 960, Height: 600})
-	if node == nil {
-		t.Fatal("expected render output")
-	}
-
-	// Framework Tab cycling is tested via integration —
-	// here we just verify the pickers are independently accessible.
-	if m.LeftPicker().NodeIdentity() == m.RightPicker().NodeIdentity() {
-		t.Fatal("left and right pickers should have different identities")
-	}
-}
-
-func TestMeldHandleDiffKeys(t *testing.T) {
-	m := NewMeld("/", 600)
-	m.View().Set(MeldViewDiff)
-
-	evt := core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "Escape"},
-	}
-	m.HandleEvent(evt)
-	if m.View().Get() != MeldViewPicker {
-		t.Fatal("expected back to picker after Escape")
+func TestNewMeldInvalidFile(t *testing.T) {
+	_, err := NewMeld("testdata/nonexistent.txt", "testdata/file_b.txt")
+	if err == nil {
+		t.Fatal("expected error for missing file")
 	}
 }
 
 func TestMeldDefaultSize(t *testing.T) {
-	m := NewMeld("/", 600)
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	w, h := m.DefaultSize()
-	if w != "960px" {
-		t.Fatalf("expected width 960px, got %s", w)
-	}
-	if h != "640px" {
-		t.Fatalf("expected height 640px, got %s", h)
+	if w != "1280px" || h != "720px" {
+		t.Fatalf("expected 1280x720, got %sx%s", w, h)
 	}
 }
 
-func TestMeldEscClearsSelections(t *testing.T) {
-	m := NewMeld("/", 600)
-	m.LeftPath().Set("/tmp/a.txt")
-	m.RightPath().Set("/tmp/b.txt")
-
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "Escape"},
-	})
-
-	if m.LeftPath().Get() != "" {
-		t.Fatal("expected left path cleared after Escape")
-	}
-	if m.RightPath().Get() != "" {
-		t.Fatal("expected right path cleared after Escape")
+func TestMeldNodeIdentity(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	if m.NodeIdentity() != "meld" {
+		t.Fatalf("expected meld, got %s", m.NodeIdentity())
 	}
 }
 
-func TestMeldConfirmDialogShowsWhenBothSet(t *testing.T) {
-	m := NewMeld("/", 600)
-	m.LeftPath().Set("/tmp/a.txt")
-	m.RightPath().Set("/tmp/b.txt")
+func TestMeldRenderProducesOutput(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	vp := flex.Rect{Width: 1280, Height: 720}
+	node := m.Render(vp)
+	if node == nil {
+		t.Fatal("expected node from render")
+	}
+}
 
-	// Enter via Meld when both paths set shows confirm dialog.
+func TestMeldRenderContainsDiffText(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	vp := flex.Rect{Width: 1280, Height: 720}
+
+	ctx := context.Background()
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+
+	if !findRenderText(&tree.Root, "Conflict Merge View") {
+		t.Error("header title not found")
+	}
+	if !findRenderText(&tree.Root, "line 1") {
+		t.Error("expected 'line 1' in real diff output")
+	}
+	if !findRenderText(&tree.Root, "\u2190") {
+		t.Error("expected left arrow in gutter")
+	}
+	if !findRenderText(&tree.Root, "\u2192") {
+		t.Error("expected right arrow in gutter")
+	}
+	if !findRenderText(&tree.Root, "[PgUp/PgDn] Scroll") {
+		t.Error("footer not found")
+	}
+	// Span fragments from modified lines.
+	if !findRenderText(&tree.Root, "modified") {
+		t.Error("expected 'modified' in span output")
+	}
+}
+
+func TestMeldScrollPageDown(t *testing.T) {
+	lines := make([]DiffLine, 100)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1,
+			LeftText: "line", RightText: "line"}
+	}
+	m := NewMeldWithResult(&DiffResult{Lines: lines})
+	m.Render(flex.Rect{Width: 1280, Height: 720})
+
 	m.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "Enter"},
+		Data: core.KeyEventData{Key: "PageDown"},
 	})
+	if m.Offset().Get() == 0 {
+		t.Fatal("expected offset > 0 after PageDown")
+	}
+}
 
-	if !m.confirmVisible.Get() {
-		t.Fatal("expected confirm dialog to be visible")
+func TestMeldScrollMouseWheel(t *testing.T) {
+	lines := make([]DiffLine, 100)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1}
+	}
+	m := NewMeldWithResult(&DiffResult{Lines: lines})
+	m.Render(flex.Rect{Width: 1280, Height: 720})
+
+	m.HandleEvent(core.Event{
+		Type: core.EventScroll,
+		Data: core.DragEventData{DY: 80},
+	})
+	if m.Offset().Get() <= 0 {
+		t.Fatal("expected positive offset after wheel down")
+	}
+}
+
+func TestMeldScrollClampedToMax(t *testing.T) {
+	lines := make([]DiffLine, 5)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1}
+	}
+	m := NewMeldWithResult(&DiffResult{Lines: lines})
+	m.Render(flex.Rect{Width: 1280, Height: 720})
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "PageDown"},
+	})
+	if m.Offset().Get() != 0 {
+		t.Fatal("expected clamped to 0 for small file")
+	}
+}
+
+func TestMeldMergeLRModified(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	// The diff includes: Modified line "line 2" (left) / "line 2 modified" (right).
+	// Click → on that modified line to copy left text to right buffer.
+	// Find the index of the modified line.
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+
+	m.mergeLineLR(modIdx)
+
+	// After merge, the specific modified line should be gone.
+	newRes := m.Result()
+	found := false
+	for _, l := range newRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			found = true
+			break
+		}
+	}
+	if found {
+		t.Error("expected line 2 to no longer be modified after LR merge")
+	}
+}
+
+func TestMeldMergeRLModified(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+
+	// RL merge: copy "line 2 modified" from right to left.
+	m.mergeLineRL(modIdx)
+
+	newRes := m.Result()
+	// Should now have identical content for that line pair.
+	for _, l := range newRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			t.Error("expected line 2 to be merged in left buffer")
+		}
+	}
+}
+
+func TestMeldMergeDirtySignal(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified {
+			modIdx = i
+			break
+		}
+	}
+
+	before := m.Dirty().Get()
+	m.mergeLineLR(modIdx)
+	after := m.Dirty().Get()
+	if after <= before {
+		t.Fatal("expected dirty signal to increment after merge")
+	}
+}
+
+func TestMeldRealDiffRendersContent(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	vp := flex.Rect{Width: 1280, Height: 720}
+
+	ctx := context.Background()
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+
+	if !findRenderText(&tree.Root, "Conflict Merge View") {
+		t.Error("expected header title")
+	}
+	if !findRenderText(&tree.Root, "line 1") {
+		t.Error("expected 'line 1' context")
+	}
+	if !findRenderText(&tree.Root, "\u2190") {
+		t.Error("expected left arrow for modified lines")
+	}
+	if !findRenderText(&tree.Root, "\u2192") {
+		t.Error("expected right arrow for modified lines")
+	}
+}
+
+func TestMeldSnapshotBaseline(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	vp := flex.Rect{Width: 1280, Height: 720}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+
+	if !findRenderText(&tree.Root, "Conflict Merge View") {
+		t.Error("snapshot baseline: header title missing")
+	}
+}
+
+func TestMeldGutterClickDispatchesMerge(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	vp := flex.Rect{Width: 1280, Height: 720}
+
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+
+	// Build hit results.
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+	}
+
+	pipeline := core.NewEventPipeline()
+	pipeline.UpdateTree(hits)
+
+	// Find a gutter arrow region with a click action.
+	var rightArrowRegion *layout.HitRegion
+	for i := range regions {
+		if regions[i].Action != "" && regions[i].Rect.Width > 0 && regions[i].Rect.Height > 0 &&
+			regions[i].Rect.X > 500 && regions[i].Rect.X < 780 && regions[i].Rect.Height < 30 {
+			rightArrowRegion = &regions[i]
+			break
+		}
+	}
+	if rightArrowRegion == nil {
+		t.Fatal("no gutter arrow hit region found")
+	}
+
+	// Simulate click on the arrow.
+	res := m.Result()
+	hadModified := false
+	for _, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			hadModified = true
+		}
+	}
+	if !hadModified {
+		t.Fatal("expected modified line in result")
+	}
+
+	// Click.
+	processed := pipeline.Process([]core.Event{{
+		Type: core.EventClick,
+		Data: core.PointerEventData{
+			X:      rightArrowRegion.Rect.X + rightArrowRegion.Rect.Width/2,
+			Y:      rightArrowRegion.Rect.Y + rightArrowRegion.Rect.Height/2,
+			Button: 1,
+			Source: "test",
+		},
+	}}, m)
+
+	if !processed {
+		t.Fatal("click not processed by pipeline")
+	}
+
+	// After click + merge, line 2 should no longer be modified.
+	newRes := m.Result()
+	for _, l := range newRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			t.Error("expected line 2 to be merged after gutter click")
+		}
+	}
+}
+
+func TestMeldClose(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	if err := m.Close(); err != nil {
+		t.Fatalf("close: %v", err)
 	}
 }
