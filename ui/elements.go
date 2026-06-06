@@ -185,8 +185,12 @@ func View(children []any, opts ...Option) *Node {
 		OnClick:      cfg.onClick,
 		OnScrollUp:   cfg.onScrollUp,
 		OnScrollDown: cfg.onScrollDown,
+		TabIndex:     cfg.tabIndex,
+		AutoFocus:    cfg.autoFocus,
 	}
 	fp.Style = getStyle(cfg.style)
+	fp.Focused = getStyle(cfg.focusedStyle)
+	fp.FocusVisible = getStyle(cfg.focusVisibleStyle)
 	n.Props = fp
 	n.Children = children
 	if hasItemOpts(cfg) {
@@ -235,6 +239,8 @@ func flexNode(kind Kind, args ...any) *Node {
 		OnClick:        cfg.onClick,
 		OnScrollUp:     cfg.onScrollUp,
 		OnScrollDown:   cfg.onScrollDown,
+		TabIndex:       cfg.tabIndex,
+		AutoFocus:      cfg.autoFocus,
 	}
 	if kind == KindCol {
 		fp.Direction = DirectionColumn
@@ -242,6 +248,8 @@ func flexNode(kind Kind, args ...any) *Node {
 	if cfg.style != nil {
 		fp.Style = getStyle(cfg.style)
 	}
+	fp.Focused = getStyle(cfg.focusedStyle)
+	fp.FocusVisible = getStyle(cfg.focusVisibleStyle)
 
 	n := &Node{
 		Kind:        kind,

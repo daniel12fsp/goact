@@ -704,6 +704,40 @@ func TestPaintOrder_NonFlexContainer(t *testing.T) {
 	}
 }
 
+func TestStackLaterChildPaintPlaneAboveEarlierDescendants(t *testing.T) {
+	deep := render.RenderNode{Kind: render.KindText, Text: "deep"}
+	for range 5 {
+		deep = render.RenderNode{Kind: render.KindView, Children: []render.RenderNode{deep}}
+	}
+	root := &render.RenderNode{
+		Kind: render.KindStack,
+		Children: []render.RenderNode{
+			deep,
+			{Kind: render.KindView, Style: "overlay"},
+		},
+	}
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 100, Height: 100})
+	ops := BuildDrawOps(nodes)
+
+	deepZ := -1
+	overlayZ := -1
+	for _, op := range ops {
+		if op.Kind == DrawOpText && op.Data == "deep" {
+			deepZ = op.Z
+		}
+		if op.Kind == DrawOpRect && op.Style == "overlay" {
+			overlayZ = op.Z
+		}
+	}
+	if deepZ < 0 || overlayZ < 0 {
+		t.Fatalf("missing deep or overlay draw op: deepZ=%d overlayZ=%d", deepZ, overlayZ)
+	}
+	if overlayZ <= deepZ {
+		t.Fatalf("later stack child must paint above earlier descendants: overlayZ=%d deepZ=%d", overlayZ, deepZ)
+	}
+}
+
 // --- SynthesizeBaseline tests ---
 
 func TestSynthesizeBaseline_ReturnsRealBaseline(t *testing.T) {

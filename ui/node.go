@@ -110,7 +110,7 @@ type InputProps struct {
 	OverflowRightStyle styles.Descriptor
 }
 
-// FlexProps carries layout configuration for KindRow/KindCol containers.
+// FlexProps carries layout and interaction configuration for KindRow/KindCol containers.
 type FlexProps struct {
 	Direction      Direction
 	JustifyContent Justify
@@ -122,6 +122,10 @@ type FlexProps struct {
 	Padding        [4]float64
 	Margin         [4]float64
 	Style          styles.Descriptor
+	Focused        styles.Descriptor
+	FocusVisible   styles.Descriptor
+	TabIndex       int
+	AutoFocus      bool
 	OnClick        func()
 	OnScrollUp     func()
 	OnScrollDown   func()

@@ -172,17 +172,12 @@ func (tv *TreeView[T]) HandleEvent(evt core.Event) {
 		}
 	}
 	if evt.Type == core.EventScroll {
-		data, ok := evt.Data.(core.DragEventData)
-		if !ok {
-			return
-		}
-		if data.DY > 0 {
-			tv.ScrollBy(-1)
-		} else if data.DY < 0 {
-			tv.ScrollBy(1)
-		}
-		if tv.onDirty != nil {
-			tv.onDirty()
+		if dy, ok := scrollDeltaY(evt.Data); ok {
+			if dy > 0 {
+				tv.ScrollBy(-1)
+			} else if dy < 0 {
+				tv.ScrollBy(1)
+			}
 		}
 	}
 }
@@ -221,7 +216,7 @@ func (tv *TreeView[T]) Render(props any) *ui.Node {
 		end = len(flat)
 	}
 
-	totalHeight := float64(len(flat)) * tv.rowHeight
+	visibleHeight := float64(visibleCount) * tv.rowHeight
 
 	children := make([]any, 0, end-start)
 	for i := start; i < end; i++ {
@@ -230,19 +225,25 @@ func (tv *TreeView[T]) Render(props any) *ui.Node {
 		children = append(children, node)
 	}
 
-	topSpacerHeight := float64(start) * tv.rowHeight
-
-	args := []any{
-		ui.ItemHeight(totalHeight),
+	args := make([]any, 0, 4+len(children))
+	args = append(args,
+		ui.ItemHeight(visibleHeight),
+		ui.FlexItem(1),
 		ui.OnScrollUp(func() { tv.ScrollBy(-1) }),
 		ui.OnScrollDown(func() { tv.ScrollBy(1) }),
-	}
-	if topSpacerHeight > 0 {
-		args = append(args, ui.Spacer(ui.ItemHeight(topSpacerHeight)))
-	}
+	)
 	args = append(args, children...)
+	content := ui.Col(args...)
 
-	return ui.Col(args...)
+	if len(flat) <= visibleCount {
+		return content
+	}
+
+	return ui.Row(
+		ui.ItemHeight(visibleHeight),
+		content,
+		tv.renderScrollbar(len(flat), visibleCount, offset, visibleHeight),
+	)
 }
 
 // flattenLocked returns the depth-first flattened visible tree. Caller must hold tv.mu at least RLock.
@@ -321,6 +322,63 @@ func findNodeInList[T any](nodes []*TreeNode[T], nodeID string) *TreeNode[T] {
 	return nil
 }
 
+func scrollDeltaY(data any) (float64, bool) {
+	switch d := data.(type) {
+	case core.DragEventData:
+		return d.DY, true
+	case core.PointerEventData:
+		switch d.Button {
+		case 4:
+			return 1, true
+		case 5:
+			return -1, true
+		default:
+			return 0, false
+		}
+	default:
+		return 0, false
+	}
+}
+
+func (tv *TreeView[T]) renderScrollbar(total, visible, offset int, height float64) *ui.Node {
+	thumbHeight := height * float64(visible) / float64(total)
+	if thumbHeight < 12 {
+		thumbHeight = 12
+	}
+	if thumbHeight > height {
+		thumbHeight = height
+	}
+
+	maxOffset := total - visible
+	thumbTop := 0.0
+	if maxOffset > 0 {
+		thumbTop = (height - thumbHeight) * float64(offset) / float64(maxOffset)
+	}
+	thumbBottom := height - thumbHeight - thumbTop
+	if thumbBottom < 0 {
+		thumbBottom = 0
+	}
+
+	args := []any{
+		ui.ItemWidth(8),
+		ui.ItemHeight(height),
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(15, 23, 42, 120)))),
+		ui.WithInstanceKey("tree-view:scrollbar"),
+	}
+	if thumbTop > 0 {
+		args = append(args, ui.Spacer(ui.ItemHeight(thumbTop)))
+	}
+	args = append(args, ui.Spacer(
+		ui.ItemHeight(thumbHeight),
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(148, 163, 184, 180)))),
+		ui.WithInstanceKey("tree-view:scrollbar-thumb"),
+	))
+	if thumbBottom > 0 {
+		args = append(args, ui.Spacer(ui.ItemHeight(thumbBottom)))
+	}
+	return ui.Col(args...)
+}
+
 func (tv *TreeView[T]) loadChildren(nodeID string, data T) {
 	tv.loading[nodeID] = true
 
@@ -366,7 +424,6 @@ func updateChildrenInList[T any](nodes []*TreeNode[T], nodeID string, children [
 // ScrollBy adjusts the scroll offset by delta lines (clamped to valid range).
 func (tv *TreeView[T]) ScrollBy(delta int) {
 	tv.mu.Lock()
-	defer tv.mu.Unlock()
 
 	flat := tv.flattenLocked()
 	visibleCount := tv.viewportH / int(tv.rowHeight)
@@ -385,7 +442,13 @@ func (tv *TreeView[T]) ScrollBy(delta int) {
 	if newOffset > maxOff {
 		newOffset = maxOff
 	}
+	changed := tv.scrollOff != newOffset
 	tv.scrollOff = newOffset
+	tv.mu.Unlock()
+
+	if changed && tv.onDirty != nil {
+		tv.onDirty()
+	}
 }
 
 // SelectedID returns the first selected ID or empty string. Thread-safe.
@@ -396,6 +459,94 @@ func (tv *TreeView[T]) SelectedID() string {
 		return tv.selected[0]
 	}
 	return ""
+}
+
+// MoveSelection moves the cursor by delta visible rows and keeps it in view.
+func (tv *TreeView[T]) MoveSelection(delta int) {
+	tv.mu.Lock()
+	flat := tv.flattenLocked()
+	if len(flat) == 0 {
+		tv.mu.Unlock()
+		return
+	}
+
+	currentID := ""
+	if len(tv.selected) > 0 {
+		currentID = tv.selected[0]
+	}
+
+	idx := 0
+	if currentID != "" {
+		for i, item := range flat {
+			if item.node.ID == currentID {
+				idx = i
+				break
+			}
+		}
+	}
+
+	newIdx := idx + delta
+	if newIdx < 0 {
+		newIdx = 0
+	}
+	if newIdx >= len(flat) {
+		newIdx = len(flat) - 1
+	}
+
+	newID := flat[newIdx].node.ID
+	changed := currentID != newID
+	tv.selected = []string{newID}
+
+	visibleCount := tv.viewportH / int(tv.rowHeight)
+	if visibleCount < 1 {
+		visibleCount = 1
+	}
+	if newIdx < tv.scrollOff {
+		tv.scrollOff = newIdx
+	} else if newIdx >= tv.scrollOff+visibleCount {
+		tv.scrollOff = newIdx - visibleCount + 1
+	}
+
+	tv.mu.Unlock()
+
+	if changed && tv.onDirty != nil {
+		tv.onDirty()
+	}
+}
+
+// Expand marks a node as expanded, triggers lazy load if children are nil,
+// and fires the dirty callback. Idempotent — no-op if already expanded.
+func (tv *TreeView[T]) Expand(nodeID string) {
+	tv.mu.Lock()
+	alreadyExpanded := tv.expanded[nodeID]
+	tv.expanded[nodeID] = true
+	hasLoadFn := tv.loadFn != nil
+	hasCtx := tv.ctx != nil
+	tv.mu.Unlock()
+
+	if tv.onDirty != nil {
+		tv.onDirty()
+	}
+
+	if !alreadyExpanded && hasLoadFn && hasCtx {
+		node := tv.findNode(nodeID)
+		if node != nil && node.Children == nil {
+			tv.loadChildren(nodeID, node.Data)
+		}
+	}
+}
+
+// Collapse marks a node as collapsed and fires the dirty callback.
+// Idempotent — no-op if already collapsed.
+func (tv *TreeView[T]) Collapse(nodeID string) {
+	tv.mu.Lock()
+	alreadyCollapsed := !tv.expanded[nodeID]
+	tv.expanded[nodeID] = false
+	tv.mu.Unlock()
+
+	if !alreadyCollapsed && tv.onDirty != nil {
+		tv.onDirty()
+	}
 }
 
 // TotalLines returns the count of visible items in the flattened tree. Thread-safe.

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 
 	"toolkit/core"
 	"toolkit/signal"
@@ -122,7 +123,17 @@ func (dv *DiffView) computeDiff() {
 		return
 	}
 
-	result, err := dv.engine.Diff(left, right)
+	leftIsDir, rightIsDir := isDir(left), isDir(right)
+	var result *DiffResult
+	var err error
+
+	switch {
+	case leftIsDir || rightIsDir:
+		result, err = dv.engine.DiffDirs(left, right)
+	default:
+		result, err = dv.engine.Diff(left, right)
+	}
+
 	if err != nil {
 		dv.errorSig.Set(err.Error())
 		return
@@ -192,4 +203,10 @@ func (dv *DiffView) Result() *signal.Signal[*DiffResult] {
 // Offset returns the offset signal for testing.
 func (dv *DiffView) Offset() *signal.Signal[int] {
 	return dv.diffOffset
+}
+
+// isDir reports whether path is a directory.
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }

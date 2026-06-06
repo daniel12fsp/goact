@@ -13,7 +13,6 @@ import (
 	"toolkit/ui"
 )
 
-// countRenderNodes counts text-bearing RenderNodes in the converted render tree.
 func countRenderNodes(rn *render.RenderNode) int {
 	if rn == nil {
 		return 0
@@ -28,7 +27,6 @@ func countRenderNodes(rn *render.RenderNode) int {
 	return count
 }
 
-// findRenderText recursively searches a render tree for a node whose Text contains substr.
 func findRenderText(rn *render.RenderNode, substr string) bool {
 	if rn == nil {
 		return false
@@ -53,7 +51,6 @@ func containsStr(s, substr string) bool {
 	return false
 }
 
-// findTextContent recursively searches a ui.Node tree for a text node containing substr.
 func findTextContent(n *ui.Node, substr string) bool {
 	if n == nil {
 		return false
@@ -77,8 +74,8 @@ func findTextContent(n *ui.Node, substr string) bool {
 	return false
 }
 
-// TestMeldRenderThroughConvert verifies that the full rendering pipeline
-// (Render → Convert) produces visible tree items after an expand.
+// TestMeldRenderThroughConvert verifies the full rendering pipeline
+// after an expand via Right arrow.
 func TestMeldRenderThroughConvert(t *testing.T) {
 	tmpDir := t.TempDir()
 	for i := range 10 {
@@ -86,9 +83,8 @@ func TestMeldRenderThroughConvert(t *testing.T) {
 	}
 
 	m := NewMeld(tmpDir, 600)
-	fp := m.Picker()
+	fp := m.LeftPicker()
 
-	// Mount the tree (framework does this via ui.Convert).
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	fp.Tree().Mount(ctx)
@@ -102,17 +98,16 @@ func TestMeldRenderThroughConvert(t *testing.T) {
 	beforeCount := countRenderNodes(&beforeTree.Root)
 	t.Logf("render nodes before expand: %d", beforeCount)
 	if beforeCount < 2 {
-		t.Fatalf("expected at least 2 render nodes (status bar + root), got %d", beforeCount)
+		t.Fatalf("expected at least 2 render nodes (status bar + panes), got %d", beforeCount)
 	}
 
-	// Expand.
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:" + tmpDir,
+	// Expand via Right arrow on left picker.
+	fp.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowRight"},
 	})
 	time.Sleep(100 * time.Millisecond)
 
-	// Verify children are loaded.
 	if fp.Tree().Data()[0].Children == nil {
 		t.Fatal("children not loaded after expand")
 	}
@@ -120,31 +115,27 @@ func TestMeldRenderThroughConvert(t *testing.T) {
 		t.Fatalf("expected 10 children, got %d", len(fp.Tree().Data()[0].Children))
 	}
 
-	// Verify expanded state.
 	if !fp.Tree().IsExpanded(tmpDir) {
-		t.Fatal("root should be expanded after expand event")
+		t.Fatal("root should be expanded after Right arrow")
 	}
 
-	// Verify total lines in tree.
 	totalLines := fp.Tree().TotalLines()
 	t.Logf("total lines in tree: %d", totalLines)
 	if totalLines < 11 {
 		t.Fatalf("expected at least 11 lines (root + 10 children), got %d", totalLines)
 	}
 
-	// Render again after expand — convert and count.
+	// Render again after expand.
 	node2 := m.Render(vp)
 	afterTree, _ := ui.Convert(node2, ctx, nil)
 	afterCount := countRenderNodes(&afterTree.Root)
 	t.Logf("render nodes after expand: %d", afterCount)
 
-	// Should have more render nodes now (children are rendered).
 	if afterCount < beforeCount+5 {
 		t.Fatalf("expected significantly more render nodes after expand (got %d vs %d)",
 			afterCount, beforeCount)
 	}
 
-	// Verify specific file names appear in the converted render tree.
 	for i := range 5 {
 		name := "file_" + string(rune('a'+i))
 		if !findRenderText(&afterTree.Root, name) {
@@ -161,8 +152,8 @@ func TestMeldStatusBarShowsSelection(t *testing.T) {
 
 	// Before selection.
 	node := m.Render(vp)
-	if !findTextContent(node, "Select left file") {
-		t.Error("status bar should show 'Select left file'")
+	if !findTextContent(node, "Select files or directories") {
+		t.Error("status bar should show 'Select files or directories'")
 	}
 
 	// Set left path.
@@ -181,6 +172,9 @@ func TestMeldStatusBarShowsSelection(t *testing.T) {
 	if !findTextContent(node, "Right:") {
 		t.Error("status bar should show 'Right:' when both files set")
 	}
+	if !findTextContent(node, "Enter to compare") {
+		t.Error("status bar should show 'Enter to compare' when both set")
+	}
 }
 
 // TestMeldDiffViewRendersHeader verifies the diff view renders file names
@@ -188,7 +182,6 @@ func TestMeldStatusBarShowsSelection(t *testing.T) {
 func TestMeldDiffViewRendersHeader(t *testing.T) {
 	m := NewMeld("/", 600)
 
-	// Set up files and switch to diff.
 	m.LeftPath().Set("/tmp/a.txt")
 	m.RightPath().Set("/tmp/b.txt")
 	m.View().Set(MeldViewDiff)
@@ -204,5 +197,28 @@ func TestMeldDiffViewRendersHeader(t *testing.T) {
 	}
 	if !findTextContent(node, "vs") {
 		t.Error("diff header should show 'vs'")
+	}
+}
+
+// TestMeldRenderShowsDualPanes verifies picker view renders two panes.
+func TestMeldRenderShowsDualPanes(t *testing.T) {
+	m := NewMeld("/", 600)
+	vp := flex.Rect{Width: 960, Height: 600}
+
+	node := m.Render(vp)
+	if node == nil {
+		t.Fatal("expected node from render")
+	}
+
+	// The picker row (second child of top Col) should contain left and right panes.
+	if len(node.Children) < 2 {
+		t.Fatal("expected at least 2 top-level children")
+	}
+
+	// Verify both pickers have tree data.
+	leftData := m.LeftPicker().Tree().Data()
+	rightData := m.RightPicker().Tree().Data()
+	if len(leftData) != 1 || len(rightData) != 1 {
+		t.Fatal("both left and right pickers should have tree data")
 	}
 }

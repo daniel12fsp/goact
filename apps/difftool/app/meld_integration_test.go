@@ -5,26 +5,24 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
 // TestFilePickerCanSeeFiles verifies that loading a test directory
 // populates the tree with file entries visible in the flat list.
 func TestFilePickerCanSeeFiles(t *testing.T) {
-	fp := NewFilePicker("testdata", 600)
+	m := NewMeld("testdata", 600)
+	fp := m.LeftPicker()
 
-	// Expand the root node to load directory contents.
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:testdata",
-	})
+	// Expand the root node via the tree's Expand method.
+	fp.Tree().Expand("testdata")
 
-	// After expand, children should be loaded.
-	// The expand triggers lazy load which runs synchronously
-	// via direct function call.
 	nodes, err := fp.loadDirectory("testdata", FileInfo{Path: "testdata", IsDir: true})
 	if err != nil {
 		t.Fatalf("loadDirectory error: %v", err)
@@ -33,19 +31,14 @@ func TestFilePickerCanSeeFiles(t *testing.T) {
 		t.Fatal("expected files in testdata directory")
 	}
 
-	// Manually set the loaded children on the tree.
 	fp.Tree().Data()[0].Children = nodes
-
-	// Now expand the root node in the expanded map.
 	fp.Tree().SetExpanded("testdata", true)
 
-	// After expanding, the flat list should contain the root + all children.
 	flatCount := fp.Tree().TotalLines()
 	if flatCount < 2 {
 		t.Fatalf("expected at least 2 items in flat tree (root + children), got %d", flatCount)
 	}
 
-	// Verify we can find specific files.
 	foundFileA := false
 	foundFileB := false
 	for _, n := range fp.Tree().Data()[0].Children {
@@ -64,7 +57,7 @@ func TestFilePickerCanSeeFiles(t *testing.T) {
 	}
 }
 
-func TestMeldEnterShowsHomeLikeRootFiles(t *testing.T) {
+func TestMeldRightArrowShowsHomeLikeRootFiles(t *testing.T) {
 	tmpRoot := t.TempDir()
 	homeLike := filepath.Join(tmpRoot, "pereira-pc")
 	if err := os.MkdirAll(filepath.Join(homeLike, "code"), 0o755); err != nil {
@@ -76,7 +69,7 @@ func TestMeldEnterShowsHomeLikeRootFiles(t *testing.T) {
 
 	rootPath := homeLike + string(os.PathSeparator)
 	m := NewMeld(rootPath, 600)
-	fp := m.Picker()
+	fp := m.LeftPicker()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -85,9 +78,10 @@ func TestMeldEnterShowsHomeLikeRootFiles(t *testing.T) {
 	}
 	defer fp.Tree().Unmount()
 
-	m.HandleEvent(core.Event{
+	// Right arrow to expand on left picker.
+	fp.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "Enter"},
+		Data: core.KeyEventData{Key: "ArrowRight"},
 	})
 
 	waitForTotalLines(t, fp, 3)
@@ -99,6 +93,23 @@ func TestMeldEnterShowsHomeLikeRootFiles(t *testing.T) {
 	}
 }
 
+func findClickActionByExactText(rn *render.RenderNode, text string) string {
+	if rn == nil {
+		return ""
+	}
+	if rn.Text == text && rn.EventActions != nil {
+		if action, ok := rn.EventActions["click"]; ok {
+			return string(action)
+		}
+	}
+	for i := range rn.Children {
+		if action := findClickActionByExactText(&rn.Children[i], text); action != "" {
+			return action
+		}
+	}
+	return ""
+}
+
 func TestMeldClickDirectorySelectsFolderAndShowsFiles(t *testing.T) {
 	tmpDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tmpDir, "visible.txt"), []byte("x"), 0o644); err != nil {
@@ -106,7 +117,7 @@ func TestMeldClickDirectorySelectsFolderAndShowsFiles(t *testing.T) {
 	}
 
 	m := NewMeld(tmpDir, 600)
-	fp := m.Picker()
+	fp := m.LeftPicker()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if err := fp.Tree().Mount(ctx); err != nil {
@@ -131,20 +142,135 @@ func TestMeldClickDirectorySelectsFolderAndShowsFiles(t *testing.T) {
 		t.Fatalf("expected clicked folder path, got %q", fp.SelectedPath())
 	}
 	if !fp.Tree().IsExpanded(tmpDir) {
-		t.Fatal("expected clicked folder to be expanded")
+		t.Fatal("expected clicked folder to expand")
+	}
+	if got := m.LeftPath().Get(); got != "" {
+		t.Fatalf("directory click should not commit a path, got %q", got)
+	}
+
+	reconverted, _ := ui.Convert(m.Render(flex.Rect{Width: 960, Height: 600}), ctx, nil)
+	if !findRenderText(&reconverted.Root, "visible.txt") {
+		t.Fatal("expanded folder child should be visible after re-render")
+	}
+}
+
+func TestMeldClickFileCommitsSelectionAndShowsSelectedBadge(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "visible.txt")
+	if err := os.WriteFile(filePath, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	m := NewMeld(tmpDir, 600)
+	fp := m.LeftPicker()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := fp.Tree().Mount(ctx); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+	defer fp.Tree().Unmount()
+
+	converted, _ := ui.Convert(m.Render(flex.Rect{Width: 960, Height: 600}), ctx, nil)
+	var clickActions []string
+	collectHandlerActions(&converted.Root, &clickActions)
+	if len(clickActions) == 0 {
+		t.Fatal("expected root click action")
+	}
+	m.HandleEvent(core.Event{Type: core.EventClick, Data: clickActions[0]})
+	waitForTotalLines(t, fp, 2)
+
+	converted, _ = ui.Convert(m.Render(flex.Rect{Width: 960, Height: 600}), ctx, nil)
+	clickActions = nil
+	collectHandlerActions(&converted.Root, &clickActions)
+	if len(clickActions) < 2 {
+		t.Fatalf("expected root and file click actions after expand, got %d", len(clickActions))
+	}
+	m.HandleEvent(core.Event{Type: core.EventClick, Data: clickActions[1]})
+
+	if got := m.LeftPath().Get(); got != filePath {
+		t.Fatalf("file click should commit left path: got %q want %q", got, filePath)
+	}
+	reconverted, _ := ui.Convert(m.Render(flex.Rect{Width: 960, Height: 600}), ctx, nil)
+	if !findRenderText(&reconverted.Root, "[selected]") {
+		t.Fatal("committed file row should show [selected]")
+	}
+}
+
+func TestMeldClickDirectoryTogglesCollapse(t *testing.T) {
+	tmpDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmpDir, "visible.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	m := NewMeld(tmpDir, 600)
+	fp := m.LeftPicker()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := fp.Tree().Mount(ctx); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+	defer fp.Tree().Unmount()
+
+	converted, _ := ui.Convert(m.Render(flex.Rect{Width: 960, Height: 600}), ctx, nil)
+	var clickActions []string
+	collectHandlerActions(&converted.Root, &clickActions)
+	if len(clickActions) == 0 {
+		t.Fatal("expected click action for root directory")
+	}
+	m.HandleEvent(core.Event{Type: core.EventClick, Data: clickActions[0]})
+	waitForTotalLines(t, fp, 2)
+
+	converted, _ = ui.Convert(m.Render(flex.Rect{Width: 960, Height: 600}), ctx, nil)
+	clickActions = nil
+	collectHandlerActions(&converted.Root, &clickActions)
+	if len(clickActions) == 0 {
+		t.Fatal("expected click action for expanded root directory")
+	}
+	m.HandleEvent(core.Event{Type: core.EventClick, Data: clickActions[0]})
+
+	if fp.Tree().IsExpanded(tmpDir) {
+		t.Fatal("expected second click on directory to collapse it")
+	}
+	if got := fp.Tree().TotalLines(); got != 1 {
+		t.Fatalf("expected only root visible after collapse, got %d lines", got)
+	}
+}
+
+func TestMeldKeyboardNavigationCommitsVisibleFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	childPath := filepath.Join(tmpDir, "a.txt")
+	if err := os.WriteFile(childPath, []byte("x"), 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	m := NewMeld(tmpDir, 600)
+	fp := m.LeftPicker()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := fp.Tree().Mount(ctx); err != nil {
+		t.Fatalf("mount: %v", err)
+	}
+	defer fp.Tree().Unmount()
+
+	m.HandleEvent(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowRight"}})
+	waitForTotalLines(t, fp, 2)
+	m.HandleEvent(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Key: keyArrowDown}})
+	m.HandleEvent(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Enter"}})
+
+	if got := m.LeftPath().Get(); got != childPath {
+		t.Fatalf("expected Enter after ArrowDown to commit visible file: got %q want %q", got, childPath)
 	}
 }
 
 // TestFilePickerSelectFile verifies selecting a file via tree events.
 func TestFilePickerSelectFile(t *testing.T) {
-	fp := NewFilePicker("testdata", 600)
+	m := NewMeld("testdata", 600)
+	fp := m.LeftPicker()
 
-	// Load children manually.
 	nodes, _ := fp.loadDirectory("testdata", FileInfo{Path: "testdata", IsDir: true})
 	fp.Tree().Data()[0].Children = nodes
 	fp.Tree().SetExpanded("testdata", true)
 
-	// Find file_a.txt node ID.
 	var fileAID string
 	for _, n := range nodes {
 		if n.Data.Name == "file_a.txt" {
@@ -156,19 +282,16 @@ func TestFilePickerSelectFile(t *testing.T) {
 		t.Fatal("file_a.txt not found")
 	}
 
-	// Select the file via tree event.
 	fp.Tree().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "select:" + fileAID,
 	})
 
-	// Verify selection.
 	selectedID := fp.SelectedID()
 	if selectedID != fileAID {
 		t.Fatalf("expected selected ID %q, got %q", fileAID, selectedID)
 	}
 
-	// Verify path.
 	path := fp.SelectedPath()
 	if path == "" {
 		t.Fatal("expected non-empty selected path")
@@ -176,20 +299,21 @@ func TestFilePickerSelectFile(t *testing.T) {
 }
 
 // TestMeldFileSelectionFlow verifies the full flow:
-// select a file → Enter sets left → select another → Enter sets right → diff view.
+// select left file → select right file → confirm dialog → diff.
 func TestMeldFileSelectionFlow(t *testing.T) {
 	m := NewMeld("testdata", 600)
-	fp := m.Picker()
+	leftFP := m.LeftPicker()
+	rightFP := m.RightPicker()
 
-	// Load testdata files into tree.
-	nodes, err := fp.loadDirectory("testdata", FileInfo{Path: "testdata", IsDir: true})
+	nodes, err := leftFP.loadDirectory("testdata", FileInfo{Path: "testdata", IsDir: true})
 	if err != nil {
 		t.Fatalf("loadDirectory error: %v", err)
 	}
-	fp.Tree().Data()[0].Children = nodes
-	fp.Tree().SetExpanded("testdata", true)
+	leftFP.Tree().Data()[0].Children = nodes
+	leftFP.Tree().SetExpanded("testdata", true)
+	rightFP.Tree().Data()[0].Children = nodes
+	rightFP.Tree().SetExpanded("testdata", true)
 
-	// Find two test files.
 	var fileAID, fileBID string
 	for _, n := range nodes {
 		if n.Data.Name == "file_a.txt" {
@@ -203,14 +327,14 @@ func TestMeldFileSelectionFlow(t *testing.T) {
 		t.Fatal("test files not found")
 	}
 
-	// Step 1: Select first file.
-	fp.Tree().HandleEvent(core.Event{
+	// Step 1: Select first file with left picker (focused = left by default).
+	leftFP.Tree().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "select:" + fileAID,
 	})
 
-	// Step 2: Press Enter to set left file.
-	m.HandleEvent(core.Event{
+	// Step 2: Press Enter to commit left file (goes to leftFP).
+	leftFP.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "Enter"},
 	})
@@ -219,19 +343,21 @@ func TestMeldFileSelectionFlow(t *testing.T) {
 		t.Fatal("expected left path to be set after Enter")
 	}
 
-	// Verify we're still in picker view (only one file selected).
 	if m.View().Get() != MeldViewPicker {
 		t.Fatal("expected still in picker view after selecting only left file")
 	}
 
-	// Step 3: Select second file.
-	fp.Tree().HandleEvent(core.Event{
+	// Step 3: Framework Tab cycles focus to right pane.
+	// In test, we operate on rightFP directly.
+
+	// Step 4: Select second file on right pane.
+	rightFP.Tree().HandleEvent(core.Event{
 		Type: core.EventClick,
 		Data: "select:" + fileBID,
 	})
 
-	// Step 4: Press Enter to set right file and switch to diff.
-	m.HandleEvent(core.Event{
+	// Step 5: Press Enter to commit right file (goes to rightFP).
+	rightFP.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "Enter"},
 	})
@@ -240,20 +366,97 @@ func TestMeldFileSelectionFlow(t *testing.T) {
 		t.Fatal("expected right path to be set after second Enter")
 	}
 
-	// Should now be in diff view.
+	if m.View().Get() != MeldViewPicker {
+		t.Fatalf("expected picker view while confirm is open, got %v", m.View().Get())
+	}
+
+	if !m.confirmVisible.Get() {
+		t.Fatal("expected confirm dialog immediately after committing second path")
+	}
+
+	// Step 6: Confirm diff.
+	m.onConfirm()
 	if m.View().Get() != MeldViewDiff {
-		t.Fatalf("expected diff view after selecting both files, got %v", m.View().Get())
+		t.Fatalf("expected diff view after confirm, got %v", m.View().Get())
+	}
+}
+
+func TestMeldConfirmModalVisibleAndCompareButtonClickable(t *testing.T) {
+	m := NewMeld("testdata", 600)
+	m.LeftPath().Set("apps/difftool/app/meld.go")
+	m.RightPath().Set("apps/difftool/app/file_picker.go")
+	m.handlePickerCommit()
+
+	vp := flex.Rect{Width: 960, Height: 600}
+	converted, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	if !findRenderText(&converted.Root, "Compare?") {
+		t.Fatal("confirm modal title should be visible")
+	}
+	if !findRenderText(&converted.Root, "Compare the following paths?") {
+		t.Fatal("confirm modal body should be visible")
+	}
+
+	compareAction := findClickActionByExactText(&converted.Root, "Compare")
+	if compareAction == "" {
+		t.Fatal("Compare button should have a click action")
+	}
+	cancelAction := findClickActionByExactText(&converted.Root, "Cancel")
+	if cancelAction == "" {
+		t.Fatal("Cancel button should have a click action")
+	}
+
+	_, regions := layout.LayoutNode(&converted.Root, vp)
+	var compareRegion, cancelRegion *layout.HitRegion
+	for i := range regions {
+		switch string(regions[i].Action) {
+		case compareAction:
+			compareRegion = &regions[i]
+		case cancelAction:
+			cancelRegion = &regions[i]
+		}
+	}
+	if compareRegion == nil {
+		t.Fatal("Compare button hit region not found")
+	}
+	if cancelRegion == nil {
+		t.Fatal("Cancel button hit region not found")
+	}
+	if compareRegion.Rect.Width <= 0 || compareRegion.Rect.Height <= 0 {
+		t.Fatalf("Compare button hit region must be clickable, got %+v", compareRegion.Rect)
+	}
+	dialog := flex.Rect{X: 200, Y: 200, Width: 560, Height: 200}
+	for label, r := range map[string]flex.Rect{"Compare": compareRegion.Rect, "Cancel": cancelRegion.Rect} {
+		if r.X < dialog.X || r.Y < dialog.Y || r.X+r.Width > dialog.X+dialog.Width || r.Y+r.Height > dialog.Y+dialog.Height {
+			t.Fatalf("%s button must stay inside modal dialog, got button=%+v dialog=%+v", label, r, dialog)
+		}
+	}
+
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+	}
+	pipeline := core.NewEventPipeline()
+	pipeline.UpdateTree(hits)
+	pipeline.Process([]core.Event{{
+		Type: core.EventClick,
+		Data: core.PointerEventData{
+			X:      compareRegion.Rect.X + compareRegion.Rect.Width/2,
+			Y:      compareRegion.Rect.Y + compareRegion.Rect.Height/2,
+			Button: 1,
+			Source: "test",
+		},
+	}}, m)
+
+	if m.View().Get() != MeldViewDiff {
+		t.Fatalf("Compare button click should enter diff view, got %v", m.View().Get())
 	}
 }
 
 // TestMeldDiffEscapeBackToPicker verifies Escape in diff view returns to picker.
 func TestMeldDiffEscapeBackToPicker(t *testing.T) {
 	m := NewMeld("testdata", 600)
-
-	// Manually switch to diff view.
 	m.View().Set(MeldViewDiff)
 
-	// Press Escape to go back to picker.
 	m.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "Escape"},
@@ -268,16 +471,13 @@ func TestMeldDiffEscapeBackToPicker(t *testing.T) {
 func TestMeldScrollInPicker(t *testing.T) {
 	m := NewMeld("testdata", 600)
 
-	initial := m.Picker().Tree().GetScrollOffset()
+	initial := m.LeftPicker().Tree().GetScrollOffset()
 
-	// Send j key (scroll down).
-	m.HandleEvent(core.Event{
+	m.LeftPicker().HandleEvent(core.Event{
 		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "j"},
+		Data: core.KeyEventData{Key: "ArrowDown"},
 	})
 
-	// j = scrollBy(1). With only root node visible, offset stays 0.
-	// Just verify no panic and dirty signal incremented.
 	if m.Dirty().Get() <= 0 {
 		t.Log("dirty signal should be non-zero after scroll event")
 	}
@@ -285,7 +485,7 @@ func TestMeldScrollInPicker(t *testing.T) {
 }
 
 // TestMeldRenderPickerContainsStatusBar verifies the picker renders
-// a status bar and tree view.
+// a status bar and dual panes.
 func TestMeldRenderPickerContainsStatusBar(t *testing.T) {
 	m := NewMeld("testdata", 600)
 	vp := flex.Rect{Width: 960, Height: 600}
@@ -294,8 +494,140 @@ func TestMeldRenderPickerContainsStatusBar(t *testing.T) {
 	if node == nil {
 		t.Fatal("expected node from render")
 	}
-	// Top-level Col should have 2 children: statusBar and tree.
+	// Top-level Col should have 2 children: statusBar and pickerRow.
 	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children (statusBar, tree), got %d", len(node.Children))
+		t.Fatalf("expected 2 children (statusBar, pickerRow), got %d", len(node.Children))
+	}
+}
+
+// TestMeldTabFocusSwitchesBetweenPanes verifies that both panes are
+// independently configured and accessible.
+func TestMeldTabFocusSwitchesBetweenPanes(t *testing.T) {
+	m := NewMeld("testdata", 600)
+
+	// Both panes start at same root.
+	leftRoot := m.LeftPicker().Tree().Data()[0].ID
+	rightRoot := m.RightPicker().Tree().Data()[0].ID
+
+	if leftRoot != "testdata" || rightRoot != "testdata" {
+		t.Fatal("both pickers should start at testdata root")
+	}
+
+	// Each picker has a distinct NodeIdentity for framework focus.
+	if m.LeftPicker().NodeIdentity() == m.RightPicker().NodeIdentity() {
+		t.Fatal("left and right pickers must have different NodeIdentity")
+	}
+
+	// Render creates pane containers with TabIndex 0 and 1.
+	// Framework Tab cycles between them.
+	node := m.Render(flex.Rect{Width: 960, Height: 600})
+	if node == nil {
+		t.Fatal("expected render output")
+	}
+}
+
+// TestMeldBothPanesIndependentExpansion verifies expanding left pane
+// does not affect right pane (and vice versa).
+func TestMeldPipelineTabFocusesPaneContainersAndRoutesKeys(t *testing.T) {
+	m := NewMeld("testdata", 600)
+	pipeline := newMeldPipeline(t, m)
+
+	if got := pipeline.FocusManager().Focused(); got != m.LeftPicker() {
+		t.Fatalf("initial focused target = %v, want left picker", got)
+	}
+
+	if !pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab", Source: "test"}}}, m) {
+		t.Fatal("Tab should be handled")
+	}
+	if got := pipeline.FocusManager().Focused(); got != m.RightPicker() {
+		t.Fatalf("focused target after Tab = %v, want right picker", got)
+	}
+
+	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Enter", Source: "test"}}}, m)
+	if m.RightPath().Get() == "" {
+		t.Fatal("right picker should receive Enter and commit its selected path")
+	}
+	if m.LeftPath().Get() != "" {
+		t.Fatalf("left path = %q, want untouched", m.LeftPath().Get())
+	}
+
+	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyShiftLeft, Source: "test"}}}, m)
+	if !pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab", Source: "test"}}}, m) {
+		t.Fatal("Shift+Tab should be handled")
+	}
+	if got := pipeline.FocusManager().Focused(); got != m.LeftPicker() {
+		t.Fatalf("focused target after Shift+Tab = %v, want left picker", got)
+	}
+}
+
+func newMeldPipeline(t *testing.T, m *Meld) *core.EventPipeline {
+	t.Helper()
+	vp := flex.Rect{Width: 960, Height: 600}
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	pipeline := core.NewEventPipeline()
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		target := m.TargetForRegion(r)
+		hits[i] = core.HitResult{Target: target, Region: r}
+		if r.AutoFocus {
+			pipeline.SetAutoFocusTarget(target, true)
+		}
+	}
+	pipeline.UpdateTree(hits)
+	return pipeline
+}
+
+func TestMeldBothPanesIndependentExpansion(t *testing.T) {
+	tmpDir := t.TempDir()
+	subDir := filepath.Join(tmpDir, "sub")
+	os.MkdirAll(subDir, 0o755)
+	os.WriteFile(filepath.Join(subDir, "f.txt"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(tmpDir, "top.txt"), []byte("x"), 0o644)
+
+	m := NewMeld(tmpDir, 600)
+	leftFP := m.LeftPicker()
+	rightFP := m.RightPicker()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftFP.Tree().Mount(ctx)
+	rightFP.Tree().Mount(ctx)
+	defer leftFP.Tree().Unmount()
+	defer rightFP.Tree().Unmount()
+
+	// Expand left pane only.
+	leftFP.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowRight"},
+	})
+	time.Sleep(100 * time.Millisecond)
+
+	if !leftFP.Tree().IsExpanded(tmpDir) {
+		t.Fatal("left pane should be expanded")
+	}
+
+	// Right pane should NOT be expanded.
+	if rightFP.Tree().IsExpanded(tmpDir) {
+		t.Fatal("right pane should NOT be expanded")
+	}
+
+	// Framework Tab would switch to right pane.
+	// In test, operate on rightFP directly.
+
+	// Expand right pane.
+	rightFP.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowRight"},
+	})
+	time.Sleep(100 * time.Millisecond)
+
+	if !rightFP.Tree().IsExpanded(tmpDir) {
+		t.Fatal("right pane should be expanded after Tab+ArrowRight")
+	}
+
+	// Left pane should still be expanded.
+	if !leftFP.Tree().IsExpanded(tmpDir) {
+		t.Fatal("left pane should still be expanded")
 	}
 }

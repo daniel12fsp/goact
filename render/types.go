@@ -125,6 +125,7 @@ type RenderNode struct {
 	ErrorStyle                  styles.ID    // style ID applied on error state
 	FocusMode                   FocusMode    // focusability policy
 	FocusVisibleOnPointer       bool         // pointer-acquired focus should render focus-visible
+	AutoFocus                   bool         // request initial focus on first appearance
 	ScrollAxis                  int          // scroll direction: 0=none, 1=vertical, 2=horizontal, 3=both
 	TabIndex                    int          // sort key for Tab navigation; -1=unset/order last, 0=first
 	GlyphAdvances               []int        // per-rune pixel advance widths (nil when unavailable)

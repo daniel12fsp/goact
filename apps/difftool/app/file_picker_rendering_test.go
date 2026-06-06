@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"toolkit/signal"
 	"toolkit/ui"
 	"toolkit/widgets"
 )
@@ -12,7 +13,8 @@ import (
 // expand/collapse indicators ([+] / [-]) instead of Unicode characters that
 // the bitmap font cannot render.
 func TestRenderFileNodeAsciiIcons(t *testing.T) {
-	fp := NewFilePicker("/", 600)
+	sig := signal.New("")
+	fp := NewFilePicker("/", 600, sig, "L")
 
 	// Directory at depth 1, expanded.
 	node := widgets.TreeNode[FileInfo]{
@@ -46,24 +48,51 @@ func TestRenderFileNodeAsciiIcons(t *testing.T) {
 		t.Errorf("file node should not have expand indicators, got: %q", label3)
 	}
 
-	// Depth 0 (root) has no prefix regardless of directory state.
+	// Depth 0 (root) still shows expand/collapse state, but no side badge.
 	rootNode := widgets.TreeNode[FileInfo]{
 		ID:   "/",
 		Data: FileInfo{Name: "/", Path: "/", IsDir: true},
 	}
 	rn4 := fp.renderFileNode(rootNode, 0, true, false)
 	label4 := extractLabelFromRow(t, rn4)
-	if strings.Contains(label4, "[+]") || strings.Contains(label4, "[-]") {
-		t.Errorf("root node should have no prefix, got: %q", label4)
+	if !strings.Contains(label4, "[-]") || strings.Contains(label4, "[L]") {
+		t.Errorf("root node should show expand state without side badge, got: %q", label4)
+	}
+}
+
+// TestRenderFileNodeSelectedBadge verifies committed rows render explicitly.
+func TestRenderFileNodeSelectedBadge(t *testing.T) {
+	leftSig := signal.New("/home/file.txt")
+	fp := NewFilePicker("/", 600, leftSig, "L")
+
+	node := widgets.TreeNode[FileInfo]{
+		ID:   "/home/file.txt",
+		Data: FileInfo{Name: "file.txt", Path: "/home/file.txt", IsDir: false},
+	}
+	rn := fp.renderFileNode(node, 1, false, false)
+	label := extractLabelFromRow(t, rn)
+	if !strings.Contains(label, "[selected]") {
+		t.Errorf("committed file should have [selected] badge, got: %q", label)
+	}
+	if strings.Contains(label, "[L]") || strings.Contains(label, "[R]") {
+		t.Errorf("committed file should not show side badge, got: %q", label)
+	}
+
+	rightSig := signal.New("/other.txt")
+	fp2 := NewFilePicker("/", 600, rightSig, "R")
+	rn2 := fp2.renderFileNode(node, 1, false, false)
+	label2 := extractLabelFromRow(t, rn2)
+	if strings.Contains(label2, "[selected]") || strings.Contains(label2, "[L]") || strings.Contains(label2, "[R]") {
+		t.Errorf("uncommitted node should have no badge, got: %q", label2)
 	}
 }
 
 // TestLoadDirectoryPartialError verifies that loadDirectory returns
 // whatever entries os.ReadDir could read, even when a permission
-// error occurs on some entries. Only returns an error when the
-// directory itself is unopenable.
+// error occurs on some entries.
 func TestLoadDirectoryPartialError(t *testing.T) {
-	fp := NewFilePicker("/", 600)
+	sig := signal.New("")
+	fp := NewFilePicker("/", 600, sig, "L")
 
 	// Normal directory should work.
 	nodes, err := fp.loadDirectory("testdata", FileInfo{Path: "testdata", IsDir: true})
@@ -74,7 +103,6 @@ func TestLoadDirectoryPartialError(t *testing.T) {
 		t.Fatal("expected entries in testdata directory")
 	}
 
-	// Verify each node has Name, Path, IsDir set correctly.
 	for _, n := range nodes {
 		if n.Data.Name == "" {
 			t.Error("node has empty name")
@@ -82,11 +110,9 @@ func TestLoadDirectoryPartialError(t *testing.T) {
 		if n.Data.Path == "" {
 			t.Error("node has empty path")
 		}
-		// Directories should have nil Children (lazy load).
 		if n.Data.IsDir && n.Children != nil {
 			t.Logf("directory %q has non-nil Children (pre-loaded?): %d", n.Data.Name, len(n.Children))
 		}
-		// Files should have non-nil Children (empty slice, prevents lazy load).
 		if !n.Data.IsDir && n.Children == nil {
 			t.Errorf("file %q has nil Children — should be empty slice to prevent lazy load", n.Data.Name)
 		}

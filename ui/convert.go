@@ -175,6 +175,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 		rn.ErrorStyle = registerStyle(p.Error)
 		rn.CursorShape = p.Cursor
 		rn.TabIndex = p.TabIndex
+		rn.AutoFocus = p.AutoFocus
 		if p.AutoFocus {
 			rn.NodeStatus |= render.StatusFocused
 		}
@@ -215,6 +216,9 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 			}
 		}
 
+	case *stackProps:
+		// Stack nodes carry no own props; style comes from children.
+
 	case *leafProps:
 		rn.Style = registerStyle(p.Style)
 	}
@@ -229,6 +233,7 @@ func convertInputProps(rn *render.RenderNode, p *InputProps) {
 	rn.ErrorStyle = registerStyle(p.Error)
 	rn.CursorShape = p.Cursor
 	rn.TabIndex = p.TabIndex
+	rn.AutoFocus = p.AutoFocus
 	if p.AutoFocus {
 		rn.NodeStatus |= render.StatusFocused
 	}
@@ -265,6 +270,13 @@ func convertInputProps(rn *render.RenderNode, p *InputProps) {
 
 func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
 	rn.Style = registerStyle(p.Style)
+	rn.FocusedStyle = registerStyle(p.Focused)
+	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
+	rn.TabIndex = p.TabIndex
+	rn.AutoFocus = p.AutoFocus
+	if p.AutoFocus {
+		rn.NodeStatus |= render.StatusFocused
+	}
 	c := flex.Container{
 		Direction:      convertDirection(p.Direction),
 		JustifyContent: convertJustify(p.JustifyContent),

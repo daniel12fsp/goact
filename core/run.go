@@ -38,6 +38,17 @@ func buildHitResults(app AppDefinition, regions []layout.HitRegion) []HitResult 
 	return hits
 }
 
+func registerAutoFocusTargets(pipeline *EventPipeline, hits []HitResult) {
+	if pipeline == nil {
+		return
+	}
+	for _, h := range hits {
+		if h.Target != nil && h.Region.AutoFocus {
+			pipeline.SetAutoFocusTarget(h.Target, true)
+		}
+	}
+}
+
 // runState holds the mutable state for a Run invocation.
 type runState struct {
 	rt         *Runtime
@@ -77,6 +88,7 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 	ops := layout.BuildDrawOps(positioned)
 
 	hits := buildHitResults(app, regions)
+	registerAutoFocusTargets(s.pipeline, hits)
 	s.pipeline.UpdateTree(hits)
 
 	if err := s.renderFn(w, h, ops, s.rt.CursorBlinkVisible()); err != nil {

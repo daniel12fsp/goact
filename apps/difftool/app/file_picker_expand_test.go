@@ -8,13 +8,12 @@ import (
 	"time"
 
 	"toolkit/core"
+	"toolkit/signal"
 )
 
 // TestTreeViewExpandShowsAllChildren verifies that when a directory node
-// is expanded, ALL its children appear in the flattened tree — not just
-// one or a subset.
+// is expanded, ALL its children appear in the flattened tree.
 func TestTreeViewExpandShowsAllChildren(t *testing.T) {
-	// Create a temporary directory with 20 subdirectories and 20 files.
 	tmpDir := t.TempDir()
 	expectedCount := 0
 	for i := range 40 {
@@ -32,9 +31,9 @@ func TestTreeViewExpandShowsAllChildren(t *testing.T) {
 		expectedCount++
 	}
 
-	fp := NewFilePicker(tmpDir, 600)
+	sig := signal.New("")
+	fp := NewFilePicker(tmpDir, 600, sig, "L")
 
-	// Mount the tree so lazy loading works.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if err := fp.Tree().Mount(ctx); err != nil {
@@ -47,29 +46,22 @@ func TestTreeViewExpandShowsAllChildren(t *testing.T) {
 		t.Fatalf("before expand: expected 1 line (root only), got %d", n)
 	}
 
-	// Send expand event.
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:" + tmpDir,
-	})
+	// Expand via the tree's Expand method.
+	fp.Tree().Expand(tmpDir)
 
 	// Wait for async load to complete.
 	time.Sleep(100 * time.Millisecond)
 
-	// After loading completes, the expanded map is set and children are loaded.
-	// TotalLines should be root + all children.
 	total := fp.Tree().TotalLines()
 	if total < expectedCount+1 {
 		t.Fatalf("after expand: expected at least %d lines (root + %d children), got %d",
 			expectedCount+1, expectedCount, total)
 	}
 
-	// Verify expanded state.
 	if !fp.Tree().IsExpanded(tmpDir) {
 		t.Fatal("root should be expanded")
 	}
 
-	// Verify root node has children populated.
 	rootChildren := fp.Tree().Data()[0].Children
 	if rootChildren == nil {
 		t.Fatal("root Children is nil after expand — lazy load failed")
@@ -78,7 +70,6 @@ func TestTreeViewExpandShowsAllChildren(t *testing.T) {
 		t.Fatalf("root has %d children, expected %d", len(rootChildren), expectedCount)
 	}
 
-	// Verify each child has a non-empty Name and Path.
 	for _, child := range rootChildren {
 		if child.Data.Name == "" {
 			t.Error("child has empty Name")
@@ -97,58 +88,47 @@ func TestTreeViewExpandCollapseRoundtrip(t *testing.T) {
 		os.WriteFile(filepath.Join(tmpDir, "f"+string(rune('0'+i))), []byte("x"), 0o644)
 	}
 
-	fp := NewFilePicker(tmpDir, 600)
+	sig := signal.New("")
+	fp := NewFilePicker(tmpDir, 600, sig, "L")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	fp.Tree().Mount(ctx)
 	defer fp.Tree().Unmount()
 
 	// Expand.
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:" + tmpDir,
-	})
+	fp.Tree().Expand(tmpDir)
 	time.Sleep(50 * time.Millisecond)
 	afterExpand := fp.Tree().TotalLines()
 	if afterExpand != 6 { // 1 root + 5 files
 		t.Fatalf("after first expand: expected 6 lines, got %d", afterExpand)
 	}
 
-	// Collapse (toggle again).
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:" + tmpDir,
-	})
+	// Collapse.
+	fp.Tree().Collapse(tmpDir)
 	afterCollapse := fp.Tree().TotalLines()
 	if afterCollapse != 1 {
 		t.Fatalf("after collapse: expected 1 line, got %d", afterCollapse)
 	}
 
-	// Expand again — should still see all children.
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:" + tmpDir,
-	})
-	// No sleep needed — children already loaded, no goroutine.
+	// Expand again.
+	fp.Tree().Expand(tmpDir)
 	afterReExpand := fp.Tree().TotalLines()
 	if afterReExpand != 6 {
 		t.Fatalf("after re-expand: expected 6 lines, got %d", afterReExpand)
 	}
 }
 
-// TestMeldExpandViaHandler verifies that when the Meld receives a click event
-// that maps to an expand action, the tree gets expanded — testing the real
-// event flow through Meld.HandleEvent.
-func TestMeldExpandViaHandler(t *testing.T) {
+// TestMeldExpandViaFilePickerRightArrow verifies expanding via Right arrow key
+// through Meld's event flow.
+func TestMeldExpandViaFilePickerRightArrow(t *testing.T) {
 	tmpDir := t.TempDir()
 	for i := range 10 {
 		os.WriteFile(filepath.Join(tmpDir, "file_"+string(rune('a'+i))), []byte("x"), 0o644)
 	}
 
 	m := NewMeld(tmpDir, 600)
-	fp := m.Picker()
+	fp := m.LeftPicker()
 
-	// Mount the tree.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	fp.Tree().Mount(ctx)
@@ -159,30 +139,26 @@ func TestMeldExpandViaHandler(t *testing.T) {
 		t.Fatalf("before expand: expected 1, got %d", n)
 	}
 
-	// Simulate the event flow: the OnClick closure on a directory row
-	// calls fp.tree.HandleEvent(core.Event{Type: EventClick, Data: "expand:"+tmpDir}).
-	// This is what happens after ui.LookupHandler resolves the handler.
-	fp.Tree().HandleEvent(core.Event{
-		Type: core.EventClick,
-		Data: "expand:" + tmpDir,
+	// Send Right arrow to the left picker.
+	fp.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowRight"},
 	})
 
-	// After lazy load, tree should have root + 10 children.
 	time.Sleep(100 * time.Millisecond)
 
 	total := fp.Tree().TotalLines()
 	if total < 11 {
-		t.Fatalf("after expand via handler: expected >= 11 lines, got %d", total)
+		t.Fatalf("after expand via Right arrow: expected >= 11 lines, got %d", total)
 	}
 
-	// Verify using the Meld's view — should still be in picker.
 	if m.View().Get() != MeldViewPicker {
 		t.Fatal("should still be in picker view")
 	}
 }
 
 // TestLoadDirectoryReturnsAllEntries verifies loadDirectory returns
-// every entry in a directory — no silent truncation.
+// every entry in a directory.
 func TestLoadDirectoryReturnsAllEntries(t *testing.T) {
 	tmpDir := t.TempDir()
 	expected := make(map[string]bool)
@@ -196,7 +172,8 @@ func TestLoadDirectoryReturnsAllEntries(t *testing.T) {
 		expected[name] = true
 	}
 
-	fp := NewFilePicker("/", 600)
+	sig := signal.New("")
+	fp := NewFilePicker("/", 600, sig, "L")
 	nodes, err := fp.loadDirectory(tmpDir, FileInfo{Path: tmpDir, IsDir: true})
 	if err != nil {
 		t.Fatalf("loadDirectory error: %v", err)
@@ -206,7 +183,6 @@ func TestLoadDirectoryReturnsAllEntries(t *testing.T) {
 		t.Fatalf("expected 50 entries, got %d", len(nodes))
 	}
 
-	// Verify every expected entry is present.
 	found := make(map[string]bool)
 	for _, n := range nodes {
 		found[n.Data.Name] = true

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -40,9 +41,10 @@ type DiffResult struct {
 	Lines     []DiffLine
 }
 
-// DiffEngine computes diffs between two files.
+// DiffEngine computes diffs between two files or directories.
 type DiffEngine interface {
 	Diff(leftPath, rightPath string) (*DiffResult, error)
+	DiffDirs(leftDir, rightDir string) (*DiffResult, error)
 }
 
 // goDifflibEngine implements DiffEngine using go-difflib.
@@ -85,6 +87,94 @@ func (e *goDifflibEngine) Diff(leftPath, rightPath string) (*DiffResult, error) 
 	}
 
 	return result, nil
+}
+
+// DiffDirs compares the directory listings of two directories.
+// Files only in leftDir are reported as removed, only in rightDir as added,
+// and files present in both as context. Subdirectories are prefixed with
+// a trailing slash and sorted alongside files.
+func (e *goDifflibEngine) DiffDirs(leftDir, rightDir string) (*DiffResult, error) {
+	leftEntries, err := readDirEntries(leftDir)
+	if err != nil {
+		return nil, fmt.Errorf("read left dir %s: %w", leftDir, err)
+	}
+	rightEntries, err := readDirEntries(rightDir)
+	if err != nil {
+		return nil, fmt.Errorf("read right dir %s: %w", rightDir, err)
+	}
+
+	leftSet := make(map[string]bool, len(leftEntries))
+	for _, name := range leftEntries {
+		leftSet[name] = true
+	}
+	rightSet := make(map[string]bool, len(rightEntries))
+	for _, name := range rightEntries {
+		rightSet[name] = true
+	}
+
+	// Collect all names and sort.
+	allNames := make(map[string]bool, len(leftSet)+len(rightSet))
+	for name := range leftSet {
+		allNames[name] = true
+	}
+	for name := range rightSet {
+		allNames[name] = true
+	}
+	sorted := make([]string, 0, len(allNames))
+	for name := range allNames {
+		sorted = append(sorted, name)
+	}
+	sort.Strings(sorted)
+
+	lines := make([]DiffLine, 0, len(sorted)+2)
+	lines = append(lines,
+		DiffLine{Op: DiffHeader, LeftText: "--- " + leftDir, RightText: "--- " + leftDir},
+		DiffLine{Op: DiffHeader, LeftText: "+++ " + rightDir, RightText: "+++ " + rightDir},
+	)
+
+	for _, name := range sorted {
+		inLeft := leftSet[name]
+		inRight := rightSet[name]
+		switch {
+		case inLeft && inRight:
+			lines = append(lines, DiffLine{
+				Op: DiffContext, LeftText: name, RightText: name,
+			})
+		case inLeft && !inRight:
+			lines = append(lines, DiffLine{
+				Op: DiffRemoved, LeftText: name, RightText: "",
+			})
+		case !inLeft && inRight:
+			lines = append(lines, DiffLine{
+				Op: DiffAdded, LeftText: "", RightText: name,
+			})
+		}
+	}
+
+	return &DiffResult{
+		LeftFile:  leftDir,
+		RightFile: rightDir,
+		Lines:     lines,
+	}, nil
+}
+
+// readDirEntries returns sorted entry names from a directory,
+// with a trailing "/" appended to directory entries.
+func readDirEntries(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() {
+			name += "/"
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 // readLines reads a file and returns its lines.

@@ -21,6 +21,12 @@ func TestMeldCreation(t *testing.T) {
 	if m.RightPath().Get() != "" {
 		t.Fatal("expected empty right path")
 	}
+	if m.LeftPicker() == nil {
+		t.Fatal("expected left picker")
+	}
+	if m.RightPicker() == nil {
+		t.Fatal("expected right picker")
+	}
 }
 
 func TestMeldViewSwitching(t *testing.T) {
@@ -52,9 +58,9 @@ func TestMeldRenderPicker(t *testing.T) {
 	if node == nil {
 		t.Fatal("expected node from render")
 	}
-	// Should be a Col with status bar + tree view.
+	// Should be a Col with status bar + picker row.
 	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children (statusBar, tree), got %d", len(node.Children))
+		t.Fatalf("expected 2 children (statusBar, pickerRow), got %d", len(node.Children))
 	}
 }
 
@@ -77,21 +83,45 @@ func TestMeldFileSelection(t *testing.T) {
 func TestMeldHandlePickerKeys(t *testing.T) {
 	m := NewMeld("/", 600)
 
-	// Send ArrowDown key event.
+	// Send ArrowDown to left picker (framework dispatches to focused picker).
 	evt := core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "ArrowDown"},
 	}
-	m.HandleEvent(evt)
-	// Just verify no panic — scroll is low-stakes in tests.
+	m.LeftPicker().HandleEvent(evt)
+	// Just verify no panic.
 	_ = m
+}
+
+func TestMeldTabSwitchesFocus(t *testing.T) {
+	m := NewMeld("/", 600)
+
+	// Tab focus is managed by the framework's pipeline Tab navigation.
+	// The pane containers are focusable with TabIndex 0 (left) and 1 (right).
+	// We verify that both pane containers are set up correctly.
+
+	// Both panes start with their pickers.
+	if m.LeftPicker() == nil || m.RightPicker() == nil {
+		t.Fatal("both pickers should exist")
+	}
+
+	// Render to create pane containers.
+	node := m.Render(flex.Rect{Width: 960, Height: 600})
+	if node == nil {
+		t.Fatal("expected render output")
+	}
+
+	// Framework Tab cycling is tested via integration —
+	// here we just verify the pickers are independently accessible.
+	if m.LeftPicker().NodeIdentity() == m.RightPicker().NodeIdentity() {
+		t.Fatal("left and right pickers should have different identities")
+	}
 }
 
 func TestMeldHandleDiffKeys(t *testing.T) {
 	m := NewMeld("/", 600)
 	m.View().Set(MeldViewDiff)
 
-	// Send Escape to go back to picker.
 	evt := core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "Escape"},
@@ -110,5 +140,39 @@ func TestMeldDefaultSize(t *testing.T) {
 	}
 	if h != "640px" {
 		t.Fatalf("expected height 640px, got %s", h)
+	}
+}
+
+func TestMeldEscClearsSelections(t *testing.T) {
+	m := NewMeld("/", 600)
+	m.LeftPath().Set("/tmp/a.txt")
+	m.RightPath().Set("/tmp/b.txt")
+
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Escape"},
+	})
+
+	if m.LeftPath().Get() != "" {
+		t.Fatal("expected left path cleared after Escape")
+	}
+	if m.RightPath().Get() != "" {
+		t.Fatal("expected right path cleared after Escape")
+	}
+}
+
+func TestMeldConfirmDialogShowsWhenBothSet(t *testing.T) {
+	m := NewMeld("/", 600)
+	m.LeftPath().Set("/tmp/a.txt")
+	m.RightPath().Set("/tmp/b.txt")
+
+	// Enter via Meld when both paths set shows confirm dialog.
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Enter"},
+	})
+
+	if !m.confirmVisible.Get() {
+		t.Fatal("expected confirm dialog to be visible")
 	}
 }

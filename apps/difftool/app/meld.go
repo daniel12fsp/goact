@@ -8,6 +8,7 @@ import (
 	"toolkit/layout"
 	"toolkit/signal"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 // Key constants for keyboard navigation.
@@ -20,26 +21,31 @@ const (
 type MeldView string
 
 const (
-	// MeldViewPicker shows the file picker tree.
 	MeldViewPicker MeldView = "picker"
-	// MeldViewDiff shows the side-by-side diff.
-	MeldViewDiff MeldView = "diff"
+	MeldViewDiff   MeldView = "diff"
 )
 
 // Meld is the top-level AppDefinition for the difftool.
 type Meld struct {
-	view       *signal.Signal[MeldView]
-	leftPath   *signal.Signal[string]
-	rightPath  *signal.Signal[string]
-	diffOffset *signal.Signal[int]
-	filePicker *FilePicker
-	diffView   *DiffView
-	engine     DiffEngine
-	viewport   flex.Rect
-	dirty      *signal.Signal[int]
+	view        *signal.Signal[MeldView]
+	leftPath    *signal.Signal[string]
+	rightPath   *signal.Signal[string]
+	diffOffset  *signal.Signal[int]
+	leftPicker  *FilePicker
+	rightPicker *FilePicker
+	diffView    *DiffView
+	engine      DiffEngine
+	viewport    flex.Rect
+	dirty       *signal.Signal[int]
+	errorSig    *signal.Signal[string]
+
+	confirmVisible *signal.Signal[bool]
+	errorVisible   *signal.Signal[bool]
+	confirmModal   *widgets.Modal
+	errorModal     *widgets.Modal
 }
 
-// NewMeld creates a new Meld screen.
+// NewMeld creates a new Meld screen with dual-pane file pickers.
 func NewMeld(rootPath string, vpHeight int) *Meld {
 	view := signal.New(MeldViewPicker)
 	left := signal.New("")
@@ -47,44 +53,155 @@ func NewMeld(rootPath string, vpHeight int) *Meld {
 	diffOff := signal.New(0)
 	engine := NewDiffEngine()
 	dirty := signal.New(0)
+	errSig := signal.New("")
 
-	fp := NewFilePicker(rootPath, vpHeight)
+	leftPicker := NewFilePicker(rootPath, vpHeight, left, "L")
+	rightPicker := NewFilePicker(rootPath, vpHeight, right, "R")
+
+	confirmVisible := signal.New(false)
+	errorVisible := signal.New(false)
 
 	m := &Meld{
-		view:       view,
-		leftPath:   left,
-		rightPath:  right,
-		diffOffset: diffOff,
-		filePicker: fp,
-		engine:     engine,
-		dirty:      dirty,
+		view:           view,
+		leftPath:       left,
+		rightPath:      right,
+		diffOffset:     diffOff,
+		leftPicker:     leftPicker,
+		rightPicker:    rightPicker,
+		engine:         engine,
+		dirty:          dirty,
+		errorSig:       errSig,
+		confirmVisible: confirmVisible,
+		errorVisible:   errorVisible,
 	}
 
-	// Wire tree dirty callback: when tree data changes (lazy load),
-	// or selection changes, increment the dirty counter to trigger re-render.
-	fp.Tree().SetDirtyCallback(func() {
-		dirty.Set(dirty.Get() + 1)
-	})
+	leftPicker.SetDirtyCallback(func() { m.markDirty() })
+	rightPicker.SetDirtyCallback(func() { m.markDirty() })
+	leftPicker.SetOnKey(m.interceptPickerKey)
+	rightPicker.SetOnKey(m.interceptPickerKey)
+	leftPicker.SetOnCommit(func(string) { m.handlePickerCommit() })
+	rightPicker.SetOnCommit(func(string) { m.handlePickerCommit() })
+
+	buildConfirmBody := func() *ui.Node {
+		return confirmBodyNode(m.leftPath.Get(), m.rightPath.Get())
+	}
+
+	m.confirmModal = widgets.NewModal(
+		confirmVisible,
+		"Compare?",
+		buildConfirmBody(),
+		[]widgets.ModalButton{
+			{Label: "Compare", OnClick: func() { m.onConfirm() }, Primary: true},
+			{Label: "Cancel", OnClick: func() { m.onConfirmCancel() }},
+		},
+		func() { m.onConfirmCancel() },
+		func() { m.markDirty() },
+	)
+
+	buildErrorBody := func() *ui.Node {
+		return ui.Text(m.errorSig.Get(),
+			ui.ItemHeight(24),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(239, 68, 68)),
+				ui.FontSize(13),
+			)),
+		)
+	}
+
+	m.errorModal = widgets.NewModal(
+		errorVisible,
+		"Error",
+		buildErrorBody(),
+		[]widgets.ModalButton{
+			{Label: "OK", OnClick: func() { m.clearError() }, Primary: true},
+		},
+		func() { m.clearError() },
+		func() { m.markDirty() },
+	)
 
 	return m
 }
 
-// DefaultSize returns the default window size.
+// NewMeldWithFiles creates a Meld pre-configured to diff two files directly.
+func NewMeldWithFiles(leftFile, rightFile string, vpHeight int) *Meld {
+	m := NewMeld(leftFile, vpHeight)
+	m.leftPath.Set(leftFile)
+	m.rightPath.Set(rightFile)
+	m.view.Set(MeldViewDiff)
+	return m
+}
+
+func confirmBodyNode(left, right string) *ui.Node {
+	return ui.Col(
+		ui.FlexItem(1),
+		ui.Text("Compare the following paths?",
+			ui.ItemHeight(24),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(226, 232, 240)),
+				ui.FontSize(13),
+			)),
+		),
+		ui.Spacer(ui.ItemHeight(8)),
+		ui.Text("Left:  "+left,
+			ui.ItemHeight(22),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(203, 213, 225)),
+				ui.FontSize(12),
+			)),
+		),
+		ui.Text("Right: "+right,
+			ui.ItemHeight(22),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(203, 213, 225)),
+				ui.FontSize(12),
+			)),
+		),
+	)
+}
+
 func (m *Meld) DefaultSize() (string, string) { return "960px", "640px" }
 
-// NodeIdentity implements core.Target.
 func (m *Meld) NodeIdentity() string { return "meld" }
 
-// Render returns the current UI tree.
 func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	m.viewport = vp
 	vpHeight := int(vp.Height)
-	m.filePicker.SetViewportHeight(vpHeight)
+	m.leftPicker.SetViewportHeight(vpHeight)
+	m.rightPicker.SetViewportHeight(vpHeight)
+	m.confirmModal.SetViewport(vp)
+	m.errorModal.SetViewport(vp)
 
-	// Read dirty signal to establish signal dependency for re-renders
-	// when tree data changes via lazy loading.
 	_ = m.dirty.Get()
+	_ = m.leftPath.Get()
+	_ = m.rightPath.Get()
+	_ = m.confirmVisible.Get()
+	_ = m.errorVisible.Get()
 
+	if m.errorSig.Get() != "" {
+		m.errorVisible.Set(true)
+		m.errorModal.SetBody(ui.Text(m.errorSig.Get(),
+			ui.ItemHeight(24),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(239, 68, 68)),
+				ui.FontSize(13),
+			)),
+		))
+		content := m.renderCurrent(vpHeight)
+		return ui.Stack(content, m.errorModal.Render())
+	}
+
+	if m.confirmVisible.Get() {
+		left := m.leftPath.Get()
+		right := m.rightPath.Get()
+		m.confirmModal.SetBody(confirmBodyNode(left, right))
+		content := m.renderCurrent(vpHeight)
+		return ui.Stack(content, m.confirmModal.Render())
+	}
+
+	return m.renderCurrent(vpHeight)
+}
+
+func (m *Meld) renderCurrent(vpHeight int) *ui.Node {
 	switch m.view.Get() {
 	case MeldViewPicker:
 		return m.renderPicker(vpHeight)
@@ -98,15 +215,16 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 func (m *Meld) renderPicker(vpHeight int) *ui.Node {
 	left := m.leftPath.Get()
 	right := m.rightPath.Get()
-	statusText := "Select left file (Enter on file)"
-	if left != "" {
-		statusText = "Left: " + left
-		if right == "" {
-			statusText += "  |  Select right file (Enter on file)"
-		}
-	}
-	if right != "" {
+
+	statusText := "Select files or directories to compare"
+	switch {
+	case left != "" && right != "":
 		statusText = "Left: " + left + "  |  Right: " + right
+		statusText += "  —  Enter to compare"
+	case left != "":
+		statusText = "Left: " + left + "  |  Select right file (Enter)"
+	case right != "":
+		statusText = "Select left file (Enter)  |  Right: " + right
 	}
 
 	statusBar := ui.Row(
@@ -122,12 +240,47 @@ func (m *Meld) renderPicker(vpHeight int) *ui.Node {
 			)),
 		),
 		ui.Spacer(ui.FlexItem(1)),
-		ui.Text("j/k: nav  Enter: select/expand  Esc/q: quit",
+		ui.Text("Tab: switch pane  ←→: expand/collapse  ↑↓: nav  Enter: select  Esc: quit",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
 				ui.FontSize(11),
 			)),
 		),
+	)
+
+	paneStyle := ui.NewStyle(
+		ui.Border(ui.RGBA(0, 0, 0, 0), 2),
+		ui.Background(ui.RGBA(2, 6, 23, 255)),
+	)
+	paneFocusedStyle := ui.Extend(paneStyle,
+		ui.Border(ui.RGBA(37, 99, 235, 160), 2),
+		ui.Background(ui.RGB(25, 40, 65)),
+	)
+
+	leftPane := ui.Col(
+		ui.WithInstanceKey(ui.InstanceKey(m.leftPicker.NodeIdentity())),
+		ui.WithTabIndex(0),
+		ui.WithAutoFocus(),
+		ui.WithStyle(paneStyle),
+		ui.WithFocused(paneFocusedStyle),
+		ui.FlexItem(1),
+		m.leftPicker,
+	)
+
+	rightPane := ui.Col(
+		ui.WithInstanceKey(ui.InstanceKey(m.rightPicker.NodeIdentity())),
+		ui.WithTabIndex(1),
+		ui.WithStyle(paneStyle),
+		ui.WithFocused(paneFocusedStyle),
+		ui.FlexItem(1),
+		m.rightPicker,
+	)
+
+	pickerRow := ui.Row(
+		ui.FlexItem(1),
+		ui.ItemHeight(float64(vpHeight-24)),
+		leftPane,
+		rightPane,
 	)
 
 	return ui.Col(
@@ -137,7 +290,7 @@ func (m *Meld) renderPicker(vpHeight int) *ui.Node {
 		ui.ItemWidth(float64(960)),
 		ui.ItemHeight(float64(vpHeight)),
 		statusBar,
-		m.filePicker.Tree(),
+		pickerRow,
 	)
 }
 
@@ -146,12 +299,6 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 		m.diffView = NewDiffView(m.engine, m.leftPath, m.rightPath, m.diffOffset, vpHeight)
 	} else {
 		m.diffView.viewportH = vpHeight
-		if m.diffView.leftPane != nil {
-			m.diffView.leftPane.viewport = vpHeight
-		}
-		if m.diffView.rightPane != nil {
-			m.diffView.rightPane.viewport = vpHeight
-		}
 	}
 
 	header := ui.Row(
@@ -181,7 +328,7 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 			)),
 		),
 		ui.Spacer(ui.FlexItem(1)),
-		ui.Text("Esc: back  j/k: scroll  n/p: next/prev hunk  q: quit",
+		ui.Text("Esc: back  ↑↓: scroll  n/p: next/prev hunk  q: quit",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
 				ui.FontSize(11),
@@ -198,7 +345,7 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 	)
 }
 
-// HandleEvent implements core.Target (central keyboard handler).
+// HandleEvent implements core.Target.
 func (m *Meld) HandleEvent(evt core.Event) {
 	switch evt.Type {
 	case core.EventKeyDown:
@@ -206,36 +353,38 @@ func (m *Meld) HandleEvent(evt core.Event) {
 	case core.EventClick:
 		m.handleClick(evt)
 	case core.EventScroll:
-		if m.view.Get() == MeldViewPicker {
-			m.filePicker.HandleEvent(evt)
-		} else if m.diffView != nil {
+		if m.confirmVisible.Get() || m.errorVisible.Get() {
+			return
+		}
+		if m.view.Get() == MeldViewDiff && m.diffView != nil {
 			m.diffView.HandleEvent(evt)
 		}
 	default:
 	}
 }
 
-// handleClick resolves ui-handler-* callbacks and dispatches to sub-components.
 func (m *Meld) handleClick(evt core.Event) {
-	// Resolve ui.OnClick closures registered by sub-components (e.g. file picker rows).
-	// The pipeline dispatches click actions as string action IDs.
 	if action, ok := evt.Data.(string); ok && strings.HasPrefix(action, "ui-handler-") {
 		if fn := ui.LookupHandler(action); fn != nil {
 			fn()
-			m.dirty.Set(m.dirty.Get() + 1)
+			m.markDirty()
 			return
 		}
-	}
-
-	// Delegate to sub-components.
-	if m.view.Get() == MeldViewPicker {
-		m.filePicker.HandleEvent(evt)
 	}
 }
 
 func (m *Meld) handleKey(evt core.Event) {
 	data, ok := evt.Data.(core.KeyEventData)
 	if !ok {
+		return
+	}
+
+	if m.confirmVisible.Get() {
+		m.confirmModal.HandleEvent(evt)
+		return
+	}
+	if m.errorVisible.Get() {
+		m.errorModal.HandleEvent(evt)
 		return
 	}
 
@@ -249,111 +398,147 @@ func (m *Meld) handleKey(evt core.Event) {
 
 func (m *Meld) handlePickerKeys(data core.KeyEventData) {
 	switch data.Key {
-	case keyArrowUp, "k":
-		m.filePicker.ScrollBy(-1)
-		m.dirty.Set(m.dirty.Get() + 1)
-	case keyArrowDown, "j":
-		m.filePicker.ScrollBy(1)
-		m.dirty.Set(m.dirty.Get() + 1)
+	case "Escape":
+		m.leftPath.Set("")
+		m.rightPath.Set("")
+		m.leftPicker.MarkDirty()
+		m.rightPicker.MarkDirty()
+		m.markDirty()
 	case "Enter":
-		id := m.filePicker.SelectedID()
-		if id == "" {
+		if m.leftPath.Get() != "" && m.rightPath.Get() != "" {
+			m.confirmVisible.Set(true)
+			m.markDirty()
 			return
 		}
-		path := m.filePicker.SelectedPath()
-		if path == "" {
-			return
-		}
-		node := findNodeByID(m.filePicker.Tree().Data(), id)
-		if node != nil && node.Data.IsDir {
-			m.filePicker.Tree().HandleEvent(core.Event{
-				Type: core.EventClick,
-				Data: "expand:" + id,
-			})
-			m.dirty.Set(m.dirty.Get() + 1)
-			return
-		}
-		switch {
-		case m.leftPath.Get() == "":
-			m.leftPath.Set(path)
-		case m.rightPath.Get() == "":
-			m.rightPath.Set(path)
-			m.switchToDiff()
-		default:
-			m.leftPath.Set(path)
-			m.rightPath.Set("")
-		}
-		m.dirty.Set(m.dirty.Get() + 1)
-	case "Escape", "q":
-		// quit
+		m.leftPicker.HandleEvent(core.Event{
+			Type: core.EventKeyDown,
+			Data: data,
+		})
+	default:
+		m.leftPicker.HandleEvent(core.Event{
+			Type: core.EventKeyDown,
+			Data: data,
+		})
 	}
+}
+
+func (m *Meld) interceptPickerKey(evt core.Event) bool {
+	data, ok := evt.Data.(core.KeyEventData)
+	if !ok || evt.Type != core.EventKeyDown {
+		return false
+	}
+	if m.confirmVisible.Get() || m.errorVisible.Get() || m.view.Get() != MeldViewPicker {
+		return false
+	}
+	if data.Key == "Escape" {
+		m.handlePickerKeys(data)
+		return true
+	}
+	if data.Key == "Enter" && m.leftPath.Get() != "" && m.rightPath.Get() != "" {
+		m.handlePickerKeys(data)
+		return true
+	}
+	return false
+}
+
+func (m *Meld) handlePickerCommit() {
+	if m.view.Get() == MeldViewPicker && !m.confirmVisible.Get() && !m.errorVisible.Get() &&
+		m.leftPath.Get() != "" && m.rightPath.Get() != "" {
+		m.confirmVisible.Set(true)
+	}
+	m.markDirty()
 }
 
 func (m *Meld) handleDiffKeys(data core.KeyEventData) {
 	switch data.Key {
-	case "j", keyArrowDown:
-		if m.diffView != nil {
-			m.diffView.ScrollBy(1)
-		}
-	case "k", keyArrowUp:
-		if m.diffView != nil {
-			m.diffView.ScrollBy(-1)
-		}
-	case "n":
-		if m.diffView != nil {
-			m.diffView.jumpNextHunk()
-		}
-	case "p":
-		if m.diffView != nil {
-			m.diffView.jumpPrevHunk()
-		}
 	case "Escape":
 		m.view.Set(MeldViewPicker)
+		m.markDirty()
 	case "q":
-		// quit
+	default:
+		if m.diffView != nil {
+			m.diffView.HandleEvent(core.Event{
+				Type: core.EventKeyDown,
+				Data: data,
+			})
+		}
 	}
 }
 
-func (m *Meld) switchToDiff() {
+func (m *Meld) onConfirm() {
+	m.confirmVisible.Set(false)
 	m.view.Set(MeldViewDiff)
+	m.markDirty()
 }
 
-// Close implements AppDefinition.
+func (m *Meld) onConfirmCancel() {
+	m.confirmVisible.Set(false)
+	m.markDirty()
+}
+
+func (m *Meld) clearError() {
+	m.errorVisible.Set(false)
+	m.errorSig.Set("")
+	m.markDirty()
+}
+
+func (m *Meld) markDirty() {
+	m.dirty.Set(m.dirty.Get() + 1)
+}
+
 func (m *Meld) Close() error {
 	return nil
 }
 
-// TargetForRegion maps hit regions back to the component that owns their state.
 func (m *Meld) TargetForRegion(r layout.HitRegion) core.Target {
+	if m.confirmVisible.Get() || m.errorVisible.Get() {
+		return m
+	}
+	if m.view.Get() == MeldViewPicker {
+		id := string(r.InstanceKey)
+		switch id {
+		case m.leftPicker.NodeIdentity():
+			return m.leftPicker
+		case m.rightPicker.NodeIdentity():
+			return m.rightPicker
+		}
+		if m.viewport.Width > 0 {
+			if r.Rect.X+r.Rect.Width <= m.viewport.Width/2 || r.Rect.X < m.viewport.Width/2 {
+				return m.leftPicker
+			}
+			return m.rightPicker
+		}
+	}
+	if m.view.Get() == MeldViewDiff && m.diffView != nil {
+		return m.diffView
+	}
 	return m
 }
 
-// View returns the current view signal for testing.
 func (m *Meld) View() *signal.Signal[MeldView] {
 	return m.view
 }
 
-// LeftPath returns the left path signal for testing.
 func (m *Meld) LeftPath() *signal.Signal[string] {
 	return m.leftPath
 }
 
-// RightPath returns the right path signal for testing.
 func (m *Meld) RightPath() *signal.Signal[string] {
 	return m.rightPath
 }
 
-// FilePicker returns the file picker for testing.
-func (m *Meld) Picker() *FilePicker {
-	return m.filePicker
+func (m *Meld) LeftPicker() *FilePicker {
+	return m.leftPicker
 }
 
-// Diff returns the diff view for testing.
+func (m *Meld) RightPicker() *FilePicker {
+	return m.rightPicker
+}
+
 func (m *Meld) Diff() *DiffView {
 	return m.diffView
 }
 
-// Dirty returns the dirty counter signal for testing.
 func (m *Meld) Dirty() *signal.Signal[int] {
 	return m.dirty
 }

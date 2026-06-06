@@ -6,12 +6,53 @@ import (
 
 	"toolkit/flex"
 	"toolkit/layout"
+	"toolkit/render"
 )
 
 type sizedComponent struct{}
 
 func (sizedComponent) Render(any) *Node {
 	return Col(ItemWidth(360), ItemHeight(178))
+}
+
+func TestConvertFlexContainerFocusProps(t *testing.T) {
+	t.Parallel()
+
+	root := Col(
+		WithInstanceKey("pane-left"),
+		WithTabIndex(2),
+		WithAutoFocus(),
+		WithFocused(NewStyle(Background(RGB(1, 2, 3)))),
+		WithFocusVisible(NewStyle(Border(RGB(4, 5, 6), 1))),
+	)
+
+	tree, _ := Convert(root, context.Background(), nil)
+	if tree.Root.InstanceKey != "pane-left" {
+		t.Fatalf("InstanceKey = %q, want pane-left", tree.Root.InstanceKey)
+	}
+	if tree.Root.TabIndex != 2 {
+		t.Fatalf("TabIndex = %d, want 2", tree.Root.TabIndex)
+	}
+	if !tree.Root.AutoFocus {
+		t.Fatal("AutoFocus should propagate to flex container render node")
+	}
+	if tree.Root.NodeStatus&render.StatusFocused == 0 {
+		t.Fatal("AutoFocus should mark initial focused status")
+	}
+	if tree.Root.FocusedStyle == "" {
+		t.Fatal("FocusedStyle should be registered on flex container")
+	}
+	if tree.Root.FocusVisibleStyle == "" {
+		t.Fatal("FocusVisibleStyle should be registered on flex container")
+	}
+
+	_, regions := layout.LayoutNode(&tree.Root, flex.Rect{Width: 100, Height: 40})
+	if len(regions) != 1 {
+		t.Fatalf("regions = %d, want 1", len(regions))
+	}
+	if !regions[0].Focusable || !regions[0].AutoFocus || regions[0].TabIndex != 2 {
+		t.Fatalf("region focus metadata = focusable:%v auto:%v tab:%d", regions[0].Focusable, regions[0].AutoFocus, regions[0].TabIndex)
+	}
 }
 
 func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {

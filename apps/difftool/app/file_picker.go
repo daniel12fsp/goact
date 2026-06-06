@@ -1,10 +1,14 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"toolkit/core"
+	"toolkit/signal"
+	"toolkit/styles"
 	"toolkit/ui"
 	"toolkit/widgets"
 )
@@ -16,16 +20,38 @@ type FileInfo struct {
 	IsDir bool
 }
 
-// FilePicker provides a tree-based file browser.
+// FilePicker provides a tree-based file browser for selecting one file or directory.
+// It wraps a TreeView and writes the committed selection into a signal.
+//
+// Two instances with different pathSignal and side values form the left/right
+// panes of the difftool.
 type FilePicker struct {
-	tree      *widgets.TreeView[FileInfo]
-	viewportH int
+	tree       *widgets.TreeView[FileInfo]
+	pathSignal *signal.Signal[string]
+	side       string
+	viewportH  int
+
+	// onKey is an optional callback invoked for every key event.
+	// If it returns true, the FilePicker skips its own key handling.
+	onKey func(evt core.Event) bool
+
+	// onCommit is called after Enter or file-click changes the committed path.
+	onCommit func(path string)
+
+	// Render caching.
+	cacheMu      sync.Mutex
+	dirtyCount   int
+	lastDirty    int
+	lastRendered *ui.Node
 }
 
 // NewFilePicker creates a new file picker widget.
-func NewFilePicker(rootPath string, viewportHeight int) *FilePicker {
+// side is "L" or "R" for badge rendering.
+func NewFilePicker(rootPath string, viewportHeight int, pathSignal *signal.Signal[string], side string) *FilePicker {
 	fp := &FilePicker{
-		viewportH: viewportHeight,
+		pathSignal: pathSignal,
+		side:       side,
+		viewportH:  viewportHeight,
 	}
 
 	fp.tree = widgets.NewTreeView[FileInfo](
@@ -44,13 +70,39 @@ func NewFilePicker(rootPath string, viewportHeight int) *FilePicker {
 	return fp
 }
 
+// Mount starts the FilePicker's underlying TreeView. Implements ui.MountedComponent.
+func (fp *FilePicker) Mount(ctx context.Context) error {
+	return fp.tree.Mount(ctx)
+}
+
+// Unmount stops the FilePicker's underlying TreeView. Implements ui.MountedComponent.
+func (fp *FilePicker) Unmount() error {
+	return fp.tree.Unmount()
+}
+
+// SetDirtyCallback wires the TreeView dirty callback so that the parent (Meld)
+// is notified when tree data or expansion state changes.
+func (fp *FilePicker) SetDirtyCallback(fn func()) {
+	fp.tree.SetDirtyCallback(func() {
+		fp.MarkDirty()
+		if fn != nil {
+			fn()
+		}
+	})
+}
+
 // NodeIdentity implements core.Target.
 func (fp *FilePicker) NodeIdentity() string {
-	return "file-picker"
+	return "file-picker-" + fp.side
 }
 
 // HandleEvent implements core.Target.
 func (fp *FilePicker) HandleEvent(evt core.Event) {
+	// Give parent (Meld) a chance to intercept before local handling.
+	if fp.onKey != nil && fp.onKey(evt) {
+		return
+	}
+
 	switch evt.Type {
 	case core.EventKeyDown:
 		data, ok := evt.Data.(core.KeyEventData)
@@ -58,10 +110,14 @@ func (fp *FilePicker) HandleEvent(evt core.Event) {
 			return
 		}
 		switch data.Key {
-		case keyArrowUp, "k":
-			fp.tree.ScrollBy(-1)
-		case keyArrowDown, "j":
-			fp.tree.ScrollBy(1)
+		case keyArrowUp:
+			fp.MoveSelection(-1)
+		case keyArrowDown:
+			fp.MoveSelection(1)
+		case "ArrowLeft":
+			fp.Collapse()
+		case "ArrowRight":
+			fp.Expand()
 		case "Enter":
 			fp.handleEnter()
 		default:
@@ -75,17 +131,27 @@ func (fp *FilePicker) HandleEvent(evt core.Event) {
 	}
 }
 
-// Tree returns the underlying TreeView for rendering.
+// SetOnKey sets the key interception callback.
+func (fp *FilePicker) SetOnKey(fn func(evt core.Event) bool) {
+	fp.onKey = fn
+}
+
+// SetOnCommit sets the callback fired after the committed path changes.
+func (fp *FilePicker) SetOnCommit(fn func(path string)) {
+	fp.onCommit = fn
+}
+
+// Tree returns the underlying TreeView.
 func (fp *FilePicker) Tree() *widgets.TreeView[FileInfo] {
 	return fp.tree
 }
 
-// SelectedID returns the first selected node ID.
+// SelectedID returns the first selected (cursor) node ID.
 func (fp *FilePicker) SelectedID() string {
 	return fp.tree.SelectedID()
 }
 
-// SelectedPath returns the first selected file path or empty string.
+// SelectedPath resolves the selected (cursor) node to its filesystem path.
 func (fp *FilePicker) SelectedPath() string {
 	id := fp.tree.SelectedID()
 	if id == "" {
@@ -104,6 +170,67 @@ func (fp *FilePicker) SetViewportHeight(h int) {
 	fp.tree.SetViewportHeight(h)
 }
 
+// ScrollBy adjusts the tree scroll offset.
+func (fp *FilePicker) ScrollBy(delta int) {
+	fp.tree.ScrollBy(delta)
+}
+
+// MoveSelection moves the cursor through visible tree rows.
+func (fp *FilePicker) MoveSelection(delta int) {
+	fp.tree.MoveSelection(delta)
+}
+
+// Expand expands the currently selected (cursor) node if it is a directory.
+func (fp *FilePicker) Expand() {
+	id := fp.tree.SelectedID()
+	if id == "" {
+		return
+	}
+	node := fp.findNode(id)
+	if node == nil || !node.Data.IsDir {
+		return
+	}
+	fp.tree.Expand(id)
+	fp.MarkDirty()
+}
+
+// Collapse collapses the currently selected (cursor) node if it is a directory.
+func (fp *FilePicker) Collapse() {
+	id := fp.tree.SelectedID()
+	if id == "" {
+		return
+	}
+	node := fp.findNode(id)
+	if node == nil || !node.Data.IsDir {
+		return
+	}
+	fp.tree.Collapse(id)
+	fp.MarkDirty()
+}
+
+// MarkDirty increments the dirty counter so that render caching is invalidated.
+// Call when external state changes that affect rendering (e.g. pathSignal changed).
+func (fp *FilePicker) MarkDirty() {
+	fp.cacheMu.Lock()
+	fp.dirtyCount++
+	fp.cacheMu.Unlock()
+}
+
+// Render returns the file picker UI tree with render caching.
+// Implements ui.Component.
+func (fp *FilePicker) Render(_ any) *ui.Node {
+	fp.cacheMu.Lock()
+	defer fp.cacheMu.Unlock()
+
+	if fp.lastRendered != nil && fp.dirtyCount == fp.lastDirty {
+		return fp.lastRendered
+	}
+	fp.lastDirty = fp.dirtyCount
+	fp.lastRendered = fp.tree.Render(nil)
+	return fp.lastRendered
+}
+
+// handleEnter toggles the committed selection for the current cursor row.
 func (fp *FilePicker) handleEnter() {
 	id := fp.tree.SelectedID()
 	if id == "" {
@@ -113,69 +240,72 @@ func (fp *FilePicker) handleEnter() {
 	if node == nil {
 		return
 	}
-	if node.Data.IsDir {
-		fp.tree.HandleEvent(core.Event{
-			Type: core.EventClick,
-			Data: "expand:" + id,
-		})
+	fp.commitPath(node.Data.Path)
+}
+
+func (fp *FilePicker) commitPath(path string) {
+	committed := fp.pathSignal.Get()
+	newPath := path
+	if path == committed {
+		newPath = ""
+	}
+	fp.pathSignal.Set(newPath)
+	fp.MarkDirty()
+	if fp.onCommit != nil {
+		fp.onCommit(newPath)
 	}
 }
 
-// renderFileNode renders a single tree node.
-// Uses ASCII-friendly expand/collapse indicators compatible with bitmap fonts.
+// renderFileNode renders a single tree row.
+// It shows:
+//   - [selected] when the node matches the side's committed signal value
+//   - [+] / [-] prefix for expandable directories
+//   - Blue highlight when this is the cursor-selected row
+//   - Dimmed highlight when this row is committed but cursor is elsewhere
 func (fp *FilePicker) renderFileNode(node widgets.TreeNode[FileInfo], depth int, expanded, isSelected bool) *ui.Node {
+	committedPath := fp.pathSignal.Get()
+	isCommitted := node.Data.Path == committedPath
+
 	indent := float64(depth * 16)
-	prefix := ""
+
+	selectedPrefix := ""
+	if isCommitted {
+		selectedPrefix = "[selected] "
+	}
+
+	// Expand/collapse prefix for directories.
+	expandPrefix := ""
 	if node.Data.IsDir {
 		if expanded {
-			prefix = "[-] "
+			expandPrefix = "[-] "
 		} else {
-			prefix = "[+] "
+			expandPrefix = "[+] "
 		}
 	} else {
-		prefix = "    "
+		expandPrefix = "    "
 	}
 
 	name := node.Data.Name
-	if depth == 0 {
-		prefix = ""
+	label := selectedPrefix + expandPrefix + name
+
+	// Background colors.
+	var bg styles.Color
+	switch {
+	case isSelected:
+		bg = ui.RGBA(37, 99, 235, 80) // Cursor highlight.
+	case isCommitted:
+		bg = ui.RGBA(37, 99, 235, 40) // Dimmer committed highlight.
+	default:
+		bg = ui.RGBA(15, 23, 42, 60)
 	}
 
-	label := prefix + name
-
-	bg := ui.RGBA(15, 23, 42, 60)
-	if isSelected {
-		bg = ui.RGBA(37, 99, 235, 80)
+	// Text color: dim for unfocused committed, normal otherwise.
+	fg := ui.RGB(226, 232, 240)
+	if isCommitted && !isSelected {
+		fg = ui.RGB(148, 163, 184)
 	}
 
-	if node.Data.IsDir {
-		return ui.Row(
-			ui.WithStyle(ui.NewStyle(
-				ui.Background(bg),
-				ui.Padding(2),
-			)),
-			ui.ItemHeight(24),
-			ui.Spacer(ui.ItemWidth(indent)),
-			ui.Text(label,
-				ui.WithStyle(ui.NewStyle(
-					ui.Foreground(ui.RGB(226, 232, 240)),
-					ui.FontSize(13),
-				)),
-			),
-			ui.OnClick(func() {
-				fp.tree.HandleEvent(core.Event{
-					Type: core.EventClick,
-					Data: "select:" + node.ID,
-				})
-				fp.tree.HandleEvent(core.Event{
-					Type: core.EventClick,
-					Data: "expand:" + node.ID,
-				})
-			}),
-		)
-	}
-
-	return ui.Row(
+	row := ui.Row(
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(bg),
 			ui.Padding(2),
@@ -184,7 +314,7 @@ func (fp *FilePicker) renderFileNode(node widgets.TreeNode[FileInfo], depth int,
 		ui.Spacer(ui.ItemWidth(indent)),
 		ui.Text(label,
 			ui.WithStyle(ui.NewStyle(
-				ui.Foreground(ui.RGB(226, 232, 240)),
+				ui.Foreground(fg),
 				ui.FontSize(13),
 			)),
 		),
@@ -193,8 +323,20 @@ func (fp *FilePicker) renderFileNode(node widgets.TreeNode[FileInfo], depth int,
 				Type: core.EventClick,
 				Data: "select:" + node.ID,
 			})
+			if node.Data.IsDir {
+				if fp.tree.IsExpanded(node.ID) {
+					fp.tree.Collapse(node.ID)
+				} else {
+					fp.tree.Expand(node.ID)
+				}
+				fp.MarkDirty()
+				return
+			}
+			fp.commitPath(node.Data.Path)
 		}),
 	)
+
+	return row
 }
 
 // loadDirectory reads directory contents for lazy tree loading.
@@ -240,9 +382,4 @@ func findNodeByID(nodes []*widgets.TreeNode[FileInfo], nodeID string) *widgets.T
 		}
 	}
 	return nil
-}
-
-// ScrollBy delegates to tree view scroll.
-func (fp *FilePicker) ScrollBy(delta int) {
-	fp.tree.ScrollBy(delta)
 }

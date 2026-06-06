@@ -47,6 +47,7 @@ type HitRegion struct {
 
 	Focusable             bool   // participates in toolkit focus
 	FocusVisibleOnPointer bool   // pointer focus should set focus-visible
+	AutoFocus             bool   // request initial focus on first appearance
 	FocusabilitySource    string // FocusEnabled, styles.focus, styles.focusVisible, or input
 }
 
@@ -55,6 +56,10 @@ const (
 	DefaultCanvasWidth float64 = 800
 	// DefaultCanvasHeight is the default viewport height when no size is specified.
 	DefaultCanvasHeight float64 = 600
+
+	// stackZStride isolates each direct Stack child into its own paint plane.
+	// This keeps a later overlay above all descendants of earlier content.
+	stackZStride = 1024
 )
 
 // LayoutNode walks a render node tree (by pointer to preserve flex metadata)
@@ -121,6 +126,7 @@ func buildHitRegion(n *render.RenderNode, myRect flex.Rect, z int) HitRegion {
 		ScrollOffset:          n.ScrollOffset,
 		Focusable:             focusable,
 		FocusVisibleOnPointer: n.FocusVisibleOnPointer,
+		AutoFocus:             n.AutoFocus,
 		FocusabilitySource:    source,
 	}
 }
@@ -141,6 +147,7 @@ func buildHitRegionNoAction(n *render.RenderNode, myRect flex.Rect, z int) HitRe
 		ScrollOffset:          n.ScrollOffset,
 		Focusable:             focusable,
 		FocusVisibleOnPointer: n.FocusVisibleOnPointer,
+		AutoFocus:             n.AutoFocus,
 		FocusabilitySource:    source,
 	}
 }
@@ -166,7 +173,11 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 		regions = append(regions, cr...)
 	} else {
 		for i := range n.Children {
-			cn, cr := layoutNode(&n.Children[i], myRect, z+1)
+			childZ := z + 1
+			if n.Kind == render.KindStack {
+				childZ = z + 1 + i*stackZStride
+			}
+			cn, cr := layoutNode(&n.Children[i], myRect, childZ)
 			nodes = append(nodes, cn...)
 			regions = append(regions, cr...)
 		}
