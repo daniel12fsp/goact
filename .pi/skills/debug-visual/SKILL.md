@@ -22,14 +22,41 @@ Goal: prove the exact branch/layer where reality diverges from the expected path
 
 Repeat until root cause is proven:
 
-1. Observe the failure using the cheapest reliable command/test.
-2. State one code-path assumption: “expected branch X runs with input Y and emits Z.”
+1. Observe the failure using the cheapest reliable command/test **with the user's exact input files/arguments**. Never substitute different test data without confirming the failure reproduces.
+2. State one code-path assumption: "expected branch X runs with input Y and emits Z."
 3. Check existing logs for proof.
 4. If missing, add a tiny gated probe at that branch.
 5. Run the narrowest command that reaches it.
 6. Read only the relevant output.
 7. If the assumption holds, move downstream. If it fails, move upstream or inspect the skipped branch reason.
 8. Fix only after the divergent branch/layer is proven.
+
+## Intermediate Output Validation
+
+When a pipeline transforms data through multiple stages (diff → chunk detection → selection → merge → recompute), validate each intermediate output against the user's expectations BEFORE concluding downstream logic is correct.
+
+Common traps:
+- User says "two chunks" but chunk detection produces one (check merging constants, context padding).
+- User says "click does nothing" but the event dispatches correctly and the merge is a no-op (check chunk selection state, buffer content).
+- A unit test passes with synthetic data but fails with the user's real files (different line counts, spacing, edge cases).
+
+For each pipeline stage, probe compact facts:
+```text
+DIAG layer=detect_chunks event=exit runs=N chunks=M
+DIAG layer=merge event=enter chunk_idx=N changed_lines=[...] dst_len=N
+DIAG layer=merge event=exit chunks_after=M buffer_len=N
+```
+
+Validate that the user's stated expectation matches the internal state. A claim of "two chunks" means `len(GetChunks()) == 2`. If it's 1, the problem is in chunk detection, not the merge action.
+
+## Config/Constant Checklist
+
+Before deep-diving into logic, check configuration constants that affect grouping/merging/threshold behavior:
+- Chunk detection: `mergeGap`, `chunkContextLines` — do they merge runs the user expects to be separate?
+- Diff engine: `Context` lines — does padding cause distinct hunks to overlap?
+- Adapter: key mappings, modifier handling, event buffer sizes.
+
+A wrong constant produces correct-looking code with wrong behavior.
 
 ## Log Policy
 

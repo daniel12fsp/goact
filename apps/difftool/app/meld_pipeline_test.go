@@ -159,7 +159,8 @@ func TestFullPipelineChunkMerge(t *testing.T) {
 }
 
 // TestChunkKeyDispatchPipeline exercises keyboard-driven chunk navigation + merge
-// through the full render pipeline.
+// through the real event pipeline (not direct injection). Verifies auto-focus routes
+// keys to the diff view and Alt+Arrow merge works end-to-end.
 func TestChunkKeyDispatchPipeline(t *testing.T) {
 	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 600)
 	m.view.Set(MeldViewDiff)
@@ -181,32 +182,61 @@ func TestChunkKeyDispatchPipeline(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	m.Render(vp)
 
-	// Dispatch ArrowDown to select first chunk.
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: keyArrowDown},
-	})
-
-	state := m.Diff().State()
-	sel := state.GetSelectedChunk()
-	t.Logf("after ArrowDown: selected chunk = %d", sel)
-
-	// If chunk selected, dispatch Alt+Right to merge.
-	if sel >= 0 {
-		m.HandleEvent(core.Event{
-			Type: core.EventKeyDown,
-			Data: core.KeyEventData{Key: keyArrowRight, Modifiers: core.AltMask},
-		})
-		t.Logf("after Alt+Right: chunks=%d selected=%d",
-			len(state.GetChunks()), state.GetSelectedChunk())
-	}
-
-	// Re-render + verify.
+	// Re-render to pick up diff result and auto-focus.
 	node2 := m.Render(vp)
 	tree2, _ := ui.Convert(node2, ctx, imgLoader)
-	positioned, _ := layout.LayoutNode(&tree2.Root, vp)
+	_, regions := layout.LayoutNode(&tree2.Root, vp)
+
+	// Set up real pipeline (production path).
+	pipeline := core.NewEventPipeline()
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		target := m.TargetForRegion(r)
+		hits[i] = core.HitResult{Target: target, Region: r}
+		if r.AutoFocus {
+			pipeline.SetAutoFocusTarget(target, true)
+		}
+	}
+	pipeline.UpdateTree(hits)
+
+	// Verify auto-focus succeeded.
+	if f := pipeline.FocusManager().Focused(); f == nil || f.NodeIdentity() != "diff-view" {
+		t.Fatalf("auto-focus failed: focused=%v", f)
+	}
+
+	// Navigate to first chunk through pipeline.
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: keyArrowDown, Source: "test"},
+	}}, m)
+
+	state := m.Diff().State()
+	if state.GetSelectedChunk() < 0 {
+		t.Fatal("ArrowDown through pipeline did not select a chunk")
+	}
+	t.Logf("after ArrowDown: selected chunk = %d", state.GetSelectedChunk())
+
+	// Send AltLeft to update pipeline modifier state, then ArrowRight for merge.
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: core.KeyAltLeft, Source: "test"},
+	}}, m)
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: keyArrowRight, Source: "test"},
+	}}, m)
+
+	if !state.IsDirtyRight() {
+		t.Error("Alt+Right through pipeline did not trigger merge")
+	}
+	t.Logf("after Alt+Right: chunks=%d selected=%d dirtyRight=%v",
+		len(state.GetChunks()), state.GetSelectedChunk(), state.IsDirtyRight())
+
+	// Re-render + verify draw ops survive.
+	node3 := m.Render(vp)
+	tree3, _ := ui.Convert(node3, ctx, imgLoader)
+	positioned, _ := layout.LayoutNode(&tree3.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 
 	textOps := 0
@@ -216,13 +246,9 @@ func TestChunkKeyDispatchPipeline(t *testing.T) {
 		}
 	}
 	if textOps == 0 {
-		for _, op := range ops {
-			t.Logf("op: kind=%d rect={x:%.0f y:%.0f w:%.0f h:%.0f}",
-				op.Kind, op.Rect.X, op.Rect.Y, op.Rect.Width, op.Rect.Height)
-		}
-		t.Fatal("no text draw ops after key-driven chunk merge")
+		t.Fatal("no text draw ops after pipeline key-driven chunk merge")
 	}
-	t.Logf("after key dispatch merge: %d text ops — pipeline intact", textOps)
+	t.Logf("after pipeline key dispatch merge: %d text ops", textOps)
 }
 
 // TestMergeThenRenderMultipleTimes stresses the pipeline by merging and re-rendering.

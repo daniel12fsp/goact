@@ -234,7 +234,10 @@ func (ds *DiffState) DetectChunks() {
 
 	const ctx = chunkContextLines
 	// mergeGap: max DiffResult lines between changed runs to merge into one chunk.
-	const mergeGap = chunkContextLines
+	// Set to 0 so each distinct changed region forms its own chunk.
+	// Adjacent runs (e.g. DiffRemoved next to DiffAdded that detectModified
+	// didn't merge) are still merged.
+	const mergeGap = 0
 
 	var lastRunEnd int // end of the last run merged into current chunk
 

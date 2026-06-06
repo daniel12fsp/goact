@@ -151,11 +151,13 @@ func TestDetectChunksSeparateChangedRegions(t *testing.T) {
 }
 
 func TestDetectChunksOverlappingContextMerges(t *testing.T) {
-	// Two changed regions close enough that context pads overlap.
+	// Two changed regions with context padding that overlaps.
+	// With mergeGap=0, they remain separate chunks even when context pads touch.
+	// Each changed region is independently mergeable.
 	lines := []DiffLine{
 		{Op: DiffModified, LeftLineNo: 1, RightLineNo: 1},
 	}
-	// Only 3 context lines between (padding overlaps).
+	// 3 context lines between (context pads overlap).
 	for i := 0; i < 3; i++ {
 		lines = append(lines, DiffLine{Op: DiffContext, LeftLineNo: 2 + i, RightLineNo: 2 + i})
 	}
@@ -165,8 +167,8 @@ func TestDetectChunksOverlappingContextMerges(t *testing.T) {
 	ds.diffResult.Set(&DiffResult{Lines: lines})
 	ds.DetectChunks()
 	chunks := ds.GetChunks()
-	if len(chunks) != 1 {
-		t.Fatalf("expected 1 chunk (merged), got %d", len(chunks))
+	if len(chunks) != 2 {
+		t.Fatalf("expected 2 chunks (separate changed regions), got %d", len(chunks))
 	}
 }
 

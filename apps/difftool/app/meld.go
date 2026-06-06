@@ -20,6 +20,9 @@ const (
 	keyArrowRight = "ArrowRight"
 )
 
+// diffHeaderHeight is the pixel height of the diff view's top header bar.
+const diffHeaderHeight = 28
+
 // MeldView represents the current screen view.
 type MeldView string
 
@@ -360,7 +363,6 @@ func (m *Meld) renderPicker(vpHeight int) *ui.Node {
 }
 
 func (m *Meld) renderDiff(vpHeight int) *ui.Node {
-	const diffHeaderHeight = 28
 	bodyHeight := vpHeight - diffHeaderHeight
 	if bodyHeight < 1 {
 		bodyHeight = 1
@@ -476,6 +478,10 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(2, 6, 23)),
 		)),
+		ui.WithFocused(ui.NewStyle(
+			ui.Border(ui.RGBA(37, 99, 235, 160), 2),
+		)),
+		ui.WithAutoFocus(),
 		ui.ItemWidth(m.viewport.Width),
 		ui.ItemHeight(float64(vpHeight)),
 		header,
@@ -681,6 +687,11 @@ func (m *Meld) TargetForRegion(r layout.HitRegion) core.Target {
 		}
 	}
 	if m.view.Get() == MeldViewDiff && m.diffView != nil {
+		// Header chrome (Save buttons, file paths) → Meld.
+		// Only route regions fully inside the header bar (not the container itself).
+		if r.Rect.Y+r.Rect.Height <= diffHeaderHeight {
+			return m
+		}
 		return m.diffView
 	}
 	return m
