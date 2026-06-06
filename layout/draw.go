@@ -309,6 +309,17 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			Z:                 pn.Z,
 			Payload:           n.Payload,
 		})
+		// ClipPop must sort after all Stack children.
+		// Children Z is z+1 + i*stackZStride. Use max child Z + 1.
+		popZ := pn.Z + 1
+		if len(n.Children) > 0 {
+			popZ = pn.Z + 2 + stackZStride*(len(n.Children)-1)
+		}
+		b.ops = append(b.ops, DrawOp{
+			Kind: DrawOpClipPop,
+			Rect: pn.Rect,
+			Z:    popZ,
+		})
 	}
 }
 

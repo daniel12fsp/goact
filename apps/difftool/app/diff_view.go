@@ -199,8 +199,12 @@ func (dv *DiffView) Render(props any) *ui.Node {
 	err := dv.errorSig.Get()
 	if err != "" {
 		return ui.Col(
+			ui.FlexItem(1),
+			ui.ItemHeight(float64(dv.viewportH)),
+			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(2, 6, 23)))),
 			ui.Text("Error: "+err,
-				ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(239, 68, 68)))),
+				ui.ItemHeight(diffLineHeight),
+				ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(239, 68, 68)), ui.FontSize(12))),
 			),
 		)
 	}

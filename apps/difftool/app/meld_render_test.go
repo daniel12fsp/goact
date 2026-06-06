@@ -9,7 +9,12 @@ import (
 
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/font"
+	toolkitimage "toolkit/image"
+	"toolkit/layout"
 	"toolkit/render"
+	renderhless "toolkit/renderer/headless"
+	"toolkit/styles"
 	"toolkit/ui"
 )
 
@@ -221,4 +226,74 @@ func TestMeldRenderShowsDualPanes(t *testing.T) {
 	if len(leftData) != 1 || len(rightData) != 1 {
 		t.Fatal("both left and right pickers should have tree data")
 	}
+}
+
+// TestMeldDiffViewSnapshotBaseline renders the diff view with real files
+// through the headless rasterizer and verifies visible text output.
+func TestMeldDiffViewSnapshotBaseline(t *testing.T) {
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 600)
+	m.view.Set(MeldViewDiff)
+
+	vp := flex.Rect{Width: 960, Height: 600}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	imgLoader := toolkitimage.NewLoader(toolkitimage.DefaultProvider(0))
+
+	node := m.Render(vp)
+	ui.Convert(node, ctx, imgLoader)
+
+	deadline := time.After(2 * time.Second)
+	for m.Diff() == nil || m.Diff().Result().Get() == nil {
+		select {
+		case <-deadline:
+			t.Fatal("timed out waiting for async diff computation")
+		default:
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	node2 := m.Render(vp)
+	tree, _ := ui.Convert(node2, ctx, imgLoader)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
+
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	buf := rast.Snapshot(int(vp.Width), int(vp.Height), ops)
+	if buf == nil {
+		t.Fatal("rasterizer snapshot returned nil")
+	}
+
+	// Verify visible text in the left pane at known glyph positions.
+	b1 := countBright(buf.Pixels, int(vp.Width), 50, 28, 40, 8)
+	b3 := countBright(buf.Pixels, int(vp.Width), 50, 68, 40, 8)
+	t.Logf("bright pixels: line1=%d line3=%d", b1, b3)
+	if b1 < 10 || b3 < 10 {
+		t.Errorf("diff text not visible: line1=%d line3=%d", b1, b3)
+	}
+
+	if os.Getenv("UPDATE_BASELINE") != "" {
+		pngPath := filepath.Join("testdata", "diff_baseline.png")
+		if err := renderhless.SavePNG(buf, pngPath); err != nil {
+			t.Fatalf("SavePNG: %v", err)
+		}
+		t.Logf("baseline written to %s", pngPath)
+	}
+}
+
+func countBright(pixels []byte, width, x, y, w, h int) int {
+	c := 0
+	for dy := 0; dy < h; dy++ {
+		for dx := 0; dx < w; dx++ {
+			idx := ((y+dy)*width + (x + dx)) * 4
+			if idx+2 >= len(pixels) {
+				continue
+			}
+			r, g, b := pixels[idx], pixels[idx+1], pixels[idx+2]
+			if r > 150 || g > 150 || b > 150 {
+				c++
+			}
+		}
+	}
+	return c
 }

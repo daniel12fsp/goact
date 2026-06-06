@@ -103,13 +103,34 @@ func (e *goDifflibEngine) Diff(leftPath, rightPath string) (*DiffResult, error) 
 	}
 
 	raw := parseUnifiedDiff(buf.String())
+	merged := detectModified(raw)
+	filtered := stripDiffMeta(merged)
 	result := &DiffResult{
 		LeftFile:  leftPath,
 		RightFile: rightPath,
-		Lines:     detectModified(raw),
+		Lines:     filtered,
 	}
 
 	return result, nil
+}
+
+// stripDiffMeta removes unified-diff metadata lines (---, +++, @@)
+// and trailing blank context lines so the display matches Meld.
+func stripDiffMeta(lines []DiffLine) []DiffLine {
+	// Drop leading/trailing header lines and empty trailing lines.
+	out := make([]DiffLine, 0, len(lines))
+	for _, l := range lines {
+		if l.Op == DiffHeader {
+			continue
+		}
+		out = append(out, l)
+	}
+	// Trim trailing empty context lines.
+	for len(out) > 0 && out[len(out)-1].Op == DiffContext &&
+		out[len(out)-1].LeftText == "" && out[len(out)-1].RightText == "" {
+		out = out[:len(out)-1]
+	}
+	return out
 }
 
 // detectModified walks raw diff lines and merges adjacent removed+added
