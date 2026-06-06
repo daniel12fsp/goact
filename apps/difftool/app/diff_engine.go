@@ -11,6 +11,16 @@ import (
 	"github.com/pmezard/go-difflib/difflib"
 )
 
+// DiffStatus classifies the overall comparison result.
+type DiffStatus int
+
+const (
+	// DiffStatusChanged indicates the files differ (default).
+	DiffStatusChanged DiffStatus = iota
+	// DiffStatusIdentical indicates the files have identical content.
+	DiffStatusIdentical
+)
+
 // DiffOp classifies a single diff line.
 type DiffOp int
 
@@ -61,6 +71,7 @@ type DiffResult struct {
 	LeftFile  string
 	RightFile string
 	Lines     []DiffLine
+	Status    DiffStatus
 }
 
 // DiffEngine computes diffs between two files or directories.
@@ -101,6 +112,26 @@ func (e *goDifflibEngine) DiffBuffers(left, right []string) (*DiffResult, error)
 
 // diffLines computes a diff between two line slices.
 func diffLines(leftLines, rightLines []string, leftName, rightName string) *DiffResult {
+	// Fast path: identical buffers produce no hunks — populate context lines directly.
+	if identicalBuffers(leftLines, rightLines) {
+		lines := make([]DiffLine, len(leftLines))
+		for i := range leftLines {
+			lines[i] = DiffLine{
+				Op:          DiffContext,
+				LeftLineNo:  i + 1,
+				RightLineNo: i + 1,
+				LeftText:    leftLines[i],
+				RightText:   rightLines[i],
+			}
+		}
+		return &DiffResult{
+			LeftFile:  leftName,
+			RightFile: rightName,
+			Lines:     lines,
+			Status:    DiffStatusIdentical,
+		}
+	}
+
 	diff := difflib.UnifiedDiff{
 		A:        leftLines,
 		FromFile: leftName,
@@ -486,6 +517,19 @@ func parseHunkHeader(line string) (left, right int) {
 	}
 
 	return left, right
+}
+
+// identicalBuffers returns true when two line slices have identical content.
+func identicalBuffers(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func parseInt(s string) (int, error) {

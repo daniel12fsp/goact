@@ -431,6 +431,21 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 		rightDirty = "* "
 	}
 	rightLabel := rightDirty + m.rightPath.Get()
+	// Identical badge between vs and right file path.
+	if m.diffView != nil {
+		if res := m.diffView.Result().Get(); res != nil && res.Status == DiffStatusIdentical {
+			headerChildren = append(headerChildren,
+				ui.Text("(identical)",
+					ui.WithStyle(ui.NewStyle(
+						ui.Foreground(ui.RGB(147, 197, 253)),
+						ui.FontSize(11),
+					)),
+				),
+				ui.Spacer(ui.ItemWidth(8)),
+			)
+		}
+	}
+
 	headerChildren = append(headerChildren,
 		ui.Text(rightLabel,
 			ui.WithStyle(ui.NewStyle(

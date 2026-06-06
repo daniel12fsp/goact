@@ -42,6 +42,53 @@ func TestDiffPaneRenderingEmptyDiff(t *testing.T) {
 	}
 }
 
+func TestDiffPaneRenderingIdenticalEmpty(t *testing.T) {
+	result := signal.New(&DiffResult{
+		LeftFile:  "a.txt",
+		RightFile: "b.txt",
+		Lines:     nil,
+		Status:    DiffStatusIdentical,
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
+
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
+	node := pane.Render(nil)
+
+	if node == nil {
+		t.Fatal("expected node")
+	}
+	// Message text should be "Files are identical (empty)."
+	if len(node.Children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(node.Children))
+	}
+}
+
+func TestDiffPaneRenderingIdenticalNonEmpty(t *testing.T) {
+	result := signal.New(&DiffResult{
+		LeftFile:  "a.txt",
+		RightFile: "b.txt",
+		Status:    DiffStatusIdentical,
+		Lines: []DiffLine{
+			{Op: DiffContext, LeftLineNo: 1, RightLineNo: 1, LeftText: "hello", RightText: "hello"},
+			{Op: DiffContext, LeftLineNo: 2, RightLineNo: 2, LeftText: "world", RightText: "world"},
+		},
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
+
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
+	node := pane.Render(nil)
+
+	if node == nil {
+		t.Fatal("expected node")
+	}
+	// Should render both context lines, not a message.
+	if len(node.Children) != 2 {
+		t.Fatalf("expected 2 line rows for identical non-empty, got %d", len(node.Children))
+	}
+}
+
 func TestDiffPaneRenderingWithLines(t *testing.T) {
 	result := signal.New(&DiffResult{
 		LeftFile:  "a.txt",

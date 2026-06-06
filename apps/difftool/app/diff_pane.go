@@ -64,6 +64,9 @@ func (dp *DiffPane) Render(props any) *ui.Node {
 
 	lines := res.Lines
 	if len(lines) == 0 {
+		if res.Status == DiffStatusIdentical {
+			return renderDiffPaneMessage(dp.viewport, "Files are identical (empty).")
+		}
 		return renderDiffPaneMessage(dp.viewport, "Files are identical.")
 	}
 

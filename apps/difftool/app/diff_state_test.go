@@ -24,6 +24,22 @@ func TestDetectChunksNoLines(t *testing.T) {
 	}
 }
 
+func TestDetectChunksIdenticalStatus(t *testing.T) {
+	ds := newTestDiffState()
+	// Non-empty identical result — should produce no chunks.
+	ds.diffResult.Set(&DiffResult{
+		Status: DiffStatusIdentical,
+		Lines: []DiffLine{
+			{Op: DiffContext, LeftLineNo: 1, RightLineNo: 1, LeftText: "x", RightText: "x"},
+			{Op: DiffContext, LeftLineNo: 2, RightLineNo: 2, LeftText: "y", RightText: "y"},
+		},
+	})
+	ds.DetectChunks()
+	if len(ds.GetChunks()) != 0 {
+		t.Fatalf("expected no chunks for Identical status, got %d", len(ds.GetChunks()))
+	}
+}
+
 func TestDetectChunksAllContext(t *testing.T) {
 	ds := newTestDiffState()
 	ds.diffResult.Set(&DiffResult{

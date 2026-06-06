@@ -199,7 +199,7 @@ func (ds *DiffState) InitialDiff() {
 // DetectChunks scans the current DiffResult and builds the chunk list.
 func (ds *DiffState) DetectChunks() {
 	res := ds.diffResult.Get()
-	if res == nil || len(res.Lines) == 0 {
+	if res == nil || len(res.Lines) == 0 || res.Status == DiffStatusIdentical {
 		ds.mu.Lock()
 		ds.chunks = nil
 		ds.mu.Unlock()

@@ -258,6 +258,31 @@ func TestDiffViewRenderWithEmptyResultShowsMessage(t *testing.T) {
 	}
 }
 
+func TestDiffViewRenderWithIdenticalNonEmptyRendersContent(t *testing.T) {
+	left := signal.New("")
+	right := signal.New("")
+	offset := signal.New(0)
+
+	dv := NewDiffView(NewDiffEngine(), left, right, offset, 600)
+	dv.diffResult.Set(&DiffResult{
+		Status: DiffStatusIdentical,
+		Lines: []DiffLine{
+			{Op: DiffContext, LeftLineNo: 1, RightLineNo: 1, LeftText: "hello", RightText: "hello"},
+			{Op: DiffContext, LeftLineNo: 2, RightLineNo: 2, LeftText: "world", RightText: "world"},
+		},
+	})
+
+	ctx := context.Background()
+	tree, _ := ui.Convert(dv.Render(nil), ctx, nil)
+
+	if !findRenderText(&tree.Root, "hello") {
+		t.Error("expected identical content 'hello' in rendered output")
+	}
+	if !findRenderText(&tree.Root, "world") {
+		t.Error("expected identical content 'world' in rendered output")
+	}
+}
+
 func TestDiffViewScrollKeyEvents(t *testing.T) {
 	left := signal.New("")
 	right := signal.New("")
