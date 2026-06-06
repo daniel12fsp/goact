@@ -233,6 +233,11 @@ func (ds *DiffState) DetectChunks() {
 	}
 
 	const ctx = chunkContextLines
+	// mergeGap: max DiffResult lines between changed runs to merge into one chunk.
+	const mergeGap = chunkContextLines
+
+	var lastRunEnd int // end of the last run merged into current chunk
+
 	for _, r := range runs {
 		start := r.start - ctx
 		if start < 0 {
@@ -248,7 +253,8 @@ func (ds *DiffState) DetectChunks() {
 			changed = append(changed, i)
 		}
 
-		if len(chunks) > 0 && start <= chunks[len(chunks)-1].EndLine {
+		// Merge with previous chunk only if changed regions are close in the DiffResult.
+		if len(chunks) > 0 && r.start-lastRunEnd <= mergeGap {
 			prev := &chunks[len(chunks)-1]
 			if end > prev.EndLine {
 				prev.EndLine = end
@@ -261,6 +267,7 @@ func (ds *DiffState) DetectChunks() {
 				ChangedLines: changed,
 			})
 		}
+		lastRunEnd = r.end
 	}
 
 	ds.mu.Lock()

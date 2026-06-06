@@ -7,20 +7,26 @@ description: Debug blank/invisible UI output in the toolkit rendering pipeline. 
 
 Systematic methodology for debugging when UI renders blank or invisible despite correct render tree and layout dimensions.
 
-## Pipeline Layers (verify in order)
+## Architecture
+
+The pipeline has TWO rasterizer backends that share the same Render Tree → Layout → Draw Ops pipeline but execute DIFFERENT pixel generation code:
 
 ```
 Render Tree → Layout (Positioned Nodes) → Draw Ops → Rasterizer → Pixel Buffer
+                                                          ├── Headless (renderer/headless/renderer.go)
+                                                          └── X11      (renderer/x11/raster.go)
 ```
 
-Each layer transforms output. A bug at any layer means downstream layers inherit broken input. Verify each layer independently before moving down.
+A bug may appear in one rasterizer but not the other. When headless tests pass but X11 shows blank/invisible output, the bug is in the X11 rasterizer's text rendering, font resolution, or clip handling.
 
-## Step 1: Integration Test With Real Input
+**Core principle:** Start by testing through BOTH rasterizers. If they diverge, the diff points to the exact rasterizer-specific code path.
 
-Write a test that exercises the EXACT user scenario. Don't use stubs or mock engines — use real files, real diff engines, real everything.
+## Step 0: Check Which Rasterizer Is Affected
+
+Write a test that runs the EXACT scenario through the headless rasterizer:
 
 ```go
-func TestMyViewWithRealFiles(t *testing.T) {
+func TestMyViewHeadless(t *testing.T) {
     m := NewMyViewWithFiles("testdata/a.txt", "testdata/b.txt", 600)
     m.view.Set(MyViewDiff)
 
@@ -28,12 +34,11 @@ func TestMyViewWithRealFiles(t *testing.T) {
     ctx, cancel := context.WithCancel(context.Background())
     defer cancel()
 
-    // Trigger Mount + async computation.
     imgLoader := toolkitimage.NewLoader(toolkitimage.DefaultProvider(0))
     node := m.Render(vp)
     ui.Convert(node, ctx, imgLoader)
 
-    // Wait for async goroutines to finish.
+    // Wait for async goroutines.
     deadline := time.After(2 * time.Second)
     for !isReady(m) {
         select {
@@ -47,13 +52,31 @@ func TestMyViewWithRealFiles(t *testing.T) {
     // Re-render to pick up computed results.
     node2 := m.Render(vp)
     tree, _ := ui.Convert(node2, ctx, imgLoader)
-    ...
+
+    positioned, _ := layout.LayoutNode(&tree.Root, vp)
+    ops := layout.BuildDrawOps(positioned)
+
+    fp := resolveTestFontProvider()
+    rast := renderhless.NewRasterizer(styles.DefaultRegistry(), fp)
+    buf := rast.Snapshot(int(vp.Width), int(vp.Height), ops)
+
+    // Verify text is visible in the pixel buffer.
+    b := countBrightPixels(buf, int(vp.Width), expectedY, expectedX, 20, 8)
+    if b < 10 {
+        t.Errorf("BUG in headless: text invisible at (%d,%d)", expectedX, expectedY)
+    }
+
+    if os.Getenv("UPDATE_BASELINE") != "" {
+        renderhless.SavePNG(buf, "testdata/myview_baseline.png")
+    }
 }
 ```
 
-Key pattern: `Render → Convert(wait) → wait → Render → Convert(verify)` — the first Convert triggers Mount, the second picks up async results.
+- **If headless PASSES but X11 is blank:** the bug is in the X11 rasterizer (font, clip, color). Go to Step 5.
+- **If headless FAILS:** the bug is upstream (render tree, layout, draw ops). Go to Step 1.
+- **If BOTH fail:** use the headless path to debug faster, then verify the fix in X11.
 
-## Step 2: Verify Render Tree
+## Step 1: Verify Render Tree
 
 Check that text-bearing nodes exist in the tree and have non-empty text:
 
@@ -76,7 +99,7 @@ func findRenderText(rn *render.RenderNode, substr string) bool {
 
 If text is missing from the render tree, the bug is in Component.Render() or ui.Convert(). Don't proceed until text is present.
 
-## Step 3: Verify Layout
+## Step 2: Verify Layout
 
 Check positioned nodes have non-zero dimensions in the expected area:
 
@@ -101,7 +124,7 @@ for _, pn := range positioned {
 
 If positioned nodes show correct text and dimensions, the bug is downstream. If zero-area, check flex item props (FlexItem, ItemHeight, etc.) in the Component's Render method.
 
-## Step 4: Verify Draw Ops
+## Step 3: Verify Draw Ops
 
 Check that text draw ops exist with correct data and style:
 
@@ -123,9 +146,9 @@ t.Logf("style: fg=%+v bg=%+v fontsize=%.1f fontfamily=%q",
     rs.Foreground, rs.Background, rs.FontSize, rs.FontFamily)
 ```
 
-## Step 5: Isolate Rasterizer (Diff Working vs Broken)
+## Step 4: Isolate Rasterizer (Headless)
 
-Extract a single text op from the failing scenario and replay it through a FRESH rasterizer:
+Extract a single text op from the failing scenario and replay it through a FRESH headless rasterizer:
 
 ```go
 // Find one text op from the failing ops.
@@ -146,8 +169,98 @@ bright := countBrightPixels(buf, 50, 28, 8, 8)
 t.Logf("replay bright pixels: %d (expected > 10)", bright)
 ```
 
-- If replay WORKS: the draw ops are valid. Bug is in the FULL op sequence (paint order, clipping, masking).
+- If replay WORKS: the draw ops are valid. Bug is in the FULL op sequence (paint order, clipping, masking) or in the X11 rasterizer. Go to Step 5 or Step 6.
 - If replay FAILS: the draw ops themselves are wrong (bad style, missing font, wrong Kind).
+
+## Step 5: Debug X11 Rasterizer (headless passes, X11 blank)
+
+When headless renders text correctly but X11 shows blank/invisible output, check these in order:
+
+### 5a: Check font provider is set
+
+The X11 rasterizer must have a `fontProvider` set. Without it, `rasterizeText` returns nil silently:
+
+```go
+// In the X11 renderer setup:
+if rast.fontProvider == nil {
+    t.Fatal("X11 rasterizer has no font provider — SetFontProvider was never called")
+}
+```
+
+### 5b: Check font family resolution matches headless
+
+The X11 rasterizer must resolve font family/size from the style, NOT hardcode values. Verify the resolved font exists:
+
+```go
+fontFamily, fontSize := rast.resolveFont(op.Style)
+t.Logf("X11 resolved font: family=%q size=%.1f", fontFamily, fontSize)
+
+face := rast.getFontFace(fontFamily, fontSize)
+if face == nil {
+    t.Fatalf("X11 font face is nil for family=%q size=%.1f. Check fontProvider.Available(): %v",
+        fontFamily, fontSize, rast.fontProvider.Available())
+}
+```
+
+If `face == nil`, the font family doesn't exist in the provider. The fallback chain is: style.FontFamily → defaultFontCandidates (arial, dejavu sans, liberation sans, helvetica, noto sans) → first available → "bitmap".
+
+### 5c: Capture X11 window snapshot and compare to headless
+
+The X11 renderer has `CaptureWindow()` which reads back the rendered window pixels. Compare to headless output:
+
+```go
+// Headless snapshot.
+rastHL := renderhless.NewRasterizer(styles.DefaultRegistry(), fp)
+bufHL := rastHL.Snapshot(width, height, ops)
+
+// X11 snapshot — requires a running X11 display (real or Xvfb).
+bufX11, err := x11Renderer.CaptureWindow()
+if err != nil {
+    t.Fatalf("X11 CaptureWindow: %v", err)
+}
+
+// Compare.
+if !renderhless.Equal(bufHL, bufX11) {
+    // Find first differing pixel.
+    for i := 0; i < len(bufHL.Pixels); i++ {
+        if bufHL.Pixels[i] != bufX11.Pixels[i] {
+            px := i / 4
+            t.Errorf("first pixel diff at (%d,%d): headless=%02x%02x%02x%02x x11=%02x%02x%02x%02x",
+                px%width, px/width,
+                bufHL.Pixels[i], bufHL.Pixels[i+1], bufHL.Pixels[i+2], bufHL.Pixels[i+3],
+                bufX11.Pixels[i], bufX11.Pixels[i+1], bufX11.Pixels[i+2], bufX11.Pixels[i+3])
+            break
+        }
+    }
+}
+```
+
+### 5d: Check X11 clip stack
+
+The X11 rasterizer uses its own clip stack (`rasterClipStack`). Verify text ops aren't being clipped out:
+
+```go
+// In the X11 rasterizer trace output, check if clip rect is valid:
+// cr = cs.current() should be non-empty for the text region.
+// If the text rect is fully outside the current clip, nothing renders.
+```
+
+### 5e: Check X11 glyph pixel placement
+
+The X11 `renderTextPixels` computes `baseline - g.BearingY + row`. Verify the glyphs land within the destination buffer:
+
+```go
+for _, rn := range runes {
+    g := face.Glyph(rn)
+    if g == nil { continue }
+    px := drawOriginX + g.BearingX
+    py := baseline - g.BearingY
+    if px < dstX0 || px+g.Width > dstX1 || py < dstY0 || py+g.Height > dstY1 {
+        t.Errorf("glyph %c falls outside dst buffer: glyph=(%d,%d) dst=(%d,%d,%d,%d)",
+            rn, px, py, dstX0, dstY0, dstX1, dstY1)
+    }
+}
+```
 
 ## Step 6: Inspect Full Op Sequence
 
@@ -226,17 +339,39 @@ if os.Getenv("UPDATE_BASELINE") != "" {
 
 Run with `UPDATE_BASELINE=1 go test -run MyBaselineTest -count=1`.
 
+## X11 Snapshot Baseline
+
+For X11 rendering (requires a display), capture the real window output:
+
+```go
+// After rendering one frame through the X11 pipeline:
+buf, err := x11Renderer.CaptureWindow()
+if err != nil {
+    t.Fatalf("CaptureWindow: %v", err)
+}
+if os.Getenv("UPDATE_X11_BASELINE") != "" {
+    renderhless.SavePNG(buf, "testdata/myview_x11_baseline.png")
+}
+```
+
 ## Common Root Causes (by layer)
 
-| Layer | Common Bug | Check |
-|---|---|---|
-| Render Tree | Component returns nil/empty | `findRenderText` |
-| Render Tree | Async result not propagated | Wait + re-render |
-| Layout | Zero width/height | Missing FlexItem/ItemHeight |
-| Layout | Stack positions all at same y:0 | Stack doesn't handle Row children |
-| Draw Ops | Text op has wrong Kind/no Data | `op.Kind != DrawOpText` |
-| Draw Ops | Style resolves to transparent fg | `rs.Foreground` alpha check |
-| Op Sequence | Clip without ClipPop | Kind counts: 4 present, 5 missing |
-| Op Sequence | Background rect after text | Op order inspection |
-| Rasterizer | Font not loading | `face == nil` in getFontFace |
-| Rasterizer | Wrong font family | Style.FontFamily resolves to unknown name |
+| Layer | Rasterizer | Common Bug | Check |
+|---|---|---|---|
+| Render Tree | Both | Component returns nil/empty | `findRenderText` |
+| Render Tree | Both | Async result not propagated | Wait + re-render |
+| Layout | Both | Zero width/height | Missing FlexItem/ItemHeight |
+| Layout | Both | Stack positions all at same y:0 | Stack doesn't handle Row children |
+| Draw Ops | Both | Text op has wrong Kind/no Data | `op.Kind != DrawOpText` |
+| Draw Ops | Both | Style resolves to transparent fg | `rs.Foreground` alpha check |
+| Op Sequence | Both | Clip without ClipPop | Kind counts: 4 present, 5 missing |
+| Op Sequence | Both | Background rect after text | Op order inspection |
+| Rasterizer | Headless | Font not loading | `face == nil` in getFontFace |
+| Rasterizer | Headless | Wrong font family | Style.FontFamily resolves to unknown name |
+| Rasterizer | **X11** | **Font provider not set** | `r.fontProvider == nil` — text ops silently return nil |
+| Rasterizer | **X11** | **Hardcoded font family** | `Face("bitmap", 12)` ignores style.FontFamily — font doesn't exist in system provider |
+| Rasterizer | **X11** | **Font face load fails silently** | `face, err := ...; if err != nil { return nil }` — no fallback |
+| Rasterizer | **X11** | **Style.FontSize ignored** | Hardcoded size 12 instead of resolving from style |
+| Rasterizer | **X11** | **No font cache** | Every Face() call re-parses the font, unlike headless which caches |
+| Rasterizer | **X11** | **Clip rect excludes text** | X11 clip stack may differ from headless clip stack |
+| Rasterizer | **X11** | **Glyph placement off-screen** | `PutImage` coordinates or `dstX0/dstY0` don't match actual glyph positions |

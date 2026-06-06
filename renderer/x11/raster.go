@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"sort"
+	"strings"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -41,6 +43,7 @@ type Rasterizer struct {
 	height             int
 	registry           *styles.Registry
 	fontProvider       font.Provider
+	fontCache          map[string]font.Face
 	cursorBlinkVisible bool
 }
 
@@ -55,6 +58,7 @@ func NewRasterizer(conn *xgb.Conn, window xproto.Window, width, height int, regi
 		width:              width,
 		height:             height,
 		registry:           registry,
+		fontCache:          make(map[string]font.Face),
 		cursorBlinkVisible: true,
 	}
 }
@@ -369,8 +373,9 @@ func (r *Rasterizer) rasterizeText(op *layout.DrawOp, gc xproto.Gcontext, cs *ra
 	if r.fontProvider == nil {
 		return nil
 	}
-	face, err := r.fontProvider.Face("bitmap", 12)
-	if err != nil {
+	fontFamily, fontSize := r.resolveFont(op.Style)
+	face := r.getFontFace(fontFamily, fontSize)
+	if face == nil {
 		return nil
 	}
 
@@ -743,6 +748,79 @@ func normalizeSelectionX11(start, end, runeCount int) (int, int) {
 
 func clipRectContainsX11(r image.Rectangle, x, y int) bool {
 	return x >= r.Min.X && x < r.Max.X && y >= r.Min.Y && y < r.Max.Y
+}
+
+// --- font resolution (mirrors headless behavior) ---
+
+// defaultFontCandidatesX11 lists common system fonts in priority order.
+var defaultFontCandidatesX11 = []string{
+	"arial",
+	"dejavu sans",
+	"liberation sans",
+	"helvetica",
+	"noto sans",
+}
+
+// resolveFont returns the font family and size from the style, with fallback.
+func (r *Rasterizer) resolveFont(sid styles.ID) (family string, size float64) {
+	size = 12
+	if r.registry != nil && sid != "" {
+		if rs, ok := r.registry.Resolve(sid); ok {
+			family = strings.TrimSpace(rs.FontFamily)
+			if rs.FontSize > 0 {
+				size = rs.FontSize
+			}
+		}
+	}
+
+	if r.fontProvider == nil {
+		return "bitmap", size
+	}
+
+	avail := r.fontProvider.Available()
+	sorted := append([]string(nil), avail...)
+	sort.Strings(sorted)
+	availByLower := make(map[string]string, len(sorted))
+	for _, a := range sorted {
+		key := strings.ToLower(strings.TrimSpace(a))
+		if key != "" {
+			availByLower[key] = a
+		}
+	}
+
+	if family != "" {
+		if actual, ok := availByLower[strings.ToLower(family)]; ok {
+			return actual, size
+		}
+	}
+
+	for _, candidate := range defaultFontCandidatesX11 {
+		if actual, ok := availByLower[candidate]; ok {
+			return actual, size
+		}
+	}
+
+	if len(sorted) > 0 {
+		return sorted[0], size
+	}
+	return "bitmap", size
+}
+
+// getFontFace returns a cached font.Face for the given family and size.
+func (r *Rasterizer) getFontFace(family string, size float64) font.Face {
+	if r.fontProvider == nil {
+		return nil
+	}
+	key := fmt.Sprintf("%s:%.1f", family, size)
+	if f, ok := r.fontCache[key]; ok {
+		return f
+	}
+	f, err := r.fontProvider.Face(family, size)
+	if err != nil {
+		return nil
+	}
+	r.fontCache[key] = f
+	return f
 }
 
 // --- clip stack ---

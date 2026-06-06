@@ -268,8 +268,8 @@ func TestMeldDiffViewSnapshotBaseline(t *testing.T) {
 	}
 
 	// Verify visible text in the left pane at known glyph positions.
-	b1 := countBright(buf.Pixels, int(vp.Width), 50, 28, 40, 8)
-	b3 := countBright(buf.Pixels, int(vp.Width), 50, 68, 40, 8)
+	b1 := countBright(buf.Pixels, int(vp.Width), 28, 40, 8)
+	b3 := countBright(buf.Pixels, int(vp.Width), 68, 40, 8)
 	t.Logf("bright pixels: line1=%d line3=%d", b1, b3)
 	if b1 < 10 || b3 < 10 {
 		t.Errorf("diff text not visible: line1=%d line3=%d", b1, b3)
@@ -293,7 +293,8 @@ func resolveTestFontProvider() font.Provider {
 	return font.BitmapProvider()
 }
 
-func countBright(pixels []byte, width, x, y, w, h int) int {
+func countBright(pixels []byte, width, y, w, h int) int {
+	const x = 50
 	c := 0
 	for dy := 0; dy < h; dy++ {
 		for dx := 0; dx < w; dx++ {
