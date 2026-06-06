@@ -215,16 +215,16 @@ func TestAxisString(t *testing.T) {
 func TestErrInvalidConfig(t *testing.T) {
 	t.Parallel()
 	err := ErrInvalidConfig("test error")
-	if err.Error() != "config: test error" {
-		t.Errorf("ErrInvalidConfig.Error() = %q, want %q", err.Error(), "config: test error")
+	if err.Error() != "core: config [test error]" {
+		t.Errorf("ErrInvalidConfig.Error() = %q, want %q", err.Error(), "core: config [test error]")
 	}
 }
 
 func TestErrInvalidTransition(t *testing.T) {
 	t.Parallel()
 	err := ErrInvalidTransition("bad transition")
-	if err.Error() != "transition: bad transition" {
-		t.Errorf("ErrInvalidTransition.Error() = %q, want %q", err.Error(), "transition: bad transition")
+	if err.Error() != "core: transition [bad transition]" {
+		t.Errorf("ErrInvalidTransition.Error() = %q, want %q", err.Error(), "core: transition [bad transition]")
 	}
 }
 

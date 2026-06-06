@@ -1,8 +1,8 @@
 package flex
 
 import (
-	"fmt"
 	"math"
+	"toolkit/ferror"
 )
 
 // MarginAutoSentinel is stored in Item.Margin to indicate a CSS "auto" margin.
@@ -23,15 +23,11 @@ func isMarginMainAuto(it Item, mainIsWidth bool) (startAuto, endAuto bool) {
 // ErrUnsupportedWritingMode is returned when an input implies a non-LTR
 // or vertical writing mode, which is outside the content-box compatibility
 // preview scope (REQ-CSS-011).
-var ErrUnsupportedWritingMode = fmt.Errorf(
-	"unsupported writing mode: only LTR horizontal-tb is supported in the content-box compatibility preview",
-)
+var ErrUnsupportedWritingMode = ferror.Sentinel("flex", "writing-mode", "unsupported")
 
 // ErrUnsupportedTextDirection is returned when a CSS direction value
 // other than "ltr" is used (REQ-CSS-011).
-var ErrUnsupportedTextDirection = fmt.Errorf(
-	"unsupported text direction: only LTR is supported in the content-box compatibility preview",
-)
+var ErrUnsupportedTextDirection = ferror.Sentinel("flex", "direction", "unsupported")
 
 // ValidateWritingMode rejects unsupported CSS writing-mode values.
 // Accepted: "" (default), "horizontal-tb".
@@ -46,7 +42,7 @@ func ValidateWritingMode(s string) error {
 	case "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr":
 		return ErrUnsupportedWritingMode
 	default:
-		return fmt.Errorf("%q is not a valid writing-mode value", s)
+		return ferror.Errorf("flex", "ParseWritingMode", s, nil)
 	}
 }
 
@@ -63,7 +59,7 @@ func ValidateTextDirection(s string) error {
 	case "rtl":
 		return ErrUnsupportedTextDirection
 	default:
-		return fmt.Errorf("%q is not a valid direction value", s)
+		return ferror.Errorf("flex", "ParseTextDirection", s, nil)
 	}
 }
 

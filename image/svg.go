@@ -2,7 +2,6 @@ package image
 
 import (
 	"bytes"
-	"errors"
 	"image"
 	"os"
 	"path/filepath"
@@ -12,11 +11,12 @@ import (
 	"github.com/srwiley/rasterx"
 
 	"toolkit/core"
+	"toolkit/ferror"
 )
 
 // ErrSVGNotCached is returned by SVGProvider.Load when the requested SVG path
 // has not been warmed in the cache.
-var ErrSVGNotCached = errors.New("svg not cached")
+var ErrSVGNotCached = ferror.Sentinel("image", "GetSVG", "not_cached")
 
 // SVGHandle is an opaque reference to a cached SVG rasterisation.
 type SVGHandle struct {
@@ -66,12 +66,12 @@ func (p *SVGProvider) warmBytes(name string, data []byte) error {
 
 	w, h := iconSize(icon)
 	if w <= 0 || h <= 0 {
-		return errors.New("svg has invalid viewBox dimensions")
+		return ferror.Errorf("image", "RenderSVG", "invalid_viewBox", nil)
 	}
 
 	rgba := rasterize(icon, w, h)
 	if rgba == nil {
-		return errors.New("svg rasterization produced nil image")
+		return ferror.Errorf("image", "RenderSVG", "nil_raster", nil)
 	}
 
 	p.mu.Lock()

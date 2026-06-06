@@ -4,8 +4,8 @@ package x11
 
 import (
 	"encoding/binary"
-	"fmt"
 	"sync"
+	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -36,14 +36,14 @@ type X11Window struct {
 func OpenX11Display(displayName string) (*xgb.Conn, *xproto.ScreenInfo, error) {
 	conn, err := xgb.NewConnDisplay(displayName)
 	if err != nil {
-		return nil, nil, fmt.Errorf("x11: cannot connect to display %q: %w", displayName, err)
+		return nil, nil, ferror.ErrorfWith("x11", "OpenX11Display", err, "display=%q", displayName)
 	}
 
 	setup := xproto.Setup(conn)
 	screen := setup.DefaultScreen(conn)
 	if screen == nil {
 		conn.Close()
-		return nil, nil, fmt.Errorf("x11: no default screen on display %q", displayName)
+		return nil, nil, ferror.ErrorfWith("x11", "OpenX11Display", nil, "no_default_screen display=%q", displayName)
 	}
 
 	return conn, screen, nil
@@ -59,18 +59,18 @@ func OpenX11Display(displayName string) (*xgb.Conn, *xproto.ScreenInfo, error) {
 // caller; call conn.Close() separately.
 func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height int, title string) (*X11Window, error) {
 	if conn == nil {
-		return nil, fmt.Errorf("x11: nil connection")
+		return nil, ferror.Errorf("x11", "NewX11Window", "nil_conn", nil)
 	}
 	if screen == nil {
-		return nil, fmt.Errorf("x11: nil screen")
+		return nil, ferror.Errorf("x11", "NewX11Window", "nil_screen", nil)
 	}
 	if width <= 0 || height <= 0 {
-		return nil, fmt.Errorf("x11: invalid window dimensions %dx%d", width, height)
+		return nil, ferror.ErrorfWith("x11", "NewX11Window", nil, "w=%d h=%d", width, height)
 	}
 
 	win, err := xproto.NewWindowId(conn)
 	if err != nil {
-		return nil, fmt.Errorf("x11: NewWindowId: %w", err)
+		return nil, ferror.Errorf("x11", "NewX11Window", "NewWindowId", err)
 	}
 
 	bgPixel := screen.BlackPixel
@@ -106,19 +106,19 @@ func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height
 		values,
 	).Check()
 	if err != nil {
-		return nil, fmt.Errorf("x11: CreateWindow: %w", err)
+		return nil, ferror.Errorf("x11", "NewX11Window", "CreateWindow", err)
 	}
 
 	// Graphics context for drawing.
 	gc, err := xproto.NewGcontextId(conn)
 	if err != nil {
 		xproto.DestroyWindow(conn, win)
-		return nil, fmt.Errorf("x11: NewGcontextId: %w", err)
+		return nil, ferror.Errorf("x11", "NewX11Window", "NewGcontextId", err)
 	}
 	err = xproto.CreateGCChecked(conn, gc, xproto.Drawable(win), 0, nil).Check()
 	if err != nil {
 		xproto.DestroyWindow(conn, win)
-		return nil, fmt.Errorf("x11: CreateGC: %w", err)
+		return nil, ferror.Errorf("x11", "NewX11Window", "CreateGC", err)
 	}
 
 	w := &X11Window{
@@ -247,7 +247,7 @@ func (w *X11Window) Map() error {
 	defer w.mu.Unlock()
 
 	if w.closed {
-		return fmt.Errorf("x11: window is closed")
+		return ferror.Errorf("x11", "Map", "window_closed", nil)
 	}
 	return xproto.MapWindowChecked(w.conn, w.window).Check()
 }
@@ -326,7 +326,7 @@ var AtomDeleteWindow xproto.Atom
 func InitCloseAtoms(conn *xgb.Conn) error {
 	delWinReply, err := xproto.InternAtom(conn, false, 16, "WM_DELETE_WINDOW").Reply()
 	if err != nil {
-		return fmt.Errorf("x11: InternAtom(WM_DELETE_WINDOW): %w", err)
+		return ferror.Errorf("x11", "InitCloseAtoms", "InternAtom_WM_DELETE_WINDOW", err)
 	}
 	AtomDeleteWindow = delWinReply.Atom
 	return nil
@@ -340,7 +340,7 @@ func InitCloseAtoms(conn *xgb.Conn) error {
 // screen size from ScreenInfo is returned.
 func GetPrimaryScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo) (width, height int, err error) {
 	if conn == nil || screen == nil {
-		return 0, 0, fmt.Errorf("x11: nil connection or screen")
+		return 0, 0, ferror.Errorf("x11", "GetPrimaryScreenGeometry", "nil_conn_or_screen", nil)
 	}
 
 	// Try _NET_WORKAREA from root window.

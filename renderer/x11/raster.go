@@ -21,6 +21,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -81,7 +82,7 @@ func (r *Rasterizer) SetFontProvider(fp font.Provider) {
 // freed before return.
 func (r *Rasterizer) Rasterize(ops []layout.DrawOp, gc xproto.Gcontext) error {
 	if r.conn == nil {
-		return fmt.Errorf("x11: rasterizer: nil connection")
+		return ferror.Errorf("x11", "Rasterize", "nil_conn", nil)
 	}
 	if len(ops) == 0 {
 		return nil
@@ -91,11 +92,11 @@ func (r *Rasterizer) Rasterize(ops []layout.DrawOp, gc xproto.Gcontext) error {
 	if paintGC == 0 {
 		newGC, err := xproto.NewGcontextId(r.conn)
 		if err != nil {
-			return fmt.Errorf("x11: rasterizer: NewGcontextId: %w", err)
+			return ferror.Errorf("x11", "Rasterize", "NewGcontextId", err)
 		}
 		err = xproto.CreateGCChecked(r.conn, newGC, xproto.Drawable(r.window), 0, nil).Check()
 		if err != nil {
-			return fmt.Errorf("x11: rasterizer: CreateGC: %w", err)
+			return ferror.Errorf("x11", "Rasterize", "CreateGC", err)
 		}
 		paintGC = newGC
 		defer xproto.FreeGC(r.conn, paintGC)
@@ -203,7 +204,7 @@ func (r *Rasterizer) rasterizeBorder(op *layout.DrawOp, gc xproto.Gcontext, cs *
 func (r *Rasterizer) resolvePixelColor(sid styles.ID) (uint32, error) {
 	rs, ok := r.resolveStyle(sid)
 	if !ok {
-		return 0, fmt.Errorf("x11: no colour for style %q", sid)
+		return 0, ferror.ErrorfWith("x11", "resolvePixelColor", nil, "style=%q", sid)
 	}
 
 	_, _, _, a := rs.Background.RGBA()
@@ -216,13 +217,13 @@ func (r *Rasterizer) resolvePixelColor(sid styles.ID) (uint32, error) {
 		return colorToPixel(rs.Foreground), nil
 	}
 
-	return 0, fmt.Errorf("x11: style %q has no visible colour", sid)
+	return 0, ferror.ErrorfWith("x11", "resolvePixelColor", nil, "no_visible style=%q", sid)
 }
 
 func (r *Rasterizer) resolveBorderPixelColor(sid styles.ID) (uint32, error) {
 	rs, ok := r.resolveStyle(sid)
 	if !ok {
-		return 0, fmt.Errorf("x11: no colour for style %q", sid)
+		return 0, ferror.ErrorfWith("x11", "resolvePixelColor", nil, "style=%q", sid)
 	}
 
 	_, _, _, a := rs.Border.Color.RGBA()

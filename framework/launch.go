@@ -4,8 +4,7 @@ package framework
 
 import (
 	"context"
-	"fmt"
-	"os"
+	"toolkit/ferror"
 
 	headlessdriver "toolkit/adapter/headless"
 	x11driver "toolkit/adapter/x11"
@@ -31,21 +30,21 @@ import (
 func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	cfg, err := buildLaunchConfig(app, opts)
 	if err != nil {
-		return fmt.Errorf("framework: %w", err)
+		return ferror.Errorf("framework", "Launch", "buildLaunchConfig", err)
 	}
 
 	driver, _, _, err := bootstrap(cfg)
 	if err != nil {
-		return fmt.Errorf("framework: %w", err)
+		return ferror.Errorf("framework", "Launch", "bootstrap", err)
 	}
 	defer func() {
 		if cerr := driver.Close(); cerr != nil {
-			fmt.Fprintf(os.Stderr, "error: driver close: %v\n", cerr)
+			core.EmitError("driver close", cerr)
 		}
 	}()
 	defer func() {
 		if cerr := app.Close(); cerr != nil {
-			fmt.Fprintf(os.Stderr, "error: app close: %v\n", cerr)
+			core.EmitError("app close", cerr)
 		}
 	}()
 
@@ -57,7 +56,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		if d, ok := driver.(core.FrameBufferDrawer); ok {
 			return d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels})
 		}
-		return fmt.Errorf("driver does not support frame buffer drawing")
+		return ferror.Sentinel("framework", "Launch", "driver missing FrameBufferDrawer")
 	}
 
 	// Snapshot mode: render one frame, save PNG, return.
@@ -76,7 +75,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		ImageLoader: toolkitimage.NewLoader(toolkitimage.DefaultProvider(0)),
 	})
 	if exitCode != 0 {
-		return fmt.Errorf("framework: exit code %d", exitCode)
+		return ferror.ErrorfWith("framework", "Launch", nil, "exitCode=%d", exitCode)
 	}
 	return nil
 }
@@ -141,7 +140,7 @@ func bootstrap(cfg core.LaunchConfig) (core.Driver, int, int, error) {
 
 	wc := core.WindowConfig{Width: wPx, Height: hPx}
 	if _, err := driver.Init(wc); err != nil {
-		return nil, 0, 0, fmt.Errorf("driver init: %w", err)
+		return nil, 0, 0, ferror.ErrorfWith("framework", "bootstrap", err, "w=%d h=%d", wc.Width, wc.Height)
 	}
 
 	return driver, wPx, hPx, nil
@@ -170,15 +169,15 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	// Push to driver for visibility.
 	if d, ok := driver.(core.FrameBufferDrawer); ok {
 		if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
-			fmt.Fprintf(os.Stderr, "error: snapshot draw: %v\n", err)
+			core.EmitError("snapshot draw", err)
 		}
 	}
 	if err := driver.Present(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: snapshot present: %v\n", err)
+		core.EmitError("snapshot present", err)
 	}
 
 	if err := renderhless.SavePNG(buf, opts.Snapshot); err != nil {
-		return fmt.Errorf("snapshot save: %w", err)
+		return ferror.ErrorfWith("framework", "snapshot", err, "path=%q", opts.Snapshot)
 	}
 	return nil
 }

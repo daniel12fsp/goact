@@ -130,8 +130,8 @@ func TestValidateContainerConfig_UnsupportedBoxSizing(t *testing.T) {
 	if !strings.Contains(msg, "border-box") {
 		t.Fatalf("expected error to mention 'border-box':\n%s", msg)
 	}
-	if !strings.Contains(msg, "unsupported") {
-		t.Fatalf("expected error to mention unsupported:\n%s", msg)
+	if !strings.Contains(msg, "ValidateBoxSizing") {
+		t.Fatalf("expected error to mention ValidateBoxSizing:\n%s", msg)
 	}
 }
 

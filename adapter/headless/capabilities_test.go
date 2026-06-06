@@ -73,7 +73,7 @@ func TestUnsupportedCapError(t *testing.T) {
 	if !IsUnsupported(err) {
 		t.Error("unsupportedCapError should report as unsupported")
 	}
-	if err.Error() != "headless: unsupported capability: hardware-acceleration" {
+	if err.Error() != "headless: Check [hardware-acceleration]: headless: Capability [unsupported]" {
 		t.Errorf("unexpected error message: %q", err.Error())
 	}
 }
@@ -105,7 +105,7 @@ func TestDriverImplementsCapabilitiesMethod(t *testing.T) {
 }
 
 func TestMissingDependencySentinel(t *testing.T) {
-	if ErrMissingDependency.Error() != "headless: missing required dependency" {
+	if ErrMissingDependency.Error() != "headless: Capability [missing_dependency]" {
 		t.Errorf("unexpected ErrMissingDependency message: %q", ErrMissingDependency.Error())
 	}
 	if !errors.Is(ErrMissingDependency, ErrMissingDependency) {

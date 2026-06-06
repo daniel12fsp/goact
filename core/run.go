@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"toolkit/ferror"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
@@ -60,6 +61,7 @@ type runState struct {
 	lastW      int
 	lastH      int
 	mounted    []ui.MountedComponent
+	frameErrs  []ferror.Diagnostics
 }
 
 // processFrame handles one active frame: render, layout, draw, present.
@@ -92,11 +94,11 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 	s.pipeline.UpdateTree(hits)
 
 	if err := s.renderFn(w, h, ops, s.rt.CursorBlinkVisible()); err != nil {
-		fmt.Fprintf(os.Stderr, "error: render frame: %v\n", err)
+		s.emitError("render frame", err)
 		return true
 	}
 	if err := driver.Present(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: driver present: %v\n", err)
+		s.emitError("driver present", err)
 		return true
 	}
 	s.rt.EndFrame()
@@ -107,7 +109,9 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 			FrameIndex:         cs.TotalFrames + cs.IdleFrames - 1,
 			TotalFrameDuration: clk.Since(frameStart),
 			Rendered:           true,
+			Errors:             s.frameErrs,
 		}
+		s.frameErrs = nil
 		if err := s.diagWriter.WriteFrame(diag); err != nil {
 			fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
 		}
@@ -125,7 +129,9 @@ func (s *runState) recordIdleFrame() {
 		FrameIndex:    cs.TotalFrames + cs.IdleFrames - 1,
 		Rendered:      false,
 		SkippedReason: "clean",
+		Errors:        s.frameErrs,
 	}
+	s.frameErrs = nil
 	if err := s.diagWriter.WriteFrame(diag); err != nil {
 		fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
 	}
@@ -156,7 +162,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 
 	if mc, ok := app.(ui.MountedComponent); ok {
 		if err := mc.Mount(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "error: app mount: %v\n", err)
+			EmitError("app mount", err)
 			closeDriverAndApp(driver, app)
 			return 1
 		}
@@ -192,7 +198,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	for range ticker.C {
 		events, err := driver.Poll()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "error: driver poll: %v\n", err)
+			EmitError("driver poll", err)
 			break
 		}
 		if pipeline.Process(events, app) {
@@ -221,7 +227,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	// Unmount all components in reverse mount order.
 	for i := len(state.mounted) - 1; i >= 0; i-- {
 		if err := state.mounted[i].Unmount(); err != nil {
-			fmt.Fprintf(os.Stderr, "error: component unmount: %v\n", err)
+			EmitError("component unmount", err)
 		}
 	}
 	closeDriverAndApp(driver, app)
@@ -231,9 +237,30 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 // closeDriverAndApp handles cleanup, logging any errors.
 func closeDriverAndApp(driver Driver, app AppDefinition) {
 	if err := driver.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: driver close: %v\n", err)
+		EmitError("driver close", err)
 	}
 	if err := app.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "error: app close: %v\n", err)
+		EmitError("app close", err)
 	}
+}
+
+// emitError writes a framework error to stderr and accumulates it for
+// the current frame's diagnostic output.
+func (s *runState) emitError(label string, err error) {
+	EmitError(label, err)
+	if fe := ferror.As(err); fe != nil {
+		s.frameErrs = append(s.frameErrs, fe.ToDiagnostics())
+	} else if s.diagWriter != nil {
+		s.frameErrs = append(s.frameErrs, ferror.Diagnostics{
+			Op:       label,
+			Source:   "core",
+			Severity: ferror.SevError.String(),
+			Error:    err.Error(),
+		})
+	}
+}
+
+// EmitError writes a framework-level error to stderr with a label.
+func EmitError(label string, err error) {
+	fmt.Fprintf(os.Stderr, "error: %s: %v\n", label, err)
 }

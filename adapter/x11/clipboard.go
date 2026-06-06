@@ -2,10 +2,9 @@ package x11
 
 import (
 	"encoding/binary"
-	"errors"
-	"fmt"
 	"sync"
 	"time"
+	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -36,8 +35,8 @@ const (
 
 // Sentinel errors for clipboard selection operations.
 var (
-	ErrSelectionTimeout     = errors.New("x11: clipboard selection request timed out")
-	ErrSelectionUnavailable = errors.New("x11: no owner for selection")
+	ErrSelectionTimeout     = ferror.Sentinel("x11", "ReadSelection", "timeout")
+	ErrSelectionUnavailable = ferror.Sentinel("x11", "ReadSelection", "no_owner")
 )
 
 // ClipboardReadFunc is an injectable seam for reading an X11 selection.
@@ -183,7 +182,7 @@ func NewX11Clipboard(conn *xgb.Conn, win xproto.Window, timeout time.Duration) (
 	}
 	atoms, err := initClipboardAtoms(conn)
 	if err != nil {
-		return nil, fmt.Errorf("x11: clipboard atom init: %w", err)
+		return nil, ferror.Errorf("x11", "NewClipboard", "atom_init", err)
 	}
 	c := &clipboard{
 		timeout:  timeout,
@@ -206,7 +205,7 @@ func initClipboardAtoms(conn *xgb.Conn) (clipboardAtoms, error) {
 	intern := func(name string) (xproto.Atom, error) {
 		reply, err := xproto.InternAtom(conn, false, uint16(len(name)), name).Reply()
 		if err != nil {
-			return 0, fmt.Errorf("InternAtom(%s): %w", name, err)
+			return 0, ferror.ErrorfWith("x11", "internAtom", err, "name=%s", name)
 		}
 		return reply.Atom, nil
 	}
@@ -292,10 +291,10 @@ func (c *clipboard) x11Write(sel SelectionAtom, data []byte) error {
 	// Verify ownership.
 	reply, err := xproto.GetSelectionOwner(c.conn, selAtom).Reply()
 	if err != nil {
-		return fmt.Errorf("x11: GetSelectionOwner after write: %w", err)
+		return ferror.Errorf("x11", "writeSelection", "GetSelectionOwner", err)
 	}
 	if reply.Owner != c.win {
-		return fmt.Errorf("x11: failed to claim selection ownership (owner=%d, our window=%d)", reply.Owner, c.win)
+		return ferror.ErrorfWith("x11", "writeSelection", nil, "owner=%d our=%d", reply.Owner, c.win)
 	}
 
 	return nil
@@ -320,7 +319,7 @@ func (c *clipboard) HandleSelectionNotifyEvent(ev xproto.SelectionNotifyEvent) {
 	reply, err := xproto.GetProperty(c.conn, true, c.win, propAtom,
 		xproto.GetPropertyTypeAny, 0, 1024*1024).Reply()
 	if err != nil {
-		c.resolvePending(propAtom, readResult{err: fmt.Errorf("x11: GetProperty: %w", err)})
+		c.resolvePending(propAtom, readResult{err: ferror.Errorf("x11", "readSelection", "GetProperty", err)})
 		return
 	}
 	if reply.Type == 0 {
@@ -331,7 +330,7 @@ func (c *clipboard) HandleSelectionNotifyEvent(ev xproto.SelectionNotifyEvent) {
 	// Convert INCR (incremental transfer) target: reads large data.
 	// For now, handle direct data or incremental.
 	if isINCRAtom(reply.Type) {
-		c.resolvePending(propAtom, readResult{err: fmt.Errorf("x11: INCR transfer not yet supported")})
+		c.resolvePending(propAtom, readResult{err: ferror.Sentinel("x11", "readSelection", "INCR_unsupported")})
 		return
 	}
 
@@ -615,7 +614,7 @@ func (c *clipboard) HandleSelectionRequest(sel SelectionAtom, target TargetAtom)
 	}
 	c.storedMu.RUnlock()
 	if !ok {
-		return errors.New("x11: no data stored for selection")
+		return ferror.Sentinel("x11", "ReadSelection", "no_data")
 	}
 
 	_ = target // target selection is implicit — all stored data is UTF-8

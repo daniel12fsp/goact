@@ -2,7 +2,7 @@ package headless
 
 import (
 	"errors"
-	"fmt"
+	"toolkit/ferror"
 
 	"toolkit/core"
 )
@@ -12,11 +12,11 @@ var (
 	// ErrUnsupported is returned when a requested optional capability is
 	// not supported by the headless driver. Callers should check with
 	// IsUnsupported before treating the error as a capability failure.
-	ErrUnsupported = errors.New("headless: unsupported capability")
+	ErrUnsupported = ferror.Sentinel("headless", "Capability", "unsupported")
 
 	// ErrMissingDependency is returned when a required dependency is
 	// missing and the driver cannot initialise safely.
-	ErrMissingDependency = errors.New("headless: missing required dependency")
+	ErrMissingDependency = ferror.Sentinel("headless", "Capability", "missing_dependency")
 )
 
 // IsUnsupported reports whether err indicates an unsupported capability.
@@ -46,5 +46,5 @@ func (d *Driver) Capabilities() core.Capabilities {
 
 // unsupportedCapError wraps an ErrUnsupported with a descriptive message.
 func unsupportedCapError(capName string) error {
-	return fmt.Errorf("%w: %s", ErrUnsupported, capName)
+	return ferror.Errorf("headless", "Check", capName, ErrUnsupported)
 }

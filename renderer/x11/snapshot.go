@@ -12,12 +12,11 @@
 package x11
 
 import (
-	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"os"
 	"os/exec"
+	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -44,12 +43,12 @@ type GetImageFunc func(x, y, width, height int) (data []byte, depth byte, err er
 func CaptureWindowPixels(getImage GetImageFunc, width, height int) (*adapter.PixelBuffer, error) {
 	data, depth, err := getImage(0, 0, width, height)
 	if err != nil {
-		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "GetImage", err)
 	}
 
 	expected := width * height * 4
 	if len(data) < expected {
-		return nil, fmt.Errorf("x11: snapshot: expected at least %d bytes from GetImage, got %d", expected, len(data))
+		return nil, ferror.ErrorfWith("x11", "CaptureWindow", nil, "insufficient_data expected=%d got=%d", expected, len(data))
 	}
 
 	buf := adapter.NewPixelBuffer(width, height)
@@ -102,7 +101,7 @@ func NewGetImageFromConn(conn *xgb.Conn, window xproto.Window) GetImageFunc {
 			0xFFFFFFFF, // plane mask: all planes
 		).Reply()
 		if err != nil {
-			return nil, 0, fmt.Errorf("x11: GetImage: %w", err)
+			return nil, 0, ferror.Errorf("x11", "readPixels", "GetImage", err)
 		}
 		return reply.Data, reply.Depth, nil
 	}
@@ -195,4 +194,4 @@ func CheckX11Env() error {
 
 // ErrNoDisplay is returned by CheckX11Env when no X11 display or Xvfb
 // binary is available.
-var ErrNoDisplay = errors.New("x11: no DISPLAY set and Xvfb not found on PATH")
+var ErrNoDisplay = ferror.Sentinel("x11", "NewRenderer", "no_display_and_no_xvfb")

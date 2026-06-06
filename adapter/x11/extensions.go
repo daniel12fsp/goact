@@ -1,8 +1,8 @@
 package x11
 
 import (
-	"errors"
 	"time"
+	"toolkit/ferror"
 
 	"toolkit/core"
 )
@@ -11,23 +11,23 @@ import (
 var (
 	// ErrX11IMENotAvailable is returned when IME operations are attempted
 	// but the platform IME support is not available.
-	ErrX11IMENotAvailable = errors.New("x11: IME not available")
+	ErrX11IMENotAvailable = ferror.Sentinel("x11", "IME", "not_available")
 
 	// ErrX11DnDNotAvailable is returned when drag-and-drop operations are
 	// attempted but the XDND protocol is not available.
-	ErrX11DnDNotAvailable = errors.New("x11: XDND not available")
+	ErrX11DnDNotAvailable = ferror.Sentinel("x11", "XDND", "not_available")
 
 	// ErrX11ATSpiNotAvailable is returned when AT-SPI operations are
 	// attempted but the accessibility bus is not available.
-	ErrX11ATSpiNotAvailable = errors.New("x11: AT-SPI not available")
+	ErrX11ATSpiNotAvailable = ferror.Sentinel("x11", "AT-SPI", "not_available")
 
 	// ErrX11SHMNotAvailable is returned when MIT-SHM shared memory
 	// operations are attempted but not available.
-	ErrX11SHMNotAvailable = errors.New("x11: MIT-SHM not available")
+	ErrX11SHMNotAvailable = ferror.Sentinel("x11", "MIT-SHM", "not_available")
 
 	// ErrX11RenderNotAvailable is returned when XRender operations are
 	// attempted but not available.
-	ErrX11RenderNotAvailable = errors.New("x11: XRender not available")
+	ErrX11RenderNotAvailable = ferror.Sentinel("x11", "XRender", "not_available")
 )
 
 // ---------------------------------------------------------------------------

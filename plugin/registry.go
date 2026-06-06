@@ -1,7 +1,7 @@
 // Package plugin defines typed plugin metadata and a dependency-resolving registry.
 package plugin
 
-import "fmt"
+import "toolkit/ferror"
 
 // ID uniquely identifies a plugin.
 type ID string
@@ -49,7 +49,7 @@ func (r *Registry) Resolve() ([]Info, error) {
 	visit = func(id ID) error {
 		switch visited[id] {
 		case 1:
-			return fmt.Errorf("plugin %q: circular dependency detected", id)
+			return ferror.ErrorfWith("plugin", "Register", nil, "circular id=%q", id)
 		case 2:
 			return nil
 		}
@@ -57,7 +57,7 @@ func (r *Registry) Resolve() ([]Info, error) {
 
 		info, ok := r.plugins[id]
 		if !ok {
-			return fmt.Errorf("plugin %q: dependency not registered", id)
+			return ferror.ErrorfWith("plugin", "Register", nil, "missing_dep id=%q", id)
 		}
 
 		for _, depID := range info.Dependencies {

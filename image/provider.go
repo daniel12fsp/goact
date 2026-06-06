@@ -1,7 +1,6 @@
 package image
 
 import (
-	"errors"
 	stdlibimage "image"
 	_ "image/jpeg" // register JPEG decoder
 	_ "image/png"  // register PNG decoder
@@ -10,11 +9,12 @@ import (
 	"sync"
 
 	"toolkit/core"
+	"toolkit/ferror"
 )
 
 // ErrNotCached is returned by Provider.Load when the requested image path
 // has not been warmed in the cache.
-var ErrNotCached = errors.New("image not cached")
+var ErrNotCached = ferror.Sentinel("image", "GetImage", "not_cached")
 
 // Handle is an opaque reference to a cached image.
 // The underlying path is unexported — callers interact only through Provider.

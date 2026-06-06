@@ -1,17 +1,17 @@
 package x11
 
 import (
-	"errors"
 	"toolkit/core"
+	"toolkit/ferror"
 	"toolkit/font"
 )
 
 // Sentinel errors for the X11 renderer seam layer.
 var (
-	ErrGLTextureCreate   = errors.New("x11: GL texture create not available")
-	ErrGLFontAtlasCreate = errors.New("x11: GL font atlas create not available")
-	ErrGLImageUpload     = errors.New("x11: GL image upload not available")
-	ErrX11Paint          = errors.New("x11: paint not available")
+	ErrGLTextureCreate   = ferror.Sentinel("x11", "GLTextureCreate", "not_available")
+	ErrGLFontAtlasCreate = ferror.Sentinel("x11", "GLFontAtlasCreate", "not_available")
+	ErrGLImageUpload     = ferror.Sentinel("x11", "GLImageUpload", "not_available")
+	ErrX11Paint          = ferror.Sentinel("x11", "Paint", "not_available")
 )
 
 // TextureID is an opaque handle to an OpenGL texture object.

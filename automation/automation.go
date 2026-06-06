@@ -9,8 +9,8 @@ package automation
 
 import (
 	"context"
-	"fmt"
 	"time"
+	"toolkit/ferror"
 
 	"toolkit/core"
 	"toolkit/flex"
@@ -76,10 +76,10 @@ func Find(h *testkit.Harness, app core.AppDefinition, matchers ...Matcher) (*Ele
 		}
 	}
 	if len(matches) == 0 {
-		return nil, fmt.Errorf("automation: no element found matching %d matcher(s)", len(matchers))
+		return nil, ferror.ErrorfWith("automation", "Find", nil, "no_match matchers=%d", len(matchers))
 	}
 	if len(matches) > 1 {
-		return nil, fmt.Errorf("automation: %d elements found matching %d matcher(s); use a more specific query or FindAll", len(matchers), len(matchers))
+		return nil, ferror.ErrorfWith("automation", "Find", nil, "ambiguous=%d matchers=%d", len(matchers), len(matchers))
 	}
 	return elementFromNode(h, app, matches[0]), nil
 }
@@ -108,7 +108,7 @@ func (e *Element) Click() error {
 	}
 	region, err := e.locateRegion()
 	if err != nil {
-		return fmt.Errorf("automation: click: %w", err)
+		return ferror.Errorf("automation", "Click", "locate_failed", err)
 	}
 
 	x := region.Rect.X + region.Rect.Width/2
@@ -130,7 +130,7 @@ func (e *Element) Type(text string) error {
 	}
 	// Focus the element first.
 	if err := e.Click(); err != nil {
-		return fmt.Errorf("automation: type: %w", err)
+		return ferror.Errorf("automation", "Type", "click_failed", err)
 	}
 
 	for _, ch := range text {
@@ -163,7 +163,7 @@ func (e *Element) locateRegion() (layout.HitRegion, error) {
 			return r, nil
 		}
 	}
-	return layout.HitRegion{}, fmt.Errorf("element %q not found in layout (may have been removed)", e.instanceKey)
+	return layout.HitRegion{}, ferror.ErrorfWith("automation", "locateRegion", nil, "key=%q", e.instanceKey)
 }
 
 // renderApp renders the app into a RenderTree. It ensures the runtime

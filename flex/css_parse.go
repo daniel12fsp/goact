@@ -1,9 +1,9 @@
 package flex
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
+	"toolkit/ferror"
 )
 
 const (
@@ -17,14 +17,14 @@ const (
 func ParseNumber(s string) (float64, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid number")
+		return 0, ferror.Errorf("flex", "ParseNumber", "empty", nil)
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil {
-		return 0, fmt.Errorf("%q is not a valid number", s)
+		return 0, ferror.Errorf("flex", "ParseNumber", s, nil)
 	}
 	if v != v || v > 1e308 || v < -1e308 {
-		return 0, fmt.Errorf("%q is not a finite number", s)
+		return 0, ferror.Errorf("flex", "ParseNumber", s, nil)
 	}
 	return v, nil
 }
@@ -34,14 +34,14 @@ func ParseNumber(s string) (float64, error) {
 func ParseInteger(s string) (int, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid integer")
+		return 0, ferror.Errorf("flex", "ParseInteger", "empty", nil)
 	}
 	if strings.Contains(s, ".") {
-		return 0, fmt.Errorf("%q is not a valid integer", s)
+		return 0, ferror.Errorf("flex", "ParseInteger", s, nil)
 	}
 	v, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("%q is not a valid integer", s)
+		return 0, ferror.Errorf("flex", "ParseInteger", s, nil)
 	}
 	return int(v), nil
 }
@@ -54,7 +54,7 @@ func ParseNonNegativeNumber(s string) (float64, error) {
 		return 0, err
 	}
 	if v < 0 {
-		return 0, fmt.Errorf("%q is negative; non-negative number required", s)
+		return 0, ferror.Errorf("flex", "ParseNonNegativeNumber", s, nil)
 	}
 	return v, nil
 }
@@ -67,7 +67,7 @@ func ParsePXLength(s string) (CSSLengthValue, error) {
 	raw := s
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return CSSLengthValue{}, fmt.Errorf("empty string is not a valid length")
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePXLength", "empty", nil)
 	}
 
 	// "0" and "0px" are both valid zero lengths.
@@ -76,16 +76,16 @@ func ParsePXLength(s string) (CSSLengthValue, error) {
 	}
 
 	if !strings.HasSuffix(s, "px") {
-		return CSSLengthValue{}, fmt.Errorf("%q is not a valid px length; missing \"px\" suffix or unsupported unit", s)
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePXLength", s, nil)
 	}
 
 	numStr := strings.TrimSuffix(s, "px")
 	v, err := strconv.ParseFloat(numStr, 64)
 	if err != nil {
-		return CSSLengthValue{}, fmt.Errorf("%q is not a valid px length", s)
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePXLength", s, nil)
 	}
 	if v != v || v > 1e308 || v < -1e308 {
-		return CSSLengthValue{}, fmt.Errorf("%q is not a finite px length", s)
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePXLength", s, nil)
 	}
 
 	return CSSLengthValue{Kind: CSSLengthPX, Value: v, Raw: raw}, nil
@@ -98,20 +98,20 @@ func ParsePercentage(s string) (CSSLengthValue, error) {
 	raw := s
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return CSSLengthValue{}, fmt.Errorf("empty string is not a valid percentage")
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePercentage", "empty", nil)
 	}
 
 	if !strings.HasSuffix(s, "%") {
-		return CSSLengthValue{}, fmt.Errorf("%q is not a valid percentage; missing \"%%\" suffix", s)
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePercentage", s, nil)
 	}
 
 	numStr := strings.TrimSuffix(s, "%")
 	v, err := strconv.ParseFloat(numStr, 64)
 	if err != nil {
-		return CSSLengthValue{}, fmt.Errorf("%q is not a valid percentage", s)
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePercentage", s, nil)
 	}
 	if v != v || v > 1e308 || v < -1e308 {
-		return CSSLengthValue{}, fmt.Errorf("%q is not a finite percentage", s)
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParsePercentage", s, nil)
 	}
 
 	return CSSLengthValue{Kind: CSSLengthPercent, Value: v, Raw: raw}, nil
@@ -125,7 +125,7 @@ func ParseFlexBasis(s string) (CSSLengthValue, error) {
 	raw := s
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return CSSLengthValue{}, fmt.Errorf("empty string is not a valid flex-basis")
+		return CSSLengthValue{}, ferror.Errorf("flex", "ParseFlexBasis", "empty", nil)
 	}
 
 	// Keywords.
@@ -162,7 +162,7 @@ func ParseFlexBasis(s string) (CSSLengthValue, error) {
 		return lv, nil
 	}
 
-	return CSSLengthValue{}, fmt.Errorf("%q is not a valid flex-basis; expected auto, content, 0, px length, or percentage", s)
+	return CSSLengthValue{}, ferror.Errorf("flex", "ParseFlexBasis", s, nil)
 }
 
 // ParseDirection parses a flex-direction CSS token.
@@ -170,7 +170,7 @@ func ParseFlexBasis(s string) (CSSLengthValue, error) {
 func ParseDirection(s string) (Direction, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid flex-direction")
+		return 0, ferror.Errorf("flex", "ParseDirection", "empty", nil)
 	}
 	switch strings.ToLower(s) {
 	case "row":
@@ -182,7 +182,7 @@ func ParseDirection(s string) (Direction, error) {
 	case "column-reverse":
 		return DirectionColumnReverse, nil
 	default:
-		return 0, fmt.Errorf("%q is not a valid flex-direction token", s)
+		return 0, ferror.Errorf("flex", "ParseDirection", s, nil)
 	}
 }
 
@@ -191,7 +191,7 @@ func ParseDirection(s string) (Direction, error) {
 func ParseWrap(s string) (Wrap, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid flex-wrap")
+		return 0, ferror.Errorf("flex", "ParseWrap", "empty", nil)
 	}
 	switch strings.ToLower(s) {
 	case "nowrap":
@@ -201,7 +201,7 @@ func ParseWrap(s string) (Wrap, error) {
 	case "wrap-reverse":
 		return WrapReverse, nil
 	default:
-		return 0, fmt.Errorf("%q is not a valid flex-wrap token", s)
+		return 0, ferror.Errorf("flex", "ParseWrap", s, nil)
 	}
 }
 
@@ -211,7 +211,7 @@ func ParseWrap(s string) (Wrap, error) {
 func ParseJustifyContent(s string) (Justify, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid justify-content")
+		return 0, ferror.Errorf("flex", "ParseJustifyContent", "empty", nil)
 	}
 	switch strings.ToLower(s) {
 	case cssFlexStart:
@@ -227,7 +227,7 @@ func ParseJustifyContent(s string) (Justify, error) {
 	case "space-evenly":
 		return JustifySpaceEvenly, nil
 	default:
-		return 0, fmt.Errorf("%q is not a valid justify-content token", s)
+		return 0, ferror.Errorf("flex", "ParseJustifyContent", s, nil)
 	}
 }
 
@@ -236,7 +236,7 @@ func ParseJustifyContent(s string) (Justify, error) {
 func ParseAlignItems(s string) (AlignItems, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid align-items")
+		return 0, ferror.Errorf("flex", "ParseAlignItems", "empty", nil)
 	}
 	switch strings.ToLower(s) {
 	case cssFlexStart:
@@ -250,7 +250,7 @@ func ParseAlignItems(s string) (AlignItems, error) {
 	case "baseline":
 		return AlignItemsBaseline, nil
 	default:
-		return 0, fmt.Errorf("%q is not a valid align-items token", s)
+		return 0, ferror.Errorf("flex", "ParseAlignItems", s, nil)
 	}
 }
 
@@ -259,7 +259,7 @@ func ParseAlignItems(s string) (AlignItems, error) {
 func ParseAlignSelf(s string) (AlignSelf, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid align-self")
+		return 0, ferror.Errorf("flex", "ParseAlignSelf", "empty", nil)
 	}
 	switch strings.ToLower(s) {
 	case "auto":
@@ -275,7 +275,7 @@ func ParseAlignSelf(s string) (AlignSelf, error) {
 	case "baseline":
 		return AlignSelfBaseline, nil
 	default:
-		return 0, fmt.Errorf("%q is not a valid align-self token", s)
+		return 0, ferror.Errorf("flex", "ParseAlignSelf", s, nil)
 	}
 }
 
@@ -285,7 +285,7 @@ func ParseAlignSelf(s string) (AlignSelf, error) {
 func ParseAlignContent(s string) (AlignContent, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("empty string is not a valid align-content")
+		return 0, ferror.Errorf("flex", "ParseAlignContent", "empty", nil)
 	}
 	switch strings.ToLower(s) {
 	case cssFlexStart:
@@ -301,7 +301,7 @@ func ParseAlignContent(s string) (AlignContent, error) {
 	case "stretch":
 		return AlignContentStretch, nil
 	default:
-		return 0, fmt.Errorf("%q is not a valid align-content token", s)
+		return 0, ferror.Errorf("flex", "ParseAlignContent", s, nil)
 	}
 }
 
@@ -317,7 +317,7 @@ func ValidateBoxSizing(s string) error {
 		return nil
 	}
 	if strings.EqualFold(s, "border-box") {
-		return fmt.Errorf("box-sizing: border-box is unsupported in the content-box compatibility preview")
+		return ferror.Errorf("flex", "ValidateBoxSizing", "border-box", nil)
 	}
-	return fmt.Errorf("%q is not a valid box-sizing value", s)
+	return ferror.Errorf("flex", "ValidateBoxSizing", s, nil)
 }

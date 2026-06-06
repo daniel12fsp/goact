@@ -15,7 +15,7 @@
 package x11
 
 import (
-	"fmt"
+	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -105,7 +105,7 @@ func NewRendererWithSeams(seams RendererSeams, width, height int) *Renderer {
 // placeholder paint seam for backward compatibility.
 func (r *Renderer) Render(frame render.RenderFrame) error {
 	if r.closed {
-		return fmt.Errorf("x11: renderer is closed")
+		return ferror.Errorf("x11", "Render", "closed", nil)
 	}
 
 	if len(frame.DrawOps) == 0 {
@@ -130,7 +130,7 @@ func (r *Renderer) Render(frame render.RenderFrame) error {
 // the RenderFrame conversion step.
 func (r *Renderer) Rasterize(ops []layout.DrawOp) error {
 	if r.closed {
-		return fmt.Errorf("x11: renderer is closed")
+		return ferror.Errorf("x11", "Rasterize", "closed", nil)
 	}
 	return r.rasterizeFunc(ops)
 }
@@ -154,7 +154,7 @@ func (r *Renderer) SetFontProvider(fp font.Provider) {
 // Returns an error if the renderer is closed or the GetImage request fails.
 func (r *Renderer) CaptureWindow() (*adapter.PixelBuffer, error) {
 	if r.closed {
-		return nil, fmt.Errorf("x11: renderer is closed")
+		return nil, ferror.Errorf("x11", "CaptureWindow", "closed", nil)
 	}
 
 	reply, err := xproto.GetImage(
@@ -166,7 +166,7 @@ func (r *Renderer) CaptureWindow() (*adapter.PixelBuffer, error) {
 		0xFFFFFFFF,
 	).Reply()
 	if err != nil {
-		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "GetImage", err)
 	}
 
 	buf := adapter.NewPixelBuffer(r.width, r.height)

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"toolkit/ferror"
 )
 
 // nextArg returns the next argument after the current index, advancing i by 1.
@@ -11,7 +13,7 @@ import (
 func nextArg(args []string, i *int) (string, error) {
 	idx := *i + 1
 	if idx >= len(args) {
-		return "", fmt.Errorf("missing value")
+		return "", ferror.Sentinel("core", "nextArg", "no next arg")
 	}
 	*i = idx
 	return args[idx], nil
@@ -49,29 +51,29 @@ func ParseCLIArgs(args []string) (CLIOverrides, error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "--") {
-			return o, fmt.Errorf("cli: unsupported argument %q", arg)
+			return o, ferror.Errorf("core", "ParseCLIArgs", fmt.Sprintf("arg=%q", arg), nil)
 		}
 		name, val, hasExplicitVal := strings.Cut(arg, "=")
 		flagName := strings.TrimPrefix(name, "--")
 
 		if !SupportedCLIFlags[flagName] {
-			return o, fmt.Errorf("cli: unsupported flag %q", name)
+			return o, ferror.Errorf("core", "ParseCLIArgs", fmt.Sprintf("flag=%q", name), nil)
 		}
 
 		switch flagName {
 		case "headless":
 			if hasExplicitVal {
-				return o, fmt.Errorf("cli: --headless does not take a value")
+				return o, ferror.Errorf("core", "ParseCLIArgs", "flag=headless hasValue", nil)
 			}
 			o.Headless = true
 		case "snapshot":
 			if hasExplicitVal {
-				return o, fmt.Errorf("cli: --snapshot does not take a value")
+				return o, ferror.Errorf("core", "ParseCLIArgs", "flag=snapshot hasValue", nil)
 			}
 			o.Snapshot = true
 		case "diagnostics":
 			if hasExplicitVal {
-				return o, fmt.Errorf("cli: --diagnostics does not take a value")
+				return o, ferror.Errorf("core", "ParseCLIArgs", "flag=diagnostics hasValue", nil)
 			}
 			o.Diagnostics = true
 		case "width":
@@ -93,10 +95,10 @@ func ParseCLIArgs(args []string) (CLIOverrides, error) {
 			}
 			n, err := strconv.Atoi(strings.TrimSpace(v))
 			if err != nil {
-				return o, fmt.Errorf("cli: --fps value %q is not a valid integer", v)
+				return o, ferror.Errorf("core", "ParseCLIArgs", fmt.Sprintf("fps=%q", v), nil)
 			}
 			if n <= 0 {
-				return o, fmt.Errorf("cli: --fps value %d must be positive", n)
+				return o, ferror.Errorf("core", "ParseCLIArgs", fmt.Sprintf("fps=%d", n), nil)
 			}
 			o.FPS = n
 		}
@@ -109,11 +111,11 @@ func resolveFlagValue(flagName, val string, hasExplicitVal bool, args []string, 
 		var err error
 		val, err = nextArg(args, i)
 		if err != nil {
-			return "", fmt.Errorf("cli: --%s requires a value", flagName)
+			return "", ferror.Errorf("core", "ParseCLIArgs", fmt.Sprintf("flag=%s missingValue", flagName), nil)
 		}
 	}
 	if strings.TrimSpace(val) == "" {
-		return "", fmt.Errorf("cli: --%s value cannot be empty", flagName)
+		return "", ferror.Errorf("core", "ParseCLIArgs", fmt.Sprintf("flag=%s emptyValue", flagName), nil)
 	}
 	return val, nil
 }
@@ -155,11 +157,11 @@ func (c LaunchConfig) ApplyCLIOverrides(o CLIOverrides) LaunchConfig {
 func (c LaunchConfig) ResolveLaunchSizes(baseWidth, baseHeight int) (widthPx, heightPx int, err error) {
 	w, err := c.Width.Resolve(baseWidth)
 	if err != nil {
-		return 0, 0, fmt.Errorf("launch: %w", err)
+		return 0, 0, ferror.ErrorfWith("core", "ResolveLaunchSizes", err, "baseWidth=%d", baseWidth)
 	}
 	h, err := c.Height.Resolve(baseHeight)
 	if err != nil {
-		return 0, 0, fmt.Errorf("launch: %w", err)
+		return 0, 0, ferror.ErrorfWith("core", "ResolveLaunchSizes", err, "baseHeight=%d", baseHeight)
 	}
 	return w, h, nil
 }

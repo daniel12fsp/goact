@@ -7,7 +7,6 @@
 package system
 
 import (
-	"fmt"
 	"image"
 	"math"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"toolkit/ferror"
 
 	gofont "golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -141,7 +141,7 @@ func (p *Provider) Face(name string, size float64) (tkfont.Face, error) {
 	key := strings.ToLower(name)
 	paths, ok := p.files[key]
 	if !ok || len(paths) == 0 {
-		return nil, fmt.Errorf("system font provider: font %q not available", name)
+		return nil, ferror.ErrorfWith("font", "OpenFace", nil, "name=%q", name)
 	}
 
 	// Try each file for this family until we find one that parses.
@@ -158,7 +158,7 @@ func (p *Provider) Face(name string, size float64) (tkfont.Face, error) {
 		}
 		return newFace(data, sf, name, size)
 	}
-	return nil, fmt.Errorf("system font provider: failed to load font %q", name)
+	return nil, ferror.ErrorfWith("font", "OpenFace", nil, "load_failed name=%q", name)
 }
 
 // face implements tkfont.Face by wrapping an golang.org/x/image/font.Face.
@@ -183,7 +183,7 @@ func newFace(raw []byte, sf *sfnt.Font, name string, size float64) (*face, error
 		Hinting: gofont.HintingNone,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("system font provider: NewFace: %w", err)
+		return nil, ferror.Errorf("font", "OpenFace", "NewFace", err)
 	}
 
 	m := gof.Metrics()

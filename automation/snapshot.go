@@ -2,8 +2,8 @@ package automation
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
+	"toolkit/ferror"
 
 	adapter "toolkit/adapter/headless"
 	"toolkit/core"
@@ -37,7 +37,7 @@ func Snapshot(h *testkit.Harness, app core.AppDefinition, opts SnapshotOpts) err
 
 	if opts.Golden != "" {
 		if err := testkit.AssertPNGGolden(buf.Pixels, buf.Width, buf.Height, opts.Golden); err != nil {
-			return fmt.Errorf("automation: golden mismatch: %w", err)
+			return ferror.Errorf("automation", "assertGolden", "mismatch", err)
 		}
 	}
 	return nil

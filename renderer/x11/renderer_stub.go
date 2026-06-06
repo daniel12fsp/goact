@@ -3,7 +3,7 @@
 package x11
 
 import (
-	"errors"
+	"toolkit/ferror"
 	"toolkit/font"
 	"toolkit/layout"
 	"toolkit/styles"
@@ -13,7 +13,7 @@ import (
 
 // ErrX11Unavailable is returned by all stub renderer methods to indicate
 // that the X11 renderer backend is not available in this build.
-var ErrX11Unavailable = errors.New("x11: renderer not available")
+var ErrX11Unavailable = ferror.Sentinel("x11", "NewRenderer", "no_X11_build")
 
 // Rasterizer is a stub that implements the rendering primitives required
 // by the toolkit but returns ErrX11Unavailable for any operation that

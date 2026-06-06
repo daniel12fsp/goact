@@ -2,16 +2,16 @@ package headless
 
 import (
 	"bytes"
-	"errors"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"toolkit/ferror"
 
 	adapter "toolkit/adapter/headless"
 )
 
-var errInvalidImageDimensions = errors.New("headless: invalid image dimensions")
+var errInvalidImageDimensions = ferror.Sentinel("headless", "EncodePNG", "invalid_dims")
 
 // EncodePNG encodes a PixelBuffer into PNG-format bytes. The encoded PNG
 // uses NRGBA colour model so every pixel is explicitly stored regardless

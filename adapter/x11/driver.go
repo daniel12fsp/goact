@@ -3,10 +3,10 @@
 package x11
 
 import (
-	"fmt"
 	"math"
 	"sync"
 	"time"
+	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -103,7 +103,7 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	defer d.mu.Unlock()
 
 	if d.initialized {
-		return nil, fmt.Errorf("x11: driver already initialised")
+		return nil, ferror.Errorf("x11", "Init", "already_init", nil)
 	}
 
 	d.seams.NormalizeConfig(&config)
@@ -111,20 +111,20 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 
 	conn, screen, err := OpenX11Display("")
 	if err != nil {
-		return nil, fmt.Errorf("x11: init: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "display=default", err)
 	}
 
 	// Look up WM_DELETE_WINDOW atom for close event detection.
 	if err := InitCloseAtoms(conn); err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("x11: init: atom lookup: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "atom_lookup", err)
 	}
 
 	// Determine screen geometry and window position.
 	screenW, screenH, err := GetPrimaryScreenGeometry(conn, screen)
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("x11: init: cannot determine screen geometry: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "screen_geometry", err)
 	}
 
 	placement := d.placement
@@ -133,7 +133,7 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title)
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("x11: init: window creation: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "window_creation", err)
 	}
 
 	d.window = w
@@ -141,26 +141,26 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	// Map (show) the window.
 	if err := w.Map(); err != nil {
 		if cerr := w.Close(); cerr != nil {
-			return nil, fmt.Errorf("x11: init: map: %w (close: %w)", err, cerr)
+			return nil, ferror.Errorf("x11", "Init", "map, close_also_failed", err)
 		}
-		return nil, fmt.Errorf("x11: init: map: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "map", err)
 	}
 
 	// Sync to ensure window creation and mapping are complete.
 	if err := w.Sync(); err != nil {
 		if cerr := w.Close(); cerr != nil {
-			return nil, fmt.Errorf("x11: init: sync: %w (close: %w)", err, cerr)
+			return nil, ferror.Errorf("x11", "Init", "sync, close_also_failed", err)
 		}
-		return nil, fmt.Errorf("x11: init: sync: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "sync", err)
 	}
 
 	// Wire real X11 clipboard seams now that we have a connection and window.
 	x11Clip, err := NewX11Clipboard(conn, w.Window(), defaultClipboardTimeout)
 	if err != nil {
 		if cerr := w.Close(); cerr != nil {
-			return nil, fmt.Errorf("x11: init: clipboard: %w (close: %w)", err, cerr)
+			return nil, ferror.Errorf("x11", "Init", "clipboard, close_also_failed", err)
 		}
-		return nil, fmt.Errorf("x11: init: clipboard: %w", err)
+		return nil, ferror.Errorf("x11", "Init", "clipboard", err)
 	}
 	d.clipboard = x11Clip
 
@@ -220,14 +220,14 @@ func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
 	defer d.mu.Unlock()
 
 	if !d.initialized || d.closed || d.window == nil {
-		return fmt.Errorf("x11: driver not initialised or closed")
+		return ferror.Errorf("x11", "DrawPixelBuffer", "not_ready", nil)
 	}
 	if buf == nil {
-		return fmt.Errorf("x11: nil pixel buffer")
+		return ferror.Errorf("x11", "DrawPixelBuffer", "nil_buf", nil)
 	}
 	w, h := d.window.Size()
 	if buf.Width != w || buf.Height != h {
-		return fmt.Errorf("x11: pixel buffer size %dx%d does not match window %dx%d", buf.Width, buf.Height, w, h)
+		return ferror.ErrorfWith("x11", "DrawPixelBuffer", nil, "buf=%dx%d win=%dx%d", buf.Width, buf.Height, w, h)
 	}
 
 	const maxChunkBytes = 240 * 1024
@@ -289,13 +289,13 @@ func (d *Driver) Present() error {
 	defer d.mu.Unlock()
 
 	if !d.initialized || d.closed {
-		return fmt.Errorf("x11: driver not initialised or closed")
+		return ferror.Errorf("x11", "Present", "not_ready", nil)
 	}
 
 	// Request an input focus query as a round-trip sync.
 	_, err := xproto.GetInputFocus(d.window.Conn()).Reply()
 	if err != nil {
-		return fmt.Errorf("x11: present sync: %w", err)
+		return ferror.Errorf("x11", "Present", "sync", err)
 	}
 
 	d.presentCount++
@@ -346,11 +346,11 @@ func (d *Driver) SetCursor(shape core.CursorShape) error {
 	defer d.mu.Unlock()
 
 	if !d.initialized || d.closed {
-		return fmt.Errorf("x11: driver not initialised or closed")
+		return ferror.Errorf("x11", "SetCursor", "not_ready", nil)
 	}
 
 	if d.window == nil {
-		return fmt.Errorf("x11: no window")
+		return ferror.Errorf("x11", "SetCursor", "no_window", nil)
 	}
 
 	_ = d.seams.MapCursor(shape)
@@ -379,7 +379,7 @@ func (d *Driver) Chan() <-chan core.Event {
 
 // CreateImage implements core.Driver.CreateImage.
 func (d *Driver) CreateImage(_ core.ImageData) (core.ImageRef, error) {
-	return nil, fmt.Errorf("x11: CreateImage not supported without XRender")
+	return nil, ferror.Sentinel("x11", "CreateImage", "no_XRender")
 }
 
 // CaptureWindow reads back the rendered pixels of the X11 window via
@@ -396,7 +396,7 @@ func (d *Driver) CaptureWindow() (*adapter.PixelBuffer, error) {
 
 	if !d.initialized || d.closed || d.window == nil {
 		d.mu.Unlock()
-		return nil, fmt.Errorf("x11: driver not ready for snapshot")
+		return nil, ferror.Errorf("x11", "CaptureWindow", "not_ready", nil)
 	}
 
 	conn := d.window.Conn()
@@ -410,21 +410,21 @@ func (d *Driver) CaptureWindow() (*adapter.PixelBuffer, error) {
 	// then use GetImage on the pixmap (avoids BadMatch on Xvfb).
 	pid, err := xproto.NewPixmapId(conn)
 	if err != nil {
-		return nil, fmt.Errorf("x11: snapshot NewPixmapId: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "NewPixmapId", err)
 	}
 	if err := xproto.CreatePixmapChecked(conn, screen.RootDepth, pid, xproto.Drawable(screen.Root), uint16(w), uint16(h)).Check(); err != nil {
-		return nil, fmt.Errorf("x11: snapshot CreatePixmap: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "CreatePixmap", err)
 	}
 	defer xproto.FreePixmap(conn, pid)
 
 	// Copy window contents to pixmap (X11 CopyArea).
 	if err := xproto.CopyAreaChecked(conn, xproto.Drawable(d.window.Window()), xproto.Drawable(pid), gc, 0, 0, 0, 0, uint16(w), uint16(h)).Check(); err != nil {
-		return nil, fmt.Errorf("x11: snapshot CopyArea: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "CopyArea", err)
 	}
 
 	// Sync.
 	if _, err := xproto.GetInputFocus(conn).Reply(); err != nil {
-		return nil, fmt.Errorf("x11: snapshot sync: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "sync", err)
 	}
 
 	// Read from pixmap.
@@ -437,7 +437,7 @@ func (d *Driver) CaptureWindow() (*adapter.PixelBuffer, error) {
 		0xFFFFFFFF,
 	).Reply()
 	if err != nil {
-		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+		return nil, ferror.Errorf("x11", "CaptureWindow", "GetImage", err)
 	}
 
 	buf := adapter.NewPixelBuffer(w, h)
@@ -462,7 +462,7 @@ func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, er
 
 	if !d.initialized || d.closed || d.window == nil {
 		d.mu.Unlock()
-		return nil, fmt.Errorf("x11: driver not ready for snapshot")
+		return nil, ferror.Errorf("x11", "RenderAndCapture", "not_ready", nil)
 	}
 
 	conn := d.window.Conn()
@@ -475,10 +475,10 @@ func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, er
 	// Create an offscreen pixmap with the same depth as the root window.
 	pid, err := xproto.NewPixmapId(conn)
 	if err != nil {
-		return nil, fmt.Errorf("x11: snapshot NewPixmapId: %w", err)
+		return nil, ferror.Errorf("x11", "RenderAndCapture", "NewPixmapId", err)
 	}
 	if err := xproto.CreatePixmapChecked(conn, screen.RootDepth, pid, xproto.Drawable(screen.Root), uint16(w), uint16(h)).Check(); err != nil {
-		return nil, fmt.Errorf("x11: snapshot CreatePixmap: %w", err)
+		return nil, ferror.Errorf("x11", "RenderAndCapture", "CreatePixmap", err)
 	}
 	defer xproto.FreePixmap(conn, pid)
 
@@ -497,7 +497,7 @@ func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, er
 			if err := xproto.PolyFillRectangleChecked(conn, xproto.Drawable(pid), gc, []xproto.Rectangle{
 				{X: x, Y: y, Width: ww, Height: hh},
 			}).Check(); err != nil {
-				return nil, fmt.Errorf("x11: snapshot render: %w", err)
+				return nil, ferror.Errorf("x11", "RenderAndCapture", "render", err)
 			}
 		case layout.DrawOpText, layout.DrawOpImage, layout.DrawOpClip, layout.DrawOpClipPop:
 		}
@@ -505,7 +505,7 @@ func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, er
 
 	// Sync to ensure X server has processed all drawing commands.
 	if _, err := xproto.GetInputFocus(conn).Reply(); err != nil {
-		return nil, fmt.Errorf("x11: snapshot sync: %w", err)
+		return nil, ferror.Errorf("x11", "RenderAndCapture", "sync", err)
 	}
 
 	// Capture pixmap pixels via GetImage. Pixmaps always work with
@@ -519,7 +519,7 @@ func (d *Driver) RenderAndCapture(ops []layout.DrawOp) (*adapter.PixelBuffer, er
 		0xFFFFFFFF,
 	).Reply()
 	if err != nil {
-		return nil, fmt.Errorf("x11: snapshot GetImage: %w", err)
+		return nil, ferror.Errorf("x11", "RenderAndCapture", "GetImage", err)
 	}
 
 	buf := adapter.NewPixelBuffer(w, h)

@@ -1,9 +1,9 @@
 package headless
 
 import (
-	"fmt"
 	"sync"
 	"time"
+	"toolkit/ferror"
 
 	"toolkit/core"
 )
@@ -210,7 +210,7 @@ func (d *Driver) Clipboard() core.Clipboard {
 // CreateImage creates an in-memory image reference from the given pixel data.
 func (d *Driver) CreateImage(data core.ImageData) (core.ImageRef, error) {
 	if !data.Valid() {
-		return nil, fmt.Errorf("headless: invalid image data: %dx%d format=%d len(pixels)=%d",
+		return nil, ferror.ErrorfWith("headless", "CreateImage", nil, "w=%d h=%d fmt=%d len=%d",
 			data.Width, data.Height, data.Format, len(data.Pixels))
 	}
 	return &headlessImage{
@@ -357,7 +357,7 @@ func (d *Driver) WriteBackBuffer(pixels []byte) error {
 
 	expected := d.width * d.height * 4
 	if len(pixels) != expected {
-		return fmt.Errorf("headless: WriteBackBuffer: expected %d bytes, got %d", expected, len(pixels))
+		return ferror.ErrorfWith("headless", "WriteBackBuffer", nil, "expected=%d got=%d", expected, len(pixels))
 	}
 
 	d.backBuf = NewPixelBuffer(d.width, d.height)

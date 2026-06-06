@@ -1293,8 +1293,8 @@ func TestRequiredReturnsErrorOnEmpty(t *testing.T) {
 	})
 	if err := b.ValidationError(); err == nil {
 		t.Error("ValidationError() = nil, want error when Required and empty")
-	} else if err.Error() != "required" {
-		t.Errorf("ValidationError() = %q, want %q", err.Error(), "required")
+	} else if err.Error() != "input: Validate [required]" {
+		t.Errorf("ValidationError() = %q, want %q", err.Error(), "input: Validate [required]")
 	}
 }
 
@@ -1329,8 +1329,8 @@ func TestRequiredWithValidateCustom(t *testing.T) {
 	})
 	if err := b.ValidationError(); err == nil {
 		t.Error("ValidationError() = nil, want 'required' error on empty")
-	} else if err.Error() != "required" {
-		t.Errorf("ValidationError() = %q, want %q", err.Error(), "required")
+	} else if err.Error() != "input: Validate [required]" {
+		t.Errorf("ValidationError() = %q, want %q", err.Error(), "input: Validate [required]")
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"toolkit/ferror"
 )
 
 // FrameBudget is the target time per frame at 60 FPS (≈16.67 ms).
@@ -39,6 +41,9 @@ type FrameDiagnostics struct {
 
 	// SkippedReason is populated when Rendered is false.
 	SkippedReason string `json:"skipped_reason,omitempty"`
+
+	// Errors collects framework errors that occurred during this frame.
+	Errors []ferror.Diagnostics `json:"errors,omitempty"`
 }
 
 // Metrics aggregates frame diagnostics over a window.

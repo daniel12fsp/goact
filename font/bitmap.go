@@ -1,7 +1,7 @@
 package font
 
 import (
-	"fmt"
+	"toolkit/ferror"
 	"unicode"
 )
 
@@ -21,7 +21,7 @@ func (p *bitmapProvider) Available() []string {
 
 func (p *bitmapProvider) Face(name string, size float64) (Face, error) {
 	if name != "bitmap" {
-		return nil, fmt.Errorf("bitmap provider: unknown font %q", name)
+		return nil, ferror.ErrorfWith("font", "Open", nil, "name=%q", name)
 	}
 	return &bitmapFace{size: size}, nil
 }

@@ -1,15 +1,15 @@
 package x11
 
 import (
-	"errors"
 	"toolkit/core"
+	"toolkit/ferror"
 )
 
 // Sentinel errors for the X11 image seam layer.
 var (
-	ErrImageDecode = errors.New("x11: image decode not available")
-	ErrImageResize = errors.New("x11: image resize not available")
-	ErrPixelAccess = errors.New("x11: image pixel access not available")
+	ErrImageDecode = ferror.Sentinel("x11", "ImageDecode", "not_available")
+	ErrImageResize = ferror.Sentinel("x11", "ImageResize", "not_available")
+	ErrPixelAccess = ferror.Sentinel("x11", "PixelAccess", "not_available")
 )
 
 // ImageHandle is an opaque reference to a decoded image in the X11

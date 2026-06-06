@@ -6,12 +6,6 @@ import (
 	"strings"
 )
 
-// ErrInvalidConfig is an error type for invalid configuration.
-func ErrInvalidConfig(msg string) error { return fmt.Errorf("config: %s", msg) }
-
-// ErrInvalidTransition is an error type for invalid lifecycle transitions.
-func ErrInvalidTransition(msg string) error { return fmt.Errorf("transition: %s", msg) }
-
 // Axis identifies the dimension a size expression applies to.
 type Axis int
 

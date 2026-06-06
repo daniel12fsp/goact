@@ -26,6 +26,18 @@
 - UI cost under 1–2 ms.
 - No unnecessary UI work every frame.
 
+## Error Reporting
+
+- Applies to all production files. Test files are exempt from authoring this format, but tests must assert production errors follow it.
+- Framework errors must be explicit and actionable: state what failed, why it failed, and the next debugging handle when known.
+- Every framework error must carry structured data: operation/function, preserved cause, minimal reproducing input, diagnostic severity, and diagnostic source.
+- Minimal reproducing input means the smallest set of function parameters needed to reproduce the same failure. Add caller/context IDs only when they affect behavior.
+- Redact before output. Never emit secrets, credentials, tokens, raw private user data, or huge payloads. Truncate or summarize when needed.
+- Framework errors must be visible in diagnostics and on stderr. Do not send errors to stdout unless stdout is the explicit diagnostic transport for that command.
+- Do not swallow framework errors. If handled internally, emit a diagnostic record with operation/function, cause, and minimal reproducing input.
+- Preserve causal chains with `fmt.Errorf("...: %w", err)` or structured wrapping. Never replace the original cause.
+- New or changed production code that creates, handles, or propagates framework errors must follow this format before merge.
+
 ## Verify Output Policy
 
 - `./verify.sh` prints `logs_dir: <path>` and one `STEP ... duration_ms=N status=S` line per step.

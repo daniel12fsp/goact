@@ -1,7 +1,7 @@
 package input
 
 import (
-	"errors"
+	"toolkit/ferror"
 	"unicode"
 
 	"toolkit/core"
@@ -313,7 +313,7 @@ func (b *Binding) validateAfterMutation() {
 	text := *b.State.textPtr
 	switch {
 	case b.Props.Required && text == "":
-		b.validationErr = errors.New("required")
+		b.validationErr = ferror.Sentinel("input", "Validate", "required")
 	case b.Props.Validate != nil:
 		b.validationErr = b.Props.Validate(text)
 	default:
