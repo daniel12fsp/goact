@@ -57,7 +57,7 @@ func TestRuntimeMarkDirtyReturnsPendingOnce(t *testing.T) {
 	}
 }
 
-func TestRuntimeBeginFrameClearsPending(t *testing.T) {
+func TestRuntimeBeginFrameConsumesCurrentDirty(t *testing.T) {
 	t.Parallel()
 	fc := &fakeClock{}
 	rt := NewRuntime(fc, 0)
@@ -67,12 +67,11 @@ func TestRuntimeBeginFrameClearsPending(t *testing.T) {
 		t.Fatal("expected BeginFrame to return true when dirty")
 	}
 
-	// Pending should be cleared, but dirty still set until EndFrame.
 	if rt.IsPending() {
 		t.Error("expected pending cleared after BeginFrame")
 	}
-	if !rt.IsDirty() {
-		t.Error("expected still dirty until EndFrame")
+	if rt.IsDirty() {
+		t.Error("expected current dirty consumed by BeginFrame")
 	}
 
 	rt.EndFrame()
@@ -81,13 +80,37 @@ func TestRuntimeBeginFrameClearsPending(t *testing.T) {
 		t.Error("expected pending cleared after EndFrame")
 	}
 	if rt.IsDirty() {
-		t.Error("expected dirty cleared after EndFrame")
+		t.Error("expected dirty still clear after EndFrame")
 	}
 
 	// Should have recorded one frame — verify via RuntimeSnapshot diagnostics.
 	snap := NewSnapshotBuilder(fc.Now()).WithDiagnostics(rt).Build()
 	if snap.Diagnostics.TotalFrames != 1 {
 		t.Errorf("expected 1 frame via snapshot, got %d", snap.Diagnostics.TotalFrames)
+	}
+}
+
+func TestRuntimeDirtyMarkedDuringFrameSurvivesEndFrame(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+
+	rt.MarkDirty()
+	if !rt.BeginFrame() {
+		t.Fatal("expected first frame")
+	}
+
+	rt.MarkDirty()
+	rt.EndFrame()
+
+	if !rt.IsDirty() {
+		t.Fatal("dirty set during frame must survive EndFrame")
+	}
+	if !rt.IsPending() {
+		t.Fatal("dirty set during frame must schedule another frame")
+	}
+	if !rt.BeginFrame() {
+		t.Fatal("expected follow-up frame")
 	}
 }
 

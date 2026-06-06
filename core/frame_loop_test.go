@@ -173,6 +173,37 @@ func TestFrameLoopDiagnosticsHookRenderedFrame(t *testing.T) {
 	}
 }
 
+func TestFrameLoopRendersFollowUpWhenDirtyMarkedDuringFrame(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClock{}
+	rt := NewRuntime(fc, 0)
+	drv := &mockFrameDriver{}
+	sched := &mockScheduler{}
+	fl := NewFrameLoop(sched, rt, drv)
+
+	frames := 0
+	fl.OnFrame(func(time.Time) {
+		frames++
+		if frames == 1 {
+			rt.MarkDirty()
+		}
+	})
+
+	rt.MarkDirty()
+	fl.Tick(fc.Now())
+	if frames != 1 {
+		t.Fatalf("frames after first tick = %d, want 1", frames)
+	}
+	if !rt.IsDirty() || !rt.IsPending() {
+		t.Fatal("dirty marked during frame must remain pending after EndFrame")
+	}
+
+	fl.Tick(fc.Now())
+	if frames != 2 {
+		t.Fatalf("frames after follow-up tick = %d, want 2", frames)
+	}
+}
+
 func TestFrameLoopDiagnosticsHookMultipleFrames(t *testing.T) {
 	t.Parallel()
 	fc := &fakeClock{}

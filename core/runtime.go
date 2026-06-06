@@ -1,11 +1,15 @@
 package core
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 // Runtime tracks frame scheduling state for one render loop.
 // It implements dirty tracking, backpressure (at most one pending render),
 // and configurable max redraw Hz.
 type Runtime struct {
+	mu        sync.Mutex
 	dirty     bool          // a signal or input changed since last frame
 	pending   bool          // a frame has been requested and not yet consumed
 	maxHz     float64       // max redraw frequency (0 = uncapped)
@@ -49,6 +53,8 @@ func NewRuntime(clock Clock, maxHz float64) *Runtime {
 // Returns true if this call transitions from clean to pending (first dirty
 // in the current cycle). Subsequent calls while pending return false.
 func (r *Runtime) MarkDirty() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.dirty = true
 	if !r.pending {
 		r.pending = true
@@ -60,6 +66,12 @@ func (r *Runtime) MarkDirty() bool {
 // ShouldFrame returns true when it is time to process a frame:
 // dirty is set, a frame is pending, and the minPeriod cap (if any) has elapsed.
 func (r *Runtime) ShouldFrame() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.shouldFrameLocked()
+}
+
+func (r *Runtime) shouldFrameLocked() bool {
 	if !r.dirty || !r.pending {
 		return false
 	}
@@ -77,7 +89,9 @@ func (r *Runtime) ShouldFrame() bool {
 // false for an idle/no-op frame. Clears the pending flag so a new MarkDirty
 // can re-arm the scheduler.
 func (r *Runtime) BeginFrame() bool {
-	if !r.ShouldFrame() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.shouldFrameLocked() {
 		// If we're pending but capped, keep pending set — we'll retry.
 		// If we're not dirty, reset pending and count idle.
 		if !r.dirty {
@@ -87,15 +101,20 @@ func (r *Runtime) BeginFrame() bool {
 		return false
 	}
 	r.pending = false
+	// Consume the dirty flag for this frame now. Any MarkDirty call that happens
+	// during frame work must survive EndFrame and schedule a follow-up frame.
+	r.dirty = false
 	return true
 }
 
-// EndFrame completes the current frame. Resets dirty, updates timing,
-// records a frame in the counters, and toggles cursor blink every ~530ms.
+// EndFrame completes the current frame. It updates timing, records a frame,
+// and toggles cursor blink every ~530ms. Dirty work raised during the frame
+// remains pending for the next frame.
 func (r *Runtime) EndFrame() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	now := r.clock.Now()
 	r.lastFrame = now
-	r.dirty = false
 	r.counters.RecordFrame()
 
 	// Toggle cursor blink every ~530ms.
@@ -106,17 +125,31 @@ func (r *Runtime) EndFrame() {
 }
 
 // Counters returns a snapshot of the frame counters.
-func (r *Runtime) Counters() FrameCounters { return r.counters }
+func (r *Runtime) Counters() FrameCounters {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.counters
+}
 
 // IsDirty reports whether the runtime has unprocessed changes.
-func (r *Runtime) IsDirty() bool { return r.dirty }
+func (r *Runtime) IsDirty() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.dirty
+}
 
 // IsPending reports whether a frame is already scheduled.
-func (r *Runtime) IsPending() bool { return r.pending }
+func (r *Runtime) IsPending() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.pending
+}
 
 // SetMaxHz changes the max redraw frequency at runtime.
 // A value <= 0 disables the cap.
 func (r *Runtime) SetMaxHz(hz float64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.maxHz = hz
 	if hz > 0 {
 		r.minPeriod = time.Duration(float64(time.Second) / hz)
@@ -132,29 +165,41 @@ func (r *Runtime) Lifecycle() *LifecycleStateMachine {
 
 // LifecycleState returns the current lifecycle state.
 func (r *Runtime) LifecycleState() LifecycleState {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.lifecycle.State()
 }
 
 // CursorBlinkVisible returns whether the cursor blink is in the visible
 // phase. Only meaningful for focused input fields.
-func (r *Runtime) CursorBlinkVisible() bool { return r.cursorBlinkVisible }
+func (r *Runtime) CursorBlinkVisible() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cursorBlinkVisible
+}
 
 // CursorBlinkDue returns true when the blink interval (530ms) has elapsed
 // since the last toggle. Callers should schedule a frame (MarkDirty) when
 // this returns true and a focused input field exists.
 func (r *Runtime) CursorBlinkDue() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return r.clock.Since(r.lastBlinkToggle) >= 530*time.Millisecond
 }
 
 // ResetCursorBlink makes the cursor visible immediately and restarts the
 // blink interval from the current clock time.
 func (r *Runtime) ResetCursorBlink() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.cursorBlinkVisible = true
 	r.lastBlinkToggle = r.clock.Now()
 }
 
 // Reset clears all runtime state including counters and last image.
 func (r *Runtime) Reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.dirty = false
 	r.pending = false
 	r.lastFrame = time.Time{}
@@ -171,6 +216,8 @@ func (r *Runtime) Reset() {
 // Called by the FrameLoop after driver.Present() when the driver implements
 // RasterTarget.
 func (r *Runtime) SetLastImage(width, height int, pixels []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.lastImageWidth = width
 	r.lastImageHeight = height
 	r.lastImagePixels = append([]byte(nil), pixels...)
@@ -180,5 +227,7 @@ func (r *Runtime) SetLastImage(width, height int, pixels []byte) {
 // Returns zero values when no frame has been presented or no RasterTarget
 // is wired.
 func (r *Runtime) LastImage() (width, height int, pixels []byte) {
-	return r.lastImageWidth, r.lastImageHeight, r.lastImagePixels
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.lastImageWidth, r.lastImageHeight, append([]byte(nil), r.lastImagePixels...)
 }

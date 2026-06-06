@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 
 	"toolkit/core"
@@ -38,6 +39,7 @@ type Meld struct {
 	viewport    flex.Rect
 	dirty       *signal.Signal[int]
 	errorSig    *signal.Signal[string]
+	mergeMsg    *signal.Signal[string] // message shown after merge action
 
 	confirmVisible *signal.Signal[bool]
 	errorVisible   *signal.Signal[bool]
@@ -54,6 +56,7 @@ func NewMeld(rootPath string, vpHeight int) *Meld {
 	engine := NewDiffEngine()
 	dirty := signal.New(0)
 	errSig := signal.New("")
+	mergeMsg := signal.New("")
 
 	leftPicker := NewFilePicker(rootPath, vpHeight, left, "L")
 	rightPicker := NewFilePicker(rootPath, vpHeight, right, "R")
@@ -71,6 +74,7 @@ func NewMeld(rootPath string, vpHeight int) *Meld {
 		engine:         engine,
 		dirty:          dirty,
 		errorSig:       errSig,
+		mergeMsg:       mergeMsg,
 		confirmVisible: confirmVisible,
 		errorVisible:   errorVisible,
 	}
@@ -295,18 +299,31 @@ func (m *Meld) renderPicker(vpHeight int) *ui.Node {
 }
 
 func (m *Meld) renderDiff(vpHeight int) *ui.Node {
-	if m.diffView == nil {
-		m.diffView = NewDiffView(m.engine, m.leftPath, m.rightPath, m.diffOffset, vpHeight)
-	} else {
-		m.diffView.viewportH = vpHeight
+	const diffHeaderHeight = 28
+	bodyHeight := vpHeight - diffHeaderHeight
+	if bodyHeight < 1 {
+		bodyHeight = 1
 	}
+
+	if m.diffView == nil {
+		m.diffView = NewDiffView(m.engine, m.leftPath, m.rightPath, m.diffOffset, bodyHeight)
+		m.diffView.SetMergeCallbacks(
+			func(i int) { m.mergeMsg.Set("Merged L→R at line " + itoa(i+1)) },
+			func(i int) { m.mergeMsg.Set("Merged R→L at line " + itoa(i+1)) },
+		)
+		m.diffView.SetDirtyCallback(func() { m.markDirty() })
+	} else {
+		m.diffView.SetViewportHeight(bodyHeight)
+	}
+
+	mergeStatus := m.mergeMsg.Get()
 
 	header := ui.Row(
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(15, 23, 42)),
 			ui.Padding(4),
 		)),
-		ui.ItemHeight(28),
+		ui.ItemHeight(diffHeaderHeight),
 		ui.Text(m.leftPath.Get(),
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(148, 163, 184)),
@@ -328,6 +345,13 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 			)),
 		),
 		ui.Spacer(ui.FlexItem(1)),
+		ui.Text(mergeStatus,
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(147, 197, 253)),
+				ui.FontSize(11),
+			)),
+		),
+		ui.Spacer(ui.ItemWidth(12)),
 		ui.Text("Esc: back  ↑↓: scroll  n/p: next/prev hunk  q: quit",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
@@ -340,6 +364,8 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(2, 6, 23)),
 		)),
+		ui.ItemWidth(m.viewport.Width),
+		ui.ItemHeight(float64(vpHeight)),
 		header,
 		m.diffView,
 	)
@@ -542,3 +568,9 @@ func (m *Meld) Diff() *DiffView {
 func (m *Meld) Dirty() *signal.Signal[int] {
 	return m.dirty
 }
+
+func (m *Meld) MergeMsg() *signal.Signal[string] {
+	return m.mergeMsg
+}
+
+func itoa(i int) string { return strconv.Itoa(i) }

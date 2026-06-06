@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"sync"
 
 	"toolkit/core"
 	"toolkit/signal"
@@ -11,17 +12,26 @@ import (
 
 // DiffView manages the side-by-side diff display with async computation.
 type DiffView struct {
-	engine     DiffEngine
-	leftPath   *signal.Signal[string]
-	rightPath  *signal.Signal[string]
-	diffResult *signal.Signal[*DiffResult]
-	diffOffset *signal.Signal[int]
-	viewportH  int
-	leftPane   *DiffPane
-	rightPane  *DiffPane
-	ctx        context.Context
-	cancel     context.CancelFunc
-	errorSig   *signal.Signal[string]
+	engine      DiffEngine
+	leftPath    *signal.Signal[string]
+	rightPath   *signal.Signal[string]
+	diffResult  *signal.Signal[*DiffResult]
+	diffOffset  *signal.Signal[int]
+	viewportH   int
+	leftPane    *DiffPane
+	rightPane   *DiffPane
+	gutter      *DiffGutter
+	minimap     *MinimapTrack
+	mu          sync.Mutex
+	ctx         context.Context
+	cancel      context.CancelFunc
+	activeLeft  string
+	activeRight string
+	errorSig    *signal.Signal[string]
+	// Merge callbacks notify the parent Meld when a merge action occurs.
+	onMergeLR func(rowIndex int)
+	onMergeRL func(rowIndex int)
+	onDirty   func()
 }
 
 // NewDiffView creates a new DiffView.
@@ -46,7 +56,61 @@ func NewDiffView(
 	}
 	dv.leftPane = NewDiffPane(result, diffOffset, viewportHeight, paneLeft)
 	dv.rightPane = NewDiffPane(result, diffOffset, viewportHeight, paneRight)
+	dv.gutter = NewDiffGutter(result, diffOffset, viewportHeight,
+		func(i int) { dv.mergeLR(i) },
+		func(i int) { dv.mergeRL(i) },
+	)
+	dv.minimap = NewMinimapTrack(result, diffOffset, viewportHeight)
 	return dv
+}
+
+// SetMergeCallbacks registers callbacks invoked when the user clicks merge buttons.
+func (dv *DiffView) SetMergeCallbacks(onLR, onRL func(int)) {
+	dv.onMergeLR = onLR
+	dv.onMergeRL = onRL
+}
+
+// SetDirtyCallback registers a callback invoked when async diff state changes.
+func (dv *DiffView) SetDirtyCallback(onDirty func()) {
+	dv.onDirty = onDirty
+}
+
+// SetViewportHeight updates the viewport cached by all diff subcomponents.
+func (dv *DiffView) SetViewportHeight(height int) {
+	if height < 1 {
+		height = 1
+	}
+	dv.viewportH = height
+	if dv.leftPane != nil {
+		dv.leftPane.viewport = height
+	}
+	if dv.rightPane != nil {
+		dv.rightPane.viewport = height
+	}
+	if dv.gutter != nil {
+		dv.gutter.viewport = height
+	}
+	if dv.minimap != nil {
+		dv.minimap.viewport = height
+	}
+}
+
+func (dv *DiffView) mergeLR(rowIndex int) {
+	if dv.onMergeLR != nil {
+		dv.onMergeLR(rowIndex)
+	}
+}
+
+func (dv *DiffView) mergeRL(rowIndex int) {
+	if dv.onMergeRL != nil {
+		dv.onMergeRL(rowIndex)
+	}
+}
+
+func (dv *DiffView) notifyDirty() {
+	if dv.onDirty != nil {
+		dv.onDirty()
+	}
 }
 
 // NodeIdentity implements core.Target.
@@ -56,7 +120,8 @@ func (dv *DiffView) NodeIdentity() string {
 
 // HandleEvent implements core.Target.
 func (dv *DiffView) HandleEvent(evt core.Event) {
-	if evt.Type == core.EventKeyDown {
+	switch evt.Type {
+	case core.EventKeyDown:
 		data, ok := evt.Data.(core.KeyEventData)
 		if !ok {
 			return
@@ -71,25 +136,65 @@ func (dv *DiffView) HandleEvent(evt core.Event) {
 		case "p":
 			dv.jumpPrevHunk()
 		}
+	case core.EventScroll:
+		data, ok := evt.Data.(core.DragEventData)
+		if !ok {
+			return
+		}
+		lines := int(data.DY / diffLineHeight)
+		if lines == 0 {
+			if data.DY > 0 {
+				lines = 1
+			} else if data.DY < 0 {
+				lines = -1
+			}
+		}
+		dv.ScrollBy(lines)
+	default:
 	}
 }
 
 // Mount starts async diff computation. Implements ui.MountedComponent.
 func (dv *DiffView) Mount(ctx context.Context) error {
-	dv.ctx, dv.cancel = context.WithCancel(ctx)
-	go dv.computeDiff()
+	left := dv.leftPath.Get()
+	right := dv.rightPath.Get()
+
+	dv.mu.Lock()
+	if dv.cancel != nil && dv.activeLeft == left && dv.activeRight == right {
+		dv.mu.Unlock()
+		return nil
+	}
+	if dv.cancel != nil {
+		dv.cancel()
+	}
+	computeCtx, cancel := context.WithCancel(ctx)
+	dv.ctx = computeCtx
+	dv.cancel = cancel
+	dv.activeLeft = left
+	dv.activeRight = right
+	dv.mu.Unlock()
+
+	dv.diffResult.Set(nil)
+	dv.errorSig.Set("")
+	dv.diffOffset.Set(0)
+	go dv.computeDiff(computeCtx, left, right)
 	return nil
 }
 
 // Unmount cancels ongoing computation. Implements ui.MountedComponent.
 func (dv *DiffView) Unmount() error {
+	dv.mu.Lock()
 	if dv.cancel != nil {
 		dv.cancel()
+		dv.cancel = nil
 	}
+	dv.activeLeft = ""
+	dv.activeRight = ""
+	dv.mu.Unlock()
 	return nil
 }
 
-// Render returns the side-by-side diff view.
+// Render returns the side-by-side diff view with gutter and minimap.
 func (dv *DiffView) Render(props any) *ui.Node {
 	err := dv.errorSig.Get()
 	if err != "" {
@@ -101,25 +206,25 @@ func (dv *DiffView) Render(props any) *ui.Node {
 	}
 
 	return ui.Row(
-		ui.ItemWidth(float64(dv.viewportH)),
+		ui.FlexItem(1),
 		ui.ItemHeight(float64(dv.viewportH)),
 		dv.leftPane,
+		dv.gutter,
 		dv.rightPane,
+		dv.minimap,
 	)
 }
 
-func (dv *DiffView) computeDiff() {
+func (dv *DiffView) computeDiff(ctx context.Context, left, right string) {
 	select {
-	case <-dv.ctx.Done():
+	case <-ctx.Done():
 		return
 	default:
 	}
 
-	left := dv.leftPath.Get()
-	right := dv.rightPath.Get()
-
 	if left == "" || right == "" {
 		dv.errorSig.Set("no files selected")
+		dv.notifyDirty()
 		return
 	}
 
@@ -134,11 +239,18 @@ func (dv *DiffView) computeDiff() {
 		result, err = dv.engine.Diff(left, right)
 	}
 
+	select {
+	case <-ctx.Done():
+		return
+	default:
+	}
 	if err != nil {
 		dv.errorSig.Set(err.Error())
+		dv.notifyDirty()
 		return
 	}
 	dv.diffResult.Set(result)
+	dv.notifyDirty()
 }
 
 // ScrollBy adjusts the diff offset by delta lines.

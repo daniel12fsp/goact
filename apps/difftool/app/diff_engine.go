@@ -21,9 +21,28 @@ const (
 	DiffAdded
 	// DiffRemoved is a line only in the left file.
 	DiffRemoved
+	// DiffModified is a line that exists in both files but with changes.
+	// ModifiedSpan fields carry intra-line detail.
+	DiffModified
 	// DiffHeader is a diff header line (---, +++, @@).
 	DiffHeader
 )
+
+// ModifyKind tags a character span inside a modified line.
+type ModifyKind int
+
+const (
+	KindSame ModifyKind = iota
+	KindOld
+	KindNew
+)
+
+// ModifiedSpan is a contiguous run of tokens within a modified line
+// that is either unchanged, old-only, or new-only.
+type ModifiedSpan struct {
+	Text string
+	Kind ModifyKind
+}
 
 // DiffLine represents one line in a side-by-side diff view.
 type DiffLine struct {
@@ -32,6 +51,9 @@ type DiffLine struct {
 	RightLineNo int // 1-based; 0 if no right-side line (removed lines)
 	LeftText    string
 	RightText   string
+	// LeftSpans / RightSpans carry intra-line token breakdown for DiffModified lines.
+	LeftSpans  []ModifiedSpan
+	RightSpans []ModifiedSpan
 }
 
 // DiffResult holds the complete diff output for two files.
@@ -80,19 +102,140 @@ func (e *goDifflibEngine) Diff(leftPath, rightPath string) (*DiffResult, error) 
 		return nil, fmt.Errorf("write unified diff: %w", err)
 	}
 
+	raw := parseUnifiedDiff(buf.String())
 	result := &DiffResult{
 		LeftFile:  leftPath,
 		RightFile: rightPath,
-		Lines:     parseUnifiedDiff(buf.String()),
+		Lines:     detectModified(raw),
 	}
 
 	return result, nil
 }
 
+// detectModified walks raw diff lines and merges adjacent removed+added
+// pairs that look like edits of the same line into DiffModified lines
+// with intra-line token diffs.
+func detectModified(raw []DiffLine) []DiffLine {
+	if len(raw) == 0 {
+		return raw
+	}
+
+	out := make([]DiffLine, 0, len(raw))
+	i := 0
+	for i < len(raw) {
+		dl := raw[i]
+		if dl.Op == DiffRemoved && i+1 < len(raw) && raw[i+1].Op == DiffAdded {
+			// Merge into modified.
+			next := raw[i+1]
+			leftS, rightS := computeModifiedLine(dl.LeftText, next.RightText)
+			out = append(out, DiffLine{
+				Op:          DiffModified,
+				LeftLineNo:  dl.LeftLineNo,
+				RightLineNo: next.RightLineNo,
+				LeftText:    dl.LeftText,
+				RightText:   next.RightText,
+				LeftSpans:   leftS,
+				RightSpans:  rightS,
+			})
+			i += 2
+			continue
+		}
+		out = append(out, dl)
+		i++
+	}
+	return out
+}
+
+// tokenize splits a string into word+whitespace tokens.
+func tokenize(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var tokens []string
+	start := 0
+	inWord := false
+	for i := 0; i < len(s); i++ {
+		isSpace := s[i] == ' ' || s[i] == '\t'
+		if isSpace == inWord {
+			tokens = append(tokens, s[start:i])
+			start = i
+			inWord = !inWord
+		}
+	}
+	tokens = append(tokens, s[start:])
+	return tokens
+}
+
+// computeModifiedLine produces intra-line token spans for a modified
+// line by computing the LCS of tokenised old and new text.
+func computeModifiedLine(oldText, newText string) ([]ModifiedSpan, []ModifiedSpan) {
+	oldToks := tokenize(oldText)
+	newToks := tokenize(newText)
+
+	oldInLCS := lcsTokenSet(oldToks, newToks)
+	newInLCS := lcsTokenSet(newToks, oldToks)
+
+	left := make([]ModifiedSpan, len(oldToks))
+	for i, t := range oldToks {
+		k := KindOld
+		if oldInLCS[i] {
+			k = KindSame
+		}
+		left[i] = ModifiedSpan{Text: t, Kind: k}
+	}
+
+	right := make([]ModifiedSpan, len(newToks))
+	for i, t := range newToks {
+		k := KindNew
+		if newInLCS[i] {
+			k = KindSame
+		}
+		right[i] = ModifiedSpan{Text: t, Kind: k}
+	}
+
+	return left, right
+}
+
+// lcsTokenSet returns a bool slice where true at index i means a[i]
+// is part of the LCS with b.
+func lcsTokenSet(a, b []string) []bool {
+	m, n := len(a), len(b)
+	dp := make([][]int, m+1)
+	for i := range dp {
+		dp[i] = make([]int, n+1)
+	}
+	for i := 1; i <= m; i++ {
+		for j := 1; j <= n; j++ {
+			switch {
+			case a[i-1] == b[j-1]:
+				dp[i][j] = dp[i-1][j-1] + 1
+			case dp[i-1][j] >= dp[i][j-1]:
+				dp[i][j] = dp[i-1][j]
+			default:
+				dp[i][j] = dp[i][j-1]
+			}
+		}
+	}
+	inLCS := make([]bool, m)
+	i, j := m, n
+	for i > 0 && j > 0 {
+		switch {
+		case a[i-1] == b[j-1]:
+			inLCS[i-1] = true
+			i--
+			j--
+		case dp[i-1][j] >= dp[i][j-1]:
+			i--
+		default:
+			j--
+		}
+	}
+	return inLCS
+}
+
+// --- Directory diff (unchanged) ---
+
 // DiffDirs compares the directory listings of two directories.
-// Files only in leftDir are reported as removed, only in rightDir as added,
-// and files present in both as context. Subdirectories are prefixed with
-// a trailing slash and sorted alongside files.
 func (e *goDifflibEngine) DiffDirs(leftDir, rightDir string) (*DiffResult, error) {
 	leftEntries, err := readDirEntries(leftDir)
 	if err != nil {
@@ -112,7 +255,6 @@ func (e *goDifflibEngine) DiffDirs(leftDir, rightDir string) (*DiffResult, error
 		rightSet[name] = true
 	}
 
-	// Collect all names and sort.
 	allNames := make(map[string]bool, len(leftSet)+len(rightSet))
 	for name := range leftSet {
 		allNames[name] = true
@@ -158,8 +300,8 @@ func (e *goDifflibEngine) DiffDirs(leftDir, rightDir string) (*DiffResult, error
 	}, nil
 }
 
-// readDirEntries returns sorted entry names from a directory,
-// with a trailing "/" appended to directory entries.
+// --- Helpers (unchanged except parseUnifiedDiff now public for tests) ---
+
 func readDirEntries(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -177,8 +319,6 @@ func readDirEntries(dir string) ([]string, error) {
 	return names, nil
 }
 
-// readLines reads a file and returns its lines.
-// Returns an error if the file contains non-UTF8 data (binary file).
 func readLines(path string) ([]string, error) {
 	//nolint:gosec // path comes from user file picker — intended use
 	data, err := os.ReadFile(path)
@@ -188,19 +328,20 @@ func readLines(path string) ([]string, error) {
 	if !utf8.Valid(data) {
 		return nil, fmt.Errorf("file contains non-UTF8 data (possibly binary)")
 	}
-	raw := string(data)
-	// SplitLines handles \n and \r\n.
-	return difflib.SplitLines(raw), nil
+	return difflib.SplitLines(string(data)), nil
 }
 
-// parseUnifiedDiff parses unified diff text into aligned DiffLine pairs.
+// ParseUnifiedDiff is exported for tests.
+func ParseUnifiedDiff(text string) []DiffLine {
+	return parseUnifiedDiff(text)
+}
+
 func parseUnifiedDiff(text string) []DiffLine {
 	if text == "" {
 		return nil
 	}
 
 	lines := strings.Split(text, "\n")
-	// Strip trailing empty line from Split if the text ends with \n.
 	if len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
@@ -281,10 +422,7 @@ func parseUnifiedDiff(text string) []DiffLine {
 	return result
 }
 
-// parseHunkHeader extracts left and right starting line numbers from an @@ hunk header.
-// Format: @@ -l,s +r,s @@ optional text
 func parseHunkHeader(line string) (left, right int) {
-	// Find the @@ markers.
 	parts := strings.SplitN(line, "@@", 3)
 	if len(parts) < 2 {
 		return 0, 0
@@ -295,21 +433,16 @@ func parseHunkHeader(line string) (left, right int) {
 		return 0, 0
 	}
 
-	// First field is -l,s
 	leftPart := strings.TrimPrefix(fields[0], "-")
 	rightPart := strings.TrimPrefix(fields[1], "+")
 
-	// Parse left start line.
 	if n, err := parseInt(strings.SplitN(leftPart, ",", 2)[0]); err == nil {
 		left = n
 	}
-	// Parse right start line.
 	if n, err := parseInt(strings.SplitN(rightPart, ",", 2)[0]); err == nil {
 		right = n
 	}
 
-	// Return 0-based offset? No — diff line numbers are 1-based from the hunk,
-	// and we increment before emitting. So return one less.
 	if left > 0 {
 		left--
 	}

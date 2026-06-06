@@ -452,6 +452,56 @@ func TestMeldConfirmModalVisibleAndCompareButtonClickable(t *testing.T) {
 	}
 }
 
+func TestMeldDirectDiffDoesNotRecomputeAcrossRenders(t *testing.T) {
+	m := NewMeldWithFiles("left.txt", "right.txt", 600)
+	engine := &countingDiffEngine{calls: make(chan struct{}, 2)}
+	m.engine = engine
+	vp := flex.Rect{Width: 960, Height: 600}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	ui.Convert(m.Render(vp), ctx, nil)
+	select {
+	case <-engine.calls:
+	case <-time.After(time.Second):
+		t.Fatal("expected direct diff render to start computation")
+	}
+
+	ui.Convert(m.Render(vp), ctx, nil)
+	select {
+	case <-engine.calls:
+		t.Fatal("same direct diff must not recompute on the next render")
+	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+func TestMeldDiffComputationMarksDirty(t *testing.T) {
+	m := NewMeldWithFiles("left.txt", "right.txt", 600)
+	m.engine = &stubDiffEngine{result: &DiffResult{Lines: []DiffLine{{
+		Op:          DiffModified,
+		LeftLineNo:  1,
+		RightLineNo: 1,
+		LeftText:    "old",
+		RightText:   "new",
+	}}}}
+	vp := flex.Rect{Width: 960, Height: 600}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	initialDirty := m.Dirty().Get()
+	ui.Convert(m.Render(vp), ctx, nil)
+
+	deadline := time.After(time.Second)
+	for m.Dirty().Get() == initialDirty {
+		select {
+		case <-deadline:
+			t.Fatal("async diff completion must mark Meld dirty for a follow-up frame")
+		default:
+			time.Sleep(time.Millisecond)
+		}
+	}
+}
+
 // TestMeldDiffEscapeBackToPicker verifies Escape in diff view returns to picker.
 func TestMeldDiffEscapeBackToPicker(t *testing.T) {
 	m := NewMeld("testdata", 600)
@@ -630,4 +680,170 @@ func TestMeldBothPanesIndependentExpansion(t *testing.T) {
 	if !leftFP.Tree().IsExpanded(tmpDir) {
 		t.Fatal("left pane should still be expanded")
 	}
+}
+
+// TestMeldDiffViewRendersDiffContent verifies the full diff view pipeline:
+// two test files → confirm → diff view → rendered output contains changed lines.
+func TestMeldDiffViewRendersDiffContent(t *testing.T) {
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 600)
+	m.view.Set(MeldViewDiff)
+
+	// Inject stub engine BEFORE Mount so the goroutine uses it.
+	m.engine = &stubDiffEngine{result: &DiffResult{
+		LeftFile:  "a.txt",
+		RightFile: "b.txt",
+		Lines: []DiffLine{
+			{Op: DiffHeader, LeftText: "@@ -1 +1 @@", RightText: "@@ -1 +1 @@"},
+			{Op: DiffContext, LeftLineNo: 1, RightLineNo: 1, LeftText: "same", RightText: "same"},
+			{Op: DiffModified, LeftLineNo: 2, RightLineNo: 2, LeftText: "left-only", RightText: "right-only"},
+			{Op: DiffRemoved, LeftLineNo: 3, RightLineNo: 0, LeftText: "removed-line", RightText: ""},
+			{Op: DiffAdded, LeftLineNo: 0, RightLineNo: 3, LeftText: "", RightText: "added-line"},
+		},
+	}}
+
+	vp := flex.Rect{Width: 960, Height: 600}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Convert triggers Mount → goroutine uses stub engine.
+	node := m.Render(vp)
+	ui.Convert(node, ctx, nil)
+
+	// Allow goroutine to run.
+	time.Sleep(10 * time.Millisecond)
+
+	// Re-render to pick up the result.
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+
+	// Header should show file names.
+	if !findRenderText(&tree.Root, "a.txt") || !findRenderText(&tree.Root, "b.txt") {
+		t.Error("diff header: file names not found in rendered output")
+	}
+
+	// Context line visible in both panes.
+	if !findRenderText(&tree.Root, "same") {
+		t.Error("context line 'same' not found in diff view")
+	}
+	// Modified line: left and right text should both be present.
+	if !findRenderText(&tree.Root, "left-only") {
+		t.Error("left modified line 'left-only' not found")
+	}
+	if !findRenderText(&tree.Root, "right-only") {
+		t.Error("right modified line 'right-only' not found")
+	}
+	// Removed line visible in left pane.
+	if !findRenderText(&tree.Root, "removed-line") {
+		t.Error("removed line 'removed-line' not found")
+	}
+	// Added line visible in right pane.
+	if !findRenderText(&tree.Root, "added-line") {
+		t.Error("added line 'added-line' not found")
+	}
+}
+
+// TestMeldDiffViewKeyboardScrollChangesVisibleContent verifies that
+// scrolling the diff view changes which lines are rendered.
+func TestMeldDiffViewKeyboardScrollChangesVisibleContent(t *testing.T) {
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 200)
+	m.view.Set(MeldViewDiff)
+
+	vp := flex.Rect{Width: 960, Height: 200}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	lines := make([]DiffLine, 50)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1,
+			LeftText: "line-" + itoa(i), RightText: "line-" + itoa(i)}
+	}
+	m.engine = &stubDiffEngine{result: &DiffResult{Lines: lines}}
+
+	// Convert triggers Mount → goroutine uses stub engine.
+	node := m.Render(vp)
+	ui.Convert(node, ctx, nil)
+	time.Sleep(10 * time.Millisecond)
+
+	// Render at offset 0.
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+	if !findRenderText(&tree.Root, "line-0") {
+		t.Error("at offset 0, 'line-0' should be visible")
+	}
+	if !findRenderText(&tree.Root, "line-5") {
+		t.Error("at offset 0, 'line-5' should be visible")
+	}
+
+	// Scroll down via j key (through Meld key routing).
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "j"},
+	})
+
+	// Re-render after scroll.
+	tree, _ = ui.Convert(m.Render(vp), ctx, nil)
+	// line-0 scrolled off, line-1 now first.
+	if findRenderText(&tree.Root, "line-0") {
+		t.Error("after scroll down, 'line-0' should not be visible")
+	}
+	if !findRenderText(&tree.Root, "line-1") {
+		t.Error("after scroll down, 'line-1' should be visible")
+	}
+}
+
+// TestMeldDiffViewScrollEvent verifies that EventScroll routed through Meld
+// reaches DiffView and changes the offset.
+func TestMeldDiffViewScrollEvent(t *testing.T) {
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 200)
+	m.view.Set(MeldViewDiff)
+
+	vp := flex.Rect{Width: 960, Height: 200}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	lines := make([]DiffLine, 50)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1,
+			LeftText: "L" + itoa(i), RightText: "R" + itoa(i)}
+	}
+	m.engine = &stubDiffEngine{result: &DiffResult{Lines: lines}}
+
+	// Convert triggers Mount → goroutine uses stub engine.
+	m.Render(vp)
+	ui.Convert(m.Render(vp), ctx, nil)
+	time.Sleep(10 * time.Millisecond)
+
+	initialOffset := m.diffOffset.Get()
+
+	// Send EventScroll through Meld (simulates mouse wheel).
+	m.HandleEvent(core.Event{
+		Type: core.EventScroll,
+		Data: core.DragEventData{DY: 80},
+	})
+
+	afterOffset := m.diffOffset.Get()
+	if afterOffset <= initialOffset {
+		t.Fatalf("EventScroll failed to scroll diff view: offset=%d (was %d)", afterOffset, initialOffset)
+	}
+
+	// Scroll back up.
+	m.HandleEvent(core.Event{
+		Type: core.EventScroll,
+		Data: core.DragEventData{DY: -60},
+	})
+	backOffset := m.diffOffset.Get()
+	if backOffset >= afterOffset {
+		t.Fatalf("EventScroll up failed to reduce offset: offset=%d (was %d)", backOffset, afterOffset)
+	}
+}
+
+// stubDiffEngine returns a pre-configured result without touching the filesystem.
+type stubDiffEngine struct {
+	result *DiffResult
+}
+
+func (e *stubDiffEngine) Diff(leftPath, rightPath string) (*DiffResult, error) {
+	return e.result, nil
+}
+
+func (e *stubDiffEngine) DiffDirs(leftDir, rightDir string) (*DiffResult, error) {
+	return e.result, nil
 }
