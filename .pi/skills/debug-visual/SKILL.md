@@ -100,10 +100,93 @@ Render tree -> layout -> draw ops -> adapter rasterizer -> pixels/window
 
 If headless renders correctly but X11 is blank, assume render tree/layout/draw ops are likely valid. Prove X11 receives equivalent ops, then validate X11-specific branches: font provider, style/font resolution, clip stack, paint order, glyph/pixel write, window capture.
 
+## Input Event Debugging
+
+### Event Lifecycle Map
+
+For any keyboard/input bug, trace the full path and place probes at every dispatch boundary:
+
+```text
+Platform adapter -> normalize -> typed payload -> pipeline.Process -> dispatch boundary
+  -> handleKeyDown (modifier tracking, focus check, shortcut check, dispatch)
+  -> Dispatcher.DispatchKey -> Target.HandleEvent -> handler code
+```
+
+Place a probe at **each** of these points before diving deep into any one layer. The failure may be at a boundary you're skipping over.
+
+### Silent Drop Pattern
+
+The most dangerous bugs are **silent event drops**: a guard returns `false` or `return` with no log, no error, no crash. The event vanishes. Always probe these first:
+
+```go
+if focused == nil {
+    // SILENT DROP — add a probe here FIRST.
+    fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown DROP no focused target\n")
+    return false
+}
+```
+
+Common silent-drop points in a UI framework:
+- `handleKeyDown` → `focused == nil` return false
+- `DispatchKey` → `focused == nil` return
+- `handleKey` → type assertion fails, return
+- `handleKey` → modifier check fails, falls through switch
+- Any `if !ok { return }` on event data type assertions
+
+### Focus Is State
+
+Keyboard input depends on **focus state** as much as event data. Always verify focus at each dispatch point:
+
+```text
+DIAG layer=pipeline branch=key-dispatch event=enter key=z focused=<id> focus-nil=<bool>
+```
+
+Focus can be lost through multiple independent mechanisms:
+- **Platform blur**: X11 FocusOut → pipeline clears focus (even briefly from WM)
+- **Click blur**: clicking non-focusable, non-action regions
+- **Auto-focus expiry**: auto-focus only fires once, never re-applies
+- **Disappearance**: target removed from tree
+- **Platform focus cycles**: window loses/regains focus, saved target not restored
+
+Each of these uses different code paths. Probe each independently.
+
+### Multi-Layer Interaction
+
+When multiple systems interact (platform focus + intra-app focus + auto-focus + click-to-focus), debug their interaction boundaries, not each system in isolation. A unit test for each system may pass while their combined behavior is broken.
+
+Example: this bug session had 5 independent bugs across 4 layers:
+1. Undo stack missing (app layer)
+2. Auto-focus not requested (render layer)
+3. Layout ignored AutoFocus nodes (layout layer)
+4. Click cleared focus (pipeline layer)
+5. Platform focus cycle killed focus permanently (FocusManager + pipeline interaction)
+
+Each fix was individually correct. The user kept reporting failure because bugs 4 and 5 were invisible to unit tests — they only manifested in the real app with real X11 event ordering.
+
+### Event Ordering Within a Tick
+
+In a frame loop, `Process(events)` runs **before** `processFrame` (render+layout+UpdateTree) within the same tick. Platform events (FocusIn/FocusOut) can arrive in Poll() before the first render frame. This means:
+
+- `PlatformFocus` may run before auto-focus has had a chance to execute
+- `PlatformBlur` may save `nil` if focus was never set
+- Click events may hit before UpdateTree has registered the auto-focus target
+
+Probe the relative ordering: log which events arrive in each Poll() batch, and whether auto-focus has executed yet.
+
+### Probe Placement Strategy
+
+1. **First**: place probes at every dispatch boundary (event enters/exits pipeline, dispatcher, target)
+2. **Second**: probe state that dispatch depends on (focus, modifier state, target identity)
+3. **Third**: probe the handler code itself
+4. **Last**: probe downstream logic (undo stack, recompute, render)
+
+Going deep before proving the dispatch path is the #1 cause of wasted debugging rounds.
+
 ## Stop Conditions
 
 Before fixing:
 - You have log/test evidence for the first wrong branch, skipped branch, missing error, or bad adapter boundary value.
+- **If the user reports a runtime failure and your tests pass, you have not proven the fix.** Tests hand-craft event sequences; the real app may have different ordering. Always verify with the user's exact command before claiming completion.
 
 After fixing:
 - Passing tests/output are the final acceptance gate.
@@ -115,3 +198,4 @@ After fixing:
 - Keep only useful gated diagnostics and mandatory error logs.
 - Keep diagnostics cheap when disabled.
 - Add/adjust regression tests when the bug can recur through a stable path.
+- **Regression tests should reproduce the exact failure scenario**, not just the isolated component. If the bug was "Ctrl+Z doesn't work after clicking an arrow," the test must simulate clicking an arrow then pressing Ctrl+Z through the pipeline.

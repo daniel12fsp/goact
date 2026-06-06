@@ -1,12 +1,18 @@
 package core
 
+import (
+	"fmt"
+	"os"
+)
+
 // FocusManager tracks the currently focused target and handles focus/blur
 // lifecycle, including automatic blur when the focused target disappears
 // from the active tree.
 type FocusManager struct {
-	focused      Target
-	focusVisible bool
-	stack        []focusSnapshot
+	focused       Target
+	focusVisible  bool
+	stack         []focusSnapshot
+	platformSaved Target // saved when platform window loses focus, restored on regain
 }
 
 type focusSnapshot struct {
@@ -85,6 +91,7 @@ func (fm *FocusManager) Pop() {
 
 // HandleDisappearance checks whether the focused target still exists in the
 // active set. If it doesn't, a blur event is dispatched and focus is cleared.
+// Also clears platformSaved if the saved target disappeared.
 // active contains every target present in the current frame's tree.
 func (fm *FocusManager) HandleDisappearance(active map[Target]bool) {
 	if fm.focused != nil && !active[fm.focused] {
@@ -92,4 +99,28 @@ func (fm *FocusManager) HandleDisappearance(active map[Target]bool) {
 		fm.focused = nil
 		fm.focusVisible = false
 	}
+	if fm.platformSaved != nil && !active[fm.platformSaved] {
+		fm.platformSaved = nil
+	}
+}
+
+// PlatformBlur saves the currently focused target and then blurs it.
+// Called when the platform window loses focus (X11 FocusOut).
+func (fm *FocusManager) PlatformBlur() {
+	fmt.Fprintf(os.Stderr, "[focus] PlatformBlur saved_was_set=%v focused_was_set=%v\n", fm.platformSaved != nil, fm.focused != nil)
+	fm.platformSaved = fm.focused
+	fm.Blur()
+}
+
+// PlatformFocus restores the target saved by PlatformBlur, if any.
+// Called when the platform window regains focus (X11 FocusIn).
+// Does nothing if a target is already focused or no target was saved.
+func (fm *FocusManager) PlatformFocus() {
+	if fm.focused != nil || fm.platformSaved == nil {
+		fmt.Fprintf(os.Stderr, "[focus] PlatformFocus SKIP focused=%v saved=%v\n", fm.focused != nil, fm.platformSaved != nil)
+		return
+	}
+	fm.Focus(fm.platformSaved)
+	fmt.Fprintf(os.Stderr, "[focus] PlatformFocus RESTORE target=%s\n", fm.platformSaved.NodeIdentity())
+	fm.platformSaved = nil
 }

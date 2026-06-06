@@ -198,7 +198,7 @@ func appendHitRegions(regions []HitRegion, n *render.RenderNode, myRect flex.Rec
 	if needsRegion {
 		regions = append(regions, buildHitRegion(n, myRect, z))
 	}
-	if !needsRegion && (n.InputBinding != nil || focusable) {
+	if !needsRegion && (n.InputBinding != nil || focusable || n.AutoFocus) {
 		regions = append(regions, buildHitRegionNoAction(n, myRect, z))
 	}
 	return regions

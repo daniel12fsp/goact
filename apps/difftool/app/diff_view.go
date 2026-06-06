@@ -73,6 +73,7 @@ func RenderDiffScreen(result *DiffResult, offset int, viewportWidth float64, vie
 
 	return ui.Col(
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
+		ui.WithAutoFocus(),
 		ui.ItemWidth(viewportWidth),
 		ui.ItemHeight(float64(viewportHeight)),
 		header,

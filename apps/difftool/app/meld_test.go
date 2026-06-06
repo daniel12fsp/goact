@@ -338,3 +338,265 @@ func TestMeldClose(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 }
+
+func TestMeldUndoRedoMerge(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+
+	// Record pre-merge state.
+	preLineCount := len(res.Lines)
+
+	// Do a merge.
+	m.mergeLineLR(modIdx)
+
+	if m.UndoDepth() != 1 {
+		t.Fatalf("expected 1 undo entry after merge, got %d", m.UndoDepth())
+	}
+	if m.RedoDepth() != 0 {
+		t.Fatalf("expected 0 redo entries after merge, got %d", m.RedoDepth())
+	}
+
+	// Verify merge changed state.
+	_ = m.Result() // at least verify no panic after merge
+
+	// Undo via Ctrl+Z key event.
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
+	})
+
+	if m.UndoDepth() != 0 {
+		t.Fatalf("expected 0 undo entries after undo, got %d", m.UndoDepth())
+	}
+	if m.RedoDepth() != 1 {
+		t.Fatalf("expected 1 redo entry after undo, got %d", m.RedoDepth())
+	}
+
+	// After undo, result should equal pre-merge state.
+	undoRes := m.Result()
+	if len(undoRes.Lines) != preLineCount {
+		t.Fatalf("undo did not restore line count: pre=%d post-undo=%d", preLineCount, len(undoRes.Lines))
+	}
+
+	// Verify the modified line is back.
+	found := false
+	for _, l := range undoRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("expected modified line to return after undo")
+	}
+}
+
+func TestMeldUndoRedoRoundTrip(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+
+	// 1. Merge.
+	m.mergeLineLR(modIdx)
+
+	// 2. Undo.
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
+	})
+
+	// 3. Redo via Ctrl+Y.
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "y", Modifiers: core.CtrlMask},
+	})
+
+	if m.UndoDepth() != 1 {
+		t.Fatalf("expected 1 undo entry after redo (should push current state), got %d", m.UndoDepth())
+	}
+	if m.RedoDepth() != 0 {
+		t.Fatalf("expected 0 redo entries after redo, got %d", m.RedoDepth())
+	}
+
+	// After redo, the modified line should be gone again.
+	redoRes := m.Result()
+	found := false
+	for _, l := range redoRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			found = true
+			break
+		}
+	}
+	if found {
+		t.Fatal("expected modified line to be merged after redo")
+	}
+}
+
+func TestMeldUndoEmptyStackNoOp(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	// Undo with empty stack should be safe no-op.
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
+	})
+
+	if m.UndoDepth() != 0 || m.RedoDepth() != 0 {
+		t.Fatal("undo on empty stack should be no-op")
+	}
+}
+
+func TestMeldRedoClearedOnNewMerge(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+
+	// Merge and undo to create a redo entry.
+	m.mergeLineLR(modIdx)
+	m.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
+	})
+
+	if m.RedoDepth() != 1 {
+		t.Fatal("expected 1 redo entry after undo")
+	}
+
+	// New merge should clear the redo stack.
+	m.mergeLineLR(modIdx)
+
+	if m.RedoDepth() != 0 {
+		t.Fatal("new merge should clear redo stack")
+	}
+	if m.UndoDepth() != 1 {
+		t.Fatalf("expected 1 undo entry after second merge, got %d", m.UndoDepth())
+	}
+}
+
+func TestMeldUndoRawMethod(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+
+	m.mergeLineLR(modIdx)
+
+	// Direct undo call (not via event).
+	m.undo()
+
+	if m.UndoDepth() != 0 {
+		t.Fatalf("expected 0 undo entries, got %d", m.UndoDepth())
+	}
+
+	// Modified line should be back.
+	undoRes := m.Result()
+	found := false
+	for _, l := range undoRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("expected modified line to return after direct undo")
+	}
+}
+
+func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
+	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+
+	// Render, layout, build hit results.
+	vp := flex.Rect{Width: 1280, Height: 720}
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+	}
+
+	pipeline := core.NewEventPipeline()
+
+	// Simulate auto-focus registration (normally done by the frame loop).
+	pipeline.SetAutoFocusTarget(m, true)
+	pipeline.UpdateTree(hits)
+
+	// Verify Meld gets auto-focused.
+	fm := pipeline.FocusManager()
+	if fm.Focused() != m {
+		t.Fatalf("expected Meld to be auto-focused, got %v", fm.Focused())
+	}
+
+	// Record pre-merge state.
+	res := m.Result()
+	var modIdx int
+	for i, l := range res.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			modIdx = i
+			break
+		}
+	}
+	preLineCount := len(res.Lines)
+
+	// Do a merge.
+	m.mergeLineLR(modIdx)
+
+	// Dispatch Ctrl+Z through the pipeline.
+	// The pipeline tracks modifier state from individual key events.
+	// We must send ControlLeft keydown first so updateModifiers sets ctrl=true.
+	pipeline.Process([]core.Event{
+		{
+			Type: core.EventKeyDown,
+			Data: core.KeyEventData{Key: core.KeyControlLeft},
+		},
+		{
+			Type: core.EventKeyDown,
+			Data: core.KeyEventData{Key: "z"},
+		},
+	}, m)
+
+	// After Ctrl+Z undo via pipeline, state should be restored.
+	undoRes := m.Result()
+	if len(undoRes.Lines) != preLineCount {
+		t.Fatalf("pipeline undo did not restore: pre=%d post=%d", preLineCount, len(undoRes.Lines))
+	}
+
+	found := false
+	for _, l := range undoRes.Lines {
+		if l.Op == DiffModified && l.LeftText == "line 2" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("expected modified line after pipeline undo")
+	}
+}

@@ -124,6 +124,13 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 	}
 
 	// Auto-focus: first compatible (non-disabled) requested node in region order.
+	autoFocusReqsCount := 0
+	for t := range ep.autoFocusReqs {
+		if t != nil {
+			autoFocusReqsCount++
+		}
+	}
+	fmt.Fprintf(os.Stderr, "[pipeline] UpdateTree regions=%d autoFocusReqs=%d\n", len(regions), autoFocusReqsCount)
 	for _, r := range regions {
 		if r.Target == nil {
 			continue
@@ -132,6 +139,7 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 			continue // not requested for auto-focus
 		}
 		if ep.autoFocusTargets[r.Target] {
+			fmt.Fprintf(os.Stderr, "[pipeline] UpdateTree auto-focus SKIP already_focused target=%s\n", r.Target.NodeIdentity())
 			continue // already auto-focused in a prior frame
 		}
 		if ep.disabledTargets[r.Target] {
@@ -139,6 +147,7 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 		}
 		ep.fm.Focus(r.Target)
 		ep.autoFocusTargets[r.Target] = true
+		fmt.Fprintf(os.Stderr, "[pipeline] UpdateTree auto-focus OK target=%s\n", r.Target.NodeIdentity())
 		break // first matching node wins
 	}
 
@@ -174,11 +183,14 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 			}
 
 		case EventFocus:
-			// Focus events from platform — currently handled via
-			// hit-test focus routing, but accept explicit focus.
+			// Platform window regained focus — restore last known focus.
+			fmt.Fprintf(os.Stderr, "[pipeline] Process EventFocus platform_focus\n")
+			ep.fm.PlatformFocus()
 
 		case EventBlur:
-			ep.fm.Blur()
+			// Platform window lost focus — save and clear intra-app focus.
+			fmt.Fprintf(os.Stderr, "[pipeline] Process EventBlur platform_blur\n")
+			ep.fm.PlatformBlur()
 
 		case EventClose:
 			app.HandleEvent(evt)
@@ -248,11 +260,18 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	}
 
 	// Pointer focus: focus the topmost focusable hit, otherwise blur.
+	// Exception: clicking an action region (button, arrow, etc.) preserves
+	// existing focus — it should not steal keyboard focus from the parent.
 	if pd.Button == 1 {
-		if hit.Region.Focusable || hit.Region.InputBinding != nil {
+		switch {
+		case hit.Region.Focusable || hit.Region.InputBinding != nil:
 			ep.fm.FocusVisibleTarget(hit.Target, hit.Region.FocusVisibleOnPointer)
-		} else {
+			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus SET target=%s\n", hit.Target.NodeIdentity())
+		case hit.Region.Action == "":
 			ep.fm.Blur()
+			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus BLUR (no action, not focusable)\n")
+		default:
+			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus KEEP (action=%q target=%s)\n", hit.Region.Action, hit.Target.NodeIdentity())
 		}
 	}
 
@@ -355,6 +374,9 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	// Re-wrap event with updated key data (carries latest modifier bitmask).
 	evt.Data = *keyData
 
+	fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown key=%q rune=%c mod=0x%x ctrl=%v\n",
+		keyData.Key, keyData.Rune, keyData.Modifiers, keyData.Modifiers&CtrlMask != 0)
+
 	// Tab navigation: plain Tab/Shift+Tab moves focus between
 	// input-capable hit regions ordered by TabIndex.
 	if keyData.Key == "Tab" && (keyData.Modifiers&CtrlMask) == 0 {
@@ -363,8 +385,10 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 
 	focused := ep.fm.Focused()
 	if focused == nil {
+		fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown DROP no focused target\n")
 		return false
 	}
+	fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown focused=%s\n", focused.NodeIdentity())
 
 	// Shortcut matching: walk parent chain, check EventActions for shortcut keys.
 	// First match wins. Matched shortcuts suppress ApplyEvent dispatch.
