@@ -9,15 +9,14 @@ import (
 func TestDiffPaneRenderingDefault(t *testing.T) {
 	result := signal.New[*DiffResult](nil)
 	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
 
-	pane := NewDiffPane(result, offset, 600, paneLeft)
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
 	node := pane.Render(nil)
 
 	if node == nil {
 		t.Fatal("expected node")
 	}
-	// Should show "Computing diff..." when result is nil.
-	// The col has one text child.
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child, got %d", len(node.Children))
 	}
@@ -30,14 +29,14 @@ func TestDiffPaneRenderingEmptyDiff(t *testing.T) {
 		Lines:     nil,
 	})
 	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
 
-	pane := NewDiffPane(result, offset, 600, paneLeft)
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
 	node := pane.Render(nil)
 
 	if node == nil {
 		t.Fatal("expected node")
 	}
-	// "Files are identical."
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child, got %d", len(node.Children))
 	}
@@ -54,8 +53,9 @@ func TestDiffPaneRenderingWithLines(t *testing.T) {
 		},
 	})
 	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
 
-	pane := NewDiffPane(result, offset, 600, paneLeft)
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
 	node := pane.Render(nil)
 
 	if node == nil {
@@ -74,14 +74,57 @@ func TestDiffPaneOffsetClamping(t *testing.T) {
 
 	result := signal.New(&DiffResult{Lines: lines})
 	offset := signal.New(99) // Beyond valid range
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
 
-	pane := NewDiffPane(result, offset, 200, paneLeft)
+	pane := NewDiffPane(result, offset, 200, paneLeft, state)
 	node := pane.Render(nil)
 
-	// lineHeight=20, viewport=200 -> visibleCount=10
-	// maxOffset = 100-10 = 90
-	// offset=99 should clamp to 90, and we should see lines[90..99] = 10 lines
 	if node.Children != nil {
 		t.Logf("visible children: %d", len(node.Children))
+	}
+}
+
+func TestDiffPaneSelectedChunkBorder(t *testing.T) {
+	result := signal.New(&DiffResult{
+		Lines: []DiffLine{
+			{Op: DiffContext, LeftLineNo: 1, RightLineNo: 1, LeftText: "ctx1", RightText: "ctx1"},
+			{Op: DiffModified, LeftLineNo: 2, RightLineNo: 2, LeftText: "old", RightText: "new"},
+			{Op: DiffContext, LeftLineNo: 3, RightLineNo: 3, LeftText: "ctx2", RightText: "ctx2"},
+		},
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
+	state.DetectChunks()
+	state.SelectChunk(0)
+
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
+	node := pane.Render(nil)
+	if node == nil {
+		t.Fatal("expected node")
+	}
+	// Each line row should be rendered.
+	if len(node.Children) != 3 {
+		t.Fatalf("expected 3 line rows, got %d", len(node.Children))
+	}
+}
+
+func TestDiffPaneSelectedChunkNone(t *testing.T) {
+	result := signal.New(&DiffResult{
+		Lines: []DiffLine{
+			{Op: DiffModified, LeftLineNo: 1, RightLineNo: 1, LeftText: "a", RightText: "b"},
+		},
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 600, NewDiffEngine())
+	state.DetectChunks()
+	// Don't select any chunk — no border.
+
+	pane := NewDiffPane(result, offset, 600, paneLeft, state)
+	node := pane.Render(nil)
+	if node == nil {
+		t.Fatal("expected node")
+	}
+	if len(node.Children) != 1 {
+		t.Fatalf("expected 1 line, got %d", len(node.Children))
 	}
 }

@@ -18,6 +18,7 @@ type DiffView struct {
 	diffResult  *signal.Signal[*DiffResult]
 	diffOffset  *signal.Signal[int]
 	viewportH   int
+	state       *DiffState
 	leftPane    *DiffPane
 	rightPane   *DiffPane
 	gutter      *DiffGutter
@@ -28,10 +29,7 @@ type DiffView struct {
 	activeLeft  string
 	activeRight string
 	errorSig    *signal.Signal[string]
-	// Merge callbacks notify the parent Meld when a merge action occurs.
-	onMergeLR func(rowIndex int)
-	onMergeRL func(rowIndex int)
-	onDirty   func()
+	onDirty     func()
 }
 
 // NewDiffView creates a new DiffView.
@@ -54,20 +52,17 @@ func NewDiffView(
 		viewportH:  viewportHeight,
 		errorSig:   errSig,
 	}
-	dv.leftPane = NewDiffPane(result, diffOffset, viewportHeight, paneLeft)
-	dv.rightPane = NewDiffPane(result, diffOffset, viewportHeight, paneRight)
-	dv.gutter = NewDiffGutter(result, diffOffset, viewportHeight,
-		func(i int) { dv.mergeLR(i) },
-		func(i int) { dv.mergeRL(i) },
-	)
-	dv.minimap = NewMinimapTrack(result, diffOffset, viewportHeight)
-	return dv
-}
+	dv.state = NewDiffState(result, diffOffset, viewportHeight, engine)
 
-// SetMergeCallbacks registers callbacks invoked when the user clicks merge buttons.
-func (dv *DiffView) SetMergeCallbacks(onLR, onRL func(int)) {
-	dv.onMergeLR = onLR
-	dv.onMergeRL = onRL
+	dv.leftPane = NewDiffPane(result, diffOffset, viewportHeight, paneLeft, dv.state)
+	dv.rightPane = NewDiffPane(result, diffOffset, viewportHeight, paneRight, dv.state)
+	dv.gutter = NewDiffGutter(result, diffOffset, viewportHeight, dv.state,
+		func() { dv.state.MergeLR(); dv.notifyDirty() },
+		func() { dv.state.MergeRL(); dv.notifyDirty() },
+	)
+	dv.minimap = NewMinimapTrack(result, diffOffset, viewportHeight, dv.state)
+
+	return dv
 }
 
 // SetDirtyCallback registers a callback invoked when async diff state changes.
@@ -93,18 +88,14 @@ func (dv *DiffView) SetViewportHeight(height int) {
 	if dv.minimap != nil {
 		dv.minimap.viewport = height
 	}
-}
-
-func (dv *DiffView) mergeLR(rowIndex int) {
-	if dv.onMergeLR != nil {
-		dv.onMergeLR(rowIndex)
+	if dv.state != nil {
+		dv.state.SetViewportHeight(height)
 	}
 }
 
-func (dv *DiffView) mergeRL(rowIndex int) {
-	if dv.onMergeRL != nil {
-		dv.onMergeRL(rowIndex)
-	}
+// State returns the DiffState for external access (save, dirty flags).
+func (dv *DiffView) State() *DiffState {
+	return dv.state
 }
 
 func (dv *DiffView) notifyDirty() {
@@ -122,36 +113,63 @@ func (dv *DiffView) NodeIdentity() string {
 func (dv *DiffView) HandleEvent(evt core.Event) {
 	switch evt.Type {
 	case core.EventKeyDown:
-		data, ok := evt.Data.(core.KeyEventData)
-		if !ok {
-			return
-		}
-		switch data.Key {
-		case "j", keyArrowDown:
-			dv.ScrollBy(1)
-		case "k", keyArrowUp:
-			dv.ScrollBy(-1)
-		case "n":
-			dv.jumpNextHunk()
-		case "p":
-			dv.jumpPrevHunk()
-		}
+		dv.handleKey(evt)
 	case core.EventScroll:
-		data, ok := evt.Data.(core.DragEventData)
-		if !ok {
-			return
-		}
-		lines := int(data.DY / diffLineHeight)
-		if lines == 0 {
-			if data.DY > 0 {
-				lines = 1
-			} else if data.DY < 0 {
-				lines = -1
-			}
-		}
-		dv.ScrollBy(lines)
+		dv.handleScroll(evt)
 	default:
 	}
+}
+
+func (dv *DiffView) handleKey(evt core.Event) {
+	data, ok := evt.Data.(core.KeyEventData)
+	if !ok {
+		return
+	}
+	altHeld := data.Modifiers&core.AltMask != 0
+	switch {
+	case altHeld && data.Key == keyArrowRight:
+		dv.state.MergeLR()
+		dv.notifyDirty()
+	case altHeld && data.Key == keyArrowLeft:
+		dv.state.MergeRL()
+		dv.notifyDirty()
+	case data.Key == keyArrowDown:
+		dv.state.SelectNextChunk()
+	case data.Key == keyArrowUp:
+		dv.state.SelectPrevChunk()
+	case data.Key == "j":
+		dv.ScrollBy(1)
+	case data.Key == "k":
+		dv.ScrollBy(-1)
+	case data.Key == "Home":
+		dv.state.SelectFirstChunk()
+	case data.Key == "End":
+		dv.state.SelectLastChunk()
+	case data.Key == "PageDown":
+		dv.ScrollBy(dv.viewportH / int(diffLineHeight))
+	case data.Key == "PageUp":
+		dv.ScrollBy(-(dv.viewportH / int(diffLineHeight)))
+	case data.Key == "n":
+		dv.jumpNextHunk()
+	case data.Key == "p":
+		dv.jumpPrevHunk()
+	}
+}
+
+func (dv *DiffView) handleScroll(evt core.Event) {
+	data, ok := evt.Data.(core.DragEventData)
+	if !ok {
+		return
+	}
+	lines := int(data.DY / diffLineHeight)
+	if lines == 0 {
+		if data.DY > 0 {
+			lines = 1
+		} else if data.DY < 0 {
+			lines = -1
+		}
+	}
+	dv.ScrollBy(lines)
 }
 
 // Mount starts async diff computation. Implements ui.MountedComponent.
@@ -233,28 +251,42 @@ func (dv *DiffView) computeDiff(ctx context.Context, left, right string) {
 	}
 
 	leftIsDir, rightIsDir := isDir(left), isDir(right)
-	var result *DiffResult
-	var err error
 
 	switch {
 	case leftIsDir || rightIsDir:
-		result, err = dv.engine.DiffDirs(left, right)
-	default:
-		result, err = dv.engine.Diff(left, right)
-	}
-
-	select {
-	case <-ctx.Done():
-		return
-	default:
-	}
-	if err != nil {
-		dv.errorSig.Set(err.Error())
+		result, err := dv.engine.DiffDirs(left, right)
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			dv.errorSig.Set(err.Error())
+			dv.notifyDirty()
+			return
+		}
+		dv.diffResult.Set(result)
+		dv.state.DetectChunks()
 		dv.notifyDirty()
-		return
+	default:
+		if err := dv.state.LoadFiles(left, right); err != nil {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			dv.errorSig.Set(err.Error())
+			dv.notifyDirty()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+		dv.state.InitialDiff()
+		dv.notifyDirty()
 	}
-	dv.diffResult.Set(result)
-	dv.notifyDirty()
 }
 
 // ScrollBy adjusts the diff offset by delta lines.
@@ -263,7 +295,7 @@ func (dv *DiffView) ScrollBy(delta int) {
 	res := dv.diffResult.Get()
 	maxOff := 0
 	if res != nil {
-		visible := dv.viewportH / 20
+		visible := dv.viewportH / int(diffLineHeight)
 		if visible < 1 {
 			visible = 1
 		}

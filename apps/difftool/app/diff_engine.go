@@ -67,6 +67,8 @@ type DiffResult struct {
 type DiffEngine interface {
 	Diff(leftPath, rightPath string) (*DiffResult, error)
 	DiffDirs(leftDir, rightDir string) (*DiffResult, error)
+	// DiffBuffers computes a diff from in-memory line buffers.
+	DiffBuffers(left, right []string) (*DiffResult, error)
 }
 
 // goDifflibEngine implements DiffEngine using go-difflib.
@@ -89,29 +91,41 @@ func (e *goDifflibEngine) Diff(leftPath, rightPath string) (*DiffResult, error) 
 		return nil, fmt.Errorf("read right file %s: %w", rightPath, err)
 	}
 
+	return diffLines(leftLines, rightLines, leftPath, rightPath), nil
+}
+
+// DiffBuffers computes a diff from in-memory line buffers.
+func (e *goDifflibEngine) DiffBuffers(left, right []string) (*DiffResult, error) {
+	return diffLines(left, right, "left", "right"), nil
+}
+
+// diffLines computes a diff between two line slices.
+func diffLines(leftLines, rightLines []string, leftName, rightName string) *DiffResult {
 	diff := difflib.UnifiedDiff{
 		A:        leftLines,
-		FromFile: leftPath,
+		FromFile: leftName,
 		B:        rightLines,
-		ToFile:   rightPath,
+		ToFile:   rightName,
 		Context:  3,
 	}
 
 	var buf bytes.Buffer
 	if err := difflib.WriteUnifiedDiff(&buf, diff); err != nil {
-		return nil, fmt.Errorf("write unified diff: %w", err)
+		return &DiffResult{
+			LeftFile:  leftName,
+			RightFile: rightName,
+			Lines:     nil,
+		}
 	}
 
 	raw := parseUnifiedDiff(buf.String())
 	merged := detectModified(raw)
 	filtered := stripDiffMeta(merged)
-	result := &DiffResult{
-		LeftFile:  leftPath,
-		RightFile: rightPath,
+	return &DiffResult{
+		LeftFile:  leftName,
+		RightFile: rightName,
 		Lines:     filtered,
 	}
-
-	return result, nil
 }
 
 // stripDiffMeta removes unified-diff metadata lines (---, +++, @@)

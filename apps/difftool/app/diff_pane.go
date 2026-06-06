@@ -24,6 +24,7 @@ type DiffPane struct {
 	offset   *signal.Signal[int]
 	viewport int
 	side     paneSide
+	state    *DiffState
 }
 
 // NewDiffPane creates a new diff pane.
@@ -32,12 +33,14 @@ func NewDiffPane(
 	offset *signal.Signal[int],
 	viewportHeight int,
 	side paneSide,
+	state *DiffState,
 ) *DiffPane {
 	return &DiffPane{
 		result:   result,
 		offset:   offset,
 		viewport: viewportHeight,
 		side:     side,
+		state:    state,
 	}
 }
 
@@ -64,9 +67,12 @@ func (dp *DiffPane) Render(props any) *ui.Node {
 		return renderDiffPaneMessage(dp.viewport, "Files are identical.")
 	}
 
+	// Reactive reads: version signals trigger re-render on chunk/selection changes.
+	_ = dp.state.ChunksVersion().Get()
+	_ = dp.state.SelectedVersion().Get()
+
 	off := dp.offset.Get()
-	lineHeight := diffLineHeight
-	visibleCount := dp.viewport / int(lineHeight)
+	visibleCount := dp.viewport / int(diffLineHeight)
 	if visibleCount < 1 {
 		visibleCount = 1
 	}
@@ -88,16 +94,33 @@ func (dp *DiffPane) Render(props any) *ui.Node {
 		end = len(lines)
 	}
 
+	selectedSet := dp.selectedLines(lines)
+
 	args := []any{
 		ui.WithStyle(diffPaneStyle()),
 		ui.FlexItem(1),
 		ui.ItemHeight(float64(dp.viewport)),
 	}
 	for i := start; i < end; i++ {
-		args = append(args, renderDiffLine(lines[i], dp.side))
+		args = append(args, renderDiffLine(lines[i], dp.side, selectedSet[i]))
 	}
 
 	return ui.Col(args...)
+}
+
+// selectedLines returns a bool slice parallel to lines indicating membership in the selected chunk.
+func (dp *DiffPane) selectedLines(lines []DiffLine) []bool {
+	selected := make([]bool, len(lines))
+	chunks := dp.state.GetChunks()
+	idx := dp.state.GetSelectedChunk()
+	if idx < 0 || idx >= len(chunks) {
+		return selected
+	}
+	chunk := chunks[idx]
+	for i := chunk.StartLine; i < chunk.EndLine && i < len(lines); i++ {
+		selected[i] = true
+	}
+	return selected
 }
 
 func renderDiffPaneMessage(viewport int, msg string) *ui.Node {
@@ -120,8 +143,12 @@ func diffPaneStyle() styles.Descriptor {
 	return ui.NewStyle(ui.Background(ui.RGB(2, 6, 23)))
 }
 
+func chunkBorderColor() styles.Color {
+	return ui.RGBA(37, 99, 235, 200)
+}
+
 // renderDiffLine renders a single diff line for one side.
-func renderDiffLine(line DiffLine, side paneSide) *ui.Node {
+func renderDiffLine(line DiffLine, side paneSide, isInChunk bool) *ui.Node {
 	var op DiffOp
 	var lineNo int
 	var text string
@@ -148,6 +175,10 @@ func renderDiffLine(line DiffLine, side paneSide) *ui.Node {
 	}
 
 	bgStyle := diffBackground(op, side)
+	if isInChunk {
+		bgStyle = ui.Extend(bgStyle, ui.Border(chunkBorderColor(), 1))
+	}
+
 	gutterStyle := ui.NewStyle(
 		ui.Background(ui.RGBA(0, 0, 0, 0)),
 		ui.Foreground(ui.RGB(100, 116, 139)),
@@ -161,8 +192,6 @@ func renderDiffLine(line DiffLine, side paneSide) *ui.Node {
 	}
 
 	if op == DiffModified && len(spans) > 0 {
-		// Render intra-line highlighted spans as fixed-width text runs inside a
-		// flexing content area, so backgrounds line up like a side-by-side diff.
 		rowArgs = append(rowArgs, renderModifiedSpans(spans))
 	} else {
 		textStyle := textStyleFor(op)
@@ -176,7 +205,6 @@ func renderDiffLine(line DiffLine, side paneSide) *ui.Node {
 	return ui.Row(rowArgs...)
 }
 
-// textStyleFor returns the text style for a diff line based on its op.
 func textStyleFor(op DiffOp) styles.Descriptor {
 	switch op {
 	case DiffHeader:
@@ -194,7 +222,6 @@ func textStyleFor(op DiffOp) styles.Descriptor {
 	}
 }
 
-// renderModifiedSpans builds a sequence of text nodes with per-span highlighting.
 func renderModifiedSpans(spans []ModifiedSpan) *ui.Node {
 	children := make([]any, 0, len(spans)+1)
 	children = append(children, ui.FlexItem(1), ui.FlexShrink(1))
@@ -243,7 +270,6 @@ func diffTextWidth(text string) float64 {
 	return width
 }
 
-// diffBackground returns the background style for a diff line.
 func diffBackground(op DiffOp, side paneSide) styles.Descriptor {
 	switch op {
 	case DiffAdded:

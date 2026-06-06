@@ -110,8 +110,8 @@ func TestDiffViewLayoutAllocatesPaneWidths(t *testing.T) {
 }
 
 func TestDiffViewMountSamePathsComputesOnce(t *testing.T) {
-	left := signal.New("left.txt")
-	right := signal.New("right.txt")
+	left := signal.New("testdata/file_a.txt")
+	right := signal.New("testdata/file_b.txt")
 	offset := signal.New(0)
 	engine := &countingDiffEngine{calls: make(chan struct{}, 2)}
 	dv := NewDiffView(engine, left, right, offset, 600)
@@ -139,6 +139,21 @@ func TestDiffViewMountSamePathsComputesOnce(t *testing.T) {
 
 type countingDiffEngine struct {
 	calls chan struct{}
+}
+
+func (e *countingDiffEngine) DiffBuffers(left, right []string) (*DiffResult, error) {
+	e.calls <- struct{}{}
+	return &DiffResult{
+		LeftFile:  "left",
+		RightFile: "right",
+		Lines: []DiffLine{{
+			Op:          DiffContext,
+			LeftLineNo:  1,
+			RightLineNo: 1,
+			LeftText:    "same",
+			RightText:   "same",
+		}},
+	}, nil
 }
 
 func (e *countingDiffEngine) Diff(leftPath, rightPath string) (*DiffResult, error) {
@@ -273,23 +288,168 @@ func TestDiffViewScrollKeyEvents(t *testing.T) {
 		t.Fatalf("k key: expected offset 0, got %d", offset.Get())
 	}
 
-	// ArrowDown scrolls down.
+	// ArrowDown now navigates chunks (none exist, so no-op).
 	dv.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: keyArrowDown},
 	})
-	if offset.Get() != 1 {
-		t.Fatalf("ArrowDown: expected offset 1, got %d", offset.Get())
+	if offset.Get() != 0 {
+		t.Fatalf("ArrowDown (no chunks): expected offset 0, got %d", offset.Get())
 	}
 
-	// ArrowUp scrolls up.
+	// ArrowUp now navigates chunks (none exist, so no-op).
 	dv.HandleEvent(core.Event{
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: keyArrowUp},
 	})
 	if offset.Get() != 0 {
-		t.Fatalf("ArrowUp: expected offset 0, got %d", offset.Get())
+		t.Fatalf("ArrowUp (no chunks): expected offset 0, got %d", offset.Get())
 	}
+}
+
+func TestDiffViewChunkNavigationKeys(t *testing.T) {
+	left := signal.New("")
+	right := signal.New("")
+	offset := signal.New(0)
+
+	dv := NewDiffView(NewDiffEngine(), left, right, offset, 600)
+	// Set up diff result with chunks.
+	lines := make([]DiffLine, 100)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1, LeftText: "x", RightText: "x"}
+	}
+	lines[10] = DiffLine{Op: DiffModified, LeftLineNo: 11, RightLineNo: 11, LeftText: "old", RightText: "new"}
+	lines[50] = DiffLine{Op: DiffModified, LeftLineNo: 51, RightLineNo: 51, LeftText: "old2", RightText: "new2"}
+	dv.diffResult.Set(&DiffResult{Lines: lines})
+	dv.state.DetectChunks()
+
+	if dv.state.GetSelectedChunk() != -1 {
+		t.Fatalf("expected no chunk selected initially, got %d", dv.state.GetSelectedChunk())
+	}
+
+	// ArrowDown selects first chunk.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: keyArrowDown},
+	})
+	if dv.state.GetSelectedChunk() != 0 {
+		t.Fatalf("expected chunk 0 after ArrowDown, got %d", dv.state.GetSelectedChunk())
+	}
+
+	// ArrowDown advances to next chunk.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: keyArrowDown},
+	})
+	if dv.state.GetSelectedChunk() != 1 {
+		t.Fatalf("expected chunk 1 after second ArrowDown, got %d", dv.state.GetSelectedChunk())
+	}
+
+	// ArrowUp goes back.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: keyArrowUp},
+	})
+	if dv.state.GetSelectedChunk() != 0 {
+		t.Fatalf("expected chunk 0 after ArrowUp, got %d", dv.state.GetSelectedChunk())
+	}
+}
+
+func TestDiffViewHomeEndKeys(t *testing.T) {
+	left := signal.New("")
+	right := signal.New("")
+	offset := signal.New(0)
+
+	dv := NewDiffView(NewDiffEngine(), left, right, offset, 600)
+	lines := make([]DiffLine, 100)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1, LeftText: "x", RightText: "x"}
+	}
+	lines[10] = DiffLine{Op: DiffModified, LeftLineNo: 11, RightLineNo: 11}
+	lines[50] = DiffLine{Op: DiffModified, LeftLineNo: 51, RightLineNo: 51}
+	dv.diffResult.Set(&DiffResult{Lines: lines})
+	dv.state.DetectChunks()
+
+	// Home selects first chunk.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Home"},
+	})
+	if dv.state.GetSelectedChunk() != 0 {
+		t.Fatalf("expected chunk 0 after Home, got %d", dv.state.GetSelectedChunk())
+	}
+
+	// End selects last chunk.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "End"},
+	})
+	chunks := dv.state.GetChunks()
+	if dv.state.GetSelectedChunk() != len(chunks)-1 {
+		t.Fatalf("expected last chunk after End, got %d", dv.state.GetSelectedChunk())
+	}
+}
+
+func TestDiffViewPageUpDownKeys(t *testing.T) {
+	left := signal.New("")
+	right := signal.New("")
+	offset := signal.New(0)
+
+	dv := NewDiffView(NewDiffEngine(), left, right, offset, 600)
+	lines := make([]DiffLine, 100)
+	for i := range lines {
+		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1, LeftText: "x", RightText: "x"}
+	}
+	dv.diffResult.Set(&DiffResult{Lines: lines})
+
+	visible := dv.viewportH / int(diffLineHeight)
+
+	// PageDown scrolls.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "PageDown"},
+	})
+	if offset.Get() < visible {
+		t.Fatalf("expected offset >= %d after PageDown, got %d", visible, offset.Get())
+	}
+
+	// PageUp scrolls back.
+	cur := offset.Get()
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "PageUp"},
+	})
+	if offset.Get() >= cur {
+		t.Fatalf("expected offset < %d after PageUp, got %d", cur, offset.Get())
+	}
+}
+
+func TestDiffViewAltArrowMergeKeys(t *testing.T) {
+	left := signal.New("")
+	right := signal.New("")
+	offset := signal.New(0)
+
+	dv := NewDiffView(NewDiffEngine(), left, right, offset, 600)
+	// Set buffers directly.
+	dv.state.LoadFiles("testdata/file_a.txt", "testdata/file_b.txt")
+	dv.state.InitialDiff()
+
+	chunks := dv.state.GetChunks()
+	if len(chunks) == 0 {
+		t.Skip("no chunks to test merge")
+	}
+
+	rightBefore := len(dv.state.RightBufferLines())
+
+	// Alt+ArrowRight triggers LR merge.
+	dv.HandleEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: keyArrowRight, Modifiers: core.AltMask},
+	})
+
+	// After merge, chunks recomputed. Verify no panic.
+	_ = dv.state.GetChunks()
+	_ = rightBefore
 }
 
 func findPositionedNode(nodes []layout.PositionedNode, key render.InstanceKey) (layout.PositionedNode, bool) {

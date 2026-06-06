@@ -453,7 +453,7 @@ func TestMeldConfirmModalVisibleAndCompareButtonClickable(t *testing.T) {
 }
 
 func TestMeldDirectDiffDoesNotRecomputeAcrossRenders(t *testing.T) {
-	m := NewMeldWithFiles("left.txt", "right.txt", 600)
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 600)
 	engine := &countingDiffEngine{calls: make(chan struct{}, 2)}
 	m.engine = engine
 	vp := flex.Rect{Width: 960, Height: 600}
@@ -476,7 +476,7 @@ func TestMeldDirectDiffDoesNotRecomputeAcrossRenders(t *testing.T) {
 }
 
 func TestMeldDiffComputationMarksDirty(t *testing.T) {
-	m := NewMeldWithFiles("left.txt", "right.txt", 600)
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 600)
 	m.engine = &stubDiffEngine{result: &DiffResult{Lines: []DiffLine{{
 		Op:          DiffModified,
 		LeftLineNo:  1,
@@ -835,6 +835,68 @@ func TestMeldDiffViewScrollEvent(t *testing.T) {
 	}
 }
 
+func TestMeldDiffViewDirtyIndicatorAndSave(t *testing.T) {
+	m := NewMeldWithFiles("testdata/file_a.txt", "testdata/file_b.txt", 600)
+	m.view.Set(MeldViewDiff)
+
+	vp := flex.Rect{Width: 960, Height: 600}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Render to trigger Mount and diff computation.
+	node := m.Render(vp)
+	ui.Convert(node, ctx, nil)
+	time.Sleep(20 * time.Millisecond)
+
+	// Re-render to pick up result.
+	m.Render(vp)
+
+	if m.diffView == nil {
+		t.Skip("diff view not created on render")
+	}
+
+	state := m.diffView.State()
+
+	// Initially, no files are dirty.
+	if state.IsDirtyLeft() {
+		t.Error("left should not be dirty initially")
+	}
+	if state.IsDirtyRight() {
+		t.Error("right should not be dirty initially")
+	}
+
+	// Perform a merge to make right dirty.
+	state.LoadFiles("testdata/file_a.txt", "testdata/file_b.txt")
+	state.InitialDiff()
+
+	chunks := state.GetChunks()
+	if len(chunks) > 0 {
+		state.SelectChunk(0)
+		state.MergeLR()
+		if !state.IsDirtyRight() {
+			t.Error("right should be dirty after LR merge")
+		}
+	}
+
+	// The dirty indicator should appear in the header.
+	headNode := m.Render(vp)
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	tree, _ := ui.Convert(headNode, ctx2, nil)
+	if !findRenderText(&tree.Root, "Save") {
+		t.Error("save buttons not found in header")
+	}
+
+	// Save right to temp file.
+	tmp := filepath.Join(t.TempDir(), "saved.txt")
+	if err := state.SaveRight(tmp); err != nil {
+		t.Fatalf("save right: %v", err)
+	}
+	if state.IsDirtyRight() {
+		t.Error("right should be clean after save")
+	}
+}
+
 // stubDiffEngine returns a pre-configured result without touching the filesystem.
 type stubDiffEngine struct {
 	result *DiffResult
@@ -845,5 +907,9 @@ func (e *stubDiffEngine) Diff(leftPath, rightPath string) (*DiffResult, error) {
 }
 
 func (e *stubDiffEngine) DiffDirs(leftDir, rightDir string) (*DiffResult, error) {
+	return e.result, nil
+}
+
+func (e *stubDiffEngine) DiffBuffers(left, right []string) (*DiffResult, error) {
 	return e.result, nil
 }

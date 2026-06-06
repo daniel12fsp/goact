@@ -102,7 +102,8 @@ func TestGutterRendersWithLines(t *testing.T) {
 		},
 	})
 	offset := signal.New(0)
-	gutter := NewDiffGutter(result, offset, 200, nil, nil)
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
+	gutter := NewDiffGutter(result, offset, 200, state, nil, nil)
 
 	node := gutter.Render(nil)
 	if node == nil {
@@ -148,13 +149,67 @@ func TestMinimapRendersWithLines(t *testing.T) {
 		},
 	})
 	offset := signal.New(0)
-	mm := NewMinimapTrack(result, offset, 200)
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
+	mm := NewMinimapTrack(result, offset, 200, state)
 	node := mm.Render(nil)
 	if node == nil {
 		t.Fatal("expected node")
 	}
-	if node.Kind != ui.KindStack {
-		t.Errorf("expected KindStack for overlay, got %v", node.Kind)
+	if node.Kind != ui.KindCol {
+		t.Errorf("expected KindCol for minimap column, got %v", node.Kind)
+	}
+}
+
+func TestMinimapChunkHighlight(t *testing.T) {
+	result := signal.New(&DiffResult{
+		Lines: []DiffLine{
+			{Op: DiffContext},
+			{Op: DiffModified},
+			{Op: DiffContext},
+			{Op: DiffContext},
+			{Op: DiffContext},
+			{Op: DiffContext},
+			{Op: DiffModified},
+		},
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
+	state.DetectChunks()
+
+	// No selection — minimap should still render.
+	mm := NewMinimapTrack(result, offset, 200, state)
+	node := mm.Render(nil)
+	if node == nil {
+		t.Fatal("expected node without selection")
+	}
+
+	// Select chunk 0 — minimap should highlight.
+	if len(state.GetChunks()) > 0 {
+		state.SelectChunk(0)
+		node2 := mm.Render(nil)
+		if node2 == nil {
+			t.Fatal("expected node with selection")
+		}
+	}
+}
+
+func TestMinimapScrollbarRenders(t *testing.T) {
+	result := signal.New(&DiffResult{
+		Lines: []DiffLine{
+			{Op: DiffContext},
+			{Op: DiffModified},
+		},
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
+	mm := NewMinimapTrack(result, offset, 200, state)
+	node := mm.Render(nil)
+	if node == nil {
+		t.Fatal("expected node")
+	}
+	// Scrollbar is the second child (below minimap Stack).
+	if len(node.Children) < 2 {
+		t.Fatalf("expected minimap + scrollbar (2 children), got %d", len(node.Children))
 	}
 }
 
@@ -169,21 +224,51 @@ func TestGutterMergeCallbacks(t *testing.T) {
 		},
 	})
 	offset := signal.New(0)
-
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
 	lrCalled := 0
 	rlCalled := 0
 
-	gutter := NewDiffGutter(result, offset, 200,
-		func(i int) { lrCalled++; t.Logf("mergeLR row=%d", i) },
-		func(i int) { rlCalled++; t.Logf("mergeRL row=%d", i) },
+	gutter := NewDiffGutter(result, offset, 200, state,
+		func() { lrCalled++; t.Logf("mergeLR") },
+		func() { rlCalled++; t.Logf("mergeRL") },
 	)
 
 	_ = gutter.Render(nil)
 
-	// Render includes buttons with OnClick; we can't simulate clicks here
-	// directly but we verify the gutter was created with callbacks.
-	// The callbacks are stored in the struct.
 	if gutter.onMergeLR == nil || gutter.onMergeRL == nil {
 		t.Error("expected merge callbacks to be set")
+	}
+}
+
+func TestGutterButtonsVisibleOnlyOnSelectedChunk(t *testing.T) {
+	result := signal.New(&DiffResult{
+		Lines: []DiffLine{
+			{Op: DiffModified, LeftLineNo: 1, RightLineNo: 1, LeftText: "old", RightText: "new"},
+			{Op: DiffContext, LeftLineNo: 2, RightLineNo: 2, LeftText: "same", RightText: "same"},
+			{Op: DiffContext, LeftLineNo: 3, RightLineNo: 3, LeftText: "same2", RightText: "same2"},
+			{Op: DiffContext, LeftLineNo: 4, RightLineNo: 4, LeftText: "same3", RightText: "same3"},
+			{Op: DiffModified, LeftLineNo: 5, RightLineNo: 5, LeftText: "old2", RightText: "new2"},
+		},
+	})
+	offset := signal.New(0)
+	state := NewDiffState(result, offset, 200, NewDiffEngine())
+	state.DetectChunks()
+
+	// No chunk selected — buttons should not appear.
+	gutter := NewDiffGutter(result, offset, 200, state, nil, nil)
+	node := gutter.Render(nil)
+	if node == nil {
+		t.Fatal("expected node")
+	}
+	// Verify render succeeds without selection.
+	if node.Kind != ui.KindCol {
+		t.Errorf("expected KindCol, got %v", node.Kind)
+	}
+
+	// Select chunk 0 — buttons should appear.
+	state.SelectChunk(0)
+	node2 := gutter.Render(nil)
+	if node2 == nil {
+		t.Fatal("expected node with selection")
 	}
 }

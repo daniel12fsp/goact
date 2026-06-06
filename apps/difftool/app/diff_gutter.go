@@ -8,13 +8,14 @@ import (
 )
 
 // DiffGutter renders the center column between the two diff panes.
-// It shows visual connectors for changed blocks and merge action buttons.
+// Shows visual connectors and merge buttons on the selected chunk.
 type DiffGutter struct {
 	result    *signal.Signal[*DiffResult]
 	offset    *signal.Signal[int]
 	viewport  int
-	onMergeLR func(rowIndex int) // copy left → right
-	onMergeRL func(rowIndex int) // copy right → left
+	state     *DiffState
+	onMergeLR func()
+	onMergeRL func()
 }
 
 // NewDiffGutter creates a new gutter component.
@@ -22,13 +23,15 @@ func NewDiffGutter(
 	result *signal.Signal[*DiffResult],
 	offset *signal.Signal[int],
 	viewportHeight int,
-	mergeLR func(int),
-	mergeRL func(int),
+	state *DiffState,
+	mergeLR func(),
+	mergeRL func(),
 ) *DiffGutter {
 	return &DiffGutter{
 		result:    result,
 		offset:    offset,
 		viewport:  viewportHeight,
+		state:     state,
 		onMergeLR: mergeLR,
 		onMergeRL: mergeRL,
 	}
@@ -42,7 +45,6 @@ func (dg *DiffGutter) NodeIdentity() string {
 // HandleEvent implements core.Target.
 func (dg *DiffGutter) HandleEvent(evt core.Event) {}
 
-// gutter constants.
 const (
 	gutterWidth          = 64.0
 	gutterConnectorWidth = 24.0
@@ -59,6 +61,10 @@ func (dg *DiffGutter) Render(props any) *ui.Node {
 			ui.ItemWidth(gutterWidth),
 		)
 	}
+
+	// Reactive reads.
+	_ = dg.state.ChunksVersion().Get()
+	_ = dg.state.SelectedVersion().Get()
 
 	off := dg.offset.Get()
 	visibleCount := dg.viewport / int(lineH)
@@ -83,12 +89,13 @@ func (dg *DiffGutter) Render(props any) *ui.Node {
 		end = len(res.Lines)
 	}
 
-	// Build children: one row per visible line.
+	inSelectedChunk := dg.selectedLines(res.Lines)
+
 	children := make([]any, 0, visibleCount+1)
 	children = append(children, ui.ItemHeight(float64(dg.viewport)))
 
 	for i := start; i < end; i++ {
-		children = append(children, dg.renderGutterRow(res.Lines[i], i))
+		children = append(children, dg.renderGutterRow(res.Lines[i], inSelectedChunk[i]))
 	}
 
 	bg := ui.NewStyle(ui.Background(ui.RGB(15, 23, 42)))
@@ -97,7 +104,21 @@ func (dg *DiffGutter) Render(props any) *ui.Node {
 	)
 }
 
-func (dg *DiffGutter) renderGutterRow(line DiffLine, rowIdx int) *ui.Node {
+func (dg *DiffGutter) selectedLines(lines []DiffLine) []bool {
+	selected := make([]bool, len(lines))
+	chunks := dg.state.GetChunks()
+	idx := dg.state.GetSelectedChunk()
+	if idx < 0 || idx >= len(chunks) {
+		return selected
+	}
+	chunk := chunks[idx]
+	for i := chunk.StartLine; i < chunk.EndLine && i < len(lines); i++ {
+		selected[i] = true
+	}
+	return selected
+}
+
+func (dg *DiffGutter) renderGutterRow(line DiffLine, inSelectedChunk bool) *ui.Node {
 	connector := gutterConnector(line.Op)
 
 	rowStyle := ui.NewStyle(
@@ -118,76 +139,76 @@ func (dg *DiffGutter) renderGutterRow(line DiffLine, rowIdx int) *ui.Node {
 		),
 	}
 
-	// Merge buttons for changed lines.
-	switch line.Op {
-	case DiffModified:
-		rowArgs = append(rowArgs,
-			ui.Button("→",
-				ui.WithStyle(ui.NewStyle(
-					ui.Background(ui.RGB(37, 99, 235)),
-					ui.Foreground(ui.RGB(219, 234, 254)),
-					ui.FontSize(9),
-				)),
-				ui.OnClick(func() {
-					if dg.onMergeLR != nil {
-						dg.onMergeLR(rowIdx)
-					}
-				}),
-				ui.ItemWidth(gutterButtonWidth),
-			),
-			ui.Button("←",
-				ui.WithStyle(ui.NewStyle(
-					ui.Background(ui.RGB(37, 99, 235)),
-					ui.Foreground(ui.RGB(219, 234, 254)),
-					ui.FontSize(9),
-				)),
-				ui.OnClick(func() {
-					if dg.onMergeRL != nil {
-						dg.onMergeRL(rowIdx)
-					}
-				}),
-				ui.ItemWidth(gutterButtonWidth),
-			),
-		)
-	case DiffRemoved:
-		rowArgs = append(rowArgs,
-			ui.Button("→",
-				ui.WithStyle(ui.NewStyle(
-					ui.Background(ui.RGB(37, 99, 235)),
-					ui.Foreground(ui.RGB(219, 234, 254)),
-					ui.FontSize(9),
-				)),
-				ui.OnClick(func() {
-					if dg.onMergeLR != nil {
-						dg.onMergeLR(rowIdx)
-					}
-				}),
-				ui.ItemWidth(gutterButtonWidth),
-			),
-		)
-	case DiffAdded:
-		rowArgs = append(rowArgs,
-			ui.Button("←",
-				ui.WithStyle(ui.NewStyle(
-					ui.Background(ui.RGB(37, 99, 235)),
-					ui.Foreground(ui.RGB(219, 234, 254)),
-					ui.FontSize(9),
-				)),
-				ui.OnClick(func() {
-					if dg.onMergeRL != nil {
-						dg.onMergeRL(rowIdx)
-					}
-				}),
-				ui.ItemWidth(gutterButtonWidth),
-			),
-		)
-	default:
+	if inSelectedChunk {
+		switch line.Op {
+		case DiffModified:
+			rowArgs = append(rowArgs,
+				ui.Button("→",
+					ui.WithStyle(ui.NewStyle(
+						ui.Background(ui.RGB(37, 99, 235)),
+						ui.Foreground(ui.RGB(219, 234, 254)),
+						ui.FontSize(9),
+					)),
+					ui.OnClick(func() {
+						if dg.onMergeLR != nil {
+							dg.onMergeLR()
+						}
+					}),
+					ui.ItemWidth(gutterButtonWidth),
+				),
+				ui.Button("←",
+					ui.WithStyle(ui.NewStyle(
+						ui.Background(ui.RGB(37, 99, 235)),
+						ui.Foreground(ui.RGB(219, 234, 254)),
+						ui.FontSize(9),
+					)),
+					ui.OnClick(func() {
+						if dg.onMergeRL != nil {
+							dg.onMergeRL()
+						}
+					}),
+					ui.ItemWidth(gutterButtonWidth),
+				),
+			)
+		case DiffRemoved:
+			rowArgs = append(rowArgs,
+				ui.Button("→",
+					ui.WithStyle(ui.NewStyle(
+						ui.Background(ui.RGB(37, 99, 235)),
+						ui.Foreground(ui.RGB(219, 234, 254)),
+						ui.FontSize(9),
+					)),
+					ui.OnClick(func() {
+						if dg.onMergeLR != nil {
+							dg.onMergeLR()
+						}
+					}),
+					ui.ItemWidth(gutterButtonWidth),
+				),
+			)
+		case DiffAdded:
+			rowArgs = append(rowArgs,
+				ui.Button("←",
+					ui.WithStyle(ui.NewStyle(
+						ui.Background(ui.RGB(37, 99, 235)),
+						ui.Foreground(ui.RGB(219, 234, 254)),
+						ui.FontSize(9),
+					)),
+					ui.OnClick(func() {
+						if dg.onMergeRL != nil {
+							dg.onMergeRL()
+						}
+					}),
+					ui.ItemWidth(gutterButtonWidth),
+				),
+			)
+		default:
+		}
 	}
 
 	return ui.Row(rowArgs...)
 }
 
-// gutterConnector returns a text glyph representing the connector for this op.
 func gutterConnector(op DiffOp) string {
 	switch op {
 	case DiffRemoved:

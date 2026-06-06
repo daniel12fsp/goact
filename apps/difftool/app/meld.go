@@ -14,8 +14,10 @@ import (
 
 // Key constants for keyboard navigation.
 const (
-	keyArrowUp   = "ArrowUp"
-	keyArrowDown = "ArrowDown"
+	keyArrowUp    = "ArrowUp"
+	keyArrowDown  = "ArrowDown"
+	keyArrowLeft  = "ArrowLeft"
+	keyArrowRight = "ArrowRight"
 )
 
 // MeldView represents the current screen view.
@@ -41,10 +43,15 @@ type Meld struct {
 	errorSig    *signal.Signal[string]
 	mergeMsg    *signal.Signal[string] // message shown after merge action
 
-	confirmVisible *signal.Signal[bool]
-	errorVisible   *signal.Signal[bool]
-	confirmModal   *widgets.Modal
-	errorModal     *widgets.Modal
+	confirmVisible     *signal.Signal[bool]
+	errorVisible       *signal.Signal[bool]
+	saveConfirmVisible *signal.Signal[bool]
+	confirmModal       *widgets.Modal
+	errorModal         *widgets.Modal
+	saveConfirmModal   *widgets.Modal
+
+	// pendingSave tracks which side is being saved during confirmation.
+	pendingSave string // "left", "right", or ""
 }
 
 // NewMeld creates a new Meld screen with dual-pane file pickers.
@@ -63,20 +70,22 @@ func NewMeld(rootPath string, vpHeight int) *Meld {
 
 	confirmVisible := signal.New(false)
 	errorVisible := signal.New(false)
+	saveConfirmVisible := signal.New(false)
 
 	m := &Meld{
-		view:           view,
-		leftPath:       left,
-		rightPath:      right,
-		diffOffset:     diffOff,
-		leftPicker:     leftPicker,
-		rightPicker:    rightPicker,
-		engine:         engine,
-		dirty:          dirty,
-		errorSig:       errSig,
-		mergeMsg:       mergeMsg,
-		confirmVisible: confirmVisible,
-		errorVisible:   errorVisible,
+		view:               view,
+		leftPath:           left,
+		rightPath:          right,
+		diffOffset:         diffOff,
+		leftPicker:         leftPicker,
+		rightPicker:        rightPicker,
+		engine:             engine,
+		dirty:              dirty,
+		errorSig:           errSig,
+		mergeMsg:           mergeMsg,
+		confirmVisible:     confirmVisible,
+		errorVisible:       errorVisible,
+		saveConfirmVisible: saveConfirmVisible,
 	}
 
 	leftPicker.SetDirtyCallback(func() { m.markDirty() })
@@ -120,6 +129,36 @@ func NewMeld(rootPath string, vpHeight int) *Meld {
 			{Label: "OK", OnClick: func() { m.clearError() }, Primary: true},
 		},
 		func() { m.clearError() },
+		func() { m.markDirty() },
+	)
+
+	buildSaveConfirmBody := func() *ui.Node {
+		side := m.pendingSave
+		path := m.leftPath.Get()
+		if side == "right" {
+			path = m.rightPath.Get()
+		}
+		return ui.Col(
+			ui.FlexItem(1),
+			ui.Text("Overwrite "+path+"?",
+				ui.ItemHeight(24),
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(ui.RGB(226, 232, 240)),
+					ui.FontSize(13),
+				)),
+			),
+		)
+	}
+
+	m.saveConfirmModal = widgets.NewModal(
+		saveConfirmVisible,
+		"Save Changes",
+		buildSaveConfirmBody(),
+		[]widgets.ModalButton{
+			{Label: "Save", OnClick: func() { m.onSaveConfirm() }, Primary: true},
+			{Label: "Cancel", OnClick: func() { m.saveConfirmVisible.Set(false); m.markDirty() }},
+		},
+		func() { m.saveConfirmVisible.Set(false); m.markDirty() },
 		func() { m.markDirty() },
 	)
 
@@ -174,12 +213,14 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	m.rightPicker.SetViewportHeight(vpHeight)
 	m.confirmModal.SetViewport(vp)
 	m.errorModal.SetViewport(vp)
+	m.saveConfirmModal.SetViewport(vp)
 
 	_ = m.dirty.Get()
 	_ = m.leftPath.Get()
 	_ = m.rightPath.Get()
 	_ = m.confirmVisible.Get()
 	_ = m.errorVisible.Get()
+	_ = m.saveConfirmVisible.Get()
 
 	if m.errorSig.Get() != "" {
 		m.errorVisible.Set(true)
@@ -192,6 +233,26 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 		))
 		content := m.renderCurrent(vpHeight)
 		return ui.Stack(content, m.errorModal.Render())
+	}
+
+	if m.saveConfirmVisible.Get() {
+		side := m.pendingSave
+		path := m.leftPath.Get()
+		if side == "right" {
+			path = m.rightPath.Get()
+		}
+		m.saveConfirmModal.SetBody(ui.Col(
+			ui.FlexItem(1),
+			ui.Text("Overwrite "+path+"?",
+				ui.ItemHeight(24),
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(ui.RGB(226, 232, 240)),
+					ui.FontSize(13),
+				)),
+			),
+		))
+		content := m.renderCurrent(vpHeight)
+		return ui.Stack(content, m.saveConfirmModal.Render())
 	}
 
 	if m.confirmVisible.Get() {
@@ -307,58 +368,109 @@ func (m *Meld) renderDiff(vpHeight int) *ui.Node {
 
 	if m.diffView == nil {
 		m.diffView = NewDiffView(m.engine, m.leftPath, m.rightPath, m.diffOffset, bodyHeight)
-		m.diffView.SetMergeCallbacks(
-			func(i int) { m.mergeMsg.Set("Merged L→R at line " + itoa(i+1)) },
-			func(i int) { m.mergeMsg.Set("Merged R→L at line " + itoa(i+1)) },
-		)
 		m.diffView.SetDirtyCallback(func() { m.markDirty() })
+		// Set merge chunk callback.
+		m.diffView.State().SetMergeCallback(func(chunkIdx int, direction string) {
+			m.mergeMsg.Set("Merged chunk " + itoa(chunkIdx+1) + " " + direction)
+		})
 	} else {
 		m.diffView.SetViewportHeight(bodyHeight)
 	}
 
 	mergeStatus := m.mergeMsg.Get()
 
-	header := ui.Row(
+	// Build header with file paths, dirty indicators, and save buttons.
+	headerChildren := []any{
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(15, 23, 42)),
 			ui.Padding(4),
 		)),
 		ui.ItemHeight(diffHeaderHeight),
-		ui.Text(m.leftPath.Get(),
+	}
+
+	// Left file path with dirty indicator.
+	leftDirty := ""
+	if m.diffView != nil && m.diffView.State().IsDirtyLeft() {
+		_ = m.diffView.State().DirtyLeftSig().Get() // reactive
+		leftDirty = "* "
+	}
+	leftLabel := leftDirty + m.leftPath.Get()
+	headerChildren = append(headerChildren,
+		ui.Text(leftLabel,
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(148, 163, 184)),
 				ui.FontSize(12),
 			)),
 		),
-		ui.Spacer(ui.ItemWidth(16)),
+		// Left save button.
+		ui.Button("[Save]",
+			ui.WithStyle(ui.NewStyle(
+				ui.Background(ui.RGB(22, 101, 52)),
+				ui.Foreground(ui.RGB(187, 247, 208)),
+				ui.FontSize(10),
+			)),
+			ui.OnClick(func() { m.onSave("left") }),
+			ui.ItemWidth(40),
+		),
+		ui.Spacer(ui.ItemWidth(8)),
 		ui.Text("vs",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
 				ui.FontSize(12),
 			)),
 		),
-		ui.Spacer(ui.ItemWidth(16)),
-		ui.Text(m.rightPath.Get(),
+		ui.Spacer(ui.ItemWidth(8)),
+	)
+
+	// Right file path with dirty indicator.
+	rightDirty := ""
+	if m.diffView != nil && m.diffView.State().IsDirtyRight() {
+		_ = m.diffView.State().DirtyRightSig().Get() // reactive
+		rightDirty = "* "
+	}
+	rightLabel := rightDirty + m.rightPath.Get()
+	headerChildren = append(headerChildren,
+		ui.Text(rightLabel,
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(148, 163, 184)),
 				ui.FontSize(12),
 			)),
 		),
-		ui.Spacer(ui.FlexItem(1)),
-		ui.Text(mergeStatus,
+		ui.Button("[Save]",
 			ui.WithStyle(ui.NewStyle(
-				ui.Foreground(ui.RGB(147, 197, 253)),
-				ui.FontSize(11),
+				ui.Background(ui.RGB(22, 101, 52)),
+				ui.Foreground(ui.RGB(187, 247, 208)),
+				ui.FontSize(10),
 			)),
+			ui.OnClick(func() { m.onSave("right") }),
+			ui.ItemWidth(40),
 		),
-		ui.Spacer(ui.ItemWidth(12)),
-		ui.Text("Esc: back  ↑↓: scroll  n/p: next/prev hunk  q: quit",
+		ui.Spacer(ui.FlexItem(1)),
+	)
+
+	// Merge status message.
+	if mergeStatus != "" {
+		headerChildren = append(headerChildren,
+			ui.Text(mergeStatus,
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(ui.RGB(147, 197, 253)),
+					ui.FontSize(11),
+				)),
+			),
+			ui.Spacer(ui.ItemWidth(12)),
+		)
+	}
+
+	headerChildren = append(headerChildren,
+		ui.Text("Esc: back  ↑↓: chunks  j/k: scroll  Alt+←→: merge  Home/End: jump",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
 				ui.FontSize(11),
 			)),
 		),
 	)
+
+	header := ui.Row(headerChildren...)
 
 	return ui.Col(
 		ui.WithStyle(ui.NewStyle(
@@ -379,7 +491,7 @@ func (m *Meld) HandleEvent(evt core.Event) {
 	case core.EventClick:
 		m.handleClick(evt)
 	case core.EventScroll:
-		if m.confirmVisible.Get() || m.errorVisible.Get() {
+		if m.confirmVisible.Get() || m.errorVisible.Get() || m.saveConfirmVisible.Get() {
 			return
 		}
 		if m.view.Get() == MeldViewDiff && m.diffView != nil {
@@ -405,6 +517,10 @@ func (m *Meld) handleKey(evt core.Event) {
 		return
 	}
 
+	if m.saveConfirmVisible.Get() {
+		m.saveConfirmModal.HandleEvent(evt)
+		return
+	}
 	if m.confirmVisible.Get() {
 		m.confirmModal.HandleEvent(evt)
 		return
@@ -479,6 +595,8 @@ func (m *Meld) handleDiffKeys(data core.KeyEventData) {
 	switch data.Key {
 	case "Escape":
 		m.view.Set(MeldViewPicker)
+		m.mergeMsg.Set("")
+		m.diffView = nil // Force recreate on next entry (fresh read from disk).
 		m.markDirty()
 	case "q":
 	default:
@@ -508,6 +626,33 @@ func (m *Meld) clearError() {
 	m.markDirty()
 }
 
+func (m *Meld) onSave(side string) {
+	m.pendingSave = side
+	m.saveConfirmVisible.Set(true)
+	m.markDirty()
+}
+
+func (m *Meld) onSaveConfirm() {
+	m.saveConfirmVisible.Set(false)
+	if m.diffView == nil {
+		m.markDirty()
+		return
+	}
+	state := m.diffView.State()
+	var err error
+	switch m.pendingSave {
+	case "left":
+		err = state.SaveLeft(m.leftPath.Get())
+	case "right":
+		err = state.SaveRight(m.rightPath.Get())
+	}
+	m.pendingSave = ""
+	if err != nil {
+		m.errorSig.Set(err.Error())
+	}
+	m.markDirty()
+}
+
 func (m *Meld) markDirty() {
 	m.dirty.Set(m.dirty.Get() + 1)
 }
@@ -517,7 +662,7 @@ func (m *Meld) Close() error {
 }
 
 func (m *Meld) TargetForRegion(r layout.HitRegion) core.Target {
-	if m.confirmVisible.Get() || m.errorVisible.Get() {
+	if m.confirmVisible.Get() || m.errorVisible.Get() || m.saveConfirmVisible.Get() {
 		return m
 	}
 	if m.view.Get() == MeldViewPicker {

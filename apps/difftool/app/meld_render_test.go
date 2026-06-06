@@ -10,6 +10,7 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/font"
+	fontsystem "toolkit/font/system"
 	toolkitimage "toolkit/image"
 	"toolkit/layout"
 	"toolkit/render"
@@ -258,7 +259,9 @@ func TestMeldDiffViewSnapshotBaseline(t *testing.T) {
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	// Match the X11 runtime font provider: system fonts first, bitmap fallback.
+	fp := resolveTestFontProvider()
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), fp)
 	buf := rast.Snapshot(int(vp.Width), int(vp.Height), ops)
 	if buf == nil {
 		t.Fatal("rasterizer snapshot returned nil")
@@ -279,6 +282,15 @@ func TestMeldDiffViewSnapshotBaseline(t *testing.T) {
 		}
 		t.Logf("baseline written to %s", pngPath)
 	}
+}
+
+// resolveTestFontProvider mirrors framework.resolveFontProvider to match X11 rendering.
+func resolveTestFontProvider() font.Provider {
+	sp := fontsystem.NewProvider()
+	if len(sp.Available()) > 0 {
+		return sp
+	}
+	return font.BitmapProvider()
 }
 
 func countBright(pixels []byte, width, x, y, w, h int) int {
