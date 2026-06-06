@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"time"
 
@@ -216,10 +217,12 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	// Hit-test.
 	hit := HitTest(pd.X, pd.Y, ep.regions)
 	if hit == nil {
+		diagEventPipelineClickMiss(pd, len(ep.regions))
 		wasFocused := ep.fm.Focused() != nil
 		ep.fm.Blur()
 		return wasFocused
 	}
+	diagEventPipelineClickHit(pd, hit)
 
 	// Disabled target: click clears focus and passes through (no action).
 	if ep.disabledTargets[hit.Target] {
@@ -321,6 +324,25 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	app.HandleEvent(appDispatch)
 
 	return true
+}
+
+func diagEventPipelineClickMiss(pd PointerEventData, regions int) {
+	if os.Getenv("TOOLKIT_DIAG_EVENTS") == "" {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "DIAG layer=event-pipeline adapter=%s branch=click-hit event=skip reason=no-hit x=%.1f y=%.1f button=%d regions=%d\n", pd.Source, pd.X, pd.Y, pd.Button, regions)
+}
+
+func diagEventPipelineClickHit(pd PointerEventData, hit *HitResult) {
+	if os.Getenv("TOOLKIT_DIAG_EVENTS") == "" || hit == nil {
+		return
+	}
+	target := "<nil>"
+	if hit.Target != nil {
+		target = hit.Target.NodeIdentity()
+	}
+	r := hit.Region.Rect
+	fmt.Fprintf(os.Stderr, "DIAG layer=event-pipeline adapter=%s branch=click-hit event=enter x=%.1f y=%.1f button=%d action=%s target=%s rect=%.1f,%.1f,%.1f,%.1f z=%d\n", pd.Source, pd.X, pd.Y, pd.Button, hit.Region.Action, target, r.X, r.Y, r.Width, r.Height, hit.Region.Z)
 }
 
 func (ep *EventPipeline) handleKeyDown(evt Event) bool {

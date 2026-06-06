@@ -4,6 +4,8 @@ package framework
 
 import (
 	"context"
+	"time"
+
 	"toolkit/ferror"
 
 	headlessdriver "toolkit/adapter/headless"
@@ -14,7 +16,9 @@ import (
 	fontsystem "toolkit/font/system"
 	toolkitimage "toolkit/image"
 	"toolkit/layout"
+	"toolkit/render"
 	renderhless "toolkit/renderer/headless"
+	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
 )
@@ -146,8 +150,15 @@ func bootstrap(cfg core.LaunchConfig) (core.Driver, int, int, error) {
 	return driver, wPx, hPx, nil
 }
 
-// snapshot renders a single frame, saves to the configured PNG path,
-// and closes the driver.
+const (
+	snapshotSettleTimeout = 2 * time.Second
+	snapshotQuietPeriod   = 25 * time.Millisecond
+)
+
+// snapshot renders a settled frame, saves it to the configured PNG path,
+// and closes the driver. Components are mounted during conversion; if mount
+// triggers async signal changes, snapshot waits briefly and re-renders until
+// the tree is quiet instead of capturing the initial loading frame.
 func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rasterizer, opts LaunchOpts) error {
 	w, h := driver.Size()
 	if w <= 0 {
@@ -159,9 +170,32 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
 	ctx := context.Background()
-	node := app.Render(vp)
-	tree, _ := ui.Convert(node, ctx, toolkitimage.NewLoader(toolkitimage.DefaultProvider(0)))
-	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	imgLoader := toolkitimage.NewLoader(toolkitimage.DefaultProvider(0))
+	dirtyCh := make(chan struct{}, 1)
+	tracker := signal.NewTracker(func() {
+		select {
+		case dirtyCh <- struct{}{}:
+		default:
+		}
+	})
+
+	var treeRoot *render.RenderNode
+	var mounted []ui.MountedComponent
+	renderOnce := func() {
+		tracker.Reset()
+		tracker.Track(func() {
+			node := app.Render(vp)
+			tree, m := ui.Convert(node, ctx, imgLoader)
+			mounted = m
+			treeRoot = &tree.Root
+		})
+	}
+
+	renderOnce()
+	waitForSnapshotQuiet(dirtyCh, renderOnce)
+	defer unmountSnapshotComponents(mounted)
+
+	positioned, _ := layout.LayoutNode(treeRoot, vp)
 	ops := layout.BuildDrawOps(positioned)
 
 	buf := rast.Snapshot(w, h, ops)
@@ -180,4 +214,41 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 		return ferror.ErrorfWith("framework", "snapshot", err, "path=%q", opts.Snapshot)
 	}
 	return nil
+}
+
+func waitForSnapshotQuiet(dirtyCh <-chan struct{}, renderOnce func()) {
+	deadline := time.NewTimer(snapshotSettleTimeout)
+	quiet := time.NewTimer(snapshotQuietPeriod)
+	defer deadline.Stop()
+	defer quiet.Stop()
+
+	for {
+		select {
+		case <-dirtyCh:
+			renderOnce()
+			resetTimer(quiet, snapshotQuietPeriod)
+		case <-quiet.C:
+			return
+		case <-deadline.C:
+			return
+		}
+	}
+}
+
+func resetTimer(t *time.Timer, d time.Duration) {
+	if !t.Stop() {
+		select {
+		case <-t.C:
+		default:
+		}
+	}
+	t.Reset(d)
+}
+
+func unmountSnapshotComponents(mounted []ui.MountedComponent) {
+	for i := len(mounted) - 1; i >= 0; i-- {
+		if err := mounted[i].Unmount(); err != nil {
+			core.EmitError("snapshot component unmount", err)
+		}
+	}
 }
