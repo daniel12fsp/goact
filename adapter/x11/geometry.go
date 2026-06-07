@@ -8,6 +8,8 @@
 // enabling deterministic testing in any environment.
 package x11
 
+import "toolkit/core"
+
 // ScreenGeometry describes the usable area of the primary X11 screen
 // in physical pixels.
 type ScreenGeometry struct {
@@ -21,30 +23,20 @@ type WindowPosition struct {
 	Y int
 }
 
-// WindowPlacement specifies how a window should be positioned.
-type WindowPlacement int
-
-const (
-	// PlaceBarBottomLeft places the window at the bottom-left of the screen.
-	PlaceBarBottomLeft WindowPlacement = iota
-	// PlaceSampleCentered places the window centred on screen.
-	PlaceSampleCentered
-)
-
 // ComputePosition computes the on-screen (X, Y) position for a window
 // of the given dimensions and placement strategy.
 //
 // screenW and screenH are the usable area of the primary screen.
 // winW and winH are the window dimensions.
 //
-// BarBottomLeft: window sits at (0, screenH - winH).
-// SampleCentered: window sits at ((screenW - winW) / 2, (screenH - winH) / 2).
+// PlaceBarBottomLeft: window sits at (0, screenH - winH).
+// PlaceCentered (default): window sits at ((screenW - winW) / 2, (screenH - winH) / 2).
 //
 // When the window is larger than the screen area, the position clamps
 // to (0, 0) to keep the origin visible.
-func ComputePosition(screenW, screenH, winW, winH int, placement WindowPlacement) WindowPosition {
+func ComputePosition(screenW, screenH, winW, winH int, placement core.WindowPlacement) WindowPosition {
 	switch placement {
-	case PlaceBarBottomLeft:
+	case core.PlaceBarBottomLeft:
 		x := 0
 		y := screenH - winH
 		if y < 0 {
@@ -52,7 +44,7 @@ func ComputePosition(screenW, screenH, winW, winH int, placement WindowPlacement
 		}
 		return WindowPosition{X: x, Y: y}
 
-	case PlaceSampleCentered:
+	default: // PlaceCentered
 		x := (screenW - winW) / 2
 		y := (screenH - winH) / 2
 		if x < 0 {
@@ -62,9 +54,6 @@ func ComputePosition(screenW, screenH, winW, winH int, placement WindowPlacement
 			y = 0
 		}
 		return WindowPosition{X: x, Y: y}
-
-	default:
-		return WindowPosition{X: 0, Y: 0}
 	}
 }
 

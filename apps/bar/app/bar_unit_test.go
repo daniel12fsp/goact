@@ -149,6 +149,30 @@ func TestCPU_Render_NoUsage(t *testing.T) {
 	}
 }
 
+func TestCPU_UsageTransition(t *testing.T) {
+	t.Parallel()
+	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	// No usage yet → error.
+	c.Signals().Usage.Set(0)
+	c.Signals().HasUsage.Set(false)
+	c.Signals().Err.Set(false)
+	node := c.Render()
+	if tp := node.Children[1].(*ui.Node).Props.(*ui.TextProps); tp.Content != "ERR" {
+		t.Errorf("no usage: %q, want ERR", tp.Content)
+	}
+
+	// Now usage becomes available.
+	c.Signals().Usage.Set(25.0)
+	c.Signals().HasUsage.Set(true)
+	node = c.Render()
+	textNode := node.Children[1].(*ui.Node)
+	if tp, ok := textNode.Props.(*ui.TextProps); ok {
+		if tp.Content != "25%" {
+			t.Errorf("after hasUsage: %q, want %q", tp.Content, "25%")
+		}
+	}
+}
+
 // ── Volume ──
 
 func TestVolume_New(t *testing.T) {
@@ -216,6 +240,103 @@ func TestVolume_Render_Error(t *testing.T) {
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "ERR" {
 			t.Errorf("Text content = %q, want %q", tp.Content, "ERR")
+		}
+	}
+}
+
+func TestVolume_ToggleMuteOnClick(t *testing.T) {
+	t.Parallel()
+	svc := &fakeVolumeService{level: 50, muted: false}
+	v := barapp.NewVolume(svc, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(50)
+	v.Signals().Muted.Set(false)
+	v.Signals().Err.Set(false)
+
+	node := v.Render()
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected volume row to have OnClick handler")
+	}
+	fp.OnClick()
+	if svc.toggleCount != 1 {
+		t.Errorf("ToggleMute called %d times, want 1", svc.toggleCount)
+	}
+}
+
+func TestVolume_AdjustOnScroll(t *testing.T) {
+	t.Parallel()
+	svc := &fakeVolumeService{level: 50}
+	v := barapp.NewVolume(svc, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(50)
+	v.Signals().Muted.Set(false)
+	v.Signals().Err.Set(false)
+
+	node := v.Render()
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnScrollUp == nil || fp.OnScrollDown == nil {
+		t.Fatal("expected scroll handlers")
+	}
+	fp.OnScrollUp()
+	if len(svc.adjustDeltas) != 1 || svc.adjustDeltas[0] != 5 {
+		t.Errorf("scroll up: got deltas %v, want [5]", svc.adjustDeltas)
+	}
+	fp.OnScrollDown()
+	if len(svc.adjustDeltas) != 2 || svc.adjustDeltas[1] != -5 {
+		t.Errorf("scroll down: got deltas %v, want [5, -5]", svc.adjustDeltas)
+	}
+}
+
+func TestVolume_Render_LowVolume(t *testing.T) {
+	t.Parallel()
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(15.0)
+	v.Signals().Muted.Set(false)
+	v.Signals().Err.Set(false)
+
+	node := v.Render()
+	textNode := node.Children[1].(*ui.Node)
+	if tp, ok := textNode.Props.(*ui.TextProps); ok {
+		if tp.Content != "15%" {
+			t.Errorf("Text content = %q, want %q", tp.Content, "15%")
+		}
+	}
+	// Low volume should use Low icon.
+	iconNode := node.Children[0].(*ui.Node)
+	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
+		if ip.Source != barapp.IconVolumeLowSource {
+			t.Errorf("icon = %q, want volume-low", ip.Source)
+		}
+	}
+}
+
+func TestVolume_Render_HighVolume(t *testing.T) {
+	t.Parallel()
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(85.0)
+	v.Signals().Muted.Set(false)
+	v.Signals().Err.Set(false)
+
+	node := v.Render()
+	iconNode := node.Children[0].(*ui.Node)
+	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
+		if ip.Source != barapp.IconVolumeHighSource {
+			t.Errorf("icon = %q, want volume-high", ip.Source)
+		}
+	}
+}
+
+func TestVolume_Render_MutedShowsMutedIcon(t *testing.T) {
+	t.Parallel()
+	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v.Signals().Level.Set(50.0)
+	v.Signals().Muted.Set(true)
+	v.Signals().Err.Set(false)
+
+	node := v.Render()
+	iconNode := node.Children[0].(*ui.Node)
+	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
+		if ip.Source != barapp.IconVolumeMutedSource {
+			t.Errorf("icon = %q, want volume-muted", ip.Source)
 		}
 	}
 }
@@ -300,6 +421,70 @@ func TestRAM_Render_Blink(t *testing.T) {
 	}
 }
 
+func TestRAM_Render_BlinkToggles(t *testing.T) {
+	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r.Signals().UsedGB.Set(13.0)
+	r.Signals().TotalGB.Set(15.6)
+	r.Signals().Percentage.Set(85)
+	r.Signals().HasMetrics.Set(true)
+	r.Signals().Err.Set(false)
+
+	// First render — should be one blink state.
+	node1 := r.Render()
+	text1 := node1.Children[1].(*ui.Node).Props.(*ui.TextProps).Content
+
+	// Second render immediately — blink should NOT toggle (500ms not elapsed).
+	node2 := r.Render()
+	text2 := node2.Children[1].(*ui.Node).Props.(*ui.TextProps).Content
+
+	if text1 != text2 {
+		t.Errorf("blink toggled too quickly: %q -> %q", text1, text2)
+	}
+}
+
+func TestRAM_Render_BlinkReturnsToNormal(t *testing.T) {
+	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r.Signals().UsedGB.Set(13.0)
+	r.Signals().TotalGB.Set(15.6)
+	r.Signals().Percentage.Set(85)
+	r.Signals().HasMetrics.Set(true)
+	r.Signals().Err.Set(false)
+
+	// Render once in blink state.
+	_ = r.Render()
+
+	// Drop below 80%.
+	r.Signals().Percentage.Set(70)
+	node := r.Render()
+	textNode := node.Children[1].(*ui.Node)
+	if tp := textNode.Props.(*ui.TextProps); tp.Content != "13.0G/15.6G 70%" {
+		t.Errorf("expected normal label after blink clears, got %q", tp.Content)
+	}
+}
+
+func TestRAM_Render_ZeroTotal(t *testing.T) {
+	t.Parallel()
+	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r.Signals().UsedGB.Set(0)
+	r.Signals().TotalGB.Set(0)
+	r.Signals().Percentage.Set(0)
+	r.Signals().HasMetrics.Set(true)
+	r.Signals().Err.Set(false)
+
+	node := r.Render()
+	// ZeroTotal state: should show "0%" as a text-only row.
+	if len(node.Children) != 1 {
+		t.Fatalf("expected 1 child (text only), got %d", len(node.Children))
+	}
+	textNode := node.Children[0].(*ui.Node)
+	if textNode.Kind != ui.KindText {
+		t.Errorf("expected KindText, got %v", textNode.Kind)
+	}
+	if tp := textNode.Props.(*ui.TextProps); tp.Content != "0%" {
+		t.Errorf("Text content = %q, want %q", tp.Content, "0%")
+	}
+}
+
 // ── Disk ──
 
 func TestDisk_New(t *testing.T) {
@@ -340,6 +525,29 @@ func TestDisk_Render_Error(t *testing.T) {
 		if tp.Content != "ERR" {
 			t.Errorf("Text content = %q, want ERR", tp.Content)
 		}
+	}
+}
+
+func TestDisk_Render_ZeroTotal(t *testing.T) {
+	t.Parallel()
+	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d.Signals().UsedGB.Set(0)
+	d.Signals().TotalGB.Set(0)
+	d.Signals().Percentage.Set(0)
+	d.Signals().HasMetrics.Set(true)
+	d.Signals().Err.Set(false)
+
+	node := d.Render()
+	// ZeroTotal state: should show "0%" as a text-only row.
+	if len(node.Children) != 1 {
+		t.Fatalf("expected 1 child (text only), got %d", len(node.Children))
+	}
+	textNode := node.Children[0].(*ui.Node)
+	if textNode.Kind != ui.KindText {
+		t.Errorf("expected KindText, got %v", textNode.Kind)
+	}
+	if tp := textNode.Props.(*ui.TextProps); tp.Content != "0%" {
+		t.Errorf("Text content = %q, want %q", tp.Content, "0%")
 	}
 }
 
@@ -410,6 +618,68 @@ func TestBattery_Render_Warning(t *testing.T) {
 	}
 }
 
+func TestBattery_Render_LowBlinkToggles(t *testing.T) {
+	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b.Signals().Capacity.Set(5)
+	b.Signals().Status.Set("Discharging")
+	b.Signals().HasInfo.Set(true)
+	b.Signals().Err.Set(false)
+
+	// First render — BlinkOn (dim icon, no text) or BlinkOff (red icon, no text).
+	node1 := b.Render()
+	children1 := len(node1.Children)
+
+	// Second render immediately — blink should NOT toggle (600ms not elapsed).
+	node2 := b.Render()
+	children2 := len(node2.Children)
+
+	if children1 != children2 {
+		t.Errorf("blink toggled too quickly: children %d -> %d", children1, children2)
+	}
+	// Low blink states have only 1 child (icon only, no text).
+	if children1 != 1 {
+		t.Errorf("expected 1 child for low blink (icon only), got %d", children1)
+	}
+}
+
+func TestBattery_Render_LowNonBlink(t *testing.T) {
+	t.Parallel()
+	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b.Signals().Capacity.Set(10)
+	b.Signals().Status.Set("Discharging")
+	b.Signals().HasInfo.Set(true)
+	b.Signals().Err.Set(false)
+
+	// Render once to set blink state, then wait and check.
+	_ = b.Render()
+
+	// Capacity stays low, status stays Discharging — should still render low state.
+	node := b.Render()
+	if node == nil {
+		t.Fatal("expected non-nil node for low battery")
+	}
+}
+
+func TestBattery_Render_Normal(t *testing.T) {
+	t.Parallel()
+	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b.Signals().Capacity.Set(60)
+	b.Signals().Status.Set("Discharging")
+	b.Signals().HasInfo.Set(true)
+	b.Signals().Err.Set(false)
+
+	node := b.Render()
+	if len(node.Children) != 2 {
+		t.Fatalf("expected 2 children (icon + text), got %d", len(node.Children))
+	}
+	textNode := node.Children[1].(*ui.Node)
+	if tp, ok := textNode.Props.(*ui.TextProps); ok {
+		if tp.Content != "60%" {
+			t.Errorf("Text content = %q, want %q", tp.Content, "60%")
+		}
+	}
+}
+
 // ── Microphone ──
 
 func TestMicrophone_New(t *testing.T) {
@@ -467,6 +737,48 @@ func TestMicrophone_Render_Error(t *testing.T) {
 	}
 }
 
+func TestMicrophone_ToggleMuteOnClick(t *testing.T) {
+	t.Parallel()
+	svc := &fakeMicService{level: 50, muted: false}
+	m := barapp.NewMicrophone(svc, barapp.DefaultMicPollInterval)
+	m.Signals().Level.Set(50)
+	m.Signals().Muted.Set(false)
+	m.Signals().Err.Set(false)
+
+	node := m.Render()
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected microhone row to have OnClick handler")
+	}
+	fp.OnClick()
+	if svc.toggleCount != 1 {
+		t.Errorf("ToggleMic called %d times, want 1", svc.toggleCount)
+	}
+}
+
+func TestMicrophone_AdjustOnScroll(t *testing.T) {
+	t.Parallel()
+	svc := &fakeMicService{level: 50}
+	m := barapp.NewMicrophone(svc, barapp.DefaultMicPollInterval)
+	m.Signals().Level.Set(50)
+	m.Signals().Muted.Set(false)
+	m.Signals().Err.Set(false)
+
+	node := m.Render()
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnScrollUp == nil || fp.OnScrollDown == nil {
+		t.Fatal("expected scroll handlers")
+	}
+	fp.OnScrollUp()
+	if len(svc.adjustDeltas) != 1 || svc.adjustDeltas[0] != 5 {
+		t.Errorf("scroll up: got deltas %v, want [5]", svc.adjustDeltas)
+	}
+	fp.OnScrollDown()
+	if len(svc.adjustDeltas) != 2 || svc.adjustDeltas[1] != -5 {
+		t.Errorf("scroll down: got deltas %v, want [5, -5]", svc.adjustDeltas)
+	}
+}
+
 // ── Workspace ──
 
 func TestWorkspace_New(t *testing.T) {
@@ -507,6 +819,47 @@ func TestWorkspace_Render_TransientError(t *testing.T) {
 	node := w.Render()
 	if node != nil {
 		t.Error("expected nil (null_tree) for transient error")
+	}
+}
+
+func TestWorkspace_Render_WMError(t *testing.T) {
+	t.Parallel()
+	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
+	w.Signals().WMDetected.Set(true)
+	w.Signals().Err.Set(true)
+	w.Signals().ErrTransient.Set(false)
+
+	node := w.Render()
+	if node == nil {
+		t.Fatal("expected non-nil node for non-transient WM error")
+	}
+	// WMError: error icon + "workspace" text.
+	if len(node.Children) != 2 {
+		t.Fatalf("expected 2 children (error icon + text), got %d", len(node.Children))
+	}
+	textNode := node.Children[1].(*ui.Node)
+	if tp, ok := textNode.Props.(*ui.TextProps); ok {
+		if tp.Content != "workspace" {
+			t.Errorf("Text content = %q, want %q", tp.Content, "workspace")
+		}
+	}
+}
+
+func TestWorkspace_Render_EmptyButtons(t *testing.T) {
+	t.Parallel()
+	w := barapp.NewWorkspace(&fakeWMService{detected: true}, barapp.DefaultWorkspacePollInterval)
+	w.Signals().WMDetected.Set(true)
+	w.Signals().Err.Set(false)
+	w.Signals().ErrTransient.Set(false)
+	w.Signals().Dirty.Get() // track dependency
+
+	node := w.Render()
+	// Active state with empty workspace list: empty row.
+	if node == nil {
+		t.Fatal("expected non-nil node for active state (empty)")
+	}
+	if len(node.Children) != 0 {
+		t.Fatalf("expected 0 children for empty workspace list, got %d", len(node.Children))
 	}
 }
 
@@ -717,42 +1070,76 @@ type fakeCPUService struct{ usage float64 }
 func (f *fakeCPUService) CPU() (float64, error) { return f.usage, nil }
 
 type fakeVolumeService struct {
-	level float64
-	muted bool
+	level        float64
+	muted        bool
+	toggleCount  int
+	adjustDeltas []float64
 }
 
 func (f *fakeVolumeService) Volume() (float64, bool, error) { return f.level, f.muted, nil }
-func (f *fakeVolumeService) ToggleMute()                    { f.muted = !f.muted }
-func (f *fakeVolumeService) AdjustVolume(delta float64)     { f.level += delta }
+func (f *fakeVolumeService) ToggleMute()                    { f.muted = !f.muted; f.toggleCount++ }
+func (f *fakeVolumeService) AdjustVolume(delta float64) {
+	f.level += delta
+	f.adjustDeltas = append(f.adjustDeltas, delta)
+}
 
 type fakeClockService struct{ time string }
 
 func (f *fakeClockService) Now() string { return f.time }
 
-type fakeRAMService struct{}
-
-func (f *fakeRAMService) RAM() (float64, float64, int, error) { return 7.2, 15.6, 46, nil }
-
-type fakeDiskService struct{}
-
-func (f *fakeDiskService) Disk(mountPoint string) (float64, float64, int, error) {
-	return 120.5, 500.0, 24, nil
+type fakeRAMService struct {
+	usedGB  float64
+	totalGB float64
+	pct     int
 }
 
-type fakeBatteryService struct{}
+func (f *fakeRAMService) RAM() (float64, float64, int, error) { return f.usedGB, f.totalGB, f.pct, nil }
 
-func (f *fakeBatteryService) Battery() (int, string, error) { return 85, "Discharging", nil }
+type fakeDiskService struct {
+	usedGB  float64
+	totalGB float64
+	pct     int
+}
 
-type fakeMicService struct{ level float64 }
+func (f *fakeDiskService) Disk(mountPoint string) (float64, float64, int, error) {
+	return f.usedGB, f.totalGB, f.pct, nil
+}
 
-func (f *fakeMicService) Mic() (float64, bool, error) { return f.level, false, nil }
-func (f *fakeMicService) ToggleMic()                  {}
-func (f *fakeMicService) AdjustMic(delta float64)     { f.level += delta }
+type fakeBatteryService struct {
+	capacity int
+	status   string
+}
 
-type fakeWMService struct{ detected bool }
+func (f *fakeBatteryService) Battery() (int, string, error) { return f.capacity, f.status, nil }
+
+type fakeMicService struct {
+	level        float64
+	muted        bool
+	toggleCount  int
+	adjustDeltas []float64
+}
+
+func (f *fakeMicService) Mic() (float64, bool, error) { return f.level, f.muted, nil }
+func (f *fakeMicService) ToggleMic()                  { f.muted = !f.muted; f.toggleCount++ }
+func (f *fakeMicService) AdjustMic(delta float64) {
+	f.level += delta
+	f.adjustDeltas = append(f.adjustDeltas, delta)
+}
+
+type fakeWMService struct {
+	detected    bool
+	workspaces  []barapp.WorkspaceInfo
+	switchCalls []string
+}
 
 func (f *fakeWMService) Detect() bool { return f.detected }
 func (f *fakeWMService) GetWorkspaces() ([]barapp.WorkspaceInfo, error) {
-	return nil, nil
+	if f.workspaces == nil {
+		return nil, nil
+	}
+	return f.workspaces, nil
 }
-func (f *fakeWMService) SwitchWorkspace(id string) error { return nil }
+func (f *fakeWMService) SwitchWorkspace(id string) error {
+	f.switchCalls = append(f.switchCalls, id)
+	return nil
+}

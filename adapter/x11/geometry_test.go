@@ -2,11 +2,12 @@ package x11
 
 import (
 	"testing"
+	"toolkit/core"
 )
 
 func TestComputePositionBarBottomLeft(t *testing.T) {
 	t.Run("normal bar on 1920x1080", func(t *testing.T) {
-		pos := ComputePosition(1920, 1080, 1920, 40, PlaceBarBottomLeft)
+		pos := ComputePosition(1920, 1080, 1920, 40, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -16,7 +17,7 @@ func TestComputePositionBarBottomLeft(t *testing.T) {
 	})
 
 	t.Run("small bar on 1024x768", func(t *testing.T) {
-		pos := ComputePosition(1024, 768, 800, 30, PlaceBarBottomLeft)
+		pos := ComputePosition(1024, 768, 800, 30, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -26,7 +27,7 @@ func TestComputePositionBarBottomLeft(t *testing.T) {
 	})
 
 	t.Run("bar taller than screen clamps to top", func(t *testing.T) {
-		pos := ComputePosition(800, 600, 800, 900, PlaceBarBottomLeft)
+		pos := ComputePosition(800, 600, 800, 900, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -36,7 +37,7 @@ func TestComputePositionBarBottomLeft(t *testing.T) {
 	})
 
 	t.Run("bar exactly screen height", func(t *testing.T) {
-		pos := ComputePosition(800, 600, 800, 600, PlaceBarBottomLeft)
+		pos := ComputePosition(800, 600, 800, 600, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -48,7 +49,7 @@ func TestComputePositionBarBottomLeft(t *testing.T) {
 
 func TestComputePositionSampleCentered(t *testing.T) {
 	t.Run("standard sample on 1920x1080", func(t *testing.T) {
-		pos := ComputePosition(1920, 1080, 800, 600, PlaceSampleCentered)
+		pos := ComputePosition(1920, 1080, 800, 600, core.PlaceCentered)
 		if pos.X != 560 {
 			t.Errorf("X = %d, want 560", pos.X)
 		}
@@ -58,7 +59,7 @@ func TestComputePositionSampleCentered(t *testing.T) {
 	})
 
 	t.Run("exact screen size centers to zero", func(t *testing.T) {
-		pos := ComputePosition(800, 600, 800, 600, PlaceSampleCentered)
+		pos := ComputePosition(800, 600, 800, 600, core.PlaceCentered)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -68,7 +69,7 @@ func TestComputePositionSampleCentered(t *testing.T) {
 	})
 
 	t.Run("window larger than screen clamps to zero", func(t *testing.T) {
-		pos := ComputePosition(800, 600, 1920, 1080, PlaceSampleCentered)
+		pos := ComputePosition(800, 600, 1920, 1080, core.PlaceCentered)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0 (clamped)", pos.X)
 		}
@@ -78,7 +79,7 @@ func TestComputePositionSampleCentered(t *testing.T) {
 	})
 
 	t.Run("odd screen dimensions floor division", func(t *testing.T) {
-		pos := ComputePosition(1025, 769, 800, 600, PlaceSampleCentered)
+		pos := ComputePosition(1025, 769, 800, 600, core.PlaceCentered)
 		if pos.X != 112 {
 			t.Errorf("X = %d, want 112 (floor((1025-800)/2))", pos.X)
 		}
@@ -90,7 +91,7 @@ func TestComputePositionSampleCentered(t *testing.T) {
 
 func TestComputePositionZeroScreen(t *testing.T) {
 	t.Run("zero screen bar", func(t *testing.T) {
-		pos := ComputePosition(0, 0, 800, 600, PlaceBarBottomLeft)
+		pos := ComputePosition(0, 0, 800, 600, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -100,7 +101,7 @@ func TestComputePositionZeroScreen(t *testing.T) {
 	})
 
 	t.Run("zero screen centered", func(t *testing.T) {
-		pos := ComputePosition(0, 0, 800, 600, PlaceSampleCentered)
+		pos := ComputePosition(0, 0, 800, 600, core.PlaceCentered)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -111,9 +112,10 @@ func TestComputePositionZeroScreen(t *testing.T) {
 }
 
 func TestComputePositionUnknownPlacement(t *testing.T) {
-	pos := ComputePosition(1920, 1080, 800, 600, WindowPlacement(99))
-	if pos.X != 0 || pos.Y != 0 {
-		t.Errorf("unknown placement = (%d, %d), want (0, 0)", pos.X, pos.Y)
+	pos := ComputePosition(1920, 1080, 800, 600, core.WindowPlacement(99))
+	// Unknown placement falls through to default (centered).
+	if pos.X != 560 || pos.Y != 240 {
+		t.Errorf("unknown placement = (%d, %d), want (560, 240)", pos.X, pos.Y)
 	}
 }
 
@@ -129,7 +131,7 @@ func TestDefaultScreenSize(t *testing.T) {
 
 func TestComputePositionEdgeCases(t *testing.T) {
 	t.Run("zero window dimensions bar", func(t *testing.T) {
-		pos := ComputePosition(1920, 1080, 0, 0, PlaceBarBottomLeft)
+		pos := ComputePosition(1920, 1080, 0, 0, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -139,7 +141,7 @@ func TestComputePositionEdgeCases(t *testing.T) {
 	})
 
 	t.Run("zero window dimensions centered", func(t *testing.T) {
-		pos := ComputePosition(1920, 1080, 0, 0, PlaceSampleCentered)
+		pos := ComputePosition(1920, 1080, 0, 0, core.PlaceCentered)
 		if pos.X != 960 {
 			t.Errorf("X = %d, want 960", pos.X)
 		}
@@ -149,7 +151,7 @@ func TestComputePositionEdgeCases(t *testing.T) {
 	})
 
 	t.Run("single pixel bar", func(t *testing.T) {
-		pos := ComputePosition(1024, 768, 1, 1, PlaceBarBottomLeft)
+		pos := ComputePosition(1024, 768, 1, 1, core.PlaceBarBottomLeft)
 		if pos.X != 0 {
 			t.Errorf("X = %d, want 0", pos.X)
 		}
@@ -159,7 +161,7 @@ func TestComputePositionEdgeCases(t *testing.T) {
 	})
 
 	t.Run("single pixel centered", func(t *testing.T) {
-		pos := ComputePosition(1024, 768, 1, 1, PlaceSampleCentered)
+		pos := ComputePosition(1024, 768, 1, 1, core.PlaceCentered)
 		// (1024-1)/2 = 511, (768-1)/2 = 383
 		if pos.X != 511 {
 			t.Errorf("X = %d, want 511", pos.X)

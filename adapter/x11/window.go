@@ -241,6 +241,81 @@ func (w *X11Window) SetCloseProtocol() {
 	}
 }
 
+// SetDockType sets _NET_WM_WINDOW_TYPE to _NET_WM_WINDOW_TYPE_DOCK.
+//
+// This tells the WM to treat this window as a dock/panel: no decorations,
+// kept at its specified position, and not tiled. Must be called before
+// Map for the WM to respect it.
+func (w *X11Window) SetDockType() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	netWMWindowType, err := xproto.InternAtom(w.conn, false, 19, "_NET_WM_WINDOW_TYPE").Reply()
+	if err != nil || netWMWindowType == nil {
+		return
+	}
+	netWMWindowTypeDock, err := xproto.InternAtom(w.conn, false, 24, "_NET_WM_WINDOW_TYPE_DOCK").Reply()
+	if err != nil || netWMWindowTypeDock == nil {
+		return
+	}
+
+	// Atom data: 32-bit, single atom value.
+	propData := make([]byte, 4)
+	binary.LittleEndian.PutUint32(propData, uint32(netWMWindowTypeDock.Atom))
+
+	err = xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		netWMWindowType.Atom,
+		xproto.AtomAtom,
+		32,
+		1,
+		propData,
+	).Check()
+	// Non-critical: WM may not support _NET_WM_WINDOW_TYPE.
+	_ = err
+}
+
+// SetStrutBottom sets _NET_WM_STRUT_PARTIAL to reserve screen space
+// at the bottom for this dock window. The bottomStrut value is the
+// height in pixels to reserve.
+func (w *X11Window) SetStrutBottom(bottomStrut int32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if bottomStrut <= 0 {
+		return
+	}
+
+	netWMStrutPartial, err := xproto.InternAtom(w.conn, false, 21, "_NET_WM_STRUT_PARTIAL").Reply()
+	if err != nil || netWMStrutPartial == nil {
+		return
+	}
+
+	// _NET_WM_STRUT_PARTIAL: 12 uint32 values (48 bytes).
+	// Indices 0-3: left, right, top, bottom strut sizes.
+	// Indices 4-7: left_start_y, left_end_y, right_start_y, right_end_y.
+	// Indices 8-11: top_start_x, top_end_x, bottom_start_x, bottom_end_x.
+	propData := make([]byte, 48)
+	binary.LittleEndian.PutUint32(propData[12:16], uint32(bottomStrut)) // bottom strut
+	binary.LittleEndian.PutUint32(propData[40:44], 0)                   // bottom_start_x
+	binary.LittleEndian.PutUint32(propData[44:48], uint32(w.width))     // bottom_end_x (full width)
+
+	err = xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		netWMStrutPartial.Atom,
+		xproto.AtomCardinal,
+		32,
+		12,
+		propData,
+	).Check()
+	// Non-critical: WM may not support struts.
+	_ = err
+}
+
 // Map makes the window visible on screen.
 func (w *X11Window) Map() error {
 	w.mu.Lock()

@@ -63,6 +63,9 @@ func NewBar(cfg BarConfig) *Bar {
 // DefaultSize returns "100%" x "32px".
 func (b *Bar) DefaultSize() (string, string) { return "100%", "32px" }
 
+// WindowPlacement returns PlaceBarBottomLeft to dock at screen bottom.
+func (b *Bar) WindowPlacement() core.WindowPlacement { return core.PlaceBarBottomLeft }
+
 // NodeIdentity returns the instance key for event routing.
 func (b *Bar) NodeIdentity() string { return "bar" }
 

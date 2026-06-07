@@ -37,7 +37,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		return ferror.Errorf("framework", "Launch", "buildLaunchConfig", err)
 	}
 
-	driver, _, _, err := bootstrap(cfg)
+	driver, _, _, err := bootstrap(cfg, app)
 	if err != nil {
 		return ferror.Errorf("framework", "Launch", "bootstrap", err)
 	}
@@ -127,11 +127,17 @@ func buildLaunchConfig(app core.AppDefinition, opts LaunchOpts) (core.LaunchConf
 }
 
 // bootstrap selects and initialises the platform driver.
-func bootstrap(cfg core.LaunchConfig) (core.Driver, int, int, error) {
+func bootstrap(cfg core.LaunchConfig, app core.AppDefinition) (core.Driver, int, int, error) {
 	baseW, baseH := 1920, 1080
 	wPx, hPx, err := cfg.ResolveLaunchSizes(baseW, baseH)
 	if err != nil {
 		return nil, 0, 0, err
+	}
+
+	// Resolve window placement from app (defaults to PlaceCentered).
+	placement := core.PlaceCentered
+	if wp, ok := app.(core.WindowPlacer); ok {
+		placement = wp.WindowPlacement()
 	}
 
 	var driver core.Driver
@@ -139,7 +145,9 @@ func bootstrap(cfg core.LaunchConfig) (core.Driver, int, int, error) {
 	case core.ModeHeadless:
 		driver = headlessdriver.NewDriver(wPx, hPx)
 	default:
-		driver = x11driver.NewDriver()
+		d := x11driver.NewDriver()
+		d.SetPlacement(placement)
+		driver = d
 	}
 
 	wc := core.WindowConfig{Width: wPx, Height: hPx}

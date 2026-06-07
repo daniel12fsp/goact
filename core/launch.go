@@ -11,6 +11,9 @@ import (
 //
 // AppDefinition also implements Target so it can be used directly
 // with the event pipeline.
+//
+// Optional: implement WindowPlacer to control window positioning.
+// Bar apps should return PlaceBarBottomLeft to dock at screen bottom.
 type AppDefinition interface {
 	Target
 
@@ -73,6 +76,24 @@ func (c LaunchConfig) Validate() error {
 	}
 	return nil
 }
+
+// WindowPlacer is an optional interface apps implement to control
+// window positioning. Bar apps return PlaceBarBottomLeft to dock
+// at the screen bottom. The default placement (when not implemented)
+// centres the window on screen.
+type WindowPlacer interface {
+	WindowPlacement() WindowPlacement
+}
+
+// WindowPlacement tells the driver where to position the window.
+type WindowPlacement int
+
+const (
+	// PlaceCentered positions the window centred on screen (default).
+	PlaceCentered WindowPlacement = iota
+	// PlaceBarBottomLeft docks the window at the bottom-left edge.
+	PlaceBarBottomLeft
+)
 
 // RunConfig supplies optional parameters to core.Run.
 type RunConfig struct {

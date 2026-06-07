@@ -95,3 +95,104 @@ func TestSysVolumeServiceFallsBackToPactl(t *testing.T) {
 		t.Errorf("Volume = (%v, %v), want (100, true)", level, muted)
 	}
 }
+
+func TestParseMeminfo(t *testing.T) {
+	t.Parallel()
+	data := []byte("MemTotal:       16384000 kB\nMemFree:         2048000 kB\nMemAvailable:    8192000 kB\nBuffers:         1024000 kB\nCached:          4096000 kB\n")
+	used, total, pct, err := parseMeminfo(data)
+	if err != nil {
+		t.Fatalf("parseMeminfo returned error: %v", err)
+	}
+	totalGB := float64(16384000) / (1024 * 1024)
+	usedGB := float64(16384000-8192000) / (1024 * 1024)
+	wantPct := int(float64(16384000-8192000) * 100 / float64(16384000))
+	if total != totalGB {
+		t.Errorf("total = %f, want %f", total, totalGB)
+	}
+	if used != usedGB {
+		t.Errorf("used = %f, want %f", used, usedGB)
+	}
+	if pct != wantPct {
+		t.Errorf("pct = %d, want %d", pct, wantPct)
+	}
+}
+
+func TestParseMeminfoFallback(t *testing.T) {
+	t.Parallel()
+	// No MemAvailable — estimates from Free + Buffers + Cached.
+	data := []byte("MemTotal: 16384000 kB\nMemFree: 2048000 kB\nBuffers: 1024000 kB\nCached: 4096000 kB\n")
+	_, total, _, err := parseMeminfo(data)
+	if err != nil {
+		t.Fatalf("parseMeminfo returned error: %v", err)
+	}
+	if total != float64(16384000)/(1024*1024) {
+		t.Errorf("total mismatch")
+	}
+}
+
+func TestParseDisk(t *testing.T) {
+	t.Parallel()
+	out := []byte("Filesystem     1B-blocks      Used Available Use% Mounted on\n/dev/sda1     536870912000 128849018880 408021893120  25% /\n")
+	used, total, pct, err := parseDisk(out, "/")
+	if err != nil {
+		t.Fatalf("parseDisk returned error: %v", err)
+	}
+	if total != 500.0 {
+		t.Errorf("total = %f, want 500.0", total)
+	}
+	if used != 120.0 {
+		t.Errorf("used = %f, want 120.0", used)
+	}
+	if pct != 24 {
+		t.Errorf("pct = %d, want 24", pct)
+	}
+}
+
+func TestSysMicServiceFallbackToPactl(t *testing.T) {
+	t.Parallel()
+	svc := &sysMicService{run: func(name string, args ...string) ([]byte, error) {
+		switch name + " " + args[0] {
+		case "wpctl get-volume":
+			return nil, errors.New("missing wpctl")
+		case "pactl get-source-volume":
+			return []byte("Volume: front-left: 65536 / 100% / 0.00 dB\n"), nil
+		case "pactl get-source-mute":
+			return []byte("Mute: no\n"), nil
+		default:
+			return nil, errors.New("unexpected command")
+		}
+	}}
+	level, muted, err := svc.Mic()
+	if err != nil {
+		t.Fatalf("Mic returned error: %v", err)
+	}
+	if level != 100 || muted {
+		t.Errorf("Mic = (%v, %v), want (100, false)", level, muted)
+	}
+}
+
+func TestParseWPCTLVolume_Unmuted(t *testing.T) {
+	t.Parallel()
+	level, muted, err := parseWPCTLVolume([]byte("Volume: 0.80\n"))
+	if err != nil {
+		t.Fatalf("parseWPCTLVolume returned error: %v", err)
+	}
+	if level != 80 || muted {
+		t.Errorf("parseWPCTLVolume = (%v, %v), want (80, false)", level, muted)
+	}
+}
+
+func TestClampPercent(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in, want float64
+	}{
+		{0, 0}, {50, 50}, {100, 100}, {-5, 0}, {150, 100},
+	}
+	for _, tc := range tests {
+		got := clampPercent(tc.in)
+		if got != tc.want {
+			t.Errorf("clampPercent(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}

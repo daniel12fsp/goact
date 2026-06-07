@@ -43,7 +43,7 @@ type Driver struct {
 
 	// Configuration.
 	cfg       core.WindowConfig
-	placement WindowPlacement
+	placement core.WindowPlacement
 
 	// Injected seams for testability.
 	seams Seams
@@ -78,6 +78,7 @@ type Driver struct {
 // Compile with -tags nox11 to select the stub driver instead.
 func NewDriver() *Driver {
 	return &Driver{
+		placement: core.PlaceCentered,
 		seams:     DefaultSeams(),
 		eventCh:   make(chan xgb.Event, driverEventBufferSize),
 		stopCh:    make(chan struct{}),
@@ -91,6 +92,13 @@ func NewDriverWithSeams(s Seams) *Driver {
 	d := NewDriver()
 	d.seams = s
 	return d
+}
+
+// SetPlacement sets the window placement strategy before Init.
+func (d *Driver) SetPlacement(p core.WindowPlacement) {
+	d.mu.Lock()
+	d.placement = p
+	d.mu.Unlock()
 }
 
 // Init implements core.Driver.Init.
@@ -137,6 +145,12 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	}
 
 	d.window = w
+
+	// If this is a bar placement, set dock window type and strut before mapping.
+	if placement == core.PlaceBarBottomLeft {
+		w.SetDockType()
+		w.SetStrutBottom(int32(config.Height))
+	}
 
 	// Map (show) the window.
 	if err := w.Map(); err != nil {
