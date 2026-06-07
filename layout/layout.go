@@ -220,6 +220,121 @@ func resolveFocusability(n *render.RenderNode) (bool, string) {
 	return false, ""
 }
 
+// naturalMainSize computes the natural size of n along the parent's
+// main axis (parentMainIsWidth=true for Row, false for Col).
+// Leaves return MinWidth/MinHeight.
+//
+// When the requested axis is the child's own main axis, children's sizes
+// are summed with gaps. When it's the child's cross axis, the max child
+// size is used. Zero-sized cross-axis items stay zero so AlignItemsStretch
+// can fill the container.
+func naturalMainSize(n *render.RenderNode, parentMainIsWidth bool) float64 {
+	if n == nil {
+		return 0
+	}
+	childIsRow := n.Kind == flex.KindRow
+	childIsCol := n.Kind == flex.KindCol
+	isFlex := childIsRow || childIsCol
+	if !isFlex {
+		it := flex.ItemFor(n)
+		if parentMainIsWidth && it.MinWidth > 0 {
+			return it.MinWidth
+		}
+		if !parentMainIsWidth && it.MinHeight > 0 {
+			return it.MinHeight
+		}
+		return 0
+	}
+
+	childCnt := flex.ContainerFor(n)
+
+	// Requested axis is the child's main axis: sum children's sizes.
+	requestMain := (parentMainIsWidth && childIsRow) || (!parentMainIsWidth && childIsCol)
+
+	if requestMain {
+		if parentMainIsWidth {
+			return sumRowNaturalWidth(n, childCnt, parentMainIsWidth)
+		}
+		return sumColNaturalHeight(n, childCnt, parentMainIsWidth)
+	}
+
+	// Requested axis is the child's cross axis: max children's sizes.
+	if parentMainIsWidth {
+		return maxColNaturalWidth(n, childCnt)
+	}
+	return maxRowNaturalHeight(n, childCnt)
+}
+
+func sumRowNaturalWidth(n *render.RenderNode, childCnt flex.Container, parentMainIsWidth bool) float64 {
+	total := 0.0
+	count := 0
+	for i := range n.Children {
+		childIt := flex.ItemFor(&n.Children[i])
+		w := childIt.Width
+		if w == 0 && childIt.Grow == 0 {
+			w = naturalMainSize(&n.Children[i], parentMainIsWidth)
+		}
+		if w > 0 {
+			total += w
+			count++
+		}
+	}
+	if count > 1 {
+		total += childCnt.Gap * float64(count-1)
+	}
+	return total + childCnt.Padding[1] + childCnt.Padding[3]
+}
+
+func sumColNaturalHeight(n *render.RenderNode, childCnt flex.Container, parentMainIsWidth bool) float64 {
+	total := 0.0
+	count := 0
+	for i := range n.Children {
+		childIt := flex.ItemFor(&n.Children[i])
+		h := childIt.Height
+		if h == 0 && childIt.Grow == 0 {
+			h = naturalMainSize(&n.Children[i], parentMainIsWidth)
+		}
+		if h > 0 {
+			total += h
+			count++
+		}
+	}
+	if count > 1 {
+		total += childCnt.CrossGap * float64(count-1)
+	}
+	return total + childCnt.Padding[0] + childCnt.Padding[2]
+}
+
+func maxColNaturalWidth(n *render.RenderNode, childCnt flex.Container) float64 {
+	maxW := 0.0
+	for i := range n.Children {
+		childIt := flex.ItemFor(&n.Children[i])
+		w := childIt.Width
+		if w == 0 && childIt.Grow == 0 {
+			w = naturalMainSize(&n.Children[i], true)
+		}
+		if w > maxW {
+			maxW = w
+		}
+	}
+	return maxW + childCnt.Padding[1] + childCnt.Padding[3]
+}
+
+func maxRowNaturalHeight(n *render.RenderNode, childCnt flex.Container) float64 {
+	maxH := 0.0
+	for i := range n.Children {
+		childIt := flex.ItemFor(&n.Children[i])
+		h := childIt.Height
+		if h == 0 && childIt.Grow == 0 {
+			h = naturalMainSize(&n.Children[i], false)
+		}
+		if h > maxH {
+			maxH = h
+		}
+	}
+	return maxH + childCnt.Padding[0] + childCnt.Padding[2]
+}
+
 func layoutFlexChildren(n *render.RenderNode, myRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {
 	c := flex.ContainerFor(n)
 	if c == (flex.Container{}) {
@@ -239,6 +354,20 @@ func layoutFlexChildren(n *render.RenderNode, myRect flex.Rect, z int) ([]Positi
 	items := make([]flex.Item, len(n.Children))
 	for i := range n.Children {
 		items[i] = flex.ItemFor(&n.Children[i])
+	}
+
+	// Auto-size items with no explicit main-axis size and no grow factor.
+	// Zero-size flex items in space-between layouts push to the viewport
+	// edge; natural-size resolution keeps them within the container.
+	// Only the main axis is resolved here; cross-axis zero sizing is
+	// handled by AlignItemsStretch in positionCrossAxis.
+	mainIsWidth := c.Direction == flex.DirectionRow || c.Direction == flex.DirectionRowReverse
+	for i := range items {
+		if mainIsWidth && items[i].Width == 0 && items[i].Grow == 0 {
+			items[i].Width = naturalMainSize(&n.Children[i], mainIsWidth)
+		} else if !mainIsWidth && items[i].Height == 0 && items[i].Grow == 0 {
+			items[i].Height = naturalMainSize(&n.Children[i], mainIsWidth)
+		}
 	}
 
 	childRects := flex.Compute(c, items)

@@ -47,6 +47,16 @@ func NewDisk(svc DiskService, mountPoint string, pollInterval time.Duration) *Di
 	d.signals.Percentage = signal.New(0)
 	d.signals.HasMetrics = signal.New(false)
 	d.signals.Err = signal.New(false)
+	if svc != nil {
+		usedGB, totalGB, pct, err := svc.Disk(mountPoint)
+		if err == nil {
+			d.signals.UsedGB.Set(usedGB)
+			d.signals.TotalGB.Set(totalGB)
+			d.signals.Percentage.Set(pct)
+			d.signals.HasMetrics.Set(true)
+		}
+		d.signals.Err.Set(err != nil)
+	}
 	return d
 }
 

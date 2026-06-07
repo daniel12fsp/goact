@@ -45,6 +45,16 @@ func NewRAM(svc RAMService, pollInterval time.Duration) *RAM {
 	r.signals.Percentage = signal.New(0)
 	r.signals.HasMetrics = signal.New(false)
 	r.signals.Err = signal.New(false)
+	if svc != nil {
+		usedGB, totalGB, pct, err := svc.RAM()
+		if err == nil {
+			r.signals.UsedGB.Set(usedGB)
+			r.signals.TotalGB.Set(totalGB)
+			r.signals.Percentage.Set(pct)
+			r.signals.HasMetrics.Set(true)
+		}
+		r.signals.Err.Set(err != nil)
+	}
 	return r
 }
 

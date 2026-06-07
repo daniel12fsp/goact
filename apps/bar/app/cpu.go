@@ -32,6 +32,7 @@ type CPU struct {
 const DefaultCPUPollInterval = 60 * time.Second
 
 // NewCPU creates a CPU. Goroutine starts when Mount is called.
+// Two initial fetches seed the delta so Render shows a real value immediately.
 func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 	c := &CPU{
 		svc:      svc,
@@ -40,6 +41,16 @@ func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 	c.signals.Usage = signal.New(0.0)
 	c.signals.HasUsage = signal.New(false)
 	c.signals.Err = signal.New(false)
+	if svc != nil {
+		// First call seeds the delta baseline.
+		usage1, err1 := svc.CPU()
+		c.paint(usage1, err1 != nil)
+		// Second call produces the first real delta reading.
+		if err1 == nil {
+			usage2, err2 := svc.CPU()
+			c.paint(usage2, err2 != nil)
+		}
+	}
 	return c
 }
 

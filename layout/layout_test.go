@@ -771,3 +771,113 @@ func TestSynthesizeBaseline_ZeroCrossSize(t *testing.T) {
 		t.Errorf("SynthesizeBaseline zero cross: got %f, want 0", got)
 	}
 }
+
+// ── naturalMainSize ──
+
+func TestNaturalMainSize_NilNode(t *testing.T) {
+	if got := naturalMainSize(nil, true); got != 0 {
+		t.Errorf("naturalMainSize(nil, true) = %f, want 0", got)
+	}
+}
+
+func TestNaturalMainSize_LeafWithMinWidth(t *testing.T) {
+	n := &render.RenderNode{Kind: render.KindText}
+	flex.WithItem(n, flex.WithItemMinWidth(80))
+	if got := naturalMainSize(n, true); got != 80 {
+		t.Errorf("leaf min-width: got %f, want 80", got)
+	}
+}
+
+func TestNaturalMainSize_LeafNoWidth(t *testing.T) {
+	n := &render.RenderNode{Kind: render.KindText}
+	if got := naturalMainSize(n, true); got != 0 {
+		t.Errorf("leaf no width: got %f, want 0", got)
+	}
+}
+
+func TestNaturalMainSize_RowWithExplicitChildren(t *testing.T) {
+	c1 := &render.RenderNode{Kind: render.KindView}
+	c2 := &render.RenderNode{Kind: render.KindView}
+	n := flex.Row(c1, c2)
+	flex.WithItem(&n.Children[0], flex.WithItemWidth(50))
+	flex.WithItem(&n.Children[1], flex.WithItemWidth(100))
+	if got := naturalMainSize(n, true); got != 150 {
+		t.Errorf("row with explicit children: got %f, want 150", got)
+	}
+}
+
+func TestNaturalMainSize_RowWithGap(t *testing.T) {
+	c1 := &render.RenderNode{Kind: render.KindView}
+	c2 := &render.RenderNode{Kind: render.KindView}
+	c3 := &render.RenderNode{Kind: render.KindView}
+	n := flex.Row(c1, c2, c3)
+	flex.WithContainer(n, flex.WithGap(4))
+	flex.WithItem(&n.Children[0], flex.WithItemWidth(30))
+	flex.WithItem(&n.Children[1], flex.WithItemWidth(40))
+	flex.WithItem(&n.Children[2], flex.WithItemWidth(50))
+	if got := naturalMainSize(n, true); got != 128 {
+		t.Errorf("row with gap: got %f, want 128", got)
+	}
+}
+
+func TestNaturalMainSize_RowWithNestedAutoSize(t *testing.T) {
+	inner1 := &render.RenderNode{Kind: render.KindView}
+	inner2 := &render.RenderNode{Kind: render.KindView}
+	innerRow := flex.Row(inner1, inner2)
+	flex.WithItem(&innerRow.Children[0], flex.WithItemWidth(72))
+	flex.WithItem(&innerRow.Children[1], flex.WithItemWidth(138))
+
+	c2 := &render.RenderNode{Kind: render.KindView}
+	outer := flex.Row(innerRow, c2)
+	flex.WithItem(&outer.Children[1], flex.WithItemWidth(100))
+
+	if got := naturalMainSize(outer, true); got != 310 {
+		t.Errorf("row with nested auto-size: got %f, want 310", got)
+	}
+}
+
+func TestNaturalMainSize_ColWithExplicitHeights(t *testing.T) {
+	c1 := &render.RenderNode{Kind: render.KindView}
+	c2 := &render.RenderNode{Kind: render.KindView}
+	n := flex.Col(c1, c2)
+	flex.WithItem(&n.Children[0], flex.WithItemHeight(60))
+	flex.WithItem(&n.Children[1], flex.WithItemHeight(140))
+	if got := naturalMainSize(n, false); got != 200 {
+		t.Errorf("col with explicit heights: got %f, want 200", got)
+	}
+}
+
+func TestNaturalMainSize_ColWithCrossGap(t *testing.T) {
+	c1 := &render.RenderNode{Kind: render.KindView}
+	c2 := &render.RenderNode{Kind: render.KindView}
+	c3 := &render.RenderNode{Kind: render.KindView}
+	n := flex.Col(c1, c2, c3)
+	flex.WithContainer(n, flex.WithCrossGap(8))
+	flex.WithItem(&n.Children[0], flex.WithItemHeight(20))
+	flex.WithItem(&n.Children[1], flex.WithItemHeight(30))
+	flex.WithItem(&n.Children[2], flex.WithItemHeight(10))
+	// 20 + 30 + 10 + 2*crossGap(8) = 76
+	if got := naturalMainSize(n, false); got != 76 {
+		t.Errorf("col with cross gap: got %f, want 76", got)
+	}
+}
+
+func TestNaturalMainSize_ColInsideRow_NaturalWidth(t *testing.T) {
+	// A Col inside a Row: the Col's Width (cross axis for Col, main axis
+	// for parent Row) is the max of its children's widths.
+	c1 := &render.RenderNode{Kind: render.KindView}
+	n := flex.Col(c1)
+	flex.WithItem(&n.Children[0], flex.WithItemWidth(100), flex.WithItemHeight(50))
+	// naturalMainSize with mainIsWidth=true: the Col's children have Width=100,
+	// so max width = 100.
+	if got := naturalMainSize(n, true); got != 100 {
+		t.Errorf("col inside row width: got %f, want 100", got)
+	}
+}
+
+func TestNaturalMainSize_EmptyContainer(t *testing.T) {
+	n := flex.Row()
+	if got := naturalMainSize(n, true); got != 0 {
+		t.Errorf("empty row: got %f, want 0", got)
+	}
+}

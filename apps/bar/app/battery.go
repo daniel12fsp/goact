@@ -42,6 +42,15 @@ func NewBattery(svc BatteryService, pollInterval time.Duration) *Battery {
 	b.signals.Status = signal.New("")
 	b.signals.HasInfo = signal.New(false)
 	b.signals.Err = signal.New(false)
+	if svc != nil {
+		capacity, status, err := svc.Battery()
+		if err == nil {
+			b.signals.Capacity.Set(capacity)
+			b.signals.Status.Set(status)
+			b.signals.HasInfo.Set(status != "")
+		}
+		b.signals.Err.Set(err != nil)
+	}
 	return b
 }
 
