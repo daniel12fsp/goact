@@ -5,6 +5,7 @@ package layout
 import (
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"toolkit/cursor"
 	"toolkit/flex"
@@ -220,9 +221,11 @@ func resolveFocusability(n *render.RenderNode) (bool, string) {
 	return false, ""
 }
 
+const defaultTextAdvance = 7
+
 // naturalMainSize computes the natural size of n along the parent's
 // main axis (parentMainIsWidth=true for Row, false for Col).
-// Leaves return MinWidth/MinHeight.
+// Leaves return explicit min size, then intrinsic content size when known.
 //
 // When the requested axis is the child's own main axis, children's sizes
 // are summed with gaps. When it's the child's cross axis, the max child
@@ -243,7 +246,7 @@ func naturalMainSize(n *render.RenderNode, parentMainIsWidth bool) float64 {
 		if !parentMainIsWidth && it.MinHeight > 0 {
 			return it.MinHeight
 		}
-		return 0
+		return intrinsicLeafMainSize(n, parentMainIsWidth)
 	}
 
 	childCnt := flex.ContainerFor(n)
@@ -263,6 +266,31 @@ func naturalMainSize(n *render.RenderNode, parentMainIsWidth bool) float64 {
 		return maxColNaturalWidth(n, childCnt)
 	}
 	return maxRowNaturalHeight(n, childCnt)
+}
+
+func intrinsicLeafMainSize(n *render.RenderNode, parentMainIsWidth bool) float64 {
+	if n == nil {
+		return 0
+	}
+	if parentMainIsWidth {
+		switch {
+		case len(n.GlyphAdvances) > 0:
+			sum := 0
+			for _, advance := range n.GlyphAdvances {
+				sum += advance
+			}
+			return float64(sum)
+		case n.Kind == render.KindText && n.Text != "":
+			return float64(utf8.RuneCountInString(n.Text) * defaultTextAdvance)
+		case n.Kind == render.KindImage && n.ImageWidth > 0:
+			return float64(n.ImageWidth)
+		}
+		return 0
+	}
+	if n.Kind == render.KindImage && n.ImageHeight > 0 {
+		return float64(n.ImageHeight)
+	}
+	return 0
 }
 
 func sumRowNaturalWidth(n *render.RenderNode, childCnt flex.Container, parentMainIsWidth bool) float64 {

@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"testing"
+	"unicode/utf8"
 
 	barapp "toolkit/apps/bar/app"
 	"toolkit/flex"
@@ -512,6 +513,32 @@ func TestDisk_Render_Normal(t *testing.T) {
 			t.Errorf("Text content = %q, want %q", tp.Content, "120.5G/500.0G 24%")
 		}
 	}
+}
+
+func TestRAM_Render_SizesStorageLabelToContent(t *testing.T) {
+	t.Parallel()
+	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r.Signals().UsedGB.Set(8.5)
+	r.Signals().TotalGB.Set(31.2)
+	r.Signals().Percentage.Set(27)
+	r.Signals().HasMetrics.Set(true)
+	r.Signals().Err.Set(false)
+
+	node := r.Render()
+	assertMetricLabelFits(t, node, "8.5G/31.2G 27%")
+}
+
+func TestDisk_Render_SizesStorageLabelToContent(t *testing.T) {
+	t.Parallel()
+	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d.Signals().UsedGB.Set(76.7)
+	d.Signals().TotalGB.Set(91.9)
+	d.Signals().Percentage.Set(83)
+	d.Signals().HasMetrics.Set(true)
+	d.Signals().Err.Set(false)
+
+	node := d.Render()
+	assertMetricLabelFits(t, node, "76.7G/91.9G 83%")
 }
 
 func TestDisk_Render_Error(t *testing.T) {
@@ -1048,6 +1075,38 @@ func TestBar_Render(t *testing.T) {
 	// Metrics row should contain 7 segments.
 	if len(metricsRow.Children) != 7 {
 		t.Fatalf("expected 7 metrics, got %d", len(metricsRow.Children))
+	}
+}
+
+func assertMetricLabelFits(t *testing.T, node *ui.Node, wantLabel string) {
+	t.Helper()
+	if len(node.Children) < 2 {
+		t.Fatalf("metric children = %d, want icon + text", len(node.Children))
+	}
+	textNode, ok := node.Children[1].(*ui.Node)
+	if !ok {
+		t.Fatalf("metric text child is %T, want *ui.Node", node.Children[1])
+	}
+	props, ok := textNode.Props.(*ui.TextProps)
+	if !ok {
+		t.Fatalf("metric text props are %T, want *ui.TextProps", textNode.Props)
+	}
+	if props.Content != wantLabel {
+		t.Fatalf("metric label = %q, want %q", props.Content, wantLabel)
+	}
+	if textNode.Item == nil {
+		t.Fatal("metric text has no flex item sizing")
+	}
+	wantTextWidth := float64(utf8.RuneCountInString(wantLabel) * 7)
+	if textNode.Item.Width < wantTextWidth {
+		t.Fatalf("metric text width = %v, want at least %v", textNode.Item.Width, wantTextWidth)
+	}
+	if node.Item == nil {
+		t.Fatal("metric segment has no flex item sizing")
+	}
+	wantSegmentWidth := textNode.Item.Width + 32
+	if node.Item.Width < wantSegmentWidth {
+		t.Fatalf("metric segment width = %v, want at least %v", node.Item.Width, wantSegmentWidth)
 	}
 }
 

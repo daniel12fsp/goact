@@ -788,10 +788,24 @@ func TestNaturalMainSize_LeafWithMinWidth(t *testing.T) {
 	}
 }
 
-func TestNaturalMainSize_LeafNoWidth(t *testing.T) {
+func TestNaturalMainSize_LeafNoContent(t *testing.T) {
 	n := &render.RenderNode{Kind: render.KindText}
 	if got := naturalMainSize(n, true); got != 0 {
-		t.Errorf("leaf no width: got %f, want 0", got)
+		t.Errorf("leaf no content: got %f, want 0", got)
+	}
+}
+
+func TestNaturalMainSize_TextLeafUsesContentWidth(t *testing.T) {
+	n := &render.RenderNode{Kind: render.KindText, Text: "hello"}
+	if got := naturalMainSize(n, true); got != 35 {
+		t.Errorf("text leaf content width: got %f, want 35", got)
+	}
+}
+
+func TestNaturalMainSize_TextGlyphAdvancesWin(t *testing.T) {
+	n := &render.RenderNode{Kind: render.KindText, Text: "hello", GlyphAdvances: []int{3, 4, 5}}
+	if got := naturalMainSize(n, true); got != 12 {
+		t.Errorf("text leaf glyph advances: got %f, want 12", got)
 	}
 }
 
