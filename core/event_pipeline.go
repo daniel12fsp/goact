@@ -262,17 +262,10 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	// Pointer focus: focus the topmost focusable hit, otherwise blur.
 	// Exception: clicking an action region (button, arrow, etc.) preserves
 	// existing focus — it should not steal keyboard focus from the parent.
+	// Also: clicking inert content within the already-focused target
+	// preserves focus (so Tab/arrows keep working after a click).
 	if pd.Button == 1 {
-		switch {
-		case hit.Region.Focusable || hit.Region.InputBinding != nil:
-			ep.fm.FocusVisibleTarget(hit.Target, hit.Region.FocusVisibleOnPointer)
-			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus SET target=%s\n", hit.Target.NodeIdentity())
-		case hit.Region.Action == "":
-			ep.fm.Blur()
-			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus BLUR (no action, not focusable)\n")
-		default:
-			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus KEEP (action=%q target=%s)\n", hit.Region.Action, hit.Target.NodeIdentity())
-		}
+		ep.updateFocusForClick(hit)
 	}
 
 	// Double/triple-click tracking (button 1 only).
@@ -345,6 +338,25 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	return true
 }
 
+func (ep *EventPipeline) updateFocusForClick(hit *HitResult) {
+	switch {
+	case hit.Region.Focusable || hit.Region.InputBinding != nil:
+		ep.fm.FocusVisibleTarget(hit.Target, hit.Region.FocusVisibleOnPointer)
+		fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus SET target=%s\n", hit.Target.NodeIdentity())
+	case hit.Region.Action == "":
+		// Clicking inert content blurs only when clicking outside
+		// the currently focused target.
+		if ep.fm.Focused() != nil && ep.fm.Focused() != hit.Target {
+			ep.fm.Blur()
+			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus BLUR (no action, not focusable)\n")
+			return
+		}
+		fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus KEEP (inert within focused target=%s)\n", hit.Target.NodeIdentity())
+	default:
+		fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus KEEP (action=%q target=%s)\n", hit.Region.Action, hit.Target.NodeIdentity())
+	}
+}
+
 func diagEventPipelineClickMiss(pd PointerEventData, regions int) {
 	if os.Getenv("TOOLKIT_DIAG_EVENTS") == "" {
 		return
@@ -380,7 +392,14 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	// Tab navigation: plain Tab/Shift+Tab moves focus between
 	// input-capable hit regions ordered by TabIndex.
 	if keyData.Key == "Tab" && (keyData.Modifiers&CtrlMask) == 0 {
-		return ep.handleTabNavigation()
+		if ep.handleTabNavigation() {
+			return true
+		}
+		// Nothing to navigate to, or single region already focused:
+		// make focus visible and fall through to dispatch.
+		if focused := ep.fm.Focused(); focused != nil {
+			ep.fm.FocusVisibleTarget(focused, true)
+		}
 	}
 
 	focused := ep.fm.Focused()
@@ -601,6 +620,12 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 		idx = (idx - 1 + n) % n
 	} else {
 		idx = (idx + 1) % n
+	}
+	// When there is only one tabbable region and it is already focused,
+	// navigation is a no-op — do not consume the event so the app can
+	// use Tab for its own purposes (e.g. chunk navigation).
+	if inputs[idx].target == focused && len(inputs) == 1 {
+		return false
 	}
 	ep.fm.FocusVisibleTarget(inputs[idx].target, true)
 	return true
@@ -1295,6 +1320,13 @@ func propagateStatusWalk(n *render.RenderNode, hovered Target, hoveredKey render
 		if focusVisible {
 			n.NodeStatus |= render.StatusFocusVisible
 		}
+	}
+	// Fallback: when the focused target's NodeIdentity doesn't match any
+	// InstanceKey (common for apps using AutoFocus without explicit keys),
+	// propagate focus-visible to nodes already marked StatusFocused by the
+	// render converter (ui.WithAutoFocus).
+	if focused != nil && focusVisible && n.NodeStatus&render.StatusFocused != 0 {
+		n.NodeStatus |= render.StatusFocusVisible
 	}
 	if (pressed != nil && pressed.NodeIdentity() == id) || (pressedKey != "" && n.InstanceKey == pressedKey) {
 		n.NodeStatus |= render.StatusPressed

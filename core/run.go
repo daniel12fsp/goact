@@ -83,15 +83,19 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader)
 	})
 
-	s.pipeline.PropagateStatus(&tree.Root)
-	s.pipeline.PropagateFocus(&tree.Root)
-
-	positioned, regions := layout.LayoutNode(&tree.Root, vp)
-	ops := layout.BuildDrawOps(positioned)
-
+	// First layout pass builds hit regions so auto-focus can be resolved before
+	// draw ops are built. Without this, the first frame renders with no focused
+	// panel and converter-side AutoFocus status can leave stale focus borders.
+	_, regions := layout.LayoutNode(&tree.Root, vp)
 	hits := buildHitResults(app, regions)
 	registerAutoFocusTargets(s.pipeline, hits)
 	s.pipeline.UpdateTree(hits)
+
+	s.pipeline.PropagateStatus(&tree.Root)
+	s.pipeline.PropagateFocus(&tree.Root)
+
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
 
 	if err := s.renderFn(w, h, ops, s.rt.CursorBlinkVisible()); err != nil {
 		s.emitError("render frame", err)

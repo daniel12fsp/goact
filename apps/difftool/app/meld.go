@@ -13,25 +13,30 @@ import (
 
 // bufferSnapshot captures the mutable diff state for undo/redo.
 type bufferSnapshot struct {
-	leftLines  []string
-	rightLines []string
-	result     *DiffResult
-	offset     int
+	leftLines    []string
+	rightLines   []string
+	result       *DiffResult
+	offset       int
+	selectedLine int
 }
 
 // Meld is the top-level AppDefinition for the difftool conflict-merge view.
 type Meld struct {
-	engine      DiffEngine
-	result      *DiffResult
-	leftBuffer  []string
-	rightBuffer []string
-	offset      *signal.Signal[int]
-	dirty       *signal.Signal[int]
-	viewport    flex.Rect
-	viewportH   int
+	engine       DiffEngine
+	result       *DiffResult
+	leftBuffer   []string
+	rightBuffer  []string
+	offset       *signal.Signal[int]
+	selectedLine *signal.Signal[int]
+	dirty        *signal.Signal[int]
+	viewport     flex.Rect
+	viewportH    int
 
 	undoStack []bufferSnapshot
 	redoStack []bufferSnapshot
+
+	leftPane  *diffPaneTarget
+	rightPane *diffPaneTarget
 }
 
 // NewMeld creates a Meld screen by computing a diff from two files.
@@ -51,26 +56,32 @@ func NewMeld(leftPath, rightPath string) (*Meld, error) {
 		return nil, fmt.Errorf("read right: %w", err)
 	}
 
-	return &Meld{
-		engine:      engine,
-		result:      result,
-		leftBuffer:  leftLines,
-		rightBuffer: rightLines,
-		offset:      signal.New(0),
-		dirty:       signal.New(0),
-	}, nil
+	m := &Meld{
+		engine:       engine,
+		result:       result,
+		leftBuffer:   leftLines,
+		rightBuffer:  rightLines,
+		offset:       signal.New(0),
+		selectedLine: signal.New(result.FirstChunkLine(0)),
+		dirty:        signal.New(0),
+	}
+	m.initPaneTargets()
+	return m, nil
 }
 
 // NewMeldWithResult creates a Meld screen from a pre-computed result (for tests).
 func NewMeldWithResult(result *DiffResult) *Meld {
-	return &Meld{
-		engine:      NewDiffEngine(),
-		result:      result,
-		leftBuffer:  nil,
-		rightBuffer: nil,
-		offset:      signal.New(0),
-		dirty:       signal.New(0),
+	m := &Meld{
+		engine:       NewDiffEngine(),
+		result:       result,
+		leftBuffer:   nil,
+		rightBuffer:  nil,
+		offset:       signal.New(0),
+		selectedLine: signal.New(result.FirstChunkLine(0)),
+		dirty:        signal.New(0),
 	}
+	m.initPaneTargets()
+	return m
 }
 
 // DefaultSize returns the preferred 16:9 dimensions.
@@ -88,9 +99,10 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	m.viewport = vp
 	m.viewportH = int(vp.Height)
 	_ = m.offset.Get()
+	_ = m.selectedLine.Get()
 	_ = m.dirty.Get()
 
-	return RenderDiffScreen(m.result, m.offset.Get(), vp.Width, int(vp.Height),
+	return RenderDiffScreen(m.result, m.offset.Get(), m.selectedLine.Get(), vp.Width, int(vp.Height),
 		m.mergeLineLR, m.mergeLineRL)
 }
 
@@ -125,11 +137,26 @@ func (m *Meld) handleKey(evt core.Event) {
 			return
 		}
 	}
+	// Alt+ArrowRight/Left: merge selected chunk.
+	if data.Modifiers&core.AltMask != 0 {
+		switch data.Key {
+		case "ArrowRight":
+			m.mergeAndAdvance(mergeLR)
+			return
+		case "ArrowLeft":
+			m.mergeAndAdvance(mergeRL)
+			return
+		}
+	}
 	switch data.Key {
 	case "PageDown":
 		m.scrollBy(m.visibleLines())
 	case "PageUp":
 		m.scrollBy(-m.visibleLines())
+	case "Tab", "ArrowRight", "ArrowDown":
+		m.selectNextChunk()
+	case "ArrowLeft", "ArrowUp":
+		m.selectPrevChunk()
 	}
 }
 
@@ -189,10 +216,11 @@ const (
 // pushUndo saves the current buffer state onto the undo stack (before a merge).
 func (m *Meld) pushUndo() {
 	snap := bufferSnapshot{
-		leftLines:  copyStringSlice(m.leftBuffer),
-		rightLines: copyStringSlice(m.rightBuffer),
-		result:     cloneDiffResult(m.result),
-		offset:     m.offset.Get(),
+		leftLines:    copyStringSlice(m.leftBuffer),
+		rightLines:   copyStringSlice(m.rightBuffer),
+		result:       cloneDiffResult(m.result),
+		offset:       m.offset.Get(),
+		selectedLine: m.selectedLine.Get(),
 	}
 	m.undoStack = append(m.undoStack, snap)
 	m.redoStack = m.redoStack[:0]
@@ -210,10 +238,11 @@ func (m *Meld) restoreSnapshot(label string, src, dst *[]bufferSnapshot) {
 	}
 	// Push current state to dst stack.
 	*dst = append(*dst, bufferSnapshot{
-		leftLines:  copyStringSlice(m.leftBuffer),
-		rightLines: copyStringSlice(m.rightBuffer),
-		result:     cloneDiffResult(m.result),
-		offset:     m.offset.Get(),
+		leftLines:    copyStringSlice(m.leftBuffer),
+		rightLines:   copyStringSlice(m.rightBuffer),
+		result:       cloneDiffResult(m.result),
+		offset:       m.offset.Get(),
+		selectedLine: m.selectedLine.Get(),
 	})
 	// Pop from src and restore.
 	snap := (*src)[len(*src)-1]
@@ -222,6 +251,7 @@ func (m *Meld) restoreSnapshot(label string, src, dst *[]bufferSnapshot) {
 	m.rightBuffer = snap.rightLines
 	m.result = snap.result
 	m.offset.Set(snap.offset)
+	m.selectedLine.Set(snap.selectedLine)
 	m.recomputeDiff()
 	fmt.Fprintf(os.Stderr, "[meld] %s EXIT undo=%d redo=%d left_lines=%d right_lines=%d\n",
 		label, len(m.undoStack), len(m.redoStack), len(m.leftBuffer), len(m.rightBuffer))
@@ -281,6 +311,58 @@ func (m *Meld) mergeLine(lineIdx int, dir mergeDirection) {
 func (m *Meld) mergeLineLR(lineIdx int) { m.mergeLine(lineIdx, mergeLR) }
 func (m *Meld) mergeLineRL(lineIdx int) { m.mergeLine(lineIdx, mergeRL) }
 
+// mergeAndAdvance merges the selected diff chunk in the given direction,
+// then moves selection to the next chunk.
+func (m *Meld) mergeAndAdvance(dir mergeDirection) {
+	idx := m.selectedLine.Get()
+	lines := m.result.Lines
+	if idx < 0 || idx >= len(lines) {
+		return
+	}
+	m.mergeLine(idx, dir)
+	// Move selection to next chunk after merge.
+	next := m.result.NextChunkLine(idx)
+	m.selectedLine.Set(next)
+	m.ensureVisible(next)
+}
+
+// selectNextChunk moves selectedLine to the next diff chunk (first non-context
+// line after the current selection). Wraps to first chunk.
+func (m *Meld) selectNextChunk() {
+	idx := m.selectedLine.Get()
+	next := m.result.NextChunkLine(idx)
+	if next == idx {
+		// No more chunks ahead: wrap to first.
+		next = m.result.FirstChunkLine(0)
+	}
+	m.selectedLine.Set(next)
+	m.ensureVisible(next)
+}
+
+// selectPrevChunk moves selectedLine to the previous diff chunk (first non-context
+// line before the current selection). Wraps to last chunk.
+func (m *Meld) selectPrevChunk() {
+	idx := m.selectedLine.Get()
+	prev := m.result.PrevChunkLine(idx)
+	if prev == idx {
+		// No more chunks behind: wrap to last.
+		prev = m.result.LastChunkLine(len(m.result.Lines) - 1)
+	}
+	m.selectedLine.Set(prev)
+	m.ensureVisible(prev)
+}
+
+// ensureVisible scrolls the viewport so lineIdx is visible.
+func (m *Meld) ensureVisible(lineIdx int) {
+	off := m.offset.Get()
+	vis := m.visibleLines()
+	if lineIdx < off {
+		m.offset.Set(lineIdx)
+	} else if lineIdx >= off+vis {
+		m.offset.Set(lineIdx - vis + 1)
+	}
+}
+
 func (m *Meld) recomputeDiff() {
 	if m.leftBuffer == nil || m.rightBuffer == nil {
 		return
@@ -292,7 +374,7 @@ func (m *Meld) recomputeDiff() {
 	m.result = result
 	m.dirty.Set(m.dirty.Get() + 1)
 
-	// Clamp offset if it exceeds new line count.
+	// Clamp offset and selection if they exceed new line count.
 	visible := m.visibleLines()
 	maxOff := len(result.Lines) - visible
 	if maxOff < 0 {
@@ -300,6 +382,13 @@ func (m *Meld) recomputeDiff() {
 	}
 	if off := m.offset.Get(); off > maxOff {
 		m.offset.Set(maxOff)
+	}
+	if sel := m.selectedLine.Get(); sel >= len(result.Lines) {
+		if len(result.Lines) > 0 {
+			m.selectedLine.Set(len(result.Lines) - 1)
+		} else {
+			m.selectedLine.Set(0)
+		}
 	}
 }
 
@@ -354,15 +443,45 @@ func (m *Meld) Close() error {
 	return nil
 }
 
-// TargetForRegion routes hit regions to this Meld (single-target app).
+// TargetForRegion routes hit regions to stable pane targets or action callbacks.
 func (m *Meld) TargetForRegion(r layout.HitRegion) core.Target {
+	m.initPaneTargets()
 	action := string(r.Action)
 	if action != "" {
 		if fn := ui.LookupHandler(action); fn != nil {
 			return &callbackTarget{fn: fn, meld: m}
 		}
 	}
-	return m
+	switch string(r.InstanceKey) {
+	case diffPaneLeftKey:
+		return m.leftPane
+	case diffPaneRightKey:
+		return m.rightPane
+	default:
+		return m
+	}
+}
+
+func (m *Meld) initPaneTargets() {
+	if m.leftPane == nil {
+		m.leftPane = &diffPaneTarget{meld: m, identity: diffPaneLeftKey}
+	}
+	if m.rightPane == nil {
+		m.rightPane = &diffPaneTarget{meld: m, identity: diffPaneRightKey}
+	}
+}
+
+type diffPaneTarget struct {
+	meld     *Meld
+	identity string
+}
+
+func (pt *diffPaneTarget) NodeIdentity() string { return pt.identity }
+
+func (pt *diffPaneTarget) HandleEvent(evt core.Event) {
+	if pt.meld != nil {
+		pt.meld.HandleEvent(evt)
+	}
 }
 
 // callbackTarget is a lightweight Target that invokes a ui handler and marks dirty.
@@ -392,6 +511,11 @@ func (m *Meld) Result() *DiffResult {
 // Offset returns the scroll offset signal for testing.
 func (m *Meld) Offset() *signal.Signal[int] {
 	return m.offset
+}
+
+// SelectedLine returns the selected line index signal for testing.
+func (m *Meld) SelectedLine() *signal.Signal[int] {
+	return m.selectedLine
 }
 
 // Dirty returns the dirty signal for testing.

@@ -77,7 +77,8 @@ type InputFieldData struct {
 
 // DrawOpBuilder builds draw ops from positioned nodes.
 type DrawOpBuilder struct {
-	ops []DrawOp
+	ops                 []DrawOp
+	focusBorderOverlays []DrawOp
 }
 
 // NewDrawOpBuilder creates a new builder.
@@ -102,6 +103,7 @@ func sortNodesByPaintOrder(nodes []PositionedNode) {
 // so that overlapping flex items paint correctly.
 func (b *DrawOpBuilder) Build(nodes []PositionedNode) []DrawOp {
 	b.ops = b.ops[:0]
+	b.focusBorderOverlays = b.focusBorderOverlays[:0]
 
 	// Sort a copy so caller's slice is not mutated.
 	sorted := make([]PositionedNode, len(nodes))
@@ -110,6 +112,9 @@ func (b *DrawOpBuilder) Build(nodes []PositionedNode) []DrawOp {
 
 	for i := range sorted {
 		b.emit(&sorted[i])
+	}
+	if len(b.focusBorderOverlays) > 0 {
+		b.ops = append(b.ops, b.focusBorderOverlays...)
 	}
 	return b.ops
 }
@@ -143,8 +148,8 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 		_ = b.borderFor(n) // reserved for future per-border extraction
 		if pn.Rect.Width > 0 && pn.Rect.Height > 0 && borderWidth > 0 {
 			r := pn.Rect
-			b.ops = append(b.ops,
-				DrawOp{
+			borderOps := []DrawOp{
+				{
 					Kind:              DrawOpBorder,
 					Rect:              flex.Rect{X: r.X, Y: r.Y, Width: r.Width, Height: borderWidth},
 					Style:             n.Style,
@@ -159,7 +164,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Data:              BorderDesc{Top: borderWidth, Outer: r},
 					Payload:           n.Payload,
 				},
-				DrawOp{
+				{
 					Kind:              DrawOpBorder,
 					Rect:              flex.Rect{X: r.X, Y: r.Y + r.Height - borderWidth, Width: r.Width, Height: borderWidth},
 					Style:             n.Style,
@@ -174,7 +179,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Data:              BorderDesc{Bottom: borderWidth, Outer: r},
 					Payload:           n.Payload,
 				},
-				DrawOp{
+				{
 					Kind:              DrawOpBorder,
 					Rect:              flex.Rect{X: r.X, Y: r.Y, Width: borderWidth, Height: r.Height},
 					Style:             n.Style,
@@ -189,7 +194,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Data:              BorderDesc{Left: borderWidth, Outer: r},
 					Payload:           n.Payload,
 				},
-				DrawOp{
+				{
 					Kind:              DrawOpBorder,
 					Rect:              flex.Rect{X: r.X + r.Width - borderWidth, Y: r.Y, Width: borderWidth, Height: r.Height},
 					Style:             n.Style,
@@ -204,7 +209,11 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 					Data:              BorderDesc{Right: borderWidth, Outer: r},
 					Payload:           n.Payload,
 				},
-			)
+			}
+			b.ops = append(b.ops, borderOps...)
+			if n.NodeStatus&(render.StatusFocused|render.StatusFocusVisible) != 0 {
+				b.focusBorderOverlays = append(b.focusBorderOverlays, borderOps...)
+			}
 		}
 	}
 

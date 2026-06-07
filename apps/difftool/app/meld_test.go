@@ -546,13 +546,17 @@ func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
 	pipeline := core.NewEventPipeline()
 
 	// Simulate auto-focus registration (normally done by the frame loop).
-	pipeline.SetAutoFocusTarget(m, true)
+	for _, h := range hits {
+		if h.Target != nil && h.Region.AutoFocus {
+			pipeline.SetAutoFocusTarget(h.Target, true)
+		}
+	}
 	pipeline.UpdateTree(hits)
 
-	// Verify Meld gets auto-focused.
+	// Verify the left pane gets auto-focused.
 	fm := pipeline.FocusManager()
-	if fm.Focused() != m {
-		t.Fatalf("expected Meld to be auto-focused, got %v", fm.Focused())
+	if fm.Focused() != m.leftPane {
+		t.Fatalf("expected left pane to be auto-focused, got %v", fm.Focused())
 	}
 
 	// Record pre-merge state.

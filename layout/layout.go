@@ -214,9 +214,6 @@ func resolveFocusability(n *render.RenderNode) (bool, string) {
 	if n.FocusedStyle != "" {
 		return true, "styles.focus"
 	}
-	if n.FocusVisibleStyle != "" {
-		return true, "styles.focusVisible"
-	}
 	if n.InputBinding != nil {
 		return true, "input"
 	}

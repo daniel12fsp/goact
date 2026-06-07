@@ -74,6 +74,50 @@ type DiffResult struct {
 	Status    DiffStatus
 }
 
+// NextChunkLine returns the index of the first diff line (non-context) at or
+// after start+1. Returns start if no more chunks exist.
+func (r *DiffResult) NextChunkLine(start int) int {
+	for i := start + 1; i < len(r.Lines); i++ {
+		if r.Lines[i].Op != DiffContext {
+			return i
+		}
+	}
+	return start
+}
+
+// PrevChunkLine returns the index of the first diff line (non-context) at or
+// before start-1. Returns start if no previous chunks exist.
+func (r *DiffResult) PrevChunkLine(start int) int {
+	for i := start - 1; i >= 0; i-- {
+		if r.Lines[i].Op != DiffContext {
+			return i
+		}
+	}
+	return start
+}
+
+// FirstChunkLine returns the index of the first diff line (non-context),
+// searching from start forward. Returns start if no chunks exist.
+func (r *DiffResult) FirstChunkLine(start int) int {
+	for i := start; i < len(r.Lines); i++ {
+		if r.Lines[i].Op != DiffContext {
+			return i
+		}
+	}
+	return start
+}
+
+// LastChunkLine returns the index of the last diff line (non-context),
+// searching from start backward. Returns start if no chunks exist.
+func (r *DiffResult) LastChunkLine(start int) int {
+	for i := start; i >= 0; i-- {
+		if r.Lines[i].Op != DiffContext {
+			return i
+		}
+	}
+	return start
+}
+
 // DiffEngine computes diffs between two files or directories.
 type DiffEngine interface {
 	Diff(leftPath, rightPath string) (*DiffResult, error)

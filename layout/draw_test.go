@@ -472,6 +472,38 @@ func TestDrawOp_CarriesInputFieldData(t *testing.T) {
 	}
 }
 
+func TestDrawOp_FocusedBorderOverlaysAfterChildren(t *testing.T) {
+	nodes := []PositionedNode{
+		{
+			Node: render.RenderNode{
+				Kind:         flex.KindCol,
+				Style:        "pane",
+				FocusedStyle: "pane-focused",
+				NodeStatus:   render.StatusFocused,
+				InstanceKey:  "pane:left",
+			},
+			Rect: flex.Rect{X: 0, Y: 0, Width: 100, Height: 50},
+			Z:    0,
+		},
+		{
+			Node: render.RenderNode{Kind: flex.KindRow, Style: "row", InstanceKey: "row:1"},
+			Rect: flex.Rect{X: 0, Y: 0, Width: 100, Height: 20},
+			Z:    1,
+		},
+	}
+	ops := BuildDrawOps(nodes)
+	if len(ops) == 0 {
+		t.Fatal("expected draw ops")
+	}
+	last := ops[len(ops)-1]
+	if last.Kind != DrawOpBorder || last.InstanceKey != "pane:left" {
+		t.Fatalf("last op = kind %v key %q, want focused pane border overlay", last.Kind, last.InstanceKey)
+	}
+	if last.NodeStatus&render.StatusFocused == 0 {
+		t.Fatal("focused overlay missing focused status")
+	}
+}
+
 func TestDrawOp_InstanceKeyOnBorderOps(t *testing.T) {
 	nodes := []PositionedNode{
 		{

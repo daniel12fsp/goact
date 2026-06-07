@@ -176,9 +176,6 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 		rn.CursorShape = p.Cursor
 		rn.TabIndex = p.TabIndex
 		rn.AutoFocus = p.AutoFocus
-		if p.AutoFocus {
-			rn.NodeStatus |= render.StatusFocused
-		}
 		if p.OnClick != nil {
 			rn.EventActions = map[string]render.ActionID{
 				"click": render.ActionID(registerHandler(p.OnClick)),
@@ -234,9 +231,6 @@ func convertInputProps(rn *render.RenderNode, p *InputProps) {
 	rn.CursorShape = p.Cursor
 	rn.TabIndex = p.TabIndex
 	rn.AutoFocus = p.AutoFocus
-	if p.AutoFocus {
-		rn.NodeStatus |= render.StatusFocused
-	}
 	rn.InputProps = p
 	rn.InputBinding = p
 	if p.Binding != nil {
@@ -274,9 +268,6 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
 	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
 	rn.TabIndex = p.TabIndex
 	rn.AutoFocus = p.AutoFocus
-	if p.AutoFocus {
-		rn.NodeStatus |= render.StatusFocused
-	}
 	c := flex.Container{
 		Direction:      convertDirection(p.Direction),
 		JustifyContent: convertJustify(p.JustifyContent),

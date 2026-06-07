@@ -3976,6 +3976,33 @@ func TestPropagateStatus_SetsHoveredByHitRegionInstanceKey(t *testing.T) {
 	}
 }
 
+func TestPropagateStatus_FocusVisibleOnlyMarksFocusedTarget(t *testing.T) {
+	p := NewEventPipeline()
+	left := newRecorder("pane:left")
+	right := newRecorder("pane:right")
+	p.UpdateTree([]HitResult{
+		{Target: left, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 50, Height: 40}, Focusable: true, TabIndex: 0}},
+		{Target: right, Region: layout.HitRegion{Rect: flex.Rect{X: 50, Y: 0, Width: 50, Height: 40}, Focusable: true, TabIndex: 1}},
+	})
+	p.fm.FocusVisibleTarget(left, true)
+
+	root := &render.RenderNode{
+		Kind: render.KindView,
+		Children: []render.RenderNode{
+			{Kind: render.KindView, InstanceKey: "pane:left", FocusVisibleStyle: "focus"},
+			{Kind: render.KindView, InstanceKey: "pane:right", FocusVisibleStyle: "focus"},
+		},
+	}
+	p.PropagateStatus(root)
+
+	if root.Children[0].NodeStatus&render.StatusFocusVisible == 0 {
+		t.Error("expected focus-visible on focused pane")
+	}
+	if root.Children[1].NodeStatus&render.StatusFocusVisible != 0 {
+		t.Error("did not expect focus-visible on unfocused pane")
+	}
+}
+
 func TestPropagateStatus_SetsPressedByHitRegionInstanceKey(t *testing.T) {
 	p := NewEventPipeline()
 	rec := newRecorder("screen")

@@ -36,8 +36,8 @@ func TestConvertFlexContainerFocusProps(t *testing.T) {
 	if !tree.Root.AutoFocus {
 		t.Fatal("AutoFocus should propagate to flex container render node")
 	}
-	if tree.Root.NodeStatus&render.StatusFocused == 0 {
-		t.Fatal("AutoFocus should mark initial focused status")
+	if tree.Root.NodeStatus&render.StatusFocused != 0 {
+		t.Fatal("AutoFocus should not set focused status before pipeline focus state")
 	}
 	if tree.Root.FocusedStyle == "" {
 		t.Fatal("FocusedStyle should be registered on flex container")

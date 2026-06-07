@@ -29,6 +29,9 @@ const (
 	appBgR = 11
 	appBgG = 15
 	appBgB = 25
+
+	diffPaneLeftKey  = "difftool:pane:left"
+	diffPaneRightKey = "difftool:pane:right"
 )
 
 // RenderDiffScreen builds the full conflict-merge screen node tree.
@@ -37,7 +40,7 @@ const (
 // viewportWidth and viewportHeight are the pixel dimensions of the viewport.
 // onMergeLR/onMergeRL are called when the user clicks a gutter arrow, with the
 // absolute index into result.Lines.
-func RenderDiffScreen(result *DiffResult, offset int, viewportWidth float64, viewportHeight int, onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
+func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidth float64, viewportHeight int, onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
 	bodyHeight := viewportHeight - int(headerHeight) - int(footerHeight)
 	if bodyHeight < 1 {
 		bodyHeight = 1
@@ -68,12 +71,11 @@ func RenderDiffScreen(result *DiffResult, offset int, viewportWidth float64, vie
 	visible := lines[start:end]
 
 	header := renderHeader(result)
-	body := renderBody(visible, bodyHeight, start, onMergeLR, onMergeRL)
+	body := renderBody(visible, bodyHeight, start, selectedLine, onMergeLR, onMergeRL)
 	footer := renderFooter()
 
 	return ui.Col(
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
-		ui.WithAutoFocus(),
 		ui.ItemWidth(viewportWidth),
 		ui.ItemHeight(float64(viewportHeight)),
 		header,
@@ -94,6 +96,10 @@ func renderHeader(result *DiffResult) *ui.Node {
 	return ui.Row(
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
+		)),
+		ui.WithFocusVisible(ui.NewStyle(
+			ui.Background(ui.RGB(30, 64, 175)),
+			styles.WithBorder(ui.RGB(96, 165, 250), 3),
 		)),
 		ui.ItemHeight(headerHeight),
 		ui.FlexItem(1),
@@ -149,26 +155,45 @@ func renderFooter() *ui.Node {
 	)
 }
 
-func renderBody(visible []DiffLine, bodyHeight, absoluteStart int, onMergeLR, onMergeRL func(int)) *ui.Node {
+func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine int, onMergeLR, onMergeRL func(int)) *ui.Node {
 	return ui.Row(
 		ui.ItemHeight(float64(bodyHeight)),
-		renderPane(visible, paneLeft, bodyHeight),
+		renderPane(visible, paneLeft, bodyHeight, absoluteStart, selectedLine),
 		renderGutter(visible, bodyHeight, absoluteStart, onMergeLR, onMergeRL),
-		renderPane(visible, paneRight, bodyHeight),
+		renderPane(visible, paneRight, bodyHeight, absoluteStart, selectedLine),
 	)
 }
 
-func renderPane(visible []DiffLine, side paneSide, bodyHeight int) *ui.Node {
+func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, selectedLine int) *ui.Node {
+	paneKey := diffPaneLeftKey
+	tabIndex := 0
+	if side == paneRight {
+		paneKey = diffPaneRightKey
+		tabIndex = 1
+	}
+	focusStyle := ui.NewStyle(
+		ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
+		styles.WithBorder(ui.RGB(96, 165, 250), 3),
+	)
 	rowArgs := []any{
+		ui.WithInstanceKey(ui.InstanceKey(paneKey)),
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
 		)),
+		ui.WithFocused(focusStyle),
+		ui.WithFocusVisible(focusStyle),
+		ui.WithTabIndex(tabIndex),
 		ui.ItemHeight(float64(bodyHeight)),
 		ui.FlexItem(1),
 	}
+	if side == paneLeft {
+		rowArgs = append(rowArgs, ui.WithAutoFocus())
+	}
 
-	for _, line := range visible {
-		rowArgs = append(rowArgs, renderDiffRow(line, side))
+	for i, line := range visible {
+		absIdx := absoluteStart + i
+		isSelected := absIdx == selectedLine
+		rowArgs = append(rowArgs, renderDiffRow(line, side, isSelected))
 	}
 
 	// Fill remaining space with empty rows so pane spans full height.
@@ -185,7 +210,7 @@ func renderPane(visible []DiffLine, side paneSide, bodyHeight int) *ui.Node {
 	return ui.Col(rowArgs...)
 }
 
-func renderDiffRow(line DiffLine, side paneSide) *ui.Node {
+func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 	op := line.Op
 	lineNo := line.LeftLineNo
 	text := line.LeftText
@@ -197,6 +222,14 @@ func renderDiffRow(line DiffLine, side paneSide) *ui.Node {
 	}
 
 	bg, markerColor, markerChar := rowAppearance(op, side)
+
+	// Selected line gets a distinct highlight with a blue left border accent.
+	if isSelected {
+		bg = ui.Extend(bg,
+			ui.Background(ui.RGBA(59, 130, 246, 50)),
+			styles.WithBorder(ui.RGB(59, 130, 246), 3),
+		)
+	}
 
 	// Line number gutter.
 	gutterText := "      "

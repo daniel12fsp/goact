@@ -41,8 +41,8 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 	pipeline.UpdateTree(hits)
 
 	fm := pipeline.FocusManager()
-	if fm.Focused() != m {
-		t.Fatalf("expected Meld focused after UpdateTree, got %v", fm.Focused())
+	if fm.Focused() != m.leftPane {
+		t.Fatalf("expected left pane focused after UpdateTree, got %v", fm.Focused())
 	}
 
 	// --- Find a gutter arrow region ---
@@ -83,16 +83,16 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 		},
 	}}, m)
 
-	// After clicking arrow: focus MUST be preserved for keyboard shortcuts to work.
-	if fm.Focused() != m {
-		t.Fatalf("focus lost after arrow click: got %v, want Meld", fm.Focused())
+	// After clicking arrow: pane focus MUST be preserved for keyboard shortcuts to work.
+	if fm.Focused() != m.leftPane {
+		t.Fatalf("focus lost after arrow click: got %v, want left pane", fm.Focused())
 	}
 
 	// Merge should have happened.
 	if m.UndoDepth() == 0 {
 		t.Fatal("expected undo entry after arrow click merge")
 	}
-	t.Logf("DIAG after arrow click: focus=Meld undo_depth=%d", m.UndoDepth())
+	t.Logf("DIAG after arrow click: focus=left-pane undo_depth=%d", m.UndoDepth())
 
 	// --- Frame 3: Ctrl+Z to undo the arrow-click merge ---
 	pipeline.Process([]core.Event{
@@ -122,7 +122,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 	if !modifiedRestored {
 		t.Fatal("modified line not restored after undo")
 	}
-	t.Logf("DIAG undo OK: focus=Meld lines=%d modified_back=%v", len(undoRes.Lines), modifiedRestored)
+	t.Logf("DIAG undo OK: focus=left-pane lines=%d modified_back=%v", len(undoRes.Lines), modifiedRestored)
 
 	// --- Frame 4: Ctrl+Y to redo ---
 	pipeline.Process([]core.Event{
@@ -171,7 +171,7 @@ func TestCtrlZUndoDirectMerge(t *testing.T) {
 	}
 	pipeline.UpdateTree(hits)
 
-	if pipeline.FocusManager().Focused() != m {
+	if pipeline.FocusManager().Focused() != m.leftPane {
 		t.Fatal("auto-focus failed")
 	}
 
@@ -274,7 +274,7 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	pipeline.UpdateTree(hits)
 
 	fm := pipeline.FocusManager()
-	if fm.Focused() != m {
+	if fm.Focused() != m.leftPane {
 		t.Fatal("auto-focus failed")
 	}
 
@@ -296,7 +296,7 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 		{Type: core.EventFocus}, // X11 FocusIn  → PlatformFocus → restore
 	}, m)
 
-	if fm.Focused() != m {
+	if fm.Focused() != m.leftPane {
 		t.Fatalf("focus not restored after platform focus cycle: got %v", fm.Focused())
 	}
 	t.Log("DIAG focus restored after platform blur/focus")
