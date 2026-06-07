@@ -75,6 +75,7 @@ type ButtonProps struct {
 	Cursor       cursor.Shape
 	TabIndex     int
 	AutoFocus    bool
+	Alignment    int // horizontal text alignment
 }
 
 // ImageProps carries configuration for KindImage nodes.

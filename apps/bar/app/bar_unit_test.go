@@ -921,8 +921,8 @@ func TestBar_DefaultSize(t *testing.T) {
 	t.Parallel()
 	bar := barapp.NewBar(barapp.BarConfig{})
 	w, h := bar.DefaultSize()
-	if w != "100%" || h != "32px" {
-		t.Errorf("DefaultSize = (%q, %q), want (%q, %q)", w, h, "100%", "32px")
+	if w != "100%" || h != "36px" {
+		t.Errorf("DefaultSize = (%q, %q), want (%q, %q)", w, h, "100%", "36px")
 	}
 }
 

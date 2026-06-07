@@ -164,6 +164,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 
 	case *ButtonProps:
 		rn.Text = p.Label
+		rn.Alignment = p.Alignment
 		rn.Actions = map[string]render.ActionID{
 			"label": render.ActionID(p.Label),
 		}

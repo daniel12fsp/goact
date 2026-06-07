@@ -5,6 +5,9 @@ import "toolkit/ui"
 const (
 	barSegmentHeight = 28
 	barIconSize      = 16
+	segmentGap       = 0 // gap between metric segments
+	segmentRadius    = 4 // corner radius for segments
+	barSidePadding   = 6 // padding at bar edges
 
 	// Segment widths per spec component order.
 	cpuSegmentWidth         = 72
@@ -13,7 +16,7 @@ const (
 	batterySegmentWidth     = 96
 	volumeSegmentWidth      = 72
 	micSegmentWidth         = 72
-	dateTimeSegmentWidth    = 136
+	dateTimeSegmentWidth    = 174
 	workspaceButtonMinWidth = 36
 
 	// Value text widths inside segments.
@@ -23,36 +26,52 @@ const (
 	batteryValueWidth  = 42
 	volumeValueWidth   = 38
 	micValueWidth      = 38
-	dateTimeValueWidth = 112
+	dateTimeValueWidth = 150
 )
 
 // ── Shared colors ──
 
 var (
-	dangerRed    = ui.RGBA(255, 100, 100, 255) // #ff6464ff
-	dangerDimRed = ui.RGBA(255, 100, 100, 128) // #ff646480
-	dangerDark   = ui.RGBA(122, 17, 17, 255)   // #7a1111ff
-	warningAmber = ui.RGBA(95, 58, 0, 255)     // #5f3a00ff
+	dangerRed    = ui.RGBA(248, 113, 113, 255) // #f87171 red-400
+	dangerDimRed = ui.RGBA(248, 113, 113, 128) // #f8717180
+	dangerDark   = ui.RGBA(185, 28, 28, 255)   // #b91c1c red-700
+	warningAmber = ui.RGBA(251, 191, 36, 255)  // #fbbf24 amber-400
 	white        = ui.RGBA(255, 255, 255, 255) // #ffffffff
 	whiteDim     = ui.RGBA(255, 255, 255, 128) // #ffffff80
-	nearBlack    = ui.RGBA(30, 30, 30, 255)    // #1e1e1eff
-	lightGray    = ui.RGBA(220, 220, 220, 255) // #dcdcdcff
 
-	// Segment backgrounds.
-	cpuBkg     = ui.RGBA(100, 200, 100, 255) // #64c864ff green
-	ramBkg     = ui.RGBA(220, 200, 100, 255) // #dcc864ff gold
-	diskBkg    = ui.RGBA(100, 200, 200, 255) // #64c8c8ff teal
-	batteryBkg = ui.RGBA(100, 200, 100, 255) // #64c864ff green
-	volumeBkg  = ui.RGBA(100, 149, 237, 255) // #6495edff blue
-	micBkg     = ui.RGBA(180, 140, 220, 255) // #b48cdcff purple
-	dtBkg      = ui.RGBA(60, 60, 60, 255)    // #3c3c3cff dark gray
+	// Bar chrome.
+	barBackground = ui.RGBA(15, 23, 42, 255) // #0f172a slate-900
+	barBorder     = ui.RGBA(30, 41, 59, 255) // #1e293b slate-800
+
+	// Segment backgrounds (darker, richer tones — each distinct).
+	cpuBkg     = ui.RGBA(22, 101, 52, 255)  // #166534 green-800
+	ramBkg     = ui.RGBA(161, 98, 7, 255)   // #a16207 amber-700
+	diskBkg    = ui.RGBA(21, 94, 117, 255)  // #155e75 cyan-800
+	batteryBkg = ui.RGBA(30, 64, 175, 255)  // #1e40af blue-800
+	volumeBkg  = ui.RGBA(30, 58, 138, 255)  // #1e3a8a blue-900
+	micBkg     = ui.RGBA(107, 33, 168, 255) // #6b21a8 purple-800
+	dtBkg      = ui.RGBA(55, 65, 81, 255)   // #374151 gray-700
+
+	// Segment text colors (light, for legibility on dark backgrounds).
+	cpuTextColor     = ui.RGBA(134, 239, 172, 255) // #86efac green-300
+	ramTextColor     = ui.RGBA(253, 230, 138, 255) // #fde68a amber-200
+	diskTextColor    = ui.RGBA(103, 232, 249, 255) // #67e8f9 cyan-300
+	batteryTextColor = ui.RGBA(147, 197, 253, 255) // #93c5fd blue-300
+	volumeTextColor  = ui.RGBA(191, 219, 254, 255) // #bfdbfe blue-200
+	micTextColor     = ui.RGBA(196, 181, 253, 255) // #c4b5fd purple-300
+	dtTextColor      = ui.RGBA(209, 213, 219, 255) // #d1d5db gray-300
 )
 
 var (
 	barStyle = ui.NewStyle(
-		ui.Background(ui.RGB(9, 14, 25)),
+		ui.Background(barBackground),
 		ui.Foreground(ui.RGB(238, 242, 255)),
-		ui.Border(ui.RGB(35, 47, 73), 1),
+		ui.Border(barBorder, 1),
+		ui.Shadow(0, -1, 6, ui.RGBA(0, 0, 0, 96)),
+	)
+
+	segmentBaseStyle = ui.NewStyle(
+		ui.Radius(segmentRadius),
 	)
 
 	// ── Shared element styles ──
@@ -89,90 +108,78 @@ var (
 
 	// ── CPU ──
 
-	cpuSegmentStyle = ui.NewStyle(
-		ui.Gradient(cpuBkg, cpuBkg),
-		ui.Radius(0),
+	cpuSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(cpuBkg),
 	)
 
 	cpuIconStyle = ui.NewStyle(
-		ui.Foreground(nearBlack),
-		ui.Radius(0),
+		ui.Foreground(cpuTextColor),
 	)
 
-	cpuTextStyle = ui.Extend(metricTextStyle, ui.Foreground(nearBlack))
+	cpuTextStyle = ui.Extend(metricTextStyle, ui.Foreground(cpuTextColor))
 
 	// ── RAM ──
 
-	ramSegmentStyle = ui.NewStyle(
-		ui.Gradient(ramBkg, ramBkg),
-		ui.Radius(0),
+	ramSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(ramBkg),
 	)
 
 	ramIconStyle = ui.NewStyle(
-		ui.Foreground(nearBlack),
-		ui.Radius(0),
+		ui.Foreground(ramTextColor),
 	)
 
-	ramTextStyle = ui.Extend(metricTextStyle, ui.Foreground(nearBlack))
+	ramTextStyle = ui.Extend(metricTextStyle, ui.Foreground(ramTextColor))
 
 	// ── Disk ──
 
-	diskSegmentStyle = ui.NewStyle(
-		ui.Gradient(diskBkg, diskBkg),
-		ui.Radius(0),
+	diskSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(diskBkg),
 	)
 
 	diskIconStyle = ui.NewStyle(
-		ui.Foreground(nearBlack),
-		ui.Radius(0),
+		ui.Foreground(diskTextColor),
 	)
 
-	diskTextStyle = ui.Extend(metricTextStyle, ui.Foreground(nearBlack))
+	diskTextStyle = ui.Extend(metricTextStyle, ui.Foreground(diskTextColor))
 
 	// ── Battery ──
 
-	batterySegmentStyle = ui.NewStyle(
-		ui.Gradient(batteryBkg, batteryBkg),
-		ui.Radius(0),
+	batterySegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(batteryBkg),
 	)
 
 	// ── Volume ──
 
-	volumeSegmentStyle = ui.NewStyle(
-		ui.Gradient(volumeBkg, volumeBkg),
-		ui.Radius(0),
+	volumeSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(volumeBkg),
 	)
 
 	volumeIconStyle = ui.NewStyle(
-		ui.Foreground(white),
-		ui.Radius(0),
+		ui.Foreground(volumeTextColor),
 	)
 
-	volumeTextStyle = ui.Extend(metricTextStyle, ui.Foreground(white))
+	volumeTextStyle = ui.Extend(metricTextStyle, ui.Foreground(volumeTextColor))
 
 	// ── Microphone ──
 
-	micSegmentStyle = ui.NewStyle(
-		ui.Gradient(micBkg, micBkg),
-		ui.Radius(0),
+	micSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(micBkg),
 	)
 
 	micIconStyle = ui.NewStyle(
-		ui.Foreground(white),
-		ui.Radius(0),
+		ui.Foreground(micTextColor),
 	)
 
-	micTextStyle = ui.Extend(metricTextStyle, ui.Foreground(white))
+	micTextStyle = ui.Extend(metricTextStyle, ui.Foreground(micTextColor))
 
 	// ── DateTime ──
 
-	dtSegmentStyle = ui.NewStyle(
-		ui.Gradient(dtBkg, dtBkg),
-		ui.Radius(0),
+	dtSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(dtBkg),
 	)
 
 	dtTextStyle = ui.NewStyle(
-		ui.Foreground(lightGray),
+		ui.Foreground(dtTextColor),
 		ui.FontSize(12),
 		ui.Bold,
 	)

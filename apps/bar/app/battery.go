@@ -83,7 +83,7 @@ func (b *Battery) Render() *ui.Node {
 	// Unavailable state: no battery hardware.
 	if !hasInfo || status == "" {
 		return batteryRow(
-			ui.Image("", ui.WithStyle(ui.NewStyle(ui.Foreground(nearBlack))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Image("", ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text("N/A", ui.WithStyle(unavailableTextStyle), ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
@@ -101,8 +101,8 @@ func (b *Battery) Render() *ui.Node {
 	// Full state.
 	if capacity >= 100 || status == "Full" {
 		return batteryRow(
-			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(nearBlack))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.Extend(metricTextStyle, ui.Foreground(nearBlack))),
+			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor), ui.FontSize(12), ui.Bold)),
 				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
@@ -110,8 +110,8 @@ func (b *Battery) Render() *ui.Node {
 	// Charging state.
 	if status == "Charging" && capacity < 100 {
 		return batteryRow(
-			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(nearBlack))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.Extend(metricTextStyle, ui.Foreground(nearBlack))),
+			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor), ui.FontSize(12), ui.Bold)),
 				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
@@ -153,8 +153,8 @@ func (b *Battery) Render() *ui.Node {
 
 	// Normal (>=30%, not charging, not full).
 	return batteryRow(
-		ui.Image(IconBatteryDischarging, ui.WithStyle(ui.NewStyle(ui.Foreground(nearBlack))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-		ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.Extend(metricTextStyle, ui.Foreground(nearBlack))),
+		ui.Image(IconBatteryDischarging, ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+		ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor), ui.FontSize(12), ui.Bold)),
 			ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 	)
 }

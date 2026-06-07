@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"toolkit/core"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -169,6 +170,7 @@ func (w *Workspace) Render() *ui.Node {
 		wsID := wi.ID // capture for closure
 		children = append(children, ui.Button(btn.name,
 			ui.WithStyle(style),
+			ui.TextAlign(int(core.InputAlignCenter)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.ItemMinWidth(workspaceButtonMinWidth),
 			ui.WithInstanceKey(ui.InstanceKey("bar:ws-"+key)),

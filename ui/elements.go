@@ -57,6 +57,7 @@ func Button(label string, opts ...Option) *Node {
 	bp.Cursor = cursor.Shape(cfg.cursor)
 	bp.TabIndex = cfg.tabIndex
 	bp.AutoFocus = cfg.autoFocus
+	bp.Alignment = cfg.textAlign
 	n.Props = bp
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)

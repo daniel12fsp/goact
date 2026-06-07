@@ -136,6 +136,13 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	}
 
 	placement := d.placement
+	// Bar windows span the full screen width regardless of the
+	// resolved percentage base (which defaults to 1920 and may
+	// not match the actual display).
+	if placement == core.PlaceBarBottomLeft {
+		config.Width = screenW
+		d.cfg.Width = screenW
+	}
 	pos := ComputePosition(screenW, screenH, config.Width, config.Height, placement)
 
 	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title)

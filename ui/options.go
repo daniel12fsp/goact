@@ -23,6 +23,7 @@ type nodeConfig struct {
 	hasTabIndex       bool
 	autoFocus         bool
 	instanceKey       InstanceKey
+	textAlign         int // core.InputAlignment for button text
 
 	// Flex container fields
 	direction      Direction

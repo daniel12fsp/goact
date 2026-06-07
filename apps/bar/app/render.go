@@ -60,8 +60,8 @@ func NewBar(cfg BarConfig) *Bar {
 	}
 }
 
-// DefaultSize returns "100%" x "32px".
-func (b *Bar) DefaultSize() (string, string) { return "100%", "32px" }
+// DefaultSize returns "100%" x "36px".
+func (b *Bar) DefaultSize() (string, string) { return "100%", "36px" }
 
 // WindowPlacement returns PlaceBarBottomLeft to dock at screen bottom.
 func (b *Bar) WindowPlacement() core.WindowPlacement { return core.PlaceBarBottomLeft }
@@ -159,7 +159,7 @@ func (b *Bar) Close() error { return b.Unmount() }
 // Layout: space-between Row with workspace on left and metrics centered on right.
 func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	// Center zone: all metrics packed together with no gap.
-	centerArgs := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(0)}
+	centerArgs := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(segmentGap)}
 	for _, r := range []*ui.Node{
 		b.cpu.Render(),
 		b.ram.Render(),

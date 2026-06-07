@@ -261,6 +261,15 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// Text-bearing nodes carry text content in Data. This includes plain text
 	// nodes and custom leaves such as buttons.
 	if n.Kind == render.KindText || n.Text != "" {
+		data := any(n.Text)
+		if n.Alignment != 0 {
+			// Buttons with non-default alignment pass InputFieldData
+			// so the rasterizer can center the text.
+			data = InputFieldData{
+				Text:      n.Text,
+				Alignment: n.Alignment,
+			}
+		}
 		b.ops = append(b.ops, DrawOp{
 			Kind:              DrawOpText,
 			Rect:              pn.Rect,
@@ -273,7 +282,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			StyleError:        n.ErrorStyle,
 			InstanceKey:       n.InstanceKey,
 			Z:                 pn.Z,
-			Data:              n.Text,
+			Data:              data,
 			Payload:           n.Payload,
 		})
 	}

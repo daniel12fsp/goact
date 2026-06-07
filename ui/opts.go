@@ -179,3 +179,8 @@ func AlignSelf(a Align) Option {
 func WithInstanceKey(key InstanceKey) Option {
 	return func(c *nodeConfig) { c.instanceKey = key }
 }
+
+// TextAlign sets horizontal text alignment for button labels.
+func TextAlign(a int) Option {
+	return func(c *nodeConfig) { c.textAlign = a }
+}

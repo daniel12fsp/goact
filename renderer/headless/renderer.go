@@ -313,8 +313,13 @@ func (r *Rasterizer) computeTextScroll(inp layout.InputFieldData, isInput bool, 
 		}
 	}
 	drawOriginX = originX - scrollX
-	if isInput && totalTextW <= viewportW && inp.Alignment == int(core.InputAlignEnd) {
-		drawOriginX = originX + viewportW - totalTextW
+	if totalTextW <= viewportW {
+		switch inp.Alignment {
+		case int(core.InputAlignEnd):
+			drawOriginX = originX + viewportW - totalTextW
+		case int(core.InputAlignCenter):
+			drawOriginX = originX + (viewportW-totalTextW)/2
+		}
 	}
 	return
 }

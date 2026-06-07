@@ -10,6 +10,8 @@ const (
 	InputAlignStart InputAlignment = iota
 	// InputAlignEnd anchors text to the logical end edge (right for RTL/trailing UI).
 	InputAlignEnd
+	// InputAlignCenter centers text horizontally within its container.
+	InputAlignCenter
 )
 
 // TextContentWidth returns the rendered text width from per-rune advances.
