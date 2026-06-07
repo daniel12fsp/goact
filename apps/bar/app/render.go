@@ -69,8 +69,26 @@ func (b *Bar) WindowPlacement() core.WindowPlacement { return core.PlaceBarBotto
 // NodeIdentity returns the instance key for event routing.
 func (b *Bar) NodeIdentity() string { return "bar" }
 
-// HandleEvent handles platform events (no-op for bar).
-func (b *Bar) HandleEvent(evt core.Event) {}
+// HandleEvent dispatches click and scroll actions to registered UI handlers.
+func (b *Bar) HandleEvent(evt core.Event) {
+	if evt.Type != core.EventClick {
+		return
+	}
+	// Scroll actions arrive as string action IDs directly.
+	if action, ok := evt.Data.(string); ok {
+		if fn := ui.LookupHandler(action); fn != nil {
+			fn()
+		}
+		return
+	}
+	// Click actions arrive as ActionEventData with the action ID in the Action field.
+	if actionData, ok := evt.Data.(core.ActionEventData); ok {
+		if fn := ui.LookupHandler(string(actionData.Action)); fn != nil {
+			fn()
+		}
+		return
+	}
+}
 
 // Mount starts child component poll loops.
 func (b *Bar) Mount(ctx context.Context) error {
