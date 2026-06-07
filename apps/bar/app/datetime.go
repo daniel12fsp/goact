@@ -67,6 +67,7 @@ func (d *DateTime) Render() *ui.Node {
 	return ui.Row(
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
+		ui.JustifyContent(ui.JustifyCenter),
 		ui.ItemWidth(dateTimeSegmentWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:datetime"),

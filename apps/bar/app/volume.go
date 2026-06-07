@@ -95,7 +95,8 @@ func (v *Volume) Render() *ui.Node {
 	return ui.Row(
 		ui.WithStyle(volumeSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(6),
+		ui.JustifyContent(ui.JustifyCenter),
+		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(volumeSegmentWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:volume"),

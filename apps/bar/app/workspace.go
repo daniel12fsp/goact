@@ -187,7 +187,7 @@ func (w *Workspace) Render() *ui.Node {
 		append([]any{
 			ui.WithStyle(workspaceSegmentStyle),
 			ui.AlignItems(ui.AlignCenter),
-			ui.Gap(2),
+			ui.Gap(segmentGap),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),
 		}, children...)...,

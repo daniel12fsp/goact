@@ -179,7 +179,7 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	metricsRow := ui.Row(metricsArgs...)
 
 	// Right zone: metrics row followed by traybar.
-	rightChildren := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(0)}
+	rightChildren := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(segmentGap)}
 	if metricsRow != nil {
 		rightChildren = append(rightChildren, metricsRow)
 	}

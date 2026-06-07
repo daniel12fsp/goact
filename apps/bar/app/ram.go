@@ -97,6 +97,7 @@ func (r *RAM) Render() *ui.Node {
 		return ui.Row(
 			ui.WithStyle(ramSegmentStyle),
 			ui.AlignItems(ui.AlignCenter),
+			ui.JustifyContent(ui.JustifyCenter),
 			ui.ItemWidth(ramSegmentWidth),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:ram"),

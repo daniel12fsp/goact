@@ -96,7 +96,8 @@ func (m *Microphone) Render() *ui.Node {
 	return ui.Row(
 		ui.WithStyle(micSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(6),
+		ui.JustifyContent(ui.JustifyCenter),
+		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(micSegmentWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:mic"),

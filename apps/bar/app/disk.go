@@ -97,6 +97,7 @@ func (d *Disk) Render() *ui.Node {
 		return ui.Row(
 			ui.WithStyle(diskSegmentStyle),
 			ui.AlignItems(ui.AlignCenter),
+			ui.JustifyContent(ui.JustifyCenter),
 			ui.ItemWidth(diskSegmentWidth),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:disk"),

@@ -196,7 +196,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 				p.ImgHeight = ih
 			}
 		}
-		rn.ImagePixels = p.Pixels
+		rn.ImagePixels = tintImagePixels(p.Pixels, p.Style.Foreground)
 		rn.ImageWidth = p.ImgWidth
 		rn.ImageHeight = p.ImgHeight
 
@@ -220,6 +220,30 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 	case *leafProps:
 		rn.Style = registerStyle(p.Style)
 	}
+}
+
+func tintImagePixels(pixels []byte, fg styles.Color) []byte {
+	if len(pixels) == 0 {
+		return pixels
+	}
+	r, g, b, a := fg.RGBA()
+	if a == 0 {
+		return pixels
+	}
+
+	tinted := make([]byte, len(pixels))
+	copy(tinted, pixels)
+	for i := 0; i+3 < len(tinted); i += 4 {
+		srcA := tinted[i+3]
+		if srcA == 0 {
+			continue
+		}
+		tinted[i+0] = r
+		tinted[i+1] = g
+		tinted[i+2] = b
+		tinted[i+3] = uint8(uint32(srcA) * uint32(a) / 255)
+	}
+	return tinted
 }
 
 func convertInputProps(rn *render.RenderNode, p *InputProps) {

@@ -83,7 +83,7 @@ func (b *Battery) Render() *ui.Node {
 	// Unavailable state: no battery hardware.
 	if !hasInfo || status == "" {
 		return batteryRow(
-			ui.Image("", ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Image("", ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text("N/A", ui.WithStyle(unavailableTextStyle), ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
@@ -101,8 +101,8 @@ func (b *Battery) Render() *ui.Node {
 	// Full state.
 	if capacity >= 100 || status == "Full" {
 		return batteryRow(
-			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor), ui.FontSize(12), ui.Bold)),
+			ui.Image(icon, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
 				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
@@ -110,26 +110,27 @@ func (b *Battery) Render() *ui.Node {
 	// Charging state.
 	if status == "Charging" && capacity < 100 {
 		return batteryRow(
-			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor), ui.FontSize(12), ui.Bold)),
+			ui.Image(icon, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
 				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
 
-	// Low (<15%) — with blink.
+	// Low (<15%) — blink icon only; keep percentage readable.
 	if capacity < 15 && status != "Charging" {
 		now := time.Now()
 		if b.lastBlink.IsZero() || now.Sub(b.lastBlink) >= 600*time.Millisecond {
 			b.blinkOn = !b.blinkOn
 			b.lastBlink = now
 		}
+		iconStyle := ui.NewStyle(ui.Foreground(dangerRed))
 		if b.blinkOn {
-			return batteryRow(
-				ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(whiteDim))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			)
+			iconStyle = ui.NewStyle(ui.Foreground(whiteDim))
 		}
 		return batteryRow(
-			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Image(icon, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
+				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
 
@@ -137,7 +138,7 @@ func (b *Battery) Render() *ui.Node {
 	if capacity < 15 {
 		return batteryRow(
 			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerDark))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(dangerDark), ui.FontSize(12), ui.Bold)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
 				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
@@ -146,15 +147,15 @@ func (b *Battery) Render() *ui.Node {
 	if capacity < 30 {
 		return batteryRow(
 			ui.Image(IconBatteryDischarging, ui.WithStyle(ui.NewStyle(ui.Foreground(warningAmber))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(warningAmber), ui.FontSize(12), ui.Bold)),
+			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
 				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 		)
 	}
 
 	// Normal (>=30%, not charging, not full).
 	return batteryRow(
-		ui.Image(IconBatteryDischarging, ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-		ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(ui.NewStyle(ui.Foreground(batteryTextColor), ui.FontSize(12), ui.Bold)),
+		ui.Image(IconBatteryDischarging, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+		ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
 			ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
 	)
 }
@@ -164,7 +165,8 @@ func batteryRow(children ...any) *ui.Node {
 	args := []any{
 		ui.WithStyle(batterySegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(4),
+		ui.JustifyContent(ui.JustifyCenter),
+		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(batterySegmentWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:battery"),

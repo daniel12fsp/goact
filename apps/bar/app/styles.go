@@ -5,17 +5,18 @@ import "toolkit/ui"
 const (
 	barSegmentHeight = 28
 	barIconSize      = 16
-	segmentGap       = 0 // gap between metric segments
-	segmentRadius    = 4 // corner radius for segments
+	segmentGap       = 6 // uniform gap between metric pills
+	moduleInnerGap   = 8 // icon/text breathing room inside each pill
+	segmentRadius    = 7 // corner radius for subtle capsules
 	barSidePadding   = 6 // padding at bar edges
 
 	// Segment widths per spec component order.
-	cpuSegmentWidth         = 72
+	cpuSegmentWidth         = 80
 	ramSegmentWidth         = 138
 	diskSegmentWidth        = 138
 	batterySegmentWidth     = 96
-	volumeSegmentWidth      = 72
-	micSegmentWidth         = 72
+	volumeSegmentWidth      = 80
+	micSegmentWidth         = 80
 	dateTimeSegmentWidth    = 174
 	workspaceButtonMinWidth = 36
 
@@ -32,45 +33,45 @@ const (
 // ── Shared colors ──
 
 var (
-	dangerRed    = ui.RGBA(248, 113, 113, 255) // #f87171 red-400
-	dangerDimRed = ui.RGBA(248, 113, 113, 128) // #f8717180
-	dangerDark   = ui.RGBA(185, 28, 28, 255)   // #b91c1c red-700
-	warningAmber = ui.RGBA(251, 191, 36, 255)  // #fbbf24 amber-400
-	white        = ui.RGBA(255, 255, 255, 255) // #ffffffff
-	whiteDim     = ui.RGBA(255, 255, 255, 128) // #ffffff80
+	// Catppuccin Mocha-inspired palette.
+	textPrimary = ui.RGBA(205, 214, 244, 255) // #cdd6f4 text
+	textMuted   = ui.RGBA(166, 173, 200, 255) // #a6adc8 subtext0
+	textDim     = ui.RGBA(108, 112, 134, 255) // #6c7086 overlay0
+
+	dangerRed    = ui.RGBA(243, 139, 168, 255) // #f38ba8 red
+	dangerDimRed = ui.RGBA(243, 139, 168, 128) // #f38ba880
+	dangerDark   = ui.RGBA(243, 139, 168, 220) // #f38ba8dc
+	warningAmber = ui.RGBA(249, 226, 175, 255) // #f9e2af yellow
+	whiteDim     = ui.RGBA(205, 214, 244, 128) // #cdd6f480
 
 	// Bar chrome.
-	barBackground = ui.RGBA(15, 23, 42, 255) // #0f172a slate-900
-	barBorder     = ui.RGBA(30, 41, 59, 255) // #1e293b slate-800
+	barBackground = ui.RGBA(17, 17, 27, 255) // #11111b crust
+	barBorder     = ui.RGBA(49, 50, 68, 255) // #313244 surface0
+	segmentBkg    = ui.RGBA(49, 50, 68, 128) // #31324480 subtle tint
+	segmentBorder = ui.RGBA(69, 71, 90, 128) // #45475a80 surface1
 
-	// Segment backgrounds (darker, richer tones — each distinct).
-	cpuBkg     = ui.RGBA(22, 101, 52, 255)  // #166534 green-800
-	ramBkg     = ui.RGBA(161, 98, 7, 255)   // #a16207 amber-700
-	diskBkg    = ui.RGBA(21, 94, 117, 255)  // #155e75 cyan-800
-	batteryBkg = ui.RGBA(30, 64, 175, 255)  // #1e40af blue-800
-	volumeBkg  = ui.RGBA(30, 58, 138, 255)  // #1e3a8a blue-900
-	micBkg     = ui.RGBA(107, 33, 168, 255) // #6b21a8 purple-800
-	dtBkg      = ui.RGBA(55, 65, 81, 255)   // #374151 gray-700
-
-	// Segment text colors (light, for legibility on dark backgrounds).
-	cpuTextColor     = ui.RGBA(134, 239, 172, 255) // #86efac green-300
-	ramTextColor     = ui.RGBA(253, 230, 138, 255) // #fde68a amber-200
-	diskTextColor    = ui.RGBA(103, 232, 249, 255) // #67e8f9 cyan-300
-	batteryTextColor = ui.RGBA(147, 197, 253, 255) // #93c5fd blue-300
-	volumeTextColor  = ui.RGBA(191, 219, 254, 255) // #bfdbfe blue-200
-	micTextColor     = ui.RGBA(196, 181, 253, 255) // #c4b5fd purple-300
-	dtTextColor      = ui.RGBA(209, 213, 219, 255) // #d1d5db gray-300
+	// Accent colors are reserved for icons/status signals.
+	// Keep the previous icon hues while text stays neutral for contrast.
+	cpuAccent     = ui.RGBA(134, 239, 172, 255) // #86efac green-300
+	ramAccent     = ui.RGBA(253, 230, 138, 255) // #fde68a amber-200
+	diskAccent    = ui.RGBA(103, 232, 249, 255) // #67e8f9 cyan-300
+	batteryAccent = ui.RGBA(147, 197, 253, 255) // #93c5fd blue-300
+	volumeAccent  = ui.RGBA(191, 219, 254, 255) // #bfdbfe blue-200
+	micAccent     = ui.RGBA(196, 181, 253, 255) // #c4b5fd purple-300
+	dtTextColor   = textMuted
 )
 
 var (
 	barStyle = ui.NewStyle(
 		ui.Background(barBackground),
-		ui.Foreground(ui.RGB(238, 242, 255)),
+		ui.Foreground(textPrimary),
 		ui.Border(barBorder, 1),
 		ui.Shadow(0, -1, 6, ui.RGBA(0, 0, 0, 96)),
 	)
 
 	segmentBaseStyle = ui.NewStyle(
+		ui.Background(segmentBkg),
+		ui.Border(segmentBorder, 1),
 		ui.Radius(segmentRadius),
 	)
 
@@ -78,108 +79,108 @@ var (
 
 	errTextStyle = ui.NewStyle(
 		ui.Foreground(dangerRed),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
 	unavailableTextStyle = ui.NewStyle(
-		ui.Foreground(white),
+		ui.Foreground(textPrimary),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
 	mutedTextStyle = ui.NewStyle(
-		ui.Foreground(dangerRed),
+		ui.Foreground(textPrimary),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
 	metricTextStyle = ui.NewStyle(
+		ui.Foreground(textPrimary),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
 	dimmedTextStyle = ui.NewStyle(
-		ui.Foreground(dangerDimRed),
+		ui.Foreground(textMuted),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
 	opaqueRedTextStyle = ui.NewStyle(
-		ui.Foreground(dangerRed),
+		ui.Foreground(textPrimary),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
 
 	// ── CPU ──
 
-	cpuSegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(cpuBkg),
-	)
+	cpuSegmentStyle = segmentBaseStyle
 
 	cpuIconStyle = ui.NewStyle(
-		ui.Foreground(cpuTextColor),
+		ui.Foreground(cpuAccent),
 	)
 
-	cpuTextStyle = ui.Extend(metricTextStyle, ui.Foreground(cpuTextColor))
+	cpuTextStyle = metricTextStyle
 
 	// ── RAM ──
 
-	ramSegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(ramBkg),
-	)
+	ramSegmentStyle = segmentBaseStyle
 
 	ramIconStyle = ui.NewStyle(
-		ui.Foreground(ramTextColor),
+		ui.Foreground(ramAccent),
 	)
 
-	ramTextStyle = ui.Extend(metricTextStyle, ui.Foreground(ramTextColor))
+	ramTextStyle = metricTextStyle
 
 	// ── Disk ──
 
-	diskSegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(diskBkg),
-	)
+	diskSegmentStyle = segmentBaseStyle
 
 	diskIconStyle = ui.NewStyle(
-		ui.Foreground(diskTextColor),
+		ui.Foreground(diskAccent),
 	)
 
-	diskTextStyle = ui.Extend(metricTextStyle, ui.Foreground(diskTextColor))
+	diskTextStyle = metricTextStyle
 
 	// ── Battery ──
 
-	batterySegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(batteryBkg),
+	batterySegmentStyle = segmentBaseStyle
+
+	batteryIconStyle = ui.NewStyle(
+		ui.Foreground(batteryAccent),
 	)
+
+	batteryTextStyle = metricTextStyle
 
 	// ── Volume ──
 
-	volumeSegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(volumeBkg),
-	)
+	volumeSegmentStyle = segmentBaseStyle
 
 	volumeIconStyle = ui.NewStyle(
-		ui.Foreground(volumeTextColor),
+		ui.Foreground(volumeAccent),
 	)
 
-	volumeTextStyle = ui.Extend(metricTextStyle, ui.Foreground(volumeTextColor))
+	volumeTextStyle = metricTextStyle
 
 	// ── Microphone ──
 
-	micSegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(micBkg),
-	)
+	micSegmentStyle = segmentBaseStyle
 
 	micIconStyle = ui.NewStyle(
-		ui.Foreground(micTextColor),
+		ui.Foreground(micAccent),
 	)
 
-	micTextStyle = ui.Extend(metricTextStyle, ui.Foreground(micTextColor))
+	micTextStyle = metricTextStyle
 
 	// ── DateTime ──
 
-	dtSegmentStyle = ui.Extend(segmentBaseStyle,
-		ui.Background(dtBkg),
-	)
+	dtSegmentStyle = segmentBaseStyle
 
 	dtTextStyle = ui.NewStyle(
 		ui.Foreground(dtTextColor),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)
@@ -187,37 +188,43 @@ var (
 	// ── Workspace ──
 
 	workspaceSegmentStyle = ui.NewStyle(
-		ui.Background(ui.RGBA(33, 37, 41, 255)), // #212529ff
+		ui.Background(barBackground),
 		ui.Radius(0),
 	)
 
 	workspaceButtonFocused = ui.NewStyle(
-		ui.Background(ui.RGBA(0, 123, 255, 255)),   // #007BFFFF
-		ui.Foreground(ui.RGBA(255, 255, 255, 255)), // #FFFFFFFF
-		ui.Border(ui.RGBA(51, 149, 255, 255), 1),   // #3395FFFF
+		ui.Background(ui.RGBA(49, 50, 68, 180)),
+		ui.Foreground(textPrimary),
+		ui.Border(cpuAccent, 1),
+		ui.Radius(segmentRadius),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 	)
 	workspaceButtonActive = ui.NewStyle(
-		ui.Background(ui.RGBA(52, 58, 64, 255)),    // #343A40FF
-		ui.Foreground(ui.RGBA(173, 181, 189, 255)), // #ADB5BDFF
-		ui.Border(ui.RGBA(73, 80, 87, 255), 1),     // #495057FF
+		ui.Background(ui.RGBA(49, 50, 68, 110)),
+		ui.Foreground(textMuted),
+		ui.Radius(segmentRadius),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 	)
 	workspaceButtonInactive = ui.NewStyle(
-		ui.Background(ui.RGBA(33, 37, 41, 255)), // #212529FF
-		ui.Foreground(ui.RGBA(73, 80, 87, 255)), // #495057FF
-		ui.Border(ui.RGBA(52, 58, 64, 255), 1),  // #343A40FF
+		ui.Background(ui.RGBA(17, 17, 27, 0)),
+		ui.Foreground(textDim),
+		ui.Radius(segmentRadius),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 	)
 	workspaceButtonUrgent = ui.NewStyle(
-		ui.Background(ui.RGBA(255, 71, 87, 255)),   // #FF4757FF
-		ui.Foreground(ui.RGBA(255, 255, 255, 255)), // #FFFFFFFF
-		ui.Border(ui.RGBA(255, 107, 120, 255), 1),  // #FF6B78FF
+		ui.Background(ui.RGBA(243, 139, 168, 55)),
+		ui.Foreground(textPrimary),
+		ui.Radius(segmentRadius),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 	)
 
 	workspaceNotDetectedStyle = ui.NewStyle(
 		ui.Foreground(dangerRed),
+		ui.FontName("Iosevka Term"),
 		ui.FontSize(12),
 		ui.Bold,
 	)

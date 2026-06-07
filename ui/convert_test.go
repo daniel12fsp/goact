@@ -55,6 +55,37 @@ func TestConvertFlexContainerFocusProps(t *testing.T) {
 	}
 }
 
+func TestConvertTintsImagePixelsFromForeground(t *testing.T) {
+	t.Parallel()
+
+	root := Image("icon.svg",
+		WithStyle(NewStyle(Foreground(RGBA(10, 20, 30, 128)))),
+	)
+	loader := func(string) ([]byte, int, int, error) {
+		return []byte{
+			255, 255, 255, 255,
+			255, 255, 255, 128,
+			0, 0, 0, 0,
+		}, 3, 1, nil
+	}
+
+	tree, _ := Convert(root, context.Background(), loader)
+	got := tree.Root.ImagePixels
+	want := []byte{
+		10, 20, 30, 128,
+		10, 20, 30, 64,
+		0, 0, 0, 0,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("ImagePixels len = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("ImagePixels[%d] = %d, want %d; got=%v", i, got[i], want[i], got)
+		}
+	}
+}
+
 func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {
 	t.Parallel()
 

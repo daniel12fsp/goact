@@ -625,7 +625,7 @@ func TestBattery_Render_LowBlinkToggles(t *testing.T) {
 	b.Signals().HasInfo.Set(true)
 	b.Signals().Err.Set(false)
 
-	// First render — BlinkOn (dim icon, no text) or BlinkOff (red icon, no text).
+	// First render — BlinkOn (dim icon) or BlinkOff (red icon); text remains visible.
 	node1 := b.Render()
 	children1 := len(node1.Children)
 
@@ -636,9 +636,9 @@ func TestBattery_Render_LowBlinkToggles(t *testing.T) {
 	if children1 != children2 {
 		t.Errorf("blink toggled too quickly: children %d -> %d", children1, children2)
 	}
-	// Low blink states have only 1 child (icon only, no text).
-	if children1 != 1 {
-		t.Errorf("expected 1 child for low blink (icon only), got %d", children1)
+	// Low blink states keep icon + readable percentage text.
+	if children1 != 2 {
+		t.Errorf("expected 2 children for low blink (icon + text), got %d", children1)
 	}
 }
 

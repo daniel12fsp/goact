@@ -8,9 +8,11 @@ import (
 // errorRow returns a shared error display: red icon + "ERR" label.
 func errorRow(iconSource string) *ui.Node {
 	return ui.Row(
+		ui.WithStyle(segmentBaseStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(4),
-		ui.ItemWidth(72),
+		ui.JustifyContent(ui.JustifyCenter),
+		ui.Gap(moduleInnerGap),
+		ui.ItemWidth(cpuSegmentWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.Image(iconSource, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 		ui.Text("ERR", ui.WithStyle(errTextStyle), ui.ItemHeight(16)),
@@ -26,7 +28,8 @@ func metricRow(iconSource, label string,
 	return ui.Row(
 		ui.WithStyle(segStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(6),
+		ui.JustifyContent(ui.JustifyCenter),
+		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(segWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey(ui.InstanceKey(instanceKey)),
@@ -43,7 +46,8 @@ func metricRowWithStyles(iconSource, label string,
 	return ui.Row(
 		ui.WithStyle(segStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(6),
+		ui.JustifyContent(ui.JustifyCenter),
+		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(segWidth),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey(ui.InstanceKey(instanceKey)),
