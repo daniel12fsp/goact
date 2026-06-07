@@ -28,6 +28,7 @@ type EventPipeline struct {
 	autoFocusReqs    map[Target]bool // auto-focus requests (set by caller from render tree)
 	disabledTargets  map[Target]bool // targets that are disabled
 	clipboard        Clipboard       // platform clipboard for Ctrl+C/V/X
+	diagTrace        func(string)    // nil == diagnostics off
 }
 
 // MouseState tracks pointer state across the event pipeline.
@@ -69,6 +70,20 @@ func NewEventPipeline() *EventPipeline {
 		autoFocusTargets: make(map[Target]bool),
 		autoFocusReqs:    make(map[Target]bool),
 		disabledTargets:  make(map[Target]bool),
+	}
+}
+
+// SetDiagnosticsTrace registers a callback for diagnostic trace lines.
+// Pass nil to disable. When set, [pipeline] trace lines are sent to the
+// callback instead of stderr. Also propagates to the internal FocusManager.
+func (ep *EventPipeline) SetDiagnosticsTrace(fn func(string)) {
+	ep.diagTrace = fn
+	ep.fm.diagTrace = fn
+}
+
+func (ep *EventPipeline) tracef(format string, args ...any) {
+	if ep.diagTrace != nil {
+		ep.diagTrace(fmt.Sprintf(format, args...))
 	}
 }
 
@@ -130,7 +145,7 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 			autoFocusReqsCount++
 		}
 	}
-	fmt.Fprintf(os.Stderr, "[pipeline] UpdateTree regions=%d autoFocusReqs=%d\n", len(regions), autoFocusReqsCount)
+	ep.tracef("[pipeline] UpdateTree regions=%d autoFocusReqs=%d", len(regions), autoFocusReqsCount)
 	for _, r := range regions {
 		if r.Target == nil {
 			continue
@@ -139,7 +154,7 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 			continue // not requested for auto-focus
 		}
 		if ep.autoFocusTargets[r.Target] {
-			fmt.Fprintf(os.Stderr, "[pipeline] UpdateTree auto-focus SKIP already_focused target=%s\n", r.Target.NodeIdentity())
+			ep.tracef("[pipeline] UpdateTree auto-focus SKIP already_focused target=%s", r.Target.NodeIdentity())
 			continue // already auto-focused in a prior frame
 		}
 		if ep.disabledTargets[r.Target] {
@@ -147,7 +162,7 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 		}
 		ep.fm.Focus(r.Target)
 		ep.autoFocusTargets[r.Target] = true
-		fmt.Fprintf(os.Stderr, "[pipeline] UpdateTree auto-focus OK target=%s\n", r.Target.NodeIdentity())
+		ep.tracef("[pipeline] UpdateTree auto-focus OK target=%s", r.Target.NodeIdentity())
 		break // first matching node wins
 	}
 
@@ -184,12 +199,12 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 
 		case EventFocus:
 			// Platform window regained focus — restore last known focus.
-			fmt.Fprintf(os.Stderr, "[pipeline] Process EventFocus platform_focus\n")
+			ep.tracef("[pipeline] Process EventFocus platform_focus")
 			ep.fm.PlatformFocus()
 
 		case EventBlur:
 			// Platform window lost focus — save and clear intra-app focus.
-			fmt.Fprintf(os.Stderr, "[pipeline] Process EventBlur platform_blur\n")
+			ep.tracef("[pipeline] Process EventBlur platform_blur")
 			ep.fm.PlatformBlur()
 
 		case EventClose:
@@ -342,18 +357,18 @@ func (ep *EventPipeline) updateFocusForClick(hit *HitResult) {
 	switch {
 	case hit.Region.Focusable || hit.Region.InputBinding != nil:
 		ep.fm.FocusVisibleTarget(hit.Target, hit.Region.FocusVisibleOnPointer)
-		fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus SET target=%s\n", hit.Target.NodeIdentity())
+		ep.tracef("[pipeline] handleClick focus SET target=%s", hit.Target.NodeIdentity())
 	case hit.Region.Action == "":
 		// Clicking inert content blurs only when clicking outside
 		// the currently focused target.
 		if ep.fm.Focused() != nil && ep.fm.Focused() != hit.Target {
 			ep.fm.Blur()
-			fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus BLUR (no action, not focusable)\n")
+			ep.tracef("[pipeline] handleClick focus BLUR (no action, not focusable)")
 			return
 		}
-		fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus KEEP (inert within focused target=%s)\n", hit.Target.NodeIdentity())
+		ep.tracef("[pipeline] handleClick focus KEEP (inert within focused target=%s)", hit.Target.NodeIdentity())
 	default:
-		fmt.Fprintf(os.Stderr, "[pipeline] handleClick focus KEEP (action=%q target=%s)\n", hit.Region.Action, hit.Target.NodeIdentity())
+		ep.tracef("[pipeline] handleClick focus KEEP (action=%q target=%s)", hit.Region.Action, hit.Target.NodeIdentity())
 	}
 }
 
@@ -386,7 +401,7 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	// Re-wrap event with updated key data (carries latest modifier bitmask).
 	evt.Data = *keyData
 
-	fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown key=%q rune=%c mod=0x%x ctrl=%v\n",
+	ep.tracef("[pipeline] handleKeyDown key=%q rune=%c mod=0x%x ctrl=%v",
 		keyData.Key, keyData.Rune, keyData.Modifiers, keyData.Modifiers&CtrlMask != 0)
 
 	// Tab navigation: plain Tab/Shift+Tab moves focus between
@@ -404,10 +419,10 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 
 	focused := ep.fm.Focused()
 	if focused == nil {
-		fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown DROP no focused target\n")
+		ep.tracef("[pipeline] handleKeyDown DROP no focused target")
 		return false
 	}
-	fmt.Fprintf(os.Stderr, "[pipeline] handleKeyDown focused=%s\n", focused.NodeIdentity())
+	ep.tracef("[pipeline] handleKeyDown focused=%s", focused.NodeIdentity())
 
 	// Shortcut matching: walk parent chain, check EventActions for shortcut keys.
 	// First match wins. Matched shortcuts suppress ApplyEvent dispatch.

@@ -52,16 +52,17 @@ func registerAutoFocusTargets(pipeline *EventPipeline, hits []HitResult) {
 
 // runState holds the mutable state for a Run invocation.
 type runState struct {
-	rt         *Runtime
-	tracker    *signal.Tracker
-	pipeline   *EventPipeline
-	diagWriter *DiagnosticsWriter
-	renderFn   func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error
-	imgLoader  ui.ImageLoader
-	lastW      int
-	lastH      int
-	mounted    []ui.MountedComponent
-	frameErrs  []ferror.Diagnostics
+	rt          *Runtime
+	tracker     *signal.Tracker
+	pipeline    *EventPipeline
+	diagWriter  *DiagnosticsWriter
+	renderFn    func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error
+	imgLoader   ui.ImageLoader
+	lastW       int
+	lastH       int
+	mounted     []ui.MountedComponent
+	frameErrs   []ferror.Diagnostics
+	eventTraces []string // pipeline/focus trace lines for current frame
 }
 
 // processFrame handles one active frame: render, layout, draw, present.
@@ -114,8 +115,10 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 			TotalFrameDuration: clk.Since(frameStart),
 			Rendered:           true,
 			Errors:             s.frameErrs,
+			EventTraces:        s.eventTraces,
 		}
 		s.frameErrs = nil
+		s.eventTraces = nil
 		if err := s.diagWriter.WriteFrame(diag); err != nil {
 			fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
 		}
@@ -134,8 +137,10 @@ func (s *runState) recordIdleFrame() {
 		Rendered:      false,
 		SkippedReason: "clean",
 		Errors:        s.frameErrs,
+		EventTraces:   s.eventTraces,
 	}
 	s.frameErrs = nil
+	s.eventTraces = nil
 	if err := s.diagWriter.WriteFrame(diag); err != nil {
 		fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
 	}
@@ -190,6 +195,12 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		diagWriter: diagWriter,
 		renderFn:   renderFrame,
 		imgLoader:  imgLoader,
+	}
+
+	if diagWriter != nil {
+		pipeline.SetDiagnosticsTrace(func(s string) {
+			state.eventTraces = append(state.eventTraces, s)
+		})
 	}
 
 	period := time.Second / time.Duration(fps)

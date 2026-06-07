@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"os"
 )
 
 // FocusManager tracks the currently focused target and handles focus/blur
@@ -12,7 +11,8 @@ type FocusManager struct {
 	focused       Target
 	focusVisible  bool
 	stack         []focusSnapshot
-	platformSaved Target // saved when platform window loses focus, restored on regain
+	platformSaved Target       // saved when platform window loses focus, restored on regain
+	diagTrace     func(string) // nil == diagnostics off
 }
 
 type focusSnapshot struct {
@@ -23,6 +23,19 @@ type focusSnapshot struct {
 // NewFocusManager creates a FocusManager with no active focus.
 func NewFocusManager() *FocusManager {
 	return &FocusManager{}
+}
+
+// SetDiagnosticsTrace registers a callback for diagnostic trace lines.
+// Pass nil to disable. When set, [focus] trace lines are sent to the
+// callback instead of stderr.
+func (fm *FocusManager) SetDiagnosticsTrace(fn func(string)) {
+	fm.diagTrace = fn
+}
+
+func (fm *FocusManager) tracef(format string, args ...any) {
+	if fm.diagTrace != nil {
+		fm.diagTrace(fmt.Sprintf(format, args...))
+	}
 }
 
 // Focus sets the focus to the given target. Any previously focused target
@@ -107,7 +120,7 @@ func (fm *FocusManager) HandleDisappearance(active map[Target]bool) {
 // PlatformBlur saves the currently focused target and then blurs it.
 // Called when the platform window loses focus (X11 FocusOut).
 func (fm *FocusManager) PlatformBlur() {
-	fmt.Fprintf(os.Stderr, "[focus] PlatformBlur saved_was_set=%v focused_was_set=%v\n", fm.platformSaved != nil, fm.focused != nil)
+	fm.tracef("[focus] PlatformBlur saved_was_set=%v focused_was_set=%v", fm.platformSaved != nil, fm.focused != nil)
 	fm.platformSaved = fm.focused
 	fm.Blur()
 }
@@ -117,10 +130,10 @@ func (fm *FocusManager) PlatformBlur() {
 // Does nothing if a target is already focused or no target was saved.
 func (fm *FocusManager) PlatformFocus() {
 	if fm.focused != nil || fm.platformSaved == nil {
-		fmt.Fprintf(os.Stderr, "[focus] PlatformFocus SKIP focused=%v saved=%v\n", fm.focused != nil, fm.platformSaved != nil)
+		fm.tracef("[focus] PlatformFocus SKIP focused=%v saved=%v", fm.focused != nil, fm.platformSaved != nil)
 		return
 	}
 	fm.Focus(fm.platformSaved)
-	fmt.Fprintf(os.Stderr, "[focus] PlatformFocus RESTORE target=%s\n", fm.platformSaved.NodeIdentity())
+	fm.tracef("[focus] PlatformFocus RESTORE target=%s", fm.platformSaved.NodeIdentity())
 	fm.platformSaved = nil
 }

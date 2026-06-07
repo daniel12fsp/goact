@@ -44,6 +44,10 @@ type FrameDiagnostics struct {
 
 	// Errors collects framework errors that occurred during this frame.
 	Errors []ferror.Diagnostics `json:"errors,omitempty"`
+
+	// EventTraces collects pipeline/focus diagnostic trace lines for this frame.
+	// Only populated when diagnostics are enabled.
+	EventTraces []string `json:"event_traces,omitempty"`
 }
 
 // Metrics aggregates frame diagnostics over a window.
