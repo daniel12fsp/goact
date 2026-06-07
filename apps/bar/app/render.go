@@ -12,22 +12,51 @@ import (
 
 // Bar is the signal-driven status bar application.
 //
-// It owns components that manage their own goroutines and signals.
+// Layout: left zone (workspace) | center zone (metrics in fixed order).
+// Components manage their own goroutines and signals.
 // Render reads component Render trees and builds the flex layout.
 type Bar struct {
-	mu       sync.Mutex
-	mounted  bool
-	cpu      *CPU
-	volume   *Volume
-	datetime *DateTime
+	mu         sync.Mutex
+	mounted    bool
+	workspace  *Workspace
+	cpu        *CPU
+	ram        *RAM
+	disk       *Disk
+	battery    *Battery
+	volume     *Volume
+	microphone *Microphone
+	datetime   *DateTime
+}
+
+// BarConfig holds service implementations and optional overrides.
+type BarConfig struct {
+	WMService      WMService
+	CPUService     CPUService
+	RAMService     RAMService
+	DiskService    DiskService
+	BatteryService BatteryService
+	VolumeService  VolumeService
+	MicService     MicService
+	ClockService   ClockService
+
+	DiskMountPoint string
 }
 
 // NewBar creates a Bar with the given service implementations.
-func NewBar(cpuSvc CPUService, volSvc VolumeService, clkSvc ClockService) *Bar {
+func NewBar(cfg BarConfig) *Bar {
+	mp := cfg.DiskMountPoint
+	if mp == "" {
+		mp = DefaultDiskMountPoint
+	}
 	return &Bar{
-		cpu:      NewCPU(cpuSvc, DefaultCPUPollInterval),
-		volume:   NewVolume(volSvc, DefaultVolumePollInterval),
-		datetime: NewDateTime(clkSvc, DefaultClockTickInterval),
+		workspace:  NewWorkspace(cfg.WMService, DefaultWorkspacePollInterval),
+		cpu:        NewCPU(cfg.CPUService, DefaultCPUPollInterval),
+		ram:        NewRAM(cfg.RAMService, DefaultRAMPollInterval),
+		disk:       NewDisk(cfg.DiskService, mp, DefaultDiskPollInterval),
+		battery:    NewBattery(cfg.BatteryService, DefaultBatteryPollInterval),
+		volume:     NewVolume(cfg.VolumeService, DefaultVolumePollInterval),
+		microphone: NewMicrophone(cfg.MicService, DefaultMicPollInterval),
+		datetime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
 	}
 }
 
@@ -50,8 +79,12 @@ func (b *Bar) Mount(ctx context.Context) error {
 	b.mounted = true
 	b.mu.Unlock()
 
-	mounted := make([]ui.MountedComponent, 0, 3)
-	for _, child := range []ui.MountedComponent{b.cpu, b.volume, b.datetime} {
+	children := []ui.MountedComponent{
+		b.workspace, b.cpu, b.ram, b.disk, b.battery,
+		b.volume, b.microphone, b.datetime,
+	}
+	mounted := make([]ui.MountedComponent, 0, len(children))
+	for _, child := range children {
 		if child == nil {
 			continue
 		}
@@ -82,8 +115,12 @@ func (b *Bar) Unmount() error {
 	b.mounted = false
 	b.mu.Unlock()
 
+	children := []ui.MountedComponent{
+		b.datetime, b.microphone, b.volume, b.battery,
+		b.disk, b.ram, b.cpu, b.workspace,
+	}
 	var err error
-	for _, child := range []ui.MountedComponent{b.datetime, b.volume, b.cpu} {
+	for _, child := range children {
 		if child == nil {
 			continue
 		}
@@ -97,23 +134,42 @@ func (b *Bar) Unmount() error {
 // Close releases resources.
 func (b *Bar) Close() error { return b.Unmount() }
 
-// Render returns the current render tree for the given viewport.
+// Render returns the current render tree.
+// Layout: space-between Row with workspace on left and metrics centered on right.
 func (b *Bar) Render(vp flex.Rect) *ui.Node {
+	// Center zone: all metrics packed together with no gap.
+	centerArgs := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(0)}
+	for _, r := range []*ui.Node{
+		b.cpu.Render(),
+		b.ram.Render(),
+		b.disk.Render(),
+		b.battery.Render(),
+		b.volume.Render(),
+		b.microphone.Render(),
+		b.datetime.Render(),
+	} {
+		if r != nil {
+			centerArgs = append(centerArgs, r)
+		}
+	}
+	centerRow := ui.Row(centerArgs...)
+
 	return ui.Row(
 		ui.WithStyle(barStyle),
-		ui.AlignItems(ui.AlignFlexStart),
-		ui.Gap(8),
-		b.cpu.Render(),
-		b.volume.Render(),
-		b.datetime.Render(),
+		ui.AlignItems(ui.AlignCenter),
+		ui.JustifyContent(ui.JustifySpaceBetween),
+		ui.Gap(0),
+		b.workspace.Render(),
+		centerRow,
 	)
 }
 
-// CPU returns the CPU component for testing.
-func (b *Bar) CPU() *CPU { return b.cpu }
-
-// Volume returns the volume component for testing.
-func (b *Bar) Volume() *Volume { return b.volume }
-
-// DateTime returns the datetime component for testing.
-func (b *Bar) DateTime() *DateTime { return b.datetime }
+// Component accessors for testing.
+func (b *Bar) Workspace() *Workspace   { return b.workspace }
+func (b *Bar) CPU() *CPU               { return b.cpu }
+func (b *Bar) RAM() *RAM               { return b.ram }
+func (b *Bar) Disk() *Disk             { return b.disk }
+func (b *Bar) Battery() *Battery       { return b.battery }
+func (b *Bar) Volume() *Volume         { return b.volume }
+func (b *Bar) Microphone() *Microphone { return b.microphone }
+func (b *Bar) DateTime() *DateTime     { return b.datetime }

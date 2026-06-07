@@ -17,6 +17,7 @@ type VolumeSignals struct {
 }
 
 // Volume renders volume level from signals and runs its own poll goroutine.
+// State machine: Error → MutedDisplay → LowVolume → MediumVolume → HighVolume.
 type Volume struct {
 	signals  VolumeSignals
 	svc      VolumeService
@@ -26,8 +27,8 @@ type Volume struct {
 	cancel context.CancelFunc
 }
 
-// DefaultVolumePollInterval is the default poll cadence.
-const DefaultVolumePollInterval = 500 * time.Millisecond
+// DefaultVolumePollInterval is the default poll cadence (2s per spec).
+const DefaultVolumePollInterval = 2 * time.Second
 
 // NewVolume creates a Volume. Goroutine starts when Mount is called.
 func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
@@ -69,23 +70,27 @@ func (v *Volume) Unmount() error {
 	return nil
 }
 
-// Render returns the volume render tree.
+// Render returns the volume render tree per state machine.
 func (v *Volume) Render() *ui.Node {
 	level := v.signals.Level.Get()
 	muted := v.signals.Muted.Get()
 	hasErr := v.signals.Err.Get()
 
-	iconSource := iconForLevel(level, muted)
-
-	var textNode *ui.Node
-	switch {
-	case hasErr:
-		textNode = ui.Text("ERR", ui.WithStyle(errTextStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
-	case muted:
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)), ui.WithStyle(mutedTextStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
-	default:
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(level)), ui.WithStyle(metricTextStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
+	if hasErr {
+		return errorRow(IconVolumeMutedSource)
 	}
+
+	iconSource := iconForLevel(level, muted)
+	label := fmt.Sprintf("%d%%", int(level))
+	textStyle := volumeTextStyle
+	iconStyle := volumeIconStyle
+
+	if muted || level == 0 {
+		textStyle = mutedTextStyle
+		iconStyle = ui.Extend(volumeIconStyle, ui.Foreground(dangerRed))
+	}
+
+	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
 
 	return ui.Row(
 		ui.WithStyle(volumeSegmentStyle),
@@ -109,7 +114,7 @@ func (v *Volume) Render() *ui.Node {
 				v.svc.AdjustVolume(-5)
 			}
 		}),
-		ui.Image(iconSource, ui.WithStyle(volumeIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:volume-icon")),
+		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:volume-icon")),
 		textNode,
 	)
 }
@@ -137,9 +142,9 @@ func iconForLevel(level float64, muted bool) string {
 		return IconVolumeMutedSource
 	}
 	switch {
-	case level <= 33:
+	case level < 30:
 		return IconVolumeLowSource
-	case level <= 66:
+	case level < 70:
 		return IconVolumeMediumSource
 	default:
 		return IconVolumeHighSource

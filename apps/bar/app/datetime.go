@@ -23,7 +23,7 @@ type DateTime struct {
 	cancel context.CancelFunc
 }
 
-// DefaultClockTickInterval is the default clock poll cadence.
+// DefaultClockTickInterval is the default clock poll cadence (1s per spec).
 const DefaultClockTickInterval = 1 * time.Second
 
 // NewDateTime creates a DateTime. Goroutine starts when Mount is called.

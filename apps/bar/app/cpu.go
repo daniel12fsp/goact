@@ -11,22 +11,25 @@ import (
 
 // CPUSignals exposes CPU component signals for testing.
 type CPUSignals struct {
-	Usage *signal.Signal[float64]
-	Err   *signal.Signal[bool]
+	Usage    *signal.Signal[float64]
+	HasUsage *signal.Signal[bool]
+	Err      *signal.Signal[bool]
 }
 
 // CPU renders CPU usage from signals and runs its own poll goroutine.
+// First poll seeds the delta; second poll produces the first real value.
 type CPU struct {
-	signals  CPUSignals
-	svc      CPUService
-	interval time.Duration
+	signals   CPUSignals
+	svc       CPUService
+	interval  time.Duration
+	pollCount int
 
 	ctx    context.Context
 	cancel context.CancelFunc
 }
 
-// DefaultCPUPollInterval is the default poll cadence.
-const DefaultCPUPollInterval = 2 * time.Second
+// DefaultCPUPollInterval is the default poll cadence (60s per spec).
+const DefaultCPUPollInterval = 60 * time.Second
 
 // NewCPU creates a CPU. Goroutine starts when Mount is called.
 func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
@@ -35,14 +38,8 @@ func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 		interval: pollInterval,
 	}
 	c.signals.Usage = signal.New(0.0)
+	c.signals.HasUsage = signal.New(false)
 	c.signals.Err = signal.New(false)
-	if svc != nil {
-		usage, err := svc.CPU()
-		if err == nil {
-			c.signals.Usage.Set(usage)
-		}
-		c.signals.Err.Set(err != nil)
-	}
 	return c
 }
 
@@ -67,26 +64,28 @@ func (c *CPU) Unmount() error {
 
 // Render returns the CPU render tree.
 func (c *CPU) Render() *ui.Node {
-	usage := c.signals.Usage.Get()
 	hasErr := c.signals.Err.Get()
+	hasUsage := c.signals.HasUsage.Get()
 
-	var textNode *ui.Node
-	if hasErr {
-		textNode = ui.Text("ERR", ui.WithStyle(errTextStyle), ui.ItemWidth(cpuValueWidth), ui.ItemHeight(16))
-	} else {
-		textNode = ui.Text(fmt.Sprintf("%d%%", int(usage)), ui.WithStyle(metricTextStyle), ui.ItemWidth(cpuValueWidth), ui.ItemHeight(16))
+	if hasErr || !hasUsage {
+		return errorRow(IconCPUSource)
 	}
 
-	return ui.Row(
-		ui.WithStyle(cpuSegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.Gap(6),
-		ui.ItemWidth(cpuSegmentWidth),
-		ui.ItemHeight(barSegmentHeight),
-		ui.WithInstanceKey("bar:cpu"),
-		ui.Image(IconCPUSource, ui.WithStyle(cpuIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:cpu-icon")),
-		textNode,
-	)
+	usage := c.signals.Usage.Get()
+	return metricRow(IconCPUSource, fmt.Sprintf("%.0f%%", usage),
+		cpuSegmentStyle, cpuIconStyle, cpuTextStyle,
+		cpuSegmentWidth, cpuValueWidth, "bar:cpu")
+}
+
+func (c *CPU) paint(usage float64, err bool) {
+	c.signals.Usage.Set(usage)
+	c.signals.Err.Set(err)
+	if !err {
+		c.pollCount++
+		if c.pollCount >= 2 {
+			c.signals.HasUsage.Set(true)
+		}
+	}
 }
 
 func (c *CPU) poll() {
@@ -98,10 +97,7 @@ func (c *CPU) poll() {
 			return
 		case <-ticker.C:
 			usage, err := c.svc.CPU()
-			if err == nil {
-				c.signals.Usage.Set(usage)
-			}
-			c.signals.Err.Set(err != nil)
+			c.paint(usage, err != nil)
 		}
 	}
 }

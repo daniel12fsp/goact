@@ -16,3 +16,45 @@ type VolumeService interface {
 type ClockService interface {
 	Now() string
 }
+
+// RAMService provides memory usage readings.
+type RAMService interface {
+	RAM() (usedGB, totalGB float64, pct int, err error)
+}
+
+// DiskService provides disk usage readings for a given mount point.
+type DiskService interface {
+	Disk(mountPoint string) (usedGB, totalGB float64, pct int, err error)
+}
+
+// BatteryService provides battery state readings.
+// status is one of: "", "Charging", "Discharging", "Full".
+type BatteryService interface {
+	Battery() (capacity int, status string, err error)
+}
+
+// MicService provides microphone volume readings, mute state, and control.
+type MicService interface {
+	Mic() (level float64, muted bool, err error)
+	ToggleMic()
+	AdjustMic(delta float64)
+}
+
+// WorkspaceInfo describes a single workspace as reported by a WM.
+type WorkspaceInfo struct {
+	ID      string
+	Name    string
+	Focused bool
+	Urgent  bool
+	Output  string
+}
+
+// WMService provides workspace management via the window manager.
+// Detect returns true when a supported WM is reachable.
+// GetWorkspaces returns an error wrapping a transient sentinel when the WM
+// is running but temporarily unreachable (e.g. socket reconnection).
+type WMService interface {
+	Detect() bool
+	GetWorkspaces() ([]WorkspaceInfo, error)
+	SwitchWorkspace(id string) error
+}

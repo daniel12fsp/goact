@@ -11,7 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	barapp "toolkit/apps/bar/app"
 )
+
+// ── CPU ──
 
 type cpuSample struct {
 	idle  uint64
@@ -104,6 +108,8 @@ func cpuUsage(prev, cur cpuSample) float64 {
 	busy := total - idle
 	return clampPercent(float64(busy) * 100 / float64(total))
 }
+
+// ── Volume ──
 
 type commandRunner func(name string, args ...string) ([]byte, error)
 
@@ -219,6 +225,232 @@ func parsePactlMute(out []byte) (bool, error) {
 		return false, fmt.Errorf("pactl mute: cannot parse %q", text)
 	}
 }
+
+// ── RAM ──
+
+type sysRAMService struct{ read func() ([]byte, error) }
+
+func newSysRAMService() *sysRAMService {
+	return &sysRAMService{read: func() ([]byte, error) { return os.ReadFile("/proc/meminfo") }}
+}
+
+func (s *sysRAMService) RAM() (float64, float64, int, error) {
+	data, err := s.read()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return parseMeminfo(data)
+}
+
+func parseMeminfo(data []byte) (float64, float64, int, error) {
+	var totalKB, availKB, freeKB, buffersKB, cachedKB uint64
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		v, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		switch fields[0] {
+		case "MemTotal:":
+			totalKB = v
+		case "MemAvailable:":
+			availKB = v
+		case "MemFree:":
+			freeKB = v
+		case "Buffers:":
+			buffersKB = v
+		case "Cached:":
+			cachedKB = v
+		}
+	}
+	if totalKB == 0 {
+		return 0, 0, 0, errors.New("ram: MemTotal not found in /proc/meminfo")
+	}
+	if availKB == 0 {
+		// MemAvailable not present (older kernels) — estimate.
+		availKB = freeKB + buffersKB + cachedKB
+	}
+	totalGB := float64(totalKB) / (1024 * 1024)
+	usedGB := float64(totalKB-availKB) / (1024 * 1024)
+	if totalGB == 0 {
+		return 0, 0, 0, nil
+	}
+	pct := int(float64(totalKB-availKB) * 100 / float64(totalKB))
+	return usedGB, totalGB, pct, nil
+}
+
+// ── Disk ──
+
+type sysDiskService struct{}
+
+func newSysDiskService() *sysDiskService { return &sysDiskService{} }
+
+func (s *sysDiskService) Disk(mountPoint string) (float64, float64, int, error) {
+	// Use df -B1 to get byte-level stats.
+	out, err := exec.Command("df", "-B1", mountPoint).CombinedOutput()
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("disk: df failed: %w", err)
+	}
+	return parseDisk(out, mountPoint)
+}
+
+func parseDisk(out []byte, mountPoint string) (float64, float64, int, error) {
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) < 2 {
+		return 0, 0, 0, fmt.Errorf("disk: unexpected df output for %s: %q", mountPoint, strings.TrimSpace(string(out)))
+	}
+	// Second line has the stats.
+	fields := strings.Fields(lines[1])
+	if len(fields) < 4 {
+		return 0, 0, 0, fmt.Errorf("disk: cannot parse df output for %s", mountPoint)
+	}
+	totalBytes, err := strconv.ParseUint(fields[1], 10, 64)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("disk: parse total bytes: %w", err)
+	}
+	usedBytes, err := strconv.ParseUint(fields[2], 10, 64)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("disk: parse used bytes: %w", err)
+	}
+	totalGB := float64(totalBytes) / (1024 * 1024 * 1024)
+	usedGB := float64(usedBytes) / (1024 * 1024 * 1024)
+	if totalBytes == 0 {
+		return usedGB, 0, 0, nil
+	}
+	pct := int(usedBytes * 100 / totalBytes)
+	return usedGB, totalGB, pct, nil
+}
+
+// ── Battery ──
+
+type sysBatteryService struct {
+	batteryPath string
+}
+
+func newSysBatteryService() *sysBatteryService {
+	// Find first BAT* directory under /sys/class/power_supply.
+	entries, err := os.ReadDir("/sys/class/power_supply")
+	if err != nil {
+		return &sysBatteryService{batteryPath: ""}
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "BAT") && e.IsDir() {
+			return &sysBatteryService{batteryPath: "/sys/class/power_supply/" + e.Name()}
+		}
+	}
+	return &sysBatteryService{batteryPath: ""}
+}
+
+func (s *sysBatteryService) Battery() (int, string, error) {
+	if s.batteryPath == "" {
+		return 0, "", nil // Unavailable — no battery hardware.
+	}
+	capRaw, err := os.ReadFile(s.batteryPath + "/capacity")
+	if err != nil {
+		return 0, "", err
+	}
+	capacity, err := strconv.Atoi(strings.TrimSpace(string(capRaw)))
+	if err != nil {
+		return 0, "", err
+	}
+
+	statusRaw, err := os.ReadFile(s.batteryPath + "/status")
+	if err != nil {
+		return 0, "", err
+	}
+	status := strings.TrimSpace(string(statusRaw))
+	return capacity, status, nil
+}
+
+// ── Microphone ──
+
+type sysMicService struct {
+	run commandRunner
+}
+
+func newSysMicService() *sysMicService {
+	return &sysMicService{run: runCommand}
+}
+
+func (s *sysMicService) Mic() (float64, bool, error) {
+	if s == nil || s.run == nil {
+		return 0, false, errors.New("mic: no command runner")
+	}
+
+	out, err := s.run("wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@")
+	if err == nil {
+		level, muted, parseErr := parseWPCTLVolume(out)
+		if parseErr == nil {
+			return level, muted, nil
+		}
+		err = parseErr
+	}
+
+	volOut, volErr := s.run("pactl", "get-source-volume", "@DEFAULT_SOURCE@")
+	muteOut, muteErr := s.run("pactl", "get-source-mute", "@DEFAULT_SOURCE@")
+	if volErr == nil && muteErr == nil {
+		level, parseVolErr := parsePactlVolume(volOut)
+		muted, parseMuteErr := parsePactlMute(muteOut)
+		if parseVolErr == nil && parseMuteErr == nil {
+			return level, muted, nil
+		}
+		return 0, false, errors.Join(parseVolErr, parseMuteErr)
+	}
+
+	return 0, false, fmt.Errorf("mic: wpctl/source failed: %w", err)
+}
+
+func (s *sysMicService) ToggleMic() {
+	if s == nil || s.run == nil {
+		return
+	}
+	if _, err := s.run("wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"); err == nil {
+		return
+	}
+	if _, err := s.run("pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"); err != nil {
+		return
+	}
+}
+
+func (s *sysMicService) AdjustMic(delta float64) {
+	if s == nil || s.run == nil || delta == 0 {
+		return
+	}
+	amount := fmt.Sprintf("%.0f%%", math.Abs(delta))
+	wpctlAmount := amount + "+"
+	pactlAmount := "+" + amount
+	if delta < 0 {
+		wpctlAmount = amount + "-"
+		pactlAmount = "-" + amount
+	}
+	if _, err := s.run("wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", wpctlAmount); err == nil {
+		return
+	}
+	if _, err := s.run("pactl", "set-source-volume", "@DEFAULT_SOURCE@", pactlAmount); err != nil {
+		return
+	}
+}
+
+// ── WM (stub) ──
+
+type sysWMService struct{}
+
+func newSysWMService() *sysWMService { return &sysWMService{} }
+
+func (s *sysWMService) Detect() bool { return false }
+
+func (s *sysWMService) GetWorkspaces() ([]barapp.WorkspaceInfo, error) {
+	return nil, errors.New("wm: not implemented")
+}
+
+func (s *sysWMService) SwitchWorkspace(id string) error {
+	return errors.New("wm: not implemented")
+}
+
+// ── Helpers ──
 
 func clampPercent(v float64) float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {

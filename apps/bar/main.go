@@ -6,7 +6,6 @@ import (
 	"time"
 
 	barapp "toolkit/apps/bar/app"
-	"toolkit/core"
 	"toolkit/framework"
 	toolkitimage "toolkit/image"
 )
@@ -17,21 +16,34 @@ func (sysClock) Now() time.Time                  { return time.Now() }
 func (sysClock) Since(t time.Time) time.Duration { return time.Since(t) }
 
 type sysClockService struct {
-	clock  core.Clock
+	clock  sysClock
 	layout string
 }
 
 func (s *sysClockService) Now() string { return s.clock.Now().Format(s.layout) }
 
 func main() {
-	clk := &sysClock{}
 	cpuSvc := newSysCPUService()
 	volSvc := newSysVolumeService()
-	clkSvc := &sysClockService{clock: clk, layout: time.Kitchen}
+	ramSvc := newSysRAMService()
+	diskSvc := newSysDiskService()
+	battSvc := newSysBatteryService()
+	micSvc := newSysMicService()
+	wmSvc := newSysWMService()
+	clkSvc := &sysClockService{clock: sysClock{}, layout: "2006-01-02 15:04:05"}
 
 	imgProvider := toolkitimage.NewSVGAdapter()
 	toolkitimage.SetDefaultProvider(imgProvider)
-	bar := barapp.NewBar(cpuSvc, volSvc, clkSvc)
+	bar := barapp.NewBar(barapp.BarConfig{
+		WMService:      wmSvc,
+		CPUService:     cpuSvc,
+		RAMService:     ramSvc,
+		DiskService:    diskSvc,
+		BatteryService: battSvc,
+		VolumeService:  volSvc,
+		MicService:     micSvc,
+		ClockService:   clkSvc,
+	})
 
 	if err := framework.Launch(bar, framework.LaunchOpts{
 		Diagnostics: hasFlag("--diagnostics"),
