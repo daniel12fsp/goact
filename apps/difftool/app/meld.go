@@ -3,12 +3,15 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/signal"
+	"toolkit/styles"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 // bufferSnapshot captures the mutable diff state for undo/redo.
@@ -20,8 +23,24 @@ type bufferSnapshot struct {
 	selectedLine int
 }
 
-// Meld is the top-level AppDefinition for the difftool conflict-merge view.
+// FileInfo holds file metadata for the file picker tree.
+type FileInfo struct {
+	Name  string
+	Path  string
+	IsDir bool
+}
+
+// MeldView represents the current screen view.
+type MeldView string
+
+const (
+	MeldViewPicker MeldView = "picker"
+	MeldViewDiff   MeldView = "diff"
+)
+
+// Meld is the top-level AppDefinition for the difftool.
 type Meld struct {
+	// --- diff view fields (populated on transition) ---
 	engine       DiffEngine
 	result       *DiffResult
 	leftBuffer   []string
@@ -37,6 +56,17 @@ type Meld struct {
 
 	leftPane  *diffPaneTarget
 	rightPane *diffPaneTarget
+
+	// --- picker view fields ---
+	view           *signal.Signal[MeldView]
+	leftPath       *signal.Signal[string]
+	rightPath      *signal.Signal[string]
+	confirmVisible *signal.Signal[bool]
+	confirmModal   *widgets.Modal
+	leftTree       *widgets.TreeView[FileInfo]
+	rightTree      *widgets.TreeView[FileInfo]
+	activeTree     *widgets.TreeView[FileInfo] // which tree receives nav events
+	rootPath       string
 }
 
 // NewMeld creates a Meld screen by computing a diff from two files.
@@ -64,9 +94,57 @@ func NewMeld(leftPath, rightPath string) (*Meld, error) {
 		offset:       signal.New(0),
 		selectedLine: signal.New(result.FirstChunkLine(0)),
 		dirty:        signal.New(0),
+		view:         signal.New(MeldViewDiff),
 	}
 	m.initPaneTargets()
 	return m, nil
+}
+
+// NewMeldPicker creates a Meld screen starting in file picker mode.
+func NewMeldPicker(rootPath string) *Meld {
+	view := signal.New(MeldViewPicker)
+	leftPath := signal.New("")
+	rightPath := signal.New("")
+	confirmVisible := signal.New(false)
+
+	m := &Meld{
+		view:           view,
+		leftPath:       leftPath,
+		rightPath:      rightPath,
+		confirmVisible: confirmVisible,
+		dirty:          signal.New(0),
+		offset:         signal.New(0),
+		selectedLine:   signal.New(0),
+		rootPath:       rootPath,
+	}
+
+	fi := FileInfo{Name: rootPath, Path: rootPath, IsDir: true}
+
+	m.leftTree = widgets.NewTreeView[FileInfo](600, m.renderFileNode("L"), m.loadDirectory)
+	m.leftTree.SetData([]*widgets.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
+	m.leftTree.SetSelected([]string{rootPath})
+	m.leftTree.SetDirtyCallback(func() { m.markDirty() })
+
+	m.rightTree = widgets.NewTreeView[FileInfo](600, m.renderFileNode("R"), m.loadDirectory)
+	m.rightTree.SetData([]*widgets.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
+	m.rightTree.SetSelected([]string{rootPath})
+	m.rightTree.SetDirtyCallback(func() { m.markDirty() })
+
+	m.activeTree = m.leftTree
+
+	m.confirmModal = widgets.NewModal(
+		confirmVisible,
+		"Compare?",
+		nil, // body set dynamically in Render
+		[]widgets.ModalButton{
+			{Label: "Compare", OnClick: func() { m.onConfirm() }, Primary: true},
+			{Label: "Cancel", OnClick: func() { m.onConfirmCancel() }},
+		},
+		func() { m.onConfirmCancel() },
+		func() { m.markDirty() },
+	)
+
+	return m
 }
 
 // NewMeldWithResult creates a Meld screen from a pre-computed result (for tests).
@@ -79,6 +157,7 @@ func NewMeldWithResult(result *DiffResult) *Meld {
 		offset:       signal.New(0),
 		selectedLine: signal.New(result.FirstChunkLine(0)),
 		dirty:        signal.New(0),
+		view:         signal.New(MeldViewDiff),
 	}
 	m.initPaneTargets()
 	return m
@@ -98,6 +177,11 @@ func (m *Meld) NodeIdentity() string {
 func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	m.viewport = vp
 	m.viewportH = int(vp.Height)
+
+	if m.view.Get() == MeldViewPicker {
+		return m.renderPicker(vp)
+	}
+
 	_ = m.offset.Get()
 	_ = m.selectedLine.Get()
 	_ = m.dirty.Get()
@@ -108,6 +192,27 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 
 // HandleEvent implements core.Target.
 func (m *Meld) HandleEvent(evt core.Event) {
+	if m.view.Get() == MeldViewPicker {
+		if m.confirmVisible.Get() {
+			if evt.Type == core.EventKeyDown || evt.Type == core.EventClick {
+				m.confirmModal.HandleEvent(evt)
+			}
+			return
+		}
+		switch evt.Type {
+		case core.EventKeyDown:
+			if kd, ok := evt.Data.(core.KeyEventData); ok {
+				m.handlePickerKey(kd)
+			}
+		case core.EventScroll:
+			if m.activeTree != nil {
+				m.activeTree.HandleEvent(evt)
+			}
+		default:
+		}
+		return
+	}
+
 	switch evt.Type {
 	case core.EventKeyDown:
 		if kd, ok := evt.Data.(core.KeyEventData); ok {
@@ -149,6 +254,11 @@ func (m *Meld) handleKey(evt core.Event) {
 		}
 	}
 	switch data.Key {
+	case "Escape":
+		if m.rootPath != "" {
+			m.view.Set(MeldViewPicker)
+			m.markDirty()
+		}
 	case "PageDown":
 		m.scrollBy(m.visibleLines())
 	case "PageUp":
@@ -556,4 +666,418 @@ func preserveNewline(text, original string) string {
 		return text + "\n"
 	}
 	return text
+}
+
+// --- file picker ---
+
+func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
+	m.leftTree.SetViewportHeight(m.viewportH - 48)
+	m.rightTree.SetViewportHeight(m.viewportH - 48)
+	m.confirmModal.SetViewport(vp)
+
+	_ = m.dirty.Get()
+	_ = m.leftPath.Get()
+	_ = m.rightPath.Get()
+	_ = m.confirmVisible.Get()
+
+	left := m.leftPath.Get()
+	right := m.rightPath.Get()
+
+	// Status bar.
+	statusText := "Select files or directories to compare"
+	switch {
+	case left != "" && right != "":
+		statusText = "Left: " + left + "  |  Right: " + right + "  —  Enter to compare"
+	case left != "":
+		statusText = "Left: " + left + "  |  Select right file (Enter)"
+	case right != "":
+		statusText = "Select left file (Enter)  |  Right: " + right
+	}
+
+	statusBar := ui.Row(
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(15, 23, 42)),
+			ui.Padding(4),
+		)),
+		ui.ItemHeight(24),
+		ui.Text(statusText,
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(148, 163, 184)),
+				ui.FontSize(12),
+			)),
+		),
+		ui.Spacer(ui.FlexItem(1)),
+		ui.Text("Tab: switch pane  ←→: expand/collapse  ↑↓: nav  Enter: select  Esc: clear",
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(100, 116, 139)),
+				ui.FontSize(11),
+			)),
+		),
+	)
+
+	paneBase := ui.NewStyle(
+		ui.Border(ui.RGBA(0, 0, 0, 0), 2),
+		ui.Background(ui.RGBA(2, 6, 23, 255)),
+	)
+	paneFocused := ui.Extend(paneBase,
+		ui.Border(ui.RGBA(37, 99, 235, 160), 2),
+		ui.Background(ui.RGB(25, 40, 65)),
+	)
+
+	leftActive := m.activeTree == m.leftTree
+	rightActive := m.activeTree == m.rightTree
+
+	leftPane := ui.Col(
+		ui.WithInstanceKey("file-picker-L"),
+		ui.WithTabIndex(0),
+		ui.WithAutoFocus(),
+		ui.WithStyle(paneBase),
+		ui.WithFocused(paneFocused),
+		ui.FlexItem(1),
+		m.leftTree,
+	)
+
+	rightPane := ui.Col(
+		ui.WithInstanceKey("file-picker-R"),
+		ui.WithTabIndex(1),
+		ui.WithStyle(paneBase),
+		ui.WithFocused(paneFocused),
+		ui.FlexItem(1),
+		m.rightTree,
+	)
+
+	_ = leftActive
+	_ = rightActive
+
+	pickerRow := ui.Row(
+		ui.FlexItem(1),
+		ui.ItemHeight(float64(m.viewportH-24)),
+		leftPane,
+		rightPane,
+	)
+
+	content := ui.Col(
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGB(2, 6, 23)),
+		)),
+		ui.ItemHeight(float64(m.viewportH)),
+		statusBar,
+		pickerRow,
+	)
+
+	if m.confirmVisible.Get() {
+		m.confirmModal.SetBody(m.confirmBodyNode(left, right))
+		return ui.Stack(content, m.confirmModal.Render())
+	}
+
+	return content
+}
+
+// renderFileNode returns a TreeView render function for the given side.
+func (m *Meld) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int, bool, bool) *ui.Node {
+	return func(node widgets.TreeNode[FileInfo], depth int, expanded, isSelected bool) *ui.Node {
+		pathSig := m.leftPath
+		if side == "R" {
+			pathSig = m.rightPath
+		}
+		committedPath := pathSig.Get()
+		isCommitted := node.Data.Path == committedPath
+
+		indent := float64(depth * 16)
+
+		selectedPrefix := ""
+		if isCommitted {
+			selectedPrefix = "[selected] "
+		}
+
+		expandPrefix := ""
+		if node.Data.IsDir {
+			if expanded {
+				expandPrefix = "[-] "
+			} else {
+				expandPrefix = "[+] "
+			}
+		} else {
+			expandPrefix = "    "
+		}
+
+		label := selectedPrefix + expandPrefix + node.Data.Name
+
+		var bg styles.Color
+		switch {
+		case isSelected:
+			bg = ui.RGB(37, 99, 235)
+		case isCommitted:
+			bg = ui.RGB(30, 58, 138)
+		default:
+			bg = ui.RGB(15, 23, 42)
+		}
+
+		fg := ui.RGB(226, 232, 240)
+		if isCommitted && !isSelected {
+			fg = ui.RGB(148, 163, 184)
+		}
+
+		return ui.Row(
+			ui.WithStyle(ui.NewStyle(
+				ui.Background(bg),
+				ui.Padding(2),
+			)),
+			ui.ItemHeight(24),
+			ui.Spacer(ui.ItemWidth(indent)),
+			ui.Text(label,
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(fg),
+					ui.FontSize(13),
+				)),
+			),
+			ui.OnClick(func() {
+				tree := m.leftTree
+				if side == "R" {
+					tree = m.rightTree
+				}
+				if node.Data.IsDir {
+					if tree.IsExpanded(node.ID) {
+						tree.Collapse(node.ID)
+					} else {
+						tree.Expand(node.ID)
+					}
+					m.markDirty()
+					return
+				}
+				m.commitPath(side, node.Data.Path)
+				if m.leftPath.Get() != "" && m.rightPath.Get() != "" {
+					m.confirmVisible.Set(true)
+					m.markDirty()
+				}
+			}),
+		)
+	}
+}
+
+// loadDirectory reads directory contents for lazy tree loading.
+func (m *Meld) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[FileInfo], error) {
+	entries, err := os.ReadDir(info.Path)
+	if err != nil && len(entries) == 0 {
+		return nil, err
+	}
+
+	nodes := make([]*widgets.TreeNode[FileInfo], 0, len(entries))
+	for _, e := range entries {
+		fullPath := filepath.Join(info.Path, e.Name())
+		isDir := e.IsDir()
+		var childNodes []*widgets.TreeNode[FileInfo]
+		if !isDir {
+			childNodes = []*widgets.TreeNode[FileInfo]{}
+		}
+		nodes = append(nodes, &widgets.TreeNode[FileInfo]{
+			ID:       fullPath,
+			Data:     FileInfo{Name: e.Name(), Path: fullPath, IsDir: isDir},
+			Children: childNodes,
+		})
+	}
+	return nodes, nil
+}
+
+func (m *Meld) handlePickerKey(data core.KeyEventData) {
+	switch data.Key {
+	case "Escape":
+		m.leftPath.Set("")
+		m.rightPath.Set("")
+		m.markDirty()
+	case "Tab":
+		if m.activeTree == m.leftTree {
+			m.activeTree = m.rightTree
+		} else {
+			m.activeTree = m.leftTree
+		}
+		m.markDirty()
+	case "ArrowUp":
+		m.activeTree.MoveSelection(-1)
+	case "ArrowDown":
+		m.activeTree.MoveSelection(1)
+	case "ArrowLeft":
+		m.collapseOrGoUp()
+	case "ArrowRight":
+		m.expandOrGoDown()
+	case "Enter":
+		m.handlePickerEnter()
+	}
+}
+
+func (m *Meld) collapseOrGoUp() {
+	id := m.activeTree.SelectedID()
+	if id == "" {
+		return
+	}
+	if node := findNodeByID(m.activeTree.Data(), id); node != nil && node.Data.IsDir && m.activeTree.IsExpanded(id) {
+		m.activeTree.Collapse(id)
+		m.markDirty()
+		return
+	}
+	// Go to parent directory.
+	parent := filepath.Dir(id)
+	if parent != id && parent != "." {
+		for _, n := range m.activeTree.Data() {
+			if found := findNodeByID([]*widgets.TreeNode[FileInfo]{n}, parent); found != nil {
+				m.activeTree.SetSelected([]string{parent})
+				m.markDirty()
+				return
+			}
+		}
+	}
+}
+
+func (m *Meld) expandOrGoDown() {
+	id := m.activeTree.SelectedID()
+	if id == "" {
+		return
+	}
+	node := findNodeByID(m.activeTree.Data(), id)
+	if node == nil {
+		return
+	}
+	if node.Data.IsDir {
+		if !m.activeTree.IsExpanded(id) {
+			m.activeTree.Expand(id)
+			return
+		}
+		// Already expanded: move to first child.
+		m.activeTree.MoveSelection(1)
+	}
+}
+
+func (m *Meld) handlePickerEnter() {
+	id := m.activeTree.SelectedID()
+	if id == "" {
+		return
+	}
+	node := findNodeByID(m.activeTree.Data(), id)
+	if node == nil {
+		return
+	}
+	if node.Data.IsDir {
+		if m.activeTree.IsExpanded(id) {
+			m.activeTree.Collapse(id)
+		} else {
+			m.activeTree.Expand(id)
+		}
+		m.markDirty()
+		return
+	}
+
+	side := "L"
+	if m.activeTree == m.rightTree {
+		side = "R"
+	}
+	m.commitPath(side, node.Data.Path)
+
+	if m.leftPath.Get() != "" && m.rightPath.Get() != "" {
+		m.confirmVisible.Set(true)
+		m.markDirty()
+	}
+}
+
+func (m *Meld) commitPath(side, path string) {
+	pathSig := m.leftPath
+	if side == "R" {
+		pathSig = m.rightPath
+	}
+	committed := pathSig.Get()
+	if path == committed {
+		pathSig.Set("")
+	} else {
+		pathSig.Set(path)
+	}
+	m.markDirty()
+}
+
+func (m *Meld) onConfirm() {
+	m.confirmVisible.Set(false)
+	m.transitionToDiff()
+}
+
+func (m *Meld) onConfirmCancel() {
+	m.confirmVisible.Set(false)
+	m.markDirty()
+}
+
+func (m *Meld) transitionToDiff() {
+	left := m.leftPath.Get()
+	right := m.rightPath.Get()
+	if left == "" || right == "" {
+		return
+	}
+
+	engine := NewDiffEngine()
+	result, err := engine.Diff(left, right)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: diff: %v\n", err)
+		return
+	}
+
+	leftLines, err := readLines(left)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: read left: %v\n", err)
+		return
+	}
+	rightLines, err := readLines(right)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: read right: %v\n", err)
+		return
+	}
+
+	m.engine = engine
+	m.result = result
+	m.leftBuffer = leftLines
+	m.rightBuffer = rightLines
+	m.offset.Set(0)
+	m.selectedLine.Set(result.FirstChunkLine(0))
+	m.undoStack = nil
+	m.redoStack = nil
+	m.initPaneTargets()
+	m.view.Set(MeldViewDiff)
+	m.markDirty()
+}
+
+func (m *Meld) confirmBodyNode(left, right string) *ui.Node {
+	return ui.Col(
+		ui.FlexItem(1),
+		ui.Text("Compare the following paths?",
+			ui.ItemHeight(24),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(226, 232, 240)),
+				ui.FontSize(13),
+			)),
+		),
+		ui.Spacer(ui.ItemHeight(8)),
+		ui.Text("Left:  "+left,
+			ui.ItemHeight(22),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(203, 213, 225)),
+				ui.FontSize(12),
+			)),
+		),
+		ui.Text("Right: "+right,
+			ui.ItemHeight(22),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGB(203, 213, 225)),
+				ui.FontSize(12),
+			)),
+		),
+	)
+}
+
+func findNodeByID(nodes []*widgets.TreeNode[FileInfo], nodeID string) *widgets.TreeNode[FileInfo] {
+	for _, n := range nodes {
+		if n.ID == nodeID {
+			return n
+		}
+		if n.Children != nil {
+			if found := findNodeByID(n.Children, nodeID); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
 }

@@ -10,24 +10,30 @@ import (
 )
 
 func main() {
-	leftPath := "apps/difftool/app/testdata/file_a.txt"
-	rightPath := "apps/difftool/app/testdata/file_b.txt"
-
 	if len(os.Args) > 2 {
-		leftPath = os.Args[1]
-		rightPath = os.Args[2]
-	} else if len(os.Args) > 1 {
+		leftPath := os.Args[1]
+		rightPath := os.Args[2]
+
+		app, err := difftoolapp.NewMeld(leftPath, rightPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+
+		if err := framework.Launch(app, parseFlags(os.Args[3:])); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if len(os.Args) > 1 {
 		fmt.Fprintf(os.Stderr, "usage: difftool [left_file right_file]\n")
 		os.Exit(2)
 	}
 
-	app, err := difftoolapp.NewMeld(leftPath, rightPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-
-	if err := framework.Launch(app, parseFlags(os.Args[1:])); err != nil {
+	app := difftoolapp.NewMeldPicker(".")
+	if err := framework.Launch(app, parseFlags(os.Args)); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
