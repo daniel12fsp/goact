@@ -335,6 +335,17 @@ func (d *Driver) Size() (width, height int) {
 	return d.cfg.Width, d.cfg.Height
 }
 
+// WindowID returns the X11 window ID of the driver's window as a uintptr.
+// Returns 0 if the driver is not initialized or the window is nil.
+func (d *Driver) WindowID() uintptr {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.window == nil {
+		return 0
+	}
+	return uintptr(d.window.Window())
+}
+
 // Close implements core.Driver.Close.
 func (d *Driver) Close() error {
 	d.mu.Lock()

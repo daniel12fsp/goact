@@ -342,6 +342,15 @@ func newSysBatteryService() *sysBatteryService {
 			return &sysBatteryService{batteryPath: "/sys/class/power_supply/" + e.Name()}
 		}
 	}
+	// Fallback: check the type file of each entry for "Battery".
+	// Some systems name battery entries without the BAT prefix
+	// (e.g. AC0, USB0) but still expose a type file set to "Battery".
+	for _, e := range entries {
+		s := &sysBatteryService{batteryPath: "/sys/class/power_supply/" + e.Name()}
+		if s.hasBatteryType() {
+			return s
+		}
+	}
 	return &sysBatteryService{batteryPath: ""}
 }
 
@@ -364,6 +373,16 @@ func (s *sysBatteryService) Battery() (int, string, error) {
 	}
 	status := strings.TrimSpace(string(statusRaw))
 	return capacity, status, nil
+}
+
+// hasBatteryType reads the type file for this power_supply entry
+// to check whether it is a battery.
+func (s *sysBatteryService) hasBatteryType() bool {
+	typeData, err := os.ReadFile(s.batteryPath + "/type")
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(typeData)) == "Battery"
 }
 
 // ── Microphone ──

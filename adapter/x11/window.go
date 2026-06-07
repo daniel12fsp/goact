@@ -74,6 +74,12 @@ func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height
 	}
 
 	bgPixel := screen.BlackPixel
+	// Try to match the bar background (#0F172A) so exposed areas
+	// (e.g. behind tray icons) blend with the rendered content.
+	if alloc, aerr := xproto.AllocColor(conn, screen.DefaultColormap,
+		15*257, 23*257, 42*257).Reply(); aerr == nil {
+		bgPixel = alloc.Pixel
+	}
 	cursorNone := xproto.CursorNone
 
 	eventMask := uint32(

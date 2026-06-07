@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	ossignal "os/signal"
+	"syscall"
 	"time"
 
 	"toolkit/ferror"
@@ -126,6 +128,33 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 	return false
 }
 
+func (s *runState) handleTick(driver Driver, app AppDefinition, clk Clock, ctx context.Context) bool {
+	events, err := driver.Poll()
+	if err != nil {
+		EmitError("driver poll", err)
+		return false
+	}
+	if s.pipeline.Process(events, app) {
+		s.rt.MarkDirty()
+	}
+
+	curW, curH := driver.Size()
+	if curW != s.lastW || curH != s.lastH {
+		s.lastW, s.lastH = curW, curH
+		s.rt.MarkDirty()
+	}
+
+	if !s.rt.IsDirty() && s.pipeline.HasFocusedInput() && s.rt.CursorBlinkDue() {
+		s.rt.MarkDirty()
+	}
+
+	if s.rt.BeginFrame() {
+		return !s.processFrame(driver, app, clk, ctx)
+	}
+	s.recordIdleFrame()
+	return true
+}
+
 // recordIdleFrame writes an idle frame diagnostic when no work is done.
 func (s *runState) recordIdleFrame() {
 	if s.diagWriter == nil {
@@ -207,35 +236,20 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	ticker := time.NewTicker(period)
 	defer ticker.Stop()
 
+	sigCh := make(chan os.Signal, 1)
+	ossignal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer ossignal.Stop(sigCh)
+
 	rt.MarkDirty()
 	state.lastW, state.lastH = driver.Size()
 
-	for range ticker.C {
-		events, err := driver.Poll()
-		if err != nil {
-			EmitError("driver poll", err)
-			break
-		}
-		if pipeline.Process(events, app) {
-			rt.MarkDirty()
-		}
-
-		curW, curH := driver.Size()
-		if curW != state.lastW || curH != state.lastH {
-			state.lastW, state.lastH = curW, curH
-			rt.MarkDirty()
-		}
-
-		if !rt.IsDirty() && pipeline.HasFocusedInput() && rt.CursorBlinkDue() {
-			rt.MarkDirty()
-		}
-
-		if rt.BeginFrame() {
-			if state.processFrame(driver, app, clk, ctx) {
-				break
-			}
-		} else {
-			state.recordIdleFrame()
+	running := true
+	for running {
+		select {
+		case <-sigCh:
+			running = false
+		case <-ticker.C:
+			running = state.handleTick(driver, app, clk, ctx)
 		}
 	}
 

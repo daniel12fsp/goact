@@ -12,7 +12,7 @@ import (
 
 // Bar is the signal-driven status bar application.
 //
-// Layout: left zone (workspace) | center zone (metrics in fixed order).
+// Layout: left zone (workspace) | center zone (metrics + traybar in fixed order).
 // Components manage their own goroutines and signals.
 // Render reads component Render trees and builds the flex layout.
 type Bar struct {
@@ -26,6 +26,7 @@ type Bar struct {
 	volume     *Volume
 	microphone *Microphone
 	datetime   *DateTime
+	traybar    *TrayBar
 }
 
 // BarConfig holds service implementations and optional overrides.
@@ -38,6 +39,7 @@ type BarConfig struct {
 	VolumeService  VolumeService
 	MicService     MicService
 	ClockService   ClockService
+	TrayService    TrayService
 
 	DiskMountPoint string
 }
@@ -57,6 +59,7 @@ func NewBar(cfg BarConfig) *Bar {
 		volume:     NewVolume(cfg.VolumeService, DefaultVolumePollInterval),
 		microphone: NewMicrophone(cfg.MicService, DefaultMicPollInterval),
 		datetime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
+		traybar:    NewTrayBar(cfg.TrayService),
 	}
 }
 
@@ -102,7 +105,7 @@ func (b *Bar) Mount(ctx context.Context) error {
 
 	children := []ui.MountedComponent{
 		b.workspace, b.cpu, b.ram, b.disk, b.battery,
-		b.volume, b.microphone, b.datetime,
+		b.volume, b.microphone, b.datetime, b.traybar,
 	}
 	mounted := make([]ui.MountedComponent, 0, len(children))
 	for _, child := range children {
@@ -137,7 +140,7 @@ func (b *Bar) Unmount() error {
 	b.mu.Unlock()
 
 	children := []ui.MountedComponent{
-		b.datetime, b.microphone, b.volume, b.battery,
+		b.traybar, b.datetime, b.microphone, b.volume, b.battery,
 		b.disk, b.ram, b.cpu, b.workspace,
 	}
 	var err error
@@ -156,10 +159,10 @@ func (b *Bar) Unmount() error {
 func (b *Bar) Close() error { return b.Unmount() }
 
 // Render returns the current render tree.
-// Layout: space-between Row with workspace on left and metrics centered on right.
+// Layout: space-between Row with workspace on left, metrics + traybar on right.
 func (b *Bar) Render(vp flex.Rect) *ui.Node {
-	// Center zone: all metrics packed together with no gap.
-	centerArgs := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(segmentGap)}
+	// Metrics zone: all metric segments packed together.
+	metricsArgs := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(segmentGap)}
 	for _, r := range []*ui.Node{
 		b.cpu.Render(),
 		b.ram.Render(),
@@ -170,10 +173,20 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 		b.datetime.Render(),
 	} {
 		if r != nil {
-			centerArgs = append(centerArgs, r)
+			metricsArgs = append(metricsArgs, r)
 		}
 	}
-	centerRow := ui.Row(centerArgs...)
+	metricsRow := ui.Row(metricsArgs...)
+
+	// Right zone: metrics row followed by traybar.
+	rightChildren := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(0)}
+	if metricsRow != nil {
+		rightChildren = append(rightChildren, metricsRow)
+	}
+	if tr := b.traybar.Render(); tr != nil {
+		rightChildren = append(rightChildren, tr)
+	}
+	rightRow := ui.Row(rightChildren...)
 
 	return ui.Row(
 		ui.WithStyle(barStyle),
@@ -181,7 +194,7 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 		ui.JustifyContent(ui.JustifySpaceBetween),
 		ui.Gap(0),
 		b.workspace.Render(),
-		centerRow,
+		rightRow,
 	)
 }
 
@@ -194,3 +207,4 @@ func (b *Bar) Battery() *Battery       { return b.battery }
 func (b *Bar) Volume() *Volume         { return b.volume }
 func (b *Bar) Microphone() *Microphone { return b.microphone }
 func (b *Bar) DateTime() *DateTime     { return b.datetime }
+func (b *Bar) TrayBar() *TrayBar       { return b.traybar }

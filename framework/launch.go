@@ -52,6 +52,22 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		}
 	}()
 
+	// Start tray service if configured.
+	if opts.TrayService != nil {
+		if wp, ok := driver.(interface{ WindowID() uintptr }); ok {
+			if winID := wp.WindowID(); winID != 0 {
+				if err := opts.TrayService.Start(winID); err != nil {
+					core.EmitError("tray start", err)
+				}
+			}
+		}
+		defer func() {
+			if err := opts.TrayService.Stop(); err != nil {
+				core.EmitError("tray stop", err)
+			}
+		}()
+	}
+
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
 
 	renderFrame := func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error {

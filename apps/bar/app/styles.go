@@ -221,4 +221,10 @@ var (
 		ui.FontSize(12),
 		ui.Bold,
 	)
+
+	// ── Traybar ──
+
+	traybarSegmentStyle = ui.Extend(segmentBaseStyle,
+		ui.Background(barBackground),
+	) // match bar background
 )

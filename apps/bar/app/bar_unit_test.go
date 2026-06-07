@@ -1017,9 +1017,9 @@ func TestBar_Render(t *testing.T) {
 	if node.Kind != ui.KindRow {
 		t.Errorf("expected root KindRow, got %v", node.Kind)
 	}
-	// Two children: workspace (left zone) and center row.
+	// Two children: workspace (left zone) and right zone (metrics + traybar).
 	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children (left workspace + center row), got %d", len(node.Children))
+		t.Fatalf("expected 2 children (left workspace + right zone), got %d", len(node.Children))
 	}
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok {
@@ -1029,16 +1029,25 @@ func TestBar_Render(t *testing.T) {
 	if bgA == 0 {
 		t.Error("bar root background is transparent")
 	}
-	// Center row should contain 7 metrics.
-	centerRow, ok := node.Children[1].(*ui.Node)
+	// Right zone contains metrics row and traybar (traybar is nil with no TrayService).
+	rightRow, ok := node.Children[1].(*ui.Node)
 	if !ok {
-		t.Fatalf("center child is %T, want *ui.Node", node.Children[1])
+		t.Fatalf("right child is %T, want *ui.Node", node.Children[1])
 	}
-	if centerRow.Kind != ui.KindRow {
-		t.Errorf("center row kind = %v, want KindRow", centerRow.Kind)
+	if rightRow.Kind != ui.KindRow {
+		t.Errorf("right row kind = %v, want KindRow", rightRow.Kind)
 	}
-	if len(centerRow.Children) != 7 {
-		t.Fatalf("expected 7 center metrics, got %d", len(centerRow.Children))
+	// With nil TrayService, traybar returns nil, so rightRow has only metricsRow.
+	if len(rightRow.Children) != 1 {
+		t.Fatalf("expected 1 child in right zone (metrics row), got %d", len(rightRow.Children))
+	}
+	metricsRow, ok := rightRow.Children[0].(*ui.Node)
+	if !ok {
+		t.Fatalf("metrics child is %T, want *ui.Node", rightRow.Children[0])
+	}
+	// Metrics row should contain 7 segments.
+	if len(metricsRow.Children) != 7 {
+		t.Fatalf("expected 7 metrics, got %d", len(metricsRow.Children))
 	}
 }
 

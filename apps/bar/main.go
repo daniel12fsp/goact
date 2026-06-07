@@ -10,6 +10,14 @@ import (
 	toolkitimage "toolkit/image"
 )
 
+// newTrayService returns a platform-specific tray host or nil.
+func newTrayService() interface {
+	Start(windowID uintptr) error
+	Stop() error
+} {
+	return newX11TrayService()
+}
+
 type sysClock struct{}
 
 func (sysClock) Now() time.Time                  { return time.Now() }
@@ -32,8 +40,20 @@ func main() {
 	wmSvc := newSysWMService()
 	clkSvc := &sysClockService{clock: sysClock{}, layout: "2006-01-02 15:04:05"}
 
+	diagnostics := hasFlag("--diagnostics")
+	traySvc := newTrayService()
+	if ds, ok := traySvc.(interface{ SetDiagnostics(bool) }); ok {
+		ds.SetDiagnostics(diagnostics)
+	}
+
 	imgProvider := toolkitimage.NewSVGAdapter()
 	toolkitimage.SetDefaultProvider(imgProvider)
+
+	var trayBarSvc barapp.TrayService
+	if ts, ok := traySvc.(barapp.TrayService); ok {
+		trayBarSvc = ts
+	}
+
 	bar := barapp.NewBar(barapp.BarConfig{
 		WMService:      wmSvc,
 		CPUService:     cpuSvc,
@@ -43,10 +63,12 @@ func main() {
 		VolumeService:  volSvc,
 		MicService:     micSvc,
 		ClockService:   clkSvc,
+		TrayService:    trayBarSvc,
 	})
 
 	if err := framework.Launch(bar, framework.LaunchOpts{
-		Diagnostics: hasFlag("--diagnostics"),
+		Diagnostics: diagnostics,
+		TrayService: traySvc,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

@@ -22,4 +22,12 @@ type LaunchOpts struct {
 
 	// Diagnostics enables per-frame JSON Lines diagnostics on stdout.
 	Diagnostics bool
+
+	// TrayService provides the system tray host for the bar traybar component.
+	// When nil, no system tray is available. The framework calls Start/Stop
+	// on the tray service during launch/shutdown.
+	TrayService interface {
+		Start(windowID uintptr) error
+		Stop() error
+	}
 }
