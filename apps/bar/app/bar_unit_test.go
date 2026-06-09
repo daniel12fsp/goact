@@ -30,7 +30,6 @@ func TestIconSourcesLoadSVG(t *testing.T) {
 		barapp.IconBatteryDischarging,
 		barapp.IconBatteryFull,
 		barapp.IconBatteryLow,
-		barapp.IconMicMutedSource,
 		barapp.IconMicActiveSource,
 		barapp.IconErrorSource,
 	} {

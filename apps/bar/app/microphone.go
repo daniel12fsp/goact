@@ -79,7 +79,7 @@ func (m *Microphone) Render() *ui.Node {
 	hasErr := m.signals.Err.Get()
 
 	if hasErr {
-		return errorRow(m.text, IconMicMutedSource)
+		return errorRow(m.text, IconMicActiveSource)
 	}
 
 	iconSource := IconMicActiveSource
@@ -87,7 +87,6 @@ func (m *Microphone) Render() *ui.Node {
 	iconStyle := micIconStyle
 
 	if muted || level == 0 {
-		iconSource = IconMicMutedSource
 		textStyle = mutedTextStyle
 		iconStyle = ui.Extend(micIconStyle, ui.Foreground(dangerRed))
 	}

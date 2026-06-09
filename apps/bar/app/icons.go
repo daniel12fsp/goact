@@ -18,7 +18,6 @@ var (
 	IconBatteryDischarging = iconPath("battery-discharging.svg")
 	IconBatteryFull        = iconPath("battery-full.svg")
 	IconBatteryLow         = iconPath("battery-low.svg")
-	IconMicMutedSource     = iconPath("microphone-muted.svg")
 	IconMicActiveSource    = iconPath("microphone-active.svg")
 	IconErrorSource        = iconPath("error.svg")
 )

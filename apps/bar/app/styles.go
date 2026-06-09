@@ -39,7 +39,7 @@ var (
 	diskAccent    = ui.RGBA(103, 232, 249, 255) // #67e8f9 cyan-300
 	batteryAccent = ui.RGBA(147, 197, 253, 255) // #93c5fd blue-300
 	volumeAccent  = ui.RGBA(191, 219, 254, 255) // #bfdbfe blue-200
-	micAccent     = ui.RGBA(196, 181, 253, 255) // #c4b5fd purple-300
+	micAccent     = ui.RGBA(166, 227, 161, 255) // #a6e3a1 green (Catppuccin)
 	dtTextColor   = textMuted
 )
 
