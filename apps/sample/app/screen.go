@@ -24,6 +24,10 @@ var (
 		ui.Shadow(0, 10, 18, ui.RGBA(0, 0, 0, 96)),
 		ui.Padding(12),
 	)
+
+	iconMicStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(166, 227, 161)),
+	)
 )
 
 // ── SampleScreen ──
@@ -59,10 +63,11 @@ func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
 				ui.JustifyContent(ui.JustifyCenter),
 				ui.AlignItems(ui.AlignCenter),
 				ui.Gap(16),
+				ui.Image(IconMicActiveSource, ui.WithStyle(iconMicStyle), ui.ItemWidth(16), ui.ItemHeight(16), ui.WithInstanceKey("sample:mic-icon")),
 				s.count,
 				s.input,
 			),
-		}, ui.WithStyle(cardStyle), ui.ItemWidth(360), ui.ItemHeight(178)),
+		}, ui.WithStyle(cardStyle), ui.ItemWidth(360), ui.ItemHeight(210)),
 	)
 }
 
