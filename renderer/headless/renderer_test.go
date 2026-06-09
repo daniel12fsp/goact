@@ -2,6 +2,7 @@ package headless
 
 import (
 	"errors"
+	"image"
 	"testing"
 
 	adapter "toolkit/adapter/headless"
@@ -119,6 +120,38 @@ func TestRasterize_RoundedRectCutsCorner(t *testing.T) {
 	centerIdx := (6*12 + 6) * 4
 	if buf.Pixels[centerIdx] != 255 || buf.Pixels[centerIdx+3] != 255 {
 		t.Fatalf("center pixel = [%d,%d,%d,%d], want red", buf.Pixels[centerIdx], buf.Pixels[centerIdx+1], buf.Pixels[centerIdx+2], buf.Pixels[centerIdx+3])
+	}
+}
+
+func TestRasterize_RoundedRectAntialiasesCornerAndKeepsStraightEdgeCrisp(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("rounded", styles.WithBackground(styles.NewColor(255, 0, 0, 255)), styles.WithRadius(4))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	r.Rasterize(buf, []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "rounded", Rect: rectF(1, 1, 8, 8), Z: 0}})
+
+	if alpha := pixelAlpha(buf, 5, 1); alpha != 255 {
+		t.Fatalf("top straight edge alpha = %d, want 255", alpha)
+	}
+	if !hasPartialAlpha(buf, image.Rect(1, 1, 5, 5)) {
+		t.Fatal("rounded fill corner has no partial alpha pixels; want antialiased edge")
+	}
+}
+
+func TestRasterize_RoundedBorderAntialiasesCornerAndKeepsStraightEdgeCrisp(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("rounded", styles.WithRadius(4), styles.WithBorder(styles.NewColor(255, 255, 255, 255), 1))
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(10, 10)
+	r.Rasterize(buf, []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "rounded", Rect: rectF(1, 1, 8, 8), Z: 0}})
+
+	if alpha := pixelAlpha(buf, 5, 1); alpha != 255 {
+		t.Fatalf("top border straight edge alpha = %d, want 255", alpha)
+	}
+	if !hasPartialAlpha(buf, image.Rect(1, 1, 5, 5)) {
+		t.Fatal("rounded border corner has no partial alpha pixels; want antialiased edge")
 	}
 }
 
@@ -2029,6 +2062,28 @@ func TestRasterize_InputFieldPlainTextNotClipped(t *testing.T) {
 	if !found {
 		t.Error("no green text pixels found for plain text op")
 	}
+}
+
+func pixelAlpha(buf *adapter.PixelBuffer, x, y int) uint8 {
+	if buf == nil || x < 0 || x >= buf.Width || y < 0 || y >= buf.Height {
+		return 0
+	}
+	return buf.Pixels[(y*buf.Width+x)*4+3]
+}
+
+func hasPartialAlpha(buf *adapter.PixelBuffer, rr image.Rectangle) bool {
+	if buf == nil {
+		return false
+	}
+	for y := max(0, rr.Min.Y); y < min(buf.Height, rr.Max.Y); y++ {
+		for x := max(0, rr.Min.X); x < min(buf.Width, rr.Max.X); x++ {
+			alpha := pixelAlpha(buf, x, y)
+			if alpha > 0 && alpha < 255 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // rectF is a convenience to create a flex.Rect from x,y,w,h.

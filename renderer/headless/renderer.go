@@ -108,7 +108,7 @@ func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 		if rs.Gradient.Enabled {
 			fillVerticalGradientRounded(buf, rr, fillRR, rs.Radius, rs.Gradient)
 		} else if visibleColor(rs.Background) {
-			fillRoundedRect(buf, fillRR, rs.Radius, cr, rs.Background)
+			fillRoundedRect(buf, rr, rs.Radius, cr, rs.Background)
 		}
 		drawRoundedBorder(buf, rr, rs.Radius, rs.Border, cr)
 	}
@@ -714,19 +714,20 @@ func fillRoundedRect(buf *adapter.PixelBuffer, rr image.Rectangle, radius float6
 		fillRect(buf, intersectRect(rr, clip), c)
 		return
 	}
-	full := rr
 	clipped := intersectRect(rr, clip)
 	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
 		return
 	}
 	r, g, b, a := c.RGBA()
+	geom := roundedRectGeometry(rr, radius)
 	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
 		for x := clipped.Min.X; x < clipped.Max.X; x++ {
-			if !insideRoundedRect(x, y, full, radius) {
+			coverage := roundedRectCoverage(x, y, geom)
+			if coverage <= 0 {
 				continue
 			}
 			idx := (y*buf.Width + x) * 4
-			blendPixel(buf.Pixels, idx, r, g, b, a)
+			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
 		}
 	}
 }
@@ -741,15 +742,17 @@ func fillVerticalGradientRounded(buf *adapter.PixelBuffer, full, clipped image.R
 		}
 		return
 	}
+	geom := roundedRectGeometry(full, radius)
 	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
 		c := gradientColorAt(full, y, gradient)
 		r, g, b, a := c.RGBA()
 		for x := clipped.Min.X; x < clipped.Max.X; x++ {
-			if !insideRoundedRect(x, y, full, radius) {
+			coverage := roundedRectCoverage(x, y, geom)
+			if coverage <= 0 {
 				continue
 			}
 			idx := (y*buf.Width + x) * 4
-			blendPixel(buf.Pixels, idx, r, g, b, a)
+			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
 		}
 	}
 }
@@ -777,23 +780,17 @@ func drawRoundedBorder(buf *adapter.PixelBuffer, rr image.Rectangle, radius floa
 	if outer.Dx() <= 0 || outer.Dy() <= 0 {
 		return
 	}
-	w := int(math.Ceil(border.Width))
-	if w < 1 {
-		w = 1
-	}
-	inner := image.Rect(rr.Min.X+w, rr.Min.Y+w, rr.Max.X-w, rr.Max.Y-w)
 	r, g, b, a := border.Color.RGBA()
-	innerRadius := maxFloat(0, radius-float64(w))
+	outerGeom := roundedRectGeometry(rr, radius)
+	innerGeom := insetRoundedRectGeometry(outerGeom, border.Width)
 	for y := outer.Min.Y; y < outer.Max.Y; y++ {
 		for x := outer.Min.X; x < outer.Max.X; x++ {
-			if !insideRoundedRect(x, y, rr, radius) {
-				continue
-			}
-			if inner.Dx() > 0 && inner.Dy() > 0 && insideRoundedRect(x, y, inner, innerRadius) {
+			coverage := roundedBorderCoverage(x, y, outerGeom, innerGeom)
+			if coverage <= 0 {
 				continue
 			}
 			idx := (y*buf.Width + x) * 4
-			blendPixel(buf.Pixels, idx, r, g, b, a)
+			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
 		}
 	}
 }
@@ -807,23 +804,17 @@ func drawRoundedBorderSegment(buf *adapter.PixelBuffer, strip, outer image.Recta
 	if segment.Dx() <= 0 || segment.Dy() <= 0 {
 		return
 	}
-	w := int(math.Ceil(width))
-	if w < 1 {
-		w = 1
-	}
-	inner := image.Rect(outer.Min.X+w, outer.Min.Y+w, outer.Max.X-w, outer.Max.Y-w)
-	innerRadius := maxFloat(0, radius-float64(w))
+	outerGeom := roundedRectGeometry(outer, radius)
+	innerGeom := insetRoundedRectGeometry(outerGeom, width)
 	r, g, b, a := c.RGBA()
 	for y := segment.Min.Y; y < segment.Max.Y; y++ {
 		for x := segment.Min.X; x < segment.Max.X; x++ {
-			if !insideRoundedRect(x, y, outer, radius) {
-				continue
-			}
-			if inner.Dx() > 0 && inner.Dy() > 0 && insideRoundedRect(x, y, inner, innerRadius) {
+			coverage := roundedBorderCoverage(x, y, outerGeom, innerGeom)
+			if coverage <= 0 {
 				continue
 			}
 			idx := (y*buf.Width + x) * 4
-			blendPixel(buf.Pixels, idx, r, g, b, a)
+			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
 		}
 	}
 }
@@ -851,23 +842,103 @@ func scaleAlpha(c styles.Color, scale float64) styles.Color {
 	return styles.NewColor(r, g, b, uint8(math.Round(float64(a)*scale)))
 }
 
-func insideRoundedRect(x, y int, rr image.Rectangle, radius float64) bool {
-	if x < rr.Min.X || x >= rr.Max.X || y < rr.Min.Y || y >= rr.Max.Y {
+const roundedRectAASamples = 4
+
+type roundedRectGeom struct {
+	x0, y0 float64
+	x1, y1 float64
+	radius float64
+}
+
+func roundedRectGeometry(rr image.Rectangle, radius float64) roundedRectGeom {
+	g := roundedRectGeom{
+		x0: float64(rr.Min.X),
+		y0: float64(rr.Min.Y),
+		x1: float64(rr.Max.X),
+		y1: float64(rr.Max.Y),
+	}
+	g.radius = normalizeRoundedRectRadius(g, radius)
+	return g
+}
+
+func insetRoundedRectGeometry(g roundedRectGeom, inset float64) roundedRectGeom {
+	if inset < 0 {
+		inset = 0
+	}
+	inner := roundedRectGeom{
+		x0: g.x0 + inset,
+		y0: g.y0 + inset,
+		x1: g.x1 - inset,
+		y1: g.y1 - inset,
+	}
+	inner.radius = normalizeRoundedRectRadius(inner, g.radius-inset)
+	return inner
+}
+
+func normalizeRoundedRectRadius(g roundedRectGeom, radius float64) float64 {
+	if radius <= 0 || g.x1 <= g.x0 || g.y1 <= g.y0 {
+		return 0
+	}
+	return minFloat(radius, minFloat(g.x1-g.x0, g.y1-g.y0)/2)
+}
+
+func roundedBorderCoverage(x, y int, outer, inner roundedRectGeom) float64 {
+	coverage := roundedRectCoverage(x, y, outer)
+	if coverage <= 0 || inner.x1 <= inner.x0 || inner.y1 <= inner.y0 {
+		return coverage
+	}
+	coverage -= roundedRectCoverage(x, y, inner)
+	if coverage < 0 {
+		return 0
+	}
+	return coverage
+}
+
+func roundedRectCoverage(x, y int, g roundedRectGeom) float64 {
+	if g.x1 <= g.x0 || g.y1 <= g.y0 {
+		return 0
+	}
+	px0 := float64(x)
+	py0 := float64(y)
+	px1 := float64(x + 1)
+	py1 := float64(y + 1)
+	if px1 <= g.x0 || px0 >= g.x1 || py1 <= g.y0 || py0 >= g.y1 {
+		return 0
+	}
+	if g.radius <= 0 {
+		if px0 >= g.x0 && px1 <= g.x1 && py0 >= g.y0 && py1 <= g.y1 {
+			return 1
+		}
+		return 0
+	}
+	if (px0 >= g.x0+g.radius && px1 <= g.x1-g.radius) || (py0 >= g.y0+g.radius && py1 <= g.y1-g.radius) {
+		return 1
+	}
+	inside := 0
+	const total = roundedRectAASamples * roundedRectAASamples
+	for sy := 0; sy < roundedRectAASamples; sy++ {
+		py := float64(y) + (float64(sy)+0.5)/roundedRectAASamples
+		for sx := 0; sx < roundedRectAASamples; sx++ {
+			px := float64(x) + (float64(sx)+0.5)/roundedRectAASamples
+			if insideRoundedRectPoint(px, py, g) {
+				inside++
+			}
+		}
+	}
+	return float64(inside) / total
+}
+
+func insideRoundedRectPoint(px, py float64, g roundedRectGeom) bool {
+	if px < g.x0 || px >= g.x1 || py < g.y0 || py >= g.y1 {
 		return false
 	}
-	if radius <= 0 {
+	if g.radius <= 0 {
 		return true
 	}
-	r := minFloat(radius, float64(min(rr.Dx(), rr.Dy()))/2)
-	if r <= 0 {
-		return true
-	}
-	px := float64(x) + 0.5
-	py := float64(y) + 0.5
-	left := float64(rr.Min.X) + r
-	right := float64(rr.Max.X) - r
-	top := float64(rr.Min.Y) + r
-	bottom := float64(rr.Max.Y) - r
+	left := g.x0 + g.radius
+	right := g.x1 - g.radius
+	top := g.y0 + g.radius
+	bottom := g.y1 - g.radius
 	cx := px
 	if px < left {
 		cx = left
@@ -882,7 +953,17 @@ func insideRoundedRect(x, y int, rr image.Rectangle, radius float64) bool {
 	}
 	dx := px - cx
 	dy := py - cy
-	return dx*dx+dy*dy <= r*r
+	return dx*dx+dy*dy <= g.radius*g.radius
+}
+
+func scaleAlphaByte(alpha uint8, scale float64) uint8 {
+	if scale >= 1 {
+		return alpha
+	}
+	if scale <= 0 || alpha == 0 {
+		return 0
+	}
+	return uint8(math.Round(float64(alpha) * scale))
 }
 
 func minFloat(a, b float64) float64 {
