@@ -24,6 +24,7 @@ type RAM struct {
 	signals   RAMSignals
 	svc       RAMService
 	interval  time.Duration
+	text      textMeasurer
 	lastBlink time.Time
 	blinkOn   bool
 
@@ -39,6 +40,7 @@ func NewRAM(svc RAMService, pollInterval time.Duration) *RAM {
 	r := &RAM{
 		svc:      svc,
 		interval: pollInterval,
+		text:     defaultTextMeasurer,
 	}
 	r.signals.UsedGB = signal.New(0.0)
 	r.signals.TotalGB = signal.New(0.0)
@@ -85,7 +87,7 @@ func (r *RAM) Render() *ui.Node {
 
 	// Error state.
 	if hasErr || !hasMetrics {
-		return errorRow(IconRAMSource)
+		return errorRow(r.text, IconRAMSource)
 	}
 
 	usedGB := r.signals.UsedGB.Get()
@@ -94,14 +96,15 @@ func (r *RAM) Render() *ui.Node {
 
 	// ZeroTotal state.
 	if totalGB == 0 {
+		label := "0%"
 		return ui.Row(
 			ui.WithStyle(ramSegmentStyle),
 			ui.AlignItems(ui.AlignCenter),
 			ui.JustifyContent(ui.JustifyCenter),
-			ui.ItemWidth(ramSegmentWidth),
+			ui.ItemWidth(textSegmentWidth(r.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:ram"),
-			ui.Text("0%", ui.WithStyle(ramTextStyle), ui.ItemWidth(ramValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(ramTextStyle), ui.ItemWidth(metricTextWidth(r.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
@@ -111,9 +114,9 @@ func (r *RAM) Render() *ui.Node {
 		r.blinkOn = false
 		r.lastBlink = time.Time{}
 		label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-		return metricRow(IconRAMSource, label,
+		return metricRow(r.text, IconRAMSource, label,
 			ramSegmentStyle, ramIconStyle, ramTextStyle,
-			ramSegmentWidth, ramValueWidth, "bar:ram")
+			"bar:ram")
 	}
 
 	// Blink state: evaluate at render time.
@@ -134,9 +137,9 @@ func (r *RAM) Render() *ui.Node {
 		iconStyle = ui.NewStyle(ui.Foreground(dangerRed), ui.Radius(0))
 	}
 
-	return metricRowWithStyles(IconRAMSource, label,
+	return metricRowWithStyles(r.text, IconRAMSource, label,
 		ramSegmentStyle, iconStyle, textStyle,
-		ramSegmentWidth, ramValueWidth, "bar:ram")
+		"bar:ram")
 }
 
 func (r *RAM) poll() {

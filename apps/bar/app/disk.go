@@ -24,6 +24,7 @@ type Disk struct {
 	svc        DiskService
 	mountPoint string
 	interval   time.Duration
+	text       textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -41,6 +42,7 @@ func NewDisk(svc DiskService, mountPoint string, pollInterval time.Duration) *Di
 		svc:        svc,
 		mountPoint: mountPoint,
 		interval:   pollInterval,
+		text:       defaultTextMeasurer,
 	}
 	d.signals.UsedGB = signal.New(0.0)
 	d.signals.TotalGB = signal.New(0.0)
@@ -87,21 +89,22 @@ func (d *Disk) Render() *ui.Node {
 
 	// Error state.
 	if hasErr || !hasMetrics {
-		return errorRow(IconDiskSource)
+		return errorRow(d.text, IconDiskSource)
 	}
 
 	totalGB := d.signals.TotalGB.Get()
 
 	// ZeroTotal state.
 	if totalGB == 0 {
+		label := "0%"
 		return ui.Row(
 			ui.WithStyle(diskSegmentStyle),
 			ui.AlignItems(ui.AlignCenter),
 			ui.JustifyContent(ui.JustifyCenter),
-			ui.ItemWidth(diskSegmentWidth),
+			ui.ItemWidth(textSegmentWidth(d.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:disk"),
-			ui.Text("0%", ui.WithStyle(diskTextStyle), ui.ItemWidth(diskValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(diskTextStyle), ui.ItemWidth(metricTextWidth(d.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
@@ -109,9 +112,9 @@ func (d *Disk) Render() *ui.Node {
 	usedGB := d.signals.UsedGB.Get()
 	pct := d.signals.Percentage.Get()
 	label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-	return metricRow(IconDiskSource, label,
+	return metricRow(d.text, IconDiskSource, label,
 		diskSegmentStyle, diskIconStyle, diskTextStyle,
-		diskSegmentWidth, diskValueWidth, "bar:disk")
+		"bar:disk")
 }
 
 func (d *Disk) poll() {

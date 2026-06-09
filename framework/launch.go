@@ -68,7 +68,11 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		}()
 	}
 
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), resolveFontProvider())
+	fontProvider := resolveFontProvider()
+	if receiver, ok := app.(core.FontProviderReceiver); ok {
+		receiver.SetFontProvider(fontProvider)
+	}
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), fontProvider)
 
 	renderFrame := func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error {
 		rast.SetCursorBlinkVisible(cursorBlinkVisible)

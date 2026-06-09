@@ -7,6 +7,7 @@ import (
 
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/font"
 	"toolkit/ui"
 )
 
@@ -50,7 +51,7 @@ func NewBar(cfg BarConfig) *Bar {
 	if mp == "" {
 		mp = DefaultDiskMountPoint
 	}
-	return &Bar{
+	bar := &Bar{
 		workspace:  NewWorkspace(cfg.WMService, DefaultWorkspacePollInterval),
 		cpu:        NewCPU(cfg.CPUService, DefaultCPUPollInterval),
 		ram:        NewRAM(cfg.RAMService, DefaultRAMPollInterval),
@@ -61,6 +62,25 @@ func NewBar(cfg BarConfig) *Bar {
 		datetime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
 		traybar:    NewTrayBar(cfg.TrayService),
 	}
+	bar.setTextMeasurer(defaultTextMeasurer)
+	return bar
+}
+
+// SetFontProvider receives the framework-owned font provider so bar content
+// measurement uses the same font metrics as rendering.
+func (b *Bar) SetFontProvider(provider font.Provider) {
+	b.setTextMeasurer(newBarTextMeasurer(provider))
+}
+
+func (b *Bar) setTextMeasurer(text textMeasurer) {
+	b.cpu.text = text
+	b.ram.text = text
+	b.disk.text = text
+	b.battery.text = text
+	b.volume.text = text
+	b.microphone.text = text
+	b.datetime.text = text
+	b.traybar.text = text
 }
 
 // DefaultSize returns "100%" x "36px".

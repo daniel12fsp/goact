@@ -37,6 +37,7 @@ type TrayBar struct {
 	interval time.Duration
 	iconSize int
 	spacing  int
+	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -61,6 +62,7 @@ func NewTrayBar(svc TrayService) *TrayBar {
 		interval: DefaultTrayBarPollInterval,
 		iconSize: trayBarIconSize,
 		spacing:  trayBarSpacing,
+		text:     defaultTextMeasurer,
 	}
 }
 
@@ -129,6 +131,7 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
 		ui.Gap(4),
+		ui.ItemWidth(iconTextSegmentWidth(t.text, msg, 4)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
 		ui.Image(IconErrorSource,
@@ -137,7 +140,7 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 		),
 		ui.Text(msg,
 			ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed), ui.FontSize(12), ui.Bold)),
-			ui.ItemWidth(80),
+			ui.ItemWidth(metricTextWidth(t.text, msg)),
 			ui.ItemHeight(16),
 		),
 	)
@@ -157,7 +160,7 @@ func (t *TrayBar) renderIcons() *ui.Node {
 	return ui.Row(
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
-		ui.ItemWidth(float64(len(icons)*t.iconSize)),
+		ui.ItemWidth(float64(len(icons)*t.iconSize)+rightSegmentHorizontalPadding*2),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
 	)

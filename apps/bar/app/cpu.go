@@ -22,6 +22,7 @@ type CPU struct {
 	signals   CPUSignals
 	svc       CPUService
 	interval  time.Duration
+	text      textMeasurer
 	pollCount int
 
 	ctx    context.Context
@@ -37,6 +38,7 @@ func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 	c := &CPU{
 		svc:      svc,
 		interval: pollInterval,
+		text:     defaultTextMeasurer,
 	}
 	c.signals.Usage = signal.New(0.0)
 	c.signals.HasUsage = signal.New(false)
@@ -79,13 +81,13 @@ func (c *CPU) Render() *ui.Node {
 	hasUsage := c.signals.HasUsage.Get()
 
 	if hasErr || !hasUsage {
-		return errorRow(IconCPUSource)
+		return errorRow(c.text, IconCPUSource)
 	}
 
 	usage := c.signals.Usage.Get()
-	return metricRow(IconCPUSource, fmt.Sprintf("%.0f%%", usage),
+	return metricRow(c.text, IconCPUSource, fmt.Sprintf("%.0f%%", usage),
 		cpuSegmentStyle, cpuIconStyle, cpuTextStyle,
-		cpuSegmentWidth, cpuValueWidth, "bar:cpu")
+		"bar:cpu")
 }
 
 func (c *CPU) paint(usage float64, err bool) {

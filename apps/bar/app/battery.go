@@ -22,6 +22,7 @@ type Battery struct {
 	signals   BatterySignals
 	svc       BatteryService
 	interval  time.Duration
+	text      textMeasurer
 	lastBlink time.Time
 	blinkOn   bool
 
@@ -37,6 +38,7 @@ func NewBattery(svc BatteryService, pollInterval time.Duration) *Battery {
 	b := &Battery{
 		svc:      svc,
 		interval: pollInterval,
+		text:     defaultTextMeasurer,
 	}
 	b.signals.Capacity = signal.New(0)
 	b.signals.Status = signal.New("")
@@ -82,9 +84,10 @@ func (b *Battery) Render() *ui.Node {
 
 	// Unavailable state: no battery hardware.
 	if !hasInfo || status == "" {
-		return batteryRow(
+		label := "N/A"
+		return batteryRow(b.text, label,
 			ui.Image("", ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text("N/A", ui.WithStyle(unavailableTextStyle), ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(unavailableTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
@@ -100,19 +103,19 @@ func (b *Battery) Render() *ui.Node {
 
 	// Full state.
 	if capacity >= 100 || status == "Full" {
-		return batteryRow(
+		label := fmt.Sprintf("%d%%", capacity)
+		return batteryRow(b.text, label,
 			ui.Image(icon, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
-				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
 	// Charging state.
 	if status == "Charging" && capacity < 100 {
-		return batteryRow(
+		label := fmt.Sprintf("%d%%", capacity)
+		return batteryRow(b.text, label,
 			ui.Image(icon, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
-				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
@@ -127,47 +130,47 @@ func (b *Battery) Render() *ui.Node {
 		if b.blinkOn {
 			iconStyle = ui.NewStyle(ui.Foreground(whiteDim))
 		}
-		return batteryRow(
+		label := fmt.Sprintf("%d%%", capacity)
+		return batteryRow(b.text, label,
 			ui.Image(icon, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
-				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
 	// Non-blink Low state.
 	if capacity < 15 {
-		return batteryRow(
+		label := fmt.Sprintf("%d%%", capacity)
+		return batteryRow(b.text, label,
 			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerDark))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
-				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
 	// Warning (15-29%).
 	if capacity < 30 {
-		return batteryRow(
+		label := fmt.Sprintf("%d%%", capacity)
+		return batteryRow(b.text, label,
 			ui.Image(IconBatteryDischarging, ui.WithStyle(ui.NewStyle(ui.Foreground(warningAmber))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
-				ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
 
 	// Normal (>=30%, not charging, not full).
-	return batteryRow(
+	label := fmt.Sprintf("%d%%", capacity)
+	return batteryRow(b.text, label,
 		ui.Image(IconBatteryDischarging, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-		ui.Text(fmt.Sprintf("%d%%", capacity), ui.WithStyle(batteryTextStyle),
-			ui.ItemWidth(batteryValueWidth), ui.ItemHeight(16)),
+		ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 	)
 }
 
 // batteryRow is the battery-specific container row.
-func batteryRow(children ...any) *ui.Node {
+func batteryRow(text textMeasurer, label string, children ...any) *ui.Node {
 	args := []any{
 		ui.WithStyle(batterySegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
 		ui.JustifyContent(ui.JustifyCenter),
 		ui.Gap(moduleInnerGap),
-		ui.ItemWidth(batterySegmentWidth),
+		ui.ItemWidth(iconTextSegmentWidth(text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:battery"),
 	}

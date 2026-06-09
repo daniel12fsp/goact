@@ -2,6 +2,7 @@ package core
 
 import (
 	"toolkit/flex"
+	"toolkit/font"
 	"toolkit/ui"
 )
 
@@ -29,6 +30,12 @@ type AppDefinition interface {
 
 	// Close releases app resources. Called during shutdown.
 	Close() error
+}
+
+// FontProviderReceiver is implemented by apps that need the framework-owned
+// font provider for measuring text consistently with rendering.
+type FontProviderReceiver interface {
+	SetFontProvider(font.Provider)
 }
 
 // LaunchMode selects the runtime execution mode.

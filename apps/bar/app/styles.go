@@ -3,31 +3,13 @@ package app
 import "toolkit/ui"
 
 const (
-	barSegmentHeight = 28
-	barIconSize      = 16
-	segmentGap       = 6 // uniform gap between metric pills
-	moduleInnerGap   = 8 // icon/text breathing room inside each pill
-	segmentRadius    = 7 // corner radius for subtle capsules
-	barSidePadding   = 6 // padding at bar edges
-
-	// Segment widths per spec component order.
-	cpuSegmentWidth         = 80
-	ramSegmentWidth         = 138
-	diskSegmentWidth        = 138
-	batterySegmentWidth     = 96
-	volumeSegmentWidth      = 80
-	micSegmentWidth         = 80
-	dateTimeSegmentWidth    = 174
-	workspaceButtonMinWidth = 36
-
-	// Value text widths inside segments.
-	cpuValueWidth      = 38
-	ramValueWidth      = 94
-	diskValueWidth     = 94
-	batteryValueWidth  = 42
-	volumeValueWidth   = 38
-	micValueWidth      = 38
-	dateTimeValueWidth = 150
+	barSegmentHeight              = 28
+	barIconSize                   = 16
+	segmentGap                    = 6 // uniform gap between metric pills
+	moduleInnerGap                = 8 // icon/text breathing room inside each pill
+	segmentRadius                 = 7 // corner radius for subtle capsules
+	rightSegmentHorizontalPadding = 5 // left/right padding inside right-side component pills
+	workspaceButtonMinWidth       = 36
 )
 
 // ── Shared colors ──

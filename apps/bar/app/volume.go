@@ -22,6 +22,7 @@ type Volume struct {
 	signals  VolumeSignals
 	svc      VolumeService
 	interval time.Duration
+	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -35,6 +36,7 @@ func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
 	v := &Volume{
 		svc:      svc,
 		interval: pollInterval,
+		text:     defaultTextMeasurer,
 	}
 	v.signals.Level = signal.New(0.0)
 	v.signals.Muted = signal.New(false)
@@ -77,7 +79,7 @@ func (v *Volume) Render() *ui.Node {
 	hasErr := v.signals.Err.Get()
 
 	if hasErr {
-		return errorRow(IconVolumeMutedSource)
+		return errorRow(v.text, IconVolumeMutedSource)
 	}
 
 	iconSource := iconForLevel(level, muted)
@@ -90,14 +92,14 @@ func (v *Volume) Render() *ui.Node {
 		iconStyle = ui.Extend(volumeIconStyle, ui.Foreground(dangerRed))
 	}
 
-	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(volumeValueWidth), ui.ItemHeight(16))
+	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(v.text, label)), ui.ItemHeight(16))
 
 	return ui.Row(
 		ui.WithStyle(volumeSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
 		ui.JustifyContent(ui.JustifyCenter),
 		ui.Gap(moduleInnerGap),
-		ui.ItemWidth(volumeSegmentWidth),
+		ui.ItemWidth(iconTextSegmentWidth(v.text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:volume"),
 		ui.OnClick(func() {

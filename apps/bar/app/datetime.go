@@ -18,6 +18,7 @@ type DateTime struct {
 	signals  DatetimeSignals
 	svc      ClockService
 	interval time.Duration
+	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -31,6 +32,7 @@ func NewDateTime(svc ClockService, pollInterval time.Duration) *DateTime {
 	d := &DateTime{
 		svc:      svc,
 		interval: pollInterval,
+		text:     defaultTextMeasurer,
 	}
 	timeText := "--:--"
 	if svc != nil {
@@ -64,14 +66,15 @@ func (d *DateTime) Unmount() error {
 
 // Render returns the datetime render tree.
 func (d *DateTime) Render() *ui.Node {
+	label := d.signals.Time.Get()
 	return ui.Row(
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
 		ui.JustifyContent(ui.JustifyCenter),
-		ui.ItemWidth(dateTimeSegmentWidth),
+		ui.ItemWidth(textSegmentWidth(d.text, label)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:datetime"),
-		ui.Text(d.signals.Time.Get(), ui.WithStyle(dtTextStyle), ui.ItemWidth(dateTimeValueWidth), ui.ItemHeight(16)),
+		ui.Text(label, ui.WithStyle(dtTextStyle), ui.ItemWidth(metricTextWidth(d.text, label)), ui.ItemHeight(16)),
 	)
 }
 

@@ -6,6 +6,7 @@ import (
 
 	barapp "toolkit/apps/bar/app"
 	"toolkit/flex"
+	"toolkit/font"
 	toolkitimage "toolkit/image"
 	"toolkit/ui"
 )
@@ -111,6 +112,7 @@ func TestCPU_Render_Normal(t *testing.T) {
 			t.Errorf("Text content = %q, want %q", tp.Content, "42%")
 		}
 	}
+	assertIconTextSegmentWidth(t, node, "42%")
 }
 
 func TestCPU_Render_Error(t *testing.T) {
@@ -928,6 +930,7 @@ func TestDateTime_Render(t *testing.T) {
 			t.Errorf("Text content = %q, want %q", tp.Content, "4:20PM")
 		}
 	}
+	assertTextSegmentWidth(t, node, "4:20PM")
 }
 
 // ── Bar ──
@@ -987,6 +990,32 @@ func TestBar_NodeIdentity(t *testing.T) {
 	bar := barapp.NewBar(barapp.BarConfig{})
 	if id := bar.NodeIdentity(); id != "bar" {
 		t.Errorf("NodeIdentity = %q, want %q", id, "bar")
+	}
+}
+
+func TestBar_SetFontProviderUsesGlyphAdvances(t *testing.T) {
+	t.Parallel()
+	bar := barapp.NewBar(barapp.BarConfig{
+		CPUService: &fakeCPUService{usage: 42},
+		WMService:  &fakeWMService{},
+	})
+	bar.SetFontProvider(variableMetricFontProvider{})
+	bar.CPU().Signals().Usage.Set(42)
+	bar.CPU().Signals().HasUsage.Set(true)
+	bar.CPU().Signals().Err.Set(false)
+	bar.Workspace().Signals().WMDetected.Set(true)
+	bar.Workspace().Signals().Err.Set(false)
+
+	node := bar.Render(flex.Rect{Width: 1200, Height: 32})
+	rightRow := node.Children[1].(*ui.Node)
+	metricsRow := rightRow.Children[0].(*ui.Node)
+	cpuNode := metricsRow.Children[0].(*ui.Node)
+	textNode := cpuNode.Children[1].(*ui.Node)
+	if textNode.Item.Width != 19 {
+		t.Fatalf("CPU text width = %v, want real glyph advance width 19", textNode.Item.Width)
+	}
+	if cpuNode.Item.Width != 53 {
+		t.Fatalf("CPU segment width = %v, want icon + gap + glyph width + padding = 53", cpuNode.Item.Width)
 	}
 }
 
@@ -1097,16 +1126,38 @@ func assertMetricLabelFits(t *testing.T, node *ui.Node, wantLabel string) {
 	if textNode.Item == nil {
 		t.Fatal("metric text has no flex item sizing")
 	}
-	wantTextWidth := float64(utf8.RuneCountInString(wantLabel) * 7)
+	wantTextWidth := float64(utf8.RuneCountInString(wantLabel) * 8)
 	if textNode.Item.Width < wantTextWidth {
 		t.Fatalf("metric text width = %v, want at least %v", textNode.Item.Width, wantTextWidth)
 	}
 	if node.Item == nil {
 		t.Fatal("metric segment has no flex item sizing")
 	}
-	wantSegmentWidth := textNode.Item.Width + 32
-	if node.Item.Width < wantSegmentWidth {
-		t.Fatalf("metric segment width = %v, want at least %v", node.Item.Width, wantSegmentWidth)
+	wantSegmentWidth := textNode.Item.Width + 34
+	if node.Item.Width != wantSegmentWidth {
+		t.Fatalf("metric segment width = %v, want %v", node.Item.Width, wantSegmentWidth)
+	}
+}
+
+func assertIconTextSegmentWidth(t *testing.T, node *ui.Node, label string) {
+	t.Helper()
+	if node.Item == nil {
+		t.Fatal("segment has no flex item sizing")
+	}
+	want := float64(utf8.RuneCountInString(label)*8 + 16 + 8 + 10)
+	if node.Item.Width != want {
+		t.Fatalf("segment width = %v, want %v", node.Item.Width, want)
+	}
+}
+
+func assertTextSegmentWidth(t *testing.T, node *ui.Node, label string) {
+	t.Helper()
+	if node.Item == nil {
+		t.Fatal("segment has no flex item sizing")
+	}
+	want := float64(utf8.RuneCountInString(label)*8 + 10)
+	if node.Item.Width != want {
+		t.Fatalf("segment width = %v, want %v", node.Item.Width, want)
 	}
 }
 
@@ -1210,4 +1261,26 @@ func (f *fakeWMService) GetWorkspaces() ([]barapp.WorkspaceInfo, error) {
 func (f *fakeWMService) SwitchWorkspace(id string) error {
 	f.switchCalls = append(f.switchCalls, id)
 	return nil
+}
+
+type variableMetricFontProvider struct{}
+
+func (variableMetricFontProvider) Available() []string { return []string{"Iosevka Term"} }
+func (variableMetricFontProvider) Face(string, float64) (font.Face, error) {
+	return variableMetricFace{}, nil
+}
+
+type variableMetricFace struct{}
+
+func (variableMetricFace) Metrics() font.Metrics { return font.Metrics{Height: 12, LineHeight: 12} }
+func (variableMetricFace) Kerning(_, _ rune) int { return 0 }
+func (variableMetricFace) Name() string          { return "Iosevka Term" }
+func (variableMetricFace) Size() float64         { return 12 }
+func (variableMetricFace) Glyph(r rune) *font.Glyph {
+	advances := map[rune]int{'4': 5, '2': 11, '%': 3}
+	advance := advances[r]
+	if advance == 0 {
+		advance = 7
+	}
+	return &font.Glyph{ID: font.GlyphID(r), Width: advance, Height: 10, Advance: advance}
 }

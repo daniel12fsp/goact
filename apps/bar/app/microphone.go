@@ -22,6 +22,7 @@ type Microphone struct {
 	signals  MicSignals
 	svc      MicService
 	interval time.Duration
+	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -35,6 +36,7 @@ func NewMicrophone(svc MicService, pollInterval time.Duration) *Microphone {
 	m := &Microphone{
 		svc:      svc,
 		interval: pollInterval,
+		text:     defaultTextMeasurer,
 	}
 	m.signals.Level = signal.New(0.0)
 	m.signals.Muted = signal.New(false)
@@ -77,7 +79,7 @@ func (m *Microphone) Render() *ui.Node {
 	hasErr := m.signals.Err.Get()
 
 	if hasErr {
-		return errorRow(IconMicMutedSource)
+		return errorRow(m.text, IconMicMutedSource)
 	}
 
 	iconSource := IconMicActiveSource
@@ -91,14 +93,14 @@ func (m *Microphone) Render() *ui.Node {
 	}
 
 	label := fmt.Sprintf("%d%%", int(level))
-	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(micValueWidth), ui.ItemHeight(16))
+	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(m.text, label)), ui.ItemHeight(16))
 
 	return ui.Row(
 		ui.WithStyle(micSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
 		ui.JustifyContent(ui.JustifyCenter),
 		ui.Gap(moduleInnerGap),
-		ui.ItemWidth(micSegmentWidth),
+		ui.ItemWidth(iconTextSegmentWidth(m.text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:mic"),
 		ui.OnClick(func() {
