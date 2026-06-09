@@ -155,6 +155,16 @@ func (s *sysVolumeService) Volume() (float64, bool, error) {
 	return 0, false, fmt.Errorf("volume: wpctl failed: %w; pactl volume failed: %w; pactl mute failed: %w", wpctlErr, volErr, muteErr)
 }
 
+func (s *sysVolumeService) LaunchMixer() {
+	if s == nil || s.run == nil {
+		return
+	}
+	// Fire-and-forget; pavucontrol may not be installed.
+	if out, err := s.run("pavucontrol"); err != nil {
+		_ = out
+	}
+}
+
 func (s *sysVolumeService) ToggleMute() {
 	if s == nil || s.run == nil {
 		return
@@ -421,6 +431,16 @@ func (s *sysMicService) Mic() (float64, bool, error) {
 	}
 
 	return 0, false, fmt.Errorf("mic: wpctl/source failed: %w", err)
+}
+
+func (s *sysMicService) LaunchMixer() {
+	if s == nil || s.run == nil {
+		return
+	}
+	// Fire-and-forget; pavucontrol may not be installed.
+	if out, err := s.run("pavucontrol"); err != nil {
+		_ = out
+	}
 }
 
 func (s *sysMicService) ToggleMic() {

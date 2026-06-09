@@ -10,6 +10,7 @@ type VolumeService interface {
 	Volume() (level float64, muted bool, err error)
 	ToggleMute()
 	AdjustVolume(delta float64)
+	LaunchMixer()
 }
 
 // ClockService provides the current time as a formatted string.
@@ -38,6 +39,7 @@ type MicService interface {
 	Mic() (level float64, muted bool, err error)
 	ToggleMic()
 	AdjustMic(delta float64)
+	LaunchMixer()
 }
 
 // WorkspaceInfo describes a single workspace as reported by a WM.

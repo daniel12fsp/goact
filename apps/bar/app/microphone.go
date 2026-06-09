@@ -107,6 +107,7 @@ func (m *Microphone) Render() *ui.Node {
 				return
 			}
 			m.svc.ToggleMic()
+			m.svc.LaunchMixer()
 			m.refresh()
 		}),
 		ui.OnScrollUp(func() {

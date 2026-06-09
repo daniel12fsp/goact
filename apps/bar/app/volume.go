@@ -105,6 +105,7 @@ func (v *Volume) Render() *ui.Node {
 		ui.OnClick(func() {
 			if v.svc != nil {
 				v.svc.ToggleMute()
+				v.svc.LaunchMixer()
 				v.refresh()
 			}
 		}),

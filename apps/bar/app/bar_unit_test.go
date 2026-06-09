@@ -1196,6 +1196,7 @@ type fakeVolumeService struct {
 
 func (f *fakeVolumeService) Volume() (float64, bool, error) { return f.level, f.muted, nil }
 func (f *fakeVolumeService) ToggleMute()                    { f.muted = !f.muted; f.toggleCount++ }
+func (f *fakeVolumeService) LaunchMixer()                   {}
 func (f *fakeVolumeService) AdjustVolume(delta float64) {
 	f.level += delta
 	f.adjustDeltas = append(f.adjustDeltas, delta)
@@ -1239,6 +1240,7 @@ type fakeMicService struct {
 
 func (f *fakeMicService) Mic() (float64, bool, error) { return f.level, f.muted, nil }
 func (f *fakeMicService) ToggleMic()                  { f.muted = !f.muted; f.toggleCount++ }
+func (f *fakeMicService) LaunchMixer()                {}
 func (f *fakeMicService) AdjustMic(delta float64) {
 	f.level += delta
 	f.adjustDeltas = append(f.adjustDeltas, delta)
