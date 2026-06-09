@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"toolkit/core"
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -129,7 +130,7 @@ func (t *TrayBar) Render() *ui.Node {
 func (t *TrayBar) renderError(msg string) *ui.Node {
 	return ui.Row(
 		ui.WithStyle(traybarSegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(4),
 		ui.ItemWidth(iconTextSegmentWidth(t.text, msg, 4)),
 		ui.ItemHeight(barSegmentHeight),
@@ -159,7 +160,7 @@ func (t *TrayBar) renderIcons() *ui.Node {
 	// the tray host. Rendering Image copies here would create duplicates.
 	return ui.Row(
 		ui.WithStyle(traybarSegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
 		ui.ItemWidth(float64(len(icons)*t.iconSize)+rightSegmentHorizontalPadding*2),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),

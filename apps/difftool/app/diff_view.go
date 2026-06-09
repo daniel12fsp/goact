@@ -102,7 +102,7 @@ func renderHeader(result *DiffResult) *ui.Node {
 			styles.WithBorder(ui.RGB(96, 165, 250), 3),
 		)),
 		ui.ItemHeight(headerHeight),
-		ui.FlexItem(1),
+		ui.Grow(1),
 		ui.Text("Conflict Merge View",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(226, 232, 240)),
@@ -110,7 +110,7 @@ func renderHeader(result *DiffResult) *ui.Node {
 				styles.WithFontWeight(styles.FontWeightBold),
 			)),
 		),
-		ui.Spacer(ui.FlexItem(1)),
+		ui.Spacer(ui.Grow(1)),
 		renderFilePath("A:", leftName),
 		ui.Spacer(ui.ItemWidth(24)),
 		renderFilePath("B:", rightName),
@@ -143,15 +143,15 @@ func renderFooter() *ui.Node {
 			ui.Background(ui.RGB(11, 15, 25)),
 		)),
 		ui.ItemHeight(footerHeight),
-		ui.FlexItem(1),
-		ui.Spacer(ui.FlexItem(1)),
+		ui.Grow(1),
+		ui.Spacer(ui.Grow(1)),
 		ui.Text("[PgUp/PgDn] Scroll",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(71, 85, 105)),
 				ui.FontSize(11),
 			)),
 		),
-		ui.Spacer(ui.FlexItem(1)),
+		ui.Spacer(ui.Grow(1)),
 	)
 }
 
@@ -184,7 +184,7 @@ func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, se
 		ui.WithFocusVisible(focusStyle),
 		ui.WithTabIndex(tabIndex),
 		ui.ItemHeight(float64(bodyHeight)),
-		ui.FlexItem(1),
+		ui.Grow(1),
 	}
 	if side == paneLeft {
 		rowArgs = append(rowArgs, ui.WithAutoFocus())
@@ -202,7 +202,7 @@ func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, se
 	if remaining > 0 {
 		rowArgs = append(rowArgs, ui.Rect(
 			ui.ItemHeight(float64(remaining)),
-			ui.FlexItem(1),
+			ui.Grow(1),
 			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
 		))
 	}
@@ -282,12 +282,12 @@ func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 					ui.FontSize(diffFontSize),
 					ui.FontName("monospace"),
 				)),
-				ui.FlexItem(1),
+				ui.Grow(1),
 				ui.FlexShrink(1),
 			),
 		)
 	default:
-		rowArgs = append(rowArgs, ui.Spacer(ui.FlexItem(1)))
+		rowArgs = append(rowArgs, ui.Spacer(ui.Grow(1)))
 	}
 
 	return ui.Row(rowArgs...)
@@ -320,7 +320,7 @@ func rowAppearance(op DiffOp, _ paneSide) (bg styles.Descriptor, markerColor sty
 
 func renderModifiedSpans(spans []ModifiedSpan) *ui.Node {
 	children := make([]any, 0, len(spans)+1)
-	children = append(children, ui.FlexItem(1), ui.FlexShrink(1))
+	children = append(children, ui.Grow(1), ui.FlexShrink(1))
 	for _, sp := range spans {
 		s := ui.NewStyle(
 			ui.Foreground(ui.RGB(226, 232, 240)),
@@ -470,7 +470,7 @@ func renderGutterRow(line DiffLine, absIdx int, onMergeLR, onMergeRL func(int)) 
 	}
 
 	// Fill remaining gutter width.
-	children = append(children, ui.Spacer(ui.FlexItem(1)))
+	children = append(children, ui.Spacer(ui.Grow(1)))
 
 	return ui.Row(children...)
 }

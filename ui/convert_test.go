@@ -90,8 +90,8 @@ func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {
 	t.Parallel()
 
 	root := Col(
-		JustifyContent(JustifyCenter),
-		AlignItems(AlignCenter),
+		JustifyContent(flex.JustifyCenter),
+		AlignItems(flex.AlignItemsCenter),
 		sizedComponent{},
 	)
 

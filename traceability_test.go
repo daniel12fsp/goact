@@ -116,7 +116,7 @@ var finalGoals = []goal{
 	{
 		Name:     "Fake seam testing via headless and x11 seams",
 		Packages: []string{"apps/bar/app", "renderer/x11", "adapter/headless", "testkit"},
-		Tests:    []string{"renderer/x11/renderer_seams_test.go", "adapter/headless/driver_test.go", "testkit/testkit_test.go"},
+		Tests:    []string{"renderer/headless/renderer_test.go", "adapter/headless/driver_test.go", "testkit/testkit_test.go"},
 	},
 	{
 		Name:     "Package boundary enforcement (import rules)",

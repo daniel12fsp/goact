@@ -228,7 +228,7 @@ func (tv *TreeView[T]) Render(props any) *ui.Node {
 	args := make([]any, 0, 4+len(children))
 	args = append(args,
 		ui.ItemHeight(visibleHeight),
-		ui.FlexItem(1),
+		ui.Grow(1),
 		ui.OnScrollUp(func() { tv.ScrollBy(-1) }),
 		ui.OnScrollDown(func() { tv.ScrollBy(1) }),
 	)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -96,8 +97,8 @@ func (v *Volume) Render() *ui.Node {
 
 	return ui.Row(
 		ui.WithStyle(volumeSegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(iconTextSegmentWidth(v.text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),

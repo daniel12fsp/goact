@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -167,8 +168,8 @@ func (b *Battery) Render() *ui.Node {
 func batteryRow(text textMeasurer, label string, children ...any) *ui.Node {
 	args := []any{
 		ui.WithStyle(batterySegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(iconTextSegmentWidth(text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),

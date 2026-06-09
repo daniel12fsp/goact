@@ -3,6 +3,7 @@ package app
 import (
 	"toolkit/core"
 	"toolkit/cursor"
+	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -54,8 +55,8 @@ func (s *SampleInput) NodeIdentity() string { return "sample-input" }
 // Render returns the input's render tree.
 func (s *SampleInput) Render(props any) *ui.Node {
 	return ui.Col(
-		ui.JustifyContent(ui.JustifyCenter),
-		ui.AlignItems(ui.AlignCenter),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
 		ui.ItemWidth(292),
 		ui.ItemHeight(42),
 		ui.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.binding.Props.Placeholder,

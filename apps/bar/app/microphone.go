@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -96,8 +97,8 @@ func (m *Microphone) Render() *ui.Node {
 
 	b := ui.Row(
 		ui.WithStyle(micSegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(iconTextSegmentWidth(m.text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),

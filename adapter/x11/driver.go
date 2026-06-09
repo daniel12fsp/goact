@@ -236,6 +236,9 @@ func (d *Driver) DrawFrameBuffer(buf core.FrameBuffer) error {
 }
 
 // DrawPixelBuffer writes an RGBA pixel buffer into the visible X11 window.
+// If the buffer dimensions differ from the current window size (e.g. during
+// a resize), the buffer is drawn at its own dimensions — X11 will clip to
+// the window boundary automatically.
 func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -246,13 +249,10 @@ func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
 	if buf == nil {
 		return ferror.Errorf("x11", "DrawPixelBuffer", "nil_buf", nil)
 	}
-	w, h := d.window.Size()
-	if buf.Width != w || buf.Height != h {
-		return ferror.ErrorfWith("x11", "DrawPixelBuffer", nil, "buf=%dx%d win=%dx%d", buf.Width, buf.Height, w, h)
-	}
+	bw, bh := buf.Width, buf.Height
 
 	const maxChunkBytes = 240 * 1024
-	rowBytes := w * 4
+	rowBytes := bw * 4
 	rowsPerChunk := maxChunkBytes / rowBytes
 	if rowsPerChunk < 1 {
 		rowsPerChunk = 1
@@ -263,10 +263,10 @@ func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
 	gc := d.window.GC()
 	depth := d.window.Screen().RootDepth
 
-	for y := 0; y < h; y += rowsPerChunk {
+	for y := 0; y < bh; y += rowsPerChunk {
 		chunkH := rowsPerChunk
-		if y+chunkH > h {
-			chunkH = h - y
+		if y+chunkH > bh {
+			chunkH = bh - y
 		}
 		start := y * rowBytes
 		end := start + chunkH*rowBytes
@@ -276,7 +276,7 @@ func (d *Driver) DrawPixelBuffer(buf *adapter.PixelBuffer) error {
 			xproto.ImageFormatZPixmap,
 			drawable,
 			gc,
-			uint16(w), uint16(chunkH),
+			uint16(bw), uint16(chunkH),
 			0, int16(y),
 			0,
 			depth,

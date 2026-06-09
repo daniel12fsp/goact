@@ -2,6 +2,7 @@ package ui
 
 import (
 	"toolkit/cursor"
+	"toolkit/flex"
 	"toolkit/styles"
 )
 
@@ -87,27 +88,27 @@ func WithAutoFocus() Option {
 // --- Flex container options ---
 
 // Dir sets the main axis direction.
-func Dir(d Direction) Option {
+func Dir(d flex.Direction) Option {
 	return func(c *nodeConfig) { c.direction = d }
 }
 
 // JustifyContent sets main-axis alignment.
-func JustifyContent(j Justify) Option {
+func JustifyContent(j flex.Justify) Option {
 	return func(c *nodeConfig) { c.justifyContent = j }
 }
 
 // AlignItems sets cross-axis alignment for children.
-func AlignItems(a Align) Option {
+func AlignItems(a flex.AlignItems) Option {
 	return func(c *nodeConfig) { c.alignItems = a }
 }
 
 // AlignContent sets cross-axis alignment for wrapped lines.
-func AlignContent(a Align) Option {
+func AlignContent(a flex.AlignContent) Option {
 	return func(c *nodeConfig) { c.alignContent = a }
 }
 
 // FlexWrap sets wrapping behavior.
-func FlexWrap(w Wrap) Option {
+func FlexWrap(w flex.Wrap) Option {
 	return func(c *nodeConfig) { c.wrap = w }
 }
 
@@ -123,8 +124,8 @@ func CrossGap(g float64) Option {
 
 // --- Flex item options ---
 
-// FlexItem sets the flex grow factor for a child in a flex container.
-func FlexItem(grow float64) Option {
+// Grow sets the flex grow factor for a child in a flex container.
+func Grow(grow float64) Option {
 	return func(c *nodeConfig) { c.grow = grow }
 }
 
@@ -169,7 +170,7 @@ func ItemOrder(n int) Option {
 }
 
 // AlignSelf sets the cross-axis alignment override for a flex child.
-func AlignSelf(a Align) Option {
+func AlignSelf(a flex.AlignSelf) Option {
 	return func(c *nodeConfig) { c.alignSelf = &a }
 }
 

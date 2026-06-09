@@ -5,6 +5,7 @@ import (
 
 	"toolkit/core"
 	"toolkit/cursor"
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -64,8 +65,8 @@ func (c *SampleCount) Render(props any) *ui.Node {
 	countStr := strconv.Itoa(n)
 
 	return ui.Row(
-		ui.JustifyContent(ui.JustifyCenter),
-		ui.AlignItems(ui.AlignCenter),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(12),
 		ui.WithStyle(counterPanel),
 		ui.ItemWidth(292),

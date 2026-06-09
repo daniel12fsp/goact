@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"toolkit/core"
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -86,7 +87,7 @@ func (w *Workspace) Render() *ui.Node {
 	if !detected {
 		return ui.Row(
 			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(ui.AlignCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),
 			ui.Text("No WM", ui.WithStyle(workspaceNotDetectedStyle), ui.ItemHeight(16)),
@@ -97,7 +98,7 @@ func (w *Workspace) Render() *ui.Node {
 	if hasErr && !transient {
 		return ui.Row(
 			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(ui.AlignCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.Gap(4),
 			ui.WithInstanceKey("bar:workspace"),
@@ -117,7 +118,7 @@ func (w *Workspace) Render() *ui.Node {
 	if len(ws) == 0 {
 		return ui.Row(
 			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(ui.AlignCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),
 		)
@@ -187,7 +188,7 @@ func (w *Workspace) Render() *ui.Node {
 	return ui.Row(
 		append([]any{
 			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(ui.AlignCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
 			ui.Gap(segmentGap),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),

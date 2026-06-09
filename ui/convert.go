@@ -293,25 +293,14 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
 	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
 	rn.TabIndex = p.TabIndex
 	rn.AutoFocus = p.AutoFocus
-	c := flex.Container{
-		Direction:      convertDirection(p.Direction),
-		JustifyContent: convertJustify(p.JustifyContent),
-		AlignItems:     convertAlign(p.AlignItems),
-		AlignContent:   convertAlignContent(p.AlignContent),
-		Wrap:           convertWrap(p.Wrap),
-		Gap:            p.Gap,
-		CrossGap:       p.CrossGap,
-		Padding:        p.Padding,
-		Margin:         p.Margin,
-	}
 	flex.WithContainer(rn,
-		flex.WithDirection(c.Direction),
-		flex.WithJustifyContent(c.JustifyContent),
-		flex.WithAlignItems(c.AlignItems),
-		flex.WithAlignContent(c.AlignContent),
-		flex.WithWrap(c.Wrap),
-		flex.WithGap(c.Gap),
-		flex.WithCrossGap(c.CrossGap),
+		flex.WithDirection(p.Direction),
+		flex.WithJustifyContent(p.JustifyContent),
+		flex.WithAlignItems(p.AlignItems),
+		flex.WithAlignContent(p.AlignContent),
+		flex.WithWrap(p.Wrap),
+		flex.WithGap(p.Gap),
+		flex.WithCrossGap(p.CrossGap),
 	)
 	if p.OnClick != nil || p.OnScrollUp != nil || p.OnScrollDown != nil {
 		rn.EventActions = make(map[string]render.ActionID)
@@ -327,132 +316,20 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
 	}
 }
 
-func convertDirection(d Direction) flex.Direction {
-	switch d {
-	case DirectionRow:
-		return flex.DirectionRow
-	case DirectionColumn:
-		return flex.DirectionColumn
-	case DirectionRowReverse:
-		return flex.DirectionRowReverse
-	case DirectionColumnReverse:
-		return flex.DirectionColumnReverse
-	default:
-		return flex.DirectionRow
-	}
-}
-
-func convertJustify(j Justify) flex.Justify {
-	switch j {
-	case JustifyFlexStart:
-		return flex.JustifyFlexStart
-	case JustifyFlexEnd:
-		return flex.JustifyFlexEnd
-	case JustifyCenter:
-		return flex.JustifyCenter
-	case JustifySpaceBetween:
-		return flex.JustifySpaceBetween
-	case JustifySpaceAround:
-		return flex.JustifySpaceAround
-	case JustifySpaceEvenly:
-		return flex.JustifySpaceEvenly
-	default:
-		return flex.JustifyFlexStart
-	}
-}
-
-func convertAlign(a Align) flex.AlignItems {
-	switch a {
-	case AlignFlexStart:
-		return flex.AlignItemsFlexStart
-	case AlignFlexEnd:
-		return flex.AlignItemsFlexEnd
-	case AlignCenter:
-		return flex.AlignItemsCenter
-	case AlignStretch:
-		return flex.AlignItemsStretch
-	case AlignBaseline:
-		return flex.AlignItemsBaseline
-	default:
-		return flex.AlignItemsStretch
-	}
-}
-
-func convertAlignContent(a Align) flex.AlignContent {
-	switch a {
-	case AlignFlexStart:
-		return flex.AlignContentFlexStart
-	case AlignFlexEnd:
-		return flex.AlignContentFlexEnd
-	case AlignCenter:
-		return flex.AlignContentCenter
-	default:
-		return flex.AlignContentStretch
-	}
-}
-
-func convertWrap(w Wrap) flex.Wrap {
-	switch w {
-	case WrapNoWrap:
-		return flex.WrapNoWrap
-	case WrapWrap:
-		return flex.WrapWrap
-	case WrapReverse:
-		return flex.WrapReverse
-	default:
-		return flex.WrapNoWrap
-	}
-}
-
-func convertFlexItem(rn *render.RenderNode, item *FlexItemProps) {
-	it := flex.Item{
-		Width:     item.Width,
-		Height:    item.Height,
-		MinWidth:  item.MinWidth,
-		MaxWidth:  item.MaxWidth,
-		MinHeight: item.MinHeight,
-		MaxHeight: item.MaxHeight,
-		Grow:      item.Grow,
-		Shrink:    item.Shrink,
-		Order:     item.Order,
-		Padding:   item.Padding,
-		Border:    item.Border,
-		Margin:    item.Margin,
-	}
-	if item.AlignSelf != nil {
-		as := convertAlignSelf(*item.AlignSelf)
-		it.AlignSelf = &as
-	}
+func convertFlexItem(rn *render.RenderNode, item *flex.Item) {
 	flex.WithItem(rn,
-		flex.WithItemWidth(it.Width),
-		flex.WithItemHeight(it.Height),
-		flex.WithItemMinWidth(it.MinWidth),
-		flex.WithItemMaxWidth(it.MaxWidth),
-		flex.WithItemMinHeight(it.MinHeight),
-		flex.WithItemMaxHeight(it.MaxHeight),
-		flex.WithItemGrow(it.Grow),
-		flex.WithItemShrink(it.Shrink),
-		flex.WithItemOrder(it.Order),
+		flex.WithItemWidth(item.Width),
+		flex.WithItemHeight(item.Height),
+		flex.WithItemMinWidth(item.MinWidth),
+		flex.WithItemMaxWidth(item.MaxWidth),
+		flex.WithItemMinHeight(item.MinHeight),
+		flex.WithItemMaxHeight(item.MaxHeight),
+		flex.WithItemGrow(item.Grow),
+		flex.WithItemShrink(item.Shrink),
+		flex.WithItemOrder(item.Order),
 	)
-	if it.AlignSelf != nil {
-		flex.WithItem(rn, flex.WithItemAlignSelf(*it.AlignSelf))
-	}
-}
-
-func convertAlignSelf(a Align) flex.AlignSelf {
-	switch a {
-	case AlignFlexStart:
-		return flex.AlignSelfFlexStart
-	case AlignFlexEnd:
-		return flex.AlignSelfFlexEnd
-	case AlignCenter:
-		return flex.AlignSelfCenter
-	case AlignStretch:
-		return flex.AlignSelfStretch
-	case AlignBaseline:
-		return flex.AlignSelfBaseline
-	default:
-		return flex.AlignSelfAuto
+	if item.AlignSelf != nil {
+		flex.WithItem(rn, flex.WithItemAlignSelf(*item.AlignSelf))
 	}
 }
 

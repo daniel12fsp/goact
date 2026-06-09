@@ -1,19 +1,13 @@
-// Package flex implements CSS Flexbox content-box layout logic.
+// Package flex implements flexbox layout computation.
 //
-// # Compatibility Preview
-//
-// This package provides a CSS Flexbox content-box compatibility preview.
 // Layout is computed for horizontal-tb left-to-right writing mode with
-// content-box sizing only. The canonical API uses builder functions:
+// content-box sizing. The canonical API uses RenderNode metadata:
 //
-//	flex.Row(flex.Child(a), flex.Child(b)).WithContainer(...).Node()
-//	flex.Col(flex.Child(a)).WithContainer(...).Node()
+//	flex.WithContainer(node, flex.WithDirection(flex.DirectionRow), ...)
+//	flex.WithItem(node, flex.WithItemGrow(1), ...)
 //
-// # Unsupported Features
-//
-//   - box-sizing: border-box is explicitly rejected at builder finalization.
-//   - Vertical writing modes and RTL direction are out of scope.
-//   - CSS flex shorthand is not supported in v1.
+// The ui package provides the high-level declarative API. The flex
+// package provides the low-level layout engine consumed by layout.
 //
 // # Known Failures
 //

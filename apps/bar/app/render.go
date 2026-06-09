@@ -182,7 +182,7 @@ func (b *Bar) Close() error { return b.Unmount() }
 // Layout: space-between Row with workspace on left, metrics + traybar on right.
 func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	// Metrics zone: all metric segments packed together.
-	metricsArgs := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(segmentGap)}
+	metricsArgs := []any{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
 	for _, r := range []*ui.Node{
 		b.cpu.Render(),
 		b.ram.Render(),
@@ -199,7 +199,7 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	metricsRow := ui.Row(metricsArgs...)
 
 	// Right zone: metrics row followed by traybar.
-	rightChildren := []any{ui.AlignItems(ui.AlignCenter), ui.Gap(segmentGap)}
+	rightChildren := []any{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
 	if metricsRow != nil {
 		rightChildren = append(rightChildren, metricsRow)
 	}
@@ -210,8 +210,8 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 
 	return ui.Row(
 		ui.WithStyle(barStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifySpaceBetween),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifySpaceBetween),
 		ui.Gap(0),
 		b.workspace.Render(),
 		rightRow,

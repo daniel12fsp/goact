@@ -166,9 +166,10 @@ func Must(n *render.RenderNode, err error) *render.RenderNode {
 // ItemOption is a functional option for configuring an Item.
 type ItemOption func(*Item)
 
-// NewItem creates an Item with the given options and zero defaults.
+// NewItem creates an Item with the given options and HTML-matching defaults:
+// flex-shrink defaults to 1 (HTML default), grow to 0, order to 0.
 func NewItem(opts ...ItemOption) Item {
-	it := Item{}
+	it := Item{Shrink: 1}
 	for _, o := range opts {
 		o(&it)
 	}

@@ -1,5 +1,7 @@
 package ui
 
+import "toolkit/flex"
+
 // Option is a functional option for element constructors.
 type Option func(*nodeConfig)
 
@@ -26,11 +28,11 @@ type nodeConfig struct {
 	textAlign         int // core.InputAlignment for button text
 
 	// Flex container fields
-	direction      Direction
-	justifyContent Justify
-	alignItems     Align
-	alignContent   Align
-	wrap           Wrap
+	direction      flex.Direction
+	justifyContent flex.Justify
+	alignItems     flex.AlignItems
+	alignContent   flex.AlignContent
+	wrap           flex.Wrap
 	gap            float64
 	crossGap       float64
 
@@ -44,16 +46,16 @@ type nodeConfig struct {
 	grow      float64
 	shrink    float64
 	order     int
-	alignSelf *Align
+	alignSelf *flex.AlignSelf
 }
 
 func applyOpts(opts []Option) nodeConfig {
 	var cfg nodeConfig
-	cfg.direction = DirectionRow
-	cfg.justifyContent = JustifyFlexStart
-	cfg.alignItems = AlignStretch
-	cfg.alignContent = AlignStretch
-	cfg.wrap = WrapNoWrap
+	cfg.direction = flex.DirectionRow
+	cfg.justifyContent = flex.JustifyFlexStart
+	cfg.alignItems = flex.AlignItemsStretch
+	cfg.alignContent = flex.AlignContentStretch
+	cfg.wrap = flex.WrapNoWrap
 	for _, o := range opts {
 		o(&cfg)
 	}

@@ -133,7 +133,7 @@ func buildUILeaf(node FlexTreeNode) (*ui.Node, error) {
 }
 
 func applyItemOpts(n *ui.Node, opts *ItemOptions) {
-	n.Item = &ui.FlexItemProps{}
+	n.Item = &flex.Item{Shrink: 1}
 	if opts.Width != "" {
 		if v, err := flex.ParsePXLength(opts.Width); err == nil {
 			n.Item.Width = v.Value
@@ -189,19 +189,19 @@ func containerOpts(opts *ContainerOptions) []ui.Option {
 	if opts.Direction != "" {
 		switch opts.Direction {
 		case "column":
-			out = append(out, ui.Dir(ui.DirectionColumn))
+			out = append(out, ui.Dir(flex.DirectionColumn))
 		case "row-reverse":
-			out = append(out, ui.Dir(ui.DirectionRowReverse))
+			out = append(out, ui.Dir(flex.DirectionRowReverse))
 		case "column-reverse":
-			out = append(out, ui.Dir(ui.DirectionColumnReverse))
+			out = append(out, ui.Dir(flex.DirectionColumnReverse))
 		}
 	}
 	if opts.Wrap != "" {
 		switch opts.Wrap {
 		case "wrap":
-			out = append(out, ui.FlexWrap(ui.WrapWrap))
+			out = append(out, ui.FlexWrap(flex.WrapWrap))
 		case "reverse":
-			out = append(out, ui.FlexWrap(ui.WrapReverse))
+			out = append(out, ui.FlexWrap(flex.WrapReverse))
 		}
 	}
 	if opts.JustifyContent != "" {
@@ -220,38 +220,38 @@ func containerOpts(opts *ContainerOptions) []ui.Option {
 	return out
 }
 
-func parseJustify(s string) ui.Justify {
+func parseJustify(s string) flex.Justify {
 	switch s {
 	case "flex-start":
-		return ui.JustifyFlexStart
+		return flex.JustifyFlexStart
 	case "flex-end":
-		return ui.JustifyFlexEnd
+		return flex.JustifyFlexEnd
 	case "center":
-		return ui.JustifyCenter
+		return flex.JustifyCenter
 	case "space-between":
-		return ui.JustifySpaceBetween
+		return flex.JustifySpaceBetween
 	case "space-around":
-		return ui.JustifySpaceAround
+		return flex.JustifySpaceAround
 	case "space-evenly":
-		return ui.JustifySpaceEvenly
+		return flex.JustifySpaceEvenly
 	}
-	return ui.JustifyFlexStart
+	return flex.JustifyFlexStart
 }
 
-func parseAlign(s string) ui.Align {
+func parseAlign(s string) flex.AlignItems {
 	switch s {
 	case "flex-start":
-		return ui.AlignFlexStart
+		return flex.AlignItemsFlexStart
 	case "flex-end":
-		return ui.AlignFlexEnd
+		return flex.AlignItemsFlexEnd
 	case "center":
-		return ui.AlignCenter
+		return flex.AlignItemsCenter
 	case "stretch":
-		return ui.AlignStretch
+		return flex.AlignItemsStretch
 	case "baseline":
-		return ui.AlignBaseline
+		return flex.AlignItemsBaseline
 	}
-	return ui.AlignStretch
+	return flex.AlignItemsStretch
 }
 
 func styleOpts(s *StyleNode) []styles.Option {

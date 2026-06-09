@@ -1,6 +1,7 @@
 package app
 
 import (
+	"toolkit/flex"
 	"toolkit/styles"
 	"toolkit/ui"
 )
@@ -10,8 +11,8 @@ func errorRow(text textMeasurer, iconSource string) *ui.Node {
 	label := "ERR"
 	return ui.Row(
 		ui.WithStyle(segmentBaseStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(iconTextSegmentWidth(text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),
@@ -41,8 +42,8 @@ func metricRowWithStyles(text textMeasurer, iconSource, label string,
 	fitSegmentWidth := iconTextSegmentWidth(text, label, moduleInnerGap)
 	return ui.Row(
 		ui.WithStyle(segStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
 		ui.ItemWidth(fitSegmentWidth),
 		ui.ItemHeight(barSegmentHeight),

@@ -166,7 +166,7 @@ func (m *Modal) Render() *ui.Node {
 				ui.Background(ui.RGB(51, 65, 85)),
 				ui.Padding(12),
 			)),
-			ui.AlignItems(ui.AlignCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
 			ui.Text(m.title,
 				ui.WithStyle(ui.NewStyle(
 					ui.Foreground(ui.RGB(226, 232, 240)),
@@ -187,7 +187,7 @@ func (m *Modal) Render() *ui.Node {
 					ui.Padding(16),
 				)),
 				ui.OnClick(func() {}),
-				ui.Col(ui.FlexItem(1), m.body),
+				ui.Col(ui.Grow(1), m.body),
 			),
 		)
 	}
@@ -229,8 +229,8 @@ func (m *Modal) Render() *ui.Node {
 			ui.Background(ui.RGB(17, 24, 39)),
 			ui.Padding(12),
 		)),
-		ui.AlignItems(ui.AlignCenter),
-		ui.Spacer(ui.FlexItem(1)),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.Spacer(ui.Grow(1)),
 	)
 	footerChildren = append(footerChildren, btnChildren...)
 	footerChildren = append(footerChildren, ui.Spacer(ui.ItemWidth(12)))
@@ -256,8 +256,8 @@ func (m *Modal) Render() *ui.Node {
 	centeringRow := ui.Row(
 		ui.ItemWidth(vpW),
 		ui.ItemHeight(vpH),
-		ui.JustifyContent(ui.JustifyCenter),
-		ui.AlignItems(ui.AlignCenter),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
 		dialog,
 	)
 

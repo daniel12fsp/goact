@@ -363,34 +363,6 @@ func TestHeadlessAdapterProvidesSeamForTesting(t *testing.T) {
 	}
 }
 
-// TestX11RendererHasSeamLayer verifies that renderer/x11 uses seam
-// function pointers for GL operations, enabling deterministic testing
-// without a GPU or display server.
-func TestX11RendererHasSeamLayer(t *testing.T) {
-	t.Parallel()
-
-	root := repoRoot()
-	seamFile := filepath.Join(root, "renderer/x11/renderer_seams.go")
-	data, err := os.ReadFile(seamFile)
-	if err != nil {
-		t.Fatalf("read renderer_seams.go: %v (X11 renderer must have seam layer)", err)
-	}
-
-	required := []string{
-		"RendererSeams",
-		"DefaultRendererSeams",
-		"TextureCreateFunc",
-		"RendererCapabilities",
-		"DiagnosticSink",
-	}
-	content := string(data)
-	for _, r := range required {
-		if !strings.Contains(content, r) {
-			t.Errorf("renderer_seams.go missing required type/func %q", r)
-		}
-	}
-}
-
 // TestFakeDocsAreDeprecated verifies that the deprecated fake packages
 // (adapter/fake, renderer/fake) contain doc comments pointing to the
 // replacement (testkit and headless packages).

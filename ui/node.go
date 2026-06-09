@@ -4,6 +4,7 @@ package ui
 
 import (
 	"toolkit/cursor"
+	"toolkit/flex"
 	"toolkit/styles"
 )
 
@@ -38,7 +39,7 @@ type Node struct {
 	Props       any
 	Children    []any // *Node | Component | Func
 	InstanceKey InstanceKey
-	Item        *FlexItemProps
+	Item        *flex.Item
 }
 
 // Component is the contract for a stateful, lazily-rendered UI component.
@@ -113,85 +114,13 @@ type InputProps struct {
 
 // FlexProps carries layout and interaction configuration for KindRow/KindCol containers.
 type FlexProps struct {
-	Direction      Direction
-	JustifyContent Justify
-	AlignItems     Align
-	AlignContent   Align
-	Wrap           Wrap
-	Gap            float64
-	CrossGap       float64
-	Padding        [4]float64
-	Margin         [4]float64
-	Style          styles.Descriptor
-	Focused        styles.Descriptor
-	FocusVisible   styles.Descriptor
-	TabIndex       int
-	AutoFocus      bool
-	OnClick        func()
-	OnScrollUp     func()
-	OnScrollDown   func()
+	flex.Container
+	Style        styles.Descriptor
+	Focused      styles.Descriptor
+	FocusVisible styles.Descriptor
+	TabIndex     int
+	AutoFocus    bool
+	OnClick      func()
+	OnScrollUp   func()
+	OnScrollDown func()
 }
-
-// FlexItemProps carries item-sizing configuration for children of flex containers.
-type FlexItemProps struct {
-	Width     float64
-	Height    float64
-	MinWidth  float64
-	MaxWidth  float64
-	MinHeight float64
-	MaxHeight float64
-	Grow      float64
-	Shrink    float64
-	Basis     float64
-	Order     int
-	AlignSelf *Align
-	Padding   [4]float64
-	Border    [4]float64
-	Margin    [4]float64
-}
-
-// Direction defines the main axis for flex containers.
-type Direction uint8
-
-// Direction constants.
-const (
-	DirectionRow Direction = iota
-	DirectionColumn
-	DirectionRowReverse
-	DirectionColumnReverse
-)
-
-// Justify defines main-axis alignment.
-type Justify uint8
-
-// Justify constants.
-const (
-	JustifyFlexStart Justify = iota
-	JustifyFlexEnd
-	JustifyCenter
-	JustifySpaceBetween
-	JustifySpaceAround
-	JustifySpaceEvenly
-)
-
-// Align defines cross-axis alignment.
-type Align uint8
-
-// Align constants.
-const (
-	AlignFlexStart Align = iota
-	AlignFlexEnd
-	AlignCenter
-	AlignStretch
-	AlignBaseline
-)
-
-// Wrap defines wrapping behavior.
-type Wrap uint8
-
-// Wrap constants.
-const (
-	WrapNoWrap Wrap = iota
-	WrapWrap
-	WrapReverse
-)

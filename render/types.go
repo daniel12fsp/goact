@@ -137,6 +137,36 @@ type RenderTree struct {
 	Theme theme.ID
 }
 
+// DrawOpType classifies a draw operation beyond the render node Kind.
+type DrawOpType uint8
+
+const (
+	DrawOpFill DrawOpType = iota
+	DrawOpText
+	DrawOpRect
+	DrawOpClear
+	DrawOpUnknown
+)
+
+func (t DrawOpType) String() string {
+	switch t {
+	case DrawOpFill:
+		return "Fill"
+	case DrawOpText:
+		return "Text"
+	case DrawOpRect:
+		return "Rect"
+	case DrawOpClear:
+		return "Clear"
+	default:
+		return "Unknown"
+	}
+}
+
+func (t DrawOpType) Valid() bool {
+	return t >= DrawOpFill && t <= DrawOpUnknown
+}
+
 // DrawOp represents a single drawing operation.
 type DrawOp struct {
 	Type        DrawOpType // platform-neutral operation category
@@ -145,6 +175,29 @@ type DrawOp struct {
 	Style       styles.ID
 	Z           int // draw order, higher is on top
 	Payload     any // arbitrary payload data
+}
+
+// DrawFillPayload carries data for a fill operation.
+type DrawFillPayload struct {
+	X, Y, Width, Height int
+	Color               uint32 // packed RGBA color
+}
+
+// DrawTextPayload carries data for a text operation.
+type DrawTextPayload struct {
+	X, Y   int
+	Text   string
+	Size   int // font size in points or pixels
+	Color  uint32
+	Bold   bool
+	Italic bool
+}
+
+// DrawRectPayload carries data for a rectangle outline operation.
+type DrawRectPayload struct {
+	X, Y, Width, Height int
+	StrokeWidth         int
+	Color               uint32
 }
 
 // Frame describes a render frame with timing metadata.

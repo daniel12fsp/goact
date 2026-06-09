@@ -2,7 +2,6 @@ package flex
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"toolkit/render"
@@ -271,24 +270,4 @@ func TestMust_PanicsOnError(t *testing.T) {
 		}
 	}()
 	Must(nil, fmt.Errorf("test error"))
-}
-
-func TestMust_PanicsOnAggregatedError(t *testing.T) {
-	agg := &AggregatedError{}
-	agg.Add("root", "flex-direction", "sideways", "invalid direction token")
-
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("Must did not panic on AggregatedError")
-		}
-		err, ok := r.(error)
-		if !ok {
-			t.Fatalf("Must panic value = %T(%v), want error", r, r)
-		}
-		if !strings.Contains(err.Error(), "sideways") {
-			t.Errorf("Must panic error should mention 'sideways', got: %s", err.Error())
-		}
-	}()
-	Must(nil, agg)
 }

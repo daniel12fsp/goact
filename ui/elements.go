@@ -2,6 +2,7 @@ package ui
 
 import (
 	"toolkit/cursor"
+	"toolkit/flex"
 	"toolkit/styles"
 )
 
@@ -230,21 +231,23 @@ func flexNode(kind Kind, args ...any) *Node {
 	cfg := applyOpts(opts)
 
 	fp := &FlexProps{
-		Direction:      cfg.direction,
-		JustifyContent: cfg.justifyContent,
-		AlignItems:     cfg.alignItems,
-		AlignContent:   cfg.alignContent,
-		Wrap:           cfg.wrap,
-		Gap:            cfg.gap,
-		CrossGap:       cfg.crossGap,
-		OnClick:        cfg.onClick,
-		OnScrollUp:     cfg.onScrollUp,
-		OnScrollDown:   cfg.onScrollDown,
-		TabIndex:       cfg.tabIndex,
-		AutoFocus:      cfg.autoFocus,
+		Container: flex.Container{
+			Direction:      cfg.direction,
+			JustifyContent: cfg.justifyContent,
+			AlignItems:     cfg.alignItems,
+			AlignContent:   cfg.alignContent,
+			Wrap:           cfg.wrap,
+			Gap:            cfg.gap,
+			CrossGap:       cfg.crossGap,
+		},
+		OnClick:      cfg.onClick,
+		OnScrollUp:   cfg.onScrollUp,
+		OnScrollDown: cfg.onScrollDown,
+		TabIndex:     cfg.tabIndex,
+		AutoFocus:    cfg.autoFocus,
 	}
 	if kind == KindCol {
-		fp.Direction = DirectionColumn
+		fp.Direction = flex.DirectionColumn
 	}
 	if cfg.style != nil {
 		fp.Style = getStyle(cfg.style)
@@ -272,8 +275,8 @@ func hasItemOpts(cfg nodeConfig) bool {
 		cfg.order != 0 || cfg.alignSelf != nil
 }
 
-func buildFlexItem(cfg nodeConfig) *FlexItemProps {
-	return &FlexItemProps{
+func buildFlexItem(cfg nodeConfig) *flex.Item {
+	return &flex.Item{
 		Width:     cfg.width,
 		Height:    cfg.height,
 		MinWidth:  cfg.minWidth,
@@ -282,7 +285,6 @@ func buildFlexItem(cfg nodeConfig) *FlexItemProps {
 		MaxHeight: cfg.maxHeight,
 		Grow:      cfg.grow,
 		Shrink:    cfg.shrink,
-		Basis:     0,
 		Order:     cfg.order,
 		AlignSelf: cfg.alignSelf,
 	}

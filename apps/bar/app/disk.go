@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -99,8 +100,8 @@ func (d *Disk) Render() *ui.Node {
 		label := "0%"
 		return ui.Row(
 			ui.WithStyle(diskSegmentStyle),
-			ui.AlignItems(ui.AlignCenter),
-			ui.JustifyContent(ui.JustifyCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.JustifyContent(flex.JustifyCenter),
 			ui.ItemWidth(textSegmentWidth(d.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:disk"),

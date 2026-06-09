@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -69,8 +70,8 @@ func (d *DateTime) Render() *ui.Node {
 	label := d.signals.Time.Get()
 	return ui.Row(
 		ui.WithStyle(dtSegmentStyle),
-		ui.AlignItems(ui.AlignCenter),
-		ui.JustifyContent(ui.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
 		ui.ItemWidth(textSegmentWidth(d.text, label)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:datetime"),

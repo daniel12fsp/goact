@@ -706,7 +706,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 				ui.FontSize(12),
 			)),
 		),
-		ui.Spacer(ui.FlexItem(1)),
+		ui.Spacer(ui.Grow(1)),
 		ui.Text("Tab: switch pane  ←→: expand/collapse  ↑↓: nav  Enter: select  Esc: clear",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
@@ -733,7 +733,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 		ui.WithAutoFocus(),
 		ui.WithStyle(paneBase),
 		ui.WithFocused(paneFocused),
-		ui.FlexItem(1),
+		ui.Grow(1),
 		m.leftTree,
 	)
 
@@ -742,7 +742,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 		ui.WithTabIndex(1),
 		ui.WithStyle(paneBase),
 		ui.WithFocused(paneFocused),
-		ui.FlexItem(1),
+		ui.Grow(1),
 		m.rightTree,
 	)
 
@@ -750,7 +750,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 	_ = rightActive
 
 	pickerRow := ui.Row(
-		ui.FlexItem(1),
+		ui.Grow(1),
 		ui.ItemHeight(float64(m.viewportH-24)),
 		leftPane,
 		rightPane,
@@ -1042,7 +1042,7 @@ func (m *Meld) transitionToDiff() {
 
 func (m *Meld) confirmBodyNode(left, right string) *ui.Node {
 	return ui.Col(
-		ui.FlexItem(1),
+		ui.Grow(1),
 		ui.Text("Compare the following paths?",
 			ui.ItemHeight(24),
 			ui.WithStyle(ui.NewStyle(

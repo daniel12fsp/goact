@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
@@ -99,8 +100,8 @@ func (r *RAM) Render() *ui.Node {
 		label := "0%"
 		return ui.Row(
 			ui.WithStyle(ramSegmentStyle),
-			ui.AlignItems(ui.AlignCenter),
-			ui.JustifyContent(ui.JustifyCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.JustifyContent(flex.JustifyCenter),
 			ui.ItemWidth(textSegmentWidth(r.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:ram"),
