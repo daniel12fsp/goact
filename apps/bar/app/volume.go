@@ -105,21 +105,35 @@ func (v *Volume) Render() *ui.Node {
 		ui.OnClick(func() {
 			if v.svc != nil {
 				v.svc.ToggleMute()
+				v.refresh()
 			}
 		}),
 		ui.OnScrollUp(func() {
 			if v.svc != nil {
 				v.svc.AdjustVolume(+5)
+				v.refresh()
 			}
 		}),
 		ui.OnScrollDown(func() {
 			if v.svc != nil {
 				v.svc.AdjustVolume(-5)
+				v.refresh()
 			}
 		}),
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:volume-icon")),
 		textNode,
 	)
+}
+
+// refresh immediately re-reads the current volume state from the service
+// and updates signals so the visual responds without waiting for the next poll.
+func (v *Volume) refresh() {
+	level, muted, err := v.svc.Volume()
+	if err == nil {
+		v.signals.Level.Set(level)
+		v.signals.Muted.Set(muted)
+	}
+	v.signals.Err.Set(err != nil)
 }
 
 func (v *Volume) poll() {

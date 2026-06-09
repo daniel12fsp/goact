@@ -178,6 +178,7 @@ func (w *Workspace) Render() *ui.Node {
 				if w.svc != nil {
 					switchErr := w.svc.SwitchWorkspace(wsID)
 					_ = switchErr
+					w.refresh()
 				}
 			}),
 		))
@@ -192,6 +193,24 @@ func (w *Workspace) Render() *ui.Node {
 			ui.WithInstanceKey("bar:workspace"),
 		}, children...)...,
 	)
+}
+
+// refresh immediately re-reads workspace state from the service
+// and updates signals so the visual responds without waiting for the next poll.
+func (w *Workspace) refresh() {
+	if w.svc == nil {
+		return
+	}
+	ws, err := w.svc.GetWorkspaces()
+	if err != nil {
+		w.signals.Err.Set(true)
+		w.signals.ErrTransient.Set(isTransientWMError(err))
+		return
+	}
+	w.signals.Err.Set(false)
+	w.signals.ErrTransient.Set(false)
+	w.workspaces = ws
+	w.signals.Dirty.Set(w.signals.Dirty.Get() + 1)
 }
 
 func (w *Workspace) poll() {

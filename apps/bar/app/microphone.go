@@ -95,7 +95,7 @@ func (m *Microphone) Render() *ui.Node {
 	label := fmt.Sprintf("%d%%", int(level))
 	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(m.text, label)), ui.ItemHeight(16))
 
-	return ui.Row(
+	b := ui.Row(
 		ui.WithStyle(micSegmentStyle),
 		ui.AlignItems(ui.AlignCenter),
 		ui.JustifyContent(ui.JustifyCenter),
@@ -104,23 +104,41 @@ func (m *Microphone) Render() *ui.Node {
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:mic"),
 		ui.OnClick(func() {
-			if m.svc != nil {
-				m.svc.ToggleMic()
+			if m.svc == nil {
+				return
 			}
+			m.svc.ToggleMic()
+			m.refresh()
 		}),
 		ui.OnScrollUp(func() {
-			if m.svc != nil {
-				m.svc.AdjustMic(+5)
+			if m.svc == nil {
+				return
 			}
+			m.svc.AdjustMic(+5)
+			m.refresh()
 		}),
 		ui.OnScrollDown(func() {
-			if m.svc != nil {
-				m.svc.AdjustMic(-5)
+			if m.svc == nil {
+				return
 			}
+			m.svc.AdjustMic(-5)
+			m.refresh()
 		}),
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:mic-icon")),
 		textNode,
 	)
+	return b
+}
+
+// refresh immediately re-reads the current mic state from the service
+// and updates signals so the visual responds without waiting for the next poll.
+func (m *Microphone) refresh() {
+	level, muted, err := m.svc.Mic()
+	if err == nil {
+		m.signals.Level.Set(level)
+		m.signals.Muted.Set(muted)
+	}
+	m.signals.Err.Set(err != nil)
 }
 
 func (m *Microphone) poll() {
