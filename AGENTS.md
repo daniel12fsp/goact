@@ -44,10 +44,10 @@
 
 ## Verify Output Policy
 
-- `./verify.sh` prints `logs_dir: <path>` and one `STEP ... duration_ms=N status=S` line per step.
-- Success = exit 0 AND all required steps have `status=0`.
-- On failure: read only the failed step's `output: <path>` log first.
-- Use `duration_ms` for timing hints when optimizing.
+- `./verify.sh` prints `logs_dir: <path>` and one `STEP ... duration_ms=N status=S` per step.
+- Success = exit 0 AND all required steps `status=0`.
+- On failure: the failed step gets `full output: <path>`, `re run failing steps: <cmd>`, and inline grep-extracted error lines.
+- Use `duration_ms` for timing hints.
 
 ## Quality Gate
 

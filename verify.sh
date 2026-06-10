@@ -33,7 +33,7 @@ print_step_summary() {
 
   echo "STEP ${name} ${cmd} duration_ms=${duration} status=${status}"
   if [[ -n "$log" ]]; then
-    echo "output: $log"
+    echo "full output: $log"
   fi
 }
 
@@ -68,6 +68,8 @@ run_step() {
   print_step_summary "$name" "$cmd" "$duration" "$status" "$log"
 
   if [[ "$status" -ne 0 ]]; then
+    echo "re run failing steps: $cmd"
+    emit_hint "$name" "$log"
     exit "$status"
   fi
 }
@@ -198,6 +200,8 @@ run_parallel_group() {
     if [[ "$status" -ne 0 ]]; then
       stop_active_groups
       print_step_summary "$name" "${step_cmd_by_name[$name]}" "$duration" "$status" "${step_log_by_pid[$finished_pid]}"
+      echo "re run failing steps: ${step_cmd_by_name[$name]}"
+      emit_hint "$name" "${step_log_by_pid[$finished_pid]}"
       exit "$status"
     fi
   done
@@ -209,6 +213,29 @@ run_parallel_group() {
     print_step_summary "$name" "${step_cmd_by_name[$name]}" "${step_duration_by_name[$name]}" "${step_status_by_name[$name]}" "${step_log_by_name[$name]}"
   done
   print_step_summary parallel "vet build test_race" "$group_duration" 0
+}
+
+declare -A STEP_HINT_GREP=(
+  [lint]="grep -E '\.go:[0-9]+:'"
+  [vet]="grep -E '(^#|\.go:[0-9]+)'"
+  [build]="grep -E '(^#|\.go:[0-9]+)'"
+  [test_race]="grep -E '(--- FAIL|panic|\.go:[0-9]+|^FAIL\b)'"
+)
+
+emit_hint() {
+  local name="$1"
+  local log="$2"
+  local grep_cmd="${STEP_HINT_GREP[$name]:-}"
+
+  if [[ -z "$grep_cmd" ]]; then
+    return 0
+  fi
+
+  local hint_output
+  hint_output="$(eval "$grep_cmd" "$log" 2>/dev/null || true)"
+  if [[ -n "$hint_output" ]]; then
+    echo "$hint_output"
+  fi
 }
 
 require_runtime
