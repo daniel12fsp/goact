@@ -7,9 +7,13 @@ import (
 	"toolkit/render"
 )
 
+type testInputMarker struct{}
+
+func (testInputMarker) RenderInputProps() {}
+
 func TestDrawOpCarriesInputOverflowData(t *testing.T) {
 	n := render.RenderNode{
-		InputProps:                  &struct{}{},
+		InputProps:                  &testInputMarker{},
 		Text:                        "abcdef",
 		CursorPos:                   6,
 		ScrollOffset:                12,

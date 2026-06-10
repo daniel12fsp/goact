@@ -68,13 +68,14 @@ func (d *DateTime) Unmount() error {
 // Render returns the datetime render tree.
 func (d *DateTime) Render() *ui.Node {
 	label := d.signals.Time.Get()
-	return ui.Row(
+	return ui.Row([]ui.Option{
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.ItemWidth(textSegmentWidth(d.text, label)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:datetime"),
+	},
 		ui.Text(label, ui.WithStyle(dtTextStyle), ui.ItemWidth(metricTextWidth(d.text, label)), ui.ItemHeight(16)),
 	)
 }

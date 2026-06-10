@@ -1,9 +1,11 @@
 package app
 
 import (
+	"toolkit/core"
 	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/input"
+	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -52,18 +54,19 @@ func NewSampleInput(placeholder string) *SampleInput {
 func (s *SampleInput) NodeIdentity() string { return "sample-input" }
 
 // Render returns the input's render tree.
-func (s *SampleInput) Render(props any) *ui.Node {
-	return ui.Col(
+func (s *SampleInput) Render(props ui.ComponentProps) *ui.Node {
+	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.ItemWidth(292),
 		ui.ItemHeight(42),
+	},
 		ui.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.binding.Props.Placeholder,
 			ui.WithStyle(inputIdle),
 			ui.WithHover(inputHover),
 			ui.WithFocused(inputFocus),
 			ui.WithInputBinding(s.binding),
-			ui.OnChange(func(event any) { s.label.Set(s.text) }),
+			ui.OnChange(func(event render.Event) { s.label.Set(s.text) }),
 			ui.WithCursor(cursor.Text),
 			ui.WithInstanceKey("sample:input-field"),
 			ui.ItemWidth(292),
@@ -76,8 +79,7 @@ func (s *SampleInput) Render(props any) *ui.Node {
 func (s *SampleInput) Binding() *input.Binding { return s.binding }
 
 // InputBinding returns the input binding reference for focus routing.
-// The event pipeline calls this to propagate focused status to render nodes.
-func (s *SampleInput) InputBinding() any { return s.binding }
+func (s *SampleInput) InputBinding() core.InputBinding { return s.binding }
 
 // LabelSignal returns the label signal for testing.
 func (s *SampleInput) LabelSignal() *signal.Signal[string] {

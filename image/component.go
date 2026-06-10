@@ -122,7 +122,7 @@ func (c *Component) Source() string { return c.src }
 
 // Render returns a *ui.Node for the image.
 // Implements ui.Component. The props parameter is unused (Component interface requirement).
-func (c *Component) Render(props any) *ui.Node {
+func (c *Component) Render(props ui.ComponentProps) *ui.Node {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 

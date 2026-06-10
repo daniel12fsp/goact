@@ -59,17 +59,18 @@ func NewSampleCount() *SampleCount {
 func (c *SampleCount) NodeIdentity() string { return "sample-count" }
 
 // Render returns the counter's render tree.
-func (c *SampleCount) Render(props any) *ui.Node {
+func (c *SampleCount) Render(props ui.ComponentProps) *ui.Node {
 	n := c.count.Get()
 	countStr := strconv.Itoa(n)
 
-	return ui.Row(
+	return ui.Row([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(12),
 		ui.WithStyle(counterPanel),
 		ui.ItemWidth(292),
 		ui.ItemHeight(48),
+	},
 		ui.Button("-1",
 			ui.WithStyle(btnMinus),
 			ui.WithHover(btnHover),
@@ -80,7 +81,7 @@ func (c *SampleCount) Render(props any) *ui.Node {
 			ui.ItemWidth(62),
 			ui.ItemHeight(32),
 		),
-		ui.View([]any{
+		ui.View([]ui.NodeChild{
 			ui.Text(countStr,
 				ui.WithStyle(ui.Extend(counterDisplay, ui.Background(ui.RGBA(0, 0, 0, 0)), ui.Foreground(ui.RGB(226, 232, 240)))),
 			),

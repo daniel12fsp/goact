@@ -35,11 +35,6 @@ const (
 )
 
 // RenderDiffScreen builds the full conflict-merge screen node tree.
-// result must be non-nil and already computed.
-// offset is the zero-based index of the first visible diff line.
-// viewportWidth and viewportHeight are the pixel dimensions of the viewport.
-// onMergeLR/onMergeRL are called when the user clicks a gutter arrow, with the
-// absolute index into result.Lines.
 func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidth float64, viewportHeight int, onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
 	bodyHeight := viewportHeight - int(headerHeight) - int(footerHeight)
 	if bodyHeight < 1 {
@@ -74,14 +69,11 @@ func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidt
 	body := renderBody(visible, bodyHeight, start, selectedLine, onMergeLR, onMergeRL)
 	footer := renderFooter()
 
-	return ui.Col(
+	return ui.Col([]ui.Option{
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
 		ui.ItemWidth(viewportWidth),
 		ui.ItemHeight(float64(viewportHeight)),
-		header,
-		body,
-		footer,
-	)
+	}, header, body, footer)
 }
 
 func renderHeader(result *DiffResult) *ui.Node {
@@ -93,16 +85,15 @@ func renderHeader(result *DiffResult) *ui.Node {
 	if rightName == "" {
 		rightName = "right"
 	}
-	return ui.Row(
-		ui.WithStyle(ui.NewStyle(
-			ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
-		)),
+	return ui.Row([]ui.Option{
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
 		ui.WithFocusVisible(ui.NewStyle(
 			ui.Background(ui.RGB(30, 64, 175)),
 			styles.WithBorder(ui.RGB(96, 165, 250), 3),
 		)),
 		ui.ItemHeight(headerHeight),
 		ui.Grow(1),
+	},
 		ui.Text("Conflict Merge View",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(226, 232, 240)),
@@ -119,8 +110,7 @@ func renderHeader(result *DiffResult) *ui.Node {
 }
 
 func renderFilePath(label, path string) *ui.Node {
-	return ui.Row(
-		ui.ItemHeight(headerHeight),
+	return ui.Row([]ui.Option{ui.ItemHeight(headerHeight)},
 		ui.Text(label+" ",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(148, 163, 184)),
@@ -138,12 +128,11 @@ func renderFilePath(label, path string) *ui.Node {
 }
 
 func renderFooter() *ui.Node {
-	return ui.Row(
-		ui.WithStyle(ui.NewStyle(
-			ui.Background(ui.RGB(11, 15, 25)),
-		)),
+	return ui.Row([]ui.Option{
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(11, 15, 25)))),
 		ui.ItemHeight(footerHeight),
 		ui.Grow(1),
+	},
 		ui.Spacer(ui.Grow(1)),
 		ui.Text("[PgUp/PgDn] Scroll",
 			ui.WithStyle(ui.NewStyle(
@@ -156,8 +145,7 @@ func renderFooter() *ui.Node {
 }
 
 func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine int, onMergeLR, onMergeRL func(int)) *ui.Node {
-	return ui.Row(
-		ui.ItemHeight(float64(bodyHeight)),
+	return ui.Row([]ui.Option{ui.ItemHeight(float64(bodyHeight))},
 		renderPane(visible, paneLeft, bodyHeight, absoluteStart, selectedLine),
 		renderGutter(visible, bodyHeight, absoluteStart, onMergeLR, onMergeRL),
 		renderPane(visible, paneRight, bodyHeight, absoluteStart, selectedLine),
@@ -167,47 +155,51 @@ func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine int,
 func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, selectedLine int) *ui.Node {
 	paneKey := diffPaneLeftKey
 	tabIndex := 0
+	autoFocus := false
 	if side == paneRight {
 		paneKey = diffPaneRightKey
 		tabIndex = 1
+	}
+	if side == paneLeft {
+		autoFocus = true
 	}
 	focusStyle := ui.NewStyle(
 		ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
 		styles.WithBorder(ui.RGB(96, 165, 250), 3),
 	)
-	rowArgs := []any{
+
+	opts := []ui.Option{
 		ui.WithInstanceKey(ui.InstanceKey(paneKey)),
-		ui.WithStyle(ui.NewStyle(
-			ui.Background(ui.RGB(appBgR, appBgG, appBgB)),
-		)),
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
 		ui.WithFocused(focusStyle),
 		ui.WithFocusVisible(focusStyle),
 		ui.WithTabIndex(tabIndex),
 		ui.ItemHeight(float64(bodyHeight)),
 		ui.Grow(1),
 	}
-	if side == paneLeft {
-		rowArgs = append(rowArgs, ui.WithAutoFocus())
+	if autoFocus {
+		opts = append(opts, ui.WithAutoFocus())
 	}
 
+	var children []ui.NodeChild
 	for i, line := range visible {
 		absIdx := absoluteStart + i
 		isSelected := absIdx == selectedLine
-		rowArgs = append(rowArgs, renderDiffRow(line, side, isSelected))
+		children = append(children, renderDiffRow(line, side, isSelected))
 	}
 
-	// Fill remaining space with empty rows so pane spans full height.
+	// Fill remaining space with empty rows.
 	used := len(visible) * int(diffLineHeight)
 	remaining := bodyHeight - used
 	if remaining > 0 {
-		rowArgs = append(rowArgs, ui.Rect(
+		children = append(children, ui.Rect(
 			ui.ItemHeight(float64(remaining)),
 			ui.Grow(1),
 			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
 		))
 	}
 
-	return ui.Col(rowArgs...)
+	return ui.Col(opts, children...)
 }
 
 func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
@@ -223,7 +215,6 @@ func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 
 	bg, markerColor, markerChar := rowAppearance(op, side)
 
-	// Selected line gets a distinct highlight with a blue left border accent.
 	if isSelected {
 		bg = ui.Extend(bg,
 			ui.Background(ui.RGBA(59, 130, 246, 50)),
@@ -231,20 +222,20 @@ func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 		)
 	}
 
-	// Line number gutter.
 	gutterText := "      "
 	if lineNo > 0 {
 		gutterText = padLineNo(lineNo)
 	}
 
-	rowArgs := []any{
+	opts := []ui.Option{
 		ui.WithStyle(bg),
 		ui.ItemHeight(diffLineHeight),
 	}
+	var children []ui.NodeChild
 
 	// Marker column.
 	if markerChar != "" {
-		rowArgs = append(rowArgs,
+		children = append(children,
 			ui.Text(markerChar,
 				ui.WithStyle(ui.NewStyle(
 					ui.Foreground(markerColor),
@@ -255,11 +246,11 @@ func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 			),
 		)
 	} else {
-		rowArgs = append(rowArgs, ui.Spacer(ui.ItemWidth(14)))
+		children = append(children, ui.Spacer(ui.ItemWidth(14)))
 	}
 
 	// Line number.
-	rowArgs = append(rowArgs,
+	children = append(children,
 		ui.Text(gutterText,
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(71, 85, 105)),
@@ -273,9 +264,9 @@ func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 	// Text content.
 	switch {
 	case op == DiffModified && len(spans) > 0:
-		rowArgs = append(rowArgs, renderModifiedSpans(spans))
+		children = append(children, renderModifiedSpans(spans))
 	case text != "" || op == DiffContext:
-		rowArgs = append(rowArgs,
+		children = append(children,
 			ui.Text(text,
 				ui.WithStyle(ui.NewStyle(
 					ui.Foreground(ui.RGB(226, 232, 240)),
@@ -287,10 +278,10 @@ func renderDiffRow(line DiffLine, side paneSide, isSelected bool) *ui.Node {
 			),
 		)
 	default:
-		rowArgs = append(rowArgs, ui.Spacer(ui.Grow(1)))
+		children = append(children, ui.Spacer(ui.Grow(1)))
 	}
 
-	return ui.Row(rowArgs...)
+	return ui.Row(opts, children...)
 }
 
 func rowAppearance(op DiffOp, _ paneSide) (bg styles.Descriptor, markerColor styles.Color, markerChar string) {
@@ -319,8 +310,11 @@ func rowAppearance(op DiffOp, _ paneSide) (bg styles.Descriptor, markerColor sty
 }
 
 func renderModifiedSpans(spans []ModifiedSpan) *ui.Node {
-	children := make([]any, 0, len(spans)+1)
-	children = append(children, ui.Grow(1), ui.FlexShrink(1))
+	children := make([]ui.NodeChild, 0, len(spans)+2)
+	children = append(children,
+		ui.Spacer(ui.Grow(1)),
+		ui.Spacer(ui.FlexShrink(1)),
+	)
 	for _, sp := range spans {
 		s := ui.NewStyle(
 			ui.Foreground(ui.RGB(226, 232, 240)),
@@ -339,7 +333,7 @@ func renderModifiedSpans(spans []ModifiedSpan) *ui.Node {
 			ui.ItemWidth(diffTextWidth(sp.Text)),
 		))
 	}
-	return ui.Row(children...)
+	return ui.Row([]ui.Option{}, children...)
 }
 
 func diffTextWidth(text string) float64 {
@@ -361,50 +355,49 @@ func diffTextWidth(text string) float64 {
 }
 
 func renderGutter(visible []DiffLine, bodyHeight, offset int, onMergeLR, onMergeRL func(int)) *ui.Node {
-	rowArgs := []any{
-		ui.WithStyle(ui.NewStyle(
-			ui.Background(ui.RGB(11, 15, 25)),
-		)),
+	opts := []ui.Option{
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(11, 15, 25)))),
 		ui.ItemWidth(gutterWidth),
 		ui.ItemHeight(float64(bodyHeight)),
 	}
+	var children []ui.NodeChild
 
 	for i, line := range visible {
-		rowArgs = append(rowArgs, renderGutterRow(line, offset+i, onMergeLR, onMergeRL))
+		children = append(children, renderGutterRow(line, offset+i, onMergeLR, onMergeRL))
 	}
 
 	// Fill remaining.
 	used := len(visible) * int(diffLineHeight)
 	remaining := bodyHeight - used
 	if remaining > 0 {
-		rowArgs = append(rowArgs, ui.Rect(
+		children = append(children, ui.Rect(
 			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(11, 15, 25)))),
 			ui.ItemHeight(float64(remaining)),
 			ui.ItemWidth(gutterWidth),
 		))
 	}
 
-	return ui.Col(rowArgs...)
+	return ui.Col(opts, children...)
 }
 
 func renderGutterRow(line DiffLine, absIdx int, onMergeLR, onMergeRL func(int)) *ui.Node {
 	leftMark, rightMark, leftColor, rightColor := gutterMarks(line.Op)
 
-	children := []any{
-		ui.WithStyle(ui.NewStyle(
-			ui.Background(ui.RGB(11, 15, 25)),
-		)),
+	opts := []ui.Option{
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(11, 15, 25)))),
 		ui.ItemHeight(diffLineHeight),
 	}
+	var children []ui.NodeChild
 
 	// Left arrow zone.
 	switch {
 	case leftMark && onMergeRL != nil:
 		idx := absIdx
 		children = append(children,
-			ui.Row(
+			ui.Row([]ui.Option{
 				ui.OnClick(func() { onMergeRL(idx) }),
 				ui.ItemWidth(14),
+			},
 				ui.Text("\u2190",
 					ui.WithStyle(ui.NewStyle(
 						ui.Foreground(leftColor),
@@ -430,9 +423,7 @@ func renderGutterRow(line DiffLine, absIdx int, onMergeLR, onMergeRL func(int)) 
 	// Center vertical divider.
 	children = append(children,
 		ui.Rect(
-			ui.WithStyle(ui.NewStyle(
-				ui.Background(ui.RGBA(71, 85, 105, 140)),
-			)),
+			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(71, 85, 105, 140)))),
 			ui.ItemWidth(2),
 			ui.ItemHeight(diffLineHeight),
 		),
@@ -444,9 +435,10 @@ func renderGutterRow(line DiffLine, absIdx int, onMergeLR, onMergeRL func(int)) 
 	case rightMark && onMergeLR != nil:
 		idx := absIdx
 		children = append(children,
-			ui.Row(
+			ui.Row([]ui.Option{
 				ui.OnClick(func() { onMergeLR(idx) }),
 				ui.ItemWidth(14),
+			},
 				ui.Text("\u2192",
 					ui.WithStyle(ui.NewStyle(
 						ui.Foreground(rightColor),
@@ -472,7 +464,7 @@ func renderGutterRow(line DiffLine, absIdx int, onMergeLR, onMergeRL func(int)) 
 	// Fill remaining gutter width.
 	children = append(children, ui.Spacer(ui.Grow(1)))
 
-	return ui.Row(children...)
+	return ui.Row(opts, children...)
 }
 
 func gutterMarks(op DiffOp) (left, right bool, leftColor, rightColor styles.Color) {

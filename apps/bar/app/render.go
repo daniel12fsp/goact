@@ -161,7 +161,8 @@ func (b *Bar) Close() error { return b.Unmount() }
 // Layout: space-between Row with workspace on left, metrics + traybar on right.
 func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	// Metrics zone: all metric segments packed together.
-	metricsArgs := []any{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
+	metricsOpts := []ui.Option{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
+	var metricsChildren []ui.NodeChild
 	for _, r := range []*ui.Node{
 		b.cpu.Render(),
 		b.ram.Render(),
@@ -172,26 +173,28 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 		b.datetime.Render(),
 	} {
 		if r != nil {
-			metricsArgs = append(metricsArgs, r)
+			metricsChildren = append(metricsChildren, r)
 		}
 	}
-	metricsRow := ui.Row(metricsArgs...)
+	metricsRow := ui.Row(metricsOpts, metricsChildren...)
 
 	// Right zone: metrics row followed by traybar.
-	rightChildren := []any{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
+	rightOpts := []ui.Option{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
+	var rightChildren []ui.NodeChild
 	if metricsRow != nil {
 		rightChildren = append(rightChildren, metricsRow)
 	}
 	if tr := b.traybar.Render(); tr != nil {
 		rightChildren = append(rightChildren, tr)
 	}
-	rightRow := ui.Row(rightChildren...)
+	rightRow := ui.Row(rightOpts, rightChildren...)
 
-	return ui.Row(
+	return ui.Row([]ui.Option{
 		ui.WithStyle(barStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifySpaceBetween),
 		ui.Gap(0),
+	},
 		b.workspace.Render(),
 		rightRow,
 	)

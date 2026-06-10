@@ -98,13 +98,14 @@ func (r *RAM) Render() *ui.Node {
 	// ZeroTotal state.
 	if totalGB == 0 {
 		label := "0%"
-		return ui.Row(
+		return ui.Row([]ui.Option{
 			ui.WithStyle(ramSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.JustifyContent(flex.JustifyCenter),
 			ui.ItemWidth(textSegmentWidth(r.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:ram"),
+		},
 			ui.Text(label, ui.WithStyle(ramTextStyle), ui.ItemWidth(metricTextWidth(r.text, label)), ui.ItemHeight(16)),
 		)
 	}

@@ -34,7 +34,7 @@ func (fm *FocusManager) SetDiagnosticsTrace(fn func(string)) {
 	fm.diagTrace = fn
 }
 
-func (fm *FocusManager) tracef(format string, args ...any) {
+func (fm *FocusManager) tracef(format string, args ...interface{}) {
 	if fm.diagTrace != nil {
 		fm.diagTrace(fmt.Sprintf(format, args...))
 	}

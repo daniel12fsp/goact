@@ -43,14 +43,14 @@ func BuildFocusSnapshot(fm *core.FocusManager) core.FocusSnapshot {
 }
 
 // kindName returns a short type name for any value.
-func kindName(v any) string {
+func kindName(v interface{}) string {
 	switch v := v.(type) {
 	case render.InstanceKey:
 		return string(v)
 	case core.Target:
 		return "*core.Target"
 	default:
-		return "*any"
+		return "*interface{}"
 	}
 }
 

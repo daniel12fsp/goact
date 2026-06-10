@@ -3,6 +3,7 @@ package ui
 import (
 	"toolkit/cursor"
 	"toolkit/flex"
+	"toolkit/render"
 	"toolkit/styles"
 )
 
@@ -56,13 +57,12 @@ func OnScrollDown(fn func()) Option {
 }
 
 // OnChange sets the text change handler for input fields.
-// The handler receives the full event as any (cast to core.Event for the new text via evt.Data).
-func OnChange(fn func(event any)) Option {
+func OnChange(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onChange = fn }
 }
 
 // WithInputBinding sets the core-compatible input binding for input fields.
-func WithInputBinding(binding any) Option {
+func WithInputBinding(binding render.InputBindingRef) Option {
 	return func(c *nodeConfig) { c.inputBinding = binding }
 }
 
@@ -70,7 +70,7 @@ func WithInputBinding(binding any) Option {
 
 // WithCursor sets the cursor shape for an element.
 func WithCursor(shape cursor.Shape) Option {
-	return func(c *nodeConfig) { c.cursor = int(shape) }
+	return func(c *nodeConfig) { c.cursor = shape }
 }
 
 // WithTabIndex sets the tab navigation order.
@@ -190,72 +190,71 @@ func TextAlign(a int) Option {
 // --- Inline event handlers ---
 
 // OnKeyDown sets the key-down handler for interactive elements.
-// The handler receives the full event as any (cast to core.Event for details).
-func OnKeyDown(fn func(event any)) Option {
+func OnKeyDown(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onKeyDown = fn }
 }
 
 // OnKeyUp sets the key-up handler.
-func OnKeyUp(fn func(event any)) Option {
+func OnKeyUp(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onKeyUp = fn }
 }
 
 // OnFocus sets the focus handler.
-func OnFocus(fn func(event any)) Option {
+func OnFocus(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onFocus = fn }
 }
 
 // OnBlur sets the blur handler.
-func OnBlur(fn func(event any)) Option {
+func OnBlur(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onBlur = fn }
 }
 
 // OnPointerEnter sets the pointer-enter handler.
-func OnPointerEnter(fn func(event any)) Option {
+func OnPointerEnter(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onPointerEnter = fn }
 }
 
 // OnPointerLeave sets the pointer-leave handler.
-func OnPointerLeave(fn func(event any)) Option {
+func OnPointerLeave(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onPointerLeave = fn }
 }
 
-// OnDrag sets the drag handler (receives DragEventData delta).
-func OnDrag(fn func(event any)) Option {
+// OnDrag sets the drag handler.
+func OnDrag(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onDrag = fn }
 }
 
 // OnDragEnd sets the drag-end handler.
-func OnDragEnd(fn func(event any)) Option {
+func OnDragEnd(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onDragEnd = fn }
 }
 
 // OnClose sets the close handler (WM_DELETE_WINDOW).
-func OnClose(fn func(event any)) Option {
+func OnClose(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onClose = fn }
 }
 
 // OnResize sets the resize handler (ConfigureNotify).
-func OnResize(fn func(event any)) Option {
+func OnResize(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onResize = fn }
 }
 
 // OnContextMenu sets the right-click context menu handler.
-func OnContextMenu(fn func(event any)) Option {
+func OnContextMenu(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onContextMenu = fn }
 }
 
 // OnCompositionStart sets the IME composition-start handler.
-func OnCompositionStart(fn func(event any)) Option {
+func OnCompositionStart(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onCompositionStart = fn }
 }
 
 // OnCompositionUpdate sets the IME composition-update handler.
-func OnCompositionUpdate(fn func(event any)) Option {
+func OnCompositionUpdate(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onCompositionUpdate = fn }
 }
 
 // OnCompositionEnd sets the IME composition-end handler.
-func OnCompositionEnd(fn func(event any)) Option {
+func OnCompositionEnd(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onCompositionEnd = fn }
 }

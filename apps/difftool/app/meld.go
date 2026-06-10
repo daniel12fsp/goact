@@ -668,12 +668,13 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 		statusText = "Select left file (Enter)  |  Right: " + right
 	}
 
-	statusBar := ui.Row(
+	statusBar := ui.Row([]ui.Option{
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(15, 23, 42)),
 			ui.Padding(4),
 		)),
 		ui.ItemHeight(24),
+	},
 		ui.Text(statusText,
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(148, 163, 184)),
@@ -681,7 +682,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 			)),
 		),
 		ui.Spacer(ui.Grow(1)),
-		ui.Text("Tab: switch pane  ←→: expand/collapse  ↑↓: nav  Enter: select  Esc: clear",
+		ui.Text("Tab: switch pane  \u2190\u2192: expand/collapse  \u2191\u2193: nav  Enter: select  Esc: clear",
 			ui.WithStyle(ui.NewStyle(
 				ui.Foreground(ui.RGB(100, 116, 139)),
 				ui.FontSize(11),
@@ -701,47 +702,51 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 	leftActive := m.activeTree == m.leftTree
 	rightActive := m.activeTree == m.rightTree
 
-	leftPane := ui.Col(
+	leftPane := ui.Col([]ui.Option{
 		ui.WithInstanceKey("file-picker-L"),
 		ui.WithTabIndex(0),
 		ui.WithAutoFocus(),
 		ui.WithStyle(paneBase),
 		ui.WithFocused(paneFocused),
 		ui.Grow(1),
-		m.leftTree,
+	},
+		ui.Child(m.leftTree),
 	)
 
-	rightPane := ui.Col(
+	rightPane := ui.Col([]ui.Option{
 		ui.WithInstanceKey("file-picker-R"),
 		ui.WithTabIndex(1),
 		ui.WithStyle(paneBase),
 		ui.WithFocused(paneFocused),
 		ui.Grow(1),
-		m.rightTree,
+	},
+		ui.Child(m.rightTree),
 	)
 
 	_ = leftActive
 	_ = rightActive
 
-	pickerRow := ui.Row(
+	pickerRow := ui.Row([]ui.Option{
 		ui.Grow(1),
-		ui.ItemHeight(float64(m.viewportH-24)),
+		ui.ItemHeight(float64(m.viewportH - 24)),
+	},
 		leftPane,
 		rightPane,
 	)
 
-	content := ui.Col(
+	content := ui.Col([]ui.Option{
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(2, 6, 23)),
 		)),
 		ui.ItemHeight(float64(m.viewportH)),
+	},
 		statusBar,
 		pickerRow,
 	)
 
 	if m.confirmVisible.Get() {
 		m.confirmModal.SetBody(m.confirmBodyNode(left, right))
-		return ui.Stack(content, m.confirmModal.Render())
+		return ui.Stack([]ui.Option{}, content, m.confirmModal.Render())
 	}
 
 	return content
@@ -792,19 +797,12 @@ func (m *Meld) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int,
 			fg = ui.RGB(148, 163, 184)
 		}
 
-		return ui.Row(
+		return ui.Row([]ui.Option{
 			ui.WithStyle(ui.NewStyle(
 				ui.Background(bg),
 				ui.Padding(2),
 			)),
 			ui.ItemHeight(24),
-			ui.Spacer(ui.ItemWidth(indent)),
-			ui.Text(label,
-				ui.WithStyle(ui.NewStyle(
-					ui.Foreground(fg),
-					ui.FontSize(13),
-				)),
-			),
 			ui.OnClick(func() {
 				tree := m.leftTree
 				if side == "R" {
@@ -825,6 +823,14 @@ func (m *Meld) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int,
 					m.markDirty()
 				}
 			}),
+		},
+			ui.Spacer(ui.ItemWidth(indent)),
+			ui.Text(label,
+				ui.WithStyle(ui.NewStyle(
+					ui.Foreground(fg),
+					ui.FontSize(13),
+				)),
+			),
 		)
 	}
 }
@@ -1015,8 +1021,7 @@ func (m *Meld) transitionToDiff() {
 }
 
 func (m *Meld) confirmBodyNode(left, right string) *ui.Node {
-	return ui.Col(
-		ui.Grow(1),
+	return ui.Col([]ui.Option{ui.Grow(1)},
 		ui.Text("Compare the following paths?",
 			ui.ItemHeight(24),
 			ui.WithStyle(ui.NewStyle(

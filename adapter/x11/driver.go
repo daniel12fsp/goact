@@ -715,7 +715,7 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 // normalizeToTyped converts a NormalizedEvent into a typed core event
 // payload (PointerEventData or KeyEventData). Non-pointer/non-key events
 // return the NormalizedEvent as-is for backwards consumption.
-func normalizeToTyped(ne NormalizedEvent) any {
+func normalizeToTyped(ne NormalizedEvent) core.EventPayload {
 	switch ne.EventType {
 	case core.EventClick, core.EventPointer, core.EventScroll:
 		return core.PointerEventData{

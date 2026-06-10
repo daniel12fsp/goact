@@ -33,8 +33,8 @@ type DrawOp struct {
 	StyleError        styles.ID     // style ID applied on error state
 	InstanceKey       render.InstanceKey
 	Z                 int
-	Data              any // extra data (text content, image ref, border widths, input props, etc.)
-	Payload           any // arbitrary payload data
+	Data              interface{} // extra data (text content, image ref, border widths, input props, etc.)
+	Payload           interface{} // arbitrary payload data
 }
 
 // ImageData carries pre-loaded pixel data for an image draw operation.
@@ -261,7 +261,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// Text-bearing nodes carry text content in Data. This includes plain text
 	// nodes and custom leaves such as buttons.
 	if n.Kind == render.KindText || n.Text != "" {
-		data := any(n.Text)
+		data := interface{}(n.Text)
 		if n.Alignment != 0 {
 			// Buttons with non-default alignment pass InputFieldData
 			// so the rasterizer can center the text.

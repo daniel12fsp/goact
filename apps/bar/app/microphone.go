@@ -95,7 +95,7 @@ func (m *Microphone) Render() *ui.Node {
 	label := fmt.Sprintf("%d%%", int(level))
 	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(m.text, label)), ui.ItemHeight(16))
 
-	b := ui.Row(
+	b := ui.Row([]ui.Option{
 		ui.WithStyle(micSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -125,6 +125,7 @@ func (m *Microphone) Render() *ui.Node {
 			m.svc.AdjustMic(-5)
 			m.refresh()
 		}),
+	},
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:mic-icon")),
 		textNode,
 	)

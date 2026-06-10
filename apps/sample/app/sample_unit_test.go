@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	sampleapp "toolkit/apps/sample/app"
+	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/ui"
 )
@@ -180,10 +181,10 @@ func TestSampleInput_InputBinding(t *testing.T) {
 	in := sampleapp.NewSampleInput("placeholder")
 
 	// Verify the binding provider interface used by PropagateFocus.
-	type bindingProvider interface{ InputBinding() any }
+	type bindingProvider interface{ InputBinding() core.InputBinding }
 	bp, ok := interface{}(in).(bindingProvider)
 	if !ok {
-		t.Fatal("SampleInput does not implement InputBinding() any for PropagateFocus")
+		t.Fatal("SampleInput does not implement InputBinding() core.InputBinding for PropagateFocus")
 	}
 
 	fb := bp.InputBinding()

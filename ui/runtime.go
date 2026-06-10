@@ -119,7 +119,7 @@ func (tc *TrackedComponent) ClearDirty() { tc.dirty.Store(false) }
 
 // Render renders the component with signal tracking enabled.
 // Signal reads during this render register dependencies.
-func (tc *TrackedComponent) Render(props any) *Node {
+func (tc *TrackedComponent) Render(props ComponentProps) *Node {
 	tc.tracker.Reset()
 	var node *Node
 	tc.tracker.Track(func() {

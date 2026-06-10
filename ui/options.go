@@ -1,6 +1,11 @@
 package ui
 
-import "toolkit/flex"
+import (
+	"toolkit/cursor"
+	"toolkit/flex"
+	"toolkit/render"
+	"toolkit/styles"
+)
 
 // Option is a functional option for element constructors.
 type Option func(*nodeConfig)
@@ -9,33 +14,33 @@ type Option func(*nodeConfig)
 // Fields are consumed by the appropriate constructor (leaf, container, or child).
 type nodeConfig struct {
 	// Leaf element fields
-	style             any // styles.Descriptor
-	hoverStyle        any
-	pressedStyle      any
-	focusedStyle      any
-	focusVisibleStyle any
-	errorStyle        any
+	style             styles.Descriptor
+	hoverStyle        styles.Descriptor
+	pressedStyle      styles.Descriptor
+	focusedStyle      styles.Descriptor
+	focusVisibleStyle styles.Descriptor
+	errorStyle        styles.Descriptor
 	onClick           func()
 	onScrollUp        func()
 	onScrollDown      func()
-	onChange          func(event any)
-	// Inline event handlers (stored as func(event any)).
-	onKeyDown           func(event any)
-	onKeyUp             func(event any)
-	onFocus             func(event any)
-	onBlur              func(event any)
-	onPointerEnter      func(event any)
-	onPointerLeave      func(event any)
-	onDrag              func(event any)
-	onDragEnd           func(event any)
-	onClose             func(event any)
-	onResize            func(event any)
-	onContextMenu       func(event any)
-	onCompositionStart  func(event any)
-	onCompositionUpdate func(event any)
-	onCompositionEnd    func(event any)
-	inputBinding        any
-	cursor              int // cursor.Shape
+	onChange          EventHandler
+	// Inline event handlers.
+	onKeyDown           EventHandler
+	onKeyUp             EventHandler
+	onFocus             EventHandler
+	onBlur              EventHandler
+	onPointerEnter      EventHandler
+	onPointerLeave      EventHandler
+	onDrag              EventHandler
+	onDragEnd           EventHandler
+	onClose             EventHandler
+	onResize            EventHandler
+	onContextMenu       EventHandler
+	onCompositionStart  EventHandler
+	onCompositionUpdate EventHandler
+	onCompositionEnd    EventHandler
+	inputBinding        render.InputBindingRef
+	cursor              cursor.Shape
 	tabIndex            int
 	hasTabIndex         bool
 	autoFocus           bool

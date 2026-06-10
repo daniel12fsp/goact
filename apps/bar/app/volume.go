@@ -95,7 +95,7 @@ func (v *Volume) Render() *ui.Node {
 
 	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(v.text, label)), ui.ItemHeight(16))
 
-	return ui.Row(
+	return ui.Row([]ui.Option{
 		ui.WithStyle(volumeSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -122,6 +122,7 @@ func (v *Volume) Render() *ui.Node {
 				v.refresh()
 			}
 		}),
+	},
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:volume-icon")),
 		textNode,
 	)

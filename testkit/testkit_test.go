@@ -731,7 +731,7 @@ func TestFakeAdapterEventToFrameSmoke(t *testing.T) {
 	r := NewRenderer()
 
 	// Queue an event through the fake driver.
-	d.QueueEvent(core.Event{Type: core.EventClick, Data: "click-data"})
+	d.QueueEvent(core.Event{Type: core.EventClick, Data: core.StringPayload("click-data")})
 
 	// Poll returns queued events.
 	eventList, err := d.Poll()

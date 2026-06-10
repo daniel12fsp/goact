@@ -85,23 +85,25 @@ func (w *Workspace) Render() *ui.Node {
 
 	// NotDetected state.
 	if !detected {
-		return ui.Row(
+		return ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),
+		},
 			ui.Text("No WM", ui.WithStyle(workspaceNotDetectedStyle), ui.ItemHeight(16)),
 		)
 	}
 
 	// WMError state (non-transient).
 	if hasErr && !transient {
-		return ui.Row(
+		return ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.Gap(4),
 			ui.WithInstanceKey("bar:workspace"),
+		},
 			ui.Image(IconErrorSource, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text("workspace", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed), ui.FontSize(12))), ui.ItemHeight(16)),
 		)
@@ -116,12 +118,12 @@ func (w *Workspace) Render() *ui.Node {
 	w.signals.Dirty.Get() // track dependency
 	ws := w.workspaces
 	if len(ws) == 0 {
-		return ui.Row(
+		return ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),
-		)
+		})
 	}
 
 	// Find focused workspace output for active-button matching.
@@ -149,7 +151,7 @@ func (w *Workspace) Render() *ui.Node {
 	}
 
 	// Build children in workspace list order.
-	children := make([]any, 0, len(ws))
+	children := make([]ui.NodeChild, 0, len(ws))
 	for _, wi := range ws {
 		key := workspaceKey(wi)
 		btn, ok := w.btnCache[key]
@@ -185,15 +187,13 @@ func (w *Workspace) Render() *ui.Node {
 		))
 	}
 
-	return ui.Row(
-		append([]any{
-			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(flex.AlignItemsCenter),
-			ui.Gap(segmentGap),
-			ui.ItemHeight(barSegmentHeight),
-			ui.WithInstanceKey("bar:workspace"),
-		}, children...)...,
-	)
+	return ui.Row([]ui.Option{
+		ui.WithStyle(workspaceSegmentStyle),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.Gap(segmentGap),
+		ui.ItemHeight(barSegmentHeight),
+		ui.WithInstanceKey("bar:workspace"),
+	}, children...)
 }
 
 // refresh immediately re-reads workspace state from the service

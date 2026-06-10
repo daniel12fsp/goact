@@ -9,6 +9,12 @@ import (
 
 // --- Draw op tests ---
 
+type testInputProps struct {
+	Placeholder string
+}
+
+func (testInputProps) RenderInputProps() {}
+
 func TestDrawOpBuilder_Empty(t *testing.T) {
 	ops := BuildDrawOps(nil)
 	if len(ops) != 0 {
@@ -424,7 +430,7 @@ func TestDrawOp_CarriesPressedStyle(t *testing.T) {
 }
 
 func TestDrawOp_CarriesInputFieldData(t *testing.T) {
-	props := struct{ Placeholder string }{Placeholder: "Enter name"}
+	props := testInputProps{Placeholder: "Enter name"}
 
 	nodes := []PositionedNode{
 		{

@@ -52,18 +52,20 @@ func (s *SampleScreen) NodeIdentity() string { return "sample-screen" }
 
 // Render returns the current UI node tree for the given viewport.
 func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
-	return ui.Col(
+	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.WithStyle(screenStyle),
-		ui.View([]any{
-			ui.Col(
+	},
+		ui.View([]ui.NodeChild{
+			ui.Col([]ui.Option{
 				ui.JustifyContent(flex.JustifyCenter),
 				ui.AlignItems(flex.AlignItemsCenter),
 				ui.Gap(16),
+			},
 				ui.Image(IconMicActiveSource, ui.WithStyle(iconMicStyle), ui.ItemWidth(16), ui.ItemHeight(16), ui.WithInstanceKey("sample:mic-icon")),
-				s.count,
-				s.input,
+				ui.Child(s.count),
+				ui.Child(s.input),
 			),
 		}, ui.WithStyle(cardStyle), ui.ItemWidth(360), ui.ItemHeight(210)),
 	)

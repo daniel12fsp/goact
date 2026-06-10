@@ -156,17 +156,17 @@ func (tv *TreeView[T]) NodeIdentity() string {
 // Implements core.Target.
 func (tv *TreeView[T]) HandleEvent(evt core.Event) {
 	if evt.Type == core.EventClick {
-		action, ok := evt.Data.(string)
+		action, ok := evt.Data.(core.StringPayload)
 		if !ok {
 			return
 		}
 		if len(action) > 7 && action[:7] == "expand:" {
-			nodeID := action[7:]
+			nodeID := string(action[7:])
 			tv.toggleExpand(nodeID)
 			return
 		}
 		if len(action) > 7 && action[:7] == "select:" {
-			nodeID := action[7:]
+			nodeID := string(action[7:])
 			tv.selectNode(nodeID)
 			return
 		}
@@ -183,7 +183,7 @@ func (tv *TreeView[T]) HandleEvent(evt core.Event) {
 }
 
 // Render returns the virtualized tree UI node. Implements ui.Component.
-func (tv *TreeView[T]) Render(props any) *ui.Node {
+func (tv *TreeView[T]) Render(props ui.ComponentProps) *ui.Node {
 	tv.mu.RLock()
 	flat := tv.flattenLocked()
 	offset := tv.scrollOff
@@ -218,29 +218,25 @@ func (tv *TreeView[T]) Render(props any) *ui.Node {
 
 	visibleHeight := float64(visibleCount) * tv.rowHeight
 
-	children := make([]any, 0, end-start)
+	children := make([]ui.NodeChild, 0, end-start)
 	for i := start; i < end; i++ {
 		item := flat[i]
 		node := tv.renderFn(*item.node, item.depth, item.expanded, selMap[item.node.ID])
 		children = append(children, node)
 	}
 
-	args := make([]any, 0, 4+len(children))
-	args = append(args,
+	content := ui.Col([]ui.Option{
 		ui.ItemHeight(visibleHeight),
 		ui.Grow(1),
 		ui.OnScrollUp(func() { tv.ScrollBy(-1) }),
 		ui.OnScrollDown(func() { tv.ScrollBy(1) }),
-	)
-	args = append(args, children...)
-	content := ui.Col(args...)
+	}, children...)
 
 	if len(flat) <= visibleCount {
 		return content
 	}
 
-	return ui.Row(
-		ui.ItemHeight(visibleHeight),
+	return ui.Row([]ui.Option{ui.ItemHeight(visibleHeight)},
 		content,
 		tv.renderScrollbar(len(flat), visibleCount, offset, visibleHeight),
 	)
@@ -322,7 +318,7 @@ func findNodeInList[T any](nodes []*TreeNode[T], nodeID string) *TreeNode[T] {
 	return nil
 }
 
-func scrollDeltaY(data any) (float64, bool) {
+func scrollDeltaY(data core.EventPayload) (float64, bool) {
 	switch d := data.(type) {
 	case core.DragEventData:
 		return d.DY, true
@@ -359,24 +355,25 @@ func (tv *TreeView[T]) renderScrollbar(total, visible, offset int, height float6
 		thumbBottom = 0
 	}
 
-	args := []any{
+	args := []ui.Option{
 		ui.ItemWidth(8),
 		ui.ItemHeight(height),
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(15, 23, 42, 120)))),
 		ui.WithInstanceKey("tree-view:scrollbar"),
 	}
+	var children []ui.NodeChild
 	if thumbTop > 0 {
-		args = append(args, ui.Spacer(ui.ItemHeight(thumbTop)))
+		children = append(children, ui.Spacer(ui.ItemHeight(thumbTop)))
 	}
-	args = append(args, ui.Spacer(
+	children = append(children, ui.Spacer(
 		ui.ItemHeight(thumbHeight),
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(148, 163, 184, 180)))),
 		ui.WithInstanceKey("tree-view:scrollbar-thumb"),
 	))
 	if thumbBottom > 0 {
-		args = append(args, ui.Spacer(ui.ItemHeight(thumbBottom)))
+		children = append(children, ui.Spacer(ui.ItemHeight(thumbBottom)))
 	}
-	return ui.Col(args...)
+	return ui.Col(args, children...)
 }
 
 func (tv *TreeView[T]) loadChildren(nodeID string, data T) {

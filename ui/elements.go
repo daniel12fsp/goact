@@ -1,22 +1,9 @@
 package ui
 
 import (
-	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/styles"
 )
-
-// getStyle safely extracts a styles.Descriptor from the any-typed field.
-func getStyle(v any) styles.Descriptor {
-	if v == nil {
-		return styles.Descriptor{}
-	}
-	s, ok := v.(styles.Descriptor)
-	if !ok {
-		return styles.Descriptor{}
-	}
-	return s
-}
 
 // Text creates a text leaf node.
 func Text(content string, opts ...Option) *Node {
@@ -26,13 +13,13 @@ func Text(content string, opts ...Option) *Node {
 		InstanceKey: cfg.instanceKey,
 	}
 	tp := &TextProps{Content: content}
-	tp.Style = getStyle(cfg.style)
-	tp.Hover = getStyle(cfg.hoverStyle)
-	tp.Pressed = getStyle(cfg.pressedStyle)
-	tp.Focused = getStyle(cfg.focusedStyle)
-	tp.FocusVisible = getStyle(cfg.focusVisibleStyle)
-	tp.Error = getStyle(cfg.errorStyle)
-	tp.Cursor = cursor.Shape(cfg.cursor)
+	tp.Style = cfg.style
+	tp.Hover = cfg.hoverStyle
+	tp.Pressed = cfg.pressedStyle
+	tp.Focused = cfg.focusedStyle
+	tp.FocusVisible = cfg.focusVisibleStyle
+	tp.Error = cfg.errorStyle
+	tp.Cursor = cfg.cursor
 	n.Props = tp
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)
@@ -48,14 +35,14 @@ func Button(label string, opts ...Option) *Node {
 		InstanceKey: cfg.instanceKey,
 	}
 	bp := &ButtonProps{Label: label}
-	bp.Style = getStyle(cfg.style)
-	bp.Hover = getStyle(cfg.hoverStyle)
-	bp.Pressed = getStyle(cfg.pressedStyle)
-	bp.Focused = getStyle(cfg.focusedStyle)
-	bp.FocusVisible = getStyle(cfg.focusVisibleStyle)
-	bp.Error = getStyle(cfg.errorStyle)
+	bp.Style = cfg.style
+	bp.Hover = cfg.hoverStyle
+	bp.Pressed = cfg.pressedStyle
+	bp.Focused = cfg.focusedStyle
+	bp.FocusVisible = cfg.focusVisibleStyle
+	bp.Error = cfg.errorStyle
 	bp.OnClick = cfg.onClick
-	bp.Cursor = cursor.Shape(cfg.cursor)
+	bp.Cursor = cfg.cursor
 	bp.TabIndex = cfg.tabIndex
 	bp.AutoFocus = cfg.autoFocus
 	bp.Alignment = cfg.textAlign
@@ -74,7 +61,7 @@ func Image(source string, opts ...Option) *Node {
 		InstanceKey: cfg.instanceKey,
 	}
 	ip := &ImageProps{Source: source}
-	ip.Style = getStyle(cfg.style)
+	ip.Style = cfg.style
 	n.Props = ip
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)
@@ -96,14 +83,14 @@ func InputField(text string, cursorPos, selStart, selEnd int, placeholder string
 		SelectionEnd:   selEnd,
 		Placeholder:    placeholder,
 	}
-	ip.Style = getStyle(cfg.style)
-	ip.Hover = getStyle(cfg.hoverStyle)
-	ip.Focused = getStyle(cfg.focusedStyle)
-	ip.FocusVisible = getStyle(cfg.focusVisibleStyle)
-	ip.Error = getStyle(cfg.errorStyle)
+	ip.Style = cfg.style
+	ip.Hover = cfg.hoverStyle
+	ip.Focused = cfg.focusedStyle
+	ip.FocusVisible = cfg.focusVisibleStyle
+	ip.Error = cfg.errorStyle
 	ip.OnChange = cfg.onChange
 	ip.Binding = cfg.inputBinding
-	ip.Cursor = cursor.Shape(cfg.cursor)
+	ip.Cursor = cfg.cursor
 	ip.TabIndex = cfg.tabIndex
 	ip.AutoFocus = cfg.autoFocus
 	runes := []rune(ip.Text)
@@ -127,7 +114,7 @@ func Rect(opts ...Option) *Node {
 		InstanceKey: cfg.instanceKey,
 	}
 	rp := &rectProps{OnClick: cfg.onClick}
-	rp.Style = getStyle(cfg.style)
+	rp.Style = cfg.style
 	n.Props = rp
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)
@@ -140,6 +127,8 @@ type rectProps struct {
 	OnClick func()
 }
 
+func (*rectProps) IsNodeProps() {}
+
 // Separator creates a visual divider leaf node.
 func Separator(opts ...Option) *Node {
 	cfg := applyOpts(opts)
@@ -148,7 +137,7 @@ func Separator(opts ...Option) *Node {
 		InstanceKey: cfg.instanceKey,
 	}
 	sp := &leafProps{}
-	sp.Style = getStyle(cfg.style)
+	sp.Style = cfg.style
 	n.Props = sp
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)
@@ -164,7 +153,7 @@ func Spacer(opts ...Option) *Node {
 		InstanceKey: cfg.instanceKey,
 	}
 	sp := &leafProps{}
-	sp.Style = getStyle(cfg.style)
+	sp.Style = cfg.style
 	n.Props = sp
 	if hasItemOpts(cfg) {
 		n.Item = buildFlexItem(cfg)
@@ -176,8 +165,10 @@ type leafProps struct {
 	Style styles.Descriptor
 }
 
+func (*leafProps) IsNodeProps() {}
+
 // View creates a generic container node with optional style and children.
-func View(children []any, opts ...Option) *Node {
+func View(children []NodeChild, opts ...Option) *Node {
 	cfg := applyOpts(opts)
 	n := &Node{
 		Kind:        KindView,
@@ -204,9 +195,9 @@ func View(children []any, opts ...Option) *Node {
 		TabIndex:            cfg.tabIndex,
 		AutoFocus:           cfg.autoFocus,
 	}
-	fp.Style = getStyle(cfg.style)
-	fp.Focused = getStyle(cfg.focusedStyle)
-	fp.FocusVisible = getStyle(cfg.focusVisibleStyle)
+	fp.Style = cfg.style
+	fp.Focused = cfg.focusedStyle
+	fp.FocusVisible = cfg.focusVisibleStyle
 	n.Props = fp
 	n.Children = children
 	if hasItemOpts(cfg) {
@@ -215,33 +206,17 @@ func View(children []any, opts ...Option) *Node {
 	return n
 }
 
-// Row creates a flex row container. Arguments are options followed by children.
-func Row(args ...any) *Node {
-	return flexNode(KindRow, args...)
+// Row creates a flex row container with options and children.
+func Row(opts []Option, children ...NodeChild) *Node {
+	return flexNode(KindRow, opts, children...)
 }
 
-// Col creates a flex column container. Arguments are options followed by children.
-func Col(args ...any) *Node {
-	return flexNode(KindCol, args...)
+// Col creates a flex column container with options and children.
+func Col(opts []Option, children ...NodeChild) *Node {
+	return flexNode(KindCol, opts, children...)
 }
 
-func flexNode(kind Kind, args ...any) *Node {
-	var opts []Option
-	var children []any
-
-	for _, a := range args {
-		switch v := a.(type) {
-		case Option:
-			opts = append(opts, v)
-		case *Node:
-			children = append(children, v)
-		case Component:
-			children = append(children, v)
-		case Func:
-			children = append(children, v)
-		}
-	}
-
+func flexNode(kind Kind, opts []Option, children ...NodeChild) *Node {
 	cfg := applyOpts(opts)
 
 	fp := &FlexProps{
@@ -277,11 +252,9 @@ func flexNode(kind Kind, args ...any) *Node {
 	if kind == KindCol {
 		fp.Direction = flex.DirectionColumn
 	}
-	if cfg.style != nil {
-		fp.Style = getStyle(cfg.style)
-	}
-	fp.Focused = getStyle(cfg.focusedStyle)
-	fp.FocusVisible = getStyle(cfg.focusVisibleStyle)
+	fp.Style = cfg.style
+	fp.Focused = cfg.focusedStyle
+	fp.FocusVisible = cfg.focusVisibleStyle
 
 	n := &Node{
 		Kind:        kind,

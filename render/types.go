@@ -49,6 +49,29 @@ const (
 	KindStack
 )
 
+// EventType categorises a framework event.
+type EventType string
+
+// Event is the interface all framework events satisfy.
+type Event interface {
+	EventType() EventType
+}
+
+// InputProps is the marker interface for input-field-specific props
+// attached to RenderNode.InputProps. Implementations live in the ui package.
+type InputProps interface {
+	RenderInputProps()
+}
+
+// InputBindingRef is a reference to an input binding for focus/key routing.
+// Implemented by core.InputBinding.
+type InputBindingRef interface {
+	RenderInputBindingRef()
+}
+
+// Payload carries arbitrary opaque data through the render pipeline.
+type Payload = interface{}
+
 // ActionID identifies an action within a namespace.
 // Format: "namespace:action". Both parts use [a-zA-Z0-9_-]+.
 type ActionID string
@@ -97,9 +120,9 @@ type RenderNode struct {
 	ImagePixels  []byte              // pre-loaded RGBA pixel data for KindImage nodes
 	ImageWidth   int                 // image width in pixels
 	ImageHeight  int                 // image height in pixels
-	InputProps   any                 // input props (for KindInputField nodes)
-	InputBinding any                 // input binding reference for focus/key routing
-	Payload      any                 // arbitrary payload data
+	InputProps   InputProps          // input props (for KindInputField nodes)
+	InputBinding InputBindingRef     // input binding reference for focus/key routing
+	Payload      Payload             // arbitrary payload data
 	Actions      map[string]ActionID // content display metadata
 	EventActions map[string]ActionID // click, focus, blur, change
 	Style        styles.ID
@@ -131,9 +154,8 @@ type RenderNode struct {
 	GlyphAdvances               []int        // per-rune pixel advance widths (nil when unavailable)
 }
 
-// HandlerFunc is a per-frame event handler function. The event parameter is
-// always a core.Event, passed as any to avoid import cycles between ui and core.
-type HandlerFunc func(event any)
+// HandlerFunc is a per-frame event handler function.
+type HandlerFunc func(event Event)
 
 // HandlerMap maps action IDs to per-frame event handler functions.
 type HandlerMap map[ActionID]HandlerFunc
@@ -181,8 +203,8 @@ type DrawOp struct {
 	Kind        Kind       // render node kind
 	InstanceKey InstanceKey
 	Style       styles.ID
-	Z           int // draw order, higher is on top
-	Payload     any // arbitrary payload data
+	Z           int     // draw order, higher is on top
+	Payload     Payload // arbitrary payload data
 }
 
 // DrawFillPayload carries data for a fill operation.

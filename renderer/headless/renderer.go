@@ -599,7 +599,7 @@ func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, left float64) {
 	return rs.Padding[0], rs.Padding[3]
 }
 
-func textFromDrawOpData(data any) string {
+func textFromDrawOpData(data interface{}) string {
 	if text, ok := data.(string); ok {
 		return text
 	}

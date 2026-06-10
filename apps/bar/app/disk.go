@@ -98,13 +98,14 @@ func (d *Disk) Render() *ui.Node {
 	// ZeroTotal state.
 	if totalGB == 0 {
 		label := "0%"
-		return ui.Row(
+		return ui.Row([]ui.Option{
 			ui.WithStyle(diskSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.JustifyContent(flex.JustifyCenter),
 			ui.ItemWidth(textSegmentWidth(d.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:disk"),
+		},
 			ui.Text(label, ui.WithStyle(diskTextStyle), ui.ItemWidth(metricTextWidth(d.text, label)), ui.ItemHeight(16)),
 		)
 	}

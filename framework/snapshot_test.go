@@ -28,12 +28,14 @@ func (a *asyncSnapshotApp) NodeIdentity() string          { return "async-snapsh
 func (a *asyncSnapshotApp) HandleEvent(core.Event)        {}
 func (a *asyncSnapshotApp) Close() error                  { return nil }
 func (a *asyncSnapshotApp) Render(flex.Rect) *ui.Node {
-	return ui.Col(ui.ItemWidth(4), ui.ItemHeight(4), a.comp)
+	return ui.Col([]ui.Option{ui.ItemWidth(4), ui.ItemHeight(4)}, a.comp)
 }
 
 type asyncSnapshotComponent struct {
 	loaded *signal.Signal[bool]
 }
+
+func (c *asyncSnapshotComponent) IsNodeChild() {}
 
 func (c *asyncSnapshotComponent) Mount(ctx context.Context) error {
 	go func() {
@@ -47,7 +49,7 @@ func (c *asyncSnapshotComponent) Mount(ctx context.Context) error {
 }
 
 func (c *asyncSnapshotComponent) Unmount() error { return nil }
-func (c *asyncSnapshotComponent) Render(any) *ui.Node {
+func (c *asyncSnapshotComponent) Render(ui.ComponentProps) *ui.Node {
 	color := ui.RGB(255, 0, 0)
 	if c.loaded.Get() {
 		color = ui.RGB(0, 255, 0)

@@ -38,7 +38,7 @@ type HitRegion struct {
 	Z            int
 	NodeKind     render.Kind
 	InstanceKey  render.InstanceKey
-	InputBinding any // core.InputBinding for focus/key routing
+	InputBinding render.InputBindingRef // core.InputBinding for focus/key routing
 
 	TabIndex      int          // sort key for Tab navigation; -1=unset/order last, 0=first
 	ScrollAxis    int          // scroll direction (0=none, 1=vertical, 2=horizontal, 3=both)

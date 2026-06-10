@@ -128,13 +128,14 @@ func (t *TrayBar) Render() *ui.Node {
 }
 
 func (t *TrayBar) renderError(msg string) *ui.Node {
-	return ui.Row(
+	return ui.Row([]ui.Option{
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(4),
 		ui.ItemWidth(iconTextSegmentWidth(t.text, msg, 4)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
+	},
 		ui.Image(IconErrorSource,
 			ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))),
 			ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize),
@@ -158,13 +159,13 @@ func (t *TrayBar) renderIcons() *ui.Node {
 	// Render the traybar background segment only. The actual tray icons
 	// are X11 windows reparented into the bar window and positioned by
 	// the tray host. Rendering Image copies here would create duplicates.
-	return ui.Row(
+	return ui.Row([]ui.Option{
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
-		ui.ItemWidth(float64(len(icons)*t.iconSize)+rightSegmentHorizontalPadding*2),
+		ui.ItemWidth(float64(len(icons)*t.iconSize) + rightSegmentHorizontalPadding*2),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
-	)
+	})
 }
 
 func (t *TrayBar) poll() {

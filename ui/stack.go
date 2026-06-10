@@ -5,26 +5,7 @@ package ui
 // Unlike Row/Col, Stack does not flex-layout its children — each child
 // receives the full container rect. This is the primitive for overlays,
 // modals, and freeform positioning.
-//
-// Arguments follow the same convention as Row/Col: options first, then
-// children (*Node, Component, or Func).
-func Stack(args ...any) *Node {
-	var opts []Option
-	var children []any
-
-	for _, a := range args {
-		switch v := a.(type) {
-		case Option:
-			opts = append(opts, v)
-		case *Node:
-			children = append(children, v)
-		case Component:
-			children = append(children, v)
-		case Func:
-			children = append(children, v)
-		}
-	}
-
+func Stack(opts []Option, children ...NodeChild) *Node {
 	cfg := applyOpts(opts)
 
 	n := &Node{
@@ -40,3 +21,5 @@ func Stack(args ...any) *Node {
 }
 
 type stackProps struct{}
+
+func (*stackProps) IsNodeProps() {}

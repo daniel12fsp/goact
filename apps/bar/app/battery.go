@@ -165,8 +165,8 @@ func (b *Battery) Render() *ui.Node {
 }
 
 // batteryRow is the battery-specific container row.
-func batteryRow(text textMeasurer, label string, children ...any) *ui.Node {
-	args := []any{
+func batteryRow(text textMeasurer, label string, children ...ui.NodeChild) *ui.Node {
+	opts := []ui.Option{
 		ui.WithStyle(batterySegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -175,12 +175,7 @@ func batteryRow(text textMeasurer, label string, children ...any) *ui.Node {
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:battery"),
 	}
-	for _, c := range children {
-		if c != nil {
-			args = append(args, c)
-		}
-	}
-	return ui.Row(args...)
+	return ui.Row(opts, children...)
 }
 
 func (b *Battery) poll() {

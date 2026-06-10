@@ -95,7 +95,7 @@ func (m *BitmapTextMeasurer) MeasureImage(source string) (layout.IntrinsicMeasur
 
 // MeasureCustom returns an error because the BitmapTextMeasurer does not
 // support custom node payloads. Use a custom measurer for payloads.
-func (m *BitmapTextMeasurer) MeasureCustom(payload any) (layout.IntrinsicMeasurement, error) {
+func (m *BitmapTextMeasurer) MeasureCustom(payload interface{}) (layout.IntrinsicMeasurement, error) {
 	return layout.IntrinsicMeasurement{}, fmt.Errorf("testkit: BitmapTextMeasurer does not measure custom payloads (type: %T)", payload)
 }
 
@@ -148,7 +148,7 @@ func (im *ImageMeasurer) MeasureImage(source string) (layout.IntrinsicMeasuremen
 }
 
 // MeasureCustom returns an error; ImageMeasurer does not measure custom payloads.
-func (im *ImageMeasurer) MeasureCustom(payload any) (layout.IntrinsicMeasurement, error) {
+func (im *ImageMeasurer) MeasureCustom(payload interface{}) (layout.IntrinsicMeasurement, error) {
 	return layout.IntrinsicMeasurement{}, fmt.Errorf("testkit: ImageMeasurer does not measure custom payloads (type: %T)", payload)
 }
 

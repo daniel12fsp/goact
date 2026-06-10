@@ -2,6 +2,16 @@ package core
 
 import "toolkit/render"
 
+// EventPayload is the sealed interface for all event data payloads.
+type EventPayload interface {
+	EventPayloadMarker()
+}
+
+// StringPayload carries a plain string as event data.
+type StringPayload string
+
+func (StringPayload) EventPayloadMarker() {}
+
 // EventType categorises a UI event.
 type EventType string
 
@@ -46,6 +56,8 @@ type SelectionNotifyData struct {
 	Data      []byte
 }
 
+func (SelectionNotifyData) EventPayloadMarker() {}
+
 // SelectionID identifies an X11 selection (CLIPBOARD, PRIMARY, SECONDARY).
 type SelectionID int
 
@@ -64,8 +76,11 @@ type Target interface {
 // Event represents a single UI event flowing through the tree.
 type Event struct {
 	Type EventType
-	Data any
+	Data EventPayload
 }
+
+// EventType returns the event type, satisfying render.Event.
+func (e Event) EventType() render.EventType { return render.EventType(e.Type) }
 
 // ---------------------------------------------------------------------------
 // Typed event payloads
@@ -80,6 +95,8 @@ type PointerEventData struct {
 	Source  string
 }
 
+func (PointerEventData) EventPayloadMarker() {}
+
 // KeyEventData carries keyboard event detail from platform adapters.
 type KeyEventData struct {
 	Rune      rune
@@ -89,11 +106,15 @@ type KeyEventData struct {
 	Source    string
 }
 
+func (KeyEventData) EventPayloadMarker() {}
+
 // DragEventData carries the pointer delta for EventDrag.
 type DragEventData struct {
 	DX float64
 	DY float64
 }
+
+func (DragEventData) EventPayloadMarker() {}
 
 // CompositionEventData carries IME composition state.
 type CompositionEventData struct {
@@ -101,11 +122,15 @@ type CompositionEventData struct {
 	CommittedText string
 }
 
+func (CompositionEventData) EventPayloadMarker() {}
+
 // ActionEventData wraps a render action ID produced by hit-test dispatch.
 type ActionEventData struct {
 	Action   render.ActionID
 	Original Event
 }
+
+func (ActionEventData) EventPayloadMarker() {}
 
 // ---------------------------------------------------------------------------
 // Modifier key name constants (placeholder until keysym package — TASK-007)
@@ -171,4 +196,6 @@ type InputBinding interface {
 	// SetCursorAndSelection sets cursor to cursorOffset and selection
 	// to [selStart, selEnd). Caller provides a normalized, clamped range.
 	SetCursorAndSelection(cursorOffset, selStart, selEnd int)
+
+	RenderInputBindingRef()
 }

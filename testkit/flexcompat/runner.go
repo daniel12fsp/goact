@@ -82,7 +82,7 @@ func buildUINode(node FlexTreeNode) (*ui.Node, error) {
 }
 
 func buildUIContainer(node FlexTreeNode) (*ui.Node, error) {
-	children := make([]any, len(node.Children))
+	children := make([]ui.NodeChild, len(node.Children))
 	for i, child := range node.Children {
 		n, err := buildUINode(child)
 		if err != nil {
@@ -95,16 +95,11 @@ func buildUIContainer(node FlexTreeNode) (*ui.Node, error) {
 		children[i] = n
 	}
 
-	var args []any
 	copts := containerOpts(node.ContainerOptions)
-	for _, o := range copts {
-		args = append(args, o)
-	}
-	args = append(args, children...)
 	if node.Kind == "row" {
-		return ui.Row(args...), nil
+		return ui.Row(copts, children...), nil
 	}
-	return ui.Col(args...), nil
+	return ui.Col(copts, children...), nil
 }
 
 func buildUILeaf(node FlexTreeNode) (*ui.Node, error) {

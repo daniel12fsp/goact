@@ -151,7 +151,7 @@ func (h *Harness) Height() int { return h.height }
 // AssertRequiredDependency checks that dep is non-nil. If nil, it
 // returns ErrMissingDependency with the given name.
 // This is used by harness validation to fail before side effects.
-func AssertRequiredDependency(name string, dep any) error {
+func AssertRequiredDependency(name string, dep interface{}) error {
 	if dep == nil {
 		return ErrMissingDependency(name)
 	}

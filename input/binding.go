@@ -227,6 +227,8 @@ func (b *Binding) RejectInput(reason, attempted string) {
 	b.emitInputRejected(Rejection{Reason: reason, Attempted: attempted, MaxLength: b.Props.MaxLength})
 }
 
+func (b *Binding) RenderInputBindingRef() {}
+
 func (b *Binding) emitTextChanged(oldText, newText string) {
 	for _, fn := range b.textChangedHandlers {
 		fn(oldText, newText)

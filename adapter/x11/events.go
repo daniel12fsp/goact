@@ -81,6 +81,8 @@ type NormalizedEvent struct {
 	SourceX11 bool
 }
 
+func (NormalizedEvent) EventPayloadMarker() {}
+
 // NormalizeEvent converts a raw X11 event to a NormalizedEvent.
 //
 // Scroll-wheel events (buttons 4–7) map to EventScroll.

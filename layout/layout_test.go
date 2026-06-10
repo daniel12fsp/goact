@@ -422,19 +422,19 @@ func TestLayoutTable_Column(t *testing.T) {
 // --- Measurement cache tests ---
 
 func TestMeasureCache_GetSet(t *testing.T) {
-	c := NewMeasureCache(10)
+	c := NewMeasureCache[int](10)
 	c.Put("key1", 42)
 	v, ok := c.Get("key1")
 	if !ok {
 		t.Fatal("expected key1 to be found")
 	}
-	if v.(int) != 42 {
+	if v != 42 {
 		t.Errorf("got %v, want 42", v)
 	}
 }
 
 func TestMeasureCache_Miss(t *testing.T) {
-	c := NewMeasureCache(10)
+	c := NewMeasureCache[int](10)
 	_, ok := c.Get("nonexistent")
 	if ok {
 		t.Error("expected miss for nonexistent key")
@@ -442,7 +442,7 @@ func TestMeasureCache_Miss(t *testing.T) {
 }
 
 func TestMeasureCache_Len(t *testing.T) {
-	c := NewMeasureCache(5)
+	c := NewMeasureCache[int](5)
 	if c.Len() != 0 {
 		t.Errorf("initial Len = %d, want 0", c.Len())
 	}
@@ -455,7 +455,7 @@ func TestMeasureCache_Len(t *testing.T) {
 
 func TestMeasureCache_OverflowClears(t *testing.T) {
 	max := 3
-	c := NewMeasureCache(max)
+	c := NewMeasureCache[int](max)
 
 	c.Put("a", 1)
 	c.Put("b", 2)
@@ -480,13 +480,13 @@ func TestMeasureCache_OverflowClears(t *testing.T) {
 	if !ok {
 		t.Fatal("expected 'd' to survive overflow")
 	}
-	if v.(int) != 4 {
+	if v != 4 {
 		t.Errorf("d value = %v, want 4", v)
 	}
 }
 
 func TestMeasureCache_OverflowMultipleTimes(t *testing.T) {
-	c := NewMeasureCache(2)
+	c := NewMeasureCache[int](2)
 
 	c.Put("a", 1) // {a}
 	c.Put("b", 2) // {a, b} — at capacity
@@ -506,11 +506,11 @@ func TestMeasureCache_OverflowMultipleTimes(t *testing.T) {
 		t.Errorf("after second Put: Len = %d, want 2 (within capacity)", c.Len())
 	}
 	v, ok := c.Get("d")
-	if !ok || v.(int) != 4 {
+	if !ok || v != 4 {
 		t.Errorf("expected d=4, got ok=%v v=%v", ok, v)
 	}
 	v, ok = c.Get("c")
-	if !ok || v.(int) != 3 {
+	if !ok || v != 3 {
 		t.Errorf("expected c=3 to survive, got ok=%v v=%v", ok, v)
 	}
 
@@ -522,7 +522,7 @@ func TestMeasureCache_OverflowMultipleTimes(t *testing.T) {
 }
 
 func TestMeasureCache_Clear(t *testing.T) {
-	c := NewMeasureCache(10)
+	c := NewMeasureCache[string](10)
 	c.Put("a", "x")
 	c.Put("b", "y")
 	c.Clear()
@@ -536,7 +536,7 @@ func TestMeasureCache_Clear(t *testing.T) {
 }
 
 func TestMeasureCache_ZeroMax(t *testing.T) {
-	c := NewMeasureCache(0) // should clamp to 1
+	c := NewMeasureCache[int](0) // should clamp to 1
 	c.Put("a", 1)
 	c.Put("b", 2) // overflow
 	if c.Len() != 1 {

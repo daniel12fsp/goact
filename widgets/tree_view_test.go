@@ -58,8 +58,7 @@ func TestTreeViewRenderShowsScrollbarOnOverflow(t *testing.T) {
 }
 
 func renderStringTreeNode(node TreeNode[string], _ int, _, _ bool) *ui.Node {
-	return ui.Row(
-		ui.ItemHeight(24),
+	return ui.Row([]ui.Option{ui.ItemHeight(24)},
 		ui.Text(node.Data),
 	)
 }

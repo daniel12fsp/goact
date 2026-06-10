@@ -87,30 +87,30 @@ type Measurer interface {
 	MeasureImage(source string) (IntrinsicMeasurement, error)
 
 	// MeasureCustom returns intrinsic measurements for a custom node payload.
-	MeasureCustom(payload any) (IntrinsicMeasurement, error)
+	MeasureCustom(payload interface{}) (IntrinsicMeasurement, error)
 }
 
 // MeasureCache is a bounded, concurrent-safe cache for measurement results.
 // When the number of entries exceeds the maximum, all entries are cleared.
-type MeasureCache struct {
+type MeasureCache[V any] struct {
 	mu         sync.RWMutex
 	maxEntries int
-	data       map[string]any
+	data       map[string]V
 }
 
 // NewMeasureCache creates a cache that holds at most maxEntries before clearing.
-func NewMeasureCache(maxEntries int) *MeasureCache {
+func NewMeasureCache[V any](maxEntries int) *MeasureCache[V] {
 	if maxEntries < 1 {
 		maxEntries = 1
 	}
-	return &MeasureCache{
+	return &MeasureCache[V]{
 		maxEntries: maxEntries,
-		data:       make(map[string]any),
+		data:       make(map[string]V),
 	}
 }
 
 // Get retrieves a value by key. The ok result indicates whether the key was found.
-func (c *MeasureCache) Get(key string) (value any, ok bool) {
+func (c *MeasureCache[V]) Get(key string) (value V, ok bool) {
 	c.mu.RLock()
 	v, ok := c.data[key]
 	c.mu.RUnlock()
@@ -119,7 +119,7 @@ func (c *MeasureCache) Get(key string) (value any, ok bool) {
 
 // Put stores a value by key. If the cache is full after insertion, all entries
 // are cleared and the new entry is the only survivor.
-func (c *MeasureCache) Put(key string, value any) {
+func (c *MeasureCache[V]) Put(key string, value V) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -127,21 +127,21 @@ func (c *MeasureCache) Put(key string, value any) {
 
 	if len(c.data) > c.maxEntries {
 		// Clear on overflow; keep only the new entry.
-		c.data = map[string]any{key: value}
+		c.data = map[string]V{key: value}
 	}
 }
 
 // Len returns the current number of entries.
-func (c *MeasureCache) Len() int {
+func (c *MeasureCache[V]) Len() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return len(c.data)
 }
 
 // Clear removes all entries from the cache.
-func (c *MeasureCache) Clear() {
+func (c *MeasureCache[V]) Clear() {
 	c.mu.Lock()
-	c.data = make(map[string]any)
+	c.data = make(map[string]V)
 	c.mu.Unlock()
 }
 

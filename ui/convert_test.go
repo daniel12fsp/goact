@@ -11,20 +11,21 @@ import (
 
 type sizedComponent struct{}
 
-func (sizedComponent) Render(any) *Node {
-	return Col(ItemWidth(360), ItemHeight(178))
+func (sizedComponent) IsNodeChild() {}
+func (sizedComponent) Render(ComponentProps) *Node {
+	return Col([]Option{ItemWidth(360), ItemHeight(178)})
 }
 
 func TestConvertFlexContainerFocusProps(t *testing.T) {
 	t.Parallel()
 
-	root := Col(
+	root := Col([]Option{
 		WithInstanceKey("pane-left"),
 		WithTabIndex(2),
 		WithAutoFocus(),
 		WithFocused(NewStyle(Background(RGB(1, 2, 3)))),
 		WithFocusVisible(NewStyle(Border(RGB(4, 5, 6), 1))),
-	)
+	})
 
 	tree, _ := Convert(root, context.Background(), nil)
 	if tree.Root.InstanceKey != "pane-left" {
@@ -89,11 +90,10 @@ func TestConvertTintsImagePixelsFromForeground(t *testing.T) {
 func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {
 	t.Parallel()
 
-	root := Col(
+	root := Col([]Option{
 		JustifyContent(flex.JustifyCenter),
 		AlignItems(flex.AlignItemsCenter),
-		sizedComponent{},
-	)
+	}, sizedComponent{})
 
 	tree, _ := Convert(root, context.Background(), nil)
 	if len(tree.Root.Children) != 1 {

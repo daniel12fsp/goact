@@ -80,7 +80,7 @@ func (ep *EventPipeline) SetDiagnosticsTrace(fn func(string)) {
 	ep.fm.diagTrace = fn
 }
 
-func (ep *EventPipeline) tracef(format string, args ...any) {
+func (ep *EventPipeline) tracef(format string, args ...interface{}) {
 	if ep.diagTrace != nil {
 		ep.diagTrace(fmt.Sprintf(format, args...))
 	}
@@ -335,7 +335,7 @@ func (ep *EventPipeline) handleClick(evt Event, appIdentity render.InstanceKey) 
 			}
 		}
 		// Also forward to the app.
-		ep.dispatchHandler(appIdentity, "contextmenu", Event{Type: EventContextMenu, Data: string(hit.Region.Action)})
+		ep.dispatchHandler(appIdentity, "contextmenu", Event{Type: EventContextMenu, Data: StringPayload(hit.Region.Action)})
 		return true
 	}
 
@@ -396,7 +396,7 @@ func (ep *EventPipeline) handleClick(evt Event, appIdentity render.InstanceKey) 
 			if handler, ok := ep.handlerMap[actionID]; ok {
 				handler(Event{
 					Type: EventClick,
-					Data: string(hit.Region.Action),
+					Data: StringPayload(hit.Region.Action),
 				})
 			}
 		}
@@ -518,7 +518,7 @@ func (ep *EventPipeline) handleKeyDown(evt Event, _ render.InstanceKey) bool {
 			// Dispatch EventChange to the focused target with binding text as data.
 			changeEvt := Event{Type: EventChange}
 			if tb, ok := binding.(interface{ Text() string }); ok {
-				changeEvt.Data = tb.Text()
+				changeEvt.Data = StringPayload(tb.Text())
 			}
 			ep.dispatchHandler(focused, "change", changeEvt)
 		}
@@ -1155,7 +1155,7 @@ func (ep *EventPipeline) PropagateFocus(root *render.RenderNode) {
 		return
 	}
 	// Find the binding for the focused target via region scan.
-	var targetBinding any
+	var targetBinding render.InputBindingRef
 	for _, r := range ep.regions {
 		rKey := r.Region.InstanceKey
 		if rKey == "" {
@@ -1172,7 +1172,7 @@ func (ep *EventPipeline) PropagateFocus(root *render.RenderNode) {
 	propagateFocusWalk(root, targetBinding, ep.fm.FocusVisible())
 }
 
-func propagateFocusWalk(n *render.RenderNode, targetBinding any, focusVisible bool) {
+func propagateFocusWalk(n *render.RenderNode, targetBinding render.InputBindingRef, focusVisible bool) {
 	if n == nil {
 		return
 	}
@@ -1258,14 +1258,14 @@ func clampInputScroll(scroll, viewportWidth int, advances []int) int {
 	return scroll
 }
 
-func maxLengthOf(binding any) int {
+func maxLengthOf(binding InputBinding) int {
 	if b, ok := binding.(maxLengthBinding); ok {
 		return b.MaxLength()
 	}
 	return 0
 }
 
-func rejectInput(binding any, reason, attempted string) {
+func rejectInput(binding InputBinding, reason, attempted string) {
 	if b, ok := binding.(inputRejectBinding); ok {
 		b.RejectInput(reason, attempted)
 	}

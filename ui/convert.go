@@ -27,9 +27,9 @@ func newHandlerState() *handlerState {
 	}
 }
 
-// registerHandlerInto registers a handler function into the per-frame map
-// and returns its action ID. fn takes event data as any.
-func (hs *handlerState) registerHandlerInto(fn func(event any)) string {
+// registerHandlerInto registers a typed handler into the per-frame map
+// and returns its action ID.
+func (hs *handlerState) registerHandlerInto(fn EventHandler) string {
 	if fn == nil {
 		return ""
 	}
@@ -39,8 +39,19 @@ func (hs *handlerState) registerHandlerInto(fn func(event any)) string {
 	return id
 }
 
+// registerVoidHandler registers a func() handler and returns its action ID.
+func (hs *handlerState) registerVoidHandler(fn func()) string {
+	if fn == nil {
+		return ""
+	}
+	hs.counter++
+	id := fmt.Sprintf("ui-handler-%d", hs.counter)
+	hs.hm[render.ActionID(id)] = render.HandlerFunc(func(event render.Event) { fn() })
+	return id
+}
+
 // Convert resolves the tree (renders Components, calls Funcs), mounts
-// any MountedComponent instances discovered during resolution, and converts
+// MountedComponent instances discovered during resolution, and converts
 // the result to a render.RenderTree. Mounted components are returned for
 // later Unmount by the framework. The HandlerMap is populated during
 // conversion and attached to the RenderTree.
@@ -93,7 +104,7 @@ func resolveWithMount(n *Node, ctx context.Context, tracker *mountTracker) *Node
 	}
 
 	if len(n.Children) > 0 {
-		out.Children = make([]any, 0, len(n.Children))
+		out.Children = make([]NodeChild, 0, len(n.Children))
 		for _, child := range n.Children {
 			resolved := resolveChildWithMount(child, ctx, tracker)
 			if resolved != nil {
@@ -105,7 +116,7 @@ func resolveWithMount(n *Node, ctx context.Context, tracker *mountTracker) *Node
 	return out
 }
 
-func resolveChildWithMount(child any, ctx context.Context, tracker *mountTracker) *Node {
+func resolveChildWithMount(child NodeChild, ctx context.Context, tracker *mountTracker) *Node {
 	switch v := child.(type) {
 	case *Node:
 		return resolveWithMount(v, ctx, tracker)
@@ -119,6 +130,22 @@ func resolveChildWithMount(child any, ctx context.Context, tracker *mountTracker
 		n := v.Render(nil)
 		if n != nil {
 			if ident, ok := v.(interface{ NodeIdentity() string }); ok {
+				n.InstanceKey = InstanceKey(ident.NodeIdentity())
+			}
+			return resolveWithMount(n, ctx, tracker)
+		}
+		return nil
+
+	case componentChild:
+		comp := v.comp
+		if mc, ok := comp.(MountedComponent); ok {
+			if err := tracker.mountOnce(mc, ctx); err != nil {
+				return nil
+			}
+		}
+		n := comp.Render(nil)
+		if n != nil {
+			if ident, ok := comp.(interface{ NodeIdentity() string }); ok {
 				n.InstanceKey = InstanceKey(ident.NodeIdentity())
 			}
 			return resolveWithMount(n, ctx, tracker)
@@ -201,7 +228,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 		rn.TabIndex = p.TabIndex
 		rn.AutoFocus = p.AutoFocus
 		if p.OnClick != nil {
-			id := hs.registerHandlerInto(func(event any) { p.OnClick() })
+			id := hs.registerVoidHandler(p.OnClick)
 			rn.EventActions = map[string]render.ActionID{
 				"click": render.ActionID(id),
 			}
@@ -233,7 +260,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 	case *rectProps:
 		rn.Style = registerStyle(p.Style)
 		if p.OnClick != nil {
-			id := hs.registerHandlerInto(func(event any) { p.OnClick() })
+			id := hs.registerVoidHandler(p.OnClick)
 			rn.EventActions = map[string]render.ActionID{
 				"click": render.ActionID(id),
 			}
@@ -282,7 +309,6 @@ func convertInputProps(rn *render.RenderNode, p *InputProps, hs *handlerState) {
 	rn.TabIndex = p.TabIndex
 	rn.AutoFocus = p.AutoFocus
 	rn.InputProps = p
-	rn.InputBinding = p
 	if p.Binding != nil {
 		rn.InputBinding = p.Binding
 	}
@@ -313,9 +339,9 @@ func convertInputProps(rn *render.RenderNode, p *InputProps, hs *handlerState) {
 	}
 }
 
-// eventHandlerEntries maps FlexProps handler fields to their EventActions keys.
+// flexHandlerEntry maps FlexProps handler fields to their EventActions keys.
 type flexHandlerEntry struct {
-	handler func(event any)
+	handler EventHandler
 	key     string
 }
 
@@ -371,12 +397,12 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps, hs *handlerState)
 	}
 }
 
-// wrapVoidHandler wraps a func() as func(event any).
-func wrapVoidHandler(fn func()) func(event any) {
+// wrapVoidHandler wraps a func() as EventHandler.
+func wrapVoidHandler(fn func()) EventHandler {
 	if fn == nil {
 		return nil
 	}
-	return func(event any) { fn() }
+	return func(event render.Event) { fn() }
 }
 
 func convertFlexItem(rn *render.RenderNode, item *flex.Item) {

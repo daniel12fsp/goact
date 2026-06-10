@@ -206,7 +206,7 @@ func TestApplyEventNonKeyDownIgnored(t *testing.T) {
 
 	evt := core.Event{
 		Type: core.EventClick,
-		Data: "irrelevant",
+		Data: core.StringPayload("irrelevant"),
 	}
 	if b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned true for click event, want false")
@@ -225,7 +225,7 @@ func TestApplyEventWrongDataTypeIgnored(t *testing.T) {
 
 	evt := core.Event{
 		Type: core.EventKeyDown,
-		Data: "not a KeyEvent",
+		Data: core.StringPayload("not a KeyEvent"),
 	}
 	if b.ApplyEvent(evt) {
 		t.Error("ApplyEvent returned true for bad Data type")
