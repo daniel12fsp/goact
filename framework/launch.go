@@ -171,7 +171,7 @@ func bootstrap(cfg core.LaunchConfig, app core.AppDefinition) (core.Driver, int,
 	}
 
 	wc := core.WindowConfig{Width: wPx, Height: hPx}
-	if _, err := driver.Init(wc); err != nil {
+	if err := driver.Init(wc); err != nil {
 		return nil, 0, 0, ferror.ErrorfWith("framework", "bootstrap", err, "w=%d h=%d", wc.Width, wc.Height)
 	}
 

@@ -40,12 +40,9 @@ func TestNewDriverCustomSize(t *testing.T) {
 func TestInitAppliesWindowConfig(t *testing.T) {
 	d := NewDriver(0, 0)
 	cfg := core.WindowConfig{Width: 640, Height: 480, Title: "headless test"}
-	target, err := d.Init(cfg)
+	err := d.Init(cfg)
 	if err != nil {
 		t.Fatalf("Init returned error: %v", err)
-	}
-	if target == nil {
-		t.Fatal("Init returned nil target")
 	}
 	w, h := d.Size()
 	if w != 640 {
@@ -60,7 +57,7 @@ func TestInitError(t *testing.T) {
 	d := NewDriver(0, 0)
 	sentinel := errors.New("init failed")
 	d.SetInitError(sentinel)
-	_, err := d.Init(core.WindowConfig{})
+	err := d.Init(core.WindowConfig{})
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("Init returned %v, want %v", err, sentinel)
 	}
@@ -118,7 +115,7 @@ func TestPresentError(t *testing.T) {
 
 func TestCloseClearsState(t *testing.T) {
 	d := NewDriver(100, 100)
-	_, _ = d.Init(core.WindowConfig{Width: 100, Height: 100})
+	_ = d.Init(core.WindowConfig{Width: 100, Height: 100})
 	_ = d.Present()
 	_ = d.Present()
 
@@ -396,28 +393,9 @@ func TestSnapshotClipDataIsolate(t *testing.T) {
 	}
 }
 
-func TestHeadlessTargetHandleEvent(t *testing.T) {
-	d := NewDriver(100, 100)
-	target, err := d.Init(core.WindowConfig{Width: 100, Height: 100})
-	if err != nil {
-		t.Fatalf("Init error: %v", err)
-	}
-
-	evt := core.Event{Type: core.EventKeyUp, Data: "space"}
-	target.HandleEvent(evt)
-
-	events := d.RecordedEvents()
-	if len(events) != 1 {
-		t.Fatalf("expected 1 event, got %d", len(events))
-	}
-	if events[0].Type != core.EventKeyUp {
-		t.Errorf("event type = %q, want %q", events[0].Type, core.EventKeyUp)
-	}
-}
-
 func TestReset(t *testing.T) {
 	d := NewDriver(200, 150)
-	_, _ = d.Init(core.WindowConfig{Width: 200, Height: 150})
+	_ = d.Init(core.WindowConfig{Width: 200, Height: 150})
 	_ = d.Present()
 	_ = d.Present()
 
@@ -686,7 +664,7 @@ func TestPollEventsAvailableAfterDrain(t *testing.T) {
 
 func TestPollAfterCloseReturnsNoError(t *testing.T) {
 	d := NewDriver(100, 100)
-	_, _ = d.Init(core.WindowConfig{Width: 100, Height: 100})
+	_ = d.Init(core.WindowConfig{Width: 100, Height: 100})
 	_ = d.Close()
 
 	// Poll after close should still work (no error).
@@ -714,7 +692,7 @@ func TestCloseMultipleTimes(t *testing.T) {
 
 func TestCloseAfterInit(t *testing.T) {
 	d := NewDriver(100, 100)
-	_, _ = d.Init(core.WindowConfig{Width: 200, Height: 150})
+	_ = d.Init(core.WindowConfig{Width: 200, Height: 150})
 
 	// Close should clear state regardless of Init.
 	if err := d.Close(); err != nil {
@@ -732,12 +710,9 @@ func TestInitAfterClose(t *testing.T) {
 	_ = d.Close()
 
 	// Should be able to re-init after close.
-	target, err := d.Init(core.WindowConfig{Width: 300, Height: 200})
+	err := d.Init(core.WindowConfig{Width: 300, Height: 200})
 	if err != nil {
 		t.Fatalf("Init after Close: %v", err)
-	}
-	if target == nil {
-		t.Fatal("Init after Close returned nil target")
 	}
 
 	w, h := d.Size()

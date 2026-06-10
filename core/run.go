@@ -23,20 +23,23 @@ func (systemClock) Now() time.Time                  { return time.Now() }
 func (systemClock) Since(t time.Time) time.Duration { return time.Since(t) }
 
 // TargetForRegioner is an optional interface apps implement to map
-// layout hit regions to the correct event target.
+// layout hit regions to the correct event target identity.
 type TargetForRegioner interface {
-	TargetForRegion(r layout.HitRegion) Target
+	TargetForRegion(r layout.HitRegion) render.InstanceKey
 }
 
 // buildHitResults constructs HitResult slices from layout regions.
 func buildHitResults(app AppDefinition, regions []layout.HitRegion) []HitResult {
 	hits := make([]HitResult, len(regions))
 	for i, r := range regions {
-		var target Target = app
+		var identity render.InstanceKey
 		if tfr, ok := app.(TargetForRegioner); ok {
-			target = tfr.TargetForRegion(r)
+			identity = tfr.TargetForRegion(r)
 		}
-		hits[i] = HitResult{Target: target, Region: r}
+		if identity == "" {
+			identity = r.InstanceKey
+		}
+		hits[i] = HitResult{Target: identity, Region: r}
 	}
 	return hits
 }
@@ -46,8 +49,12 @@ func registerAutoFocusTargets(pipeline *EventPipeline, hits []HitResult) {
 		return
 	}
 	for _, h := range hits {
-		if h.Target != nil && h.Region.AutoFocus {
-			pipeline.SetAutoFocusTarget(h.Target, true)
+		key := h.Region.InstanceKey
+		if key == "" {
+			key = h.Target
+		}
+		if key != "" && h.Region.AutoFocus {
+			pipeline.SetAutoFocusTarget(key, true)
 		}
 	}
 }
@@ -86,9 +93,10 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader)
 	})
 
-	// First layout pass builds hit regions so auto-focus can be resolved before
-	// draw ops are built. Without this, the first frame renders with no focused
-	// panel and converter-side AutoFocus status can leave stale focus borders.
+	// Pass handler map to pipeline.
+	s.pipeline.SetHandlerMap(tree.HandlerMap)
+
+	// First layout pass builds hit regions so auto-focus can be resolved.
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 	hits := buildHitResults(app, regions)
 	registerAutoFocusTargets(s.pipeline, hits)
@@ -134,7 +142,7 @@ func (s *runState) handleTick(driver Driver, app AppDefinition, clk Clock, ctx c
 		EmitError("driver poll", err)
 		return false
 	}
-	if s.pipeline.Process(events, app) {
+	if s.pipeline.Process(events, render.InstanceKey(app.NodeIdentity())) {
 		s.rt.MarkDirty()
 	}
 

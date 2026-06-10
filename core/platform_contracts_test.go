@@ -374,9 +374,9 @@ type contractFakeDriver struct {
 	metrics    Metrics
 }
 
-func (d *contractFakeDriver) Init(config WindowConfig) (Target, error) {
+func (d *contractFakeDriver) Init(config WindowConfig) error {
 	d.initCfg = &config
-	return &noopTarget{}, nil
+	return nil
 }
 
 func (d *contractFakeDriver) Poll() ([]Event, error) { d.pollC++; return nil, nil }
@@ -396,22 +396,14 @@ func (d *contractFakeDriver) CreateImage(data ImageData) (ImageRef, error) {
 func (d *contractFakeDriver) Chan() <-chan Event   { return nil }
 func (d *contractFakeDriver) Diagnostics() Metrics { return d.metrics }
 
-type noopTarget struct{}
-
-func (noopTarget) HandleEvent(Event)    {}
-func (noopTarget) NodeIdentity() string { return "" }
-
 func TestFakeDriverContractInit(t *testing.T) {
 	t.Parallel()
 	fd := &contractFakeDriver{}
 
 	cfg := WindowConfig{Width: 1024, Height: 768}
-	target, err := fd.Init(cfg)
+	err := fd.Init(cfg)
 	if err != nil {
 		t.Fatalf("Init: unexpected error: %v", err)
-	}
-	if target == nil {
-		t.Fatal("Init: expected non-nil target")
 	}
 	if fd.initCfg == nil || fd.initCfg.Width != 1024 || fd.initCfg.Height != 768 {
 		t.Errorf("Init config not recorded correctly: %+v", fd.initCfg)

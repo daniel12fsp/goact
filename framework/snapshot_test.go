@@ -61,7 +61,7 @@ func (c *asyncSnapshotComponent) Render(any) *ui.Node {
 
 func TestSnapshotWaitsForAsyncMountedSignal(t *testing.T) {
 	driver := headlessdriver.NewDriver(4, 4)
-	if _, err := driver.Init(core.WindowConfig{Width: 4, Height: 4}); err != nil {
+	if err := driver.Init(core.WindowConfig{Width: 4, Height: 4}); err != nil {
 		t.Fatalf("driver init: %v", err)
 	}
 

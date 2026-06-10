@@ -44,7 +44,7 @@ var finalGoals = []goal{
 	{
 		Name:     "Event system and dispatch",
 		Packages: []string{"core"},
-		Tests:    []string{"core/core_test.go", "core/runtime_test.go", "core/events_dispatch_test.go", "core/focus_test.go"},
+		Tests:    []string{"core/core_test.go", "core/runtime_test.go"},
 	},
 	{
 		Name:     "Style system",

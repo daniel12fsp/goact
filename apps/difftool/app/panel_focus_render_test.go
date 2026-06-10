@@ -24,7 +24,7 @@ func TestFocusedPaneStatusDrivesSinglePanelBorder(t *testing.T) {
 	pipeline := core.NewEventPipeline()
 	for i, r := range regions {
 		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
-		if hits[i].Target != nil && r.AutoFocus {
+		if hits[i].Target != "" && r.AutoFocus {
 			pipeline.SetAutoFocusTarget(hits[i].Target, true)
 		}
 	}
@@ -57,7 +57,7 @@ func TestFocusedPaneStatusDrivesSinglePanelBorder(t *testing.T) {
 		t.Fatal("unfocused right pane has focused border op")
 	}
 
-	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab"}}}, m)
+	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab"}}}, render.InstanceKey(m.NodeIdentity()))
 	tree, _ = ui.Convert(m.Render(vp), context.Background(), nil)
 	pipeline.PropagateStatus(&tree.Root)
 	right = findRenderNodeByKey(&tree.Root, diffPaneRightKey)

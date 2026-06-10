@@ -1,10 +1,13 @@
 package core
 
-import "toolkit/layout"
+import (
+	"toolkit/layout"
+	"toolkit/render"
+)
 
 // HitResult represents a resolved hit target at a given point.
 type HitResult struct {
-	Target Target
+	Target render.InstanceKey
 	Region layout.HitRegion
 }
 

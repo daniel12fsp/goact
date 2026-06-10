@@ -21,10 +21,10 @@ func NewDriver() *Driver {
 }
 
 // Init records the window config and returns ErrX11Unavailable.
-func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
+func (d *Driver) Init(config core.WindowConfig) error {
 	d.cfg = config
 	d.cfg.Normalize()
-	return nil, ErrX11Unavailable
+	return ErrX11Unavailable
 }
 
 // Poll returns ErrX11Unavailable.

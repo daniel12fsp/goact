@@ -17,18 +17,19 @@ import (
 // mark runtime dirty if handled, update hit regions after layout.
 type EventPipeline struct {
 	fm               *FocusManager
-	disp             *Dispatcher
-	regions          []HitResult     // last layout hit-region map
-	onRenderDirty    func()          // callback to mark runtime dirty
-	onInputActivity  func()          // callback for focused input text/cursor/selection changes
-	driver           Driver          // platform driver for cursor changes
-	mouse            MouseState      // pointer state (hover, drag, buttons)
-	mods             ModifierState   // held modifier key state
-	autoFocusTargets map[Target]bool // targets that have already been auto-focused
-	autoFocusReqs    map[Target]bool // auto-focus requests (set by caller from render tree)
-	disabledTargets  map[Target]bool // targets that are disabled
-	clipboard        Clipboard       // platform clipboard for Ctrl+C/V/X
-	diagTrace        func(string)    // nil == diagnostics off
+	handlerMap       render.HandlerMap                 // per-frame handler map from Convert
+	regionIndex      map[render.InstanceKey]*HitResult // identity→first hit region index
+	regions          []HitResult                       // last layout hit-region map
+	onRenderDirty    func()                            // callback to mark runtime dirty
+	onInputActivity  func()                            // callback for focused input text/cursor/selection changes
+	driver           Driver                            // platform driver for cursor changes
+	mouse            MouseState                        // pointer state (hover, drag, buttons)
+	mods             ModifierState                     // held modifier key state
+	autoFocusTargets map[render.InstanceKey]bool       // targets that have already been auto-focused
+	autoFocusReqs    map[render.InstanceKey]bool       // auto-focus requests (set by caller from render tree)
+	disabledTargets  map[render.InstanceKey]bool       // targets that are disabled
+	clipboard        Clipboard                         // platform clipboard for Ctrl+C/V/X
+	diagTrace        func(string)                      // nil == diagnostics off
 }
 
 // MouseState tracks pointer state across the event pipeline.
@@ -38,17 +39,17 @@ type EventPipeline struct {
 type MouseState struct {
 	hovered            *HitResult
 	buttons            uint8
-	dragTarget         Target
+	dragTarget         render.InstanceKey
 	dragStartX         float64
 	dragStartY         float64
 	dragLastX          float64
 	dragLastY          float64
 	dragActive         bool
-	pressedTarget      Target             // target under pointer when button was pressed
+	pressedTarget      render.InstanceKey // target under pointer when button was pressed
 	pressedInstanceKey render.InstanceKey // render node under pointer when button was pressed
 
 	// Double/triple-click tracking.
-	lastClickTarget Target
+	lastClickTarget render.InstanceKey
 	lastClickTime   time.Time
 	lastClickX      float64
 	lastClickY      float64
@@ -56,20 +57,18 @@ type MouseState struct {
 
 	// Input field drag-selection tracking.
 	inputDragAnchor  int
-	inputDragTarget  Target
+	inputDragTarget  render.InstanceKey
 	inputDragOriginX float64 // field rect X origin for coordinate→offset mapping
 	inputDragOriginY float64 // field rect Y origin
 }
 
-// NewEventPipeline creates an EventPipeline backed by a FocusManager
-// and a Dispatcher.
+// NewEventPipeline creates an EventPipeline backed by a FocusManager.
 func NewEventPipeline() *EventPipeline {
 	return &EventPipeline{
 		fm:               NewFocusManager(),
-		disp:             NewDispatcher(),
-		autoFocusTargets: make(map[Target]bool),
-		autoFocusReqs:    make(map[Target]bool),
-		disabledTargets:  make(map[Target]bool),
+		autoFocusTargets: make(map[render.InstanceKey]bool),
+		autoFocusReqs:    make(map[render.InstanceKey]bool),
+		disabledTargets:  make(map[render.InstanceKey]bool),
 	}
 }
 
@@ -118,15 +117,38 @@ func (ep *EventPipeline) SetClipboard(c Clipboard) {
 	ep.clipboard = c
 }
 
+// SetHandlerMap sets the per-frame handler map from Convert.
+func (ep *EventPipeline) SetHandlerMap(hm render.HandlerMap) {
+	ep.handlerMap = hm
+}
+
 // UpdateTree must be called after every layout pass. It provides the
 // pipeline with the current set of hit regions and handles focus
 // disappearance.
 func (ep *EventPipeline) UpdateTree(regions []HitResult) {
+	// Build region index: identity → first hit region.
+	ep.regionIndex = make(map[render.InstanceKey]*HitResult, len(regions))
+	for i := range regions {
+		key := regions[i].Region.InstanceKey
+		if key == "" {
+			key = regions[i].Target
+		}
+		if key != "" {
+			if _, exists := ep.regionIndex[key]; !exists {
+				ep.regionIndex[key] = &regions[i]
+			}
+		}
+	}
+
 	// Check if focused target still has an enabled region.
-	active := make(map[Target]bool, len(regions))
+	active := make(map[render.InstanceKey]bool, len(regions))
 	for _, r := range regions {
-		if r.Target != nil && !ep.disabledTargets[r.Target] {
-			active[r.Target] = true
+		key := r.Region.InstanceKey
+		if key == "" {
+			key = r.Target
+		}
+		if key != "" && !ep.disabledTargets[key] {
+			active[key] = true
 		}
 	}
 	ep.fm.HandleDisappearance(active)
@@ -139,76 +161,98 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 	}
 
 	// Auto-focus: first compatible (non-disabled) requested node in region order.
-	autoFocusReqsCount := 0
-	for t := range ep.autoFocusReqs {
-		if t != nil {
-			autoFocusReqsCount++
-		}
-	}
+	autoFocusReqsCount := len(ep.autoFocusReqs)
 	ep.tracef("[pipeline] UpdateTree regions=%d autoFocusReqs=%d", len(regions), autoFocusReqsCount)
 	for _, r := range regions {
-		if r.Target == nil {
+		key := r.Region.InstanceKey
+		if key == "" {
+			key = r.Target
+		}
+		if key == "" {
 			continue
 		}
-		if !ep.autoFocusReqs[r.Target] {
+		if !ep.autoFocusReqs[key] {
 			continue // not requested for auto-focus
 		}
-		if ep.autoFocusTargets[r.Target] {
-			ep.tracef("[pipeline] UpdateTree auto-focus SKIP already_focused target=%s", r.Target.NodeIdentity())
+		if ep.autoFocusTargets[key] {
+			ep.tracef("[pipeline] UpdateTree auto-focus SKIP already_focused target=%s", key)
 			continue // already auto-focused in a prior frame
 		}
-		if ep.disabledTargets[r.Target] {
+		if ep.disabledTargets[key] {
 			continue // disabled targets cannot receive focus
 		}
-		ep.fm.Focus(r.Target)
-		ep.autoFocusTargets[r.Target] = true
-		ep.tracef("[pipeline] UpdateTree auto-focus OK target=%s", r.Target.NodeIdentity())
+		ep.fm.Focus(key)
+		ep.autoFocusTargets[key] = true
+		ep.tracef("[pipeline] UpdateTree auto-focus OK target=%s", key)
 		break // first matching node wins
 	}
 
 	ep.regions = regions
 }
 
-// Process drains platform events through the pipeline: hit-test clicks,
-// route focus/blur, dispatch keys to the focused target, apply input
-// bindings, emit EventChange, and mark dirty as needed.
+// dispatchHandler looks up a handler for the given identity and event type
+// and calls it. Returns true if a handler was found and called.
+func (ep *EventPipeline) dispatchHandler(identity render.InstanceKey, eventType string, evt Event) {
+	if ep.handlerMap == nil || identity == "" {
+		return
+	}
+	ri, ok := ep.regionIndex[identity]
+	if !ok || ri == nil || ri.Region.EventActions == nil {
+		return
+	}
+	actionID, ok := ri.Region.EventActions[eventType]
+	if !ok {
+		return
+	}
+	handler, ok := ep.handlerMap[actionID]
+	if !ok {
+		return
+	}
+	handler(evt)
+}
+
+// Process drains platform events through the pipeline.
 //
 // Returns true if at least one event caused a state change (dirty).
-func (ep *EventPipeline) Process(events []Event, app Target) bool {
+//
+//nolint:cyclop // event routing switch requires per-type handling
+func (ep *EventPipeline) Process(events []Event, appIdentity render.InstanceKey) bool {
 	handled := false
 
 	for _, evt := range events {
 		switch evt.Type {
 		case EventClick:
-			if ep.handleClick(evt, app) {
+			if ep.handleClick(evt, appIdentity) {
 				handled = true
 			}
 
 		case EventKeyDown:
-			if ep.handleKeyDown(evt) {
+			if ep.handleKeyDown(evt, appIdentity) {
 				handled = true
 			}
 
 		case EventKeyUp:
-			ep.handleKeyUp(evt)
+			ep.handleKeyUp(evt, appIdentity)
 
 		case EventScroll:
-			if ep.handleScroll(evt, app) {
+			if ep.handleScroll(evt, appIdentity) {
 				handled = true
 			}
 
 		case EventFocus:
-			// Platform window regained focus — restore last known focus.
 			ep.tracef("[pipeline] Process EventFocus platform_focus")
 			ep.fm.PlatformFocus()
 
 		case EventBlur:
-			// Platform window lost focus — save and clear intra-app focus.
 			ep.tracef("[pipeline] Process EventBlur platform_blur")
 			ep.fm.PlatformBlur()
 
 		case EventClose:
-			app.HandleEvent(evt)
+			ep.dispatchHandler(appIdentity, "close", evt)
+			handled = true
+
+		case EventAppQuit:
+			ep.dispatchHandler(appIdentity, "appquit", evt)
 			handled = true
 
 		case EventPointer:
@@ -217,13 +261,29 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 			}
 
 		case EventCompositionStart, EventCompositionUpdate, EventCompositionEnd:
-			if focused := ep.fm.Focused(); focused != nil {
-				focused.HandleEvent(evt)
+			focused := ep.fm.Focused()
+			if focused != "" {
+				var compType string
+				switch evt.Type {
+				case EventCompositionStart:
+					compType = "compositionstart"
+				case EventCompositionUpdate:
+					compType = "compositionupdate"
+				case EventCompositionEnd:
+					compType = "compositionend"
+				default:
+					// unknown composition event type; skip
+				}
+				ep.dispatchHandler(focused, compType, evt)
 			}
 
+		case EventResize:
+			ep.dispatchHandler(appIdentity, "resize", evt)
+
+		case EventContextMenu:
+			ep.dispatchHandler(appIdentity, "contextmenu", evt)
+
 		default:
-			// Other events (resize, scroll, pointer) go directly to app.
-			app.HandleEvent(evt)
 		}
 	}
 
@@ -234,7 +294,8 @@ func (ep *EventPipeline) Process(events []Event, app Target) bool {
 	return handled
 }
 
-func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
+//nolint:cyclop // click hit-testing flow requires per-branch handling
+func (ep *EventPipeline) handleClick(evt Event, appIdentity render.InstanceKey) bool {
 	// Extract pointer coordinates.
 	pd, ok := evt.Data.(PointerEventData)
 	if !ok {
@@ -245,40 +306,40 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	hit := HitTest(pd.X, pd.Y, ep.regions)
 	if hit == nil {
 		diagEventPipelineClickMiss(pd, len(ep.regions))
-		wasFocused := ep.fm.Focused() != nil
+		wasFocused := ep.fm.Focused() != ""
 		ep.fm.Blur()
 		return wasFocused
 	}
 	diagEventPipelineClickHit(pd, hit)
 
+	hitKey := hit.Region.InstanceKey
+	if hitKey == "" {
+		hitKey = hit.Target
+	}
+
 	// Disabled target: click clears focus and passes through (no action).
-	if ep.disabledTargets[hit.Target] {
-		wasFocused := ep.fm.Focused() != nil
+	if ep.disabledTargets[hitKey] {
+		wasFocused := ep.fm.Focused() != ""
 		ep.fm.Blur()
 		return wasFocused
 	}
 
 	// Button 3 (right-click): dispatch EventContextMenu, no drag/focus routing.
 	if pd.Button == 3 {
-		ctxEvt := Event{
-			Type: EventContextMenu,
-			Data: pd,
+		// Dispatch contextmenu on the hit target.
+		if hit.Region.EventActions != nil {
+			if actionID, ok := hit.Region.EventActions["contextmenu"]; ok {
+				if handler, ok := ep.handlerMap[actionID]; ok {
+					handler(Event{Type: EventContextMenu, Data: pd})
+				}
+			}
 		}
-		ep.disp.DispatchClick(ctxEvt, hit)
-
-		// Also forward to the app as contextmenu with string action data.
-		app.HandleEvent(Event{
-			Type: EventContextMenu,
-			Data: string(hit.Region.Action),
-		})
+		// Also forward to the app.
+		ep.dispatchHandler(appIdentity, "contextmenu", Event{Type: EventContextMenu, Data: string(hit.Region.Action)})
 		return true
 	}
 
 	// Pointer focus: focus the topmost focusable hit, otherwise blur.
-	// Exception: clicking an action region (button, arrow, etc.) preserves
-	// existing focus — it should not steal keyboard focus from the parent.
-	// Also: clicking inert content within the already-focused target
-	// preserves focus (so Tab/arrows keep working after a click).
 	if pd.Button == 1 {
 		ep.updateFocusForClick(hit)
 	}
@@ -287,27 +348,24 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	if pd.Button == 1 {
 		now := time.Now()
 		dist := abs(pd.X-ep.mouse.lastClickX) + abs(pd.Y-ep.mouse.lastClickY)
-		if ep.mouse.lastClickTarget == hit.Target &&
+		if ep.mouse.lastClickTarget == hitKey &&
 			now.Sub(ep.mouse.lastClickTime) <= doubleClickWindow &&
 			dist <= doubleClickDist {
 			ep.mouse.clickCount++
 		} else {
 			ep.mouse.clickCount = 1
 		}
-		ep.mouse.lastClickTarget = hit.Target
+		ep.mouse.lastClickTarget = hitKey
 		ep.mouse.lastClickTime = now
 		ep.mouse.lastClickX = pd.X
 		ep.mouse.lastClickY = pd.Y
 	}
 
 	// Drag capture: on button press, set drag state and buttons bitmask.
-	// Button bit convention: bit 0=button1, bit 1=button2, bit 2=button3.
-	// No EventDrag is dispatched here; the first EventPointer with a held
-	// button triggers the initial EventDrag (D005: no EventDragStart).
 	if pd.Button >= 1 {
 		if ep.mouse.buttons == 0 {
-			ep.mouse.dragTarget = hit.Target
-			ep.mouse.pressedTarget = hit.Target
+			ep.mouse.dragTarget = hitKey
+			ep.mouse.pressedTarget = hitKey
 			ep.mouse.pressedInstanceKey = hit.Region.InstanceKey
 			ep.mouse.dragStartX = pd.X
 			ep.mouse.dragStartY = pd.Y
@@ -322,7 +380,7 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 	// place cursor at click position and handle double/triple-click.
 	if hit.Region.InputBinding != nil {
 		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
-			ep.fm.FocusVisibleTarget(hit.Target, hit.Region.FocusVisibleOnPointer)
+			ep.fm.FocusVisibleTarget(hitKey, hit.Region.FocusVisibleOnPointer)
 			before := snapshotInputPosition(ib)
 			ep.handleInputClick(ib, hit, pd)
 			after := snapshotInputPosition(ib)
@@ -332,43 +390,39 @@ func (ep *EventPipeline) handleClick(evt Event, app Target) bool {
 		}
 	}
 
-	// Dispatch the action event.
-	actionEvt := Event{
-		Type: EventClick,
-		Data: ActionEventData{
-			Action:   hit.Region.Action,
-			Original: evt,
-		},
+	// Dispatch the click action on the hit target.
+	if hit.Region.EventActions != nil {
+		if actionID, ok := hit.Region.EventActions["click"]; ok {
+			if handler, ok := ep.handlerMap[actionID]; ok {
+				handler(Event{
+					Type: EventClick,
+					Data: string(hit.Region.Action),
+				})
+			}
+		}
 	}
-	ep.disp.DispatchClick(actionEvt, hit)
-
-	// Also forward to the app.
-	actionStr := string(hit.Region.Action)
-	appDispatch := Event{
-		Type: EventClick,
-		Data: actionStr,
-	}
-	app.HandleEvent(appDispatch)
 
 	return true
 }
 
 func (ep *EventPipeline) updateFocusForClick(hit *HitResult) {
+	hitKey := hit.Region.InstanceKey
+	if hitKey == "" {
+		hitKey = hit.Target
+	}
 	switch {
 	case hit.Region.Focusable || hit.Region.InputBinding != nil:
-		ep.fm.FocusVisibleTarget(hit.Target, hit.Region.FocusVisibleOnPointer)
-		ep.tracef("[pipeline] handleClick focus SET target=%s", hit.Target.NodeIdentity())
+		ep.fm.FocusVisibleTarget(hitKey, hit.Region.FocusVisibleOnPointer)
+		ep.tracef("[pipeline] handleClick focus SET target=%s", hitKey)
 	case hit.Region.Action == "":
-		// Clicking inert content blurs only when clicking outside
-		// the currently focused target.
-		if ep.fm.Focused() != nil && ep.fm.Focused() != hit.Target {
+		if focused := ep.fm.Focused(); focused != "" && focused != hitKey {
 			ep.fm.Blur()
 			ep.tracef("[pipeline] handleClick focus BLUR (no action, not focusable)")
 			return
 		}
-		ep.tracef("[pipeline] handleClick focus KEEP (inert within focused target=%s)", hit.Target.NodeIdentity())
+		ep.tracef("[pipeline] handleClick focus KEEP (inert within focused target=%s)", hitKey)
 	default:
-		ep.tracef("[pipeline] handleClick focus KEEP (action=%q target=%s)", hit.Region.Action, hit.Target.NodeIdentity())
+		ep.tracef("[pipeline] handleClick focus KEEP (action=%q target=%s)", hit.Region.Action, hitKey)
 	}
 }
 
@@ -383,15 +437,15 @@ func diagEventPipelineClickHit(pd PointerEventData, hit *HitResult) {
 	if os.Getenv("TOOLKIT_DIAG_EVENTS") == "" || hit == nil {
 		return
 	}
-	target := "<nil>"
-	if hit.Target != nil {
-		target = hit.Target.NodeIdentity()
+	target := string(hit.Region.InstanceKey)
+	if target == "" {
+		target = string(hit.Target)
 	}
 	r := hit.Region.Rect
 	fmt.Fprintf(os.Stderr, "DIAG layer=event-pipeline adapter=%s branch=click-hit event=enter x=%.1f y=%.1f button=%d action=%s target=%s rect=%.1f,%.1f,%.1f,%.1f z=%d\n", pd.Source, pd.X, pd.Y, pd.Button, hit.Region.Action, target, r.X, r.Y, r.Width, r.Height, hit.Region.Z)
 }
 
-func (ep *EventPipeline) handleKeyDown(evt Event) bool {
+func (ep *EventPipeline) handleKeyDown(evt Event, _ render.InstanceKey) bool {
 	// Update modifier state and attach current bitmask to event data.
 	keyData := ep.updateModifiers(evt)
 	if keyData == nil {
@@ -412,25 +466,19 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 		}
 		// Nothing to navigate to, or single region already focused:
 		// make focus visible and fall through to dispatch.
-		if focused := ep.fm.Focused(); focused != nil {
+		if focused := ep.fm.Focused(); focused != "" {
 			ep.fm.FocusVisibleTarget(focused, true)
 		}
 	}
 
 	focused := ep.fm.Focused()
-	if focused == nil {
+	if focused == "" {
 		ep.tracef("[pipeline] handleKeyDown DROP no focused target")
 		return false
 	}
-	ep.tracef("[pipeline] handleKeyDown focused=%s", focused.NodeIdentity())
+	ep.tracef("[pipeline] handleKeyDown focused=%s", focused)
 
-	// Shortcut matching: walk parent chain, check EventActions for shortcut keys.
-	// First match wins. Matched shortcuts suppress ApplyEvent dispatch.
-	if ep.handleShortcut(evt) {
-		return true
-	}
-
-	// Clipboard shortcuts (Ctrl+C/V/X): after custom shortcut matching, before ApplyEvent.
+	// Clipboard shortcuts (Ctrl+C/V/X).
 	if ep.handleClipboardShortcut(keyData, focused) {
 		return true
 	}
@@ -440,7 +488,11 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 	var bindingHit *HitResult
 	for i := range ep.regions {
 		r := &ep.regions[i]
-		if r.Target == focused && r.Region.InputBinding != nil {
+		rKey := r.Region.InstanceKey
+		if rKey == "" {
+			rKey = r.Target
+		}
+		if rKey == focused && r.Region.InputBinding != nil {
 			if ib, ok := r.Region.InputBinding.(InputBinding); ok {
 				binding = ib
 				bindingHit = r
@@ -463,26 +515,17 @@ func (ep *EventPipeline) handleKeyDown(evt Event) bool {
 
 		if textChanged {
 			binding.ResetChanged()
-
-			// Dispatch EventChange to the focused target only for text mutations.
-			changeEvt := Event{
-				Type:   EventChange,
-				Target: focused,
+			// Dispatch EventChange to the focused target with binding text as data.
+			changeEvt := Event{Type: EventChange}
+			if tb, ok := binding.(interface{ Text() string }); ok {
+				changeEvt.Data = tb.Text()
 			}
-			focused.HandleEvent(changeEvt)
-		}
-		// Read validation error — already set on binding during ApplyEvent.
-		// The renderer reads it via the HitRegion.InputBinding field (TASK-021).
-		if vb, ok := binding.(interface{ ValidationError() error }); ok {
-			if verr := vb.ValidationError(); verr != nil {
-				// Error already stored on binding via ApplyEvent.
-				_ = verr
-			}
+			ep.dispatchHandler(focused, "change", changeEvt)
 		}
 	}
 
 	// Dispatch the key event to focused target.
-	ep.disp.DispatchKey(evt, focused)
+	ep.dispatchHandler(focused, "keydown", evt)
 
 	return inputHandled
 }
@@ -518,56 +561,8 @@ func inputPositionChanged(before, after inputPositionSnapshot) bool {
 	return false
 }
 
-// handleShortcut walks the parent chain starting from the focused target,
-// checking each node's EventActions for a shortcut matching the given key
-// and modifier bitmask. The first match wins: the action is dispatched as
-// an EventClick with the action ID as string Data.
-// Returns true if a shortcut matched (suppressing ApplyEvent dispatch).
-func (ep *EventPipeline) handleShortcut(evt Event) bool {
-	keyData, ok := evt.Data.(KeyEventData)
-	if !ok {
-		return false
-	}
-
-	// Derive key name: prefer explicit Key field, fall back to Rune.
-	keyName := keyData.Key
-	if keyName == "" && keyData.Rune != 0 {
-		keyName = string(keyData.Rune)
-	}
-	if keyName == "" {
-		return false
-	}
-
-	mods := keyData.Modifiers
-	shortcutKey := fmt.Sprintf("shortcut:%s:%d", keyName, mods)
-
-	// Walk from focused target up through dispatcher parents.
-	for t := ep.fm.Focused(); t != nil; t = ep.disp.Parent(t) {
-		target := t
-		// Find this target in the regions slice to access its EventActions.
-		for _, r := range ep.regions {
-			if r.Target == target {
-				if r.Region.EventActions == nil {
-					break
-				}
-				if action, found := r.Region.EventActions[shortcutKey]; found {
-					// Match! Dispatch action to this target as an EventClick.
-					target.HandleEvent(Event{
-						Type: EventClick,
-						Data: string(action),
-					})
-					return true
-				}
-				break
-			}
-		}
-	}
-
-	return false
-}
-
-// handleKeyUp processes a key-up event: updates modifier state.
-func (ep *EventPipeline) handleKeyUp(evt Event) {
+// handleKeyUp processes a key-up event: updates modifier state and dispatches.
+func (ep *EventPipeline) handleKeyUp(evt Event, _ render.InstanceKey) {
 	keyData, ok := evt.Data.(KeyEventData)
 	if !ok {
 		return
@@ -575,8 +570,8 @@ func (ep *EventPipeline) handleKeyUp(evt Event) {
 	ep.clearModifier(keyData.Key)
 
 	focused := ep.fm.Focused()
-	if focused != nil {
-		ep.disp.DispatchKey(evt, focused)
+	if focused != "" {
+		ep.dispatchHandler(focused, "keyup", evt)
 	}
 }
 
@@ -585,13 +580,20 @@ func (ep *EventPipeline) handleKeyUp(evt Event) {
 // boundaries. Returns true if focus was moved (Tab handled).
 func (ep *EventPipeline) handleTabNavigation() bool {
 	type focusableRegion struct {
-		target Target
-		tabIdx int
+		identity render.InstanceKey
+		tabIdx   int
 	}
 	var inputs []focusableRegion
 	for _, r := range ep.regions {
-		if (r.Region.Focusable || r.Region.InputBinding != nil) && !ep.disabledTargets[r.Target] {
-			inputs = append(inputs, focusableRegion{r.Target, r.Region.TabIndex})
+		key := r.Region.InstanceKey
+		if key == "" {
+			key = r.Target
+		}
+		if key == "" {
+			continue
+		}
+		if (r.Region.Focusable || r.Region.InputBinding != nil) && !ep.disabledTargets[key] {
+			inputs = append(inputs, focusableRegion{key, r.Region.TabIndex})
 		}
 	}
 	if len(inputs) == 0 {
@@ -599,7 +601,6 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 	}
 
 	// Sort by TabIndex ascending. Unset TabIndex (-1) sorted last.
-	// Stable sort preserves slice order for equal TabIndex values.
 	sort.SliceStable(inputs, func(i, j int) bool {
 		ti, tj := inputs[i].tabIdx, inputs[j].tabIdx
 		if ti == -1 {
@@ -615,7 +616,7 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 	focused := ep.fm.Focused()
 	idx := -1
 	for i, in := range inputs {
-		if in.target == focused {
+		if in.identity == focused {
 			idx = i
 			break
 		}
@@ -626,7 +627,7 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 
 	if idx == -1 {
 		// Focused target not in input list: focus first.
-		ep.fm.FocusVisibleTarget(inputs[0].target, true)
+		ep.fm.FocusVisibleTarget(inputs[0].identity, true)
 		return true
 	}
 
@@ -636,19 +637,16 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 	} else {
 		idx = (idx + 1) % n
 	}
-	// When there is only one tabbable region and it is already focused,
-	// navigation is a no-op — do not consume the event so the app can
-	// use Tab for its own purposes (e.g. chunk navigation).
-	if inputs[idx].target == focused && len(inputs) == 1 {
+	if inputs[idx].identity == focused && len(inputs) == 1 {
 		return false
 	}
-	ep.fm.FocusVisibleTarget(inputs[idx].target, true)
+	ep.fm.FocusVisibleTarget(inputs[idx].identity, true)
 	return true
 }
 
 // handleScroll processes a scroll event: hit-tests coordinates, checks
 // for inline scroll actions, finds scrollable ancestors, and dispatches.
-func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
+func (ep *EventPipeline) handleScroll(evt Event, appIdentity render.InstanceKey) bool {
 	pd, ok := evt.Data.(PointerEventData)
 	if !ok {
 		return false
@@ -668,22 +666,23 @@ func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
 		return true
 	}
 
-	// Walk parent chain from hit target to find first scrollable ancestor.
-	var scrollableTarget Target
+	// Find scrollable region from hit target.
+	var scrollableKey render.InstanceKey
 	var scrollAxis int // 0=ScrollNone
 
 	if hit != nil {
-		for t := hit.Target; t != nil; t = ep.disp.Parent(t) {
-			found := false
-			for _, r := range ep.regions {
-				if r.Target == t && r.Region.ScrollAxis != int(layout.ScrollNone) {
-					scrollableTarget = t
-					scrollAxis = r.Region.ScrollAxis
-					found = true
-					break
-				}
+		hitKey := hit.Region.InstanceKey
+		if hitKey == "" {
+			hitKey = hit.Target
+		}
+		for _, r := range ep.regions {
+			rKey := r.Region.InstanceKey
+			if rKey == "" {
+				rKey = r.Target
 			}
-			if found {
+			if rKey == hitKey && r.Region.ScrollAxis != int(layout.ScrollNone) {
+				scrollableKey = rKey
+				scrollAxis = r.Region.ScrollAxis
 				break
 			}
 		}
@@ -703,17 +702,17 @@ func (ep *EventPipeline) handleScroll(evt Event, app Target) bool {
 		return false
 	}
 
-	if scrollableTarget != nil {
+	if scrollableKey != "" {
 		scrollEvt := Event{
 			Type: EventScroll,
 			Data: DragEventData{DX: float64(dx), DY: float64(dy)},
 		}
-		ep.disp.DispatchScroll(scrollEvt, scrollableTarget)
+		ep.dispatchHandler(scrollableKey, "scroll", scrollEvt)
 		return true
 	}
 
 	// No scrollable ancestor: dispatch raw event to app as fallback.
-	app.HandleEvent(evt)
+	ep.dispatchHandler(appIdentity, "scroll", evt)
 	return false
 }
 
@@ -769,28 +768,34 @@ func (ep *EventPipeline) handlePointer(evt Event) bool {
 	oldPressedTarget := ep.mouse.pressedTarget
 	oldPressedKey := ep.mouse.pressedInstanceKey
 
-	var oldTarget Target
+	var oldTarget render.InstanceKey
 	var oldKey render.InstanceKey
 	if ep.mouse.hovered != nil {
 		oldTarget = ep.mouse.hovered.Target
+		if oldTarget == "" {
+			oldTarget = ep.mouse.hovered.Region.InstanceKey
+		}
 		oldKey = ep.mouse.hovered.Region.InstanceKey
 	}
 
-	var newTarget Target
+	var newTarget render.InstanceKey
 	var newKey render.InstanceKey
 	if hit != nil {
 		newTarget = hit.Target
+		if newTarget == "" {
+			newTarget = hit.Region.InstanceKey
+		}
 		newKey = hit.Region.InstanceKey
 	}
 
 	targetChanged := newTarget != oldTarget
 	hoverChanged := targetChanged || newKey != oldKey
 	if hoverChanged {
-		if targetChanged && oldTarget != nil {
-			oldTarget.HandleEvent(Event{Type: EventPointerLeave, Target: oldTarget})
+		if targetChanged && oldTarget != "" {
+			ep.dispatchHandler(oldTarget, "pointerleave", Event{Type: EventPointerLeave})
 		}
-		if targetChanged && newTarget != nil {
-			newTarget.HandleEvent(Event{Type: EventPointerEnter, Target: newTarget})
+		if targetChanged && newTarget != "" {
+			ep.dispatchHandler(newTarget, "pointerenter", Event{Type: EventPointerEnter})
 		}
 		if ep.driver != nil {
 			shape := cursor.Arrow
@@ -812,8 +817,15 @@ func (ep *EventPipeline) handlePointer(evt Event) bool {
 }
 
 func (ep *EventPipeline) handleInputDragSelection(hit *HitResult, pd PointerEventData) {
-	if ep.mouse.buttons == 0 || ep.mouse.inputDragTarget == nil ||
-		hit == nil || hit.Target != ep.mouse.inputDragTarget ||
+	hitKey := render.InstanceKey("")
+	if hit != nil {
+		hitKey = hit.Target
+		if hitKey == "" {
+			hitKey = hit.Region.InstanceKey
+		}
+	}
+	if ep.mouse.buttons == 0 || ep.mouse.inputDragTarget == "" ||
+		hit == nil || hitKey != ep.mouse.inputDragTarget ||
 		hit.Region.InputBinding == nil {
 		return
 	}
@@ -841,41 +853,36 @@ func (ep *EventPipeline) handleInputDragSelection(hit *HitResult, pd PointerEven
 }
 
 func (ep *EventPipeline) handleDragMovement(pd PointerEventData) {
-	if ep.mouse.buttons == 0 || ep.mouse.dragTarget == nil {
+	if ep.mouse.buttons == 0 || ep.mouse.dragTarget == "" {
 		return
 	}
 	if pd.Buttons == 0 {
 		if ep.mouse.dragActive {
-			ep.disp.DispatchScroll(Event{Type: EventDragEnd}, ep.mouse.dragTarget)
+			ep.dispatchHandler(ep.mouse.dragTarget, "dragend", Event{Type: EventDragEnd})
 		}
-		ep.mouse.dragTarget = nil
-		ep.mouse.pressedTarget = nil
+		ep.mouse.dragTarget = ""
+		ep.mouse.pressedTarget = ""
 		ep.mouse.pressedInstanceKey = ""
 		ep.mouse.buttons = 0
 		ep.mouse.dragActive = false
-		ep.mouse.inputDragTarget = nil
+		ep.mouse.inputDragTarget = ""
 		return
 	}
 	if !ep.mouse.dragActive {
 		ep.mouse.dragActive = true
-		ep.disp.DispatchScroll(Event{
+		ep.dispatchHandler(ep.mouse.dragTarget, "drag", Event{
 			Type: EventDrag,
 			Data: DragEventData{DX: 0, DY: 0},
-		}, ep.mouse.dragTarget)
+		})
 	}
 	dx := pd.X - ep.mouse.dragLastX
 	dy := pd.Y - ep.mouse.dragLastY
-	ep.disp.DispatchScroll(Event{
+	ep.dispatchHandler(ep.mouse.dragTarget, "drag", Event{
 		Type: EventDrag,
 		Data: DragEventData{DX: dx, DY: dy},
-	}, ep.mouse.dragTarget)
+	})
 	ep.mouse.dragLastX = pd.X
 	ep.mouse.dragLastY = pd.Y
-}
-
-// Dispatcher returns the underlying dispatcher for parent registration.
-func (ep *EventPipeline) Dispatcher() *Dispatcher {
-	return ep.disp
 }
 
 // FocusManager returns the underlying focus manager.
@@ -888,11 +895,15 @@ func (ep *EventPipeline) FocusManager() *FocusManager {
 // whether to schedule blink redraws.
 func (ep *EventPipeline) HasFocusedInput() bool {
 	focused := ep.fm.Focused()
-	if focused == nil {
+	if focused == "" {
 		return false
 	}
 	for _, r := range ep.regions {
-		if r.Target == focused && r.Region.InputBinding != nil {
+		rKey := r.Region.InstanceKey
+		if rKey == "" {
+			rKey = r.Target
+		}
+		if rKey == focused && r.Region.InputBinding != nil {
 			return true
 		}
 	}
@@ -906,28 +917,26 @@ func (ep *EventPipeline) Regions() []HitResult {
 
 // SetAutoFocusTarget marks a target to receive focus automatically on its
 // first appearance in UpdateTree. Pass false to clear the request.
-func (ep *EventPipeline) SetAutoFocusTarget(t Target, autoFocus bool) {
+func (ep *EventPipeline) SetAutoFocusTarget(identity render.InstanceKey, autoFocus bool) {
 	if autoFocus {
-		ep.autoFocusReqs[t] = true
+		ep.autoFocusReqs[identity] = true
 	} else {
-		delete(ep.autoFocusReqs, t)
+		delete(ep.autoFocusReqs, identity)
 	}
 }
 
 // SetDisabledTarget marks a target as disabled. Disabled targets cannot
 // receive auto-focus. Pass false to clear the disabled state.
-func (ep *EventPipeline) SetDisabledTarget(t Target, disabled bool) {
+func (ep *EventPipeline) SetDisabledTarget(identity render.InstanceKey, disabled bool) {
 	if disabled {
-		ep.disabledTargets[t] = true
+		ep.disabledTargets[identity] = true
 	} else {
-		delete(ep.disabledTargets, t)
+		delete(ep.disabledTargets, identity)
 	}
 }
 
 // clipboardAwareBinding is an optional extension of InputBinding that
 // exposes selection, text, and read-only state for clipboard operations.
-// The real input.Binding satisfies this. If a binding doesn't implement it,
-// clipboard shortcuts silently no-op.
 type clipboardAwareBinding interface {
 	InputBinding
 	HasSelection() bool
@@ -939,8 +948,6 @@ type clipboardAwareBinding interface {
 	SetText(string)
 	SetCursor(int)
 	ClearSelection()
-	// SelectionRange returns the normalized selection start/end in rune offsets.
-	// Returns -1, -1 when there is no selection or selection is unsupported.
 	SelectionRange() (start, end int)
 }
 
@@ -964,7 +971,6 @@ func (ep *EventPipeline) handleInputClick(ib InputBinding, hit *HitResult, pd Po
 
 	switch ep.mouse.clickCount {
 	case 2:
-		// Double-click: select word at click position.
 		if tb, ok := ib.(interface{ Text() string }); ok {
 			runes := []rune(tb.Text())
 			wordStart := WordBoundaryAt(runes, offset)
@@ -972,13 +978,11 @@ func (ep *EventPipeline) handleInputClick(ib InputBinding, hit *HitResult, pd Po
 			ib.SetCursorAndSelection(wordEnd, wordStart, wordEnd)
 		}
 	case 3:
-		// Triple-click: select all text.
 		if tb, ok := ib.(interface{ Text() string }); ok {
 			runeLen := len([]rune(tb.Text()))
 			ib.SetCursorAndSelection(runeLen, 0, runeLen)
 		}
 	default:
-		// Single click: place cursor, clear selection.
 		ib.PlaceCursor(offset)
 	}
 
@@ -986,19 +990,22 @@ func (ep *EventPipeline) handleInputClick(ib InputBinding, hit *HitResult, pd Po
 
 	// Store drag-selection anchor and origin for pointer-move extension.
 	ep.mouse.inputDragAnchor = offset
-	ep.mouse.inputDragTarget = hit.Target
+	hitKey := hit.Target
+	if hitKey == "" {
+		hitKey = hit.Region.InstanceKey
+	}
+	ep.mouse.inputDragTarget = hitKey
 	ep.mouse.inputDragOriginX = hit.Region.Rect.X
 	ep.mouse.inputDragOriginY = hit.Region.Rect.Y
 }
 
 // handleClipboardShortcut checks for Ctrl+C, Ctrl+V, Ctrl+X on the focused
-// target's binding. Returns true if handled (suppressing ApplyEvent).
-func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Target) bool {
+// target's binding. Returns true if handled.
+func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused render.InstanceKey) bool {
 	if kd == nil || (kd.Modifiers&CtrlMask) == 0 {
 		return false
 	}
 
-	// Only handle c, v, x under Ctrl.
 	var action byte
 	switch kd.Rune {
 	case 'c', 'C':
@@ -1016,7 +1023,11 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 	var bindingHit *HitResult
 	for i := range ep.regions {
 		r := &ep.regions[i]
-		if r.Target == focused && r.Region.InputBinding != nil {
+		rKey := r.Region.InstanceKey
+		if rKey == "" {
+			rKey = r.Target
+		}
+		if rKey == focused && r.Region.InputBinding != nil {
 			if ib, ok := r.Region.InputBinding.(InputBinding); ok {
 				binding = ib
 				bindingHit = r
@@ -1028,8 +1039,6 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 		return false
 	}
 
-	// Type-assert to clipboard-aware binding. If the binding doesn't
-	// implement clipboardAwareBinding, clipboard ops are no-ops.
 	cb, ok := binding.(clipboardAwareBinding)
 	if !ok {
 		return false
@@ -1053,9 +1062,7 @@ func (ep *EventPipeline) handleClipboardShortcut(kd *KeyEventData, focused Targe
 	return true
 }
 
-// handleCopy copies selected text to clipboard. Also writes to PRIMARY
-// when the clipboard adapter supports it. No-op if no selection or
-// clipboard is unavailable.
+// handleCopy copies selected text to clipboard.
 func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, _ *KeyEventData) {
 	if ep.clipboard == nil || !cb.HasSelection() {
 		return
@@ -1065,19 +1072,16 @@ func (ep *EventPipeline) handleCopy(cb clipboardAwareBinding, _ *KeyEventData) {
 		return
 	}
 	if err := ep.clipboard.Write(ClipboardText, selected); err != nil {
-		// Clipboard write failure is non-critical.
 		_ = err
 	}
 	if pc, ok := ep.clipboard.(PrimaryClipboard); ok {
 		if err := pc.WritePrimary(ClipboardText, selected); err != nil {
-			// Primary selection write failure is non-critical.
 			_ = err
 		}
 	}
 }
 
-// handlePaste inserts clipboard text at cursor. No-op if field is
-// ReadOnly or Disabled, or clipboard is unavailable/empty.
+// handlePaste inserts clipboard text at cursor.
 func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, _ *KeyEventData) {
 	if ep.clipboard == nil || cb.ReadOnly() || cb.Disabled() {
 		return
@@ -1087,7 +1091,6 @@ func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, _ *KeyEventData) 
 		return
 	}
 
-	// Replace selection with clipboard text, then insert at cursor.
 	oldText := cb.Text()
 	runes := []rune(oldText)
 
@@ -1097,7 +1100,6 @@ func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, _ *KeyEventData) 
 		end = start
 	}
 
-	// Build new text: remove selection, insert clipboard text.
 	pastedRunes := []rune(text)
 	newRunes := make([]rune, 0, len(runes)-end+start+len(pastedRunes))
 	newRunes = append(newRunes, runes[:start]...)
@@ -1113,8 +1115,7 @@ func (ep *EventPipeline) handlePaste(cb clipboardAwareBinding, _ *KeyEventData) 
 	cb.ClearSelection()
 }
 
-// handleCut copies selected text to clipboard (and PRIMARY) and deletes
-// the selection. No-op if no selection or clipboard is unavailable.
+// handleCut copies selected text to clipboard and deletes the selection.
 func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, _ *KeyEventData) {
 	if ep.clipboard == nil || !cb.HasSelection() {
 		return
@@ -1124,12 +1125,10 @@ func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, _ *KeyEventData) {
 		return
 	}
 	if err := ep.clipboard.Write(ClipboardText, selected); err != nil {
-		// Clipboard write failure is non-critical.
 		_ = err
 	}
 	if pc, ok := ep.clipboard.(PrimaryClipboard); ok {
 		if err := pc.WritePrimary(ClipboardText, selected); err != nil {
-			// Primary selection write failure is non-critical.
 			_ = err
 		}
 	}
@@ -1152,19 +1151,25 @@ func (ep *EventPipeline) handleCut(cb clipboardAwareBinding, _ *KeyEventData) {
 // and BuildDrawOps so that rasterizers draw the blinking caret.
 func (ep *EventPipeline) PropagateFocus(root *render.RenderNode) {
 	focused := ep.fm.Focused()
-	if focused == nil || root == nil {
+	if focused == "" || root == nil {
 		return
 	}
-	type bindingProvider interface{ InputBinding() any }
-	bp, ok := focused.(bindingProvider)
-	if !ok {
+	// Find the binding for the focused target via region scan.
+	var targetBinding any
+	for _, r := range ep.regions {
+		rKey := r.Region.InstanceKey
+		if rKey == "" {
+			rKey = r.Target
+		}
+		if rKey == focused && r.Region.InputBinding != nil {
+			targetBinding = r.Region.InputBinding
+			break
+		}
+	}
+	if targetBinding == nil {
 		return
 	}
-	fb := bp.InputBinding()
-	if fb == nil {
-		return
-	}
-	propagateFocusWalk(root, fb, ep.fm.FocusVisible())
+	propagateFocusWalk(root, targetBinding, ep.fm.FocusVisible())
 }
 
 func propagateFocusWalk(n *render.RenderNode, targetBinding any, focusVisible bool) {
@@ -1274,41 +1279,63 @@ func abs(x float64) float64 {
 	return x
 }
 
-// StatusFor returns the composite interaction status for the given target.
-func (ep *EventPipeline) StatusFor(t Target) render.Status {
-	var s render.Status
-	if t == nil {
-		return s
+// hoveredIdentity returns the identity of the target under the pointer.
+func (ep *EventPipeline) hoveredIdentity() render.InstanceKey {
+	if ep.mouse.hovered == nil {
+		return ""
 	}
-	if ep.mouse.hovered != nil && ep.mouse.hovered.Target == t {
-		s |= render.StatusHovered
+	key := ep.mouse.hovered.Target
+	if key == "" {
+		key = ep.mouse.hovered.Region.InstanceKey
 	}
-	if ep.fm.Focused() == t {
-		s |= render.StatusFocused
-		if ep.fm.FocusVisible() {
-			s |= render.StatusFocusVisible
+	return key
+}
+
+// PropagateStatus walks the render tree setting NodeStatus on nodes
+// whose InstanceKey matches the relevant targets or hit-region node keys.
+func (ep *EventPipeline) PropagateStatus(root *render.RenderNode) {
+	propagateStatusWalk(root,
+		ep.hoveredIdentity(),
+		ep.hoveredInstanceKey(),
+		ep.fm.Focused(),
+		ep.fm.FocusVisible(),
+		ep.mouse.pressedTarget,
+		ep.mouse.pressedInstanceKey,
+	)
+}
+
+func propagateStatusWalk(n *render.RenderNode,
+	hovered render.InstanceKey, hoveredKey render.InstanceKey,
+	focused render.InstanceKey, focusVisible bool,
+	pressed render.InstanceKey, pressedKey render.InstanceKey,
+) {
+	if n == nil {
+		return
+	}
+	if (hovered != "" && hovered == n.InstanceKey) || (hoveredKey != "" && n.InstanceKey == hoveredKey) {
+		n.NodeStatus |= render.StatusHovered
+	}
+	if focused != "" && focused == n.InstanceKey {
+		n.NodeStatus |= render.StatusFocused
+		if focusVisible {
+			n.NodeStatus |= render.StatusFocusVisible
 		}
 	}
-	if ep.mouse.pressedTarget == t {
-		s |= render.StatusPressed
+	// Fallback: when the focused target's identity doesn't match any
+	// InstanceKey (common for apps using AutoFocus without explicit keys),
+	// propagate focus-visible to nodes already marked StatusFocused.
+	if focused != "" && focusVisible && n.NodeStatus&render.StatusFocused != 0 {
+		n.NodeStatus |= render.StatusFocusVisible
 	}
-	if ep.disabledTargets[t] {
-		s |= render.StatusDisabled
+	if (pressed != "" && pressed == n.InstanceKey) || (pressedKey != "" && n.InstanceKey == pressedKey) {
+		n.NodeStatus |= render.StatusPressed
 	}
-	if es, ok := t.(ErrorState); ok && es.ErrorStatus() != nil {
-		s |= render.StatusError
+	for i := range n.Children {
+		propagateStatusWalk(&n.Children[i], hovered, hoveredKey, focused, focusVisible, pressed, pressedKey)
 	}
-	return s
 }
 
-// hoveredTarget returns the target under the pointer, or nil.
-func (ep *EventPipeline) hoveredTarget() Target {
-	if ep.mouse.hovered == nil {
-		return nil
-	}
-	return ep.mouse.hovered.Target
-}
-
+// hoveredInstanceKey returns the InstanceKey of the hovered render node.
 func (ep *EventPipeline) hoveredInstanceKey() render.InstanceKey {
 	if ep.mouse.hovered == nil {
 		return ""
@@ -1316,46 +1343,7 @@ func (ep *EventPipeline) hoveredInstanceKey() render.InstanceKey {
 	return ep.mouse.hovered.Region.InstanceKey
 }
 
-// PropagateStatus walks the render tree setting NodeStatus on nodes
-// whose InstanceKey matches the relevant targets or hit-region node keys.
-func (ep *EventPipeline) PropagateStatus(root *render.RenderNode) {
-	propagateStatusWalk(root, ep.hoveredTarget(), ep.hoveredInstanceKey(), ep.fm.Focused(), ep.fm.FocusVisible(), ep.mouse.pressedTarget, ep.mouse.pressedInstanceKey)
-}
-
-func propagateStatusWalk(n *render.RenderNode, hovered Target, hoveredKey render.InstanceKey, focused Target, focusVisible bool, pressed Target, pressedKey render.InstanceKey) {
-	if n == nil {
-		return
-	}
-	id := string(n.InstanceKey)
-	if (hovered != nil && hovered.NodeIdentity() == id) || (hoveredKey != "" && n.InstanceKey == hoveredKey) {
-		n.NodeStatus |= render.StatusHovered
-	}
-	if focused != nil && focused.NodeIdentity() == id {
-		n.NodeStatus |= render.StatusFocused
-		if focusVisible {
-			n.NodeStatus |= render.StatusFocusVisible
-		}
-	}
-	// Fallback: when the focused target's NodeIdentity doesn't match any
-	// InstanceKey (common for apps using AutoFocus without explicit keys),
-	// propagate focus-visible to nodes already marked StatusFocused by the
-	// render converter (ui.WithAutoFocus).
-	if focused != nil && focusVisible && n.NodeStatus&render.StatusFocused != 0 {
-		n.NodeStatus |= render.StatusFocusVisible
-	}
-	if (pressed != nil && pressed.NodeIdentity() == id) || (pressedKey != "" && n.InstanceKey == pressedKey) {
-		n.NodeStatus |= render.StatusPressed
-	}
-	if es, ok := focused.(ErrorState); ok && focused.NodeIdentity() == id && es.ErrorStatus() != nil {
-		n.NodeStatus |= render.StatusError
-	}
-	for i := range n.Children {
-		propagateStatusWalk(&n.Children[i], hovered, hoveredKey, focused, focusVisible, pressed, pressedKey)
-	}
-}
-
 // scrollButtonDelta converts X11 scroll button codes to dx/dy deltas.
-// button4=dy>0 (up), button5=dy<0 (down), button6=dx>0 (left), button7=dx<0 (right).
 func scrollButtonDelta(button int) (dx, dy int) {
 	switch button {
 	case 4:
@@ -1374,7 +1362,7 @@ func scrollButtonDelta(button int) (dx, dy int) {
 // dispatchScrollAction checks for inline scroll-up/scroll-down EventActions
 // on the hit region and dispatches if found.
 func (ep *EventPipeline) dispatchScrollAction(hit *HitResult, dy int) bool {
-	if hit == nil || hit.Region.EventActions == nil || dy == 0 {
+	if hit == nil || hit.Region.EventActions == nil || dy == 0 || ep.handlerMap == nil {
 		return false
 	}
 	var actionKey string
@@ -1384,11 +1372,10 @@ func (ep *EventPipeline) dispatchScrollAction(hit *HitResult, dy int) bool {
 		actionKey = "scroll-down"
 	}
 	if actionID, ok := hit.Region.EventActions[actionKey]; ok {
-		hit.Target.HandleEvent(Event{
-			Type: EventClick,
-			Data: string(actionID),
-		})
-		return true
+		if handler, ok := ep.handlerMap[actionID]; ok {
+			handler(Event{Type: EventClick})
+			return true
+		}
 	}
 	return false
 }

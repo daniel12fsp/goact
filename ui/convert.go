@@ -15,15 +15,41 @@ import (
 // Returns pixels, width, height, and error.
 type ImageLoader func(src string) (pixels []byte, width, height int, err error)
 
+// handlerState holds per-frame handler registration state.
+type handlerState struct {
+	counter int
+	hm      render.HandlerMap
+}
+
+func newHandlerState() *handlerState {
+	return &handlerState{
+		hm: make(render.HandlerMap),
+	}
+}
+
+// registerHandlerInto registers a handler function into the per-frame map
+// and returns its action ID. fn takes event data as any.
+func (hs *handlerState) registerHandlerInto(fn func(event any)) string {
+	if fn == nil {
+		return ""
+	}
+	hs.counter++
+	id := fmt.Sprintf("ui-handler-%d", hs.counter)
+	hs.hm[render.ActionID(id)] = render.HandlerFunc(fn)
+	return id
+}
+
 // Convert resolves the tree (renders Components, calls Funcs), mounts
 // any MountedComponent instances discovered during resolution, and converts
 // the result to a render.RenderTree. Mounted components are returned for
-// later Unmount by the framework.
+// later Unmount by the framework. The HandlerMap is populated during
+// conversion and attached to the RenderTree.
 func Convert(root *Node, ctx context.Context, imgLoader ImageLoader) (render.RenderTree, []MountedComponent) {
 	tracker := &mountTracker{mounted: make(map[MountedComponent]bool)}
 	resolved := resolveWithMount(root, ctx, tracker)
-	rn := convertNode(resolved, imgLoader)
-	return render.RenderTree{Root: *rn}, tracker.list()
+	hs := newHandlerState()
+	rn := convertNode(resolved, imgLoader, hs)
+	return render.RenderTree{Root: *rn, HandlerMap: hs.hm}, tracker.list()
 }
 
 type mountTracker struct {
@@ -107,7 +133,7 @@ func resolveChildWithMount(child any, ctx context.Context, tracker *mountTracker
 	}
 }
 
-func convertNode(n *Node, imgLoader ImageLoader) *render.RenderNode {
+func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState) *render.RenderNode {
 	if n == nil {
 		return nil
 	}
@@ -122,12 +148,9 @@ func convertNode(n *Node, imgLoader ImageLoader) *render.RenderNode {
 		rn.Children = make([]render.RenderNode, 0, len(n.Children))
 		for _, child := range n.Children {
 			if cn, ok := child.(*Node); ok && cn != nil {
-				converted := convertNode(cn, imgLoader)
+				converted := convertNode(cn, imgLoader, hs)
 				if converted != nil {
 					rn.Children = append(rn.Children, *converted)
-					// flex item metadata is keyed by *RenderNode. Re-attach it to the
-					// actual slice element used by layout, not only to the temporary
-					// converted pointer that was copied into Children.
 					if cn.Item != nil {
 						convertFlexItem(&rn.Children[len(rn.Children)-1], cn.Item)
 					}
@@ -137,7 +160,7 @@ func convertNode(n *Node, imgLoader ImageLoader) *render.RenderNode {
 	}
 
 	// Convert props-specific data
-	convertProps(rn, n, imgLoader)
+	convertProps(rn, n, imgLoader, hs)
 
 	// Convert flex item props if present
 	if n.Item != nil {
@@ -147,7 +170,7 @@ func convertNode(n *Node, imgLoader ImageLoader) *render.RenderNode {
 	return rn
 }
 
-func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
+func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *handlerState) {
 	switch p := n.Props.(type) {
 	case *TextProps:
 		rn.Text = p.Content
@@ -178,8 +201,9 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 		rn.TabIndex = p.TabIndex
 		rn.AutoFocus = p.AutoFocus
 		if p.OnClick != nil {
+			id := hs.registerHandlerInto(func(event any) { p.OnClick() })
 			rn.EventActions = map[string]render.ActionID{
-				"click": render.ActionID(registerHandler(p.OnClick)),
+				"click": render.ActionID(id),
 			}
 		}
 
@@ -201,16 +225,17 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader) {
 		rn.ImageHeight = p.ImgHeight
 
 	case *InputProps:
-		convertInputProps(rn, p)
+		convertInputProps(rn, p, hs)
 
 	case *FlexProps:
-		convertFlexContainer(rn, p)
+		convertFlexContainer(rn, p, hs)
 
 	case *rectProps:
 		rn.Style = registerStyle(p.Style)
 		if p.OnClick != nil {
+			id := hs.registerHandlerInto(func(event any) { p.OnClick() })
 			rn.EventActions = map[string]render.ActionID{
-				"click": render.ActionID(registerHandler(p.OnClick)),
+				"click": render.ActionID(id),
 			}
 		}
 
@@ -246,7 +271,7 @@ func tintImagePixels(pixels []byte, fg styles.Color) []byte {
 	return tinted
 }
 
-func convertInputProps(rn *render.RenderNode, p *InputProps) {
+func convertInputProps(rn *render.RenderNode, p *InputProps, hs *handlerState) {
 	rn.Text = p.Text
 	rn.Style = registerStyle(p.Style)
 	rn.HoverStyle = registerStyle(p.Hover)
@@ -281,13 +306,20 @@ func convertInputProps(rn *render.RenderNode, p *InputProps) {
 	rn.OverflowIndicatorLeftStyle = registerStyle(p.OverflowLeftStyle)
 	rn.OverflowIndicatorRightStyle = registerStyle(p.OverflowRightStyle)
 	if p.OnChange != nil {
+		id := hs.registerHandlerInto(p.OnChange)
 		rn.EventActions = map[string]render.ActionID{
-			"change": render.ActionID(registerHandler(func() {})),
+			"change": render.ActionID(id),
 		}
 	}
 }
 
-func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
+// eventHandlerEntries maps FlexProps handler fields to their EventActions keys.
+type flexHandlerEntry struct {
+	handler func(event any)
+	key     string
+}
+
+func convertFlexContainer(rn *render.RenderNode, p *FlexProps, hs *handlerState) {
 	rn.Style = registerStyle(p.Style)
 	rn.FocusedStyle = registerStyle(p.Focused)
 	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
@@ -302,18 +334,49 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps) {
 		flex.WithGap(p.Gap),
 		flex.WithCrossGap(p.CrossGap),
 	)
-	if p.OnClick != nil || p.OnScrollUp != nil || p.OnScrollDown != nil {
-		rn.EventActions = make(map[string]render.ActionID)
+
+	// Collect all event handlers.
+	entries := []flexHandlerEntry{
+		{wrapVoidHandler(p.OnClick), "click"},
+		{wrapVoidHandler(p.OnScrollUp), "scroll-up"},
+		{wrapVoidHandler(p.OnScrollDown), "scroll-down"},
+		{p.OnKeyDown, "keydown"},
+		{p.OnKeyUp, "keyup"},
+		{p.OnFocus, "focus"},
+		{p.OnBlur, "blur"},
+		{p.OnPointerEnter, "pointerenter"},
+		{p.OnPointerLeave, "pointerleave"},
+		{p.OnDrag, "drag"},
+		{p.OnDragEnd, "dragend"},
+		{p.OnClose, "close"},
+		{p.OnResize, "resize"},
+		{p.OnContextMenu, "contextmenu"},
+		{p.OnCompositionStart, "compositionstart"},
+		{p.OnCompositionUpdate, "compositionupdate"},
+		{p.OnCompositionEnd, "compositionend"},
 	}
-	if p.OnClick != nil {
-		rn.EventActions["click"] = render.ActionID(registerHandler(p.OnClick))
+
+	hasHandler := false
+	ea := make(map[string]render.ActionID)
+	for _, e := range entries {
+		if e.handler == nil {
+			continue
+		}
+		id := hs.registerHandlerInto(e.handler)
+		ea[e.key] = render.ActionID(id)
+		hasHandler = true
 	}
-	if p.OnScrollUp != nil {
-		rn.EventActions["scroll-up"] = render.ActionID(registerHandler(p.OnScrollUp))
+	if hasHandler {
+		rn.EventActions = ea
 	}
-	if p.OnScrollDown != nil {
-		rn.EventActions["scroll-down"] = render.ActionID(registerHandler(p.OnScrollDown))
+}
+
+// wrapVoidHandler wraps a func() as func(event any).
+func wrapVoidHandler(fn func()) func(event any) {
+	if fn == nil {
+		return nil
 	}
+	return func(event any) { fn() }
 }
 
 func convertFlexItem(rn *render.RenderNode, item *flex.Item) {
@@ -360,31 +423,6 @@ func convertKind(k Kind) render.Kind {
 	default:
 		return render.KindUnknown
 	}
-}
-
-var (
-	handlerMu      sync.Mutex
-	handlerByID    = make(map[string]func())
-	handlerCounter int
-)
-
-func registerHandler(fn func()) string {
-	if fn == nil {
-		return ""
-	}
-	handlerMu.Lock()
-	defer handlerMu.Unlock()
-	handlerCounter++
-	id := fmt.Sprintf("ui-handler-%d", handlerCounter)
-	handlerByID[id] = fn
-	return id
-}
-
-// LookupHandler returns the handler function for the given action ID.
-func LookupHandler(id string) func() {
-	handlerMu.Lock()
-	defer handlerMu.Unlock()
-	return handlerByID[id]
 }
 
 func registerStyle(s styles.Descriptor) styles.ID {

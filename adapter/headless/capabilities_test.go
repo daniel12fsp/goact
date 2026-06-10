@@ -128,7 +128,7 @@ func TestInitWithMissingRequirementReportsBeforeSideEffects(t *testing.T) {
 
 	// Set init error to simulate a missing dependency.
 	d.SetInitError(ErrMissingDependency)
-	_, err := d.Init(config)
+	err := d.Init(config)
 	if !errors.Is(err, ErrMissingDependency) {
 		t.Fatalf("Init returned %v, want ErrMissingDependency", err)
 	}

@@ -36,7 +36,7 @@ func BuildDiagnosticsSnapshot(rt *core.Runtime) core.DiagnosticsSnapshot {
 func BuildFocusSnapshot(fm *core.FocusManager) core.FocusSnapshot {
 	focused := fm.Focused()
 	id := "<nil>"
-	if focused != nil {
+	if focused != "" {
 		id = kindName(focused)
 	}
 	return core.FocusSnapshot{Focused: id}
@@ -44,15 +44,14 @@ func BuildFocusSnapshot(fm *core.FocusManager) core.FocusSnapshot {
 
 // kindName returns a short type name for any value.
 func kindName(v any) string {
-	s := ""
-	switch v.(type) {
+	switch v := v.(type) {
+	case render.InstanceKey:
+		return string(v)
 	case core.Target:
-		s = "*core.Target"
+		return "*core.Target"
 	default:
-		s = "*any"
+		return "*any"
 	}
-	_ = s
-	return "*any"
 }
 
 // BuildSignalSnapshot creates a SignalSnapshot from name and value.

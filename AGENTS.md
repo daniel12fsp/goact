@@ -12,24 +12,10 @@
 
 ## Rules
 
-- Beautiful is better than ugly.
-- Explicit is better than implicit.
-- Simple is better than complex.
-- Complex is better than complicated.
-- Flat is better than nested.
-- Sparse is better than dense.
-- Readability counts.
-- Special cases aren't special enough to break the rules.
-- Although practicality beats purity.
-- Errors should never pass silently.
-- Unless explicitly silenced.
-- In the face of ambiguity, refuse the temptation to guess.
-- There should be one-- and preferably only one --obvious way to do it.
-- Although that way may not be obvious at first unless you're Dutch.
-- Now is better than never.
-- Although never is often better than _right_ now.
-- If the implementation is hard to explain, it's a bad idea.
-- If the implementation is easy to explain, it may be a good idea.
+- Prefer explicit, simple, flat, sparse, readable code.
+- Errors must not pass silently unless explicitly silenced.
+- One obvious way to do it. Refuse to guess when ambiguous.
+- Hard to explain = bad idea. Easy to explain = good idea.
 
 ## Go Standards
 
@@ -49,30 +35,28 @@
 
 ## Error Reporting
 
-- Applies to all production files. Test files are exempt from authoring this format, but tests must assert production errors follow it.
-- Framework errors must be explicit and actionable: state what failed, why it failed, and the next debugging handle when known.
-- Every framework error must carry structured data: operation/function, preserved cause, minimal reproducing input, diagnostic severity, and diagnostic source.
-- Minimal reproducing input means the smallest set of function parameters needed to reproduce the same failure. Add caller/context IDs only when they affect behavior.
-- Redact before output. Never emit secrets, credentials, tokens, raw private user data, or huge payloads. Truncate or summarize when needed.
-- Framework errors must be visible in diagnostics and on stderr. Do not send errors to stdout unless stdout is the explicit diagnostic transport for that command.
-- Do not swallow framework errors. If handled internally, emit a diagnostic record with operation/function, cause, and minimal reproducing input.
-- Preserve causal chains with `fmt.Errorf("...: %w", err)` or structured wrapping. Never replace the original cause.
-- New or changed production code that creates, handles, or propagates framework errors must follow this format before merge.
+- Framework errors: explicit, actionable, structured. Must carry operation, cause, minimal reproducing input, severity, source.
+- Preserve causal chains with `%w`. Never replace the original cause.
+- Errors go to stderr (stdout only if explicit diagnostic transport).
+- Don't swallow. If handled, emit diagnostic record.
+- Test files exempt from error format but must assert production errors follow it.
+- New/changed production code handling errors must follow this format.
 
 ## Verify Output Policy
 
 - `./verify.sh` prints `logs_dir: <path>` and one `STEP ... duration_ms=N status=S` line per step.
-- `status=0` means that step passed.
-- The task succeeds only when `./verify.sh` exits 0 and every required step has `status=0`.
-- Each `output: <path>` line points to that step's log file.
-- Do not read logs for successful steps unless the user asks or timing/debug evidence is needed.
-- When a step fails, read only the failed step's `output: <path>` log first.
-- Use `duration_ms` as the timing hint when optimizing verify runtime.
+- Success = exit 0 AND all required steps have `status=0`.
+- On failure: read only the failed step's `output: <path>` log first.
+- Use `duration_ms` for timing hints when optimizing.
 
 ## Quality Gate
 
-- Any command/process must exit 0 to pass.
-- Before finishing code changes, run `./verify.sh`.
-- Commit workflow exception: if `./verify.sh` passed immediately before `git commit` and no files changed after the commit, do not rerun `./verify.sh` after committing.
-- The task is only passed when the required pre-finish/pre-commit `./verify.sh` reports success and exits 0.
-- Any error/failure from `./verify.sh` must be fixed, then `./verify.sh` rerun until it exits 0 before finishing.
+- Any command/process must exit 0.
+- Run `./verify.sh` before finishing. Rerun on failure until exit 0.
+- Commit exception: skip rerun if verify passed immediately before commit and no files changed after.
+
+## Code Hygiene
+
+- Remove dead code. If only tests reference it, delete it.
+- Shared code lives in the framework. No app-level duplication.
+- One way to do each thing. No backward compatibility shims.

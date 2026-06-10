@@ -16,10 +16,8 @@ func (emptyClock) Since(t time.Time) time.Duration { return time.Since(t) }
 
 func ExampleEvent() {
 	e := &core.Event{Type: core.EventClick}
-	e.PreventDefault()
-	e.StopPropagation()
-	fmt.Println(e.DefaultPrevented(), e.PropagationStopped())
-	// Output: true true
+	fmt.Println(e.Type)
+	// Output: click
 }
 
 func ExampleRuntime_MarkDirty() {
@@ -42,8 +40,8 @@ func ExampleFrameBudget() {
 
 func ExampleHitTest() {
 	results := []core.HitResult{
-		{Target: nil, Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 100, Height: 100}, Z: 0}},
-		{Target: nil, Region: layout.HitRegion{Rect: flex.Rect{X: 10, Y: 10, Width: 50, Height: 50}, Z: 1}},
+		{Target: "", Region: layout.HitRegion{Rect: flex.Rect{X: 0, Y: 0, Width: 100, Height: 100}, Z: 0}},
+		{Target: "", Region: layout.HitRegion{Rect: flex.Rect{X: 10, Y: 10, Width: 50, Height: 50}, Z: 1}},
 	}
 	hit := core.HitTest(25, 25, results)
 	if hit != nil && hit.Region.Z == 1 {

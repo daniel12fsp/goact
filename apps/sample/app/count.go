@@ -3,7 +3,6 @@ package app
 import (
 	"strconv"
 
-	"toolkit/core"
 	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/signal"
@@ -98,9 +97,6 @@ func (c *SampleCount) Render(props any) *ui.Node {
 		),
 	)
 }
-
-// HandleEvent handles events (delegated from screen).
-func (c *SampleCount) HandleEvent(evt core.Event) {}
 
 // CountSignal returns the count signal for testing.
 func (c *SampleCount) CountSignal() *signal.Signal[int] {

@@ -465,8 +465,8 @@ type mockFrameDriverPerf struct {
 	presentC int
 }
 
-func (d *mockFrameDriverPerf) Init(config core.WindowConfig) (core.Target, error) {
-	return nil, errPerfMockNotImpl
+func (d *mockFrameDriverPerf) Init(config core.WindowConfig) error {
+	return errPerfMockNotImpl
 }
 func (d *mockFrameDriverPerf) Poll() ([]core.Event, error)            { d.pollC++; return nil, nil }
 func (d *mockFrameDriverPerf) Present() error                         { d.presentC++; return nil }

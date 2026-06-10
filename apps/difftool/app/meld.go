@@ -8,6 +8,7 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
@@ -553,22 +554,16 @@ func (m *Meld) Close() error {
 	return nil
 }
 
-// TargetForRegion routes hit regions to stable pane targets or action callbacks.
-func (m *Meld) TargetForRegion(r layout.HitRegion) core.Target {
+// TargetForRegion routes hit regions to stable pane identity keys.
+func (m *Meld) TargetForRegion(r layout.HitRegion) render.InstanceKey {
 	m.initPaneTargets()
-	action := string(r.Action)
-	if action != "" {
-		if fn := ui.LookupHandler(action); fn != nil {
-			return &callbackTarget{fn: fn, meld: m}
-		}
-	}
 	switch string(r.InstanceKey) {
 	case diffPaneLeftKey:
-		return m.leftPane
+		return render.InstanceKey(diffPaneLeftKey)
 	case diffPaneRightKey:
-		return m.rightPane
+		return render.InstanceKey(diffPaneRightKey)
 	default:
-		return m
+		return render.InstanceKey(m.NodeIdentity())
 	}
 }
 
@@ -587,27 +582,6 @@ type diffPaneTarget struct {
 }
 
 func (pt *diffPaneTarget) NodeIdentity() string { return pt.identity }
-
-func (pt *diffPaneTarget) HandleEvent(evt core.Event) {
-	if pt.meld != nil {
-		pt.meld.HandleEvent(evt)
-	}
-}
-
-// callbackTarget is a lightweight Target that invokes a ui handler and marks dirty.
-type callbackTarget struct {
-	fn   func()
-	meld *Meld
-}
-
-func (ct *callbackTarget) NodeIdentity() string { return "callback-target" }
-
-func (ct *callbackTarget) HandleEvent(evt core.Event) {
-	if evt.Type == core.EventClick {
-		ct.fn()
-		ct.meld.markDirty()
-	}
-}
 
 func (m *Meld) markDirty() {
 	m.dirty.Set(m.dirty.Get() + 1)

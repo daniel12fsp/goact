@@ -102,14 +102,13 @@ func NewDriver(width, height int) *Driver {
 	}
 }
 
-// Init initialises the driver with the given window config and returns
-// a headless target that queues events for later retrieval.
-func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
+// Init initialises the driver with the given window config.
+func (d *Driver) Init(config core.WindowConfig) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	if d.initError != nil {
-		return nil, d.initError
+		return d.initError
 	}
 
 	config.Normalize()
@@ -118,14 +117,11 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	d.frontBuf = NewPixelBuffer(d.width, d.height)
 	d.backBuf = NewPixelBuffer(d.width, d.height)
 
-	target := &headlessTarget{driver: d}
-	return target, nil
+	return nil
 }
 
 // Poll drains the event queue and returns all queued events.
-// Events queued via QueueEvent or the headlessTarget HandleEvent are
-// returned and the internal queue is cleared. This provides deterministic
-// lifecycle parity with platform drivers that poll system event queues.
+// Events queued via QueueEvent are returned and the internal queue is cleared.
 func (d *Driver) Poll() ([]core.Event, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -432,5 +428,4 @@ var (
 	_ core.FrameBufferDrawer = (*Driver)(nil)
 	_ core.Clipboard         = (*Clipboard)(nil)
 	_ core.ImageRef          = (*headlessImage)(nil)
-	_ core.Target            = (*headlessTarget)(nil)
 )

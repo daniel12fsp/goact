@@ -56,7 +56,8 @@ func OnScrollDown(fn func()) Option {
 }
 
 // OnChange sets the text change handler for input fields.
-func OnChange(fn func(text string)) Option {
+// The handler receives the full event as any (cast to core.Event for the new text via evt.Data).
+func OnChange(fn func(event any)) Option {
 	return func(c *nodeConfig) { c.onChange = fn }
 }
 
@@ -184,4 +185,77 @@ func WithInstanceKey(key InstanceKey) Option {
 // TextAlign sets horizontal text alignment for button labels.
 func TextAlign(a int) Option {
 	return func(c *nodeConfig) { c.textAlign = a }
+}
+
+// --- Inline event handlers ---
+
+// OnKeyDown sets the key-down handler for interactive elements.
+// The handler receives the full event as any (cast to core.Event for details).
+func OnKeyDown(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onKeyDown = fn }
+}
+
+// OnKeyUp sets the key-up handler.
+func OnKeyUp(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onKeyUp = fn }
+}
+
+// OnFocus sets the focus handler.
+func OnFocus(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onFocus = fn }
+}
+
+// OnBlur sets the blur handler.
+func OnBlur(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onBlur = fn }
+}
+
+// OnPointerEnter sets the pointer-enter handler.
+func OnPointerEnter(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onPointerEnter = fn }
+}
+
+// OnPointerLeave sets the pointer-leave handler.
+func OnPointerLeave(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onPointerLeave = fn }
+}
+
+// OnDrag sets the drag handler (receives DragEventData delta).
+func OnDrag(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onDrag = fn }
+}
+
+// OnDragEnd sets the drag-end handler.
+func OnDragEnd(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onDragEnd = fn }
+}
+
+// OnClose sets the close handler (WM_DELETE_WINDOW).
+func OnClose(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onClose = fn }
+}
+
+// OnResize sets the resize handler (ConfigureNotify).
+func OnResize(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onResize = fn }
+}
+
+// OnContextMenu sets the right-click context menu handler.
+func OnContextMenu(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onContextMenu = fn }
+}
+
+// OnCompositionStart sets the IME composition-start handler.
+func OnCompositionStart(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onCompositionStart = fn }
+}
+
+// OnCompositionUpdate sets the IME composition-update handler.
+func OnCompositionUpdate(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onCompositionUpdate = fn }
+}
+
+// OnCompositionEnd sets the IME composition-end handler.
+func OnCompositionEnd(fn func(event any)) Option {
+	return func(c *nodeConfig) { c.onCompositionEnd = fn }
 }

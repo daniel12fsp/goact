@@ -102,7 +102,7 @@ type InputProps struct {
 	Focused            styles.Descriptor
 	FocusVisible       styles.Descriptor
 	Error              styles.Descriptor
-	OnChange           func(text string)
+	OnChange           func(event any)
 	Binding            any
 	Cursor             cursor.Shape
 	TabIndex           int
@@ -123,4 +123,19 @@ type FlexProps struct {
 	OnClick      func()
 	OnScrollUp   func()
 	OnScrollDown func()
+	// Inline event handlers (wrapped as func(event any) during Convert).
+	OnKeyDown           func(event any)
+	OnKeyUp             func(event any)
+	OnFocus             func(event any)
+	OnBlur              func(event any)
+	OnPointerEnter      func(event any)
+	OnPointerLeave      func(event any)
+	OnDrag              func(event any)
+	OnDragEnd           func(event any)
+	OnClose             func(event any)
+	OnResize            func(event any)
+	OnContextMenu       func(event any)
+	OnCompositionStart  func(event any)
+	OnCompositionUpdate func(event any)
+	OnCompositionEnd    func(event any)
 }

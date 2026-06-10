@@ -106,12 +106,12 @@ func (d *Driver) SetPlacement(p core.WindowPlacement) {
 // It connects to the X11 display, resolves the screen geometry, positions
 // the window according to placement strategy, creates the window, and
 // starts the event polling goroutine.
-func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
+func (d *Driver) Init(config core.WindowConfig) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	if d.initialized {
-		return nil, ferror.Errorf("x11", "Init", "already_init", nil)
+		return ferror.Errorf("x11", "Init", "already_init", nil)
 	}
 
 	d.seams.NormalizeConfig(&config)
@@ -119,20 +119,20 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 
 	conn, screen, err := OpenX11Display("")
 	if err != nil {
-		return nil, ferror.Errorf("x11", "Init", "display=default", err)
+		return ferror.Errorf("x11", "Init", "display=default", err)
 	}
 
 	// Look up WM_DELETE_WINDOW atom for close event detection.
 	if err := InitCloseAtoms(conn); err != nil {
 		conn.Close()
-		return nil, ferror.Errorf("x11", "Init", "atom_lookup", err)
+		return ferror.Errorf("x11", "Init", "atom_lookup", err)
 	}
 
 	// Determine screen geometry and window position.
 	screenW, screenH, err := GetPrimaryScreenGeometry(conn, screen)
 	if err != nil {
 		conn.Close()
-		return nil, ferror.Errorf("x11", "Init", "screen_geometry", err)
+		return ferror.Errorf("x11", "Init", "screen_geometry", err)
 	}
 
 	placement := d.placement
@@ -148,7 +148,7 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title)
 	if err != nil {
 		conn.Close()
-		return nil, ferror.Errorf("x11", "Init", "window_creation", err)
+		return ferror.Errorf("x11", "Init", "window_creation", err)
 	}
 
 	d.window = w
@@ -162,26 +162,26 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	// Map (show) the window.
 	if err := w.Map(); err != nil {
 		if cerr := w.Close(); cerr != nil {
-			return nil, ferror.Errorf("x11", "Init", "map, close_also_failed", err)
+			return ferror.Errorf("x11", "Init", "map, close_also_failed", err)
 		}
-		return nil, ferror.Errorf("x11", "Init", "map", err)
+		return ferror.Errorf("x11", "Init", "map", err)
 	}
 
 	// Sync to ensure window creation and mapping are complete.
 	if err := w.Sync(); err != nil {
 		if cerr := w.Close(); cerr != nil {
-			return nil, ferror.Errorf("x11", "Init", "sync, close_also_failed", err)
+			return ferror.Errorf("x11", "Init", "sync, close_also_failed", err)
 		}
-		return nil, ferror.Errorf("x11", "Init", "sync", err)
+		return ferror.Errorf("x11", "Init", "sync", err)
 	}
 
 	// Wire real X11 clipboard seams now that we have a connection and window.
 	x11Clip, err := NewX11Clipboard(conn, w.Window(), defaultClipboardTimeout)
 	if err != nil {
 		if cerr := w.Close(); cerr != nil {
-			return nil, ferror.Errorf("x11", "Init", "clipboard, close_also_failed", err)
+			return ferror.Errorf("x11", "Init", "clipboard, close_also_failed", err)
 		}
-		return nil, ferror.Errorf("x11", "Init", "clipboard", err)
+		return ferror.Errorf("x11", "Init", "clipboard", err)
 	}
 	d.clipboard = x11Clip
 
@@ -190,7 +190,7 @@ func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
 	// Start the event polling goroutine.
 	d.startPolling()
 
-	return &x11Target{driver: d}, nil
+	return nil
 }
 
 // Poll implements core.Driver.Poll.
@@ -890,17 +890,3 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 		return nil
 	}
 }
-
-// x11Target implements core.Target for X11 driver events.
-type x11Target struct {
-	driver *Driver
-}
-
-func (t *x11Target) HandleEvent(ev core.Event) {
-	t.driver.mu.Lock()
-	defer t.driver.mu.Unlock()
-	t.driver.events = append(t.driver.events, ev)
-}
-
-// NodeIdentity returns an empty string — x11 driver targets have no render identity.
-func (t *x11Target) NodeIdentity() string { return "" }

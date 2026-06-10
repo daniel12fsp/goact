@@ -90,13 +90,13 @@ func NewDriver(width, height int) *Driver {
 	}
 }
 
-// Init records the call and returns a no-op target.
-func (d *Driver) Init(config core.WindowConfig) (core.Target, error) {
+// Init records the call.
+func (d *Driver) Init(config core.WindowConfig) error {
 	d.initCalled = true
 	config.Normalize()
 	d.width = config.Width
 	d.height = config.Height
-	return &noopTarget{}, d.initError
+	return d.initError
 }
 
 // Poll drains the event queue and returns all queued events along
@@ -329,14 +329,6 @@ func (d *Driver) HasCapability(name string) bool {
 	}
 	return d.capabilities[name]
 }
-
-// noopTarget is a Target that does nothing.
-type noopTarget struct{}
-
-func (noopTarget) HandleEvent(core.Event) {}
-
-// NodeIdentity returns an empty string — noop targets have no render identity.
-func (noopTarget) NodeIdentity() string { return "" }
 
 // fakeClipboard implements core.Clipboard using in-memory storage.
 type fakeClipboard struct {

@@ -131,10 +131,18 @@ type RenderNode struct {
 	GlyphAdvances               []int        // per-rune pixel advance widths (nil when unavailable)
 }
 
+// HandlerFunc is a per-frame event handler function. The event parameter is
+// always a core.Event, passed as any to avoid import cycles between ui and core.
+type HandlerFunc func(event any)
+
+// HandlerMap maps action IDs to per-frame event handler functions.
+type HandlerMap map[ActionID]HandlerFunc
+
 // RenderTree is the full render tree for a frame.
 type RenderTree struct {
-	Root  RenderNode
-	Theme theme.ID
+	Root       RenderNode
+	Theme      theme.ID
+	HandlerMap HandlerMap
 }
 
 // DrawOpType classifies a draw operation beyond the render node Kind.

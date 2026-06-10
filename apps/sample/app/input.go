@@ -1,7 +1,6 @@
 package app
 
 import (
-	"toolkit/core"
 	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/input"
@@ -64,20 +63,13 @@ func (s *SampleInput) Render(props any) *ui.Node {
 			ui.WithHover(inputHover),
 			ui.WithFocused(inputFocus),
 			ui.WithInputBinding(s.binding),
-			ui.OnChange(func(text string) { s.label.Set(text) }),
+			ui.OnChange(func(event any) { s.label.Set(s.text) }),
 			ui.WithCursor(cursor.Text),
 			ui.WithInstanceKey("sample:input-field"),
 			ui.ItemWidth(292),
 			ui.ItemHeight(38),
 		),
 	)
-}
-
-// HandleEvent handles change events.
-func (s *SampleInput) HandleEvent(evt core.Event) {
-	if evt.Type == core.EventChange {
-		s.label.Set(s.text)
-	}
 }
 
 // Binding returns the underlying input binding for focus routing.

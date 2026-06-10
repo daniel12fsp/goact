@@ -1,11 +1,9 @@
 package app
 
 import (
-	"strings"
-
-	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -71,26 +69,12 @@ func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
 	)
 }
 
-// HandleEvent implements core.Target for event dispatch.
-func (s *SampleScreen) HandleEvent(evt core.Event) {
-	if evt.Type == core.EventClick {
-		if action, ok := evt.Data.(string); ok && strings.HasPrefix(action, "ui-handler-") {
-			if fn := ui.LookupHandler(action); fn != nil {
-				fn()
-				return
-			}
-		}
-	}
-	s.count.HandleEvent(evt)
-	s.input.HandleEvent(evt)
-}
-
 // TargetForRegion maps hit regions back to the component that owns their state.
-func (s *SampleScreen) TargetForRegion(r layout.HitRegion) core.Target {
+func (s *SampleScreen) TargetForRegion(r layout.HitRegion) render.InstanceKey {
 	if r.InputBinding != nil && r.InputBinding == s.input.Binding() {
-		return s.input
+		return render.InstanceKey(s.input.NodeIdentity())
 	}
-	return s
+	return "sample-screen"
 }
 
 // Close releases resources.

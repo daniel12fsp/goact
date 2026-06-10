@@ -180,7 +180,7 @@ type mockFrameDriver struct {
 	lastImagePix  []byte
 }
 
-func (d *mockFrameDriver) Init(config WindowConfig) (Target, error) { return nil, errPerfMockNotImpl }
+func (d *mockFrameDriver) Init(config WindowConfig) error { return errPerfMockNotImpl }
 func (d *mockFrameDriver) Poll() ([]Event, error) {
 	d.pollCalled++
 	return nil, nil

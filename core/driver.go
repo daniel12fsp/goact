@@ -6,9 +6,8 @@ import "toolkit/cursor"
 // Implementations bridge the toolkit to a specific platform
 // (e.g. GLFW, Ebitengine, browser DOM).
 type Driver interface {
-	// Init initialises the platform with the given window config
-	// and returns the root target.
-	Init(config WindowConfig) (Target, error)
+	// Init initialises the platform with the given window config.
+	Init(config WindowConfig) error
 
 	// Poll drains queued platform events and returns them for routing
 	// through the global event pipeline.

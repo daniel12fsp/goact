@@ -10,8 +10,7 @@ import (
 // Apps are signal-driven: the framework calls Render when any tracked
 // signal changes. Goroutines owned by the app push updates to signals.
 //
-// AppDefinition also implements Target so it can be used directly
-// with the event pipeline.
+// AppDefinition also implements Target for identity tracking.
 //
 // Optional: implement WindowPlacer to control window positioning.
 // Bar apps should return PlaceBarBottomLeft to dock at screen bottom.

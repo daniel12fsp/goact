@@ -207,19 +207,22 @@ func dispatchEvents(h *testkit.Harness, app core.AppDefinition) {
 	pipeline.PropagateStatus(&tree.Root)
 	pipeline.PropagateFocus(&tree.Root)
 
-	// Build hit results: map each region to its owning target.
+	// Build hit results: map each region to its owning target identity.
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		var target core.Target = app
+		var identity render.InstanceKey
 		if tfr, ok := app.(core.TargetForRegioner); ok {
-			target = tfr.TargetForRegion(r)
+			identity = tfr.TargetForRegion(r)
 		}
-		hits[i] = core.HitResult{Target: target, Region: r}
+		if identity == "" {
+			identity = r.InstanceKey
+		}
+		hits[i] = core.HitResult{Target: identity, Region: r}
 	}
 	pipeline.UpdateTree(hits)
 
 	// Process events and advance frame when handled.
-	if pipeline.Process(events, app) {
+	if pipeline.Process(events, render.InstanceKey(app.NodeIdentity())) {
 		h.Clock.Advance(17 * time.Millisecond)
 		h.Runtime.MarkDirty()
 		if h.Runtime.BeginFrame() {

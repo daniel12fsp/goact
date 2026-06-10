@@ -80,12 +80,9 @@ func TestDriverInitAndClose(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(800, 600)
 
-	target, err := d.Init(core.WindowConfig{})
+	err := d.Init(core.WindowConfig{})
 	if err != nil {
 		t.Fatalf("Init: unexpected error: %v", err)
-	}
-	if target == nil {
-		t.Fatal("Init: expected non-nil target")
 	}
 
 	// Size should match what we configured.
@@ -184,7 +181,7 @@ func TestDriverErrorInjection(t *testing.T) {
 	d.SetPollError(ErrTest)
 	d.SetPresentError(ErrTest)
 
-	_, err := d.Init(core.WindowConfig{})
+	err := d.Init(core.WindowConfig{})
 	if !errors.Is(err, ErrTest) {
 		t.Errorf("Init: want ErrTest, got %v", err)
 	}
@@ -636,7 +633,7 @@ func TestDriverInitNormalizesConfig(t *testing.T) {
 	t.Parallel()
 	d := NewDriver(0, 0)
 
-	_, err := d.Init(core.WindowConfig{})
+	err := d.Init(core.WindowConfig{})
 	if err != nil {
 		t.Fatalf("Init: unexpected error: %v", err)
 	}
@@ -653,7 +650,7 @@ func TestDriverInitCustomConfig(t *testing.T) {
 	d := NewDriver(0, 0)
 
 	cfg := core.WindowConfig{Width: 1024, Height: 768, Title: "Test"}
-	_, err := d.Init(cfg)
+	err := d.Init(cfg)
 	if err != nil {
 		t.Fatalf("Init: unexpected error: %v", err)
 	}

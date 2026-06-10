@@ -46,7 +46,7 @@ func TestX11DriverInitUnderXvfb(t *testing.T) {
 
 	// Verify the driver stub works with the harness display.
 	d := NewDriver()
-	_, err := d.Init(core.WindowConfig{Width: 800, Height: 600, Title: "xvfb-test"})
+	err := d.Init(core.WindowConfig{Width: 800, Height: 600, Title: "xvfb-test"})
 	// The stub always returns ErrX11Unavailable because we haven't
 	// wired a real X11 backend yet. This test just verifies the
 	// harness plumbing is correct.
@@ -141,7 +141,7 @@ func TestX11DriverSizeAfterXvfbInit(t *testing.T) {
 	defer xh.Close()
 
 	d := NewDriver()
-	_, _ = d.Init(core.WindowConfig{Width: 1280, Height: 720, Title: "size-test"})
+	_ = d.Init(core.WindowConfig{Width: 1280, Height: 720, Title: "size-test"})
 	w, h := d.Size()
 	if w != 1280 {
 		t.Errorf("width = %d, want 1280", w)

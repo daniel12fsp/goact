@@ -18,14 +18,29 @@ type nodeConfig struct {
 	onClick           func()
 	onScrollUp        func()
 	onScrollDown      func()
-	onChange          func(text string)
-	inputBinding      any
-	cursor            int // cursor.Shape
-	tabIndex          int
-	hasTabIndex       bool
-	autoFocus         bool
-	instanceKey       InstanceKey
-	textAlign         int // core.InputAlignment for button text
+	onChange          func(event any)
+	// Inline event handlers (stored as func(event any)).
+	onKeyDown           func(event any)
+	onKeyUp             func(event any)
+	onFocus             func(event any)
+	onBlur              func(event any)
+	onPointerEnter      func(event any)
+	onPointerLeave      func(event any)
+	onDrag              func(event any)
+	onDragEnd           func(event any)
+	onClose             func(event any)
+	onResize            func(event any)
+	onContextMenu       func(event any)
+	onCompositionStart  func(event any)
+	onCompositionUpdate func(event any)
+	onCompositionEnd    func(event any)
+	inputBinding        any
+	cursor              int // cursor.Shape
+	tabIndex            int
+	hasTabIndex         bool
+	autoFocus           bool
+	instanceKey         InstanceKey
+	textAlign           int // core.InputAlignment for button text
 
 	// Flex container fields
 	direction      flex.Direction

@@ -40,16 +40,13 @@ func TestDriverInitCloseUnderXvfb(t *testing.T) {
 
 	d := NewDriver()
 
-	target, err := d.Init(core.WindowConfig{
+	err := d.Init(core.WindowConfig{
 		Width:  800,
 		Height: 600,
 		Title:  "test-x11-driver",
 	})
 	if err != nil {
 		t.Fatalf("Init: %v", err)
-	}
-	if target == nil {
-		t.Fatal("Init returned nil target")
 	}
 	defer d.Close()
 
@@ -83,7 +80,7 @@ func TestDriverConfigureNotifyUpdatesWindowSize(t *testing.T) {
 	t.Setenv("DISPLAY", xh.Display())
 
 	d := NewDriver()
-	if _, err := d.Init(core.WindowConfig{Width: 320, Height: 240, Title: "resize-test"}); err != nil {
+	if err := d.Init(core.WindowConfig{Width: 320, Height: 240, Title: "resize-test"}); err != nil {
 		t.Fatalf("Init: %v", err)
 	}
 	defer d.Close()
@@ -121,12 +118,9 @@ func TestDriverInitWithConfig(t *testing.T) {
 
 	t.Run("default values", func(t *testing.T) {
 		runWithXvfb(t, func(d *Driver) {
-			target, err := d.Init(core.WindowConfig{})
+			err := d.Init(core.WindowConfig{})
 			if err != nil {
 				t.Fatalf("Init: %v", err)
-			}
-			if target == nil {
-				t.Fatal("Init returned nil target")
 			}
 			w, h := d.Size()
 			if w <= 0 || h <= 0 {
@@ -137,13 +131,13 @@ func TestDriverInitWithConfig(t *testing.T) {
 
 	t.Run("explicit title", func(t *testing.T) {
 		runWithXvfb(t, func(d *Driver) {
-			target, err := d.Init(core.WindowConfig{
+			err := d.Init(core.WindowConfig{
 				Width: 1024, Height: 768, Title: "My App",
 			})
 			if err != nil {
 				t.Fatalf("Init: %v", err)
 			}
-			_ = target
+			_ = ""
 		})
 	})
 }
@@ -173,7 +167,7 @@ func TestDriverSetCursor(t *testing.T) {
 	t.Setenv("DISPLAY", xh.Display())
 
 	d := NewDriver()
-	_, err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "cursor-test"})
+	err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "cursor-test"})
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -443,7 +437,7 @@ func TestDriverInitNormalizesConfig(t *testing.T) {
 	t.Setenv("DISPLAY", xh.Display())
 
 	d := NewDriver()
-	target, err := d.Init(core.WindowConfig{
+	err := d.Init(core.WindowConfig{
 		Width:  -1, // should be normalised
 		Height: 0,  // should be normalised
 	})
@@ -451,7 +445,6 @@ func TestDriverInitNormalizesConfig(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 	defer d.Close()
-	_ = target
 
 	w, h := d.Size()
 	if w <= 0 || h <= 0 {
@@ -480,7 +473,7 @@ func TestDriverClipboardUsesRealX11Seams(t *testing.T) {
 	t.Setenv("DISPLAY", xh.Display())
 
 	d := NewDriver()
-	_, err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "clipboard-test"})
+	err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "clipboard-test"})
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
@@ -527,7 +520,7 @@ func TestDriverClipboardNotUnavailableAfterInit(t *testing.T) {
 	t.Setenv("DISPLAY", xh.Display())
 
 	d := NewDriver()
-	_, err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "clipboard-stub-test"})
+	err := d.Init(core.WindowConfig{Width: 400, Height: 300, Title: "clipboard-stub-test"})
 	if err != nil {
 		t.Fatalf("Init: %v", err)
 	}
