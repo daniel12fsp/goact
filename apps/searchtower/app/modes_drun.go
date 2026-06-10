@@ -1,0 +1,153 @@
+package app
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// drunMode provides desktop application entries from XDG .desktop files.
+type drunMode struct {
+	dirs    []string
+	entries []Entry
+	loaded  bool
+}
+
+// NewDrunMode creates a drun mode that scans XDG data directories.
+func NewDrunMode() Mode {
+	dirs := xdgDataDirs()
+	return &drunMode{dirs: dirs}
+}
+
+// Name returns "drun".
+func (m *drunMode) Name() string { return "drun" }
+
+// Entries returns cached desktop application entries, loading on first call.
+func (m *drunMode) Entries() ([]Entry, error) {
+	if !m.loaded {
+		m.entries = m.scanApplications()
+		m.loaded = true
+	}
+	return m.entries, nil
+}
+
+// Execute launches the .desktop application via its Exec key.
+func (m *drunMode) Execute(entry Entry) error {
+	execStr := entry.Meta // Meta holds the exec command.
+	if execStr == "" {
+		return nil
+	}
+	cmd := exec.Command("sh", "-c", execStr)
+	return cmd.Start()
+}
+
+func (m *drunMode) scanApplications() []Entry {
+	var entries []Entry
+	seen := make(map[string]bool)
+	for _, dir := range m.dirs {
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			if filepath.Ext(f.Name()) != ".desktop" {
+				continue
+			}
+			path := filepath.Join(dir, f.Name())
+			entry, ok := parseDesktopFile(path)
+			if !ok || seen[entry.Label] {
+				continue
+			}
+			seen[entry.Label] = true
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+func xdgDataDirs() []string {
+	var dirs []string
+	dataDirs := os.Getenv("XDG_DATA_DIRS")
+	if dataDirs == "" {
+		dataDirs = "/usr/local/share:/usr/share"
+	}
+	for _, d := range strings.Split(dataDirs, ":") {
+		dirs = append(dirs, filepath.Join(d, "applications"))
+	}
+	if home := os.Getenv("HOME"); home != "" {
+		dirs = append(dirs, filepath.Join(home, ".local", "share", "applications"))
+	}
+	return dirs
+}
+
+// parseDesktopFile reads a .desktop file and extracts Name and Exec.
+func parseDesktopFile(path string) (Entry, bool) {
+	//nolint:gosec // path comes from XDG data dirs, not user input
+	f, err := os.Open(path)
+	if err != nil {
+		return Entry{}, false
+	}
+	defer f.Close()
+
+	var name, execCmd, icon string
+	inDesktop := false
+
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if line == "[Desktop Entry]" {
+			inDesktop = true
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			inDesktop = false
+			continue
+		}
+		if !inDesktop {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "Name="):
+			name = strings.TrimPrefix(line, "Name=")
+		case strings.HasPrefix(line, "Exec="):
+			execCmd = strings.TrimPrefix(line, "Exec=")
+			execCmd = stripExecFlags(execCmd)
+		case strings.HasPrefix(line, "Icon="):
+			icon = strings.TrimPrefix(line, "Icon=")
+		}
+	}
+
+	if name == "" {
+		return Entry{}, false
+	}
+
+	return Entry{
+		ID:    path,
+		Label: name,
+		Meta:  execCmd,
+		Icon:  icon,
+	}, true
+}
+
+// ParseDesktopFileForTest parses a single .desktop file and returns entries.
+// Exported for testing.
+func ParseDesktopFileForTest(path string) ([]Entry, error) {
+	entry, ok := parseDesktopFile(path)
+	if !ok {
+		return nil, nil
+	}
+	return []Entry{entry}, nil
+}
+
+// stripExecFlags removes field codes (%f, %F, %u, %U, %i, %c, %k) from exec strings.
+func stripExecFlags(s string) string {
+	for _, flag := range []string{"%f", "%F", "%u", "%U", "%i", "%c", "%k"} {
+		s = strings.ReplaceAll(s, flag, "")
+	}
+	return strings.TrimSpace(s)
+}

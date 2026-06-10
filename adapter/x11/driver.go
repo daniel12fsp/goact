@@ -143,9 +143,14 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		config.Width = screenW
 		d.cfg.Width = screenW
 	}
+	// Floating windows request ARGB visual for compositor transparency.
+	if placement == core.PlaceFloatingCentered {
+		config.ARGBVisual = true
+		d.cfg.ARGBVisual = true
+	}
 	pos := ComputePosition(screenW, screenH, config.Width, config.Height, placement)
 
-	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title)
+	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title, config.ARGBVisual)
 	if err != nil {
 		conn.Close()
 		return ferror.Errorf("x11", "Init", "window_creation", err)
@@ -159,12 +164,22 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		w.SetStrutBottom(int32(config.Height))
 	}
 
+	// If this is a floating placement, set floating window type before mapping.
+	if placement == core.PlaceFloatingCentered {
+		w.SetFloating()
+	}
+
 	// Map (show) the window.
 	if err := w.Map(); err != nil {
 		if cerr := w.Close(); cerr != nil {
 			return ferror.Errorf("x11", "Init", "map, close_also_failed", err)
 		}
 		return ferror.Errorf("x11", "Init", "map", err)
+	}
+
+	// Set compositor opacity for floating windows (~87% opaque).
+	if placement == core.PlaceFloatingCentered {
+		w.SetOpacity(0xE0000000)
 	}
 
 	// Sync to ensure window creation and mapping are complete.

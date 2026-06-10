@@ -55,9 +55,13 @@ func OpenX11Display(displayName string) (*xgb.Conn, *xproto.ScreenInfo, error) {
 // The WM_DELETE_WINDOW protocol is set up so close events are received
 // as ClientMessage events.
 //
+// When argb is true, the window gets BackPixmapNone for transparent
+// background (useful for floating popups with compositor opacity).
+// Otherwise, a solid background pixel is used.
+//
 // Call Destroy() to free the window. The connection is owned by the
 // caller; call conn.Close() separately.
-func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height int, title string) (*X11Window, error) {
+func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height int, title string, argb bool) (*X11Window, error) {
 	if conn == nil {
 		return nil, ferror.Errorf("x11", "NewX11Window", "nil_conn", nil)
 	}
@@ -80,6 +84,13 @@ func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height
 		15*257, 23*257, 42*257).Reply(); aerr == nil {
 		bgPixel = alloc.Pixel
 	}
+
+	var depth byte
+	var visual xproto.Visualid
+	// For compositor transparency we use _NET_WM_WINDOW_OPACITY
+	// (set after creation). Keep the root depth/visual.
+	depth = screen.RootDepth
+	visual = screen.RootVisual
 	cursorNone := xproto.CursorNone
 
 	eventMask := uint32(
@@ -95,19 +106,27 @@ func NewX11Window(conn *xgb.Conn, screen *xproto.ScreenInfo, x, y, width, height
 			xproto.EventMaskExposure,
 	)
 
-	mask := uint32(xproto.CwBackPixel | xproto.CwEventMask | xproto.CwCursor)
-	values := []uint32{bgPixel, eventMask, uint32(cursorNone)}
+	var mask uint32
+	var values []uint32
+	if argb {
+		// Transparent background via BackPixmapNone (no ARGB visual needed).
+		mask = uint32(xproto.CwBackPixmap | xproto.CwEventMask | xproto.CwCursor)
+		values = []uint32{0, eventMask, uint32(cursorNone)}
+	} else {
+		mask = uint32(xproto.CwBackPixel | xproto.CwEventMask | xproto.CwCursor)
+		values = []uint32{bgPixel, eventMask, uint32(cursorNone)}
+	}
 
 	err = xproto.CreateWindowChecked(
 		conn,
-		xproto.WindowClassCopyFromParent, // depth
+		depth,
 		win,
 		screen.Root,
 		int16(x), int16(y),
 		uint16(width), uint16(height),
 		0, // border width
 		xproto.WindowClassInputOutput,
-		screen.RootVisual,
+		visual,
 		mask,
 		values,
 	).Check()
@@ -247,12 +266,23 @@ func (w *X11Window) SetCloseProtocol() {
 	}
 }
 
+// SetFloating sets _NET_WM_WINDOW_TYPE to _NET_WM_WINDOW_TYPE_SPLASH
+// to hint the WM to treat this window as an undecorated floating popup.
+// Must be called before Map for the WM to respect it.
+func (w *X11Window) SetFloating() {
+	w.setWindowType("_NET_WM_WINDOW_TYPE_SPLASH")
+}
+
 // SetDockType sets _NET_WM_WINDOW_TYPE to _NET_WM_WINDOW_TYPE_DOCK.
 //
 // This tells the WM to treat this window as a dock/panel: no decorations,
 // kept at its specified position, and not tiled. Must be called before
 // Map for the WM to respect it.
 func (w *X11Window) SetDockType() {
+	w.setWindowType("_NET_WM_WINDOW_TYPE_DOCK")
+}
+
+func (w *X11Window) setWindowType(typeAtomName string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -260,14 +290,14 @@ func (w *X11Window) SetDockType() {
 	if err != nil || netWMWindowType == nil {
 		return
 	}
-	netWMWindowTypeDock, err := xproto.InternAtom(w.conn, false, 24, "_NET_WM_WINDOW_TYPE_DOCK").Reply()
-	if err != nil || netWMWindowTypeDock == nil {
+	typeAtom, err := xproto.InternAtom(w.conn, false, uint16(len(typeAtomName)), typeAtomName).Reply()
+	if err != nil || typeAtom == nil {
 		return
 	}
 
 	// Atom data: 32-bit, single atom value.
 	propData := make([]byte, 4)
-	binary.LittleEndian.PutUint32(propData, uint32(netWMWindowTypeDock.Atom))
+	binary.LittleEndian.PutUint32(propData, uint32(typeAtom.Atom))
 
 	err = xproto.ChangePropertyChecked(
 		w.conn,
@@ -440,4 +470,34 @@ func GetPrimaryScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo) (width,
 
 	// Fall back to full screen dimensions.
 	return int(screen.WidthInPixels), int(screen.HeightInPixels), nil
+}
+
+// SetOpacity sets _NET_WM_WINDOW_OPACITY to control compositor transparency.
+// opacity is a uint32 where 0xFFFFFFFF = fully opaque, 0 = fully transparent.
+// Typical value for "some transparency": 0xE0000000 (~87% opaque).
+// Must be called after Map for the compositor to apply it.
+func (w *X11Window) SetOpacity(opacity uint32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	netWMOpacity, err := xproto.InternAtom(w.conn, false, 20, "_NET_WM_WINDOW_OPACITY").Reply()
+	if err != nil || netWMOpacity == nil {
+		return
+	}
+
+	propData := make([]byte, 4)
+	binary.LittleEndian.PutUint32(propData, opacity)
+
+	err = xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		netWMOpacity.Atom,
+		xproto.AtomCardinal,
+		32,
+		1,
+		propData,
+	).Check()
+	// Non-critical: compositor may not support opacity.
+	_ = err
 }

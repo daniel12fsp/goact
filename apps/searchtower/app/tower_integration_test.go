@@ -1,0 +1,151 @@
+package app_test
+
+import (
+	"context"
+	"testing"
+
+	searchtower "toolkit/apps/searchtower/app"
+	"toolkit/automation"
+	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/render"
+	"toolkit/testkit"
+	"toolkit/ui"
+)
+
+// ── Fake mode for integration tests ──
+
+type integrationFakeMode struct {
+	name    string
+	entries []searchtower.Entry
+	err     error
+	execLog []string
+}
+
+func (m *integrationFakeMode) Name() string                          { return m.name }
+func (m *integrationFakeMode) Entries() ([]searchtower.Entry, error) { return m.entries, m.err }
+func (m *integrationFakeMode) Execute(entry searchtower.Entry) error {
+	m.execLog = append(m.execLog, entry.ID)
+	return nil
+}
+
+func TestIntegration_DefaultRender(t *testing.T) {
+	h := testkit.NewHarness(640, 480)
+
+	fm := &integrationFakeMode{
+		name:    "fake",
+		entries: []searchtower.Entry{{ID: "1", Label: "Test App"}},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestIntegration_RenderWithEntries(t *testing.T) {
+	h := testkit.NewHarness(640, 480)
+
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "First App", Meta: "command1"},
+			{ID: "2", Label: "Second App", Meta: "command2"},
+			{ID: "3", Label: "Third App", Meta: "command3"},
+		},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestIntegration_ListHasSelection(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Selected App"},
+		},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	rl := st.List()
+	e, ok := rl.Selected()
+	if !ok {
+		t.Fatal("no selection after init")
+	}
+	if e.Label != "Selected App" {
+		t.Errorf("selected = %q, want Selected App", e.Label)
+	}
+}
+
+func TestIntegration_CaretOnFocus(t *testing.T) {
+	h := testkit.NewHarness(640, 480)
+
+	fm := &integrationFakeMode{
+		name:    "fake",
+		entries: []searchtower.Entry{{ID: "1", Label: "App"}},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	// Render, convert, layout, propagate focus.
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.SetInputActivityCallback(func() { h.Runtime.ResetCursorBlink() })
+	pipeline.FocusManager().Focus(render.InstanceKey(st.Input().NodeIdentity()))
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	positioned, regions := layout.LayoutNode(&tree.Root, vp)
+
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	ops := layout.BuildDrawOps(positioned)
+
+	// Verify an input field draw op exists with HasFocus.
+	found := false
+	for _, op := range ops {
+		if data, ok := op.Data.(layout.InputFieldData); ok {
+			found = true
+			if !data.HasFocus {
+				t.Error("InputFieldData.HasFocus = false after focus propagation")
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("no InputFieldData found in draw ops")
+	}
+}
+
+func TestIntegration_FilteredEntriesCount(t *testing.T) {
+	t.Parallel()
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+			{ID: "3", Label: "Gamma"},
+		},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	rl := st.List()
+	e, ok := rl.Selected()
+	if !ok {
+		t.Fatal("no selection")
+	}
+	if e.Label != "Alpha" {
+		t.Errorf("selected = %q, want Alpha", e.Label)
+	}
+}

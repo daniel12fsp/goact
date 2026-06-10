@@ -58,7 +58,7 @@ func TestNewWindowUnderXvfb(t *testing.T) {
 	}
 	defer conn.Close()
 
-	w, err := NewX11Window(conn, screen, 0, 0, 800, 600, "test-window")
+	w, err := NewX11Window(conn, screen, 0, 0, 800, 600, "test-window", false)
 	if err != nil {
 		t.Fatalf("NewX11Window: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestNewWindowUnderXvfb(t *testing.T) {
 // before any X11 side effects.
 func TestNewWindowInvalidParams(t *testing.T) {
 	t.Run("nil connection", func(t *testing.T) {
-		_, err := NewX11Window(nil, nil, 0, 0, 800, 600, "test")
+		_, err := NewX11Window(nil, nil, 0, 0, 800, 600, "test", false)
 		if err == nil {
 			t.Fatal("expected error for nil connection")
 		}
@@ -103,7 +103,7 @@ func TestNewWindowInvalidParams(t *testing.T) {
 		// We need a real connection to test CreateWindow rejection,
 		// but the NewX11Window function checks width/height before
 		// any X11 calls, so this test is safe without a connection.
-		_, err := NewX11Window(nil, nil, 0, 0, 0, 0, "test")
+		_, err := NewX11Window(nil, nil, 0, 0, 0, 0, "test", false)
 		if err == nil {
 			t.Fatal("expected error for zero dimensions")
 		}
@@ -166,7 +166,7 @@ func TestWindowCloseIdempotent(t *testing.T) {
 	}
 	defer conn.Close()
 
-	w, err := NewX11Window(conn, screen, 0, 0, 400, 300, "close-test")
+	w, err := NewX11Window(conn, screen, 0, 0, 400, 300, "close-test", false)
 	if err != nil {
 		t.Fatalf("NewX11Window: %v", err)
 	}

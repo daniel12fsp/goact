@@ -99,6 +99,9 @@ const (
 	PlaceCentered WindowPlacement = iota
 	// PlaceBarBottomLeft docks the window at the bottom-left edge.
 	PlaceBarBottomLeft
+	// PlaceFloatingCentered positions the window centred on screen as an undecorated
+	// floating popup with ARGB visual for compositor transparency.
+	PlaceFloatingCentered
 )
 
 // RunConfig supplies optional parameters to core.Run.

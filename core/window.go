@@ -13,6 +13,10 @@ type WindowConfig struct {
 	MinHeight  int
 	MaxWidth   int
 	MaxHeight  int
+
+	// ARGBVisual enables transparent window background (BackPixmapNone)
+	// for floating/composited windows.
+	ARGBVisual bool
 }
 
 const (
