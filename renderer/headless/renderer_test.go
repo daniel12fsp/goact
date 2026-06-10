@@ -104,6 +104,34 @@ func TestRasterize_RoundedGradientBorderAndShadow(t *testing.T) {
 	}
 }
 
+func TestRasterize_LinearGradientRightWithThreeStops(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("gradient",
+		styles.WithLinearGradient(styles.GradientRight,
+			styles.NewColor(10, 0, 0, 255),
+			styles.NewColor(0, 20, 0, 255),
+			styles.NewColor(0, 0, 30, 255),
+		),
+	)
+	r := NewRasterizer(reg, nil)
+
+	buf := adapter.NewPixelBuffer(5, 3)
+	r.Rasterize(buf, []layout.DrawOp{{Kind: layout.DrawOpRect, Style: "gradient", Rect: rectF(0, 0, 5, 3), Z: 0}})
+
+	leftIdx := (1*5 + 0) * 4
+	midIdx := (1*5 + 2) * 4
+	rightIdx := (1*5 + 4) * 4
+	if buf.Pixels[leftIdx+0] != 10 || buf.Pixels[leftIdx+1] != 0 || buf.Pixels[leftIdx+2] != 0 {
+		t.Fatalf("left pixel = [%d,%d,%d], want [10,0,0]", buf.Pixels[leftIdx], buf.Pixels[leftIdx+1], buf.Pixels[leftIdx+2])
+	}
+	if buf.Pixels[midIdx+0] != 0 || buf.Pixels[midIdx+1] != 20 || buf.Pixels[midIdx+2] != 0 {
+		t.Fatalf("middle pixel = [%d,%d,%d], want [0,20,0]", buf.Pixels[midIdx], buf.Pixels[midIdx+1], buf.Pixels[midIdx+2])
+	}
+	if buf.Pixels[rightIdx+0] != 0 || buf.Pixels[rightIdx+1] != 0 || buf.Pixels[rightIdx+2] != 30 {
+		t.Fatalf("right pixel = [%d,%d,%d], want [0,0,30]", buf.Pixels[rightIdx], buf.Pixels[rightIdx+1], buf.Pixels[rightIdx+2])
+	}
+}
+
 func TestRasterize_RoundedRectCutsCorner(t *testing.T) {
 	reg := styles.NewRegistry()
 	reg.Register("rounded", styles.WithBackground(styles.NewColor(255, 0, 0, 255)), styles.WithRadius(5))

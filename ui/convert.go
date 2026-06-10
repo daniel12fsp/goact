@@ -452,7 +452,7 @@ func convertKind(k Kind) render.Kind {
 }
 
 func registerStyle(s styles.Descriptor) styles.ID {
-	if s == (styles.Descriptor{}) {
+	if s.IsZero() {
 		return ""
 	}
 	id := stableStyleID(s)

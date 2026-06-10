@@ -106,7 +106,7 @@ func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	fillRR := intersectRect(rr, cr)
 	if fillRR.Dx() > 0 && fillRR.Dy() > 0 {
 		if rs.Gradient.Enabled {
-			fillVerticalGradientRounded(buf, rr, fillRR, rs.Radius, rs.Gradient)
+			fillLinearGradientRounded(buf, rr, fillRR, rs.Radius, rs.Gradient)
 		} else if visibleColor(rs.Background) {
 			fillRoundedRect(buf, rr, rs.Radius, cr, rs.Background)
 		}
@@ -732,39 +732,87 @@ func fillRoundedRect(buf *adapter.PixelBuffer, rr image.Rectangle, radius float6
 	}
 }
 
-func fillVerticalGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
+func fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
 	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
 		return
 	}
 	if radius <= 0 {
 		for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
-			fillRect(buf, image.Rect(clipped.Min.X, y, clipped.Max.X, y+1), gradientColorAt(full, y, gradient))
+			for x := clipped.Min.X; x < clipped.Max.X; x++ {
+				c := gradientColorAt(full, x, y, gradient)
+				r, g, b, a := c.RGBA()
+				idx := (y*buf.Width + x) * 4
+				blendPixel(buf.Pixels, idx, r, g, b, a)
+			}
 		}
 		return
 	}
 	geom := roundedRectGeometry(full, radius)
 	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
-		c := gradientColorAt(full, y, gradient)
-		r, g, b, a := c.RGBA()
 		for x := clipped.Min.X; x < clipped.Max.X; x++ {
 			coverage := roundedRectCoverage(x, y, geom)
 			if coverage <= 0 {
 				continue
 			}
+			c := gradientColorAt(full, x, y, gradient)
+			r, g, b, a := c.RGBA()
 			idx := (y*buf.Width + x) * 4
 			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
 		}
 	}
 }
 
-func gradientColorAt(rr image.Rectangle, y int, gradient styles.Gradient) styles.Color {
-	denom := rr.Dy() - 1
-	if denom <= 0 {
-		return gradient.From
+func gradientColorAt(rr image.Rectangle, x, y int, gradient styles.Gradient) styles.Color {
+	t := gradientPosition(rr, x, y, gradient.Direction)
+	return gradientColorForPosition(t, gradient)
+}
+
+func gradientPosition(rr image.Rectangle, x, y int, direction styles.GradientDirection) float64 {
+	switch direction {
+	case styles.GradientRight:
+		return axisPosition(x, rr.Min.X, rr.Dx())
+	case styles.GradientUp:
+		return 1 - axisPosition(y, rr.Min.Y, rr.Dy())
+	case styles.GradientLeft:
+		return 1 - axisPosition(x, rr.Min.X, rr.Dx())
+	default:
+		return axisPosition(y, rr.Min.Y, rr.Dy())
 	}
-	t := float64(y-rr.Min.Y) / float64(denom)
-	fr, fg, fb, fa := gradient.From.RGBA()
-	tr, tg, tb, ta := gradient.To.RGBA()
+}
+
+func axisPosition(value, origin, length int) float64 {
+	denom := length - 1
+	if denom <= 0 {
+		return 0
+	}
+	return float64(value-origin) / float64(denom)
+}
+
+func gradientColorForPosition(t float64, gradient styles.Gradient) styles.Color {
+	stops := gradient.Stops
+	if len(stops) == 0 {
+		return interpolateColor(gradient.From, gradient.To, t)
+	}
+	if t <= stops[0].Offset {
+		return stops[0].Color
+	}
+	for i := 1; i < len(stops); i++ {
+		prev := stops[i-1]
+		next := stops[i]
+		if t <= next.Offset {
+			span := next.Offset - prev.Offset
+			if span <= 0 {
+				return next.Color
+			}
+			return interpolateColor(prev.Color, next.Color, (t-prev.Offset)/span)
+		}
+	}
+	return stops[len(stops)-1].Color
+}
+
+func interpolateColor(from, to styles.Color, t float64) styles.Color {
+	fr, fg, fb, fa := from.RGBA()
+	tr, tg, tb, ta := to.RGBA()
 	return styles.NewColor(lerpU8(fr, tr, t), lerpU8(fg, tg, t), lerpU8(fb, tb, t), lerpU8(fa, ta, t))
 }
 

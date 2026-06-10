@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	barTextFontFamily = "Iosevka Term"
+	barTextFontFamily = "Inter"
 	barTextFontSize   = 12
 )
 
@@ -61,7 +61,7 @@ func barFontCandidates(provider font.Provider) []string {
 	if actual, ok := byLower[strings.ToLower(barTextFontFamily)]; ok {
 		candidates = append(candidates, actual)
 	}
-	for _, preferred := range []string{"arial", "dejavu sans", "liberation sans", "helvetica", "noto sans", "bitmap"} {
+	for _, preferred := range []string{"roboto", "arial", "dejavu sans", "liberation sans", "helvetica", "noto sans", "bitmap"} {
 		if actual, ok := byLower[preferred]; ok {
 			candidates = append(candidates, actual)
 		}

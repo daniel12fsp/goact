@@ -42,11 +42,33 @@ func (b Border) IsZero() bool {
 	return b == Border{}
 }
 
-// Gradient describes a simple two-stop vertical gradient.
+// GradientDirection describes the axis used to interpolate a background gradient.
+type GradientDirection uint8
+
+const (
+	// GradientDown interpolates from top to bottom.
+	GradientDown GradientDirection = iota
+	// GradientRight interpolates from left to right.
+	GradientRight
+	// GradientUp interpolates from bottom to top.
+	GradientUp
+	// GradientLeft interpolates from right to left.
+	GradientLeft
+)
+
+// GradientStop describes one color stop in a linear gradient.
+type GradientStop struct {
+	Color  Color
+	Offset float64
+}
+
+// Gradient describes a linear background gradient.
 type Gradient struct {
-	From    Color
-	To      Color
-	Enabled bool
+	From      Color
+	To        Color
+	Direction GradientDirection
+	Stops     []GradientStop
+	Enabled   bool
 }
 
 // IsZero reports whether g has no gradient settings.
@@ -94,6 +116,30 @@ type Descriptor struct {
 	// Zero-value fields in this descriptor are filled from the parent
 	// (recursively) during Registry.Resolve.
 	Parent ID
+}
+
+// IsZero reports whether d has no fields set.
+func (d Descriptor) IsZero() bool {
+	return d.Background == (Color{}) &&
+		d.Foreground == (Color{}) &&
+		d.Opacity == 0 &&
+		d.Width == 0 &&
+		d.Height == 0 &&
+		d.Padding == [4]float64{} &&
+		d.Margin == [4]float64{} &&
+		d.Border == (Border{}) &&
+		d.Radius == 0 &&
+		d.Gradient.From == (Color{}) &&
+		d.Gradient.To == (Color{}) &&
+		d.Gradient.Direction == 0 &&
+		len(d.Gradient.Stops) == 0 &&
+		!d.Gradient.Enabled &&
+		d.Shadow == (Shadow{}) &&
+		d.FontFamily == "" &&
+		d.FontSize == 0 &&
+		d.FontWeight == 0 &&
+		d.FontStyle == 0 &&
+		d.Parent == ""
 }
 
 // New creates a Descriptor with the given options.
@@ -158,10 +204,36 @@ func WithRadius(radius float64) Option {
 	return func(d *Descriptor) { d.Radius = radius }
 }
 
-// WithVerticalGradient sets a two-stop vertical background gradient.
-func WithVerticalGradient(from, to Color) Option {
+// WithLinearGradient sets a linear background gradient with evenly spaced color stops.
+func WithLinearGradient(direction GradientDirection, colors ...Color) Option {
 	return func(d *Descriptor) {
-		d.Gradient = Gradient{From: from, To: to, Enabled: true}
+		d.Gradient = newLinearGradient(direction, colors...)
+	}
+}
+
+// WithVerticalGradient sets a two-stop top-to-bottom background gradient.
+func WithVerticalGradient(from, to Color) Option {
+	return WithLinearGradient(GradientDown, from, to)
+}
+
+func newLinearGradient(direction GradientDirection, colors ...Color) Gradient {
+	if len(colors) == 0 {
+		return Gradient{}
+	}
+	if len(colors) == 1 {
+		colors = []Color{colors[0], colors[0]}
+	}
+	stops := make([]GradientStop, len(colors))
+	last := len(colors) - 1
+	for i, color := range colors {
+		stops[i] = GradientStop{Color: color, Offset: float64(i) / float64(last)}
+	}
+	return Gradient{
+		From:      colors[0],
+		To:        colors[last],
+		Direction: direction,
+		Stops:     stops,
+		Enabled:   true,
 	}
 }
 

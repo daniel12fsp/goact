@@ -71,6 +71,9 @@ func TestStyleBuilder(t *testing.T) {
 	if !d.Gradient.Enabled || d.Gradient.From.String() != "rgba(30,40,50,255)" || d.Gradient.To.String() != "rgba(20,30,40,255)" {
 		t.Error("WithVerticalGradient not applied")
 	}
+	if d.Gradient.Direction != GradientDown || len(d.Gradient.Stops) != 2 {
+		t.Error("WithVerticalGradient did not create down linear stops")
+	}
 	if d.Shadow.OffsetY != 4 || d.Shadow.Blur != 8 || d.Shadow.Color.String() != "rgba(0,0,0,96)" {
 		t.Error("WithShadow not applied")
 	}
@@ -80,6 +83,26 @@ func TestStyleBuilderDefaults(t *testing.T) {
 	d := New()
 	if d.Opacity != 1.0 {
 		t.Errorf("default Opacity = %v, want 1.0", d.Opacity)
+	}
+}
+
+func TestWithLinearGradientBuildsDirectionalStops(t *testing.T) {
+	left := NewColor(10, 20, 30, 255)
+	mid := NewColor(40, 50, 60, 255)
+	right := NewColor(70, 80, 90, 255)
+	d := New(WithLinearGradient(GradientRight, left, mid, right))
+
+	if !d.Gradient.Enabled {
+		t.Fatal("linear gradient disabled")
+	}
+	if d.Gradient.Direction != GradientRight {
+		t.Fatalf("direction = %v, want GradientRight", d.Gradient.Direction)
+	}
+	if len(d.Gradient.Stops) != 3 {
+		t.Fatalf("stops = %d, want 3", len(d.Gradient.Stops))
+	}
+	if d.Gradient.Stops[1].Color != mid || d.Gradient.Stops[1].Offset != 0.5 {
+		t.Fatalf("middle stop = %+v, want color %v at 0.5", d.Gradient.Stops[1], mid)
 	}
 }
 

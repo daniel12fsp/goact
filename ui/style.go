@@ -47,7 +47,12 @@ func Radius(r float64) styles.Option {
 	return styles.WithRadius(r)
 }
 
-// Gradient sets a two-stop vertical background gradient.
+// LinearGradient sets a linear background gradient with evenly spaced color stops.
+func LinearGradient(direction styles.GradientDirection, colors ...styles.Color) styles.Option {
+	return styles.WithLinearGradient(direction, colors...)
+}
+
+// Gradient sets a two-stop top-to-bottom background gradient.
 func Gradient(from, to styles.Color) styles.Option {
 	return styles.WithVerticalGradient(from, to)
 }
