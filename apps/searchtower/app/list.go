@@ -1,13 +1,22 @@
 package app
 
 import (
+	"fmt"
 	"sort"
+	"sync"
 
+	"toolkit/core"
+	"toolkit/ferror"
 	"toolkit/flex"
+	toolkitimage "toolkit/image"
 	"toolkit/ui"
 )
 
-const listKey = "search-tower:list"
+const (
+	listKey           = "search-tower:list"
+	resultIconSize    = 24
+	resultLabelHeight = 16
+)
 
 // ResultList renders the filtered entry list with selection and scroll support.
 type ResultList struct {
@@ -17,9 +26,46 @@ type ResultList struct {
 	viewHeight float64
 	rowHeight  float64
 
+	// Icon cache loads and thumbnails icons off the render path.
+	iconCache map[string]*resultIcon
+
 	// Callbacks
 	onSelect func(entry Entry)
 	onDirty  func()
+}
+
+type resultIcon struct {
+	mu     sync.RWMutex
+	loaded bool
+	failed bool
+	pixels []byte
+	width  int
+	height int
+}
+
+func (i *resultIcon) snapshot() ([]byte, int, int, bool) {
+	i.mu.RLock()
+	defer i.mu.RUnlock()
+	if !i.loaded || i.failed || len(i.pixels) == 0 {
+		return nil, 0, 0, false
+	}
+	return i.pixels, i.width, i.height, true
+}
+
+func (i *resultIcon) set(pixels []byte, width, height int) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.pixels = pixels
+	i.width = width
+	i.height = height
+	i.loaded = true
+	i.failed = false
+}
+
+func (i *resultIcon) fail() {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.failed = true
 }
 
 // NewResultList creates a result list with the given viewport height.
@@ -28,6 +74,7 @@ func NewResultList(viewHeight float64) *ResultList {
 		selected:   -1,
 		viewHeight: viewHeight,
 		rowHeight:  36,
+		iconCache:  make(map[string]*resultIcon),
 	}
 }
 
@@ -43,6 +90,7 @@ func (l *ResultList) SetEntries(entries []RankedEntry) {
 		l.selected = -1
 	}
 	l.scrollOff = 0
+	l.preloadIcons(entries)
 }
 
 // Selected returns the currently selected entry, or zero value if none.
@@ -179,32 +227,127 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 
 	children := make([]ui.NodeChild, 0, 2)
 
-	// Icon: image if path exists, otherwise empty spacer.
+	// Icon: load thumbnails asynchronously so selection navigation never blocks on disk/SVG decode.
 	if e.Icon != "" {
-		children = append(children, ui.Image(e.Icon, ui.ItemWidth(24), ui.ItemHeight(24)))
+		ic := l.iconFor(e.Icon)
+		if pixels, w, h, ok := ic.snapshot(); ok {
+			children = append(children, iconNode(e.Icon, pixels, w, h))
+		} else {
+			children = append(children, iconPlaceholder())
+		}
 	} else {
-		children = append(children, ui.View(nil, ui.ItemWidth(24), ui.ItemHeight(24)))
+		children = append(children, iconPlaceholder())
 	}
 
-	// Label with match highlighting.
+	// Label with match highlighting. Use an explicit spacer after the icon and
+	// keep the row gap at zero; otherwise each text segment gets extra space.
+	children = append(children, ui.Spacer(ui.ItemWidth(8), ui.ItemHeight(1)))
 	children = append(children, highlightLabel(e.Label, e.Ranges)...)
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(rowStyle),
 		ui.WithHover(rowHover),
 		ui.AlignItems(flex.AlignItemsCenter),
-		ui.Gap(8),
+		ui.Gap(0),
 		ui.ItemHeight(l.rowHeight),
 		ui.Grow(1),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
 	}, children...)
 }
 
+func iconPlaceholder() *ui.Node {
+	return ui.Spacer(ui.ItemWidth(resultIconSize), ui.ItemHeight(resultIconSize))
+}
+
+func iconNode(source string, pixels []byte, width, height int) *ui.Node {
+	return &ui.Node{
+		Kind: ui.KindImage,
+		Props: &ui.ImageProps{
+			Source:    source,
+			Pixels:    pixels,
+			ImgWidth:  width,
+			ImgHeight: height,
+		},
+		Item: &flex.Item{Width: resultIconSize, Height: resultIconSize},
+	}
+}
+
+func (l *ResultList) preloadIcons(entries []RankedEntry) {
+	for _, e := range entries {
+		if e.Icon != "" {
+			l.iconFor(e.Icon)
+		}
+	}
+}
+
+func (l *ResultList) iconFor(source string) *resultIcon {
+	ic := l.iconCache[source]
+	if ic != nil {
+		return ic
+	}
+	ic = &resultIcon{}
+	l.iconCache[source] = ic
+	go l.loadIcon(source, ic)
+	return ic
+}
+
+func (l *ResultList) loadIcon(source string, ic *resultIcon) {
+	kind := toolkitimage.DetectKind(source)
+	pixels, width, height, err := toolkitimage.DefaultProvider(kind).Load(source)
+	if err != nil {
+		ic.fail()
+		core.EmitError("searchtower icon load", &ferror.FrameError{
+			Op:       "load icon",
+			Cause:    err,
+			Input:    source,
+			Severity: ferror.SevWarn,
+			Source:   "searchtower",
+		})
+		return
+	}
+	thumb, ok := scaleIconPixels(pixels, width, height, resultIconSize, resultIconSize)
+	if !ok {
+		ic.fail()
+		core.EmitError("searchtower icon load", &ferror.FrameError{
+			Op:       "thumbnail icon",
+			Cause:    fmt.Errorf("invalid pixel buffer: len=%d width=%d height=%d", len(pixels), width, height),
+			Input:    source,
+			Severity: ferror.SevWarn,
+			Source:   "searchtower",
+		})
+		return
+	}
+	ic.set(thumb, resultIconSize, resultIconSize)
+	if l.onDirty != nil {
+		l.onDirty()
+	}
+}
+
+func scaleIconPixels(src []byte, srcW, srcH, dstW, dstH int) ([]byte, bool) {
+	if srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0 {
+		return nil, false
+	}
+	if len(src) < srcW*srcH*4 {
+		return nil, false
+	}
+	dst := make([]byte, dstW*dstH*4)
+	for y := 0; y < dstH; y++ {
+		sy := y * srcH / dstH
+		for x := 0; x < dstW; x++ {
+			sx := x * srcW / dstW
+			si := (sy*srcW + sx) * 4
+			di := (y*dstW + x) * 4
+			copy(dst[di:di+4], src[si:si+4])
+		}
+	}
+	return dst, true
+}
+
 // highlightLabel splits the label into matched and unmatched text nodes.
 func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
 	if len(ranges) == 0 {
 		return []ui.NodeChild{
-			ui.Text(label, ui.WithStyle(ui.NewStyle())),
+			ui.Text(label, ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary))), ui.ItemHeight(resultLabelHeight)),
 		}
 	}
 
@@ -217,16 +360,16 @@ func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
 		if mr.Start > pos {
 			// Unmatched segment before match.
 			seg := label[pos:mr.Start]
-			children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle())))
+			children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary))), ui.ItemHeight(resultLabelHeight)))
 		}
 		// Matched segment.
 		seg := label[mr.Start:mr.End]
-		children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle(ui.Foreground(accent)))))
+		children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle(ui.Foreground(accent))), ui.ItemHeight(resultLabelHeight)))
 		pos = mr.End
 	}
 	if pos < len(label) {
 		// Unmatched segment after last match.
-		children = append(children, ui.Text(label[pos:], ui.WithStyle(ui.NewStyle())))
+		children = append(children, ui.Text(label[pos:], ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary))), ui.ItemHeight(resultLabelHeight)))
 	}
 
 	return children

@@ -2,7 +2,9 @@ package app_test
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
+	"time"
 
 	searchtower "toolkit/apps/searchtower/app"
 	"toolkit/automation"
@@ -61,6 +63,55 @@ func TestIntegration_RenderWithEntries(t *testing.T) {
 	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestIntegration_ResultRowsEmitVisibleTextAndImageOps(t *testing.T) {
+	iconPath, err := filepath.Abs(filepath.Join("..", "..", "..", "image", "testdata", "icon.svg"))
+	if err != nil {
+		t.Fatalf("icon path: %v", err)
+	}
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "First App", Icon: iconPath},
+		},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tree, _ := ui.Convert(st.Render(vp), context.Background(), nil)
+		positioned, _ := layout.LayoutNode(&tree.Root, vp)
+		ops := layout.BuildDrawOps(positioned)
+
+		foundText := false
+		foundImage := false
+		for _, op := range ops {
+			if op.Kind == layout.DrawOpText && op.Data == "First App" {
+				foundText = true
+				if op.Rect.Height <= 0 {
+					t.Fatalf("text op height = %.0f, want > 0", op.Rect.Height)
+				}
+			}
+			if op.Kind == layout.DrawOpImage {
+				foundImage = true
+				if op.Rect.Width <= 0 || op.Rect.Height <= 0 {
+					t.Fatalf("image op rect = %+v, want non-zero", op.Rect)
+				}
+			}
+		}
+		if !foundText {
+			t.Fatal("missing text op for First App")
+		}
+		if foundImage {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("missing image op for result icon")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

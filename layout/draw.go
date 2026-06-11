@@ -124,7 +124,7 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 
 	// Background: emit DrawRect if the node has a style ID and no size constraints
 	// make it a background rectangle.
-	if n.Style != "" {
+	if n.Style != "" && !n.SuppressStyleBoxPaint {
 		b.ops = append(b.ops, DrawOp{
 			Kind:              DrawOpRect,
 			Rect:              pn.Rect,

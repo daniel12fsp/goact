@@ -144,32 +144,30 @@ func resolveIconPath(icon string) string {
 
 	// Absolute path.
 	if filepath.IsAbs(icon) {
-		if _, err := os.Stat(icon); err == nil {
+		if isSupportedIconFile(icon) {
 			return icon
 		}
-		// Try common extensions for absolute paths without extension.
-		for _, ext := range []string{".png", ".svg", ".xpm"} {
+		// Try supported extensions for absolute paths without extension.
+		for _, ext := range supportedIconExts() {
 			candidate := icon + ext
-			if _, err := os.Stat(candidate); err == nil {
+			if isSupportedIconFile(candidate) {
 				return candidate
 			}
 		}
 		return ""
 	}
 
-	// Name-based lookup in standard icon directories.
-	dirs := iconSearchDirs()
-	exts := []string{".png", ".svg", ".xpm"}
-	for _, dir := range dirs {
-		for _, ext := range exts {
+	// Name-based lookup in XDG icon directories.
+	for _, dir := range iconSearchDirs() {
+		for _, ext := range supportedIconExts() {
 			candidate := filepath.Join(dir, icon+ext)
-			if _, err := os.Stat(candidate); err == nil {
+			if isSupportedIconFile(candidate) {
 				return candidate
 			}
 		}
-		// Also try without extension (some icons have no extension).
+		// Also try without extension (some PNG icons have no extension).
 		candidate := filepath.Join(dir, icon)
-		if _, err := os.Stat(candidate); err == nil {
+		if isSupportedIconFile(candidate) {
 			return candidate
 		}
 	}
@@ -177,25 +175,64 @@ func resolveIconPath(icon string) string {
 	return ""
 }
 
+func supportedIconExts() []string {
+	return []string{".png", ".svg", ".jpg", ".jpeg"}
+}
+
+func isSupportedIconFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext != "" {
+		supported := false
+		for _, candidate := range supportedIconExts() {
+			if ext == candidate {
+				supported = true
+				break
+			}
+		}
+		if !supported {
+			return false
+		}
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
 // iconSearchDirs returns ordered directories to search for icons.
 func iconSearchDirs() []string {
-	home := os.Getenv("HOME")
-
-	// hicolor theme directories (most common).
-	prefixes := []string{"/usr/share/icons/hicolor"}
-	if home != "" {
-		prefixes = append(prefixes, filepath.Join(home, ".local", "share", "icons", "hicolor"))
+	dataDirs := os.Getenv("XDG_DATA_DIRS")
+	if dataDirs == "" {
+		dataDirs = "/usr/local/share:/usr/share"
 	}
-	sizes := []string{"48x48", "32x32", "24x24", "16x16", "scalable"}
-	dirs := make([]string, 0, len(prefixes)*len(sizes)+1)
-	for _, p := range prefixes {
-		for _, sz := range sizes {
-			dirs = append(dirs, filepath.Join(p, sz, "apps"))
+
+	prefixes := make([]string, 0, 8)
+	if home := os.Getenv("HOME"); home != "" {
+		prefixes = append(prefixes, filepath.Join(home, ".local", "share"))
+	}
+	for _, dir := range strings.Split(dataDirs, ":") {
+		if dir != "" {
+			prefixes = append(prefixes, dir)
 		}
 	}
 
-	// Pixmaps fallback.
-	dirs = append(dirs, "/usr/share/pixmaps")
+	sizes := []string{"512x512", "256x256", "128x128", "64x64", "48x48", "32x32", "24x24", "16x16", "scalable", "symbolic"}
+	dirs := make([]string, 0, len(prefixes)*len(sizes)+len(prefixes))
+	seen := make(map[string]bool)
+	add := func(path string) {
+		clean := filepath.Clean(path)
+		if !seen[clean] {
+			seen[clean] = true
+			dirs = append(dirs, clean)
+		}
+	}
+	for _, p := range prefixes {
+		for _, sz := range sizes {
+			add(filepath.Join(p, "icons", "hicolor", sz, "apps"))
+		}
+		add(filepath.Join(p, "pixmaps"))
+	}
 
 	return dirs
 }

@@ -2,9 +2,10 @@ package image
 
 import (
 	"bytes"
-	"image"
+	stdlibimage "image"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -37,7 +38,7 @@ type SVGProvider struct {
 }
 
 type cachedSVG struct {
-	img    image.Image
+	img    stdlibimage.Image
 	pixels []byte // premultiplied RGBA
 }
 
@@ -60,6 +61,12 @@ func (p *SVGProvider) Warm(path string) error {
 }
 
 func (p *SVGProvider) warmBytes(name string, data []byte) error {
+	// Some files named .svg are actually PNG/JPEG. Detect by magic bytes
+	// and decode as a bitmap to avoid XML parser errors.
+	if isBitmapMagic(data) {
+		return p.warmBitmapBytes(name, data)
+	}
+
 	icon, err := oksvg.ReadIconStream(bytes.NewReader(normalizeSVGCurrentColor(data)), oksvg.IgnoreErrorMode)
 	if err != nil {
 		return err
@@ -73,6 +80,46 @@ func (p *SVGProvider) warmBytes(name string, data []byte) error {
 	rgba := rasterize(icon, w, h)
 	if rgba == nil {
 		return ferror.Errorf("image", "RenderSVG", "nil_raster", nil)
+	}
+
+	p.mu.Lock()
+	p.cache[name] = &cachedSVG{
+		img:    rgba,
+		pixels: rgba.Pix,
+	}
+	p.mu.Unlock()
+	return nil
+}
+
+// isBitmapMagic reports whether data starts with PNG or JPEG magic bytes.
+func isBitmapMagic(data []byte) bool {
+	// PNG: \x89PNG (4 bytes)
+	if len(data) >= 4 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G' {
+		return true
+	}
+	// JPEG: \xFF\xD8\xFF (3 bytes)
+	if len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF {
+		return true
+	}
+	return false
+}
+
+// warmBitmapBytes decodes PNG/JPEG data and caches it as a rasterized image.
+func (p *SVGProvider) warmBitmapBytes(name string, data []byte) error {
+	img, _, err := stdlibimage.Decode(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	bounds := img.Bounds()
+	w := bounds.Dx()
+	h := bounds.Dy()
+
+	rgba := stdlibimage.NewRGBA(stdlibimage.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			rgba.Set(x, y, img.At(bounds.Min.X+x, bounds.Min.Y+y))
+		}
 	}
 
 	p.mu.Lock()
@@ -137,7 +184,8 @@ func (p *SVGProvider) WarmFromBytes(name string, data []byte) error {
 func normalizeSVGCurrentColor(data []byte) []byte {
 	data = bytes.ReplaceAll(data, []byte("currentColor"), []byte("#ffffff"))
 	data = bytes.ReplaceAll(data, []byte("currentcolor"), []byte("#ffffff"))
-	return normalizeSVGPathDataAttributes(data)
+	data = normalizeSVGPathDataAttributes(data)
+	return normalizeSVGColorValues(data)
 }
 
 func normalizeSVGPathDataAttributes(data []byte) []byte {
@@ -379,15 +427,107 @@ func isSVGPathCommand(b byte) bool {
 	}
 }
 
+// normalizeSVGColorValues rounds float values in CSS color functions (rgb, rgba,
+// hsl, hsla) to integers. Some GNOME theme icons use fractional percentages like
+// rgb(92.941177%,20%,23.137255%) which oksvg's parseColorValue rejects because
+// it calls strconv.Atoi on the individual components.
+func normalizeSVGColorValues(data []byte) []byte {
+	// Color function names (lowercase only, covers most SVGs).
+	funcs := [][]byte{
+		[]byte("rgb("),
+		[]byte("rgba("),
+		[]byte("hsl("),
+		[]byte("hsla("),
+	}
+
+	out := make([]byte, 0, len(data))
+	i := 0
+	for i < len(data) {
+		prefix, ok := matchColorFuncPrefix(data, i, funcs)
+		if !ok {
+			out = append(out, data[i])
+			i++
+			continue
+		}
+		// Copy the function name.
+		out = append(out, data[i:i+len(prefix)]...)
+		i += len(prefix)
+		// Process arguments until closing paren.
+		depth := 1
+		for i < len(data) && depth > 0 {
+			switch data[i] {
+			case '(':
+				depth++
+				out = append(out, data[i])
+				i++
+			case ')':
+				depth--
+				if depth > 0 {
+					out = append(out, data[i])
+				}
+				i++
+			default:
+				if isDigit(data[i]) || data[i] == '.' {
+					i = roundColorFloat(&out, data, i)
+					continue
+				}
+				out = append(out, data[i])
+				i++
+			}
+		}
+		if depth == 0 {
+			out = append(out, ')')
+		}
+	}
+	return out
+}
+
+// matchColorFuncPrefix checks if data at position i starts with one of the
+// color function prefixes. Returns the matched prefix and true, or nil and false.
+func matchColorFuncPrefix(data []byte, i int, funcs [][]byte) ([]byte, bool) {
+	for _, prefix := range funcs {
+		if i+len(prefix) <= len(data) && bytes.Equal(bytes.ToLower(data[i:i+len(prefix)]), prefix) {
+			return prefix, true
+		}
+	}
+	return nil, false
+}
+
+// roundColorFloat reads a numeric token at data[i], rounds it to integer if it
+// contains a decimal point, appends the result to out, and returns the new position.
+func roundColorFloat(out *[]byte, data []byte, i int) int {
+	start := i
+	for i < len(data) && (isDigit(data[i]) || data[i] == '.') {
+		i++
+	}
+	numStr := data[start:i]
+	if bytes.Contains(numStr, []byte{'.'}) {
+		f, err := parseFloatBytes(numStr)
+		if err == nil {
+			rounded := int(f + 0.5)
+			*out = append(*out, []byte(strconv.Itoa(rounded))...)
+			return i
+		}
+	}
+	*out = append(*out, numStr...)
+	return i
+}
+
+func isDigit(b byte) bool { return b >= '0' && b <= '9' }
+
+func parseFloatBytes(b []byte) (float64, error) {
+	return strconv.ParseFloat(string(b), 64)
+}
+
 // iconSize returns the rasterisation dimensions derived from the SVG viewBox.
 func iconSize(icon *oksvg.SvgIcon) (int, int) {
 	return int(icon.ViewBox.W), int(icon.ViewBox.H)
 }
 
 // rasterize renders an SVG icon into an RGBA image at the given dimensions.
-func rasterize(icon *oksvg.SvgIcon, w, h int) *image.RGBA {
+func rasterize(icon *oksvg.SvgIcon, w, h int) *stdlibimage.RGBA {
 	icon.SetTarget(0, 0, float64(w), float64(h))
-	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
+	rgba := stdlibimage.NewRGBA(stdlibimage.Rect(0, 0, w, h))
 	scanner := rasterx.NewScannerGV(w, h, rgba, rgba.Bounds())
 	dasher := rasterx.NewDasher(w, h, scanner)
 	icon.Draw(dasher, 1.0)

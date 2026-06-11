@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync"
 
+	"toolkit/flex"
 	"toolkit/ui"
 )
 
@@ -136,20 +137,24 @@ func (c *Component) Render(props ui.ComponentProps) *ui.Node {
 		}
 	}
 
-	imgW, imgH := c.imgW, c.imgH
+	srcW, srcH := c.imgW, c.imgH
+	displayW, displayH := srcW, srcH
 	if c.width > 0 {
-		imgW = int(c.width)
+		displayW = int(c.width)
 	}
 	if c.height > 0 {
-		imgH = int(c.height)
+		displayH = int(c.height)
 	}
 
 	n := &ui.Node{Kind: ui.KindImage}
+	if displayW > 0 || displayH > 0 {
+		n.Item = &flex.Item{Width: float64(displayW), Height: float64(displayH)}
+	}
 	ip := &ui.ImageProps{
 		Source:    c.src,
 		Pixels:    c.pixels,
-		ImgWidth:  imgW,
-		ImgHeight: imgH,
+		ImgWidth:  srcW,
+		ImgHeight: srcH,
 	}
 	n.Props = ip
 	return n

@@ -433,6 +433,43 @@ func TestDesktopFileParsing_MissingIcon(t *testing.T) {
 	}
 }
 
+func TestDrunModeResolvesIconsFromXDGDataDirs(t *testing.T) {
+	td := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("XDG_DATA_DIRS", td)
+	t.Setenv("HOME", home)
+
+	appDir := filepath.Join(td, "applications")
+	iconDir := filepath.Join(td, "icons", "hicolor", "256x256", "apps")
+	if err := os.MkdirAll(appDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(iconDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	iconPath := filepath.Join(iconDir, "com.example.App.png")
+	if err := os.WriteFile(iconPath, []byte("fake-png"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	desktopPath := filepath.Join(appDir, "com.example.App.desktop")
+	content := "[Desktop Entry]\nName=Example App\nExec=example\nIcon=com.example.App\n"
+	if err := os.WriteFile(desktopPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := searchtower.NewDrunMode().Entries()
+	if err != nil {
+		t.Fatalf("Entries: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("entries len = %d, want 1", len(entries))
+	}
+	if entries[0].Icon != iconPath {
+		t.Fatalf("Icon = %q, want %q", entries[0].Icon, iconPath)
+	}
+}
+
 func TestDesktopFileParsing_Invalid(t *testing.T) {
 	t.Parallel()
 	td := t.TempDir()

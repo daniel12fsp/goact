@@ -3,8 +3,12 @@ package image
 import (
 	"bytes"
 	"errors"
+	stdlibimage "image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"toolkit/core"
@@ -307,6 +311,134 @@ func alphaAt(pixels []byte, width, x, y int) byte {
 		return 0
 	}
 	return pixels[idx+3]
+}
+
+func TestNormalizeSVGColorValuesRoundsFloats(t *testing.T) {
+	t.Parallel()
+
+	// Simulate a GNOME-style SVG with float percentages in stop-color.
+	input := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">
+		<defs>
+			<linearGradient id="g">
+				<stop offset="0" style="stop-color:rgb(92.941177%,20%,23.137255%)"/>
+			</linearGradient>
+		</defs>
+		<rect x="0" y="0" width="4" height="4" fill="url(#g)"/>
+	</svg>`)
+
+	result := normalizeSVGColorValues(input)
+	resultStr := string(result)
+
+	// Floats should be rounded to integers.
+	if !strings.Contains(resultStr, "rgb(93%") {
+		t.Errorf("expected rounded 92.941177%% -> 93%%, got: %s", resultStr)
+	}
+	if !strings.Contains(resultStr, "23%") || strings.Contains(resultStr, "23.137255") {
+		t.Errorf("expected rounded 23.137255%% -> 23%%, got: %s", resultStr)
+	}
+	// Integer values should stay unchanged.
+	if !strings.Contains(resultStr, "20%") {
+		t.Errorf("expected 20%% unchanged, got: %s", resultStr)
+	}
+}
+
+func TestNormalizeSVGColorValuesPreservesNonColorNumbers(t *testing.T) {
+	t.Parallel()
+
+	// Path data with float values should NOT be touched.
+	input := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">
+		<path d="M13.665 6.915v1.31"/>
+	</svg>`)
+
+	result := normalizeSVGColorValues(input)
+	resultStr := string(result)
+
+	if !strings.Contains(resultStr, "13.665") {
+		t.Errorf("path float should be preserved, got: %s", resultStr)
+	}
+	if !strings.Contains(resultStr, "6.915") {
+		t.Errorf("path float should be preserved, got: %s", resultStr)
+	}
+}
+
+func TestSVGProviderWarmFloatColors(t *testing.T) {
+	t.Parallel()
+	p := NewSVGProvider()
+
+	data := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4" viewBox="0 0 4 4">
+		<defs>
+			<linearGradient id="g">
+				<stop offset="0" style="stop-color:rgb(50.5%,50.5%,50.5%)"/>
+			</linearGradient>
+		</defs>
+		<rect x="0" y="0" width="4" height="4" fill="url(#g)"/>
+	</svg>`)
+
+	// Should not error with float color values.
+	err := p.WarmFromBytes("float-colors", data)
+	if err != nil {
+		t.Fatalf("WarmFromBytes with float colors: %v", err)
+	}
+}
+
+func TestSVGProviderWarmBitmapDisguisedAsSVG(t *testing.T) {
+	t.Parallel()
+	p := NewSVGProvider()
+
+	// Generate a valid minimal 1x1 red PNG programmatically to avoid
+	// hand-computing CRC checksums.
+	img := stdlibimage.NewRGBA(stdlibimage.Rect(0, 0, 1, 1))
+	img.Set(0, 0, color.RGBA{R: 255, G: 0, B: 0, A: 255})
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode PNG: %v", err)
+	}
+	pngData := buf.Bytes()
+
+	err := p.WarmFromBytes("fake.svg", pngData)
+	if err != nil {
+		t.Fatalf("WarmFromBytes with PNG disguised as SVG: %v", err)
+	}
+
+	h, err := p.Load("fake.svg")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	pip, err := p.Get(h)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	w, hh := pip.Size()
+	if w != 1 || hh != 1 {
+		t.Errorf("Size: want (1,1), got (%d,%d)", w, hh)
+	}
+}
+
+func TestIsBitmapMagic(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		data []byte
+		want bool
+	}{
+		{"png", []byte{0x89, 'P', 'N', 'G'}, true},
+		{"jpeg", []byte{0xFF, 0xD8, 0xFF}, true},
+		{"svg", []byte("<svg"), false},
+		{"empty", nil, false},
+		{"short", []byte{0x89}, false},
+		{"text", []byte("hello"), false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := isBitmapMagic(tt.data)
+			if got != tt.want {
+				t.Errorf("isBitmapMagic(%v) = %v, want %v", tt.data, got, tt.want)
+			}
+		})
+	}
 }
 
 // helper: writeTestSVG writes SVG content to a temp file and returns the path.

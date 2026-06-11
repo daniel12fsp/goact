@@ -19,22 +19,25 @@ type SearchTower struct {
 	list       *ResultList
 	modes      *ModeRegistry
 	query      *signal.Signal[string]
+	dirtyTick  *signal.Signal[int]
 	rebuilding bool // re-entrancy guard for rebuildFiltered
 }
 
 // NewSearchTower creates a new search tower with the given modes.
 func NewSearchTower(modes ...Mode) *SearchTower {
 	t := &SearchTower{
-		input: NewSearchInput("Type to search..."),
-		list:  NewResultList(400),
-		modes: NewModeRegistry(modes...),
-		query: signal.New(""),
+		input:     NewSearchInput("Type to search..."),
+		list:      NewResultList(400),
+		modes:     NewModeRegistry(modes...),
+		query:     signal.New(""),
+		dirtyTick: signal.New(0),
 	}
 
 	// Wire input callbacks.
 	t.input.onChanged = func(q string) {
 		t.query.Set(q)
 		t.rebuildFiltered()
+		t.markDirty()
 	}
 	t.input.onKeyEvent = func(evt render.Event) {
 		t.handleKeyEvent(evt)
@@ -46,7 +49,7 @@ func NewSearchTower(modes ...Mode) *SearchTower {
 		t.modes.Execute(entry)
 	}
 	t.list.onDirty = func() {
-		t.query.Set(t.query.Get()) // trigger re-render
+		t.markDirty()
 	}
 
 	// Initial load.
@@ -86,6 +89,7 @@ func (t *SearchTower) List() *ResultList { return t.list }
 
 // Render returns the UI tree for the current viewport.
 func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
+	_ = t.dirtyTick.Get()
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
@@ -107,6 +111,10 @@ func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 }
 
 // handleKeyEvent processes keyboard events from the input OnKeyDown handler.
+func (t *SearchTower) markDirty() {
+	t.dirtyTick.Set(t.dirtyTick.Get() + 1)
+}
+
 func (t *SearchTower) handleKeyEvent(evt render.Event) {
 	ce, ok := evt.(core.Event)
 	if !ok || ce.Type != core.EventKeyDown {

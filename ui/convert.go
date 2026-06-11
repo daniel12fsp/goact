@@ -210,6 +210,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 		rn.FocusedStyle = registerStyle(p.Focused)
 		rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
 		rn.ErrorStyle = registerStyle(p.Error)
+		rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style, p.Hover, p.Pressed, p.Focused, p.FocusVisible, p.Error)
 		rn.CursorShape = p.Cursor
 
 	case *ButtonProps:
@@ -224,6 +225,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 		rn.FocusedStyle = registerStyle(p.Focused)
 		rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
 		rn.ErrorStyle = registerStyle(p.Error)
+		rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style, p.Hover, p.Pressed, p.Focused, p.FocusVisible, p.Error)
 		rn.CursorShape = p.Cursor
 		rn.TabIndex = p.TabIndex
 		rn.AutoFocus = p.AutoFocus
@@ -240,6 +242,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 			"source": render.ActionID(p.Source),
 		}
 		rn.Style = registerStyle(p.Style)
+		rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style)
 		if p.Pixels == nil && imgLoader != nil {
 			if pixels, iw, ih, err := imgLoader(p.Source); err == nil {
 				p.Pixels = pixels
@@ -259,6 +262,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 
 	case *rectProps:
 		rn.Style = registerStyle(p.Style)
+		rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style)
 		if p.OnClick != nil {
 			id := hs.registerVoidHandler(p.OnClick)
 			rn.EventActions = map[string]render.ActionID{
@@ -271,6 +275,7 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 
 	case *leafProps:
 		rn.Style = registerStyle(p.Style)
+		rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style)
 	}
 }
 
@@ -305,6 +310,7 @@ func convertInputProps(rn *render.RenderNode, p *InputProps, hs *handlerState) {
 	rn.FocusedStyle = registerStyle(p.Focused)
 	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
 	rn.ErrorStyle = registerStyle(p.Error)
+	rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style, p.Hover, p.Focused, p.FocusVisible, p.Error)
 	rn.CursorShape = p.Cursor
 	rn.TabIndex = p.TabIndex
 	rn.AutoFocus = p.AutoFocus
@@ -349,6 +355,7 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps, hs *handlerState)
 	rn.Style = registerStyle(p.Style)
 	rn.FocusedStyle = registerStyle(p.Focused)
 	rn.FocusVisibleStyle = registerStyle(p.FocusVisible)
+	rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style, p.Focused, p.FocusVisible)
 	rn.TabIndex = p.TabIndex
 	rn.AutoFocus = p.AutoFocus
 	flex.WithContainer(rn,
@@ -458,6 +465,20 @@ func registerStyle(s styles.Descriptor) styles.ID {
 	id := stableStyleID(s)
 	styles.DefaultRegistry().RegisterDescriptor(id, s)
 	return id
+}
+
+func stylesPaintBox(descs ...styles.Descriptor) bool {
+	for _, d := range descs {
+		if d.Parent != "" || visibleStyleColor(d.Background) || d.Gradient.Enabled || !d.Shadow.IsZero() || (d.Border.Width > 0 && visibleStyleColor(d.Border.Color)) {
+			return true
+		}
+	}
+	return false
+}
+
+func visibleStyleColor(c styles.Color) bool {
+	_, _, _, a := c.RGBA()
+	return a > 0
 }
 
 func stableStyleID(s styles.Descriptor) styles.ID {

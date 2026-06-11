@@ -113,20 +113,21 @@ func isIDRune(r rune) bool {
 
 // RenderNode is a single node in the render tree.
 type RenderNode struct {
-	Kind         Kind
-	InstanceKey  InstanceKey
-	Text         string              // text content (for KindText nodes)
-	ImageSource  string              // image source URL/path (for KindImage nodes)
-	ImagePixels  []byte              // pre-loaded RGBA pixel data for KindImage nodes
-	ImageWidth   int                 // image width in pixels
-	ImageHeight  int                 // image height in pixels
-	InputProps   InputProps          // input props (for KindInputField nodes)
-	InputBinding InputBindingRef     // input binding reference for focus/key routing
-	Payload      Payload             // arbitrary payload data
-	Actions      map[string]ActionID // content display metadata
-	EventActions map[string]ActionID // click, focus, blur, change
-	Style        styles.ID
-	Children     []RenderNode
+	Kind                  Kind
+	InstanceKey           InstanceKey
+	Text                  string              // text content (for KindText nodes)
+	ImageSource           string              // image source URL/path (for KindImage nodes)
+	ImagePixels           []byte              // pre-loaded RGBA pixel data for KindImage nodes
+	ImageWidth            int                 // image width in pixels
+	ImageHeight           int                 // image height in pixels
+	InputProps            InputProps          // input props (for KindInputField nodes)
+	InputBinding          InputBindingRef     // input binding reference for focus/key routing
+	Payload               Payload             // arbitrary payload data
+	Actions               map[string]ActionID // content display metadata
+	EventActions          map[string]ActionID // click, focus, blur, change
+	Style                 styles.ID
+	SuppressStyleBoxPaint bool // true when style affects text/font only and must not emit a box rect
+	Children              []RenderNode
 
 	// Input metadata fields
 	CursorPos                   int          // rune offset of cursor (for text inputs)
