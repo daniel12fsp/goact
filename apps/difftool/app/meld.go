@@ -188,7 +188,7 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	_ = m.dirty.Get()
 
 	return RenderDiffScreen(m.result, m.offset.Get(), m.selectedLine.Get(), vp.Width, int(vp.Height),
-		m.mergeLineLR, m.mergeLineRL)
+		m.setScrollOffset, m.mergeLineLR, m.mergeLineRL)
 }
 
 // HandleEvent implements core.Target.
@@ -288,21 +288,23 @@ func (m *Meld) handleScroll(evt core.Event) {
 }
 
 func (m *Meld) scrollBy(delta int) {
-	off := m.offset.Get()
+	m.setScrollOffset(m.offset.Get() + delta)
+}
+
+func (m *Meld) setScrollOffset(offset int) {
 	lines := m.result.Lines
 	visible := m.visibleLines()
 	maxOff := len(lines) - visible
 	if maxOff < 0 {
 		maxOff = 0
 	}
-	newOff := off + delta
-	if newOff < 0 {
-		newOff = 0
+	if offset < 0 {
+		offset = 0
 	}
-	if newOff > maxOff {
-		newOff = maxOff
+	if offset > maxOff {
+		offset = maxOff
 	}
-	m.offset.Set(newOff)
+	m.offset.Set(offset)
 }
 
 func (m *Meld) visibleLines() int {

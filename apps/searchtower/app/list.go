@@ -10,12 +10,19 @@ import (
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 const (
-	listKey           = "search-tower:list"
-	resultIconSize    = 24
-	resultLabelHeight = 16
+	listKey = "search-tower:list"
+
+	resultContentSize = 24
+	resultIconSize    = resultContentSize
+	resultLabelHeight = resultContentSize
+	resultRowHeight   = 36
+	resultRowGap      = 8
+
+	scrollWheelRows = 3
 )
 
 // ResultList renders the filtered entry list with selection and scroll support.
@@ -73,7 +80,7 @@ func NewResultList(viewHeight float64) *ResultList {
 	return &ResultList{
 		selected:   -1,
 		viewHeight: viewHeight,
-		rowHeight:  36,
+		rowHeight:  resultRowHeight,
 		iconCache:  make(map[string]*resultIcon),
 	}
 }
@@ -123,14 +130,58 @@ func (l *ResultList) scrollToSelected() {
 	if l.selected < 0 {
 		return
 	}
-	visible := int(l.viewHeight / l.rowHeight)
-	if visible < 1 {
-		visible = 1
-	}
+	visible := l.visibleRows()
 	if l.selected < l.scrollOff {
 		l.scrollOff = l.selected
 	} else if l.selected >= l.scrollOff+visible {
 		l.scrollOff = l.selected - visible + 1
+	}
+}
+
+// SetViewHeight updates the result viewport height used for virtualization.
+func (l *ResultList) SetViewHeight(height float64) {
+	if height < 0 {
+		height = 0
+	}
+	l.viewHeight = height
+	l.scrollOff = l.clampScrollOffset(l.scrollOff)
+}
+
+func (l *ResultList) visibleRows() int {
+	visible := int(l.viewHeight / l.rowHeight)
+	if visible < 1 {
+		visible = 1
+	}
+	return visible
+}
+
+func (l *ResultList) maxScrollOffset() int {
+	maxOff := len(l.entries) - l.visibleRows()
+	if maxOff < 0 {
+		return 0
+	}
+	return maxOff
+}
+
+func (l *ResultList) clampScrollOffset(off int) int {
+	if off < 0 {
+		return 0
+	}
+	maxOff := l.maxScrollOffset()
+	if off > maxOff {
+		return maxOff
+	}
+	return off
+}
+
+func (l *ResultList) scrollByRows(delta int) {
+	next := l.clampScrollOffset(l.scrollOff + delta)
+	if next == l.scrollOff {
+		return
+	}
+	l.scrollOff = next
+	if l.onDirty != nil {
+		l.onDirty()
 	}
 }
 
@@ -166,23 +217,10 @@ func (l *ResultList) OnClickEntry(idx int) {
 
 // Render returns the virtualized scrollable list UI node.
 func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
-	visible := int(l.viewHeight / l.rowHeight)
-	if visible < 1 {
-		visible = 1
-	}
-
+	visible := l.visibleRows()
 	total := len(l.entries)
-	maxOff := total - visible
-	if maxOff < 0 {
-		maxOff = 0
-	}
-	off := l.scrollOff
-	if off > maxOff {
-		off = maxOff
-	}
-	if off < 0 {
-		off = 0
-	}
+	off := l.clampScrollOffset(l.scrollOff)
+	l.scrollOff = off
 
 	end := off + visible
 	if end > total {
@@ -196,27 +234,45 @@ func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
 		children = append(children, l.renderRow(i, e, isSel))
 	}
 
-	return ui.Col([]ui.Option{
+	scrollUp := func() { l.scrollByRows(-scrollWheelRows) }
+	scrollDown := func() { l.scrollByRows(scrollWheelRows) }
+
+	listCol := ui.Col([]ui.Option{
 		ui.WithInstanceKey(listKey),
 		ui.ItemHeight(l.viewHeight),
 		ui.Grow(1),
-		ui.OnScrollUp(func() {
-			if l.scrollOff > 0 {
-				l.scrollOff--
-				if l.onDirty != nil {
-					l.onDirty()
-				}
-			}
-		}),
-		ui.OnScrollDown(func() {
-			if l.scrollOff < maxOff {
-				l.scrollOff++
-				if l.onDirty != nil {
-					l.onDirty()
-				}
-			}
-		}),
+		ui.OnScrollUp(scrollUp),
+		ui.OnScrollDown(scrollDown),
 	}, children...)
+
+	if total <= visible {
+		return listCol
+	}
+
+	bar := widgets.VerticalScrollbar(widgets.VerticalScrollbarConfig{
+		InstanceKey: "search-tower:scrollbar",
+		Total:       total,
+		Visible:     visible,
+		Offset:      off,
+		Height:      l.viewHeight,
+		LineStep:    scrollWheelRows,
+		OnOffsetChange: func(next int) {
+			if next == l.scrollOff {
+				return
+			}
+			l.scrollOff = next
+			if l.onDirty != nil {
+				l.onDirty()
+			}
+		},
+	})
+	if bar == nil {
+		return listCol
+	}
+	return ui.Row([]ui.Option{
+		ui.ItemHeight(l.viewHeight),
+		ui.Grow(1),
+	}, listCol, bar)
 }
 
 func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
@@ -241,7 +297,7 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 
 	// Label with match highlighting. Use an explicit spacer after the icon and
 	// keep the row gap at zero; otherwise each text segment gets extra space.
-	children = append(children, ui.Spacer(ui.ItemWidth(8), ui.ItemHeight(1)))
+	children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
 	children = append(children, highlightLabel(e.Label, e.Ranges)...)
 
 	return ui.Row([]ui.Option{
@@ -252,6 +308,8 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		ui.ItemHeight(l.rowHeight),
 		ui.Grow(1),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
+		ui.OnScrollUp(func() { l.scrollByRows(-scrollWheelRows) }),
+		ui.OnScrollDown(func() { l.scrollByRows(scrollWheelRows) }),
 	}, children...)
 }
 

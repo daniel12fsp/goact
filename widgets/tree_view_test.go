@@ -52,7 +52,7 @@ func TestTreeViewRenderShowsScrollbarOnOverflow(t *testing.T) {
 	if node.Kind != ui.KindRow {
 		t.Fatalf("overflow tree root kind = %v, want row containing content + scrollbar", node.Kind)
 	}
-	if !hasInstanceKey(node, "tree-view:scrollbar-thumb") {
+	if !hasInstanceKey(node, "tree-view:scrollbar:thumb") {
 		t.Fatal("expected visible scrollbar thumb when tree overflows")
 	}
 }

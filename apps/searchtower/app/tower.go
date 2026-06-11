@@ -11,7 +11,10 @@ import (
 	"toolkit/ui"
 )
 
-const towerKey = "search-tower"
+const (
+	towerKey       = "search-tower"
+	inputBarHeight = 50
+)
 
 // SearchTower is the main app component implementing AppDefinition.
 type SearchTower struct {
@@ -90,6 +93,11 @@ func (t *SearchTower) List() *ResultList { return t.list }
 // Render returns the UI tree for the current viewport.
 func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 	_ = t.dirtyTick.Get()
+	listHeight := vp.Height - inputBarHeight
+	if listHeight < 0 {
+		listHeight = 0
+	}
+	t.list.SetViewHeight(listHeight)
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
@@ -98,7 +106,7 @@ func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 		ui.Row([]ui.Option{
 			ui.WithStyle(inputBar),
 			ui.AlignItems(flex.AlignItemsCenter),
-			ui.ItemHeight(50),
+			ui.ItemHeight(inputBarHeight),
 		},
 			ui.Child(t.input),
 		),

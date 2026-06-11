@@ -263,11 +263,24 @@ func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *han
 	case *rectProps:
 		rn.Style = registerStyle(p.Style)
 		rn.SuppressStyleBoxPaint = !stylesPaintBox(p.Style)
-		if p.OnClick != nil {
-			id := hs.registerVoidHandler(p.OnClick)
-			rn.EventActions = map[string]render.ActionID{
-				"click": render.ActionID(id),
+		rn.CursorShape = p.Cursor
+		entries := []flexHandlerEntry{
+			{wrapVoidHandler(p.OnClick), "click"},
+			{wrapVoidHandler(p.OnScrollUp), "scroll-up"},
+			{wrapVoidHandler(p.OnScrollDown), "scroll-down"},
+			{p.OnDrag, "drag"},
+			{p.OnDragEnd, "dragend"},
+		}
+		ea := make(map[string]render.ActionID)
+		for _, e := range entries {
+			if e.handler == nil {
+				continue
 			}
+			id := hs.registerHandlerInto(e.handler)
+			ea[e.key] = render.ActionID(id)
+		}
+		if len(ea) > 0 {
+			rn.EventActions = ea
 		}
 
 	case *stackProps:

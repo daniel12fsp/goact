@@ -11,7 +11,6 @@ import (
 func main() {
 	tower := searchtower.NewSearchTower(
 		searchtower.NewDrunMode(),
-		searchtower.NewRunMode(),
 	)
 
 	if err := framework.Launch(tower, framework.LaunchOpts{

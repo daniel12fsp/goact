@@ -26,7 +26,7 @@ type ModeRegistry struct {
 func NewModeRegistry(modes ...Mode) *ModeRegistry {
 	if len(modes) == 0 {
 		// Fallback: at least one mode must exist.
-		modes = []Mode{NewRunMode()}
+		modes = []Mode{NewDrunMode()}
 	}
 	return &ModeRegistry{modes: modes, active: 0}
 }

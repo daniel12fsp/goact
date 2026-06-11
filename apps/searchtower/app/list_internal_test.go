@@ -2,18 +2,31 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"toolkit/core"
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
 type listFakeImageProvider struct {
 	loads chan string
 }
+
+type listFakeMode struct {
+	entries []Entry
+}
+
+func (m *listFakeMode) Name() string { return "fake" }
+
+func (m *listFakeMode) Entries() ([]Entry, error) { return m.entries, nil }
+
+func (m *listFakeMode) Execute(Entry) error { return nil }
 
 func (p *listFakeImageProvider) Load(src string) ([]byte, int, int, error) {
 	select {
@@ -97,6 +110,13 @@ func resultListDrawOps(t *testing.T, rl *ResultList, vp flex.Rect) []layout.Draw
 	return layout.BuildDrawOps(positioned)
 }
 
+func resultListTreeAndRegions(t *testing.T, rl *ResultList, vp flex.Rect) (render.RenderTree, []layout.HitRegion) {
+	t.Helper()
+	tree, _ := ui.Convert(rl.Render(nil), context.Background(), nil)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	return tree, regions
+}
+
 func findTextOp(ops []layout.DrawOp, text string) (layout.DrawOp, bool) {
 	for _, op := range ops {
 		if op.Kind == layout.DrawOpText && op.Data == text {
@@ -104,4 +124,147 @@ func findTextOp(ops []layout.DrawOp, text string) (layout.DrawOp, bool) {
 		}
 	}
 	return layout.DrawOp{}, false
+}
+
+func findScrollbarOp(ops []layout.DrawOp) (layout.DrawOp, bool) {
+	for _, op := range ops {
+		if op.Kind == layout.DrawOpRect && op.InstanceKey == "search-tower:scrollbar:thumb" {
+			return op, true
+		}
+	}
+	return layout.DrawOp{}, false
+}
+
+func findScrollbarTrackOp(ops []layout.DrawOp) (layout.DrawOp, bool) {
+	for _, op := range ops {
+		if op.Kind == layout.DrawOpRect && op.InstanceKey == "search-tower:scrollbar" {
+			return op, true
+		}
+	}
+	return layout.DrawOp{}, false
+}
+
+func TestResultListScrollbarVisibleWhenOverflow(t *testing.T) {
+	// 20 entries at rowHeight=36 -> 720px. ViewHeight=200 -> ~5 visible rows.
+	rl := NewResultList(200)
+	entries := make([]RankedEntry, 20)
+	for i := range entries {
+		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
+	}
+	rl.SetEntries(entries)
+
+	ops := resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 200})
+	_, ok := findScrollbarOp(ops)
+	if !ok {
+		t.Fatal("scrollbar thumb rect missing when list overflows")
+	}
+	_, ok = findScrollbarTrackOp(ops)
+	if !ok {
+		t.Fatal("scrollbar track rect missing when list overflows")
+	}
+}
+
+func TestResultListScrollbarHiddenWhenFit(t *testing.T) {
+	// 3 entries at rowHeight=36 -> 108px. ViewHeight=400 -> all fit.
+	rl := NewResultList(400)
+	entries := make([]RankedEntry, 3)
+	for i := range entries {
+		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
+	}
+	rl.SetEntries(entries)
+
+	ops := resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 400})
+	_, ok := findScrollbarOp(ops)
+	if ok {
+		t.Fatal("scrollbar thumb rect present when list fits viewport")
+	}
+}
+
+func TestResultListScrollbarUpdatesOnMove(t *testing.T) {
+	rl := NewResultList(72) // 2 visible rows at rowHeight=36
+	entries := make([]RankedEntry, 10)
+	for i := range entries {
+		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
+	}
+	rl.SetEntries(entries)
+
+	// At selection 0, scrollOff=0 -> thumb at top.
+	ops := resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 72})
+	topThumb, _ := findScrollbarOp(ops)
+
+	// Move down 5 times to force scrolling.
+	for range 5 {
+		rl.MoveSelection(1)
+	}
+	ops = resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 72})
+	movedThumb, ok := findScrollbarOp(ops)
+	if !ok {
+		t.Fatal("scrollbar thumb missing after move")
+	}
+	if topThumb.Rect.Y >= movedThumb.Rect.Y {
+		t.Errorf("thumb did not move down after scroll: was Y=%.0f, now Y=%.0f", topThumb.Rect.Y, movedThumb.Rect.Y)
+	}
+}
+
+func TestResultListRowContentUsesSameHeight(t *testing.T) {
+	rl := NewResultList(400)
+	row := rl.renderRow(0, RankedEntry{Entry: Entry{ID: "1", Label: "App"}}, false)
+	if len(row.Children) < 3 {
+		t.Fatalf("row children = %d, want icon spacer + gap + label", len(row.Children))
+	}
+	icon := row.Children[0].(*ui.Node)
+	label := row.Children[2].(*ui.Node)
+	if icon.Item == nil || label.Item == nil {
+		t.Fatal("row content missing flex item sizing")
+	}
+	if icon.Item.Height != label.Item.Height {
+		t.Fatalf("icon height = %.0f, label height = %.0f, want same", icon.Item.Height, label.Item.Height)
+	}
+	if icon.Item.Height != resultContentSize {
+		t.Fatalf("content height = %.0f, want %.0f", icon.Item.Height, float64(resultContentSize))
+	}
+}
+
+func TestResultListWheelScrollsBrowserStepAndClamps(t *testing.T) {
+	rl := NewResultList(72)
+	entries := make([]RankedEntry, 10)
+	for i := range entries {
+		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
+	}
+	rl.SetEntries(entries)
+
+	tree, regions := resultListTreeAndRegions(t, rl, flex.Rect{Width: 600, Height: 72})
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(listKey), Region: r}
+	}
+	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
+	pipeline.UpdateTree(hits)
+
+	pipeline.Process([]core.Event{{
+		Type: core.EventScroll,
+		Data: core.PointerEventData{X: 8, Y: 8, Button: 5},
+	}}, render.InstanceKey(listKey))
+	if rl.scrollOff != scrollWheelRows {
+		t.Fatalf("scroll offset after wheel down = %d, want %d", rl.scrollOff, scrollWheelRows)
+	}
+
+	for range 10 {
+		pipeline.Process([]core.Event{{
+			Type: core.EventScroll,
+			Data: core.PointerEventData{X: 8, Y: 8, Button: 5},
+		}}, render.InstanceKey(listKey))
+	}
+	if rl.scrollOff != rl.maxScrollOffset() {
+		t.Fatalf("scroll offset after repeated wheel down = %d, want max %d", rl.scrollOff, rl.maxScrollOffset())
+	}
+}
+
+func TestSearchTowerRenderUpdatesListViewportHeight(t *testing.T) {
+	st := NewSearchTower(&listFakeMode{entries: []Entry{{ID: "1", Label: "App"}}})
+	st.Render(flex.Rect{Width: 600, Height: 600})
+	if st.list.viewHeight != 550 {
+		t.Fatalf("list view height = %.0f, want 550", st.list.viewHeight)
+	}
 }

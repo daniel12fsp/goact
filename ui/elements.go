@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/styles"
 )
@@ -113,7 +114,14 @@ func Rect(opts ...Option) *Node {
 		Kind:        KindRect,
 		InstanceKey: cfg.instanceKey,
 	}
-	rp := &rectProps{OnClick: cfg.onClick}
+	rp := &rectProps{
+		OnClick:      cfg.onClick,
+		OnScrollUp:   cfg.onScrollUp,
+		OnScrollDown: cfg.onScrollDown,
+		OnDrag:       cfg.onDrag,
+		OnDragEnd:    cfg.onDragEnd,
+		Cursor:       cfg.cursor,
+	}
 	rp.Style = cfg.style
 	n.Props = rp
 	if hasItemOpts(cfg) {
@@ -123,8 +131,13 @@ func Rect(opts ...Option) *Node {
 }
 
 type rectProps struct {
-	Style   styles.Descriptor
-	OnClick func()
+	Style        styles.Descriptor
+	OnClick      func()
+	OnScrollUp   func()
+	OnScrollDown func()
+	OnDrag       EventHandler
+	OnDragEnd    EventHandler
+	Cursor       cursor.Shape
 }
 
 func (*rectProps) IsNodeProps() {}

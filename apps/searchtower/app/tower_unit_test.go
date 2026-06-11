@@ -227,7 +227,7 @@ func TestResultList_Empty(t *testing.T) {
 func TestSearchTower_New(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	if st == nil {
 		t.Fatal("NewSearchTower returned nil")
@@ -237,7 +237,7 @@ func TestSearchTower_New(t *testing.T) {
 func TestSearchTower_DefaultSize(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	w, h := st.DefaultSize()
 	if w != "600px" || h != "600px" {
@@ -248,7 +248,7 @@ func TestSearchTower_DefaultSize(t *testing.T) {
 func TestSearchTower_NodeIdentity(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	if id := st.NodeIdentity(); id != "search-tower" {
 		t.Errorf("NodeIdentity = %q, want search-tower", id)
@@ -258,7 +258,7 @@ func TestSearchTower_NodeIdentity(t *testing.T) {
 func TestSearchTower_Close(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	if err := st.Close(); err != nil {
 		t.Errorf("Close: %v", err)
@@ -268,7 +268,7 @@ func TestSearchTower_Close(t *testing.T) {
 func TestSearchTower_Render(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	vp := flex.Rect{Width: 640, Height: 480}
 	node := st.Render(vp)
@@ -293,7 +293,7 @@ func TestSearchTower_Render(t *testing.T) {
 func TestSearchTower_Input(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	if si := st.Input(); si == nil {
 		t.Fatal("Input returned nil")
@@ -303,7 +303,7 @@ func TestSearchTower_Input(t *testing.T) {
 func TestSearchTower_List(t *testing.T) {
 	t.Parallel()
 	st := searchtower.NewSearchTower(
-		searchtower.NewRunMode(),
+		searchtower.NewDrunMode(),
 	)
 	if rl := st.List(); rl == nil {
 		t.Fatal("List returned nil")
@@ -317,30 +317,6 @@ func TestDrunMode_Name(t *testing.T) {
 	m := searchtower.NewDrunMode()
 	if m.Name() != "drun" {
 		t.Errorf("Name = %q, want drun", m.Name())
-	}
-}
-
-// ── run mode tests ──
-
-func TestRunMode_Name(t *testing.T) {
-	t.Parallel()
-	m := searchtower.NewRunMode()
-	if m.Name() != "run" {
-		t.Errorf("Name = %q, want run", m.Name())
-	}
-}
-
-func TestRunMode_Entries(t *testing.T) {
-	// Not parallel — modifies PATH.
-	m := searchtower.NewRunMode()
-	entries, err := m.Entries()
-	if err != nil {
-		t.Fatalf("Entries: %v", err)
-	}
-	_ = entries
-	// At minimum, entries is non-nil (may be empty on restricted systems).
-	if entries == nil {
-		t.Error("Entries returned nil slice")
 	}
 }
 

@@ -236,10 +236,27 @@ func (tv *TreeView[T]) Render(props ui.ComponentProps) *ui.Node {
 		return content
 	}
 
-	return ui.Row([]ui.Option{ui.ItemHeight(visibleHeight)},
-		content,
-		tv.renderScrollbar(len(flat), visibleCount, offset, visibleHeight),
-	)
+	scrollbar := VerticalScrollbar(VerticalScrollbarConfig{
+		InstanceKey: "tree-view:scrollbar",
+		Total:       len(flat),
+		Visible:     visibleCount,
+		Offset:      offset,
+		Height:      visibleHeight,
+		LineStep:    1,
+		OnOffsetChange: func(next int) {
+			tv.mu.Lock()
+			changed := tv.scrollOff != next
+			tv.scrollOff = next
+			tv.mu.Unlock()
+			if changed && tv.onDirty != nil {
+				tv.onDirty()
+			}
+		},
+	})
+	if scrollbar == nil {
+		return content
+	}
+	return ui.Row([]ui.Option{ui.ItemHeight(visibleHeight)}, content, scrollbar)
 }
 
 // flattenLocked returns the depth-first flattened visible tree. Caller must hold tv.mu at least RLock.
@@ -334,46 +351,6 @@ func scrollDeltaY(data core.EventPayload) (float64, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func (tv *TreeView[T]) renderScrollbar(total, visible, offset int, height float64) *ui.Node {
-	thumbHeight := height * float64(visible) / float64(total)
-	if thumbHeight < 12 {
-		thumbHeight = 12
-	}
-	if thumbHeight > height {
-		thumbHeight = height
-	}
-
-	maxOffset := total - visible
-	thumbTop := 0.0
-	if maxOffset > 0 {
-		thumbTop = (height - thumbHeight) * float64(offset) / float64(maxOffset)
-	}
-	thumbBottom := height - thumbHeight - thumbTop
-	if thumbBottom < 0 {
-		thumbBottom = 0
-	}
-
-	args := []ui.Option{
-		ui.ItemWidth(8),
-		ui.ItemHeight(height),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(15, 23, 42, 120)))),
-		ui.WithInstanceKey("tree-view:scrollbar"),
-	}
-	var children []ui.NodeChild
-	if thumbTop > 0 {
-		children = append(children, ui.Spacer(ui.ItemHeight(thumbTop)))
-	}
-	children = append(children, ui.Spacer(
-		ui.ItemHeight(thumbHeight),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(148, 163, 184, 180)))),
-		ui.WithInstanceKey("tree-view:scrollbar-thumb"),
-	))
-	if thumbBottom > 0 {
-		children = append(children, ui.Spacer(ui.ItemHeight(thumbBottom)))
-	}
-	return ui.Col(args, children...)
 }
 
 func (tv *TreeView[T]) loadChildren(nodeID string, data T) {

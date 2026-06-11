@@ -6,6 +6,7 @@ import (
 
 	"toolkit/styles"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 // paneSide identifies which side of the diff a pane renders.
@@ -35,7 +36,7 @@ const (
 )
 
 // RenderDiffScreen builds the full conflict-merge screen node tree.
-func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidth float64, viewportHeight int, onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
+func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidth float64, viewportHeight int, onOffsetChange func(int), onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
 	bodyHeight := viewportHeight - int(headerHeight) - int(footerHeight)
 	if bodyHeight < 1 {
 		bodyHeight = 1
@@ -66,7 +67,7 @@ func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidt
 	visible := lines[start:end]
 
 	header := renderHeader(result)
-	body := renderBody(visible, bodyHeight, start, selectedLine, onMergeLR, onMergeRL)
+	body := renderBody(visible, bodyHeight, start, selectedLine, len(lines), visibleCount, offset, onOffsetChange, onMergeLR, onMergeRL)
 	footer := renderFooter()
 
 	return ui.Col([]ui.Option{
@@ -144,12 +145,24 @@ func renderFooter() *ui.Node {
 	)
 }
 
-func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine int, onMergeLR, onMergeRL func(int)) *ui.Node {
-	return ui.Row([]ui.Option{ui.ItemHeight(float64(bodyHeight))},
+func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine, totalLines, visibleCount, offset int, onOffsetChange, onMergeLR, onMergeRL func(int)) *ui.Node {
+	children := []ui.NodeChild{
 		renderPane(visible, paneLeft, bodyHeight, absoluteStart, selectedLine),
 		renderGutter(visible, bodyHeight, absoluteStart, onMergeLR, onMergeRL),
 		renderPane(visible, paneRight, bodyHeight, absoluteStart, selectedLine),
-	)
+	}
+	if scrollbar := widgets.VerticalScrollbar(widgets.VerticalScrollbarConfig{
+		InstanceKey:    "difftool:scrollbar",
+		Total:          totalLines,
+		Visible:        visibleCount,
+		Offset:         offset,
+		Height:         float64(bodyHeight),
+		LineStep:       3,
+		OnOffsetChange: onOffsetChange,
+	}); scrollbar != nil {
+		children = append(children, scrollbar)
+	}
+	return ui.Row([]ui.Option{ui.ItemHeight(float64(bodyHeight))}, children...)
 }
 
 func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, selectedLine int) *ui.Node {
