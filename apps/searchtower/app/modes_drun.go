@@ -126,12 +126,78 @@ func parseDesktopFile(path string) (Entry, bool) {
 		return Entry{}, false
 	}
 
+	resolved := resolveIconPath(icon)
 	return Entry{
 		ID:    path,
 		Label: name,
 		Meta:  execCmd,
-		Icon:  icon,
+		Icon:  resolved,
 	}, true
+}
+
+// resolveIconPath resolves an icon name or path to an absolute filesystem path.
+// Returns empty string if the icon cannot be found.
+func resolveIconPath(icon string) string {
+	if icon == "" {
+		return ""
+	}
+
+	// Absolute path.
+	if filepath.IsAbs(icon) {
+		if _, err := os.Stat(icon); err == nil {
+			return icon
+		}
+		// Try common extensions for absolute paths without extension.
+		for _, ext := range []string{".png", ".svg", ".xpm"} {
+			candidate := icon + ext
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate
+			}
+		}
+		return ""
+	}
+
+	// Name-based lookup in standard icon directories.
+	dirs := iconSearchDirs()
+	exts := []string{".png", ".svg", ".xpm"}
+	for _, dir := range dirs {
+		for _, ext := range exts {
+			candidate := filepath.Join(dir, icon+ext)
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate
+			}
+		}
+		// Also try without extension (some icons have no extension).
+		candidate := filepath.Join(dir, icon)
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+
+	return ""
+}
+
+// iconSearchDirs returns ordered directories to search for icons.
+func iconSearchDirs() []string {
+	home := os.Getenv("HOME")
+
+	// hicolor theme directories (most common).
+	prefixes := []string{"/usr/share/icons/hicolor"}
+	if home != "" {
+		prefixes = append(prefixes, filepath.Join(home, ".local", "share", "icons", "hicolor"))
+	}
+	sizes := []string{"48x48", "32x32", "24x24", "16x16", "scalable"}
+	dirs := make([]string, 0, len(prefixes)*len(sizes)+1)
+	for _, p := range prefixes {
+		for _, sz := range sizes {
+			dirs = append(dirs, filepath.Join(p, sz, "apps"))
+		}
+	}
+
+	// Pixmaps fallback.
+	dirs = append(dirs, "/usr/share/pixmaps")
+
+	return dirs
 }
 
 // ParseDesktopFileForTest parses a single .desktop file and returns entries.

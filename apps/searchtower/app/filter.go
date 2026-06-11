@@ -13,15 +13,23 @@ type Entry struct {
 	Icon  string
 }
 
-// RankedEntry is an entry with its match score for sorting.
+// MatchRange is a half-open byte range [Start, End) in the Label field
+// where a query token matched.
+type MatchRange struct {
+	Start int
+	End   int
+}
+
+// RankedEntry is an entry with its match score and match positions for sorting.
 type RankedEntry struct {
 	Entry
-	Score int
+	Score  int
+	Ranges []MatchRange
 }
 
 // Filter filters and ranks entries against a query string.
 // Returns ranked entries sorted by score descending (best match first).
-// Zero-length query returns all entries with uniform score.
+// Zero-length query returns all entries with uniform score and nil Ranges.
 func Filter(query string, entries []Entry) []RankedEntry {
 	if strings.TrimSpace(query) == "" {
 		result := make([]RankedEntry, len(entries))
@@ -35,9 +43,9 @@ func Filter(query string, entries []Entry) []RankedEntry {
 	ranked := make([]RankedEntry, 0, len(entries))
 
 	for _, e := range entries {
-		score := matchScore(tokens, e)
+		score, ranges := matchScore(tokens, e)
 		if score >= 0 {
-			ranked = append(ranked, RankedEntry{Entry: e, Score: score})
+			ranked = append(ranked, RankedEntry{Entry: e, Score: score, Ranges: ranges})
 		}
 	}
 
@@ -58,10 +66,10 @@ func tokenize(q string) []string {
 	return tokens
 }
 
-// matchScore returns a non-negative score if all tokens match the entry,
-// or -1 if any token fails to match.
+// matchScore returns a non-negative score and match ranges if all tokens
+// match the entry, or -1 and nil if any token fails to match.
 // Higher score = better match (earlier positions, shorter gaps).
-func matchScore(tokens []string, e Entry) int {
+func matchScore(tokens []string, e Entry) (int, []MatchRange) {
 	label := strings.ToLower(e.Label)
 	meta := strings.ToLower(e.Meta)
 	searchable := label
@@ -70,21 +78,41 @@ func matchScore(tokens []string, e Entry) int {
 	}
 
 	totalScore := 0
+	ranges := make([]MatchRange, 0, len(tokens))
+
 	for _, tok := range tokens {
 		idx := strings.Index(searchable, tok)
 		if idx < 0 {
 			// Try prefix-matching individual words.
-			wordScore := matchWordPrefix(tok, searchable)
+			wordScore, ws, _ := matchWordPrefix(tok, searchable)
 			if wordScore < 0 {
 				// Try fuzzy: each token char appears in order.
-				fuzzyScore := fuzzyMatch(tok, searchable)
+				fuzzyScore, fuzzyRanges := fuzzyMatch(tok, searchable)
 				if fuzzyScore < 0 {
-					return -1
+					return -1, nil
 				}
 				totalScore += fuzzyScore
+				// Only keep ranges within the label portion.
+				for _, fr := range fuzzyRanges {
+					if fr.Start < len(label) {
+						e := fr.End
+						if e > len(label) {
+							e = len(label)
+						}
+						ranges = append(ranges, MatchRange{Start: fr.Start, End: e})
+					}
+				}
 				continue
 			}
 			totalScore += wordScore
+			// Only record ranges within the label portion.
+			if ws < len(label) {
+				e := ws + len(tok)
+				if e > len(label) {
+					e = len(label)
+				}
+				ranges = append(ranges, MatchRange{Start: ws, End: e})
+			}
 			continue
 		}
 		// Score: earlier position + exact length match bonus.
@@ -95,33 +123,47 @@ func matchScore(tokens []string, e Entry) int {
 			posScore += 500
 		}
 		totalScore += posScore + lengthBonus
+		// Record range only if within label.
+		if idx < len(label) {
+			e := idx + len(tok)
+			if e > len(label) {
+				e = len(label)
+			}
+			ranges = append(ranges, MatchRange{Start: idx, End: e})
+		}
 	}
-	return totalScore
+	return totalScore, ranges
 }
 
 // matchWordPrefix tries to match a token as a prefix of any space-separated
-// word in the searchable string. Returns a score or -1.
-func matchWordPrefix(tok, s string) int {
-	words := strings.Fields(s)
-	for i, w := range words {
+// word in the searchable string. Returns a score and the match position, or -1.
+func matchWordPrefix(tok, s string) (int, int, int) {
+	pos := 0
+	for i, w := range strings.Fields(s) {
 		if strings.HasPrefix(w, tok) {
-			return 800 - i*10 + len(tok)*5
+			return 800 - i*10 + len(tok)*5, pos, pos
 		}
+		pos += len(w) + 1 // +1 for space separator
 	}
-	return -1
+	return -1, 0, 0
 }
 
 // fuzzyMatch checks if each rune of tok appears in s in order (not
-// necessarily contiguous). Returns a score or -1.
-func fuzzyMatch(tok, s string) int {
+// necessarily contiguous). Returns a score and match ranges, or -1.
+func fuzzyMatch(tok, s string) (int, []MatchRange) {
 	searchRunes := []rune(s)
 	si := 0
 	gaps := 0
+	ranges := make([]MatchRange, 0, len(tok))
 	for _, r := range tok {
 		found := false
 		for si < len(searchRunes) {
 			if searchRunes[si] == r {
 				found = true
+				// Record byte range for this matched rune.
+				byteStart := len(string(searchRunes[:si]))
+				byteEnd := byteStart + len(string(r))
+				ranges = append(ranges, MatchRange{Start: byteStart, End: byteEnd})
 				si++
 				break
 			}
@@ -129,11 +171,11 @@ func fuzzyMatch(tok, s string) int {
 			si++
 		}
 		if !found {
-			return -1
+			return -1, nil
 		}
 	}
 	// Fewer gaps = better match. Base score is lower than exact match.
-	return 300 - gaps*2 + len(tok)*3
+	return 300 - gaps*2 + len(tok)*3, ranges
 }
 
 func isAlphaNum(r rune) bool {

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"sort"
+
 	"toolkit/flex"
 	"toolkit/ui"
 )
@@ -51,17 +53,14 @@ func (l *ResultList) Selected() (Entry, bool) {
 	return l.entries[l.selected].Entry, true
 }
 
-// MoveSelection moves the highlight by delta rows.
+// MoveSelection moves the highlight by delta rows, wrapping around.
 func (l *ResultList) MoveSelection(delta int) {
 	if len(l.entries) == 0 {
 		return
 	}
-	newIdx := l.selected + delta
+	newIdx := (l.selected + delta) % len(l.entries)
 	if newIdx < 0 {
-		newIdx = 0
-	}
-	if newIdx >= len(l.entries) {
-		newIdx = len(l.entries) - 1
+		newIdx += len(l.entries)
 	}
 	if newIdx != l.selected {
 		l.selected = newIdx
@@ -175,8 +174,20 @@ func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
 func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 	rowStyle := rowIdle
 	if selected {
-		rowStyle = rowSelected
+		rowStyle = rowNavSelected
 	}
+
+	children := make([]ui.NodeChild, 0, 2)
+
+	// Icon: image if path exists, otherwise empty spacer.
+	if e.Icon != "" {
+		children = append(children, ui.Image(e.Icon, ui.ItemWidth(24), ui.ItemHeight(24)))
+	} else {
+		children = append(children, ui.View(nil, ui.ItemWidth(24), ui.ItemHeight(24)))
+	}
+
+	// Label with match highlighting.
+	children = append(children, highlightLabel(e.Label, e.Ranges)...)
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(rowStyle),
@@ -186,9 +197,63 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		ui.ItemHeight(l.rowHeight),
 		ui.Grow(1),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
-	},
-		ui.Text(e.Icon, ui.WithStyle(ui.NewStyle(ui.Foreground(accent), ui.FontSize(14)))),
-		ui.Text(e.Label, ui.WithStyle(ui.NewStyle())),
-		ui.Text(e.Meta, ui.WithStyle(metaText), ui.Grow(1)),
-	)
+	}, children...)
+}
+
+// highlightLabel splits the label into matched and unmatched text nodes.
+func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
+	if len(ranges) == 0 {
+		return []ui.NodeChild{
+			ui.Text(label, ui.WithStyle(ui.NewStyle())),
+		}
+	}
+
+	// Sort and merge overlapping/adjacent ranges.
+	merged := mergeRanges(ranges)
+
+	children := make([]ui.NodeChild, 0, len(merged)*2+1)
+	pos := 0
+	for _, mr := range merged {
+		if mr.Start > pos {
+			// Unmatched segment before match.
+			seg := label[pos:mr.Start]
+			children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle())))
+		}
+		// Matched segment.
+		seg := label[mr.Start:mr.End]
+		children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle(ui.Foreground(accent)))))
+		pos = mr.End
+	}
+	if pos < len(label) {
+		// Unmatched segment after last match.
+		children = append(children, ui.Text(label[pos:], ui.WithStyle(ui.NewStyle())))
+	}
+
+	return children
+}
+
+// mergeRanges sorts and merges overlapping or adjacent ranges.
+func mergeRanges(ranges []MatchRange) []MatchRange {
+	if len(ranges) <= 1 {
+		return ranges
+	}
+	sorted := make([]MatchRange, len(ranges))
+	copy(sorted, ranges)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Start < sorted[j].Start })
+
+	merged := make([]MatchRange, 0, len(sorted))
+	cur := sorted[0]
+	for i := 1; i < len(sorted); i++ {
+		if sorted[i].Start <= cur.End {
+			// Overlapping or adjacent — merge.
+			if sorted[i].End > cur.End {
+				cur.End = sorted[i].End
+			}
+		} else {
+			merged = append(merged, cur)
+			cur = sorted[i]
+		}
+	}
+	merged = append(merged, cur)
+	return merged
 }

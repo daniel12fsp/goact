@@ -13,7 +13,6 @@ var (
 
 	// Text
 	textPrimary = ui.RGB(226, 232, 240)
-	textDim     = ui.RGB(100, 116, 139)
 
 	// Accent
 	accent      = ui.RGB(45, 212, 191)
@@ -54,9 +53,10 @@ var (
 		ui.Padding(8),
 	)
 
-	rowSelected = ui.NewStyle(
+	rowNavSelected = ui.NewStyle(
 		ui.Background(bgSelect),
 		ui.Foreground(accent),
+		ui.Border(accent, 1),
 		ui.Padding(8),
 	)
 
@@ -64,9 +64,5 @@ var (
 		ui.Background(bgHover),
 		ui.Foreground(textPrimary),
 		ui.Padding(8),
-	)
-
-	metaText = ui.NewStyle(
-		ui.Foreground(textDim),
 	)
 )

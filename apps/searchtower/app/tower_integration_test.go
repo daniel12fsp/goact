@@ -128,6 +128,68 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 	}
 }
 
+func TestIntegration_KeyDownDispatch(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+			{ID: "3", Label: "Gamma"},
+		},
+	}
+	st := searchtower.NewSearchTower(fm)
+
+	// Render, convert, layout, propagate focus (same as CaretOnFocus).
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey(st.Input().NodeIdentity()))
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+	}
+	pipeline.SetHandlerMap(tree.HandlerMap)
+	pipeline.UpdateTree(hits)
+
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// Verify selection starts at first entry.
+	rl := st.List()
+	e, ok := rl.Selected()
+	if !ok || e.Label != "Alpha" {
+		t.Fatalf("initial selection: %q, want Alpha", e.Label)
+	}
+
+	// Dispatch ArrowDown key event.
+	downEvt := core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowDown"},
+	}
+	pipeline.Process([]core.Event{downEvt}, render.InstanceKey(st.NodeIdentity()))
+
+	e, ok = rl.Selected()
+	if !ok || e.Label != "Beta" {
+		t.Errorf("after ArrowDown: selected = %q, want Beta", e.Label)
+	}
+
+	// Dispatch ArrowUp — goes back to Alpha.
+	upEvt := core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowUp"},
+	}
+	pipeline.Process([]core.Event{upEvt}, render.InstanceKey(st.NodeIdentity()))
+
+	e, ok = rl.Selected()
+	if !ok || e.Label != "Alpha" {
+		t.Errorf("after ArrowUp from Beta: selected = %q, want Alpha", e.Label)
+	}
+}
+
 func TestIntegration_FilteredEntriesCount(t *testing.T) {
 	t.Parallel()
 	fm := &integrationFakeMode{

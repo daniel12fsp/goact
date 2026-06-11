@@ -59,7 +59,7 @@ func (s *SearchInput) InputBinding() core.InputBinding { return s.binding }
 func (s *SearchInput) Render(props ui.ComponentProps) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
-		ui.AlignItems(flex.AlignItemsCenter),
+		ui.AlignItems(flex.AlignItemsStretch),
 		ui.ItemHeight(48),
 		ui.Grow(1),
 		ui.WithInstanceKey(inputKey),

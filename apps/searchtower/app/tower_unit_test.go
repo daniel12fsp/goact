@@ -188,21 +188,25 @@ func TestResultList_MoveSelection(t *testing.T) {
 	}
 }
 
-func TestResultList_MoveSelection_Clamping(t *testing.T) {
+func TestResultList_MoveSelection_WrapAround(t *testing.T) {
 	t.Parallel()
 	rl := searchtower.NewResultList(400)
 	entries := []searchtower.RankedEntry{
 		{Entry: searchtower.Entry{ID: "1", Label: "Alpha"}, Score: 10},
+		{Entry: searchtower.Entry{ID: "2", Label: "Beta"}, Score: 5},
+		{Entry: searchtower.Entry{ID: "3", Label: "Gamma"}, Score: 3},
 	}
 	rl.SetEntries(entries)
 
-	rl.MoveSelection(-1) // clamp to 0
+	// Wrap from top to last.
+	rl.MoveSelection(-1)
 	e, _ := rl.Selected()
-	if e.Label != "Alpha" {
-		t.Errorf("after move -1 at top, selected = %q, want Alpha", e.Label)
+	if e.Label != "Gamma" {
+		t.Errorf("after move -1 at top, selected = %q, want Gamma", e.Label)
 	}
 
-	rl.MoveSelection(1) // clamp to 0
+	// Wrap from last to first.
+	rl.MoveSelection(1)
 	e, _ = rl.Selected()
 	if e.Label != "Alpha" {
 		t.Errorf("after move +1 at bottom, selected = %q, want Alpha", e.Label)
@@ -376,8 +380,15 @@ func TestSearchTower_WithFakeMode(t *testing.T) {
 func TestDesktopFileParsing(t *testing.T) {
 	// Not parallel — creates temp file.
 	td := t.TempDir()
+
+	// Create a resolvable icon file so resolveIconPath finds it.
+	iconPath := filepath.Join(td, "test-icon.png")
+	if err := os.WriteFile(iconPath, []byte("fake-png"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
 	desktopPath := filepath.Join(td, "test-app.desktop")
-	content := "[Desktop Entry]\nName=TestApp\nExec=testapp %F\nIcon=test-icon\n"
+	content := fmt.Sprintf("[Desktop Entry]\nName=TestApp\nExec=testapp %%F\nIcon=%s\n", iconPath)
 	if err := os.WriteFile(desktopPath, []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -396,8 +407,29 @@ func TestDesktopFileParsing(t *testing.T) {
 	if e.Meta != "testapp" {
 		t.Errorf("Meta (exec) = %q, want testapp", e.Meta)
 	}
-	if e.Icon != "test-icon" {
-		t.Errorf("Icon = %q, want test-icon", e.Icon)
+	if e.Icon != iconPath {
+		t.Errorf("Icon = %q, want %q", e.Icon, iconPath)
+	}
+}
+
+func TestDesktopFileParsing_MissingIcon(t *testing.T) {
+	t.Parallel()
+	td := t.TempDir()
+	desktopPath := filepath.Join(td, "no-icon.desktop")
+	content := "[Desktop Entry]\nName=NoIconApp\nExec=noiconapp\nIcon=nonexistent\n"
+	if err := os.WriteFile(desktopPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := searchtower.ParseDesktopFileForTest(desktopPath)
+	if err != nil {
+		t.Fatalf("ParseDesktopFileForTest: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(entries))
+	}
+	if entries[0].Icon != "" {
+		t.Errorf("Icon = %q, want empty (unresolvable)", entries[0].Icon)
 	}
 }
 
@@ -418,6 +450,59 @@ func TestDesktopFileParsing_Invalid(t *testing.T) {
 		t.Fatalf("expected 0 entries (no Name), got %d", len(entries))
 	}
 }
+
+// ── Filter match range tests ──
+
+func TestFilter_MatchRanges(t *testing.T) {
+	t.Parallel()
+	entries := []searchtower.Entry{
+		{ID: "1", Label: "Firefox"},
+		{ID: "2", Label: "Terminal"},
+	}
+	result := searchtower.Filter("fire", entries)
+	if len(result) != 1 {
+		t.Fatalf("got %d results, want 1", len(result))
+	}
+	r := result[0]
+	if len(r.Ranges) != 1 {
+		t.Fatalf("got %d ranges, want 1", len(r.Ranges))
+	}
+	// "fire" matches "Fire" in "Firefox" (case-insensitive).
+	if r.Label[r.Ranges[0].Start:r.Ranges[0].End] != "Fire" {
+		t.Errorf("matched segment = %q, want Fire", r.Label[r.Ranges[0].Start:r.Ranges[0].End])
+	}
+}
+
+func TestFilter_MatchRanges_MultipleTokens(t *testing.T) {
+	t.Parallel()
+	entries := []searchtower.Entry{
+		{ID: "1", Label: "File Manager"},
+	}
+	result := searchtower.Filter("file man", entries)
+	if len(result) != 1 {
+		t.Fatalf("got %d results, want 1", len(result))
+	}
+	r := result[0]
+	if len(r.Ranges) != 2 {
+		t.Fatalf("got %d ranges, want 2", len(r.Ranges))
+	}
+}
+
+func TestFilter_MatchRanges_EmptyQuery(t *testing.T) {
+	t.Parallel()
+	entries := []searchtower.Entry{
+		{ID: "1", Label: "Firefox"},
+	}
+	result := searchtower.Filter("", entries)
+	if len(result) != 1 {
+		t.Fatalf("got %d results, want 1", len(result))
+	}
+	if len(result[0].Ranges) != 0 {
+		t.Errorf("got %d ranges, want 0 for empty query", len(result[0].Ranges))
+	}
+}
+
+// ── mergeRanges tests (via exported test helpers not available; tested via highlightLabel) ──
 
 // ── Benchmark ──
 func BenchmarkFilter(b *testing.B) {

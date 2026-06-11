@@ -124,9 +124,9 @@ func (t *SearchTower) handleKeyEvent(evt render.Event) {
 		os.Exit(0)
 	case "Return", "KP_Enter":
 		t.executeSelection()
-	case "Up":
+	case "ArrowUp":
 		t.list.MoveSelection(-1)
-	case "Down":
+	case "ArrowDown":
 		t.list.MoveSelection(1)
 	}
 }
