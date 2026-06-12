@@ -5,7 +5,6 @@ import (
 
 	"toolkit/core"
 	"toolkit/flex"
-	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -18,8 +17,8 @@ const (
 
 // SearchTower is the main app component implementing AppDefinition.
 type SearchTower struct {
-	input      *SearchInput
-	list       *ResultList
+	Input      *SearchInput
+	List       *ResultList
 	modes      *ModeRegistry
 	query      *signal.Signal[string]
 	dirtyTick  *signal.Signal[int]
@@ -29,29 +28,29 @@ type SearchTower struct {
 // NewSearchTower creates a new search tower with the given modes.
 func NewSearchTower(modes ...Mode) *SearchTower {
 	t := &SearchTower{
-		input:     NewSearchInput("Type to search..."),
-		list:      NewResultList(400),
+		Input:     NewSearchInput("Type to search..."),
+		List:      NewResultList(400),
 		modes:     NewModeRegistry(modes...),
 		query:     signal.New(""),
 		dirtyTick: signal.New(0),
 	}
 
 	// Wire input callbacks.
-	t.input.onChanged = func(q string) {
+	t.Input.onChanged = func(q string) {
 		t.query.Set(q)
 		t.rebuildFiltered()
 		t.markDirty()
 	}
-	t.input.onKeyEvent = func(evt render.Event) {
+	t.Input.onKeyEvent = func(evt render.Event) {
 		t.handleKeyEvent(evt)
 	}
 
 	// Wire list callbacks.
-	t.list.onSelect = func(entry Entry) {
+	t.List.onSelect = func(entry Entry) {
 		//nolint:errcheck,gosec // non-critical: entry may not match any mode
 		t.modes.Execute(entry)
 	}
-	t.list.onDirty = func() {
+	t.List.onDirty = func() {
 		t.markDirty()
 	}
 
@@ -70,25 +69,8 @@ func (t *SearchTower) WindowPlacement() core.WindowPlacement { return core.Place
 // NodeIdentity returns the app identity for event routing.
 func (t *SearchTower) NodeIdentity() string { return towerKey }
 
-// TargetForRegion maps hit regions back to component identity.
-func (t *SearchTower) TargetForRegion(r layout.HitRegion) render.InstanceKey {
-	if r.InputBinding != nil && r.InputBinding == t.input.binding {
-		return render.InstanceKey(t.input.NodeIdentity())
-	}
-	if r.InstanceKey == render.InstanceKey(listKey) {
-		return render.InstanceKey(t.list.NodeIdentity())
-	}
-	return render.InstanceKey(towerKey)
-}
-
 // Close releases resources.
 func (t *SearchTower) Close() error { return nil }
-
-// Input returns the search input component.
-func (t *SearchTower) Input() *SearchInput { return t.input }
-
-// List returns the result list component.
-func (t *SearchTower) List() *ResultList { return t.list }
 
 // Render returns the UI tree for the current viewport.
 func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
@@ -97,7 +79,7 @@ func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 	if listHeight < 0 {
 		listHeight = 0
 	}
-	t.list.SetViewHeight(listHeight)
+	t.List.SetViewHeight(listHeight)
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
@@ -108,12 +90,12 @@ func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(inputBarHeight),
 		},
-			ui.Child(t.input),
+			ui.Child(t.Input),
 		),
 
 		// Results list
 		ui.View([]ui.NodeChild{
-			ui.Child(t.list),
+			ui.Child(t.List),
 		}, ui.WithStyle(listContainer), ui.Grow(1)),
 	)
 }
@@ -141,9 +123,9 @@ func (t *SearchTower) handleKeyEvent(evt render.Event) {
 	case "Return", "KP_Enter":
 		t.executeSelection()
 	case "ArrowUp":
-		t.list.MoveSelection(-1)
+		t.List.MoveSelection(-1)
 	case "ArrowDown":
-		t.list.MoveSelection(1)
+		t.List.MoveSelection(1)
 	}
 }
 
@@ -161,12 +143,12 @@ func (t *SearchTower) rebuildFiltered() {
 	}
 	query := t.query.Get()
 	ranked := Filter(query, entries)
-	t.list.SetEntries(ranked)
+	t.List.SetEntries(ranked)
 }
 
 // executeSelection runs the currently selected entry.
 func (t *SearchTower) executeSelection() {
-	entry, ok := t.list.Selected()
+	entry, ok := t.List.Selected()
 	if !ok {
 		return
 	}

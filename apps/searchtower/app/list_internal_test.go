@@ -264,7 +264,7 @@ func TestResultListWheelScrollsBrowserStepAndClamps(t *testing.T) {
 func TestSearchTowerRenderUpdatesListViewportHeight(t *testing.T) {
 	st := NewSearchTower(&listFakeMode{entries: []Entry{{ID: "1", Label: "App"}}})
 	st.Render(flex.Rect{Width: 600, Height: 600})
-	if st.list.viewHeight != 550 {
-		t.Fatalf("list view height = %.0f, want 550", st.list.viewHeight)
+	if st.List.viewHeight != 550 {
+		t.Fatalf("list view height = %.0f, want 550", st.List.viewHeight)
 	}
 }

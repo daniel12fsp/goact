@@ -10,17 +10,12 @@ import (
 	"toolkit/ui"
 )
 
-// VolumeSignals exposes Volume component signals for testing.
-type VolumeSignals struct {
-	Level *signal.Signal[float64]
-	Muted *signal.Signal[bool]
-	Err   *signal.Signal[bool]
-}
-
 // Volume renders volume level from signals and runs its own poll goroutine.
 // State machine: Error → MutedDisplay → LowVolume → MediumVolume → HighVolume.
 type Volume struct {
-	signals  VolumeSignals
+	Level    *signal.Signal[float64]
+	Muted    *signal.Signal[bool]
+	Err      *signal.Signal[bool]
 	svc      VolumeService
 	interval time.Duration
 	text     textMeasurer
@@ -39,24 +34,22 @@ func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
 		interval: pollInterval,
 		text:     defaultTextMeasurer,
 	}
-	v.signals.Level = signal.New(0.0)
-	v.signals.Muted = signal.New(false)
-	v.signals.Err = signal.New(false)
+	v.Level = signal.New(0.0)
+	v.Muted = signal.New(false)
+	v.Err = signal.New(false)
 	if svc != nil {
 		level, muted, err := svc.Volume()
 		if err == nil {
-			v.signals.Level.Set(level)
-			v.signals.Muted.Set(muted)
+			v.Level.Set(level)
+			v.Muted.Set(muted)
 		}
-		v.signals.Err.Set(err != nil)
+		v.Err.Set(err != nil)
 	}
 	return v
 }
 
-// Signals returns the test harness for signal access.
-func (v *Volume) Signals() VolumeSignals { return v.signals }
-
-// Mount starts the background volume poll goroutine.
+// Unmount stops the poll goroutine.
+// Mount starts the background Volume poll goroutine.
 func (v *Volume) Mount(ctx context.Context) error {
 	v.ctx, v.cancel = context.WithCancel(ctx)
 	if v.svc != nil {
@@ -75,9 +68,9 @@ func (v *Volume) Unmount() error {
 
 // Render returns the volume render tree per state machine.
 func (v *Volume) Render() *ui.Node {
-	level := v.signals.Level.Get()
-	muted := v.signals.Muted.Get()
-	hasErr := v.signals.Err.Get()
+	level := v.Level.Get()
+	muted := v.Muted.Get()
+	hasErr := v.Err.Get()
 
 	if hasErr {
 		return errorRow(v.text, IconVolumeMutedSource)
@@ -133,10 +126,10 @@ func (v *Volume) Render() *ui.Node {
 func (v *Volume) refresh() {
 	level, muted, err := v.svc.Volume()
 	if err == nil {
-		v.signals.Level.Set(level)
-		v.signals.Muted.Set(muted)
+		v.Level.Set(level)
+		v.Muted.Set(muted)
 	}
-	v.signals.Err.Set(err != nil)
+	v.Err.Set(err != nil)
 }
 
 func (v *Volume) poll() {
@@ -149,10 +142,10 @@ func (v *Volume) poll() {
 		case <-ticker.C:
 			level, muted, err := v.svc.Volume()
 			if err == nil {
-				v.signals.Level.Set(level)
-				v.signals.Muted.Set(muted)
+				v.Level.Set(level)
+				v.Muted.Set(muted)
 			}
-			v.signals.Err.Set(err != nil)
+			v.Err.Set(err != nil)
 		}
 	}
 }

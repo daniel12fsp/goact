@@ -10,17 +10,12 @@ import (
 	"toolkit/ui"
 )
 
-// BatterySignals exposes Battery component signals for testing.
-type BatterySignals struct {
-	Capacity *signal.Signal[int]
-	Status   *signal.Signal[string]
-	HasInfo  *signal.Signal[bool]
-	Err      *signal.Signal[bool]
-}
-
 // Battery renders battery state with blink at low capacity (<15%).
 type Battery struct {
-	signals   BatterySignals
+	Capacity  *signal.Signal[int]
+	Status    *signal.Signal[string]
+	HasInfo   *signal.Signal[bool]
+	Err       *signal.Signal[bool]
 	svc       BatteryService
 	interval  time.Duration
 	text      textMeasurer
@@ -41,24 +36,21 @@ func NewBattery(svc BatteryService, pollInterval time.Duration) *Battery {
 		interval: pollInterval,
 		text:     defaultTextMeasurer,
 	}
-	b.signals.Capacity = signal.New(0)
-	b.signals.Status = signal.New("")
-	b.signals.HasInfo = signal.New(false)
-	b.signals.Err = signal.New(false)
+	b.Capacity = signal.New(0)
+	b.Status = signal.New("")
+	b.HasInfo = signal.New(false)
+	b.Err = signal.New(false)
 	if svc != nil {
 		capacity, status, err := svc.Battery()
 		if err == nil {
-			b.signals.Capacity.Set(capacity)
-			b.signals.Status.Set(status)
-			b.signals.HasInfo.Set(status != "")
+			b.Capacity.Set(capacity)
+			b.Status.Set(status)
+			b.HasInfo.Set(status != "")
 		}
-		b.signals.Err.Set(err != nil)
+		b.Err.Set(err != nil)
 	}
 	return b
 }
-
-// Signals returns the test harness for signal access.
-func (b *Battery) Signals() BatterySignals { return b.signals }
 
 // Mount starts the background Battery poll goroutine.
 func (b *Battery) Mount(ctx context.Context) error {
@@ -79,9 +71,9 @@ func (b *Battery) Unmount() error {
 
 // Render returns the Battery render tree per state machine.
 func (b *Battery) Render() *ui.Node {
-	hasInfo := b.signals.HasInfo.Get()
-	status := b.signals.Status.Get()
-	capacity := b.signals.Capacity.Get()
+	hasInfo := b.HasInfo.Get()
+	status := b.Status.Get()
+	capacity := b.Capacity.Get()
 
 	// Unavailable state: no battery hardware.
 	if !hasInfo || status == "" {
@@ -188,11 +180,11 @@ func (b *Battery) poll() {
 		case <-ticker.C:
 			capacity, status, err := b.svc.Battery()
 			if err == nil {
-				b.signals.Capacity.Set(capacity)
-				b.signals.Status.Set(status)
-				b.signals.HasInfo.Set(status != "")
+				b.Capacity.Set(capacity)
+				b.Status.Set(status)
+				b.HasInfo.Set(status != "")
 			}
-			b.signals.Err.Set(err != nil)
+			b.Err.Set(err != nil)
 		}
 	}
 }

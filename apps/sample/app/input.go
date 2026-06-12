@@ -1,7 +1,6 @@
 package app
 
 import (
-	"toolkit/core"
 	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/input"
@@ -33,20 +32,20 @@ var (
 
 // SampleInput is a stateful text input component.
 type SampleInput struct {
-	binding  *input.Binding
+	Binding  *input.Binding
 	text     string
 	cursor   int
 	selStart int
 	selEnd   int
-	label    *signal.Signal[string]
+	Label    *signal.Signal[string]
 }
 
 // NewSampleInput creates a text input with the given placeholder.
 func NewSampleInput(placeholder string) *SampleInput {
 	s := &SampleInput{
-		label: signal.New(""),
+		Label: signal.New(""),
 	}
-	s.binding = input.NewBinding(input.Props{Placeholder: placeholder}, input.NewState(&s.text, &s.cursor, &s.selStart, &s.selEnd))
+	s.Binding = input.NewBinding(input.Props{Placeholder: placeholder}, input.NewState(&s.text, &s.cursor, &s.selStart, &s.selEnd))
 	return s
 }
 
@@ -61,27 +60,16 @@ func (s *SampleInput) Render(props ui.ComponentProps) *ui.Node {
 		ui.ItemWidth(292),
 		ui.ItemHeight(42),
 	},
-		ui.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.binding.Props.Placeholder,
+		ui.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.Binding.Props.Placeholder,
 			ui.WithStyle(inputIdle),
 			ui.WithHover(inputHover),
 			ui.WithFocused(inputFocus),
-			ui.WithInputBinding(s.binding),
-			ui.OnChange(func(event render.Event) { s.label.Set(s.text) }),
+			ui.WithInputBinding(s.Binding),
+			ui.OnChange(func(event render.Event) { s.Label.Set(s.text) }),
 			ui.WithCursor(cursor.Text),
 			ui.WithInstanceKey("sample:input-field"),
 			ui.ItemWidth(292),
 			ui.ItemHeight(38),
 		),
 	)
-}
-
-// Binding returns the underlying input binding for focus routing.
-func (s *SampleInput) Binding() *input.Binding { return s.binding }
-
-// InputBinding returns the input binding reference for focus routing.
-func (s *SampleInput) InputBinding() core.InputBinding { return s.binding }
-
-// LabelSignal returns the label signal for testing.
-func (s *SampleInput) LabelSignal() *signal.Signal[string] {
-	return s.label
 }

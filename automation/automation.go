@@ -179,6 +179,9 @@ func renderApp(h *testkit.Harness, app core.AppDefinition) *render.RenderTree {
 		Width:  float64(h.Width()),
 		Height: float64(h.Height()),
 	})
+	if node.InstanceKey == "" {
+		node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
+	}
 	tree, _ := ui.Convert(node, context.Background(), nil)
 	h.Runtime.EndFrame()
 	return &tree
@@ -207,17 +210,10 @@ func dispatchEvents(h *testkit.Harness, app core.AppDefinition) {
 	pipeline.PropagateStatus(&tree.Root)
 	pipeline.PropagateFocus(&tree.Root)
 
-	// Build hit results: map each region to its owning target identity.
+	// Build hit results: the target identity is the region's InstanceKey.
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		var identity render.InstanceKey
-		if tfr, ok := app.(core.TargetForRegioner); ok {
-			identity = tfr.TargetForRegion(r)
-		}
-		if identity == "" {
-			identity = r.InstanceKey
-		}
-		hits[i] = core.HitResult{Target: identity, Region: r}
+		hits[i] = core.HitResult{Target: r.InstanceKey, Region: r}
 	}
 	pipeline.UpdateTree(hits)
 

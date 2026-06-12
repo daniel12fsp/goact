@@ -10,17 +10,12 @@ import (
 	"toolkit/ui"
 )
 
-// MicSignals exposes Microphone component signals for testing.
-type MicSignals struct {
-	Level *signal.Signal[float64]
-	Muted *signal.Signal[bool]
-	Err   *signal.Signal[bool]
-}
-
 // Microphone renders mic volume level and mute state.
 // State machine: Error → MutedDisplay → ActiveDisplay.
 type Microphone struct {
-	signals  MicSignals
+	Level    *signal.Signal[float64]
+	Muted    *signal.Signal[bool]
+	Err      *signal.Signal[bool]
 	svc      MicService
 	interval time.Duration
 	text     textMeasurer
@@ -39,24 +34,22 @@ func NewMicrophone(svc MicService, pollInterval time.Duration) *Microphone {
 		interval: pollInterval,
 		text:     defaultTextMeasurer,
 	}
-	m.signals.Level = signal.New(0.0)
-	m.signals.Muted = signal.New(false)
-	m.signals.Err = signal.New(false)
+	m.Level = signal.New(0.0)
+	m.Muted = signal.New(false)
+	m.Err = signal.New(false)
 	if svc != nil {
 		level, muted, err := svc.Mic()
 		if err == nil {
-			m.signals.Level.Set(level)
-			m.signals.Muted.Set(muted)
+			m.Level.Set(level)
+			m.Muted.Set(muted)
 		}
-		m.signals.Err.Set(err != nil)
+		m.Err.Set(err != nil)
 	}
 	return m
 }
 
-// Signals returns the test harness for signal access.
-func (m *Microphone) Signals() MicSignals { return m.signals }
-
-// Mount starts the background mic poll goroutine.
+// Unmount stops the poll goroutine.
+// Mount starts the background Microphone poll goroutine.
 func (m *Microphone) Mount(ctx context.Context) error {
 	m.ctx, m.cancel = context.WithCancel(ctx)
 	if m.svc != nil {
@@ -75,9 +68,9 @@ func (m *Microphone) Unmount() error {
 
 // Render returns the Microphone render tree per state machine.
 func (m *Microphone) Render() *ui.Node {
-	level := m.signals.Level.Get()
-	muted := m.signals.Muted.Get()
-	hasErr := m.signals.Err.Get()
+	level := m.Level.Get()
+	muted := m.Muted.Get()
+	hasErr := m.Err.Get()
 
 	if hasErr {
 		return errorRow(m.text, IconMicActiveSource)
@@ -137,10 +130,10 @@ func (m *Microphone) Render() *ui.Node {
 func (m *Microphone) refresh() {
 	level, muted, err := m.svc.Mic()
 	if err == nil {
-		m.signals.Level.Set(level)
-		m.signals.Muted.Set(muted)
+		m.Level.Set(level)
+		m.Muted.Set(muted)
 	}
-	m.signals.Err.Set(err != nil)
+	m.Err.Set(err != nil)
 }
 
 func (m *Microphone) poll() {
@@ -153,10 +146,10 @@ func (m *Microphone) poll() {
 		case <-ticker.C:
 			level, muted, err := m.svc.Mic()
 			if err == nil {
-				m.signals.Level.Set(level)
-				m.signals.Muted.Set(muted)
+				m.Level.Set(level)
+				m.Muted.Set(muted)
 			}
-			m.signals.Err.Set(err != nil)
+			m.Err.Set(err != nil)
 		}
 	}
 }

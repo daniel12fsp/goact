@@ -292,7 +292,7 @@ func TestMeldGutterClickDispatchesMerge(t *testing.T) {
 	// Build hit results.
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+		hits[i] = core.HitResult{Target: r.InstanceKey, Region: r}
 	}
 
 	pipeline := core.NewEventPipeline()
@@ -562,7 +562,7 @@ func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
 
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+		hits[i] = core.HitResult{Target: r.InstanceKey, Region: r}
 	}
 
 	pipeline := core.NewEventPipeline()

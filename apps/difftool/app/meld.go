@@ -7,8 +7,6 @@ import (
 
 	"toolkit/core"
 	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
@@ -554,19 +552,6 @@ func (m *Meld) RedoDepth() int {
 // Close releases resources.
 func (m *Meld) Close() error {
 	return nil
-}
-
-// TargetForRegion routes hit regions to stable pane identity keys.
-func (m *Meld) TargetForRegion(r layout.HitRegion) render.InstanceKey {
-	m.initPaneTargets()
-	switch string(r.InstanceKey) {
-	case diffPaneLeftKey:
-		return render.InstanceKey(diffPaneLeftKey)
-	case diffPaneRightKey:
-		return render.InstanceKey(diffPaneRightKey)
-	default:
-		return render.InstanceKey(m.NodeIdentity())
-	}
 }
 
 func (m *Meld) initPaneTargets() {

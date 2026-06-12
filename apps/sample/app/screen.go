@@ -2,8 +2,6 @@ package app
 
 import (
 	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -32,8 +30,8 @@ var (
 
 // SampleScreen is the top-level screen component implementing AppDefinition.
 type SampleScreen struct {
-	count *SampleCount
-	input *SampleInput
+	Count *SampleCount
+	Input *SampleInput
 }
 
 // DefaultSize returns "640px" x "480px".
@@ -42,8 +40,8 @@ func (s *SampleScreen) DefaultSize() (string, string) { return "640px", "480px" 
 // NewSampleScreen creates a new sample screen.
 func NewSampleScreen() *SampleScreen {
 	return &SampleScreen{
-		count: NewSampleCount(),
-		input: NewSampleInput("type here"),
+		Count: NewSampleCount(),
+		Input: NewSampleInput("type here"),
 	}
 }
 
@@ -64,26 +62,12 @@ func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
 				ui.Gap(16),
 			},
 				ui.Image(IconMicActiveSource, ui.WithStyle(iconMicStyle), ui.ItemWidth(16), ui.ItemHeight(16), ui.WithInstanceKey("sample:mic-icon")),
-				ui.Child(s.count),
-				ui.Child(s.input),
+				ui.Child(s.Count),
+				ui.Child(s.Input),
 			),
 		}, ui.WithStyle(cardStyle), ui.ItemWidth(360), ui.ItemHeight(210)),
 	)
 }
 
-// TargetForRegion maps hit regions back to the component that owns their state.
-func (s *SampleScreen) TargetForRegion(r layout.HitRegion) render.InstanceKey {
-	if r.InputBinding != nil && r.InputBinding == s.input.Binding() {
-		return render.InstanceKey(s.input.NodeIdentity())
-	}
-	return "sample-screen"
-}
-
 // Close releases resources.
 func (s *SampleScreen) Close() error { return nil }
-
-// Count returns the SampleCount child for testing.
-func (s *SampleScreen) Count() *SampleCount { return s.count }
-
-// Input returns the SampleInput child for testing.
-func (s *SampleScreen) Input() *SampleInput { return s.input }

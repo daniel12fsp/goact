@@ -172,9 +172,17 @@ func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState) *render.Rende
 
 	// Convert children
 	if len(n.Children) > 0 {
+		parentKey := string(n.InstanceKey)
 		rn.Children = make([]render.RenderNode, 0, len(n.Children))
-		for _, child := range n.Children {
+		for i, child := range n.Children {
 			if cn, ok := child.(*Node); ok && cn != nil {
+				if cn.InstanceKey == "" {
+					if parentKey != "" {
+						cn.InstanceKey = InstanceKey(fmt.Sprintf("%s:%d", parentKey, i))
+					} else {
+						cn.InstanceKey = InstanceKey(fmt.Sprintf(":%d", i))
+					}
+				}
 				converted := convertNode(cn, imgLoader, hs)
 				if converted != nil {
 					rn.Children = append(rn.Children, *converted)

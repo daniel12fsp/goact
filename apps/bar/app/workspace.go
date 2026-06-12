@@ -11,18 +11,14 @@ import (
 	"toolkit/ui"
 )
 
-// WorkspaceSignals exposes Workspace component signals for testing.
-type WorkspaceSignals struct {
+// Workspace renders workspace buttons with WM integration.
+// Buttons are reused by workspace ID across renders.
+type Workspace struct {
 	WMDetected   *signal.Signal[bool]
 	Err          *signal.Signal[bool]
 	ErrTransient *signal.Signal[bool]
 	Dirty        *signal.Signal[int]
-}
 
-// Workspace renders workspace buttons with WM integration.
-// Buttons are reused by workspace ID across renders.
-type Workspace struct {
-	signals    WorkspaceSignals
 	svc        WMService
 	interval   time.Duration
 	btnCache   map[string]*cachedButton
@@ -47,18 +43,15 @@ func NewWorkspace(svc WMService, pollInterval time.Duration) *Workspace {
 		interval: pollInterval,
 		btnCache: make(map[string]*cachedButton),
 	}
-	w.signals.WMDetected = signal.New(false)
-	w.signals.Err = signal.New(false)
-	w.signals.ErrTransient = signal.New(false)
-	w.signals.Dirty = signal.New(0)
+	w.WMDetected = signal.New(false)
+	w.Err = signal.New(false)
+	w.ErrTransient = signal.New(false)
+	w.Dirty = signal.New(0)
 	if svc != nil {
-		w.signals.WMDetected.Set(svc.Detect())
+		w.WMDetected.Set(svc.Detect())
 	}
 	return w
 }
-
-// Signals returns the test harness for signal access.
-func (w *Workspace) Signals() WorkspaceSignals { return w.signals }
 
 // Mount starts the background workspace poll goroutine.
 func (w *Workspace) Mount(ctx context.Context) error {
@@ -79,9 +72,9 @@ func (w *Workspace) Unmount() error {
 
 // Render returns the Workspace render tree per state machine.
 func (w *Workspace) Render() *ui.Node {
-	detected := w.signals.WMDetected.Get()
-	hasErr := w.signals.Err.Get()
-	transient := w.signals.ErrTransient.Get()
+	detected := w.WMDetected.Get()
+	hasErr := w.Err.Get()
+	transient := w.ErrTransient.Get()
 
 	// NotDetected state.
 	if !detected {
@@ -115,7 +108,7 @@ func (w *Workspace) Render() *ui.Node {
 	}
 
 	// Active state: render workspace buttons.
-	w.signals.Dirty.Get() // track dependency
+	w.Dirty.Get() // track dependency
 	ws := w.workspaces
 	if len(ws) == 0 {
 		return ui.Row([]ui.Option{
@@ -204,14 +197,14 @@ func (w *Workspace) refresh() {
 	}
 	ws, err := w.svc.GetWorkspaces()
 	if err != nil {
-		w.signals.Err.Set(true)
-		w.signals.ErrTransient.Set(isTransientWMError(err))
+		w.Err.Set(true)
+		w.ErrTransient.Set(isTransientWMError(err))
 		return
 	}
-	w.signals.Err.Set(false)
-	w.signals.ErrTransient.Set(false)
+	w.Err.Set(false)
+	w.ErrTransient.Set(false)
 	w.workspaces = ws
-	w.signals.Dirty.Set(w.signals.Dirty.Get() + 1)
+	w.Dirty.Set(w.Dirty.Get() + 1)
 }
 
 func (w *Workspace) poll() {
@@ -228,14 +221,14 @@ func (w *Workspace) poll() {
 			ws, err := w.svc.GetWorkspaces()
 			if err != nil {
 				transient := isTransientWMError(err)
-				w.signals.Err.Set(true)
-				w.signals.ErrTransient.Set(transient)
+				w.Err.Set(true)
+				w.ErrTransient.Set(transient)
 				continue
 			}
-			w.signals.Err.Set(false)
-			w.signals.ErrTransient.Set(false)
+			w.Err.Set(false)
+			w.ErrTransient.Set(false)
 			w.workspaces = ws
-			w.signals.Dirty.Set(w.signals.Dirty.Get() + 1)
+			w.Dirty.Set(w.Dirty.Get() + 1)
 		}
 	}
 }

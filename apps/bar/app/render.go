@@ -19,15 +19,15 @@ import (
 type Bar struct {
 	mu         sync.Mutex
 	mounted    bool
-	workspace  *Workspace
-	cpu        *CPU
-	ram        *RAM
-	disk       *Disk
-	battery    *Battery
-	volume     *Volume
-	microphone *Microphone
-	datetime   *DateTime
-	traybar    *TrayBar
+	Workspace  *Workspace
+	CPU        *CPU
+	RAM        *RAM
+	Disk       *Disk
+	Battery    *Battery
+	Volume     *Volume
+	Microphone *Microphone
+	DateTime   *DateTime
+	TrayBar    *TrayBar
 }
 
 // BarConfig holds service implementations and optional overrides.
@@ -52,15 +52,15 @@ func NewBar(cfg BarConfig) *Bar {
 		mp = DefaultDiskMountPoint
 	}
 	bar := &Bar{
-		workspace:  NewWorkspace(cfg.WMService, DefaultWorkspacePollInterval),
-		cpu:        NewCPU(cfg.CPUService, DefaultCPUPollInterval),
-		ram:        NewRAM(cfg.RAMService, DefaultRAMPollInterval),
-		disk:       NewDisk(cfg.DiskService, mp, DefaultDiskPollInterval),
-		battery:    NewBattery(cfg.BatteryService, DefaultBatteryPollInterval),
-		volume:     NewVolume(cfg.VolumeService, DefaultVolumePollInterval),
-		microphone: NewMicrophone(cfg.MicService, DefaultMicPollInterval),
-		datetime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
-		traybar:    NewTrayBar(cfg.TrayService),
+		Workspace:  NewWorkspace(cfg.WMService, DefaultWorkspacePollInterval),
+		CPU:        NewCPU(cfg.CPUService, DefaultCPUPollInterval),
+		RAM:        NewRAM(cfg.RAMService, DefaultRAMPollInterval),
+		Disk:       NewDisk(cfg.DiskService, mp, DefaultDiskPollInterval),
+		Battery:    NewBattery(cfg.BatteryService, DefaultBatteryPollInterval),
+		Volume:     NewVolume(cfg.VolumeService, DefaultVolumePollInterval),
+		Microphone: NewMicrophone(cfg.MicService, DefaultMicPollInterval),
+		DateTime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
+		TrayBar:    NewTrayBar(cfg.TrayService),
 	}
 	bar.setTextMeasurer(defaultTextMeasurer)
 	return bar
@@ -73,14 +73,14 @@ func (b *Bar) SetFontProvider(provider font.Provider) {
 }
 
 func (b *Bar) setTextMeasurer(text textMeasurer) {
-	b.cpu.text = text
-	b.ram.text = text
-	b.disk.text = text
-	b.battery.text = text
-	b.volume.text = text
-	b.microphone.text = text
-	b.datetime.text = text
-	b.traybar.text = text
+	b.CPU.text = text
+	b.RAM.text = text
+	b.Disk.text = text
+	b.Battery.text = text
+	b.Volume.text = text
+	b.Microphone.text = text
+	b.DateTime.text = text
+	b.TrayBar.text = text
 }
 
 // DefaultSize returns "100%" x "36px".
@@ -103,8 +103,8 @@ func (b *Bar) Mount(ctx context.Context) error {
 	b.mu.Unlock()
 
 	children := []ui.MountedComponent{
-		b.workspace, b.cpu, b.ram, b.disk, b.battery,
-		b.volume, b.microphone, b.datetime, b.traybar,
+		b.Workspace, b.CPU, b.RAM, b.Disk, b.Battery,
+		b.Volume, b.Microphone, b.DateTime, b.TrayBar,
 	}
 	mounted := make([]ui.MountedComponent, 0, len(children))
 	for _, child := range children {
@@ -139,8 +139,8 @@ func (b *Bar) Unmount() error {
 	b.mu.Unlock()
 
 	children := []ui.MountedComponent{
-		b.traybar, b.datetime, b.microphone, b.volume, b.battery,
-		b.disk, b.ram, b.cpu, b.workspace,
+		b.TrayBar, b.DateTime, b.Microphone, b.Volume, b.Battery,
+		b.Disk, b.RAM, b.CPU, b.Workspace,
 	}
 	var err error
 	for _, child := range children {
@@ -164,13 +164,13 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	metricsOpts := []ui.Option{ui.AlignItems(flex.AlignItemsCenter), ui.Gap(segmentGap)}
 	var metricsChildren []ui.NodeChild
 	for _, r := range []*ui.Node{
-		b.cpu.Render(),
-		b.ram.Render(),
-		b.disk.Render(),
-		b.battery.Render(),
-		b.volume.Render(),
-		b.microphone.Render(),
-		b.datetime.Render(),
+		b.CPU.Render(),
+		b.RAM.Render(),
+		b.Disk.Render(),
+		b.Battery.Render(),
+		b.Volume.Render(),
+		b.Microphone.Render(),
+		b.DateTime.Render(),
 	} {
 		if r != nil {
 			metricsChildren = append(metricsChildren, r)
@@ -184,7 +184,7 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 	if metricsRow != nil {
 		rightChildren = append(rightChildren, metricsRow)
 	}
-	if tr := b.traybar.Render(); tr != nil {
+	if tr := b.TrayBar.Render(); tr != nil {
 		rightChildren = append(rightChildren, tr)
 	}
 	rightRow := ui.Row(rightOpts, rightChildren...)
@@ -195,18 +195,7 @@ func (b *Bar) Render(vp flex.Rect) *ui.Node {
 		ui.JustifyContent(flex.JustifySpaceBetween),
 		ui.Gap(0),
 	},
-		b.workspace.Render(),
+		b.Workspace.Render(),
 		rightRow,
 	)
 }
-
-// Component accessors for testing.
-func (b *Bar) Workspace() *Workspace   { return b.workspace }
-func (b *Bar) CPU() *CPU               { return b.cpu }
-func (b *Bar) RAM() *RAM               { return b.ram }
-func (b *Bar) Disk() *Disk             { return b.disk }
-func (b *Bar) Battery() *Battery       { return b.battery }
-func (b *Bar) Volume() *Volume         { return b.volume }
-func (b *Bar) Microphone() *Microphone { return b.microphone }
-func (b *Bar) DateTime() *DateTime     { return b.datetime }
-func (b *Bar) TrayBar() *TrayBar       { return b.traybar }

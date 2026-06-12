@@ -25,7 +25,7 @@ func setupMeldPipeline(t *testing.T) (*Meld, *core.EventPipeline) {
 
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+		hits[i] = core.HitResult{Target: r.InstanceKey, Region: r}
 	}
 
 	pipeline := core.NewEventPipeline()

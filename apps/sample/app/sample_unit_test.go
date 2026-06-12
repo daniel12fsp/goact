@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	sampleapp "toolkit/apps/sample/app"
-	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/ui"
 )
@@ -17,12 +16,11 @@ func TestSampleCount_New(t *testing.T) {
 	if c == nil {
 		t.Fatal("NewSampleCount returned nil")
 	}
-	sig := c.CountSignal()
-	if sig == nil {
-		t.Fatal("CountSignal returned nil")
+	if c.Count == nil {
+		t.Fatal("Count field is nil")
 	}
-	if sig.Get() != 0 {
-		t.Errorf("initial count = %d, want 0", sig.Get())
+	if c.Count.Get() != 0 {
+		t.Errorf("initial count = %d, want 0", c.Count.Get())
 	}
 }
 
@@ -37,11 +35,9 @@ func TestSampleCount_NodeIdentity(t *testing.T) {
 func TestSampleCount_CountSignal(t *testing.T) {
 	t.Parallel()
 	c := sampleapp.NewSampleCount()
-	sig := c.CountSignal()
-
-	sig.Set(5)
-	if sig.Get() != 5 {
-		t.Errorf("count = %d, want 5", sig.Get())
+	c.Count.Set(5)
+	if c.Count.Get() != 5 {
+		t.Errorf("count = %d, want 5", c.Count.Get())
 	}
 }
 
@@ -102,7 +98,7 @@ func TestSampleCount_Render_Default(t *testing.T) {
 func TestSampleCount_Render_AfterSet(t *testing.T) {
 	t.Parallel()
 	c := sampleapp.NewSampleCount()
-	c.CountSignal().Set(7)
+	c.Count.Set(7)
 	node := c.Render(nil)
 
 	displayView := node.Children[1].(*ui.Node)
@@ -135,26 +131,24 @@ func TestSampleInput_NodeIdentity(t *testing.T) {
 func TestSampleInput_Binding(t *testing.T) {
 	t.Parallel()
 	in := sampleapp.NewSampleInput("placeholder")
-	b := in.Binding()
-	if b == nil {
-		t.Fatal("Binding returned nil")
+	if in.Binding == nil {
+		t.Fatal("Binding field is nil")
 	}
 }
 
 func TestSampleInput_LabelSignal(t *testing.T) {
 	t.Parallel()
 	in := sampleapp.NewSampleInput("placeholder")
-	ls := in.LabelSignal()
-	if ls == nil {
-		t.Fatal("LabelSignal returned nil")
+	if in.Label == nil {
+		t.Fatal("Label field is nil")
 	}
-	if ls.Get() != "" {
-		t.Errorf("initial label = %q, want empty", ls.Get())
+	if in.Label.Get() != "" {
+		t.Errorf("initial label = %q, want empty", in.Label.Get())
 	}
 
-	ls.Set("hello")
-	if ls.Get() != "hello" {
-		t.Errorf("label = %q, want %q", ls.Get(), "hello")
+	in.Label.Set("hello")
+	if in.Label.Get() != "hello" {
+		t.Errorf("label = %q, want %q", in.Label.Get(), "hello")
 	}
 }
 
@@ -180,30 +174,17 @@ func TestSampleInput_InputBinding(t *testing.T) {
 	t.Parallel()
 	in := sampleapp.NewSampleInput("placeholder")
 
-	// Verify the binding provider interface used by PropagateFocus.
-	type bindingProvider interface{ InputBinding() core.InputBinding }
-	bp, ok := interface{}(in).(bindingProvider)
-	if !ok {
-		t.Fatal("SampleInput does not implement InputBinding() core.InputBinding for PropagateFocus")
+	bp := in.Binding
+	if bp == nil {
+		t.Fatal("Binding field is nil")
 	}
 
-	fb := bp.InputBinding()
-	if fb == nil {
-		t.Fatal("InputBinding() returned nil")
-	}
-
-	// InputBinding() and Binding() must return the same binding instance.
-	if fb != in.Binding() {
-		t.Error("InputBinding() and Binding() returned different binding instances")
-	}
-
-	// Verify the binding supports cursor management used for caret blink:
-	// the pipeline calls Cursor(), SetCursor(), ScrollOffset(), EnsureCursorVisible.
+	// Verify the binding supports cursor management used for caret blink.
 	type cursorBinding interface {
 		Cursor() int
 		ScrollOffset() int
 	}
-	cb, ok := fb.(cursorBinding)
+	cb, ok := interface{}(bp).(cursorBinding)
 	if !ok {
 		t.Fatal("binding does not implement Cursor/ScrollOffset for caret blink")
 	}
@@ -221,7 +202,7 @@ func TestSampleInput_InputBinding(t *testing.T) {
 	type visibilityBinding interface {
 		EnsureCursorVisible(viewportWidth int, advances []int)
 	}
-	if _, ok2 := fb.(visibilityBinding); !ok2 {
+	if _, ok2 := interface{}(bp).(visibilityBinding); !ok2 {
 		t.Fatal("binding does not implement EnsureCursorVisible for caret scroll management")
 	}
 }
@@ -256,24 +237,22 @@ func TestSampleScreen_NodeIdentity(t *testing.T) {
 func TestSampleScreen_Count(t *testing.T) {
 	t.Parallel()
 	s := sampleapp.NewSampleScreen()
-	c := s.Count()
-	if c == nil {
-		t.Fatal("Count returned nil")
+	if s.Count == nil {
+		t.Fatal("Count field is nil")
 	}
-	if sig := c.CountSignal(); sig == nil {
-		t.Fatal("CountSignal returned nil")
+	if s.Count.Count == nil {
+		t.Fatal("Count.Count field is nil")
 	}
 }
 
 func TestSampleScreen_Input(t *testing.T) {
 	t.Parallel()
 	s := sampleapp.NewSampleScreen()
-	in := s.Input()
-	if in == nil {
-		t.Fatal("Input returned nil")
+	if s.Input == nil {
+		t.Fatal("Input field is nil")
 	}
-	if b := in.Binding(); b == nil {
-		t.Fatal("Input.Binding returned nil")
+	if s.Input.Binding == nil {
+		t.Fatal("Input.Binding field is nil")
 	}
 }
 

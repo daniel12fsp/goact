@@ -128,7 +128,7 @@ func TestSearchInput_Binding(t *testing.T) {
 	t.Parallel()
 	si := searchtower.NewSearchInput("search...")
 
-	b := si.Binding()
+	b := si.Binding
 	if b == nil {
 		t.Fatal("Binding returned nil")
 	}
@@ -295,7 +295,7 @@ func TestSearchTower_Input(t *testing.T) {
 	st := searchtower.NewSearchTower(
 		searchtower.NewDrunMode(),
 	)
-	if si := st.Input(); si == nil {
+	if si := st.Input; si == nil {
 		t.Fatal("Input returned nil")
 	}
 }
@@ -305,7 +305,7 @@ func TestSearchTower_List(t *testing.T) {
 	st := searchtower.NewSearchTower(
 		searchtower.NewDrunMode(),
 	)
-	if rl := st.List(); rl == nil {
+	if rl := st.List; rl == nil {
 		t.Fatal("List returned nil")
 	}
 }
@@ -341,7 +341,7 @@ func TestSearchTower_WithFakeMode(t *testing.T) {
 		},
 	}
 	st := searchtower.NewSearchTower(fm)
-	rl := st.List()
+	rl := st.List
 	e, ok := rl.Selected()
 	if !ok {
 		t.Fatal("no selection after init")

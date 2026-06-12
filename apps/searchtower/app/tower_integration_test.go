@@ -124,7 +124,7 @@ func TestIntegration_ListHasSelection(t *testing.T) {
 	}
 	st := searchtower.NewSearchTower(fm)
 
-	rl := st.List()
+	rl := st.List
 	e, ok := rl.Selected()
 	if !ok {
 		t.Fatal("no selection after init")
@@ -150,7 +150,7 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 
 	pipeline := core.NewEventPipeline()
 	pipeline.SetInputActivityCallback(func() { h.Runtime.ResetCursorBlink() })
-	pipeline.FocusManager().Focus(render.InstanceKey(st.Input().NodeIdentity()))
+	pipeline.FocusManager().Focus(render.InstanceKey(st.Input.NodeIdentity()))
 	pipeline.PropagateStatus(&tree.Root)
 	pipeline.PropagateFocus(&tree.Root)
 
@@ -196,7 +196,7 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 	tree, _ := ui.Convert(node, context.Background(), nil)
 
 	pipeline := core.NewEventPipeline()
-	pipeline.FocusManager().Focus(render.InstanceKey(st.Input().NodeIdentity()))
+	pipeline.FocusManager().Focus(render.InstanceKey(st.Input.NodeIdentity()))
 
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 	hits := make([]core.HitResult, len(regions))
@@ -210,7 +210,7 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 	pipeline.PropagateFocus(&tree.Root)
 
 	// Verify selection starts at first entry.
-	rl := st.List()
+	rl := st.List
 	e, ok := rl.Selected()
 	if !ok || e.Label != "Alpha" {
 		t.Fatalf("initial selection: %q, want Alpha", e.Label)
@@ -253,7 +253,7 @@ func TestIntegration_FilteredEntriesCount(t *testing.T) {
 	}
 	st := searchtower.NewSearchTower(fm)
 
-	rl := st.List()
+	rl := st.List
 	e, ok := rl.Selected()
 	if !ok {
 		t.Fatal("no selection")

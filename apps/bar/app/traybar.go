@@ -22,18 +22,14 @@ type TrayService interface {
 	Icons() []core.TrayIcon
 }
 
-// TrayBarSignals exposes TrayBar component signals for testing.
-type TrayBarSignals struct {
-	State *signal.Signal[core.TrayState]
-	Count *signal.Signal[int]
-	Err   *signal.Signal[bool]
-}
-
 // TrayBar renders the system tray icon area.
 // The component polls the tray service on a ticker, updating signals
 // when tray state or icon count changes.
 type TrayBar struct {
-	signals  TrayBarSignals
+	State *signal.Signal[core.TrayState]
+	Count *signal.Signal[int]
+	Err   *signal.Signal[bool]
+
 	svc      TrayService
 	interval time.Duration
 	iconSize int
@@ -64,31 +60,14 @@ func NewTrayBar(svc TrayService) *TrayBar {
 		iconSize: trayBarIconSize,
 		spacing:  trayBarSpacing,
 		text:     defaultTextMeasurer,
+		State:    signal.New(core.TrayStateUnavailable),
+		Count:    signal.New(0),
+		Err:      signal.New(false),
 	}
-}
-
-// initSignals initializes the signal set if nil.
-func (t *TrayBar) initSignals() {
-	if t.signals.State == nil {
-		t.signals.State = signal.New(core.TrayStateUnavailable)
-	}
-	if t.signals.Count == nil {
-		t.signals.Count = signal.New(0)
-	}
-	if t.signals.Err == nil {
-		t.signals.Err = signal.New(false)
-	}
-}
-
-// Signals returns the test harness for signal access.
-func (t *TrayBar) Signals() TrayBarSignals {
-	t.initSignals()
-	return t.signals
 }
 
 // Mount starts the background tray poll goroutine.
 func (t *TrayBar) Mount(ctx context.Context) error {
-	t.initSignals()
 	t.ctx, t.cancel = context.WithCancel(ctx)
 	go t.poll()
 	return nil
@@ -104,14 +83,12 @@ func (t *TrayBar) Unmount() error {
 
 // Render returns the traybar render tree per state machine.
 func (t *TrayBar) Render() *ui.Node {
-	t.initSignals()
-
 	// No tray service: render nothing (invisible component).
 	if _, ok := t.svc.(*nilTrayService); ok {
 		return nil
 	}
 
-	state := t.signals.State.Get()
+	state := t.State.Get()
 
 	switch state {
 	case core.TrayStateUnavailable:
@@ -149,7 +126,7 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 }
 
 func (t *TrayBar) renderIcons() *ui.Node {
-	t.signals.Count.Get() // track dependency
+	t.Count.Get() // track dependency
 
 	icons := t.svc.Icons()
 	if len(icons) == 0 {
@@ -182,13 +159,13 @@ func (t *TrayBar) poll() {
 			}
 
 			state := t.svc.State()
-			t.signals.State.Set(state)
+			t.State.Set(state)
 
 			icons := t.svc.Icons()
-			t.signals.Count.Set(len(icons))
+			t.Count.Set(len(icons))
 
 			// Err when tray is unavailable or busy.
-			t.signals.Err.Set(state == core.TrayStateUnavailable || state == core.TrayStateBusy)
+			t.Err.Set(state == core.TrayStateUnavailable || state == core.TrayStateBusy)
 		}
 	}
 }

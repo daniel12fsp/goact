@@ -54,8 +54,8 @@ func TestCPU_New(t *testing.T) {
 func TestCPU_Usage(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
-	c.Signals().Usage.Set(75.0)
-	if u := c.Signals().Usage.Get(); u != 75.0 {
+	c.Usage.Set(75.0)
+	if u := c.Usage.Get(); u != 75.0 {
 		t.Errorf("Usage = %f, want 75.0", u)
 	}
 }
@@ -63,12 +63,12 @@ func TestCPU_Usage(t *testing.T) {
 func TestCPU_HasUsage(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
-	c.Signals().HasUsage.Set(true)
-	if !c.Signals().HasUsage.Get() {
+	c.HasUsage.Set(true)
+	if !c.HasUsage.Get() {
 		t.Error("HasUsage should be true")
 	}
-	c.Signals().HasUsage.Set(false)
-	if c.Signals().HasUsage.Get() {
+	c.HasUsage.Set(false)
+	if c.HasUsage.Get() {
 		t.Error("HasUsage should be false after set")
 	}
 }
@@ -76,12 +76,12 @@ func TestCPU_HasUsage(t *testing.T) {
 func TestCPU_HasErr(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
-	c.Signals().Err.Set(true)
-	if !c.Signals().Err.Get() {
+	c.Err.Set(true)
+	if !c.Err.Get() {
 		t.Error("Err should be true")
 	}
-	c.Signals().Err.Set(false)
-	if c.Signals().Err.Get() {
+	c.Err.Set(false)
+	if c.Err.Get() {
 		t.Error("Err should be false after set")
 	}
 }
@@ -89,9 +89,9 @@ func TestCPU_HasErr(t *testing.T) {
 func TestCPU_Render_Normal(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
-	c.Signals().Usage.Set(42.0)
-	c.Signals().HasUsage.Set(true)
-	c.Signals().Err.Set(false)
+	c.Usage.Set(42.0)
+	c.HasUsage.Set(true)
+	c.Err.Set(false)
 
 	node := c.Render()
 	assertVisibleSegment(t, node)
@@ -117,7 +117,7 @@ func TestCPU_Render_Normal(t *testing.T) {
 func TestCPU_Render_Error(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
-	c.Signals().Err.Set(true)
+	c.Err.Set(true)
 
 	node := c.Render()
 	if len(node.Children) != 2 {
@@ -134,9 +134,9 @@ func TestCPU_Render_Error(t *testing.T) {
 func TestCPU_Render_NoUsage(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
-	c.Signals().Usage.Set(0.0)
-	c.Signals().HasUsage.Set(false)
-	c.Signals().Err.Set(false)
+	c.Usage.Set(0.0)
+	c.HasUsage.Set(false)
+	c.Err.Set(false)
 
 	// First poll (no HasUsage) — should show error.
 	node := c.Render()
@@ -155,17 +155,17 @@ func TestCPU_UsageTransition(t *testing.T) {
 	t.Parallel()
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
 	// No usage yet → error.
-	c.Signals().Usage.Set(0)
-	c.Signals().HasUsage.Set(false)
-	c.Signals().Err.Set(false)
+	c.Usage.Set(0)
+	c.HasUsage.Set(false)
+	c.Err.Set(false)
 	node := c.Render()
 	if tp := node.Children[1].(*ui.Node).Props.(*ui.TextProps); tp.Content != "ERR" {
 		t.Errorf("no usage: %q, want ERR", tp.Content)
 	}
 
 	// Now usage becomes available.
-	c.Signals().Usage.Set(25.0)
-	c.Signals().HasUsage.Set(true)
+	c.Usage.Set(25.0)
+	c.HasUsage.Set(true)
 	node = c.Render()
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
@@ -188,8 +188,8 @@ func TestVolume_New(t *testing.T) {
 func TestVolume_Level(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(75.0)
-	if l := v.Signals().Level.Get(); l != 75.0 {
+	v.Level.Set(75.0)
+	if l := v.Level.Get(); l != 75.0 {
 		t.Errorf("Level = %f, want 75.0", l)
 	}
 }
@@ -197,8 +197,8 @@ func TestVolume_Level(t *testing.T) {
 func TestVolume_Muted(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Muted.Set(true)
-	if !v.Signals().Muted.Get() {
+	v.Muted.Set(true)
+	if !v.Muted.Get() {
 		t.Error("Muted should be true")
 	}
 }
@@ -206,8 +206,8 @@ func TestVolume_Muted(t *testing.T) {
 func TestVolume_HasErr(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Err.Set(true)
-	if !v.Signals().Err.Get() {
+	v.Err.Set(true)
+	if !v.Err.Get() {
 		t.Error("HasErr should be true")
 	}
 }
@@ -215,9 +215,9 @@ func TestVolume_HasErr(t *testing.T) {
 func TestVolume_Render_Muted(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(50.0)
-	v.Signals().Muted.Set(true)
-	v.Signals().Err.Set(false)
+	v.Level.Set(50.0)
+	v.Muted.Set(true)
+	v.Err.Set(false)
 
 	node := v.Render()
 	assertVisibleSegment(t, node)
@@ -235,7 +235,7 @@ func TestVolume_Render_Muted(t *testing.T) {
 func TestVolume_Render_Error(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Err.Set(true)
+	v.Err.Set(true)
 
 	node := v.Render()
 	textNode := node.Children[1].(*ui.Node)
@@ -250,9 +250,9 @@ func TestVolume_ToggleMuteOnClick(t *testing.T) {
 	t.Parallel()
 	svc := &fakeVolumeService{level: 50, muted: false}
 	v := barapp.NewVolume(svc, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(50)
-	v.Signals().Muted.Set(false)
-	v.Signals().Err.Set(false)
+	v.Level.Set(50)
+	v.Muted.Set(false)
+	v.Err.Set(false)
 
 	node := v.Render()
 	fp, ok := node.Props.(*ui.FlexProps)
@@ -269,9 +269,9 @@ func TestVolume_AdjustOnScroll(t *testing.T) {
 	t.Parallel()
 	svc := &fakeVolumeService{level: 50}
 	v := barapp.NewVolume(svc, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(50)
-	v.Signals().Muted.Set(false)
-	v.Signals().Err.Set(false)
+	v.Level.Set(50)
+	v.Muted.Set(false)
+	v.Err.Set(false)
 
 	node := v.Render()
 	fp, ok := node.Props.(*ui.FlexProps)
@@ -291,9 +291,9 @@ func TestVolume_AdjustOnScroll(t *testing.T) {
 func TestVolume_Render_LowVolume(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(15.0)
-	v.Signals().Muted.Set(false)
-	v.Signals().Err.Set(false)
+	v.Level.Set(15.0)
+	v.Muted.Set(false)
+	v.Err.Set(false)
 
 	node := v.Render()
 	textNode := node.Children[1].(*ui.Node)
@@ -314,9 +314,9 @@ func TestVolume_Render_LowVolume(t *testing.T) {
 func TestVolume_Render_HighVolume(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(85.0)
-	v.Signals().Muted.Set(false)
-	v.Signals().Err.Set(false)
+	v.Level.Set(85.0)
+	v.Muted.Set(false)
+	v.Err.Set(false)
 
 	node := v.Render()
 	iconNode := node.Children[0].(*ui.Node)
@@ -330,9 +330,9 @@ func TestVolume_Render_HighVolume(t *testing.T) {
 func TestVolume_Render_MutedShowsMutedIcon(t *testing.T) {
 	t.Parallel()
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
-	v.Signals().Level.Set(50.0)
-	v.Signals().Muted.Set(true)
-	v.Signals().Err.Set(false)
+	v.Level.Set(50.0)
+	v.Muted.Set(true)
+	v.Err.Set(false)
 
 	node := v.Render()
 	iconNode := node.Children[0].(*ui.Node)
@@ -356,16 +356,16 @@ func TestRAM_New(t *testing.T) {
 func TestRAM_Signals(t *testing.T) {
 	t.Parallel()
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(7.2)
-	r.Signals().TotalGB.Set(15.6)
-	r.Signals().Percentage.Set(46)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(7.2)
+	r.TotalGB.Set(15.6)
+	r.Percentage.Set(46)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
-	if r.Signals().UsedGB.Get() != 7.2 {
+	if r.UsedGB.Get() != 7.2 {
 		t.Error("UsedGB mismatch")
 	}
-	if r.Signals().Percentage.Get() != 46 {
+	if r.Percentage.Get() != 46 {
 		t.Error("Percentage mismatch")
 	}
 }
@@ -373,11 +373,11 @@ func TestRAM_Signals(t *testing.T) {
 func TestRAM_Render_Normal(t *testing.T) {
 	t.Parallel()
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(7.2)
-	r.Signals().TotalGB.Set(15.6)
-	r.Signals().Percentage.Set(46)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(7.2)
+	r.TotalGB.Set(15.6)
+	r.Percentage.Set(46)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
 	node := r.Render()
 	assertVisibleSegment(t, node)
@@ -392,7 +392,7 @@ func TestRAM_Render_Normal(t *testing.T) {
 func TestRAM_Render_Error(t *testing.T) {
 	t.Parallel()
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().Err.Set(true)
+	r.Err.Set(true)
 
 	node := r.Render()
 	if len(node.Children) != 2 {
@@ -409,11 +409,11 @@ func TestRAM_Render_Error(t *testing.T) {
 func TestRAM_Render_Blink(t *testing.T) {
 	t.Parallel()
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(12.2)
-	r.Signals().TotalGB.Set(15.6)
-	r.Signals().Percentage.Set(82)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(12.2)
+	r.TotalGB.Set(15.6)
+	r.Percentage.Set(82)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
 	node := r.Render()
 	assertVisibleSegment(t, node)
@@ -425,11 +425,11 @@ func TestRAM_Render_Blink(t *testing.T) {
 
 func TestRAM_Render_BlinkToggles(t *testing.T) {
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(13.0)
-	r.Signals().TotalGB.Set(15.6)
-	r.Signals().Percentage.Set(85)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(13.0)
+	r.TotalGB.Set(15.6)
+	r.Percentage.Set(85)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
 	// First render — should be one blink state.
 	node1 := r.Render()
@@ -446,17 +446,17 @@ func TestRAM_Render_BlinkToggles(t *testing.T) {
 
 func TestRAM_Render_BlinkReturnsToNormal(t *testing.T) {
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(13.0)
-	r.Signals().TotalGB.Set(15.6)
-	r.Signals().Percentage.Set(85)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(13.0)
+	r.TotalGB.Set(15.6)
+	r.Percentage.Set(85)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
 	// Render once in blink state.
 	_ = r.Render()
 
 	// Drop below 80%.
-	r.Signals().Percentage.Set(70)
+	r.Percentage.Set(70)
 	node := r.Render()
 	textNode := node.Children[1].(*ui.Node)
 	if tp := textNode.Props.(*ui.TextProps); tp.Content != "13.0G/15.6G 70%" {
@@ -467,11 +467,11 @@ func TestRAM_Render_BlinkReturnsToNormal(t *testing.T) {
 func TestRAM_Render_ZeroTotal(t *testing.T) {
 	t.Parallel()
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(0)
-	r.Signals().TotalGB.Set(0)
-	r.Signals().Percentage.Set(0)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(0)
+	r.TotalGB.Set(0)
+	r.Percentage.Set(0)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
 	node := r.Render()
 	// ZeroTotal state: should show "0%" as a text-only row.
@@ -500,11 +500,11 @@ func TestDisk_New(t *testing.T) {
 func TestDisk_Render_Normal(t *testing.T) {
 	t.Parallel()
 	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
-	d.Signals().UsedGB.Set(120.5)
-	d.Signals().TotalGB.Set(500.0)
-	d.Signals().Percentage.Set(24)
-	d.Signals().HasMetrics.Set(true)
-	d.Signals().Err.Set(false)
+	d.UsedGB.Set(120.5)
+	d.TotalGB.Set(500.0)
+	d.Percentage.Set(24)
+	d.HasMetrics.Set(true)
+	d.Err.Set(false)
 
 	node := d.Render()
 	assertVisibleSegment(t, node)
@@ -519,11 +519,11 @@ func TestDisk_Render_Normal(t *testing.T) {
 func TestRAM_Render_SizesStorageLabelToContent(t *testing.T) {
 	t.Parallel()
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
-	r.Signals().UsedGB.Set(8.5)
-	r.Signals().TotalGB.Set(31.2)
-	r.Signals().Percentage.Set(27)
-	r.Signals().HasMetrics.Set(true)
-	r.Signals().Err.Set(false)
+	r.UsedGB.Set(8.5)
+	r.TotalGB.Set(31.2)
+	r.Percentage.Set(27)
+	r.HasMetrics.Set(true)
+	r.Err.Set(false)
 
 	node := r.Render()
 	assertMetricLabelFits(t, node, "8.5G/31.2G 27%")
@@ -532,11 +532,11 @@ func TestRAM_Render_SizesStorageLabelToContent(t *testing.T) {
 func TestDisk_Render_SizesStorageLabelToContent(t *testing.T) {
 	t.Parallel()
 	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
-	d.Signals().UsedGB.Set(76.7)
-	d.Signals().TotalGB.Set(91.9)
-	d.Signals().Percentage.Set(83)
-	d.Signals().HasMetrics.Set(true)
-	d.Signals().Err.Set(false)
+	d.UsedGB.Set(76.7)
+	d.TotalGB.Set(91.9)
+	d.Percentage.Set(83)
+	d.HasMetrics.Set(true)
+	d.Err.Set(false)
 
 	node := d.Render()
 	assertMetricLabelFits(t, node, "76.7G/91.9G 83%")
@@ -545,7 +545,7 @@ func TestDisk_Render_SizesStorageLabelToContent(t *testing.T) {
 func TestDisk_Render_Error(t *testing.T) {
 	t.Parallel()
 	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
-	d.Signals().Err.Set(true)
+	d.Err.Set(true)
 
 	node := d.Render()
 	textNode := node.Children[1].(*ui.Node)
@@ -559,11 +559,11 @@ func TestDisk_Render_Error(t *testing.T) {
 func TestDisk_Render_ZeroTotal(t *testing.T) {
 	t.Parallel()
 	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
-	d.Signals().UsedGB.Set(0)
-	d.Signals().TotalGB.Set(0)
-	d.Signals().Percentage.Set(0)
-	d.Signals().HasMetrics.Set(true)
-	d.Signals().Err.Set(false)
+	d.UsedGB.Set(0)
+	d.TotalGB.Set(0)
+	d.Percentage.Set(0)
+	d.HasMetrics.Set(true)
+	d.Err.Set(false)
 
 	node := d.Render()
 	// ZeroTotal state: should show "0%" as a text-only row.
@@ -592,8 +592,8 @@ func TestBattery_New(t *testing.T) {
 func TestBattery_Render_Unavailable(t *testing.T) {
 	t.Parallel()
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().HasInfo.Set(false)
-	b.Signals().Err.Set(false)
+	b.HasInfo.Set(false)
+	b.Err.Set(false)
 
 	node := b.Render()
 	textNode := node.Children[1].(*ui.Node)
@@ -607,10 +607,10 @@ func TestBattery_Render_Unavailable(t *testing.T) {
 func TestBattery_Render_Full(t *testing.T) {
 	t.Parallel()
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().Capacity.Set(100)
-	b.Signals().Status.Set("Full")
-	b.Signals().HasInfo.Set(true)
-	b.Signals().Err.Set(false)
+	b.Capacity.Set(100)
+	b.Status.Set("Full")
+	b.HasInfo.Set(true)
+	b.Err.Set(false)
 
 	node := b.Render()
 	if len(node.Children) != 2 {
@@ -621,10 +621,10 @@ func TestBattery_Render_Full(t *testing.T) {
 func TestBattery_Render_Charging(t *testing.T) {
 	t.Parallel()
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().Capacity.Set(75)
-	b.Signals().Status.Set("Charging")
-	b.Signals().HasInfo.Set(true)
-	b.Signals().Err.Set(false)
+	b.Capacity.Set(75)
+	b.Status.Set("Charging")
+	b.HasInfo.Set(true)
+	b.Err.Set(false)
 
 	node := b.Render()
 	if len(node.Children) != 2 {
@@ -635,10 +635,10 @@ func TestBattery_Render_Charging(t *testing.T) {
 func TestBattery_Render_Warning(t *testing.T) {
 	t.Parallel()
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().Capacity.Set(20)
-	b.Signals().Status.Set("Discharging")
-	b.Signals().HasInfo.Set(true)
-	b.Signals().Err.Set(false)
+	b.Capacity.Set(20)
+	b.Status.Set("Discharging")
+	b.HasInfo.Set(true)
+	b.Err.Set(false)
 
 	node := b.Render()
 	if len(node.Children) != 2 {
@@ -648,10 +648,10 @@ func TestBattery_Render_Warning(t *testing.T) {
 
 func TestBattery_Render_LowBlinkToggles(t *testing.T) {
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().Capacity.Set(5)
-	b.Signals().Status.Set("Discharging")
-	b.Signals().HasInfo.Set(true)
-	b.Signals().Err.Set(false)
+	b.Capacity.Set(5)
+	b.Status.Set("Discharging")
+	b.HasInfo.Set(true)
+	b.Err.Set(false)
 
 	// First render — BlinkOn (dim icon) or BlinkOff (red icon); text remains visible.
 	node1 := b.Render()
@@ -673,10 +673,10 @@ func TestBattery_Render_LowBlinkToggles(t *testing.T) {
 func TestBattery_Render_LowNonBlink(t *testing.T) {
 	t.Parallel()
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().Capacity.Set(10)
-	b.Signals().Status.Set("Discharging")
-	b.Signals().HasInfo.Set(true)
-	b.Signals().Err.Set(false)
+	b.Capacity.Set(10)
+	b.Status.Set("Discharging")
+	b.HasInfo.Set(true)
+	b.Err.Set(false)
 
 	// Render once to set blink state, then wait and check.
 	_ = b.Render()
@@ -691,10 +691,10 @@ func TestBattery_Render_LowNonBlink(t *testing.T) {
 func TestBattery_Render_Normal(t *testing.T) {
 	t.Parallel()
 	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
-	b.Signals().Capacity.Set(60)
-	b.Signals().Status.Set("Discharging")
-	b.Signals().HasInfo.Set(true)
-	b.Signals().Err.Set(false)
+	b.Capacity.Set(60)
+	b.Status.Set("Discharging")
+	b.HasInfo.Set(true)
+	b.Err.Set(false)
 
 	node := b.Render()
 	if len(node.Children) != 2 {
@@ -721,9 +721,9 @@ func TestMicrophone_New(t *testing.T) {
 func TestMicrophone_Render_Active(t *testing.T) {
 	t.Parallel()
 	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
-	m.Signals().Level.Set(75.0)
-	m.Signals().Muted.Set(false)
-	m.Signals().Err.Set(false)
+	m.Level.Set(75.0)
+	m.Muted.Set(false)
+	m.Err.Set(false)
 
 	node := m.Render()
 	assertVisibleSegment(t, node)
@@ -738,9 +738,9 @@ func TestMicrophone_Render_Active(t *testing.T) {
 func TestMicrophone_Render_Muted(t *testing.T) {
 	t.Parallel()
 	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
-	m.Signals().Level.Set(50.0)
-	m.Signals().Muted.Set(true)
-	m.Signals().Err.Set(false)
+	m.Level.Set(50.0)
+	m.Muted.Set(true)
+	m.Err.Set(false)
 
 	node := m.Render()
 	textNode := node.Children[1].(*ui.Node)
@@ -754,7 +754,7 @@ func TestMicrophone_Render_Muted(t *testing.T) {
 func TestMicrophone_Render_Error(t *testing.T) {
 	t.Parallel()
 	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
-	m.Signals().Err.Set(true)
+	m.Err.Set(true)
 
 	node := m.Render()
 	textNode := node.Children[1].(*ui.Node)
@@ -769,9 +769,9 @@ func TestMicrophone_ToggleMuteOnClick(t *testing.T) {
 	t.Parallel()
 	svc := &fakeMicService{level: 50, muted: false}
 	m := barapp.NewMicrophone(svc, barapp.DefaultMicPollInterval)
-	m.Signals().Level.Set(50)
-	m.Signals().Muted.Set(false)
-	m.Signals().Err.Set(false)
+	m.Level.Set(50)
+	m.Muted.Set(false)
+	m.Err.Set(false)
 
 	node := m.Render()
 	fp, ok := node.Props.(*ui.FlexProps)
@@ -788,9 +788,9 @@ func TestMicrophone_AdjustOnScroll(t *testing.T) {
 	t.Parallel()
 	svc := &fakeMicService{level: 50}
 	m := barapp.NewMicrophone(svc, barapp.DefaultMicPollInterval)
-	m.Signals().Level.Set(50)
-	m.Signals().Muted.Set(false)
-	m.Signals().Err.Set(false)
+	m.Level.Set(50)
+	m.Muted.Set(false)
+	m.Err.Set(false)
 
 	node := m.Render()
 	fp, ok := node.Props.(*ui.FlexProps)
@@ -820,7 +820,7 @@ func TestWorkspace_New(t *testing.T) {
 func TestWorkspace_Render_NotDetected(t *testing.T) {
 	t.Parallel()
 	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
-	w.Signals().WMDetected.Set(false)
+	w.WMDetected.Set(false)
 
 	node := w.Render()
 	if node == nil {
@@ -840,9 +840,9 @@ func TestWorkspace_Render_NotDetected(t *testing.T) {
 func TestWorkspace_Render_TransientError(t *testing.T) {
 	t.Parallel()
 	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
-	w.Signals().WMDetected.Set(true)
-	w.Signals().Err.Set(true)
-	w.Signals().ErrTransient.Set(true)
+	w.WMDetected.Set(true)
+	w.Err.Set(true)
+	w.ErrTransient.Set(true)
 
 	node := w.Render()
 	if node != nil {
@@ -853,9 +853,9 @@ func TestWorkspace_Render_TransientError(t *testing.T) {
 func TestWorkspace_Render_WMError(t *testing.T) {
 	t.Parallel()
 	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
-	w.Signals().WMDetected.Set(true)
-	w.Signals().Err.Set(true)
-	w.Signals().ErrTransient.Set(false)
+	w.WMDetected.Set(true)
+	w.Err.Set(true)
+	w.ErrTransient.Set(false)
 
 	node := w.Render()
 	if node == nil {
@@ -876,10 +876,10 @@ func TestWorkspace_Render_WMError(t *testing.T) {
 func TestWorkspace_Render_EmptyButtons(t *testing.T) {
 	t.Parallel()
 	w := barapp.NewWorkspace(&fakeWMService{detected: true}, barapp.DefaultWorkspacePollInterval)
-	w.Signals().WMDetected.Set(true)
-	w.Signals().Err.Set(false)
-	w.Signals().ErrTransient.Set(false)
-	w.Signals().Dirty.Get() // track dependency
+	w.WMDetected.Set(true)
+	w.Err.Set(false)
+	w.ErrTransient.Set(false)
+	w.Dirty.Get() // track dependency
 
 	node := w.Render()
 	// Active state with empty workspace list: empty row.
@@ -904,8 +904,8 @@ func TestDateTime_New(t *testing.T) {
 func TestDateTime_TimeStr(t *testing.T) {
 	t.Parallel()
 	d := barapp.NewDateTime(&fakeClockService{time: "3:45PM"}, barapp.DefaultClockTickInterval)
-	d.Signals().Time.Set("3:45PM")
-	if got := d.Signals().Time.Get(); got != "3:45PM" {
+	d.Time.Set("3:45PM")
+	if got := d.Time.Get(); got != "3:45PM" {
 		t.Errorf("TimeStr = %q, want %q", got, "3:45PM")
 	}
 }
@@ -913,7 +913,7 @@ func TestDateTime_TimeStr(t *testing.T) {
 func TestDateTime_Render(t *testing.T) {
 	t.Parallel()
 	d := barapp.NewDateTime(&fakeClockService{time: "4:20PM"}, barapp.DefaultClockTickInterval)
-	d.Signals().Time.Set("4:20PM")
+	d.Time.Set("4:20PM")
 
 	node := d.Render()
 	assertVisibleSegment(t, node)
@@ -958,28 +958,28 @@ func TestBar_DefaultSize(t *testing.T) {
 func TestBar_ComponentAccessors(t *testing.T) {
 	t.Parallel()
 	bar := barapp.NewBar(barapp.BarConfig{})
-	if c := bar.CPU(); c == nil {
+	if c := bar.CPU; c == nil {
 		t.Error("CPU returned nil")
 	}
-	if v := bar.Volume(); v == nil {
+	if v := bar.Volume; v == nil {
 		t.Error("Volume returned nil")
 	}
-	if d := bar.DateTime(); d == nil {
+	if d := bar.DateTime; d == nil {
 		t.Error("DateTime returned nil")
 	}
-	if r := bar.RAM(); r == nil {
+	if r := bar.RAM; r == nil {
 		t.Error("RAM returned nil")
 	}
-	if d := bar.Disk(); d == nil {
+	if d := bar.Disk; d == nil {
 		t.Error("Disk returned nil")
 	}
-	if b := bar.Battery(); b == nil {
+	if b := bar.Battery; b == nil {
 		t.Error("Battery returned nil")
 	}
-	if m := bar.Microphone(); m == nil {
+	if m := bar.Microphone; m == nil {
 		t.Error("Microphone returned nil")
 	}
-	if w := bar.Workspace(); w == nil {
+	if w := bar.Workspace; w == nil {
 		t.Error("Workspace returned nil")
 	}
 }
@@ -999,11 +999,11 @@ func TestBar_SetFontProviderUsesGlyphAdvances(t *testing.T) {
 		WMService:  &fakeWMService{},
 	})
 	bar.SetFontProvider(variableMetricFontProvider{})
-	bar.CPU().Signals().Usage.Set(42)
-	bar.CPU().Signals().HasUsage.Set(true)
-	bar.CPU().Signals().Err.Set(false)
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.CPU.Usage.Set(42)
+	bar.CPU.HasUsage.Set(true)
+	bar.CPU.Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
 	node := bar.Render(flex.Rect{Width: 1200, Height: 32})
 	rightRow := node.Children[1].(*ui.Node)
@@ -1032,37 +1032,37 @@ func TestBar_Render(t *testing.T) {
 	})
 
 	// Setup all component signals for a valid render.
-	bar.CPU().Signals().Usage.Set(42)
-	bar.CPU().Signals().HasUsage.Set(true)
-	bar.CPU().Signals().Err.Set(false)
+	bar.CPU.Usage.Set(42)
+	bar.CPU.HasUsage.Set(true)
+	bar.CPU.Err.Set(false)
 
-	bar.RAM().Signals().UsedGB.Set(7.2)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(46)
-	bar.RAM().Signals().HasMetrics.Set(true)
-	bar.RAM().Signals().Err.Set(false)
+	bar.RAM.UsedGB.Set(7.2)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(46)
+	bar.RAM.HasMetrics.Set(true)
+	bar.RAM.Err.Set(false)
 
-	bar.Disk().Signals().UsedGB.Set(120.5)
-	bar.Disk().Signals().TotalGB.Set(500.0)
-	bar.Disk().Signals().Percentage.Set(24)
-	bar.Disk().Signals().HasMetrics.Set(true)
-	bar.Disk().Signals().Err.Set(false)
+	bar.Disk.UsedGB.Set(120.5)
+	bar.Disk.TotalGB.Set(500.0)
+	bar.Disk.Percentage.Set(24)
+	bar.Disk.HasMetrics.Set(true)
+	bar.Disk.Err.Set(false)
 
-	bar.Battery().Signals().Capacity.Set(85)
-	bar.Battery().Signals().Status.Set("Discharging")
-	bar.Battery().Signals().HasInfo.Set(true)
-	bar.Battery().Signals().Err.Set(false)
+	bar.Battery.Capacity.Set(85)
+	bar.Battery.Status.Set("Discharging")
+	bar.Battery.HasInfo.Set(true)
+	bar.Battery.Err.Set(false)
 
-	bar.Volume().Signals().Level.Set(50)
-	bar.Volume().Signals().Muted.Set(false)
-	bar.Volume().Signals().Err.Set(false)
+	bar.Volume.Level.Set(50)
+	bar.Volume.Muted.Set(false)
+	bar.Volume.Err.Set(false)
 
-	bar.Microphone().Signals().Level.Set(30)
-	bar.Microphone().Signals().Muted.Set(false)
-	bar.Microphone().Signals().Err.Set(false)
+	bar.Microphone.Level.Set(30)
+	bar.Microphone.Muted.Set(false)
+	bar.Microphone.Err.Set(false)
 
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
 	vp := flex.Rect{Width: 1200, Height: 32}
 	node := bar.Render(vp)

@@ -11,18 +11,14 @@ import (
 	"toolkit/ui"
 )
 
-// RAMSignals exposes RAM component signals for testing.
-type RAMSignals struct {
+// RAM renders memory usage with a blink state machine at >=80%.
+type RAM struct {
 	UsedGB     *signal.Signal[float64]
 	TotalGB    *signal.Signal[float64]
 	Percentage *signal.Signal[int]
 	HasMetrics *signal.Signal[bool]
 	Err        *signal.Signal[bool]
-}
 
-// RAM renders memory usage with a blink state machine at >=80%.
-type RAM struct {
-	signals   RAMSignals
 	svc       RAMService
 	interval  time.Duration
 	text      textMeasurer
@@ -43,26 +39,23 @@ func NewRAM(svc RAMService, pollInterval time.Duration) *RAM {
 		interval: pollInterval,
 		text:     defaultTextMeasurer,
 	}
-	r.signals.UsedGB = signal.New(0.0)
-	r.signals.TotalGB = signal.New(0.0)
-	r.signals.Percentage = signal.New(0)
-	r.signals.HasMetrics = signal.New(false)
-	r.signals.Err = signal.New(false)
+	r.UsedGB = signal.New(0.0)
+	r.TotalGB = signal.New(0.0)
+	r.Percentage = signal.New(0)
+	r.HasMetrics = signal.New(false)
+	r.Err = signal.New(false)
 	if svc != nil {
 		usedGB, totalGB, pct, err := svc.RAM()
 		if err == nil {
-			r.signals.UsedGB.Set(usedGB)
-			r.signals.TotalGB.Set(totalGB)
-			r.signals.Percentage.Set(pct)
-			r.signals.HasMetrics.Set(true)
+			r.UsedGB.Set(usedGB)
+			r.TotalGB.Set(totalGB)
+			r.Percentage.Set(pct)
+			r.HasMetrics.Set(true)
 		}
-		r.signals.Err.Set(err != nil)
+		r.Err.Set(err != nil)
 	}
 	return r
 }
-
-// Signals returns the test harness for signal access.
-func (r *RAM) Signals() RAMSignals { return r.signals }
 
 // Mount starts the background RAM poll goroutine.
 func (r *RAM) Mount(ctx context.Context) error {
@@ -83,17 +76,17 @@ func (r *RAM) Unmount() error {
 
 // Render returns the RAM render tree per state machine.
 func (r *RAM) Render() *ui.Node {
-	hasErr := r.signals.Err.Get()
-	hasMetrics := r.signals.HasMetrics.Get()
+	hasErr := r.Err.Get()
+	hasMetrics := r.HasMetrics.Get()
 
 	// Error state.
 	if hasErr || !hasMetrics {
 		return errorRow(r.text, IconRAMSource)
 	}
 
-	usedGB := r.signals.UsedGB.Get()
-	totalGB := r.signals.TotalGB.Get()
-	pct := r.signals.Percentage.Get()
+	usedGB := r.UsedGB.Get()
+	totalGB := r.TotalGB.Get()
+	pct := r.Percentage.Get()
 
 	// ZeroTotal state.
 	if totalGB == 0 {
@@ -154,12 +147,12 @@ func (r *RAM) poll() {
 		case <-ticker.C:
 			usedGB, totalGB, pct, err := r.svc.RAM()
 			if err == nil {
-				r.signals.UsedGB.Set(usedGB)
-				r.signals.TotalGB.Set(totalGB)
-				r.signals.Percentage.Set(pct)
-				r.signals.HasMetrics.Set(true)
+				r.UsedGB.Set(usedGB)
+				r.TotalGB.Set(totalGB)
+				r.Percentage.Set(pct)
+				r.HasMetrics.Set(true)
 			}
-			r.signals.Err.Set(err != nil)
+			r.Err.Set(err != nil)
 		}
 	}
 }

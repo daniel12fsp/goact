@@ -22,24 +22,13 @@ type systemClock struct{}
 func (systemClock) Now() time.Time                  { return time.Now() }
 func (systemClock) Since(t time.Time) time.Duration { return time.Since(t) }
 
-// TargetForRegioner is an optional interface apps implement to map
-// layout hit regions to the correct event target identity.
-type TargetForRegioner interface {
-	TargetForRegion(r layout.HitRegion) render.InstanceKey
-}
-
 // buildHitResults constructs HitResult slices from layout regions.
-func buildHitResults(app AppDefinition, regions []layout.HitRegion) []HitResult {
+// The target identity is the region's InstanceKey, which is always non-empty
+// after ui.Convert auto-generates keys for nodes without explicit ones.
+func buildHitResults(regions []layout.HitRegion) []HitResult {
 	hits := make([]HitResult, len(regions))
 	for i, r := range regions {
-		var identity render.InstanceKey
-		if tfr, ok := app.(TargetForRegioner); ok {
-			identity = tfr.TargetForRegion(r)
-		}
-		if identity == "" {
-			identity = r.InstanceKey
-		}
-		hits[i] = HitResult{Target: identity, Region: r}
+		hits[i] = HitResult{Target: r.InstanceKey, Region: r}
 	}
 	return hits
 }
@@ -90,6 +79,9 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 	var tree render.RenderTree
 	s.tracker.Track(func() {
 		node := app.Render(vp)
+		if node.InstanceKey == "" {
+			node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
+		}
 		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader)
 	})
 
@@ -98,7 +90,7 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 
 	// First layout pass builds hit regions so auto-focus can be resolved.
 	_, regions := layout.LayoutNode(&tree.Root, vp)
-	hits := buildHitResults(app, regions)
+	hits := buildHitResults(regions)
 	registerAutoFocusTargets(s.pipeline, hits)
 	s.pipeline.UpdateTree(hits)
 

@@ -34,37 +34,37 @@ func TestBarIntegration_DefaultRender(t *testing.T) {
 	})
 
 	// Setup all signals for a valid render.
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
-	bar.CPU().Signals().Usage.Set(25)
-	bar.CPU().Signals().HasUsage.Set(true)
-	bar.CPU().Signals().Err.Set(false)
+	bar.CPU.Usage.Set(25)
+	bar.CPU.HasUsage.Set(true)
+	bar.CPU.Err.Set(false)
 
-	bar.RAM().Signals().UsedGB.Set(7.2)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(46)
-	bar.RAM().Signals().HasMetrics.Set(true)
-	bar.RAM().Signals().Err.Set(false)
+	bar.RAM.UsedGB.Set(7.2)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(46)
+	bar.RAM.HasMetrics.Set(true)
+	bar.RAM.Err.Set(false)
 
-	bar.Disk().Signals().UsedGB.Set(120.5)
-	bar.Disk().Signals().TotalGB.Set(500.0)
-	bar.Disk().Signals().Percentage.Set(24)
-	bar.Disk().Signals().HasMetrics.Set(true)
-	bar.Disk().Signals().Err.Set(false)
+	bar.Disk.UsedGB.Set(120.5)
+	bar.Disk.TotalGB.Set(500.0)
+	bar.Disk.Percentage.Set(24)
+	bar.Disk.HasMetrics.Set(true)
+	bar.Disk.Err.Set(false)
 
-	bar.Battery().Signals().Capacity.Set(85)
-	bar.Battery().Signals().Status.Set("Discharging")
-	bar.Battery().Signals().HasInfo.Set(true)
-	bar.Battery().Signals().Err.Set(false)
+	bar.Battery.Capacity.Set(85)
+	bar.Battery.Status.Set("Discharging")
+	bar.Battery.HasInfo.Set(true)
+	bar.Battery.Err.Set(false)
 
-	bar.Volume().Signals().Level.Set(50)
-	bar.Volume().Signals().Muted.Set(false)
-	bar.Volume().Signals().Err.Set(false)
+	bar.Volume.Level.Set(50)
+	bar.Volume.Muted.Set(false)
+	bar.Volume.Err.Set(false)
 
-	bar.Microphone().Signals().Level.Set(30)
-	bar.Microphone().Signals().Muted.Set(false)
-	bar.Microphone().Signals().Err.Set(false)
+	bar.Microphone.Level.Set(30)
+	bar.Microphone.Muted.Set(false)
+	bar.Microphone.Err.Set(false)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_default"),
@@ -88,36 +88,36 @@ func TestBarIntegration_CPUError(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
-	bar.CPU().Signals().Err.Set(true)
-	bar.CPU().Signals().HasUsage.Set(false)
+	bar.CPU.Err.Set(true)
+	bar.CPU.HasUsage.Set(false)
 
-	bar.RAM().Signals().UsedGB.Set(7.2)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(46)
-	bar.RAM().Signals().HasMetrics.Set(true)
-	bar.RAM().Signals().Err.Set(false)
+	bar.RAM.UsedGB.Set(7.2)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(46)
+	bar.RAM.HasMetrics.Set(true)
+	bar.RAM.Err.Set(false)
 
-	bar.Disk().Signals().UsedGB.Set(120.5)
-	bar.Disk().Signals().TotalGB.Set(500.0)
-	bar.Disk().Signals().Percentage.Set(24)
-	bar.Disk().Signals().HasMetrics.Set(true)
-	bar.Disk().Signals().Err.Set(false)
+	bar.Disk.UsedGB.Set(120.5)
+	bar.Disk.TotalGB.Set(500.0)
+	bar.Disk.Percentage.Set(24)
+	bar.Disk.HasMetrics.Set(true)
+	bar.Disk.Err.Set(false)
 
-	bar.Battery().Signals().Capacity.Set(85)
-	bar.Battery().Signals().Status.Set("Discharging")
-	bar.Battery().Signals().HasInfo.Set(true)
-	bar.Battery().Signals().Err.Set(false)
+	bar.Battery.Capacity.Set(85)
+	bar.Battery.Status.Set("Discharging")
+	bar.Battery.HasInfo.Set(true)
+	bar.Battery.Err.Set(false)
 
-	bar.Volume().Signals().Level.Set(50)
-	bar.Volume().Signals().Muted.Set(false)
-	bar.Volume().Signals().Err.Set(false)
+	bar.Volume.Level.Set(50)
+	bar.Volume.Muted.Set(false)
+	bar.Volume.Err.Set(false)
 
-	bar.Microphone().Signals().Level.Set(30)
-	bar.Microphone().Signals().Muted.Set(false)
-	bar.Microphone().Signals().Err.Set(false)
+	bar.Microphone.Level.Set(30)
+	bar.Microphone.Muted.Set(false)
+	bar.Microphone.Err.Set(false)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_cpu_err"),
@@ -141,37 +141,37 @@ func TestBarIntegration_VolumeMuted(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
-	bar.CPU().Signals().Usage.Set(25)
-	bar.CPU().Signals().HasUsage.Set(true)
-	bar.CPU().Signals().Err.Set(false)
+	bar.CPU.Usage.Set(25)
+	bar.CPU.HasUsage.Set(true)
+	bar.CPU.Err.Set(false)
 
-	bar.RAM().Signals().UsedGB.Set(7.2)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(46)
-	bar.RAM().Signals().HasMetrics.Set(true)
-	bar.RAM().Signals().Err.Set(false)
+	bar.RAM.UsedGB.Set(7.2)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(46)
+	bar.RAM.HasMetrics.Set(true)
+	bar.RAM.Err.Set(false)
 
-	bar.Disk().Signals().UsedGB.Set(120.5)
-	bar.Disk().Signals().TotalGB.Set(500.0)
-	bar.Disk().Signals().Percentage.Set(24)
-	bar.Disk().Signals().HasMetrics.Set(true)
-	bar.Disk().Signals().Err.Set(false)
+	bar.Disk.UsedGB.Set(120.5)
+	bar.Disk.TotalGB.Set(500.0)
+	bar.Disk.Percentage.Set(24)
+	bar.Disk.HasMetrics.Set(true)
+	bar.Disk.Err.Set(false)
 
-	bar.Battery().Signals().Capacity.Set(85)
-	bar.Battery().Signals().Status.Set("Discharging")
-	bar.Battery().Signals().HasInfo.Set(true)
-	bar.Battery().Signals().Err.Set(false)
+	bar.Battery.Capacity.Set(85)
+	bar.Battery.Status.Set("Discharging")
+	bar.Battery.HasInfo.Set(true)
+	bar.Battery.Err.Set(false)
 
-	bar.Volume().Signals().Level.Set(50)
-	bar.Volume().Signals().Muted.Set(true)
-	bar.Volume().Signals().Err.Set(false)
+	bar.Volume.Level.Set(50)
+	bar.Volume.Muted.Set(true)
+	bar.Volume.Err.Set(false)
 
-	bar.Microphone().Signals().Level.Set(30)
-	bar.Microphone().Signals().Muted.Set(false)
-	bar.Microphone().Signals().Err.Set(false)
+	bar.Microphone.Level.Set(30)
+	bar.Microphone.Muted.Set(false)
+	bar.Microphone.Err.Set(false)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_vol_muted"),
@@ -195,35 +195,35 @@ func TestBarIntegration_VolumeError(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
-	bar.CPU().Signals().Usage.Set(25)
-	bar.CPU().Signals().HasUsage.Set(true)
-	bar.CPU().Signals().Err.Set(false)
+	bar.CPU.Usage.Set(25)
+	bar.CPU.HasUsage.Set(true)
+	bar.CPU.Err.Set(false)
 
-	bar.RAM().Signals().UsedGB.Set(7.2)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(46)
-	bar.RAM().Signals().HasMetrics.Set(true)
-	bar.RAM().Signals().Err.Set(false)
+	bar.RAM.UsedGB.Set(7.2)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(46)
+	bar.RAM.HasMetrics.Set(true)
+	bar.RAM.Err.Set(false)
 
-	bar.Disk().Signals().UsedGB.Set(120.5)
-	bar.Disk().Signals().TotalGB.Set(500.0)
-	bar.Disk().Signals().Percentage.Set(24)
-	bar.Disk().Signals().HasMetrics.Set(true)
-	bar.Disk().Signals().Err.Set(false)
+	bar.Disk.UsedGB.Set(120.5)
+	bar.Disk.TotalGB.Set(500.0)
+	bar.Disk.Percentage.Set(24)
+	bar.Disk.HasMetrics.Set(true)
+	bar.Disk.Err.Set(false)
 
-	bar.Battery().Signals().Capacity.Set(85)
-	bar.Battery().Signals().Status.Set("Discharging")
-	bar.Battery().Signals().HasInfo.Set(true)
-	bar.Battery().Signals().Err.Set(false)
+	bar.Battery.Capacity.Set(85)
+	bar.Battery.Status.Set("Discharging")
+	bar.Battery.HasInfo.Set(true)
+	bar.Battery.Err.Set(false)
 
-	bar.Volume().Signals().Err.Set(true)
+	bar.Volume.Err.Set(true)
 
-	bar.Microphone().Signals().Level.Set(30)
-	bar.Microphone().Signals().Muted.Set(false)
-	bar.Microphone().Signals().Err.Set(false)
+	bar.Microphone.Level.Set(30)
+	bar.Microphone.Muted.Set(false)
+	bar.Microphone.Err.Set(false)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_vol_err"),
@@ -247,9 +247,9 @@ func TestBarIntegration_RAMBlink(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 	setupAllSignals(bar)
-	bar.RAM().Signals().UsedGB.Set(13.0)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(85)
+	bar.RAM.UsedGB.Set(13.0)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(85)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_ram_blink"),
@@ -273,8 +273,8 @@ func TestBarIntegration_BatteryLow(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 	setupAllSignals(bar)
-	bar.Battery().Signals().Capacity.Set(10)
-	bar.Battery().Signals().Status.Set("Discharging")
+	bar.Battery.Capacity.Set(10)
+	bar.Battery.Status.Set("Discharging")
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_battery_low"),
@@ -298,7 +298,7 @@ func TestBarIntegration_MicMuted(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 	setupAllSignals(bar)
-	bar.Microphone().Signals().Muted.Set(true)
+	bar.Microphone.Muted.Set(true)
 
 	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
 		Golden: goldenPath("bar_mic_muted"),
@@ -340,35 +340,35 @@ func TestBarIntegration_Lifecycle_DoubleStart(t *testing.T) {
 
 // setupAllSignals initializes all component signals to a valid default state.
 func setupAllSignals(bar *barapp.Bar) {
-	bar.Workspace().Signals().WMDetected.Set(true)
-	bar.Workspace().Signals().Err.Set(false)
+	bar.Workspace.WMDetected.Set(true)
+	bar.Workspace.Err.Set(false)
 
-	bar.CPU().Signals().Usage.Set(25)
-	bar.CPU().Signals().HasUsage.Set(true)
-	bar.CPU().Signals().Err.Set(false)
+	bar.CPU.Usage.Set(25)
+	bar.CPU.HasUsage.Set(true)
+	bar.CPU.Err.Set(false)
 
-	bar.RAM().Signals().UsedGB.Set(7.2)
-	bar.RAM().Signals().TotalGB.Set(15.6)
-	bar.RAM().Signals().Percentage.Set(46)
-	bar.RAM().Signals().HasMetrics.Set(true)
-	bar.RAM().Signals().Err.Set(false)
+	bar.RAM.UsedGB.Set(7.2)
+	bar.RAM.TotalGB.Set(15.6)
+	bar.RAM.Percentage.Set(46)
+	bar.RAM.HasMetrics.Set(true)
+	bar.RAM.Err.Set(false)
 
-	bar.Disk().Signals().UsedGB.Set(120.5)
-	bar.Disk().Signals().TotalGB.Set(500.0)
-	bar.Disk().Signals().Percentage.Set(24)
-	bar.Disk().Signals().HasMetrics.Set(true)
-	bar.Disk().Signals().Err.Set(false)
+	bar.Disk.UsedGB.Set(120.5)
+	bar.Disk.TotalGB.Set(500.0)
+	bar.Disk.Percentage.Set(24)
+	bar.Disk.HasMetrics.Set(true)
+	bar.Disk.Err.Set(false)
 
-	bar.Battery().Signals().Capacity.Set(85)
-	bar.Battery().Signals().Status.Set("Discharging")
-	bar.Battery().Signals().HasInfo.Set(true)
-	bar.Battery().Signals().Err.Set(false)
+	bar.Battery.Capacity.Set(85)
+	bar.Battery.Status.Set("Discharging")
+	bar.Battery.HasInfo.Set(true)
+	bar.Battery.Err.Set(false)
 
-	bar.Volume().Signals().Level.Set(50)
-	bar.Volume().Signals().Muted.Set(false)
-	bar.Volume().Signals().Err.Set(false)
+	bar.Volume.Level.Set(50)
+	bar.Volume.Muted.Set(false)
+	bar.Volume.Err.Set(false)
 
-	bar.Microphone().Signals().Level.Set(30)
-	bar.Microphone().Signals().Muted.Set(false)
-	bar.Microphone().Signals().Err.Set(false)
+	bar.Microphone.Level.Set(30)
+	bar.Microphone.Muted.Set(false)
+	bar.Microphone.Err.Set(false)
 }

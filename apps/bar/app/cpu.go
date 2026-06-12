@@ -9,17 +9,13 @@ import (
 	"toolkit/ui"
 )
 
-// CPUSignals exposes CPU component signals for testing.
-type CPUSignals struct {
-	Usage    *signal.Signal[float64]
-	HasUsage *signal.Signal[bool]
-	Err      *signal.Signal[bool]
-}
-
 // CPU renders CPU usage from signals and runs its own poll goroutine.
 // First poll seeds the delta; second poll produces the first real value.
 type CPU struct {
-	signals   CPUSignals
+	Usage    *signal.Signal[float64]
+	HasUsage *signal.Signal[bool]
+	Err      *signal.Signal[bool]
+
 	svc       CPUService
 	interval  time.Duration
 	text      textMeasurer
@@ -40,9 +36,9 @@ func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 		interval: pollInterval,
 		text:     defaultTextMeasurer,
 	}
-	c.signals.Usage = signal.New(0.0)
-	c.signals.HasUsage = signal.New(false)
-	c.signals.Err = signal.New(false)
+	c.Usage = signal.New(0.0)
+	c.HasUsage = signal.New(false)
+	c.Err = signal.New(false)
 	if svc != nil {
 		// First call seeds the delta baseline.
 		usage1, err1 := svc.CPU()
@@ -55,8 +51,6 @@ func NewCPU(svc CPUService, pollInterval time.Duration) *CPU {
 	}
 	return c
 }
-
-func (c *CPU) Signals() CPUSignals { return c.signals }
 
 // Mount starts the background CPU poll goroutine.
 func (c *CPU) Mount(ctx context.Context) error {
@@ -77,26 +71,26 @@ func (c *CPU) Unmount() error {
 
 // Render returns the CPU render tree.
 func (c *CPU) Render() *ui.Node {
-	hasErr := c.signals.Err.Get()
-	hasUsage := c.signals.HasUsage.Get()
+	hasErr := c.Err.Get()
+	hasUsage := c.HasUsage.Get()
 
 	if hasErr || !hasUsage {
 		return errorRow(c.text, IconCPUSource)
 	}
 
-	usage := c.signals.Usage.Get()
+	usage := c.Usage.Get()
 	return metricRow(c.text, IconCPUSource, fmt.Sprintf("%.0f%%", usage),
 		cpuSegmentStyle, cpuIconStyle, cpuTextStyle,
 		"bar:cpu")
 }
 
 func (c *CPU) paint(usage float64, err bool) {
-	c.signals.Usage.Set(usage)
-	c.signals.Err.Set(err)
+	c.Usage.Set(usage)
+	c.Err.Set(err)
 	if !err {
 		c.pollCount++
 		if c.pollCount >= 2 {
-			c.signals.HasUsage.Set(true)
+			c.HasUsage.Set(true)
 		}
 	}
 }

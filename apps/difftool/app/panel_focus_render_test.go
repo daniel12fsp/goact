@@ -23,7 +23,7 @@ func TestFocusedPaneStatusDrivesSinglePanelBorder(t *testing.T) {
 	hits := make([]core.HitResult, len(regions))
 	pipeline := core.NewEventPipeline()
 	for i, r := range regions {
-		hits[i] = core.HitResult{Target: m.TargetForRegion(r), Region: r}
+		hits[i] = core.HitResult{Target: r.InstanceKey, Region: r}
 		if hits[i].Target != "" && r.AutoFocus {
 			pipeline.SetAutoFocusTarget(hits[i].Target, true)
 		}

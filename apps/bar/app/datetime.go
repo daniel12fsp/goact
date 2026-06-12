@@ -9,14 +9,10 @@ import (
 	"toolkit/ui"
 )
 
-// DatetimeSignals exposes DateTime component signals for testing.
-type DatetimeSignals struct {
-	Time *signal.Signal[string]
-}
-
 // DateTime renders the current time from a signal and runs its own poll goroutine.
 type DateTime struct {
-	signals  DatetimeSignals
+	Time *signal.Signal[string]
+
 	svc      ClockService
 	interval time.Duration
 	text     textMeasurer
@@ -41,12 +37,9 @@ func NewDateTime(svc ClockService, pollInterval time.Duration) *DateTime {
 			timeText = now
 		}
 	}
-	d.signals.Time = signal.New(timeText)
+	d.Time = signal.New(timeText)
 	return d
 }
-
-// Signals returns the test harness for signal access.
-func (d *DateTime) Signals() DatetimeSignals { return d.signals }
 
 // Mount starts the background clock poll goroutine.
 func (d *DateTime) Mount(ctx context.Context) error {
@@ -67,7 +60,7 @@ func (d *DateTime) Unmount() error {
 
 // Render returns the datetime render tree.
 func (d *DateTime) Render() *ui.Node {
-	label := d.signals.Time.Get()
+	label := d.Time.Get()
 	return ui.Row([]ui.Option{
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
@@ -88,7 +81,7 @@ func (d *DateTime) poll() {
 		case <-d.ctx.Done():
 			return
 		case <-ticker.C:
-			d.signals.Time.Set(d.svc.Now())
+			d.Time.Set(d.svc.Now())
 		}
 	}
 }

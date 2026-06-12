@@ -1,7 +1,6 @@
 package app
 
 import (
-	"toolkit/core"
 	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/input"
@@ -15,7 +14,7 @@ const inputKey = "search-tower:input"
 // Key events (Escape, Enter, Up, Down) are routed to the tower
 // via callbacks.
 type SearchInput struct {
-	binding *input.Binding
+	Binding *input.Binding
 	text    string
 	cursor  int
 	selSt   int
@@ -32,11 +31,11 @@ func NewSearchInput(placeholder string) *SearchInput {
 		text:   "",
 		cursor: 0,
 	}
-	si.binding = input.NewBinding(
+	si.Binding = input.NewBinding(
 		input.Props{Placeholder: placeholder},
 		input.NewState(&si.text, &si.cursor, &si.selSt, &si.selEnd),
 	)
-	si.binding.OnTextChanged(func(oldText, newText string) {
+	si.Binding.OnTextChanged(func(oldText, newText string) {
 		if si.onChanged != nil {
 			si.onChanged(newText)
 		}
@@ -46,12 +45,6 @@ func NewSearchInput(placeholder string) *SearchInput {
 
 // NodeIdentity returns the instance key for focus routing.
 func (s *SearchInput) NodeIdentity() string { return inputKey }
-
-// Binding returns the underlying input binding.
-func (s *SearchInput) Binding() *input.Binding { return s.binding }
-
-// InputBinding returns the core InputBinding interface for PropagateFocus.
-func (s *SearchInput) InputBinding() core.InputBinding { return s.binding }
 
 // Render returns the search input UI node.
 // The outer Col has the same InstanceKey as the InputField so that
@@ -69,10 +62,10 @@ func (s *SearchInput) Render(props ui.ComponentProps) *ui.Node {
 			}
 		}),
 	},
-		ui.InputField(s.text, s.cursor, s.selSt, s.selEnd, s.binding.Props.Placeholder,
+		ui.InputField(s.text, s.cursor, s.selSt, s.selEnd, s.Binding.Props.Placeholder,
 			ui.WithStyle(inputIdle),
 			ui.WithFocused(inputFocus),
-			ui.WithInputBinding(s.binding),
+			ui.WithInputBinding(s.Binding),
 			ui.WithCursor(cursor.Text),
 			ui.WithInstanceKey(inputKey),
 			ui.WithAutoFocus(),

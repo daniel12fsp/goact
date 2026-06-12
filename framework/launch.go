@@ -213,6 +213,9 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 		tracker.Reset()
 		tracker.Track(func() {
 			node := app.Render(vp)
+			if node.InstanceKey == "" {
+				node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
+			}
 			tree, m := ui.Convert(node, ctx, imgLoader)
 			mounted = m
 			treeRoot = &tree.Root

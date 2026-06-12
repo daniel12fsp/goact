@@ -47,12 +47,12 @@ var (
 
 // SampleCount is a stateful counter component.
 type SampleCount struct {
-	count *signal.Signal[int]
+	Count *signal.Signal[int]
 }
 
 // NewSampleCount creates a counter starting at zero.
 func NewSampleCount() *SampleCount {
-	return &SampleCount{count: signal.New(0)}
+	return &SampleCount{Count: signal.New(0)}
 }
 
 // NodeIdentity returns the instance key for status propagation.
@@ -60,7 +60,7 @@ func (c *SampleCount) NodeIdentity() string { return "sample-count" }
 
 // Render returns the counter's render tree.
 func (c *SampleCount) Render(props ui.ComponentProps) *ui.Node {
-	n := c.count.Get()
+	n := c.Count.Get()
 	countStr := strconv.Itoa(n)
 
 	return ui.Row([]ui.Option{
@@ -77,7 +77,7 @@ func (c *SampleCount) Render(props ui.ComponentProps) *ui.Node {
 			ui.WithPressed(btnActive),
 			ui.WithCursor(cursor.Hand),
 			ui.WithInstanceKey("sample:decrement-button"),
-			ui.OnClick(func() { c.count.Set(n - 1) }),
+			ui.OnClick(func() { c.Count.Set(n - 1) }),
 			ui.ItemWidth(62),
 			ui.ItemHeight(32),
 		),
@@ -92,14 +92,9 @@ func (c *SampleCount) Render(props ui.ComponentProps) *ui.Node {
 			ui.WithPressed(btnActive),
 			ui.WithCursor(cursor.Hand),
 			ui.WithInstanceKey("sample:increment-button"),
-			ui.OnClick(func() { c.count.Set(n + 1) }),
+			ui.OnClick(func() { c.Count.Set(n + 1) }),
 			ui.ItemWidth(62),
 			ui.ItemHeight(32),
 		),
 	)
-}
-
-// CountSignal returns the count signal for testing.
-func (c *SampleCount) CountSignal() *signal.Signal[int] {
-	return c.count
 }
