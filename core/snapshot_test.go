@@ -9,7 +9,7 @@ func TestRuntimeSnapshotSnapshotCopy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	original := NewSnapshotBuilder(now).
-		WithFocus(mockTarget{}).
+		WithFocus(struct{}{}).
 		WithSignals(SignalSnapshot{Name: "count", Value: "42"}).
 		WithInputs(InputSnapshot{Text: "hello", Cursor: 5}).
 		WithTexts([]string{"line1", "line2"}).
@@ -93,7 +93,7 @@ func TestRuntimeSnapshotComponentsFromFocus(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	rs := NewSnapshotBuilder(now).
-		WithFocus(mockTarget{}).
+		WithFocus(struct{}{}).
 		Build()
 
 	comps := rs.Components()

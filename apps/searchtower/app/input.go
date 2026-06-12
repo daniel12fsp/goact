@@ -43,9 +43,6 @@ func NewSearchInput(placeholder string) *SearchInput {
 	return si
 }
 
-// NodeIdentity returns the instance key for focus routing.
-func (s *SearchInput) NodeIdentity() string { return inputKey }
-
 // Render returns the search input UI node.
 // The outer Col has the same InstanceKey as the InputField so that
 // OnKeyDown on the Col fires for keys dispatched to this target.

@@ -15,7 +15,8 @@ import (
 // Optional: implement WindowPlacer to control window positioning.
 // Bar apps should return PlaceBarBottomLeft to dock at screen bottom.
 type AppDefinition interface {
-	Target
+	// NodeIdentity returns the stable instance key for event routing.
+	NodeIdentity() string
 
 	// DefaultSize returns the app's preferred width and height expressions.
 	// e.g. ("640px", "480px") or ("100%", "32px"). Used when LaunchOpts

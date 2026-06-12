@@ -57,7 +57,7 @@ func TestFocusedPaneStatusDrivesSinglePanelBorder(t *testing.T) {
 		t.Fatal("unfocused right pane has focused border op")
 	}
 
-	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab"}}}, render.InstanceKey(m.NodeIdentity()))
+	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab"}}}, render.InstanceKey("meld"))
 	tree, _ = ui.Convert(m.Render(vp), context.Background(), nil)
 	pipeline.PropagateStatus(&tree.Root)
 	right = findRenderNodeByKey(&tree.Root, diffPaneRightKey)

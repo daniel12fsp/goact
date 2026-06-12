@@ -24,14 +24,6 @@ func TestSampleCount_New(t *testing.T) {
 	}
 }
 
-func TestSampleCount_NodeIdentity(t *testing.T) {
-	t.Parallel()
-	c := sampleapp.NewSampleCount()
-	if id := c.NodeIdentity(); id != "sample-count" {
-		t.Errorf("NodeIdentity = %q, want %q", id, "sample-count")
-	}
-}
-
 func TestSampleCount_CountSignal(t *testing.T) {
 	t.Parallel()
 	c := sampleapp.NewSampleCount()
@@ -117,14 +109,6 @@ func TestSampleInput_New(t *testing.T) {
 	in := sampleapp.NewSampleInput("type here")
 	if in == nil {
 		t.Fatal("NewSampleInput returned nil")
-	}
-}
-
-func TestSampleInput_NodeIdentity(t *testing.T) {
-	t.Parallel()
-	in := sampleapp.NewSampleInput("placeholder")
-	if id := in.NodeIdentity(); id != "sample-input" {
-		t.Errorf("NodeIdentity = %q, want %q", id, "sample-input")
 	}
 }
 

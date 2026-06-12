@@ -49,9 +49,6 @@ func NewSampleInput(placeholder string) *SampleInput {
 	return s
 }
 
-// NodeIdentity returns the instance key.
-func (s *SampleInput) NodeIdentity() string { return "sample-input" }
-
 // Render returns the input's render tree.
 func (s *SampleInput) Render(props ui.ComponentProps) *ui.Node {
 	return ui.Col([]ui.Option{

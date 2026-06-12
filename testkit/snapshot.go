@@ -47,8 +47,6 @@ func kindName(v interface{}) string {
 	switch v := v.(type) {
 	case render.InstanceKey:
 		return string(v)
-	case core.Target:
-		return "*core.Target"
 	default:
 		return "*interface{}"
 	}

@@ -284,7 +284,6 @@ var keyTypes = []typeRequirement{
 	// core
 	{Pkg: "core", Name: "Event", Kind: "type"},
 	{Pkg: "core", Name: "Runtime", Kind: "type"},
-	{Pkg: "core", Name: "Target", Kind: "type"},
 	// styles
 	{Pkg: "styles", Name: "Color", Kind: "type"},
 	{Pkg: "styles", Name: "NewColor", Kind: "func"},

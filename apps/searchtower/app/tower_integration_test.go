@@ -150,7 +150,7 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 
 	pipeline := core.NewEventPipeline()
 	pipeline.SetInputActivityCallback(func() { h.Runtime.ResetCursorBlink() })
-	pipeline.FocusManager().Focus(render.InstanceKey(st.Input.NodeIdentity()))
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
 	pipeline.PropagateStatus(&tree.Root)
 	pipeline.PropagateFocus(&tree.Root)
 
@@ -158,7 +158,7 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
 	}
 	pipeline.UpdateTree(hits)
 	ops := layout.BuildDrawOps(positioned)
@@ -196,12 +196,12 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 	tree, _ := ui.Convert(node, context.Background(), nil)
 
 	pipeline := core.NewEventPipeline()
-	pipeline.FocusManager().Focus(render.InstanceKey(st.Input.NodeIdentity()))
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
 
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {
-		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
 	}
 	pipeline.SetHandlerMap(tree.HandlerMap)
 	pipeline.UpdateTree(hits)
@@ -221,7 +221,7 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "ArrowDown"},
 	}
-	pipeline.Process([]core.Event{downEvt}, render.InstanceKey(st.NodeIdentity()))
+	pipeline.Process([]core.Event{downEvt}, render.InstanceKey("search-tower"))
 
 	e, ok = rl.Selected()
 	if !ok || e.Label != "Beta" {
@@ -233,7 +233,7 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "ArrowUp"},
 	}
-	pipeline.Process([]core.Event{upEvt}, render.InstanceKey(st.NodeIdentity()))
+	pipeline.Process([]core.Event{upEvt}, render.InstanceKey("search-tower"))
 
 	e, ok = rl.Selected()
 	if !ok || e.Label != "Alpha" {

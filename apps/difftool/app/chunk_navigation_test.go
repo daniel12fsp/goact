@@ -56,7 +56,7 @@ func TestChunkNavigationSelection(t *testing.T) {
 	// ArrowDown: next chunk.
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowDown"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 	if m.SelectedLine().Get() <= first {
 		t.Errorf("ArrowDown: sel=%d, want >%d", m.SelectedLine().Get(), first)
 	}
@@ -65,7 +65,7 @@ func TestChunkNavigationSelection(t *testing.T) {
 	prev := m.SelectedLine().Get()
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowUp"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 	if m.SelectedLine().Get() != first {
 		t.Errorf("ArrowUp: sel=%d, want %d", m.SelectedLine().Get(), first)
 	}
@@ -75,7 +75,7 @@ func TestChunkNavigationSelection(t *testing.T) {
 	m.SelectedLine().Set(last)
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowDown"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 	if m.SelectedLine().Get() != first {
 		t.Errorf("ArrowDown wrap: sel=%d, want first=%d", m.SelectedLine().Get(), first)
 	}
@@ -84,7 +84,7 @@ func TestChunkNavigationSelection(t *testing.T) {
 	m.SelectedLine().Set(first)
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowUp"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 	if m.SelectedLine().Get() != last {
 		t.Errorf("ArrowUp wrap: sel=%d, want last=%d", m.SelectedLine().Get(), last)
 	}
@@ -105,7 +105,7 @@ func TestAltArrowMergeSelected(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "AltLeft"}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowRight"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	if m.UndoDepth() < 1 {
 		t.Error("expected undo entry after Alt+ArrowRight")
@@ -120,7 +120,7 @@ func TestAltArrowMergeSelected(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ControlLeft"}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "z"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 	if m.UndoDepth() != 0 {
 		t.Error("undo failed")
 	}

@@ -67,12 +67,6 @@ const (
 	SelIDSecondary
 )
 
-// Target is an interface for anything that carries a stable identity
-// for status propagation and focus tracking.
-type Target interface {
-	NodeIdentity() string
-}
-
 // Event represents a single UI event flowing through the tree.
 type Event struct {
 	Type EventType

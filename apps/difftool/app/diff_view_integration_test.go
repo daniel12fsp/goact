@@ -44,7 +44,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 	pipeline.UpdateTree(hits)
 
 	fm := pipeline.FocusManager()
-	if fm.Focused() != render.InstanceKey(m.leftPane.NodeIdentity()) {
+	if fm.Focused() != render.InstanceKey(diffPaneLeftKey) {
 		t.Fatalf("expected left pane focused after UpdateTree, got %v", fm.Focused())
 	}
 
@@ -84,10 +84,10 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 			Button: 1,
 			Source: "test",
 		},
-	}}, render.InstanceKey(m.NodeIdentity()))
+	}}, render.InstanceKey("meld"))
 
 	// After clicking arrow: pane focus MUST be preserved for keyboard shortcuts to work.
-	if fm.Focused() != render.InstanceKey(m.leftPane.NodeIdentity()) {
+	if fm.Focused() != render.InstanceKey(diffPaneLeftKey) {
 		t.Fatalf("focus lost after arrow click: got %v, want left pane", fm.Focused())
 	}
 
@@ -101,7 +101,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "z"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	if m.UndoDepth() != 0 {
 		t.Fatalf("undo did not execute: undo_depth=%d", m.UndoDepth())
@@ -131,7 +131,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "y"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	if m.RedoDepth() != 0 {
 		t.Fatalf("redo did not execute: redo_depth=%d", m.RedoDepth())
@@ -175,7 +175,7 @@ func TestCtrlZUndoDirectMerge(t *testing.T) {
 	}
 	pipeline.UpdateTree(hits)
 
-	if pipeline.FocusManager().Focused() != render.InstanceKey(m.leftPane.NodeIdentity()) {
+	if pipeline.FocusManager().Focused() != render.InstanceKey(diffPaneLeftKey) {
 		t.Fatal("auto-focus failed")
 	}
 
@@ -199,7 +199,7 @@ func TestCtrlZUndoDirectMerge(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "z"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	if m.UndoDepth() != 0 {
 		t.Fatal("undo did not execute")
@@ -247,7 +247,7 @@ func TestCtrlZWithoutFocusIsDropped(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "z"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	// Undo should NOT have executed (event dropped due to no focus).
 	if m.UndoDepth() != 1 {
@@ -280,7 +280,7 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	pipeline.UpdateTree(hits)
 
 	fm := pipeline.FocusManager()
-	if fm.Focused() != render.InstanceKey(m.leftPane.NodeIdentity()) {
+	if fm.Focused() != render.InstanceKey(diffPaneLeftKey) {
 		t.Fatal("auto-focus failed")
 	}
 
@@ -300,9 +300,9 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventBlur},  // X11 FocusOut → PlatformBlur → save+blur
 		{Type: core.EventFocus}, // X11 FocusIn  → PlatformFocus → restore
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
-	if fm.Focused() != render.InstanceKey(m.leftPane.NodeIdentity()) {
+	if fm.Focused() != render.InstanceKey(diffPaneLeftKey) {
 		t.Fatalf("focus not restored after platform focus cycle: got %v", fm.Focused())
 	}
 	t.Log("DIAG focus restored after platform blur/focus")
@@ -311,7 +311,7 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	pipeline.Process([]core.Event{
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft}},
 		{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "z"}},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	if m.UndoDepth() != 0 {
 		t.Fatalf("undo not executed after platform focus cycle: undo_depth=%d", m.UndoDepth())

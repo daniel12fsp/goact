@@ -44,7 +44,7 @@ func TestMeldScrollbarTrackClickPagesDown(t *testing.T) {
 			Button: 1,
 			Source: "test",
 		},
-	}}, render.InstanceKey(m.NodeIdentity()))
+	}}, render.InstanceKey("meld"))
 
 	want := m.visibleLines()
 	if m.Offset().Get() != want {

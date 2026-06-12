@@ -61,9 +61,6 @@ func (m *Modal) SetBody(body *ui.Node) {
 	m.body = body
 }
 
-// NodeIdentity implements core.Target.
-func (m *Modal) NodeIdentity() string { return "modal" }
-
 // HandleEvent implements core.Target.
 func (m *Modal) HandleEvent(evt core.Event) {
 	if !m.visible.Get() {

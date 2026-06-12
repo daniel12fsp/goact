@@ -55,9 +55,6 @@ func NewSampleCount() *SampleCount {
 	return &SampleCount{Count: signal.New(0)}
 }
 
-// NodeIdentity returns the instance key for status propagation.
-func (c *SampleCount) NodeIdentity() string { return "sample-count" }
-
 // Render returns the counter's render tree.
 func (c *SampleCount) Render(props ui.ComponentProps) *ui.Node {
 	n := c.Count.Get()

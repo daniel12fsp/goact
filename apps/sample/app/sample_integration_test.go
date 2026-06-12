@@ -115,7 +115,7 @@ func TestSampleIntegration_CaretVisibilityOnFocus(t *testing.T) {
 	vp := flex.Rect{Width: float64(h.Width()), Height: float64(h.Height())}
 	node := screen.Render(vp)
 	if node.InstanceKey == "" {
-		node.InstanceKey = ui.InstanceKey(screen.NodeIdentity())
+		node.InstanceKey = ui.InstanceKey("sample-screen")
 	}
 	tree, _ := ui.Convert(node, context.Background(), nil)
 

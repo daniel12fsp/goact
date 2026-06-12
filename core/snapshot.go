@@ -179,7 +179,7 @@ func NewSnapshotBuilder(now time.Time) *SnapshotBuilder {
 }
 
 // WithFocus sets the focus snapshot.
-func (b *SnapshotBuilder) WithFocus(focused Target) *SnapshotBuilder {
+func (b *SnapshotBuilder) WithFocus(focused any) *SnapshotBuilder {
 	if focused != nil {
 		b.snap.components = append(b.snap.components, ComponentSnapshot{
 			Name:    "focus",

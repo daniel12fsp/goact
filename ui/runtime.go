@@ -41,12 +41,6 @@ func NewTrackedComponent(comp Component, onDirty func()) *TrackedComponent {
 	id := autoIdentity()
 	key := id
 	if key == "" {
-		// Fallback: use component's explicit NodeIdentity if available.
-		if ident, ok := comp.(interface{ NodeIdentity() string }); ok {
-			key = ident.NodeIdentity()
-		}
-	}
-	if key == "" {
 		key = "comp-" + string(rune(atomic.AddUint64(&nextID, 1)))
 	}
 

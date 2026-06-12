@@ -85,9 +85,6 @@ func NewResultList(viewHeight float64) *ResultList {
 	}
 }
 
-// NodeIdentity returns the instance key.
-func (l *ResultList) NodeIdentity() string { return listKey }
-
 // SetEntries replaces the displayed entries and resets selection to first.
 func (l *ResultList) SetEntries(entries []RankedEntry) {
 	l.entries = entries

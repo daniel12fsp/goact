@@ -147,11 +147,6 @@ func (tv *TreeView[T]) Unmount() error {
 	return nil
 }
 
-// NodeIdentity returns the tree view identity. Implements core.Target.
-func (tv *TreeView[T]) NodeIdentity() string {
-	return "tree-view"
-}
-
 // HandleEvent handles expand/collapse and selection events from rendered children.
 // Implements core.Target.
 func (tv *TreeView[T]) HandleEvent(evt core.Event) {

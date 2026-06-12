@@ -129,9 +129,6 @@ func resolveChildWithMount(child NodeChild, ctx context.Context, tracker *mountT
 		}
 		n := v.Render(nil)
 		if n != nil {
-			if ident, ok := v.(interface{ NodeIdentity() string }); ok {
-				n.InstanceKey = InstanceKey(ident.NodeIdentity())
-			}
 			return resolveWithMount(n, ctx, tracker)
 		}
 		return nil
@@ -145,9 +142,6 @@ func resolveChildWithMount(child NodeChild, ctx context.Context, tracker *mountT
 		}
 		n := comp.Render(nil)
 		if n != nil {
-			if ident, ok := comp.(interface{ NodeIdentity() string }); ok {
-				n.InstanceKey = InstanceKey(ident.NodeIdentity())
-			}
 			return resolveWithMount(n, ctx, tracker)
 		}
 		return nil

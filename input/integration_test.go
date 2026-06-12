@@ -31,7 +31,7 @@ func (fc *simpleClipboard) Write(mime, data string) error {
 	return nil
 }
 
-// recorder implements core.Target and records events.
+// recorder records events in integration tests.
 type recorder struct {
 	events []core.Event
 }
@@ -39,8 +39,6 @@ type recorder struct {
 func (r *recorder) HandleEvent(e core.Event) {
 	r.events = append(r.events, e)
 }
-
-func (r *recorder) NodeIdentity() string { return "test-recorder" }
 
 func TestIntegration_RealBindingCopy(t *testing.T) {
 	t.Parallel()
@@ -56,18 +54,19 @@ func TestIntegration_RealBindingCopy(t *testing.T) {
 	b := input.NewBinding(input.Props{}, s)
 
 	rec := &recorder{}
+	_ = rec
 	region := layout.HitRegion{
 		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
 		Action:       "input",
 		Z:            1,
 		InputBinding: b,
 	}
-	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey(rec.NodeIdentity()), Region: region}})
-	p.FocusManager().Focus(render.InstanceKey(rec.NodeIdentity()))
+	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey("test-recorder"), Region: region}})
+	p.FocusManager().Focus(render.InstanceKey("test-recorder"))
 
 	// Press Ctrl, then C.
-	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
-	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
+	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey("test-recorder"))
+	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, render.InstanceKey("test-recorder"))
 
 	if !handled {
 		t.Error("Ctrl+C should be handled with real input.Binding")
@@ -91,17 +90,18 @@ func TestIntegration_RealBindingPaste(t *testing.T) {
 	b := input.NewBinding(input.Props{}, s)
 
 	rec := &recorder{}
+	_ = rec
 	region := layout.HitRegion{
 		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
 		Action:       "input",
 		Z:            1,
 		InputBinding: b,
 	}
-	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey(rec.NodeIdentity()), Region: region}})
-	p.FocusManager().Focus(render.InstanceKey(rec.NodeIdentity()))
+	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey("test-recorder"), Region: region}})
+	p.FocusManager().Focus(render.InstanceKey("test-recorder"))
 
-	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
-	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
+	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey("test-recorder"))
+	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, render.InstanceKey("test-recorder"))
 
 	if !handled {
 		t.Error("Ctrl+V should be handled with real input.Binding")
@@ -128,17 +128,18 @@ func TestIntegration_RealBindingCut(t *testing.T) {
 	b := input.NewBinding(input.Props{}, s)
 
 	rec := &recorder{}
+	_ = rec
 	region := layout.HitRegion{
 		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
 		Action:       "input",
 		Z:            1,
 		InputBinding: b,
 	}
-	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey(rec.NodeIdentity()), Region: region}})
-	p.FocusManager().Focus(render.InstanceKey(rec.NodeIdentity()))
+	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey("test-recorder"), Region: region}})
+	p.FocusManager().Focus(render.InstanceKey("test-recorder"))
 
-	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
-	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'x', Key: "x", Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
+	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey("test-recorder"))
+	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'x', Key: "x", Source: "test"}}}, render.InstanceKey("test-recorder"))
 
 	if !handled {
 		t.Error("Ctrl+X should be handled with real input.Binding")
@@ -168,17 +169,18 @@ func TestIntegration_RealBindingPasteReadOnlyNoop(t *testing.T) {
 	b := input.NewBinding(input.Props{ReadOnly: true}, s)
 
 	rec := &recorder{}
+	_ = rec
 	region := layout.HitRegion{
 		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
 		Action:       "input",
 		Z:            1,
 		InputBinding: b,
 	}
-	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey(rec.NodeIdentity()), Region: region}})
-	p.FocusManager().Focus(render.InstanceKey(rec.NodeIdentity()))
+	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey("test-recorder"), Region: region}})
+	p.FocusManager().Focus(render.InstanceKey("test-recorder"))
 
-	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
-	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
+	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey("test-recorder"))
+	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'v', Key: "v", Source: "test"}}}, render.InstanceKey("test-recorder"))
 
 	if !handled {
 		t.Error("Ctrl+V on ReadOnly should still be handled (shortcut recognized)")
@@ -202,17 +204,18 @@ func TestIntegration_RealBindingCopyNoSelectionNoop(t *testing.T) {
 	b := input.NewBinding(input.Props{}, s)
 
 	rec := &recorder{}
+	_ = rec
 	region := layout.HitRegion{
 		Rect:         flex.Rect{X: 0, Y: 0, Width: 200, Height: 30},
 		Action:       "input",
 		Z:            1,
 		InputBinding: b,
 	}
-	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey(rec.NodeIdentity()), Region: region}})
-	p.FocusManager().Focus(render.InstanceKey(rec.NodeIdentity()))
+	p.UpdateTree([]core.HitResult{{Target: render.InstanceKey("test-recorder"), Region: region}})
+	p.FocusManager().Focus(render.InstanceKey("test-recorder"))
 
-	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
-	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, render.InstanceKey(rec.NodeIdentity()))
+	p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: core.KeyControlLeft, Source: "test"}}}, render.InstanceKey("test-recorder"))
+	handled := p.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: 'c', Key: "c", Source: "test"}}}, render.InstanceKey("test-recorder"))
 
 	if !handled {
 		t.Error("Ctrl+C should be handled even without selection")

@@ -53,9 +53,6 @@ type Meld struct {
 	undoStack []bufferSnapshot
 	redoStack []bufferSnapshot
 
-	leftPane  *diffPaneTarget
-	rightPane *diffPaneTarget
-
 	// --- picker view fields ---
 	view           *signal.Signal[MeldView]
 	leftPath       *signal.Signal[string]
@@ -95,7 +92,6 @@ func NewMeld(leftPath, rightPath string) (*Meld, error) {
 		dirty:        signal.New(0),
 		view:         signal.New(MeldViewDiff),
 	}
-	m.initPaneTargets()
 	return m, nil
 }
 
@@ -158,7 +154,6 @@ func NewMeldWithResult(result *DiffResult) *Meld {
 		dirty:        signal.New(0),
 		view:         signal.New(MeldViewDiff),
 	}
-	m.initPaneTargets()
 	return m
 }
 
@@ -553,22 +548,6 @@ func (m *Meld) RedoDepth() int {
 func (m *Meld) Close() error {
 	return nil
 }
-
-func (m *Meld) initPaneTargets() {
-	if m.leftPane == nil {
-		m.leftPane = &diffPaneTarget{meld: m, identity: diffPaneLeftKey}
-	}
-	if m.rightPane == nil {
-		m.rightPane = &diffPaneTarget{meld: m, identity: diffPaneRightKey}
-	}
-}
-
-type diffPaneTarget struct {
-	meld     *Meld
-	identity string
-}
-
-func (pt *diffPaneTarget) NodeIdentity() string { return pt.identity }
 
 func (m *Meld) markDirty() {
 	m.dirty.Set(m.dirty.Get() + 1)
@@ -1002,7 +981,6 @@ func (m *Meld) transitionToDiff() {
 	m.selectedLine.Set(result.FirstChunkLine(0))
 	m.undoStack = nil
 	m.redoStack = nil
-	m.initPaneTargets()
 	m.view.Set(MeldViewDiff)
 	m.markDirty()
 }

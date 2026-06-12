@@ -115,15 +115,6 @@ func TestSearchInput_New(t *testing.T) {
 	}
 }
 
-func TestSearchInput_NodeIdentity(t *testing.T) {
-	t.Parallel()
-	si := searchtower.NewSearchInput("search...")
-	const want = "search-tower:input"
-	if id := si.NodeIdentity(); id != want {
-		t.Errorf("NodeIdentity = %q, want %q", id, want)
-	}
-}
-
 func TestSearchInput_Binding(t *testing.T) {
 	t.Parallel()
 	si := searchtower.NewSearchInput("search...")
@@ -242,16 +233,6 @@ func TestSearchTower_DefaultSize(t *testing.T) {
 	w, h := st.DefaultSize()
 	if w != "600px" || h != "600px" {
 		t.Errorf("DefaultSize = (%q, %q), want (600px, 600px)", w, h)
-	}
-}
-
-func TestSearchTower_NodeIdentity(t *testing.T) {
-	t.Parallel()
-	st := searchtower.NewSearchTower(
-		searchtower.NewDrunMode(),
-	)
-	if id := st.NodeIdentity(); id != "search-tower" {
-		t.Errorf("NodeIdentity = %q, want search-tower", id)
 	}
 }
 

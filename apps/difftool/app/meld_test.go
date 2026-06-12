@@ -67,14 +67,6 @@ func TestMeldDefaultSize(t *testing.T) {
 	}
 }
 
-func TestMeldNodeIdentity(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
-	if m.NodeIdentity() != "meld" {
-		t.Fatalf("expected meld, got %s", m.NodeIdentity())
-	}
-}
-
 func TestMeldRenderProducesOutput(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
@@ -332,7 +324,7 @@ func TestMeldGutterClickDispatchesMerge(t *testing.T) {
 			Button: 1,
 			Source: "test",
 		},
-	}}, render.InstanceKey(m.NodeIdentity()))
+	}}, render.InstanceKey("meld"))
 
 	if !processed {
 		t.Fatal("click not processed by pipeline")
@@ -577,7 +569,7 @@ func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
 
 	// Verify the left pane gets auto-focused.
 	fm := pipeline.FocusManager()
-	if fm.Focused() != render.InstanceKey(m.leftPane.NodeIdentity()) {
+	if fm.Focused() != render.InstanceKey(diffPaneLeftKey) {
 		t.Fatalf("expected left pane to be auto-focused, got %v", fm.Focused())
 	}
 
@@ -607,7 +599,7 @@ func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
 			Type: core.EventKeyDown,
 			Data: core.KeyEventData{Key: "z"},
 		},
-	}, render.InstanceKey(m.NodeIdentity()))
+	}, render.InstanceKey("meld"))
 
 	// After Ctrl+Z undo via pipeline, state should be restored.
 	undoRes := m.Result()
