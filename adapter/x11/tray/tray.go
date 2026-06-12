@@ -25,6 +25,7 @@ var (
 	ErrSelectionFailed = errors.New("failed to acquire system tray selection")
 	ErrSelectionOwned  = errors.New("system tray selection owned by another process")
 	ErrNoX11Display    = errors.New("no X11 display available")
+	ErrNoX11Connection = errors.New("tray X11 connection not initialized")
 	ErrInvalidWindowID = errors.New("invalid bar window ID")
 )
 
@@ -40,7 +41,8 @@ type Host struct {
 	barWindow   xproto.Window
 	ownerWindow xproto.Window
 
-	atoms map[string]xproto.Atom
+	atoms    map[string]xproto.Atom
+	trayAtom xproto.Atom
 
 	icons     iconList
 	iconSize  int
@@ -116,6 +118,7 @@ func (h *Host) Start(windowID uintptr) error {
 	h.conn = conn
 	h.screen = &setup.Roots[0]
 	h.screenNum = 0
+	h.trayAtom = 0
 	h.barWindow = xproto.Window(windowID)
 
 	ownerWin, err := h.createOwnerWindow()
@@ -148,7 +151,7 @@ func (h *Host) Start(windowID uintptr) error {
 	h.cancel = cancel
 	h.stopChan = make(chan struct{})
 	h.doneChan = make(chan struct{})
-	go h.eventLoop(ctx)
+	go h.eventLoop(ctx, conn, h.stopChan, h.doneChan)
 
 	return nil
 }
@@ -168,6 +171,7 @@ func (h *Host) Stop() error {
 	close(h.stopChan)
 
 	conn := h.conn
+	doneChan := h.doneChan
 	icons := h.icons
 	h.icons = nil
 	h.deadDock = nil
@@ -205,7 +209,7 @@ func (h *Host) Stop() error {
 	// Wait for the event-loop goroutine to terminate now that the
 	// connection is closed.
 	select {
-	case <-h.doneChan:
+	case <-doneChan:
 	case <-time.After(1 * time.Second):
 	}
 
@@ -335,6 +339,9 @@ func (h *Host) initAtoms() error {
 }
 
 func (h *Host) internAtom(name string) (xproto.Atom, error) {
+	if h.conn == nil {
+		return 0, fmt.Errorf("tray: InternAtom(%q): %w", name, ErrNoX11Connection)
+	}
 	reply, err := xproto.InternAtom(h.conn, false, uint16(len(name)), name).Reply()
 	if err != nil {
 		return 0, fmt.Errorf("tray: InternAtom(%q): %w", name, err)
@@ -343,8 +350,19 @@ func (h *Host) internAtom(name string) (xproto.Atom, error) {
 }
 
 func (h *Host) getTrayAtom() (xproto.Atom, error) {
+	if h.trayAtom != 0 {
+		return h.trayAtom, nil
+	}
+	if h.conn == nil {
+		return 0, fmt.Errorf("tray: getTrayAtom: %w", ErrNoX11Connection)
+	}
 	name := fmt.Sprintf(SystemTraySelectionFormat, h.screenNum)
-	return h.internAtom(name)
+	atom, err := h.internAtom(name)
+	if err != nil {
+		return 0, err
+	}
+	h.trayAtom = atom
+	return atom, nil
 }
 
 func (h *Host) emitDiagnosticLocked(operation, format string, args ...interface{}) {
@@ -481,22 +499,24 @@ func (h *Host) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 // Event loop
 // ---------------------------------------------------------------------------
 
-func (h *Host) eventLoop(ctx context.Context) {
-	defer close(h.doneChan)
+func (h *Host) eventLoop(ctx context.Context, conn *xgb.Conn, stopChan <-chan struct{}, doneChan chan<- struct{}) {
+	defer close(doneChan)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-h.stopChan:
+		case <-stopChan:
 			return
 		default:
 		}
 
-		ev, err := h.conn.WaitForEvent()
+		ev, err := conn.WaitForEvent()
 		if err != nil {
 			h.mu.Lock()
-			h.owning = false
+			if h.conn == conn {
+				h.owning = false
+			}
 			h.mu.Unlock()
 			return
 		}
@@ -504,6 +524,13 @@ func (h *Host) eventLoop(ctx context.Context) {
 			continue
 		}
 
+		select {
+		case <-ctx.Done():
+			return
+		case <-stopChan:
+			return
+		default:
+		}
 		h.handleEvent(ev)
 	}
 }
@@ -527,10 +554,14 @@ func (h *Host) handleEvent(ev xgb.Event) {
 
 func (h *Host) handleClientMessage(ev xproto.ClientMessageEvent) {
 	h.mu.RLock()
+	active := h.started && h.conn != nil && h.owning
 	opcodeAtom := h.atoms[AtomNetSystemTrayOpcode]
 	ownerWindow := h.ownerWindow
 	h.mu.RUnlock()
 
+	if !active {
+		return
+	}
 	if ev.Type != opcodeAtom {
 		return
 	}
@@ -559,6 +590,9 @@ func (h *Host) handleConfigureRequest(ev xproto.ConfigureRequestEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	if h.conn == nil || !h.started {
+		return
+	}
 	idx := h.icons.findIndex(ev.Window)
 	if idx == -1 {
 		return
@@ -582,9 +616,13 @@ func (h *Host) handleSelectionClear(ev xproto.SelectionClearEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	trayAtom, err := h.getTrayAtom()
-	if err != nil {
-		return
+	trayAtom := h.trayAtom
+	if trayAtom == 0 {
+		var err error
+		trayAtom, err = h.getTrayAtom()
+		if err != nil {
+			return
+		}
 	}
 	if ev.Selection == trayAtom {
 		h.owning = false
@@ -630,6 +668,9 @@ func (h *Host) dockIcon(window xproto.Window) {
 }
 
 func (h *Host) dockIconLocked(window xproto.Window, reason string) {
+	if h.conn == nil || h.screen == nil || !h.started || !h.owning || h.barWindow == 0 {
+		return
+	}
 	if h.icons.findIndex(window) >= 0 {
 		return
 	}
@@ -752,6 +793,9 @@ func (h *Host) barWidth() int {
 }
 
 func (h *Host) repositionIcons() {
+	if h.conn == nil {
+		return
+	}
 	for i, icon := range h.icons {
 		x, y := h.iconPosition(i)
 		if err := xproto.ConfigureWindowChecked(h.conn, icon.window,
@@ -768,6 +812,9 @@ func (h *Host) repositionIcons() {
 // ---------------------------------------------------------------------------
 
 func (h *Host) sendXEmbedMessage(window xproto.Window, opcode, detail, data1, data2 uint32) {
+	if h.conn == nil {
+		return
+	}
 	xembedAtom := h.atoms[AtomXEmbed]
 	if xembedAtom == 0 {
 		return
@@ -869,7 +916,7 @@ func convertToRGBA(data []byte, depth, width, height int) []byte {
 // ---------------------------------------------------------------------------
 
 func (h *Host) windowExists(window xproto.Window) bool {
-	if window == 0 {
+	if h.conn == nil || window == 0 {
 		return false
 	}
 	_, err := xproto.GetWindowAttributes(h.conn, window).Reply()

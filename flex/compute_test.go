@@ -740,3 +740,42 @@ func TestCompute_Order_Negative(t *testing.T) {
 		t.Errorf("OrderNegative:\ngot  %+v\nwant %+v", got, want)
 	}
 }
+
+func TestCompute_ContainerPaddingInsetsChildren(t *testing.T) {
+	c := NewContainer(WithSize(100, 50), WithPaddingTRBL(10, 5, 10, 7))
+	items := []Item{{Width: 20}}
+
+	got := Compute(c, items)
+	want := []Rect{{X: 7, Y: 10, Width: 20, Height: 30}}
+	if !rectsEqual(got, want) {
+		t.Errorf("ContainerPadding:\ngot  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCompute_ItemMarginConsumesSiblingSpace(t *testing.T) {
+	c := NewContainer(WithSize(100, 20), WithAlignItems(AlignItemsFlexStart))
+	items := []Item{
+		{Width: 20, Height: 10, Margin: [4]float64{1, 5, 2, 5}},
+		{Width: 20, Height: 10, Margin: [4]float64{1, 5, 2, 5}},
+	}
+
+	got := Compute(c, items)
+	want := []Rect{
+		{X: 5, Y: 1, Width: 20, Height: 10},
+		{X: 35, Y: 1, Width: 20, Height: 10},
+	}
+	if !rectsEqual(got, want) {
+		t.Errorf("ItemMargin:\ngot  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestCompute_ItemPaddingExpandsBorderBox(t *testing.T) {
+	c := NewContainer(WithSize(100, 40), WithAlignItems(AlignItemsFlexStart))
+	items := []Item{{Width: 20, Height: 10, Padding: [4]float64{2, 4, 6, 8}}}
+
+	got := Compute(c, items)
+	want := []Rect{{X: 0, Y: 0, Width: 32, Height: 18}}
+	if !rectsEqual(got, want) {
+		t.Errorf("ItemPadding:\ngot  %+v\nwant %+v", got, want)
+	}
+}

@@ -57,9 +57,9 @@ type runState struct {
 	renderFn    func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error
 	imgLoader   ui.ImageLoader
 	measurer    layout.Measurer
+	mountScope  *ui.MountScope
 	lastW       int
 	lastH       int
-	mounted     []ui.MountedComponent
 	frameErrs   []ferror.Diagnostics
 	eventTraces []string // pipeline/focus trace lines for current frame
 }
@@ -76,6 +76,9 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 	vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
 	frameStart := clk.Now()
+	if s.mountScope == nil {
+		s.mountScope = ui.NewMountScope()
+	}
 
 	var tree render.RenderTree
 	s.tracker.Track(func() {
@@ -83,7 +86,11 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		if node.InstanceKey == "" {
 			node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
 		}
-		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader, s.measurer)
+		var err error
+		tree, _, err = ui.ConvertWithMountScope(node, ctx, s.imgLoader, s.measurer, s.mountScope)
+		if err != nil {
+			s.emitError("ui convert", err)
+		}
 	})
 
 	// Pass handler map to pipeline.
@@ -227,6 +234,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		renderFn:   renderFrame,
 		imgLoader:  imgLoader,
 		measurer:   measurer,
+		mountScope: ui.NewMountScope(),
 	}
 
 	if diagWriter != nil {
@@ -256,9 +264,8 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		}
 	}
 
-	// Unmount all components in reverse mount order.
-	for i := len(state.mounted) - 1; i >= 0; i-- {
-		if err := state.mounted[i].Unmount(); err != nil {
+	if state.mountScope != nil {
+		if err := state.mountScope.UnmountAll(); err != nil {
 			EmitError("component unmount", err)
 		}
 	}

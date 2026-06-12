@@ -834,6 +834,47 @@ func TestNaturalMainSize_RowWithGap(t *testing.T) {
 	}
 }
 
+func TestNaturalMainSize_RowCountsChildPaddingAndMargin(t *testing.T) {
+	n := flex.Row(&render.RenderNode{Kind: render.KindText, Text: "0%"})
+	flex.WithItem(&n.Children[0],
+		flex.WithItemPaddingTRBL(0, 3, 0, 3),
+		flex.WithItemMarginTRBL(0, 2, 0, 4),
+	)
+	// text content 14 + horizontal padding 6 + horizontal margin 6.
+	if got := naturalMainSize(n, true); got != 26 {
+		t.Errorf("row child padding/margin: got %f, want 26", got)
+	}
+}
+
+func TestLayout_AutoSizedRowKeepsChildrenInsideContainerPadding(t *testing.T) {
+	n := flex.Row(
+		&render.RenderNode{Kind: render.KindImage},
+		&render.RenderNode{Kind: render.KindText, Text: "0%"},
+	)
+	flex.WithContainer(n,
+		flex.WithAlignItems(flex.AlignItemsCenter),
+		flex.WithGap(8),
+		flex.WithPaddingTRBL(0, 3, 0, 3),
+	)
+	flex.WithItem(&n.Children[0], flex.WithItemWidth(16), flex.WithItemHeight(16))
+	flex.WithItem(&n.Children[1], flex.WithItemHeight(16), flex.WithItemPaddingTRBL(0, 3, 0, 3))
+
+	w := naturalMainSize(n, true)
+	if w != 50 {
+		t.Fatalf("auto row natural width = %f, want 50", w)
+	}
+	nodes, _ := LayoutNode(n, flex.Rect{Width: w, Height: 28})
+	if len(nodes) != 3 {
+		t.Fatalf("positioned nodes = %d, want 3", len(nodes))
+	}
+	if got := nodes[1].Rect; !rectEqual(got, flex.Rect{X: 3, Y: 6, Width: 16, Height: 16}) {
+		t.Fatalf("image rect = %+v, want left padding respected", got)
+	}
+	if got := nodes[2].Rect; !rectEqual(got, flex.Rect{X: 27, Y: 6, Width: 20, Height: 16}) {
+		t.Fatalf("text rect = %+v, want padded text after gap", got)
+	}
+}
+
 func TestNaturalMainSize_RowWithNestedAutoSize(t *testing.T) {
 	inner1 := &render.RenderNode{Kind: render.KindView}
 	inner2 := &render.RenderNode{Kind: render.KindView}
@@ -893,5 +934,24 @@ func TestNaturalMainSize_EmptyContainer(t *testing.T) {
 	n := flex.Row()
 	if got := naturalMainSize(n, true); got != 0 {
 		t.Errorf("empty row: got %f, want 0", got)
+	}
+}
+
+func TestLayout_NonFlexViewPaddingAndChildMarginInsetChild(t *testing.T) {
+	child := render.RenderNode{Kind: render.KindView}
+	root := &render.RenderNode{
+		Kind:     render.KindView,
+		Children: []render.RenderNode{child},
+	}
+	flex.WithContainer(root, flex.WithPaddingTRBL(4, 6, 8, 10))
+	flex.WithItem(&root.Children[0], flex.WithItemMarginTRBL(1, 2, 3, 4))
+
+	nodes, _ := LayoutNode(root, flex.Rect{Width: 100, Height: 50})
+	if len(nodes) != 2 {
+		t.Fatalf("positioned nodes = %d, want 2", len(nodes))
+	}
+	want := flex.Rect{X: 14, Y: 5, Width: 78, Height: 34}
+	if got := nodes[1].Rect; !rectEqual(got, want) {
+		t.Fatalf("child rect = %+v, want %+v", got, want)
 	}
 }

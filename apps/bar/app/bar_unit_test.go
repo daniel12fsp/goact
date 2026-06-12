@@ -1,12 +1,14 @@
 package app_test
 
 import (
+	"context"
 	"testing"
 
 	barapp "toolkit/apps/bar/app"
 	appservices "toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
+	"toolkit/layout"
 	"toolkit/ui"
 )
 
@@ -1075,6 +1077,56 @@ func TestBar_Render(t *testing.T) {
 	// Metrics row should contain 7 segments.
 	if len(metricsRow.Children) != 7 {
 		t.Fatalf("expected 7 metrics, got %d", len(metricsRow.Children))
+	}
+}
+
+func TestMetricSegment_RenderLayoutAppliesPaddingAndGap(t *testing.T) {
+	t.Parallel()
+	cpu := barapp.NewCPU(&fakeCPUService{usage: 42}, barapp.DefaultCPUPollInterval)
+	cpu.Usage.Set(42)
+	cpu.HasUsage.Set(true)
+	ram := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	ram.UsedGB.Set(7.2)
+	ram.TotalGB.Set(15.6)
+	ram.Percentage.Set(46)
+	ram.HasMetrics.Set(true)
+
+	root := ui.Row([]ui.Option{
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.Gap(6),
+	},
+		cpu.Render(nil),
+		ram.Render(nil),
+	)
+
+	vp := flex.Rect{Width: 1200, Height: 32}
+	tree, _ := ui.Convert(root, context.Background(), nil, nil)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	byKey := make(map[string]flex.Rect, len(positioned))
+	for _, pn := range positioned {
+		if pn.Node.InstanceKey != "" {
+			byKey[string(pn.Node.InstanceKey)] = pn.Rect
+		}
+	}
+
+	cpuRect := byKey["bar:cpu"]
+	cpuIcon := byKey["bar:cpu-icon"]
+	cpuText := byKey["bar:cpu:1"]
+	ramRect := byKey["bar:ram"]
+	if cpuRect.Width == 0 || cpuIcon.Width == 0 || cpuText.Width == 0 || ramRect.Width == 0 {
+		t.Fatalf("missing positioned bar nodes: cpu=%+v icon=%+v text=%+v ram=%+v", cpuRect, cpuIcon, cpuText, ramRect)
+	}
+	if got := cpuIcon.X - cpuRect.X; got != 3 {
+		t.Fatalf("cpu left padding = %.0f, want 3", got)
+	}
+	if got := cpuText.X - (cpuIcon.X + cpuIcon.Width); got != 8 {
+		t.Fatalf("cpu icon/text gap = %.0f, want 8", got)
+	}
+	if got := (cpuRect.X + cpuRect.Width) - (cpuText.X + cpuText.Width); got != 3 {
+		t.Fatalf("cpu right padding = %.0f, want 3", got)
+	}
+	if got := ramRect.X - (cpuRect.X + cpuRect.Width); got != 6 {
+		t.Fatalf("segment gap = %.0f, want 6", got)
 	}
 }
 

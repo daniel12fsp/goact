@@ -173,18 +173,50 @@ func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]Positio
 		nodes = append(nodes, cn...)
 		regions = append(regions, cr...)
 	} else {
+		childContainerRect := nonFlexContentRect(n, myRect)
 		for i := range n.Children {
 			childZ := z + 1
+			childRect := childContainerRect
 			if n.Kind == render.KindStack {
 				childZ = z + 1 + i*stackZStride
+				childRect = myRect
+			} else {
+				childRect = nonFlexChildRect(&n.Children[i], childRect)
 			}
-			cn, cr := layoutNode(&n.Children[i], myRect, childZ)
+			cn, cr := layoutNode(&n.Children[i], childRect, childZ)
 			nodes = append(nodes, cn...)
 			regions = append(regions, cr...)
 		}
 	}
 
 	return nodes, regions
+}
+
+func nonFlexContentRect(n *render.RenderNode, r flex.Rect) flex.Rect {
+	if n == nil || n.Kind != render.KindView {
+		return r
+	}
+	c := flex.ContainerFor(n)
+	return insetRect(r, c.Padding[0], c.Padding[1], c.Padding[2], c.Padding[3])
+}
+
+func nonFlexChildRect(n *render.RenderNode, r flex.Rect) flex.Rect {
+	item := flex.ItemFor(n)
+	return insetRect(r, item.Margin[0], item.Margin[1], item.Margin[2], item.Margin[3])
+}
+
+func insetRect(r flex.Rect, top, right, bottom, left float64) flex.Rect {
+	r.X += left
+	r.Y += top
+	r.Width -= left + right
+	r.Height -= top + bottom
+	if r.Width < 0 {
+		r.Width = 0
+	}
+	if r.Height < 0 {
+		r.Height = 0
+	}
+	return r
 }
 
 func appendHitRegions(regions []HitRegion, n *render.RenderNode, myRect flex.Rect, z int) []HitRegion {
@@ -298,10 +330,7 @@ func sumRowNaturalWidth(n *render.RenderNode, childCnt flex.Container, parentMai
 	count := 0
 	for i := range n.Children {
 		childIt := flex.ItemFor(&n.Children[i])
-		w := childIt.Width
-		if w == 0 && childIt.Grow == 0 {
-			w = naturalMainSize(&n.Children[i], parentMainIsWidth)
-		}
+		w := naturalChildOuterSize(&n.Children[i], childIt, parentMainIsWidth)
 		if w > 0 {
 			total += w
 			count++
@@ -318,10 +347,7 @@ func sumColNaturalHeight(n *render.RenderNode, childCnt flex.Container, parentMa
 	count := 0
 	for i := range n.Children {
 		childIt := flex.ItemFor(&n.Children[i])
-		h := childIt.Height
-		if h == 0 && childIt.Grow == 0 {
-			h = naturalMainSize(&n.Children[i], parentMainIsWidth)
-		}
+		h := naturalChildOuterSize(&n.Children[i], childIt, parentMainIsWidth)
 		if h > 0 {
 			total += h
 			count++
@@ -337,10 +363,7 @@ func maxColNaturalWidth(n *render.RenderNode, childCnt flex.Container) float64 {
 	maxW := 0.0
 	for i := range n.Children {
 		childIt := flex.ItemFor(&n.Children[i])
-		w := childIt.Width
-		if w == 0 && childIt.Grow == 0 {
-			w = naturalMainSize(&n.Children[i], true)
-		}
+		w := naturalChildOuterSize(&n.Children[i], childIt, true)
 		if w > maxW {
 			maxW = w
 		}
@@ -352,15 +375,27 @@ func maxRowNaturalHeight(n *render.RenderNode, childCnt flex.Container) float64 
 	maxH := 0.0
 	for i := range n.Children {
 		childIt := flex.ItemFor(&n.Children[i])
-		h := childIt.Height
-		if h == 0 && childIt.Grow == 0 {
-			h = naturalMainSize(&n.Children[i], false)
-		}
+		h := naturalChildOuterSize(&n.Children[i], childIt, false)
 		if h > maxH {
 			maxH = h
 		}
 	}
 	return maxH + childCnt.Padding[0] + childCnt.Padding[2]
+}
+
+func naturalChildOuterSize(n *render.RenderNode, item flex.Item, axisIsWidth bool) float64 {
+	content := item.Height
+	paddingBorder := item.Padding[0] + item.Padding[2] + item.Border[0] + item.Border[2]
+	margin := item.Margin[0] + item.Margin[2]
+	if axisIsWidth {
+		content = item.Width
+		paddingBorder = item.Padding[3] + item.Padding[1] + item.Border[3] + item.Border[1]
+		margin = item.Margin[3] + item.Margin[1]
+	}
+	if content == 0 && item.Grow == 0 {
+		content = naturalMainSize(n, axisIsWidth)
+	}
+	return content + paddingBorder + margin
 }
 
 func layoutFlexChildren(n *render.RenderNode, myRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {

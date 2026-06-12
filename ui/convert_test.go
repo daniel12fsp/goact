@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"toolkit/flex"
@@ -14,6 +15,99 @@ type sizedComponent struct{}
 func (sizedComponent) IsNodeChild() {}
 func (sizedComponent) Render(ComponentProps) *Node {
 	return Col([]Option{ItemWidth(360), ItemHeight(178)})
+}
+
+type lifecycleTestComponent struct {
+	mounts   int
+	unmounts int
+	fail     bool
+}
+
+func (c *lifecycleTestComponent) Mount(context.Context) error {
+	c.mounts++
+	if c.fail {
+		return errors.New("mount failed")
+	}
+	return nil
+}
+
+func (c *lifecycleTestComponent) Unmount() error {
+	c.unmounts++
+	return nil
+}
+
+func (c *lifecycleTestComponent) Render(ComponentProps) *Node {
+	return Rect(ItemWidth(10), ItemHeight(10))
+}
+
+func TestConvertWithMountScopeMountsOnceAcrossConversions(t *testing.T) {
+	comp := &lifecycleTestComponent{}
+	scope := NewMountScope()
+	root := Col(nil, Child(comp))
+
+	for range 2 {
+		if _, _, err := ConvertWithMountScope(root, context.Background(), nil, nil, scope); err != nil {
+			t.Fatalf("ConvertWithMountScope: %v", err)
+		}
+	}
+
+	if comp.mounts != 1 {
+		t.Fatalf("mounts = %d, want 1", comp.mounts)
+	}
+	if got := len(scope.Mounted()); got != 1 {
+		t.Fatalf("mounted count = %d, want 1", got)
+	}
+	if err := scope.UnmountAll(); err != nil {
+		t.Fatalf("UnmountAll: %v", err)
+	}
+	if comp.unmounts != 1 {
+		t.Fatalf("unmounts = %d, want 1", comp.unmounts)
+	}
+}
+
+func TestConvertWithMountScopeDoesNotRemountReappearingComponent(t *testing.T) {
+	comp := &lifecycleTestComponent{}
+	scope := NewMountScope()
+
+	withComp := Col(nil, Child(comp))
+	withoutComp := Col(nil)
+	if _, _, err := ConvertWithMountScope(withComp, context.Background(), nil, nil, scope); err != nil {
+		t.Fatalf("first convert: %v", err)
+	}
+	if _, _, err := ConvertWithMountScope(withoutComp, context.Background(), nil, nil, scope); err != nil {
+		t.Fatalf("empty convert: %v", err)
+	}
+	if _, _, err := ConvertWithMountScope(withComp, context.Background(), nil, nil, scope); err != nil {
+		t.Fatalf("second convert: %v", err)
+	}
+
+	if comp.mounts != 1 {
+		t.Fatalf("mounts = %d, want 1", comp.mounts)
+	}
+}
+
+func TestConvertWithMountScopeDoesNotRecordFailedMount(t *testing.T) {
+	comp := &lifecycleTestComponent{fail: true}
+	scope := NewMountScope()
+	root := Col(nil, Child(comp))
+
+	if _, _, err := ConvertWithMountScope(root, context.Background(), nil, nil, scope); err == nil {
+		t.Fatal("expected mount error")
+	}
+	if got := len(scope.Mounted()); got != 0 {
+		t.Fatalf("mounted count after failure = %d, want 0", got)
+	}
+
+	comp.fail = false
+	if _, _, err := ConvertWithMountScope(root, context.Background(), nil, nil, scope); err != nil {
+		t.Fatalf("retry convert: %v", err)
+	}
+	if comp.mounts != 2 {
+		t.Fatalf("mount attempts = %d, want 2", comp.mounts)
+	}
+	if got := len(scope.Mounted()); got != 1 {
+		t.Fatalf("mounted count after retry = %d, want 1", got)
+	}
 }
 
 func TestConvertFlexContainerFocusProps(t *testing.T) {
@@ -113,5 +207,104 @@ func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {
 	want := flex.Rect{X: 140, Y: 151, Width: 360, Height: 178}
 	if got != want {
 		t.Fatalf("child rect = %+v, want %+v", got, want)
+	}
+}
+
+func TestConvertStylePaddingInsetsFlexContainerChildren(t *testing.T) {
+	t.Parallel()
+
+	root := Row([]Option{
+		WithStyle(NewStyle(PaddingTRBL(4, 6, 8, 10))),
+	}, Rect(ItemWidth(20), ItemHeight(10)))
+
+	tree, _ := Convert(root, context.Background(), nil, nil)
+	container := flex.ContainerFor(&tree.Root)
+	if container.Padding != [4]float64{4, 6, 8, 10} {
+		t.Fatalf("container padding = %+v, want [4 6 8 10]", container.Padding)
+	}
+
+	positioned, _ := layout.LayoutNode(&tree.Root, flex.Rect{Width: 100, Height: 50})
+	if len(positioned) < 2 {
+		t.Fatalf("positioned nodes = %d, want >= 2", len(positioned))
+	}
+	want := flex.Rect{X: 10, Y: 4, Width: 20, Height: 10}
+	if positioned[1].Rect != want {
+		t.Fatalf("child rect = %+v, want %+v", positioned[1].Rect, want)
+	}
+}
+
+func TestConvertViewStylePaddingAndChildMarginReachLayoutAndDrawOps(t *testing.T) {
+	t.Parallel()
+
+	root := View([]NodeChild{
+		Rect(WithStyle(NewStyle(Background(RGB(30, 41, 59)), Margin(3)))),
+	}, WithStyle(NewStyle(Background(RGB(15, 23, 42)), PaddingTRBL(4, 6, 8, 10))))
+
+	tree, _ := Convert(root, context.Background(), nil, nil)
+	positioned, _ := layout.LayoutNode(&tree.Root, flex.Rect{Width: 100, Height: 50})
+	if len(positioned) != 2 {
+		t.Fatalf("positioned nodes = %d, want 2", len(positioned))
+	}
+	want := flex.Rect{X: 13, Y: 7, Width: 78, Height: 32}
+	if got := positioned[1].Rect; got != want {
+		t.Fatalf("view child rect = %+v, want %+v", got, want)
+	}
+
+	ops := layout.BuildDrawOps(positioned)
+	var childRect flex.Rect
+	for _, op := range ops {
+		if op.Kind == layout.DrawOpRect && op.Rect == want {
+			childRect = op.Rect
+			break
+		}
+	}
+	if childRect != want {
+		t.Fatalf("no child draw rect at %+v; ops=%+v", want, ops)
+	}
+}
+
+func TestConvertStyleMarginAffectsFlexItemLayout(t *testing.T) {
+	t.Parallel()
+
+	root := Row(nil,
+		Rect(WithStyle(NewStyle(Margin(5))), ItemWidth(20), ItemHeight(10)),
+		Rect(ItemWidth(20), ItemHeight(10)),
+	)
+
+	tree, _ := Convert(root, context.Background(), nil, nil)
+	item := flex.ItemFor(&tree.Root.Children[0])
+	if item.Margin != [4]float64{5, 5, 5, 5} {
+		t.Fatalf("item margin = %+v, want all 5", item.Margin)
+	}
+
+	positioned, _ := layout.LayoutNode(&tree.Root, flex.Rect{Width: 100, Height: 30})
+	if len(positioned) < 3 {
+		t.Fatalf("positioned nodes = %d, want >= 3", len(positioned))
+	}
+	if positioned[1].Rect.X != 5 || positioned[2].Rect.X != 30 {
+		t.Fatalf("child x positions = %v/%v, want 5/30", positioned[1].Rect.X, positioned[2].Rect.X)
+	}
+}
+
+func TestConvertFlexContainerStyleMarginAffectsParentLayout(t *testing.T) {
+	t.Parallel()
+
+	root := Row(nil,
+		Row([]Option{WithStyle(NewStyle(Margin(5))), ItemWidth(20), ItemHeight(10)}),
+		Rect(ItemWidth(20), ItemHeight(10)),
+	)
+
+	tree, _ := Convert(root, context.Background(), nil, nil)
+	item := flex.ItemFor(&tree.Root.Children[0])
+	if item.Margin != [4]float64{5, 5, 5, 5} {
+		t.Fatalf("row item margin = %+v, want all 5", item.Margin)
+	}
+
+	positioned, _ := layout.LayoutNode(&tree.Root, flex.Rect{Width: 100, Height: 30})
+	if len(positioned) < 3 {
+		t.Fatalf("positioned nodes = %d, want >= 3", len(positioned))
+	}
+	if positioned[1].Rect.X != 5 || positioned[2].Rect.X != 30 {
+		t.Fatalf("row child x positions = %v/%v, want 5/30", positioned[1].Rect.X, positioned[2].Rect.X)
 	}
 }

@@ -11,7 +11,7 @@ const (
 	segmentGap                    = 6    // uniform gap between metric pills
 	moduleInnerGap                = 8    // icon/text breathing room inside each pill
 	segmentRadius                 = 9999 // full Material-style capsules
-	rightSegmentHorizontalPadding = 5    // left/right padding inside right-side component pills
+	rightSegmentHorizontalPadding = 3    // left/right padding inside right-side component pills
 	workspaceButtonMinWidth       = 36
 )
 
@@ -64,6 +64,7 @@ var (
 		ui.LinearGradient(styles.GradientDown, segmentBkgTop, segmentBkg),
 		ui.Border(segmentBorder, 1),
 		ui.Radius(segmentRadius),
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 
 	// ── Shared element styles ──
@@ -73,30 +74,35 @@ var (
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 	unavailableTextStyle = ui.NewStyle(
 		ui.Foreground(textPrimary),
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 	mutedTextStyle = ui.NewStyle(
 		ui.Foreground(textPrimary),
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 	metricTextStyle = ui.NewStyle(
 		ui.Foreground(textPrimary),
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 	dimmedTextStyle = ui.NewStyle(
 		ui.Foreground(textMuted),
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 	opaqueRedTextStyle = ui.NewStyle(
 		ui.Foreground(textPrimary),
@@ -174,6 +180,7 @@ var (
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 
 	// ── Workspace ──

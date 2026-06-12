@@ -234,7 +234,7 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	inp, isInput := op.Data.(layout.InputFieldData)
 
-	_, padLeft := r.resolveTextPadding(op.Style)
+	_, padRight, _, padLeft := r.resolveTextPadding(op.Style)
 
 	// Calculate rect boundaries.
 	rectX := int(math.Round(op.Rect.X))
@@ -257,7 +257,7 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	baseline := originY + face.Metrics().Ascent
 
 	// Input-local clip: pixels must not appear outside input content rect.
-	contentRect := image.Rect(originX, originY, originX+rectW-int(padLeft)*2, originY+lineHeight)
+	contentRect := image.Rect(originX, originY, originX+rectW-int(padLeft)-int(padRight), originY+lineHeight)
 	if isInput {
 		clipRect := intersectRect(contentRect, cr)
 		cs.push(clipRect)
@@ -295,7 +295,7 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	glyphAdvances := computeGlyphAdvances(face, text)
 	totalTextW := sumAdvances(glyphAdvances, 0, len(glyphAdvances))
 
-	viewportW := rectW - int(padLeft)*2
+	viewportW := rectW - int(padLeft) - int(padRight)
 	if viewportW < 1 {
 		viewportW = 1
 	}
@@ -588,15 +588,15 @@ func (r *Rasterizer) resolveFont(sid styles.ID) (family string, size float64) {
 	return "bitmap", size
 }
 
-func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, left float64) {
+func (r *Rasterizer) resolveTextPadding(sid styles.ID) (top, right, bottom, left float64) {
 	if r.registry == nil || sid == "" {
-		return 0, 0
+		return 0, 0, 0, 0
 	}
 	rs, ok := r.registry.Resolve(sid)
 	if !ok {
-		return 0, 0
+		return 0, 0, 0, 0
 	}
-	return rs.Padding[0], rs.Padding[3]
+	return rs.Padding[0], rs.Padding[1], rs.Padding[2], rs.Padding[3]
 }
 
 func textFromDrawOpData(data interface{}) string {

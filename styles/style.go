@@ -185,6 +185,13 @@ func WithPadding(p float64) Option {
 	}
 }
 
+// WithPaddingTRBL sets padding per side in clockwise order (top, right, bottom, left).
+func WithPaddingTRBL(top, right, bottom, left float64) Option {
+	return func(d *Descriptor) {
+		d.Padding = [4]float64{top, right, bottom, left}
+	}
+}
+
 // WithMargin sets uniform margin.
 func WithMargin(m float64) Option {
 	return func(d *Descriptor) {

@@ -1,7 +1,7 @@
 package flex
 
-// itemSize holds computed main and cross sizes for a flex item
-// after min/max clamping.
+// itemSize holds computed main and cross border-box sizes for a flex item
+// after min/max clamping. Margins are tracked separately on Item.
 type itemSize struct {
 	main, cross float64
 }
@@ -13,9 +13,10 @@ type lineInfo struct {
 	crossMax float64
 }
 
-// Compute performs flexbox layout and returns positioned rectangles for each item.
-// Items are sorted by CSS order (with source-order tiebreak) before layout,
-// then results are remapped to source order. Returns nil when items is empty.
+// Compute performs flexbox layout and returns positioned border-box rectangles
+// for each item. Items are sorted by CSS order (with source-order tiebreak)
+// before layout, then results are remapped to source order. Returns nil when
+// items is empty.
 func Compute(c Container, items []Item) []Rect {
 	if len(items) == 0 {
 		return nil
@@ -49,28 +50,33 @@ func Compute(c Container, items []Item) []Rect {
 		containerCross = c.Width
 	}
 
-	// Step 1: compute base sizes clamped to min/max.
+	padMainStart, padMainEnd := axisPadding(c.Padding, mainW)
+	padCrossStart, padCrossEnd := axisCrossPadding(c.Padding, mainW)
+	innerMain := clampNonNegative(containerMain - padMainStart - padMainEnd)
+	innerCross := clampNonNegative(containerCross - padCrossStart - padCrossEnd)
+
+	// Step 1: compute base border-box sizes clamped to min/max.
 	sizes := computeBaseSizes(ordered, mainW)
 
 	// Step 2: distribute items into lines.
-	lines := distributeLines(sizes, n, c, containerMain)
+	lines := distributeLines(sizes, ordered, n, c, innerMain, mainW)
 	if len(lines) == 0 {
 		return rects
 	}
 
 	// Step 3: per-line grow/shrink and main-axis positioning.
-	lineCrossSizes := layoutMainAxis(c, ordered, sizes, lines, mainW, containerMain, containerCross, rects)
+	lineCrossSizes := layoutMainAxis(c, ordered, sizes, lines, mainW, innerMain, innerCross, rects)
 
 	// Step 4: position lines along cross axis (align-content + line start).
-	positionCrossAxis(c, lines, lineCrossSizes, ordered, sizes, mainW, containerCross, rects)
+	positionCrossAxis(c, lines, lineCrossSizes, ordered, sizes, mainW, innerCross, rects)
 
-	// Step 5: apply direction reversals.
+	// Step 5: apply direction reversals inside the padded content box.
 	if reverseMain {
 		for i := range rects {
 			if mainW {
-				rects[i].X = containerMain - rects[i].X - rects[i].Width
+				rects[i].X = innerMain - rects[i].X - rects[i].Width
 			} else {
-				rects[i].Y = containerMain - rects[i].Y - rects[i].Height
+				rects[i].Y = innerMain - rects[i].Y - rects[i].Height
 			}
 		}
 	}
@@ -78,11 +84,17 @@ func Compute(c Container, items []Item) []Rect {
 	if c.Wrap == WrapReverse {
 		for i := range rects {
 			if mainW {
-				rects[i].Y = containerCross - rects[i].Y - rects[i].Height
+				rects[i].Y = innerCross - rects[i].Y - rects[i].Height
 			} else {
-				rects[i].X = containerCross - rects[i].X - rects[i].Width
+				rects[i].X = innerCross - rects[i].X - rects[i].Width
 			}
 		}
+	}
+
+	// Move from padded content-box coordinates to container coordinates.
+	for i := range rects {
+		rects[i].X += c.Padding[3]
+		rects[i].Y += c.Padding[0]
 	}
 
 	// Remap from visual order back to source order.
@@ -93,8 +105,8 @@ func Compute(c Container, items []Item) []Rect {
 	return result
 }
 
-// computeBaseSizes computes main/cross sizes for each item, clamped to
-// min/max constraints.
+// computeBaseSizes computes main/cross border-box sizes for each item,
+// clamped to min/max content constraints.
 func computeBaseSizes(ordered []Item, mainW bool) []itemSize {
 	sizes := make([]itemSize, len(ordered))
 	for i := range ordered {
@@ -128,18 +140,21 @@ func computeBaseSizes(ordered []Item, mainW bool) []itemSize {
 		if prefCross < crossMin {
 			prefCross = crossMin
 		}
-		sizes[i] = itemSize{main: prefMain, cross: prefCross}
+		sizes[i] = itemSize{
+			main:  prefMain + axisPaddingBorder(*it, mainW),
+			cross: prefCross + axisCrossPaddingBorder(*it, mainW),
+		}
 	}
 	return sizes
 }
 
-// distributeLines allocates items into flex lines respecting wrap and gaps.
-func distributeLines(sizes []itemSize, n int, c Container, containerMain float64) []lineInfo {
+// distributeLines allocates items into flex lines respecting wrap, gaps, and margins.
+func distributeLines(sizes []itemSize, ordered []Item, n int, c Container, containerMain float64, mainW bool) []lineInfo {
 	var lines []lineInfo
 	if c.Wrap != WrapNoWrap && containerMain > 0 {
 		cur := lineInfo{}
 		for i := 0; i < n; i++ {
-			sz := sizes[i].main
+			sz := outerMainSize(ordered[i], sizes[i], mainW)
 			addGap := 0.0
 			if len(cur.indices) > 0 {
 				addGap = c.Gap
@@ -166,7 +181,7 @@ func distributeLines(sizes []itemSize, n int, c Container, containerMain float64
 			if i > 0 {
 				sum += c.Gap
 			}
-			sum += sizes[i].main
+			sum += outerMainSize(ordered[i], sizes[i], mainW)
 		}
 		if n > 0 {
 			lines = append(lines, lineInfo{indices: idx, mainSum: sum})
@@ -189,10 +204,10 @@ func layoutMainAxis(c Container, ordered []Item, sizes []itemSize, lines []lineI
 			totalGap = c.Gap * float64(len(lineItems)-1)
 		}
 
-		// Sum of base main sizes after gap.
+		// Sum of outer main sizes after gap.
 		baseMainSum := 0.0
 		for _, idx := range lineItems {
-			baseMainSum += sizes[idx].main
+			baseMainSum += outerMainSize(ordered[idx], sizes[idx], mainW)
 		}
 
 		// Grow or shrink.
@@ -209,7 +224,7 @@ func layoutMainAxis(c Container, ordered []Item, sizes []itemSize, lines []lineI
 		// Recalculate total main after grow/shrink.
 		totalAfter := 0.0
 		for _, idx := range lineItems {
-			totalAfter += sizes[idx].main
+			totalAfter += outerMainSize(ordered[idx], sizes[idx], mainW)
 		}
 		freeMain := containerMain - totalAfter - totalGap
 
@@ -217,14 +232,15 @@ func layoutMainAxis(c Container, ordered []Item, sizes []itemSize, lines []lineI
 		itemGap, startPos := justifyContent(c.Gap, freeMain, c.JustifyContent, lineItems)
 		pos := startPos
 		for i, idx := range lineItems {
+			marginStart, marginEnd := axisMargins(ordered[idx].Margin, mainW)
 			if mainW {
-				rects[idx].X = pos
+				rects[idx].X = pos + marginStart
 				rects[idx].Width = sizes[idx].main
 			} else {
-				rects[idx].Y = pos
+				rects[idx].Y = pos + marginStart
 				rects[idx].Height = sizes[idx].main
 			}
-			pos += sizes[idx].main
+			pos += marginStart + sizes[idx].main + marginEnd
 			if i < len(lineItems)-1 {
 				pos += itemGap
 			}
@@ -233,8 +249,9 @@ func layoutMainAxis(c Container, ordered []Item, sizes []itemSize, lines []lineI
 		// Compute cross max for the line.
 		lineCross := 0.0
 		for _, idx := range lineItems {
-			if sizes[idx].cross > lineCross {
-				lineCross = sizes[idx].cross
+			outer := outerCrossSize(ordered[idx], sizes[idx], mainW)
+			if outer > lineCross {
+				lineCross = outer
 			}
 		}
 
@@ -283,7 +300,7 @@ func applyShrink(ordered []Item, sizes []itemSize, lineItems []int, deficit floa
 	}
 }
 
-// reclampSizes clamps item main sizes to min/max after grow/shrink.
+// reclampSizes clamps item main border-box sizes to content min/max after grow/shrink.
 func reclampSizes(ordered []Item, sizes []itemSize, lineItems []int, mainW bool) {
 	for _, idx := range lineItems {
 		it := &ordered[idx]
@@ -295,11 +312,16 @@ func reclampSizes(ordered []Item, sizes []itemSize, lineItems []int, mainW bool)
 			mainMin = it.MinHeight
 			mainMax = it.MaxHeight
 		}
-		if mainMax > 0 && sizes[idx].main > mainMax {
-			sizes[idx].main = mainMax
+		edges := axisPaddingBorder(*it, mainW)
+		minSize := edges + mainMin
+		if mainMax > 0 {
+			maxSize := edges + mainMax
+			if sizes[idx].main > maxSize {
+				sizes[idx].main = maxSize
+			}
 		}
-		if sizes[idx].main < mainMin {
-			sizes[idx].main = mainMin
+		if sizes[idx].main < minSize {
+			sizes[idx].main = minSize
 		}
 	}
 }
@@ -360,23 +382,25 @@ func positionCrossAxis(c Container, lines []lineInfo, lineCrossSizes []float64, 
 		// Position each item within the line on the cross axis.
 		for _, idx := range line.indices {
 			itemAlign := resolveItemAlign(ordered[idx].AlignSelf, c.AlignItems)
+			marginStart, marginEnd := axisCrossMargins(ordered[idx].Margin, mainW)
 
 			crossSize := sizes[idx].cross
 			crossOffset := 0.0
 			switch itemAlign {
 			case AlignItemsFlexStart:
-				crossOffset = 0
+				crossOffset = marginStart
 			case AlignItemsFlexEnd:
-				crossOffset = lineCross - crossSize
+				crossOffset = lineCross - marginEnd - crossSize
 			case AlignItemsCenter:
-				crossOffset = (lineCross - crossSize) / 2
+				outer := marginStart + crossSize + marginEnd
+				crossOffset = (lineCross-outer)/2 + marginStart
 			case AlignItemsStretch:
-				if crossSize == 0 {
-					crossSize = lineCross
+				if itemCrossContentSize(ordered[idx], mainW) == 0 {
+					crossSize = clampNonNegative(lineCross - marginStart - marginEnd)
 				}
-				crossOffset = 0
+				crossOffset = marginStart
 			case AlignItemsBaseline:
-				crossOffset = 0
+				crossOffset = marginStart
 			}
 
 			if mainW {
@@ -454,4 +478,70 @@ func resolveItemAlign(self *AlignSelf, containerAlign AlignItems) AlignItems {
 	default:
 		return containerAlign
 	}
+}
+
+func outerMainSize(it Item, size itemSize, mainW bool) float64 {
+	start, end := axisMargins(it.Margin, mainW)
+	return start + size.main + end
+}
+
+func outerCrossSize(it Item, size itemSize, mainW bool) float64 {
+	start, end := axisCrossMargins(it.Margin, mainW)
+	return start + size.cross + end
+}
+
+func axisPaddingBorder(it Item, mainW bool) float64 {
+	if mainW {
+		return it.Padding[3] + it.Padding[1] + it.Border[3] + it.Border[1]
+	}
+	return it.Padding[0] + it.Padding[2] + it.Border[0] + it.Border[2]
+}
+
+func axisCrossPaddingBorder(it Item, mainW bool) float64 {
+	if mainW {
+		return it.Padding[0] + it.Padding[2] + it.Border[0] + it.Border[2]
+	}
+	return it.Padding[3] + it.Padding[1] + it.Border[3] + it.Border[1]
+}
+
+func axisMargins(m [4]float64, mainW bool) (start, end float64) {
+	if mainW {
+		return m[3], m[1]
+	}
+	return m[0], m[2]
+}
+
+func axisCrossMargins(m [4]float64, mainW bool) (start, end float64) {
+	if mainW {
+		return m[0], m[2]
+	}
+	return m[3], m[1]
+}
+
+func axisPadding(p [4]float64, mainW bool) (start, end float64) {
+	if mainW {
+		return p[3], p[1]
+	}
+	return p[0], p[2]
+}
+
+func axisCrossPadding(p [4]float64, mainW bool) (start, end float64) {
+	if mainW {
+		return p[0], p[2]
+	}
+	return p[3], p[1]
+}
+
+func itemCrossContentSize(it Item, mainW bool) float64 {
+	if mainW {
+		return it.Height
+	}
+	return it.Width
+}
+
+func clampNonNegative(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	return v
 }

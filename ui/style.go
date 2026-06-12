@@ -32,6 +32,11 @@ func Padding(p float64) styles.Option {
 	return styles.WithPadding(p)
 }
 
+// PaddingTRBL sets padding per side in clockwise order (top, right, bottom, left).
+func PaddingTRBL(top, right, bottom, left float64) styles.Option {
+	return styles.WithPaddingTRBL(top, right, bottom, left)
+}
+
 // Margin sets uniform margin.
 func Margin(m float64) styles.Option {
 	return styles.WithMargin(m)

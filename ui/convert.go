@@ -2,10 +2,12 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"sync"
 
+	"toolkit/ferror"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
@@ -59,17 +61,66 @@ func (hs *handlerState) registerVoidHandler(fn func()) string {
 //
 // When measurer is non-nil, GlyphAdvances are computed for text nodes.
 func Convert(root *Node, ctx context.Context, imgLoader ImageLoader, measurer layout.Measurer) (render.RenderTree, []MountedComponent) {
-	tracker := &mountTracker{mounted: make(map[MountedComponent]bool)}
-	resolved := resolveWithMount(root, ctx, tracker)
+	scope := NewMountScope()
+	tree, mounted, err := ConvertWithMountScope(root, ctx, imgLoader, measurer, scope)
+	if err != nil {
+		return tree, mounted
+	}
+	return tree, mounted
+}
+
+// ConvertWithMountScope converts a tree while reusing mounted component
+// lifecycle state from scope. Use this in runtimes that render repeatedly.
+func ConvertWithMountScope(root *Node, ctx context.Context, imgLoader ImageLoader, measurer layout.Measurer, scope *MountScope) (render.RenderTree, []MountedComponent, error) {
+	if scope == nil {
+		scope = NewMountScope()
+	}
+	if scope.tracker == nil {
+		scope.tracker = newMountTracker()
+	}
+	scope.tracker.clearErrors()
+	resolved := resolveWithMount(root, ctx, scope.tracker)
+	err := scope.tracker.consumeErrors()
 	hs := newHandlerState()
 	rn := convertNode(resolved, imgLoader, hs, measurer)
-	return render.RenderTree{Root: *rn, HandlerMap: hs.hm}, tracker.list()
+	return render.RenderTree{Root: *rn, HandlerMap: hs.hm}, scope.Mounted(), err
+}
+
+// MountScope preserves mounted component state across conversions.
+type MountScope struct {
+	tracker *mountTracker
+}
+
+// NewMountScope creates an empty mounted component lifecycle scope.
+func NewMountScope() *MountScope {
+	return &MountScope{tracker: newMountTracker()}
+}
+
+// Mounted returns components mounted by this scope in mount order.
+func (s *MountScope) Mounted() []MountedComponent {
+	if s == nil || s.tracker == nil {
+		return nil
+	}
+	return s.tracker.list()
+}
+
+// UnmountAll unmounts mounted components in reverse mount order.
+func (s *MountScope) UnmountAll() error {
+	if s == nil || s.tracker == nil {
+		return nil
+	}
+	return s.tracker.unmountAll()
 }
 
 type mountTracker struct {
 	mu      sync.Mutex
 	mounted map[MountedComponent]bool
 	order   []MountedComponent
+	errs    []error
+}
+
+func newMountTracker() *mountTracker {
+	return &mountTracker{mounted: make(map[MountedComponent]bool)}
 }
 
 func (t *mountTracker) mountOnce(c MountedComponent, ctx context.Context) error {
@@ -78,10 +129,21 @@ func (t *mountTracker) mountOnce(c MountedComponent, ctx context.Context) error 
 		t.mu.Unlock()
 		return nil
 	}
-	t.mounted[c] = true
-	t.order = append(t.order, c)
 	t.mu.Unlock()
-	return c.Mount(ctx)
+
+	if err := c.Mount(ctx); err != nil {
+		mountErr := ferror.ErrorfWith("ui", "MountComponent", err, "component=%T", c)
+		t.addError(mountErr)
+		return mountErr
+	}
+
+	t.mu.Lock()
+	if !t.mounted[c] {
+		t.mounted[c] = true
+		t.order = append(t.order, c)
+	}
+	t.mu.Unlock()
+	return nil
 }
 
 func (t *mountTracker) list() []MountedComponent {
@@ -90,6 +152,43 @@ func (t *mountTracker) list() []MountedComponent {
 	out := make([]MountedComponent, len(t.order))
 	copy(out, t.order)
 	return out
+}
+
+func (t *mountTracker) addError(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.errs = append(t.errs, err)
+}
+
+func (t *mountTracker) clearErrors() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.errs = nil
+}
+
+func (t *mountTracker) consumeErrors() error {
+	t.mu.Lock()
+	errs := append([]error(nil), t.errs...)
+	t.errs = nil
+	t.mu.Unlock()
+	return errors.Join(errs...)
+}
+
+func (t *mountTracker) unmountAll() error {
+	t.mu.Lock()
+	components := make([]MountedComponent, len(t.order))
+	copy(components, t.order)
+	t.mounted = make(map[MountedComponent]bool)
+	t.order = nil
+	t.mu.Unlock()
+
+	errs := make([]error, 0)
+	for i := len(components) - 1; i >= 0; i-- {
+		if err := components[i].Unmount(); err != nil {
+			errs = append(errs, ferror.ErrorfWith("ui", "UnmountComponent", err, "component=%T", components[i]))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // resolveWithMount walks the node tree, rendering Components and Funcs,
@@ -183,9 +282,11 @@ func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState, measurer layo
 				converted := convertNode(cn, imgLoader, hs, measurer)
 				if converted != nil {
 					rn.Children = append(rn.Children, *converted)
+					child := &rn.Children[len(rn.Children)-1]
 					if cn.Item != nil {
-						convertFlexItem(&rn.Children[len(rn.Children)-1], cn.Item)
+						convertFlexItem(child, cn.Item)
 					}
+					applyNodeFlexItemStyle(child, cn, cn.Item != nil)
 				}
 			}
 		}
@@ -198,8 +299,58 @@ func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState, measurer layo
 	if n.Item != nil {
 		convertFlexItem(rn, n.Item)
 	}
+	applyNodeFlexItemStyle(rn, n, n.Item != nil)
 
 	return rn
+}
+
+func applyNodeFlexItemStyle(rn *render.RenderNode, n *Node, explicitItem bool) {
+	style, ok := primaryStyle(n)
+	if !ok {
+		return
+	}
+	isFlex := rn.Kind == flex.KindRow || rn.Kind == flex.KindCol
+	hasMargin := style.Margin != [4]float64{}
+	hasLeafPadding := !isFlex && style.Padding != [4]float64{}
+	if !hasMargin && !hasLeafPadding {
+		return
+	}
+
+	item := flex.ItemFor(rn)
+	if !explicitItem && item == (flex.Item{}) {
+		item = flex.NewItem()
+	}
+	if hasMargin {
+		item.Margin = style.Margin
+	}
+	if hasLeafPadding {
+		item.Padding = style.Padding
+	}
+	convertFlexItem(rn, &item)
+}
+
+func primaryStyle(n *Node) (styles.Descriptor, bool) {
+	if n == nil || n.Props == nil {
+		return styles.Descriptor{}, false
+	}
+	switch p := n.Props.(type) {
+	case *TextProps:
+		return p.Style, true
+	case *ButtonProps:
+		return p.Style, true
+	case *ImageProps:
+		return p.Style, true
+	case *InputProps:
+		return p.Style, true
+	case *FlexProps:
+		return p.Style, true
+	case *rectProps:
+		return p.Style, true
+	case *leafProps:
+		return p.Style, true
+	default:
+		return styles.Descriptor{}, false
+	}
 }
 
 func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *handlerState, measurer layout.Measurer) {
@@ -389,6 +540,7 @@ func convertFlexContainer(rn *render.RenderNode, p *FlexProps, hs *handlerState)
 		flex.WithWrap(p.Wrap),
 		flex.WithGap(p.Gap),
 		flex.WithCrossGap(p.CrossGap),
+		flex.WithPaddingTRBL(p.Style.Padding[0], p.Style.Padding[1], p.Style.Padding[2], p.Style.Padding[3]),
 	)
 
 	// Collect all event handlers.
@@ -436,7 +588,7 @@ func wrapVoidHandler(fn func()) EventHandler {
 }
 
 func convertFlexItem(rn *render.RenderNode, item *flex.Item) {
-	flex.WithItem(rn,
+	opts := []flex.ItemOption{
 		flex.WithItemWidth(item.Width),
 		flex.WithItemHeight(item.Height),
 		flex.WithItemMinWidth(item.MinWidth),
@@ -446,10 +598,14 @@ func convertFlexItem(rn *render.RenderNode, item *flex.Item) {
 		flex.WithItemGrow(item.Grow),
 		flex.WithItemShrink(item.Shrink),
 		flex.WithItemOrder(item.Order),
-	)
-	if item.AlignSelf != nil {
-		flex.WithItem(rn, flex.WithItemAlignSelf(*item.AlignSelf))
+		flex.WithItemPaddingTRBL(item.Padding[0], item.Padding[1], item.Padding[2], item.Padding[3]),
+		flex.WithItemBorderTRBL(item.Border[0], item.Border[1], item.Border[2], item.Border[3]),
+		flex.WithItemMarginTRBL(item.Margin[0], item.Margin[1], item.Margin[2], item.Margin[3]),
 	}
+	if item.AlignSelf != nil {
+		opts = append(opts, flex.WithItemAlignSelf(*item.AlignSelf))
+	}
+	flex.WithItem(rn, opts...)
 }
 
 func convertKind(k Kind) render.Kind {

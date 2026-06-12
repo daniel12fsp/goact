@@ -4,6 +4,10 @@ package framework
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"toolkit/ferror"
@@ -35,6 +39,9 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	cfg, err := buildLaunchConfig(app, opts)
 	if err != nil {
 		return ferror.Errorf("framework", "Launch", "buildLaunchConfig", err)
+	}
+	if err := configureAssetDir(opts.AssetDir); err != nil {
+		return ferror.Errorf("framework", "Launch", "configureAssetDir", err)
 	}
 
 	driver, _, _, err := bootstrap(cfg, app)
@@ -91,10 +98,6 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		fps = 60
 	}
 
-	if opts.AssetDir != "" {
-		toolkitimage.SetAssetBaseDir(opts.AssetDir)
-	}
-
 	exitCode := core.Run(driver, app, renderFrame, core.RunConfig{
 		FPS:         fps,
 		Diagnostics: opts.Diagnostics,
@@ -106,6 +109,78 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	}
 	return nil
 }
+
+func configureAssetDir(assetDir string) error {
+	resolved, err := resolveAssetDir(assetDir, executablePath())
+	if err != nil {
+		return err
+	}
+	if resolved != "" {
+		toolkitimage.SetAssetBaseDir(resolved)
+	}
+	return nil
+}
+
+func executablePath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return exe
+}
+
+func resolveAssetDir(assetDir, exePath string) (string, error) {
+	if assetDir == "" {
+		return "", nil
+	}
+	cleaned := filepath.Clean(assetDir)
+	if filepath.IsAbs(cleaned) {
+		if err := ensureAssetDir(cleaned); err != nil {
+			return "", ferror.ErrorfWith("framework", "resolveAssetDir", err, "assetDir=%q", cleaned)
+		}
+		return cleaned, nil
+	}
+
+	cwdPath, cwdErr := filepath.Abs(cleaned)
+	if cwdErr == nil {
+		err := ensureAssetDir(cwdPath)
+		if err == nil {
+			return cwdPath, nil
+		}
+		cwdErr = err
+	}
+
+	exePathCandidate := ""
+	var exeErr error
+	if exePath != "" {
+		exePathCandidate = filepath.Join(filepath.Dir(exePath), cleaned)
+		err := ensureAssetDir(exePathCandidate)
+		if err == nil {
+			return exePathCandidate, nil
+		}
+		exeErr = err
+	}
+
+	cause := errors.Join(cwdErr, exeErr)
+	if cause == nil {
+		cause = os.ErrNotExist
+	}
+	return "", ferror.ErrorfWith("framework", "resolveAssetDir", cause,
+		"assetDir=%q cwdPath=%q exePath=%q", assetDir, cwdPath, exePathCandidate)
+}
+
+func ensureAssetDir(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%w: %q", errAssetDirNotDirectory, path)
+	}
+	return nil
+}
+
+var errAssetDirNotDirectory = errors.New("asset dir is not a directory")
 
 // resolveFontProvider returns the system font provider when available,
 // falling back to the bitmap provider.
@@ -191,6 +266,9 @@ const (
 // triggers async signal changes, snapshot waits briefly and re-renders until
 // the tree is quiet instead of capturing the initial loading frame.
 func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rasterizer, opts LaunchOpts, measurer layout.Measurer) error {
+	mountScope := ui.NewMountScope()
+	defer unmountSnapshotComponents(mountScope)
+
 	w, h := driver.Size()
 	if w <= 0 {
 		w = 640
@@ -211,23 +289,27 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	})
 
 	var treeRoot *render.RenderNode
-	var mounted []ui.MountedComponent
-	renderOnce := func() {
+	renderOnce := func() error {
+		var convertErr error
 		tracker.Reset()
 		tracker.Track(func() {
 			node := app.Render(vp)
 			if node.InstanceKey == "" {
 				node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
 			}
-			tree, m := ui.Convert(node, ctx, imgLoader, measurer)
-			mounted = m
+			var tree render.RenderTree
+			tree, _, convertErr = ui.ConvertWithMountScope(node, ctx, imgLoader, measurer, mountScope)
 			treeRoot = &tree.Root
 		})
+		return convertErr
 	}
 
-	renderOnce()
-	waitForSnapshotQuiet(dirtyCh, renderOnce)
-	defer unmountSnapshotComponents(mounted)
+	if err := renderOnce(); err != nil {
+		return ferror.Errorf("framework", "snapshot render", "initial", err)
+	}
+	if err := waitForSnapshotQuiet(dirtyCh, renderOnce); err != nil {
+		return ferror.Errorf("framework", "snapshot render", "settle", err)
+	}
 
 	positioned, _ := layout.LayoutNode(treeRoot, vp)
 	ops := layout.BuildDrawOps(positioned)
@@ -250,7 +332,7 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	return nil
 }
 
-func waitForSnapshotQuiet(dirtyCh <-chan struct{}, renderOnce func()) {
+func waitForSnapshotQuiet(dirtyCh <-chan struct{}, renderOnce func() error) error {
 	deadline := time.NewTimer(snapshotSettleTimeout)
 	quiet := time.NewTimer(snapshotQuietPeriod)
 	defer deadline.Stop()
@@ -259,12 +341,14 @@ func waitForSnapshotQuiet(dirtyCh <-chan struct{}, renderOnce func()) {
 	for {
 		select {
 		case <-dirtyCh:
-			renderOnce()
+			if err := renderOnce(); err != nil {
+				return err
+			}
 			resetTimer(quiet, snapshotQuietPeriod)
 		case <-quiet.C:
-			return
+			return nil
 		case <-deadline.C:
-			return
+			return nil
 		}
 	}
 }
@@ -279,10 +363,8 @@ func resetTimer(t *time.Timer, d time.Duration) {
 	t.Reset(d)
 }
 
-func unmountSnapshotComponents(mounted []ui.MountedComponent) {
-	for i := len(mounted) - 1; i >= 0; i-- {
-		if err := mounted[i].Unmount(); err != nil {
-			core.EmitError("snapshot component unmount", err)
-		}
+func unmountSnapshotComponents(scope *ui.MountScope) {
+	if err := scope.UnmountAll(); err != nil {
+		core.EmitError("snapshot component unmount", err)
 	}
 }

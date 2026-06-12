@@ -3,6 +3,7 @@ package framework
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,12 +33,15 @@ func (a *asyncSnapshotApp) Render(flex.Rect) *ui.Node {
 }
 
 type asyncSnapshotComponent struct {
-	loaded *signal.Signal[bool]
+	loaded   *signal.Signal[bool]
+	mounts   atomic.Int32
+	unmounts atomic.Int32
 }
 
 func (c *asyncSnapshotComponent) IsNodeChild() {}
 
 func (c *asyncSnapshotComponent) Mount(ctx context.Context) error {
+	c.mounts.Add(1)
 	go func() {
 		select {
 		case <-time.After(10 * time.Millisecond):
@@ -48,7 +52,10 @@ func (c *asyncSnapshotComponent) Mount(ctx context.Context) error {
 	return nil
 }
 
-func (c *asyncSnapshotComponent) Unmount() error { return nil }
+func (c *asyncSnapshotComponent) Unmount() error {
+	c.unmounts.Add(1)
+	return nil
+}
 func (c *asyncSnapshotComponent) Render(ui.ComponentProps) *ui.Node {
 	color := ui.RGB(255, 0, 0)
 	if c.loaded.Get() {
@@ -69,8 +76,15 @@ func TestSnapshotWaitsForAsyncMountedSignal(t *testing.T) {
 
 	out := filepath.Join(t.TempDir(), "snapshot.png")
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), nil)
-	if err := snapshot(newAsyncSnapshotApp(), driver, rast, LaunchOpts{Snapshot: out}, nil); err != nil {
+	app := newAsyncSnapshotApp()
+	if err := snapshot(app, driver, rast, LaunchOpts{Snapshot: out}, nil); err != nil {
 		t.Fatalf("snapshot: %v", err)
+	}
+	if got := app.comp.mounts.Load(); got != 1 {
+		t.Fatalf("snapshot mounts = %d, want 1", got)
+	}
+	if got := app.comp.unmounts.Load(); got != 1 {
+		t.Fatalf("snapshot unmounts = %d, want 1", got)
 	}
 
 	pb, err := renderhless.LoadPNG(out)

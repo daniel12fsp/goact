@@ -39,6 +39,32 @@ func TestSampleIntegration_DefaultRender(t *testing.T) {
 	}
 }
 
+func TestSampleIntegration_CardPaddingInsetsContent(t *testing.T) {
+	vp := flex.Rect{Width: 640, Height: 480}
+	screen := sampleapp.NewSampleScreen()
+	node := screen.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	if len(positioned) < 3 {
+		t.Fatalf("positioned nodes = %d, want >= 3", len(positioned))
+	}
+	card := positioned[1].Rect
+	content := positioned[2].Rect
+	if got := content.X - card.X; got != 12 {
+		t.Fatalf("card content left padding = %.0f, want 12", got)
+	}
+	if got := content.Y - card.Y; got != 12 {
+		t.Fatalf("card content top padding = %.0f, want 12", got)
+	}
+	if got, want := content.Width, card.Width-24; got != want {
+		t.Fatalf("card content width = %.0f, want %.0f", got, want)
+	}
+	if got, want := content.Height, card.Height-24; got != want {
+		t.Fatalf("card content height = %.0f, want %.0f", got, want)
+	}
+}
+
 func TestSampleIntegration_ClickIncrement(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
