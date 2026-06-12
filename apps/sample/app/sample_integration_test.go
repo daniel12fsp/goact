@@ -117,7 +117,7 @@ func TestSampleIntegration_CaretVisibilityOnFocus(t *testing.T) {
 	if node.InstanceKey == "" {
 		node.InstanceKey = ui.InstanceKey("sample-screen")
 	}
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 
 	// Simulate correct frame order from run.go:
 	// PropagateFocus BEFORE layout so NodeStatus flows into draw ops.

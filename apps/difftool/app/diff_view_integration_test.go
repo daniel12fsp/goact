@@ -25,7 +25,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 
 	// --- Frame 1: render, layout, build hits, register auto-focus, update tree ---
 	node := m.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))
@@ -159,7 +159,7 @@ func TestCtrlZUndoDirectMerge(t *testing.T) {
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))
@@ -216,7 +216,7 @@ func TestCtrlZWithoutFocusIsDropped(t *testing.T) {
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))
@@ -263,7 +263,7 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))

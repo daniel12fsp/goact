@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -16,9 +17,8 @@ type Microphone struct {
 	Level    *signal.Signal[float64]
 	Muted    *signal.Signal[bool]
 	Err      *signal.Signal[bool]
-	svc      MicService
+	svc      services.MicService
 	interval time.Duration
-	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -28,11 +28,10 @@ type Microphone struct {
 const DefaultMicPollInterval = 2 * time.Second
 
 // NewMicrophone creates a Microphone. Goroutine starts when Mount is called.
-func NewMicrophone(svc MicService, pollInterval time.Duration) *Microphone {
+func NewMicrophone(svc services.MicService, pollInterval time.Duration) *Microphone {
 	m := &Microphone{
 		svc:      svc,
 		interval: pollInterval,
-		text:     defaultTextMeasurer,
 	}
 	m.Level = signal.New(0.0)
 	m.Muted = signal.New(false)
@@ -48,7 +47,6 @@ func NewMicrophone(svc MicService, pollInterval time.Duration) *Microphone {
 	return m
 }
 
-// Unmount stops the poll goroutine.
 // Mount starts the background Microphone poll goroutine.
 func (m *Microphone) Mount(ctx context.Context) error {
 	m.ctx, m.cancel = context.WithCancel(ctx)
@@ -67,16 +65,16 @@ func (m *Microphone) Unmount() error {
 }
 
 // Render returns the Microphone render tree per state machine.
-func (m *Microphone) Render() *ui.Node {
+func (m *Microphone) Render(_ interface{}) *ui.Node {
 	level := m.Level.Get()
 	muted := m.Muted.Get()
 	hasErr := m.Err.Get()
 
 	if hasErr {
-		return errorRow(m.text, "microphone-active.svg")
+		return errorRow("mic-active.svg")
 	}
 
-	iconSource := "microphone-active.svg"
+	iconSource := "mic-active.svg"
 	textStyle := micTextStyle
 	iconStyle := micIconStyle
 
@@ -86,14 +84,13 @@ func (m *Microphone) Render() *ui.Node {
 	}
 
 	label := fmt.Sprintf("%d%%", int(level))
-	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(m.text, label)), ui.ItemHeight(16))
+	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemHeight(16))
 
-	b := ui.Row([]ui.Option{
+	return ui.Row([]ui.Option{
 		ui.WithStyle(micSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
-		ui.ItemWidth(iconTextSegmentWidth(m.text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:mic"),
 		ui.OnClick(func() {
@@ -122,7 +119,6 @@ func (m *Microphone) Render() *ui.Node {
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:mic-icon")),
 		textNode,
 	)
-	return b
 }
 
 // refresh immediately re-reads the current mic state from the service

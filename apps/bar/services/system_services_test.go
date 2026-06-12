@@ -1,4 +1,4 @@
-package main
+package services
 
 import (
 	"errors"
@@ -27,11 +27,11 @@ func TestCPUUsageDelta(t *testing.T) {
 	}
 }
 
-func TestSysCPUServiceKeepsPreviousSample(t *testing.T) {
+func TestSysCPUKeepsPreviousSample(t *testing.T) {
 	t.Parallel()
 	samples := []cpuSample{{idle: 900, total: 1000}, {idle: 950, total: 1100}}
 	next := 0
-	svc := &sysCPUService{read: func() (cpuSample, error) {
+	svc := &SysCPU{read: func() (cpuSample, error) {
 		s := samples[next]
 		next++
 		return s, nil
@@ -75,7 +75,7 @@ func TestParsePactlVolumeAndMute(t *testing.T) {
 
 func TestSysVolumeServiceFallsBackToPactl(t *testing.T) {
 	t.Parallel()
-	svc := &sysVolumeService{run: func(name string, args ...string) ([]byte, error) {
+	svc := &SysVolume{run: func(name string, args ...string) ([]byte, error) {
 		switch name + " " + args[0] {
 		case "wpctl get-volume":
 			return nil, errors.New("missing wpctl")
@@ -119,7 +119,6 @@ func TestParseMeminfo(t *testing.T) {
 
 func TestParseMeminfoFallback(t *testing.T) {
 	t.Parallel()
-	// No MemAvailable — estimates from Free + Buffers + Cached.
 	data := []byte("MemTotal: 16384000 kB\nMemFree: 2048000 kB\nBuffers: 1024000 kB\nCached: 4096000 kB\n")
 	_, total, _, err := parseMeminfo(data)
 	if err != nil {
@@ -150,7 +149,7 @@ func TestParseDisk(t *testing.T) {
 
 func TestSysMicServiceFallbackToPactl(t *testing.T) {
 	t.Parallel()
-	svc := &sysMicService{run: func(name string, args ...string) ([]byte, error) {
+	svc := &SysMic{run: func(name string, args ...string) ([]byte, error) {
 		switch name + " " + args[0] {
 		case "wpctl get-volume":
 			return nil, errors.New("missing wpctl")

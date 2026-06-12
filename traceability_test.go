@@ -297,9 +297,9 @@ var keyTypes = []typeRequirement{
 	{Pkg: "testkit", Name: "NewClock", Kind: "func"},
 	{Pkg: "testkit", Name: "NewClockAt", Kind: "func"},
 	// apps/bar/app — bar service contracts
-	{Pkg: "apps/bar/app", Name: "CPUService", Kind: "type"},
-	{Pkg: "apps/bar/app", Name: "VolumeService", Kind: "type"},
-	{Pkg: "apps/bar/app", Name: "ClockService", Kind: "type"},
+	{Pkg: "apps/bar/app/services", Name: "CPUService", Kind: "type"},
+	{Pkg: "apps/bar/app/services", Name: "VolumeService", Kind: "type"},
+	{Pkg: "apps/bar/app/services", Name: "ClockService", Kind: "type"},
 	// plugin
 	{Pkg: "plugin", Name: "Registry", Kind: "type"},
 	// input

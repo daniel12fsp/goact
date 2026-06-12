@@ -96,7 +96,7 @@ func verticalScrollbarPipeline(t *testing.T, cfg VerticalScrollbarConfig) *core.
 	if node == nil {
 		t.Fatal("scrollbar unexpectedly nil")
 	}
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, flex.Rect{Width: 10, Height: cfg.Height})
 	hits := make([]core.HitResult, len(regions))
 	for i, r := range regions {

@@ -69,9 +69,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	}
 
 	fontProvider := resolveFontProvider()
-	if receiver, ok := app.(core.FontProviderReceiver); ok {
-		receiver.SetFontProvider(fontProvider)
-	}
+	measurer := layout.NewFontMeasurer(fontProvider)
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), fontProvider)
 
 	renderFrame := func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error {
@@ -85,7 +83,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 
 	// Snapshot mode: render one frame, save PNG, return.
 	if cfg.Snapshot {
-		return snapshot(app, driver, rast, opts)
+		return snapshot(app, driver, rast, opts, measurer)
 	}
 
 	fps := cfg.TargetFPS
@@ -101,6 +99,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		FPS:         fps,
 		Diagnostics: opts.Diagnostics,
 		ImageLoader: toolkitimage.NewLoader(toolkitimage.DefaultProvider()),
+		Measurer:    measurer,
 	})
 	if exitCode != 0 {
 		return ferror.ErrorfWith("framework", "Launch", nil, "exitCode=%d", exitCode)
@@ -191,7 +190,7 @@ const (
 // and closes the driver. Components are mounted during conversion; if mount
 // triggers async signal changes, snapshot waits briefly and re-renders until
 // the tree is quiet instead of capturing the initial loading frame.
-func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rasterizer, opts LaunchOpts) error {
+func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rasterizer, opts LaunchOpts, measurer layout.Measurer) error {
 	w, h := driver.Size()
 	if w <= 0 {
 		w = 640
@@ -220,7 +219,7 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 			if node.InstanceKey == "" {
 				node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
 			}
-			tree, m := ui.Convert(node, ctx, imgLoader)
+			tree, m := ui.Convert(node, ctx, imgLoader, measurer)
 			mounted = m
 			treeRoot = &tree.Root
 		})

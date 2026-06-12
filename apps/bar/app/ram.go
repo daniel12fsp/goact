@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/styles"
@@ -19,9 +20,8 @@ type RAM struct {
 	HasMetrics *signal.Signal[bool]
 	Err        *signal.Signal[bool]
 
-	svc       RAMService
+	svc       services.RAMService
 	interval  time.Duration
-	text      textMeasurer
 	lastBlink time.Time
 	blinkOn   bool
 
@@ -33,11 +33,10 @@ type RAM struct {
 const DefaultRAMPollInterval = 2 * time.Second
 
 // NewRAM creates a RAM component. Goroutine starts when Mount is called.
-func NewRAM(svc RAMService, pollInterval time.Duration) *RAM {
+func NewRAM(svc services.RAMService, pollInterval time.Duration) *RAM {
 	r := &RAM{
 		svc:      svc,
 		interval: pollInterval,
-		text:     defaultTextMeasurer,
 	}
 	r.UsedGB = signal.New(0.0)
 	r.TotalGB = signal.New(0.0)
@@ -75,46 +74,39 @@ func (r *RAM) Unmount() error {
 }
 
 // Render returns the RAM render tree per state machine.
-func (r *RAM) Render() *ui.Node {
+func (r *RAM) Render(_ interface{}) *ui.Node {
 	hasErr := r.Err.Get()
 	hasMetrics := r.HasMetrics.Get()
 
-	// Error state.
 	if hasErr || !hasMetrics {
-		return errorRow(r.text, "ram.svg")
+		return errorRow("ram.svg")
 	}
 
 	usedGB := r.UsedGB.Get()
 	totalGB := r.TotalGB.Get()
 	pct := r.Percentage.Get()
 
-	// ZeroTotal state.
 	if totalGB == 0 {
-		label := "0%"
 		return ui.Row([]ui.Option{
 			ui.WithStyle(ramSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.JustifyContent(flex.JustifyCenter),
-			ui.ItemWidth(textSegmentWidth(r.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:ram"),
 		},
-			ui.Text(label, ui.WithStyle(ramTextStyle), ui.ItemWidth(metricTextWidth(r.text, label)), ui.ItemHeight(16)),
+			ui.Text("0%", ui.WithStyle(ramTextStyle), ui.ItemHeight(16)),
 		)
 	}
 
-	// Normal / Blink states.
 	if pct < 80 {
-		// Normal state — reset blink.
 		r.blinkOn = false
 		r.lastBlink = time.Time{}
 		label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-		return metricRow(r.text, "ram.svg", label,
+		return metricRow("ram.svg", label,
 			ramSegmentStyle, ramIconStyle, ramTextStyle,
 			"bar:ram")
 	}
 
-	// Blink state: evaluate at render time.
 	now := time.Now()
 	if r.lastBlink.IsZero() || now.Sub(r.lastBlink) >= 500*time.Millisecond {
 		r.blinkOn = !r.blinkOn
@@ -132,7 +124,7 @@ func (r *RAM) Render() *ui.Node {
 		iconStyle = ui.NewStyle(ui.Foreground(dangerRed), ui.Radius(0))
 	}
 
-	return metricRowWithStyles(r.text, "ram.svg", label,
+	return metricRowWithStyles("ram.svg", label,
 		ramSegmentStyle, iconStyle, textStyle,
 		"bar:ram")
 }

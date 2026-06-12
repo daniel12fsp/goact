@@ -56,6 +56,7 @@ type runState struct {
 	diagWriter  *DiagnosticsWriter
 	renderFn    func(w, h int, ops []layout.DrawOp, cursorBlinkVisible bool) error
 	imgLoader   ui.ImageLoader
+	measurer    layout.Measurer
 	lastW       int
 	lastH       int
 	mounted     []ui.MountedComponent
@@ -82,7 +83,7 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		if node.InstanceKey == "" {
 			node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
 		}
-		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader)
+		tree, s.mounted = ui.Convert(node, ctx, s.imgLoader, s.measurer)
 	})
 
 	// Pass handler map to pipeline.
@@ -197,6 +198,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	defer cancel()
 
 	imgLoader := ui.ImageLoader(cfg.ImageLoader)
+	measurer := cfg.Measurer
 
 	if mc, ok := app.(ui.MountedComponent); ok {
 		if err := mc.Mount(ctx); err != nil {
@@ -224,6 +226,7 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 		diagWriter: diagWriter,
 		renderFn:   renderFrame,
 		imgLoader:  imgLoader,
+		measurer:   measurer,
 	}
 
 	if diagWriter != nil {

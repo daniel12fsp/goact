@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -13,9 +14,8 @@ import (
 type DateTime struct {
 	Time *signal.Signal[string]
 
-	svc      ClockService
+	svc      services.ClockService
 	interval time.Duration
-	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -25,11 +25,10 @@ type DateTime struct {
 const DefaultClockTickInterval = 1 * time.Second
 
 // NewDateTime creates a DateTime. Goroutine starts when Mount is called.
-func NewDateTime(svc ClockService, pollInterval time.Duration) *DateTime {
+func NewDateTime(svc services.ClockService, pollInterval time.Duration) *DateTime {
 	d := &DateTime{
 		svc:      svc,
 		interval: pollInterval,
-		text:     defaultTextMeasurer,
 	}
 	timeText := "--:--"
 	if svc != nil {
@@ -59,17 +58,16 @@ func (d *DateTime) Unmount() error {
 }
 
 // Render returns the datetime render tree.
-func (d *DateTime) Render() *ui.Node {
+func (d *DateTime) Render(_ interface{}) *ui.Node {
 	label := d.Time.Get()
 	return ui.Row([]ui.Option{
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
-		ui.ItemWidth(textSegmentWidth(d.text, label)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:datetime"),
 	},
-		ui.Text(label, ui.WithStyle(dtTextStyle), ui.ItemWidth(metricTextWidth(d.text, label)), ui.ItemHeight(16)),
+		ui.Text(label, ui.WithStyle(dtTextStyle), ui.ItemHeight(16)),
 	)
 }
 

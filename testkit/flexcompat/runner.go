@@ -68,7 +68,7 @@ func BuildFlexTree(node FlexTreeNode) (*render.RenderNode, error) {
 	if err != nil {
 		return nil, err
 	}
-	tree, _ := ui.Convert(n, context.Background(), nil)
+	tree, _ := ui.Convert(n, context.Background(), nil, nil)
 	return &tree.Root, nil
 }
 

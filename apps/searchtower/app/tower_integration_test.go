@@ -82,7 +82,7 @@ func TestIntegration_ResultRowsEmitVisibleTextAndImageOps(t *testing.T) {
 	vp := flex.Rect{Width: 640, Height: 480}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		tree, _ := ui.Convert(st.Render(vp), context.Background(), nil)
+		tree, _ := ui.Convert(st.Render(vp), context.Background(), nil, nil)
 		positioned, _ := layout.LayoutNode(&tree.Root, vp)
 		ops := layout.BuildDrawOps(positioned)
 
@@ -146,7 +146,7 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 	// Render, convert, layout, propagate focus.
 	vp := flex.Rect{Width: 640, Height: 480}
 	node := st.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 
 	pipeline := core.NewEventPipeline()
 	pipeline.SetInputActivityCallback(func() { h.Runtime.ResetCursorBlink() })
@@ -193,7 +193,7 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 	// Render, convert, layout, propagate focus (same as CaretOnFocus).
 	vp := flex.Rect{Width: 640, Height: 480}
 	node := st.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 
 	pipeline := core.NewEventPipeline()
 	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))

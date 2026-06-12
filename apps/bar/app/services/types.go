@@ -1,4 +1,7 @@
-package app
+// Package services defines service interfaces for the bar application.
+package services
+
+import "toolkit/core"
 
 // CPUService provides CPU utilisation readings.
 type CPUService interface {
@@ -49,6 +52,12 @@ type WorkspaceInfo struct {
 	Focused bool
 	Urgent  bool
 	Output  string
+}
+
+// TrayService provides access to system tray icon state.
+type TrayService interface {
+	State() core.TrayState
+	Icons() []core.TrayIcon
 }
 
 // WMService provides workspace management via the window manager.

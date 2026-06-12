@@ -17,7 +17,7 @@ func TestFocusedPaneStatusDrivesSinglePanelBorder(t *testing.T) {
 		t.Fatalf("NewMeld: %v", err)
 	}
 	vp := flex.Rect{Width: 1280, Height: 720}
-	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))
@@ -58,7 +58,7 @@ func TestFocusedPaneStatusDrivesSinglePanelBorder(t *testing.T) {
 	}
 
 	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "Tab"}}}, render.InstanceKey("meld"))
-	tree, _ = ui.Convert(m.Render(vp), context.Background(), nil)
+	tree, _ = ui.Convert(m.Render(vp), context.Background(), nil, nil)
 	pipeline.PropagateStatus(&tree.Root)
 	right = findRenderNodeByKey(&tree.Root, diffPaneRightKey)
 	if right == nil {

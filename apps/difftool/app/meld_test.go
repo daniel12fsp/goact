@@ -83,7 +83,7 @@ func TestMeldRenderContainsDiffText(t *testing.T) {
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	ctx := context.Background()
-	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil, nil)
 
 	if !findRenderText(&tree.Root, "Conflict Merge View") {
 		t.Error("header title not found")
@@ -243,7 +243,7 @@ func TestMeldRealDiffRendersContent(t *testing.T) {
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	ctx := context.Background()
-	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil, nil)
 
 	if !findRenderText(&tree.Root, "Conflict Merge View") {
 		t.Error("expected header title")
@@ -266,7 +266,7 @@ func TestMeldSnapshotBaseline(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	tree, _ := ui.Convert(m.Render(vp), ctx, nil)
+	tree, _ := ui.Convert(m.Render(vp), ctx, nil, nil)
 
 	if !findRenderText(&tree.Root, "Conflict Merge View") {
 		t.Error("snapshot baseline: header title missing")
@@ -278,7 +278,7 @@ func TestMeldGutterClickDispatchesMerge(t *testing.T) {
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 
-	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	// Build hit results.
@@ -549,7 +549,7 @@ func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
 
 	// Render, layout, build hit results.
 	vp := flex.Rect{Width: 1280, Height: 720}
-	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))

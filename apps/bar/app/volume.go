@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -16,9 +17,8 @@ type Volume struct {
 	Level    *signal.Signal[float64]
 	Muted    *signal.Signal[bool]
 	Err      *signal.Signal[bool]
-	svc      VolumeService
+	svc      services.VolumeService
 	interval time.Duration
-	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -28,11 +28,10 @@ type Volume struct {
 const DefaultVolumePollInterval = 2 * time.Second
 
 // NewVolume creates a Volume. Goroutine starts when Mount is called.
-func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
+func NewVolume(svc services.VolumeService, pollInterval time.Duration) *Volume {
 	v := &Volume{
 		svc:      svc,
 		interval: pollInterval,
-		text:     defaultTextMeasurer,
 	}
 	v.Level = signal.New(0.0)
 	v.Muted = signal.New(false)
@@ -48,7 +47,6 @@ func NewVolume(svc VolumeService, pollInterval time.Duration) *Volume {
 	return v
 }
 
-// Unmount stops the poll goroutine.
 // Mount starts the background Volume poll goroutine.
 func (v *Volume) Mount(ctx context.Context) error {
 	v.ctx, v.cancel = context.WithCancel(ctx)
@@ -67,13 +65,13 @@ func (v *Volume) Unmount() error {
 }
 
 // Render returns the volume render tree per state machine.
-func (v *Volume) Render() *ui.Node {
+func (v *Volume) Render(_ interface{}) *ui.Node {
 	level := v.Level.Get()
 	muted := v.Muted.Get()
 	hasErr := v.Err.Get()
 
 	if hasErr {
-		return errorRow(v.text, "volume-muted.svg")
+		return errorRow("volume-muted.svg")
 	}
 
 	iconSource := iconForLevel(level, muted)
@@ -86,14 +84,13 @@ func (v *Volume) Render() *ui.Node {
 		iconStyle = ui.Extend(volumeIconStyle, ui.Foreground(dangerRed))
 	}
 
-	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemWidth(metricTextWidth(v.text, label)), ui.ItemHeight(16))
+	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemHeight(16))
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(volumeSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(moduleInnerGap),
-		ui.ItemWidth(iconTextSegmentWidth(v.text, label, moduleInnerGap)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:volume"),
 		ui.OnClick(func() {

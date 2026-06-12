@@ -20,7 +20,7 @@ func setupMeldPipeline(t *testing.T) (*Meld, *core.EventPipeline) {
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 
 	hits := make([]core.HitResult, len(regions))

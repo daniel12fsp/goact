@@ -69,7 +69,7 @@ func TestSnapshotWaitsForAsyncMountedSignal(t *testing.T) {
 
 	out := filepath.Join(t.TempDir(), "snapshot.png")
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), nil)
-	if err := snapshot(newAsyncSnapshotApp(), driver, rast, LaunchOpts{Snapshot: out}); err != nil {
+	if err := snapshot(newAsyncSnapshotApp(), driver, rast, LaunchOpts{Snapshot: out}, nil); err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
 

@@ -2,7 +2,7 @@ package core
 
 import (
 	"toolkit/flex"
-	"toolkit/font"
+	"toolkit/layout"
 	"toolkit/ui"
 )
 
@@ -30,12 +30,6 @@ type AppDefinition interface {
 
 	// Close releases app resources. Called during shutdown.
 	Close() error
-}
-
-// FontProviderReceiver is implemented by apps that need the framework-owned
-// font provider for measuring text consistently with rendering.
-type FontProviderReceiver interface {
-	SetFontProvider(font.Provider)
 }
 
 // LaunchMode selects the runtime execution mode.
@@ -126,4 +120,8 @@ type RunConfig struct {
 	// ImageLoader loads pixel data for ui.Image elements.
 	// When nil, images render without pixel data.
 	ImageLoader func(src string) (pixels []byte, width, height int, err error)
+
+	// Measurer provides intrinsic text measurements and glyph advances.
+	// When nil, text nodes use rune-count fallback sizing.
+	Measurer layout.Measurer
 }

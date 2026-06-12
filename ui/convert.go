@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"toolkit/flex"
+	"toolkit/layout"
 	"toolkit/render"
 	"toolkit/styles"
 )
@@ -55,11 +56,13 @@ func (hs *handlerState) registerVoidHandler(fn func()) string {
 // the result to a render.RenderTree. Mounted components are returned for
 // later Unmount by the framework. The HandlerMap is populated during
 // conversion and attached to the RenderTree.
-func Convert(root *Node, ctx context.Context, imgLoader ImageLoader) (render.RenderTree, []MountedComponent) {
+//
+// When measurer is non-nil, GlyphAdvances are computed for text nodes.
+func Convert(root *Node, ctx context.Context, imgLoader ImageLoader, measurer layout.Measurer) (render.RenderTree, []MountedComponent) {
 	tracker := &mountTracker{mounted: make(map[MountedComponent]bool)}
 	resolved := resolveWithMount(root, ctx, tracker)
 	hs := newHandlerState()
-	rn := convertNode(resolved, imgLoader, hs)
+	rn := convertNode(resolved, imgLoader, hs, measurer)
 	return render.RenderTree{Root: *rn, HandlerMap: hs.hm}, tracker.list()
 }
 
@@ -154,7 +157,7 @@ func resolveChildWithMount(child NodeChild, ctx context.Context, tracker *mountT
 	}
 }
 
-func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState) *render.RenderNode {
+func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState, measurer layout.Measurer) *render.RenderNode {
 	if n == nil {
 		return nil
 	}
@@ -177,7 +180,7 @@ func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState) *render.Rende
 						cn.InstanceKey = InstanceKey(fmt.Sprintf(":%d", i))
 					}
 				}
-				converted := convertNode(cn, imgLoader, hs)
+				converted := convertNode(cn, imgLoader, hs, measurer)
 				if converted != nil {
 					rn.Children = append(rn.Children, *converted)
 					if cn.Item != nil {
@@ -189,7 +192,7 @@ func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState) *render.Rende
 	}
 
 	// Convert props-specific data
-	convertProps(rn, n, imgLoader, hs)
+	convertProps(rn, n, imgLoader, hs, measurer)
 
 	// Convert flex item props if present
 	if n.Item != nil {
@@ -199,10 +202,15 @@ func convertNode(n *Node, imgLoader ImageLoader, hs *handlerState) *render.Rende
 	return rn
 }
 
-func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *handlerState) {
+func convertProps(rn *render.RenderNode, n *Node, imgLoader ImageLoader, hs *handlerState, measurer layout.Measurer) {
 	switch p := n.Props.(type) {
 	case *TextProps:
 		rn.Text = p.Content
+		if measurer != nil {
+			if gm, ok := measurer.(interface{ GlyphAdvances(string) []int }); ok {
+				rn.GlyphAdvances = gm.GlyphAdvances(p.Content)
+			}
+		}
 		rn.Actions = map[string]render.ActionID{
 			"content": render.ActionID(p.Content),
 		}

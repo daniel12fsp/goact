@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/signal"
@@ -19,10 +20,10 @@ type Workspace struct {
 	ErrTransient *signal.Signal[bool]
 	Dirty        *signal.Signal[int]
 
-	svc        WMService
+	svc        services.WMService
 	interval   time.Duration
 	btnCache   map[string]*cachedButton
-	workspaces []WorkspaceInfo
+	workspaces []services.WorkspaceInfo
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -37,7 +38,7 @@ type cachedButton struct {
 const DefaultWorkspacePollInterval = 1 * time.Second
 
 // NewWorkspace creates a Workspace component. Goroutine starts when Mount is called.
-func NewWorkspace(svc WMService, pollInterval time.Duration) *Workspace {
+func NewWorkspace(svc services.WMService, pollInterval time.Duration) *Workspace {
 	w := &Workspace{
 		svc:      svc,
 		interval: pollInterval,
@@ -71,12 +72,11 @@ func (w *Workspace) Unmount() error {
 }
 
 // Render returns the Workspace render tree per state machine.
-func (w *Workspace) Render() *ui.Node {
+func (w *Workspace) Render(_ interface{}) *ui.Node {
 	detected := w.WMDetected.Get()
 	hasErr := w.Err.Get()
 	transient := w.ErrTransient.Get()
 
-	// NotDetected state.
 	if !detected {
 		return ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
@@ -88,7 +88,6 @@ func (w *Workspace) Render() *ui.Node {
 		)
 	}
 
-	// WMError state (non-transient).
 	if hasErr && !transient {
 		return ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
@@ -102,13 +101,11 @@ func (w *Workspace) Render() *ui.Node {
 		)
 	}
 
-	// TransientError state: hide component (null_tree).
 	if transient {
 		return nil
 	}
 
-	// Active state: render workspace buttons.
-	w.Dirty.Get() // track dependency
+	w.Dirty.Get()
 	ws := w.workspaces
 	if len(ws) == 0 {
 		return ui.Row([]ui.Option{
@@ -119,7 +116,6 @@ func (w *Workspace) Render() *ui.Node {
 		})
 	}
 
-	// Find focused workspace output for active-button matching.
 	focusedOutput := ""
 	for _, wi := range ws {
 		if wi.Focused {
@@ -128,7 +124,6 @@ func (w *Workspace) Render() *ui.Node {
 		}
 	}
 
-	// Update button cache: delete stale, add new.
 	activeKeys := make(map[string]bool)
 	for _, wi := range ws {
 		key := workspaceKey(wi)
@@ -143,7 +138,6 @@ func (w *Workspace) Render() *ui.Node {
 		}
 	}
 
-	// Build children in workspace list order.
 	children := make([]ui.NodeChild, 0, len(ws))
 	for _, wi := range ws {
 		key := workspaceKey(wi)
@@ -163,7 +157,7 @@ func (w *Workspace) Render() *ui.Node {
 			style = workspaceButtonActive
 		}
 
-		wsID := wi.ID // capture for closure
+		wsID := wi.ID
 		children = append(children, ui.Button(btn.name,
 			ui.WithStyle(style),
 			ui.TextAlign(int(core.InputAlignCenter)),
@@ -189,8 +183,6 @@ func (w *Workspace) Render() *ui.Node {
 	}, children...)
 }
 
-// refresh immediately re-reads workspace state from the service
-// and updates signals so the visual responds without waiting for the next poll.
 func (w *Workspace) refresh() {
 	if w.svc == nil {
 		return
@@ -220,9 +212,8 @@ func (w *Workspace) poll() {
 			}
 			ws, err := w.svc.GetWorkspaces()
 			if err != nil {
-				transient := isTransientWMError(err)
 				w.Err.Set(true)
-				w.ErrTransient.Set(transient)
+				w.ErrTransient.Set(isTransientWMError(err))
 				continue
 			}
 			w.Err.Set(false)
@@ -233,14 +224,14 @@ func (w *Workspace) poll() {
 	}
 }
 
-func workspaceKey(wi WorkspaceInfo) string {
+func workspaceKey(wi services.WorkspaceInfo) string {
 	if wi.ID != "" {
 		return wi.ID
 	}
 	return wi.Name
 }
 
-func workspaceLabel(wi WorkspaceInfo) string {
+func workspaceLabel(wi services.WorkspaceInfo) string {
 	if wi.Name != "" {
 		return wi.Name
 	}
@@ -251,7 +242,6 @@ func normalizeOutput(name string) string {
 	lower := strings.ToLower(name)
 	lower = strings.ReplaceAll(lower, "displayport", "dp")
 	lower = strings.ReplaceAll(lower, "hdmi-a", "hdmi")
-	// Strip non-alnum.
 	var b strings.Builder
 	for _, r := range lower {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
@@ -261,8 +251,6 @@ func normalizeOutput(name string) string {
 	return b.String()
 }
 
-// isTransientWMError returns true for known transient WM errors
-// (socket not found, not running, broken pipe, connection failed).
 func isTransientWMError(err error) bool {
 	if err == nil {
 		return false

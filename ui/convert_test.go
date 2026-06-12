@@ -27,7 +27,7 @@ func TestConvertFlexContainerFocusProps(t *testing.T) {
 		WithFocusVisible(NewStyle(Border(RGB(4, 5, 6), 1))),
 	})
 
-	tree, _ := Convert(root, context.Background(), nil)
+	tree, _ := Convert(root, context.Background(), nil, nil)
 	if tree.Root.InstanceKey != "pane-left" {
 		t.Fatalf("InstanceKey = %q, want pane-left", tree.Root.InstanceKey)
 	}
@@ -70,7 +70,7 @@ func TestConvertTintsImagePixelsFromForeground(t *testing.T) {
 		}, 3, 1, nil
 	}
 
-	tree, _ := Convert(root, context.Background(), loader)
+	tree, _ := Convert(root, context.Background(), loader, nil)
 	got := tree.Root.ImagePixels
 	want := []byte{
 		10, 20, 30, 128,
@@ -95,7 +95,7 @@ func TestConvertPreservesFlexItemMetadataAfterResolve(t *testing.T) {
 		AlignItems(flex.AlignItemsCenter),
 	}, sizedComponent{})
 
-	tree, _ := Convert(root, context.Background(), nil)
+	tree, _ := Convert(root, context.Background(), nil, nil)
 	if len(tree.Root.Children) != 1 {
 		t.Fatalf("root children = %d, want 1", len(tree.Root.Children))
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -17,10 +18,9 @@ type Disk struct {
 	Percentage *signal.Signal[int]
 	HasMetrics *signal.Signal[bool]
 	Err        *signal.Signal[bool]
-	svc        DiskService
+	svc        services.DiskService
 	mountPoint string
 	interval   time.Duration
-	text       textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -33,12 +33,11 @@ const DefaultDiskPollInterval = 30 * time.Second
 const DefaultDiskMountPoint = "/"
 
 // NewDisk creates a Disk component. Goroutine starts when Mount is called.
-func NewDisk(svc DiskService, mountPoint string, pollInterval time.Duration) *Disk {
+func NewDisk(svc services.DiskService, mountPoint string, pollInterval time.Duration) *Disk {
 	d := &Disk{
 		svc:        svc,
 		mountPoint: mountPoint,
 		interval:   pollInterval,
-		text:       defaultTextMeasurer,
 	}
 	d.UsedGB = signal.New(0.0)
 	d.TotalGB = signal.New(0.0)
@@ -76,37 +75,32 @@ func (d *Disk) Unmount() error {
 }
 
 // Render returns the Disk render tree per state machine.
-func (d *Disk) Render() *ui.Node {
+func (d *Disk) Render(_ interface{}) *ui.Node {
 	hasErr := d.Err.Get()
 	hasMetrics := d.HasMetrics.Get()
 
-	// Error state.
 	if hasErr || !hasMetrics {
-		return errorRow(d.text, "disk.svg")
+		return errorRow("disk.svg")
 	}
 
 	totalGB := d.TotalGB.Get()
 
-	// ZeroTotal state.
 	if totalGB == 0 {
-		label := "0%"
 		return ui.Row([]ui.Option{
 			ui.WithStyle(diskSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.JustifyContent(flex.JustifyCenter),
-			ui.ItemWidth(textSegmentWidth(d.text, label)),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:disk"),
 		},
-			ui.Text(label, ui.WithStyle(diskTextStyle), ui.ItemWidth(metricTextWidth(d.text, label)), ui.ItemHeight(16)),
+			ui.Text("0%", ui.WithStyle(diskTextStyle), ui.ItemHeight(16)),
 		)
 	}
 
-	// Normal state.
 	usedGB := d.UsedGB.Get()
 	pct := d.Percentage.Get()
 	label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-	return metricRow(d.text, "disk.svg", label,
+	return metricRow("disk.svg", label,
 		diskSegmentStyle, diskIconStyle, diskTextStyle,
 		"bar:disk")
 }

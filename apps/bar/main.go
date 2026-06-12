@@ -6,6 +6,8 @@ import (
 	"time"
 
 	barapp "toolkit/apps/bar/app"
+	appservices "toolkit/apps/bar/app/services"
+	"toolkit/apps/bar/services"
 	"toolkit/framework"
 )
 
@@ -30,13 +32,13 @@ type sysClockService struct {
 func (s *sysClockService) Now() string { return s.clock.Now().Format(s.layout) }
 
 func main() {
-	cpuSvc := newSysCPUService()
-	volSvc := newSysVolumeService()
-	ramSvc := newSysRAMService()
-	diskSvc := newSysDiskService()
-	battSvc := newSysBatteryService()
-	micSvc := newSysMicService()
-	wmSvc := newSysWMService()
+	cpuSvc := services.NewSysCPU()
+	volSvc := services.NewSysVolume()
+	ramSvc := services.NewSysRAM()
+	diskSvc := services.NewSysDisk()
+	battSvc := services.NewSysBattery()
+	micSvc := services.NewSysMic()
+	wmSvc := services.NewSysWM()
 	clkSvc := &sysClockService{clock: sysClock{}, layout: "2006-01-02 15:04:05"}
 
 	diagnostics := hasFlag("--diagnostics")
@@ -45,8 +47,8 @@ func main() {
 		ds.SetDiagnostics(diagnostics)
 	}
 
-	var trayBarSvc barapp.TrayService
-	if ts, ok := traySvc.(barapp.TrayService); ok {
+	var trayBarSvc appservices.TrayService
+	if ts, ok := traySvc.(appservices.TrayService); ok {
 		trayBarSvc = ts
 	}
 

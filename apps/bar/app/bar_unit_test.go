@@ -2,11 +2,10 @@ package app_test
 
 import (
 	"testing"
-	"unicode/utf8"
 
 	barapp "toolkit/apps/bar/app"
+	appservices "toolkit/apps/bar/app/services"
 	"toolkit/flex"
-	"toolkit/font"
 	toolkitimage "toolkit/image"
 	"toolkit/ui"
 )
@@ -94,7 +93,7 @@ func TestCPU_Render_Normal(t *testing.T) {
 	c.HasUsage.Set(true)
 	c.Err.Set(false)
 
-	node := c.Render()
+	node := c.Render(nil)
 	assertVisibleSegment(t, node)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
@@ -112,7 +111,6 @@ func TestCPU_Render_Normal(t *testing.T) {
 			t.Errorf("Text content = %q, want %q", tp.Content, "42%")
 		}
 	}
-	assertIconTextSegmentWidth(t, node, "42%")
 }
 
 func TestCPU_Render_Error(t *testing.T) {
@@ -120,7 +118,7 @@ func TestCPU_Render_Error(t *testing.T) {
 	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
 	c.Err.Set(true)
 
-	node := c.Render()
+	node := c.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -140,7 +138,7 @@ func TestCPU_Render_NoUsage(t *testing.T) {
 	c.Err.Set(false)
 
 	// First poll (no HasUsage) — should show error.
-	node := c.Render()
+	node := c.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -159,7 +157,7 @@ func TestCPU_UsageTransition(t *testing.T) {
 	c.Usage.Set(0)
 	c.HasUsage.Set(false)
 	c.Err.Set(false)
-	node := c.Render()
+	node := c.Render(nil)
 	if tp := node.Children[1].(*ui.Node).Props.(*ui.TextProps); tp.Content != "ERR" {
 		t.Errorf("no usage: %q, want ERR", tp.Content)
 	}
@@ -167,7 +165,7 @@ func TestCPU_UsageTransition(t *testing.T) {
 	// Now usage becomes available.
 	c.Usage.Set(25.0)
 	c.HasUsage.Set(true)
-	node = c.Render()
+	node = c.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "25%" {
@@ -220,7 +218,7 @@ func TestVolume_Render_Muted(t *testing.T) {
 	v.Muted.Set(true)
 	v.Err.Set(false)
 
-	node := v.Render()
+	node := v.Render(nil)
 	assertVisibleSegment(t, node)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
@@ -238,7 +236,7 @@ func TestVolume_Render_Error(t *testing.T) {
 	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
 	v.Err.Set(true)
 
-	node := v.Render()
+	node := v.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "ERR" {
@@ -255,7 +253,7 @@ func TestVolume_ToggleMuteOnClick(t *testing.T) {
 	v.Muted.Set(false)
 	v.Err.Set(false)
 
-	node := v.Render()
+	node := v.Render(nil)
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok || fp.OnClick == nil {
 		t.Fatal("expected volume row to have OnClick handler")
@@ -274,7 +272,7 @@ func TestVolume_AdjustOnScroll(t *testing.T) {
 	v.Muted.Set(false)
 	v.Err.Set(false)
 
-	node := v.Render()
+	node := v.Render(nil)
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok || fp.OnScrollUp == nil || fp.OnScrollDown == nil {
 		t.Fatal("expected scroll handlers")
@@ -296,7 +294,7 @@ func TestVolume_Render_LowVolume(t *testing.T) {
 	v.Muted.Set(false)
 	v.Err.Set(false)
 
-	node := v.Render()
+	node := v.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "15%" {
@@ -319,7 +317,7 @@ func TestVolume_Render_HighVolume(t *testing.T) {
 	v.Muted.Set(false)
 	v.Err.Set(false)
 
-	node := v.Render()
+	node := v.Render(nil)
 	iconNode := node.Children[0].(*ui.Node)
 	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
 		if ip.Source != "volume-high.svg" {
@@ -335,7 +333,7 @@ func TestVolume_Render_MutedShowsMutedIcon(t *testing.T) {
 	v.Muted.Set(true)
 	v.Err.Set(false)
 
-	node := v.Render()
+	node := v.Render(nil)
 	iconNode := node.Children[0].(*ui.Node)
 	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
 		if ip.Source != "volume-muted.svg" {
@@ -380,7 +378,7 @@ func TestRAM_Render_Normal(t *testing.T) {
 	r.HasMetrics.Set(true)
 	r.Err.Set(false)
 
-	node := r.Render()
+	node := r.Render(nil)
 	assertVisibleSegment(t, node)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
@@ -395,7 +393,7 @@ func TestRAM_Render_Error(t *testing.T) {
 	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
 	r.Err.Set(true)
 
-	node := r.Render()
+	node := r.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -416,7 +414,7 @@ func TestRAM_Render_Blink(t *testing.T) {
 	r.HasMetrics.Set(true)
 	r.Err.Set(false)
 
-	node := r.Render()
+	node := r.Render(nil)
 	assertVisibleSegment(t, node)
 	// At >=80%, should render with blink text (either BlinkOn or BlinkOff state).
 	if len(node.Children) != 2 {
@@ -433,11 +431,11 @@ func TestRAM_Render_BlinkToggles(t *testing.T) {
 	r.Err.Set(false)
 
 	// First render — should be one blink state.
-	node1 := r.Render()
+	node1 := r.Render(nil)
 	text1 := node1.Children[1].(*ui.Node).Props.(*ui.TextProps).Content
 
 	// Second render immediately — blink should NOT toggle (500ms not elapsed).
-	node2 := r.Render()
+	node2 := r.Render(nil)
 	text2 := node2.Children[1].(*ui.Node).Props.(*ui.TextProps).Content
 
 	if text1 != text2 {
@@ -454,11 +452,11 @@ func TestRAM_Render_BlinkReturnsToNormal(t *testing.T) {
 	r.Err.Set(false)
 
 	// Render once in blink state.
-	_ = r.Render()
+	_ = r.Render(nil)
 
 	// Drop below 80%.
 	r.Percentage.Set(70)
-	node := r.Render()
+	node := r.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp := textNode.Props.(*ui.TextProps); tp.Content != "13.0G/15.6G 70%" {
 		t.Errorf("expected normal label after blink clears, got %q", tp.Content)
@@ -474,7 +472,7 @@ func TestRAM_Render_ZeroTotal(t *testing.T) {
 	r.HasMetrics.Set(true)
 	r.Err.Set(false)
 
-	node := r.Render()
+	node := r.Render(nil)
 	// ZeroTotal state: should show "0%" as a text-only row.
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child (text only), got %d", len(node.Children))
@@ -507,7 +505,7 @@ func TestDisk_Render_Normal(t *testing.T) {
 	d.HasMetrics.Set(true)
 	d.Err.Set(false)
 
-	node := d.Render()
+	node := d.Render(nil)
 	assertVisibleSegment(t, node)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
@@ -526,7 +524,7 @@ func TestRAM_Render_SizesStorageLabelToContent(t *testing.T) {
 	r.HasMetrics.Set(true)
 	r.Err.Set(false)
 
-	node := r.Render()
+	node := r.Render(nil)
 	assertMetricLabelFits(t, node, "8.5G/31.2G 27%")
 }
 
@@ -539,7 +537,7 @@ func TestDisk_Render_SizesStorageLabelToContent(t *testing.T) {
 	d.HasMetrics.Set(true)
 	d.Err.Set(false)
 
-	node := d.Render()
+	node := d.Render(nil)
 	assertMetricLabelFits(t, node, "76.7G/91.9G 83%")
 }
 
@@ -548,7 +546,7 @@ func TestDisk_Render_Error(t *testing.T) {
 	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
 	d.Err.Set(true)
 
-	node := d.Render()
+	node := d.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "ERR" {
@@ -566,7 +564,7 @@ func TestDisk_Render_ZeroTotal(t *testing.T) {
 	d.HasMetrics.Set(true)
 	d.Err.Set(false)
 
-	node := d.Render()
+	node := d.Render(nil)
 	// ZeroTotal state: should show "0%" as a text-only row.
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child (text only), got %d", len(node.Children))
@@ -596,7 +594,7 @@ func TestBattery_Render_Unavailable(t *testing.T) {
 	b.HasInfo.Set(false)
 	b.Err.Set(false)
 
-	node := b.Render()
+	node := b.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "N/A" {
@@ -613,7 +611,7 @@ func TestBattery_Render_Full(t *testing.T) {
 	b.HasInfo.Set(true)
 	b.Err.Set(false)
 
-	node := b.Render()
+	node := b.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -627,7 +625,7 @@ func TestBattery_Render_Charging(t *testing.T) {
 	b.HasInfo.Set(true)
 	b.Err.Set(false)
 
-	node := b.Render()
+	node := b.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -641,7 +639,7 @@ func TestBattery_Render_Warning(t *testing.T) {
 	b.HasInfo.Set(true)
 	b.Err.Set(false)
 
-	node := b.Render()
+	node := b.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(node.Children))
 	}
@@ -655,11 +653,11 @@ func TestBattery_Render_LowBlinkToggles(t *testing.T) {
 	b.Err.Set(false)
 
 	// First render — BlinkOn (dim icon) or BlinkOff (red icon); text remains visible.
-	node1 := b.Render()
+	node1 := b.Render(nil)
 	children1 := len(node1.Children)
 
 	// Second render immediately — blink should NOT toggle (600ms not elapsed).
-	node2 := b.Render()
+	node2 := b.Render(nil)
 	children2 := len(node2.Children)
 
 	if children1 != children2 {
@@ -680,10 +678,10 @@ func TestBattery_Render_LowNonBlink(t *testing.T) {
 	b.Err.Set(false)
 
 	// Render once to set blink state, then wait and check.
-	_ = b.Render()
+	_ = b.Render(nil)
 
 	// Capacity stays low, status stays Discharging — should still render low state.
-	node := b.Render()
+	node := b.Render(nil)
 	if node == nil {
 		t.Fatal("expected non-nil node for low battery")
 	}
@@ -697,7 +695,7 @@ func TestBattery_Render_Normal(t *testing.T) {
 	b.HasInfo.Set(true)
 	b.Err.Set(false)
 
-	node := b.Render()
+	node := b.Render(nil)
 	if len(node.Children) != 2 {
 		t.Fatalf("expected 2 children (icon + text), got %d", len(node.Children))
 	}
@@ -726,7 +724,7 @@ func TestMicrophone_Render_Active(t *testing.T) {
 	m.Muted.Set(false)
 	m.Err.Set(false)
 
-	node := m.Render()
+	node := m.Render(nil)
 	assertVisibleSegment(t, node)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
@@ -743,7 +741,7 @@ func TestMicrophone_Render_Muted(t *testing.T) {
 	m.Muted.Set(true)
 	m.Err.Set(false)
 
-	node := m.Render()
+	node := m.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "50%" {
@@ -757,7 +755,7 @@ func TestMicrophone_Render_Error(t *testing.T) {
 	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
 	m.Err.Set(true)
 
-	node := m.Render()
+	node := m.Render(nil)
 	textNode := node.Children[1].(*ui.Node)
 	if tp, ok := textNode.Props.(*ui.TextProps); ok {
 		if tp.Content != "ERR" {
@@ -774,7 +772,7 @@ func TestMicrophone_ToggleMuteOnClick(t *testing.T) {
 	m.Muted.Set(false)
 	m.Err.Set(false)
 
-	node := m.Render()
+	node := m.Render(nil)
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok || fp.OnClick == nil {
 		t.Fatal("expected microhone row to have OnClick handler")
@@ -793,7 +791,7 @@ func TestMicrophone_AdjustOnScroll(t *testing.T) {
 	m.Muted.Set(false)
 	m.Err.Set(false)
 
-	node := m.Render()
+	node := m.Render(nil)
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok || fp.OnScrollUp == nil || fp.OnScrollDown == nil {
 		t.Fatal("expected scroll handlers")
@@ -823,7 +821,7 @@ func TestWorkspace_Render_NotDetected(t *testing.T) {
 	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
 	w.WMDetected.Set(false)
 
-	node := w.Render()
+	node := w.Render(nil)
 	if node == nil {
 		t.Fatal("expected non-nil node for NotDetected")
 	}
@@ -845,7 +843,7 @@ func TestWorkspace_Render_TransientError(t *testing.T) {
 	w.Err.Set(true)
 	w.ErrTransient.Set(true)
 
-	node := w.Render()
+	node := w.Render(nil)
 	if node != nil {
 		t.Error("expected nil (null_tree) for transient error")
 	}
@@ -858,7 +856,7 @@ func TestWorkspace_Render_WMError(t *testing.T) {
 	w.Err.Set(true)
 	w.ErrTransient.Set(false)
 
-	node := w.Render()
+	node := w.Render(nil)
 	if node == nil {
 		t.Fatal("expected non-nil node for non-transient WM error")
 	}
@@ -882,7 +880,7 @@ func TestWorkspace_Render_EmptyButtons(t *testing.T) {
 	w.ErrTransient.Set(false)
 	w.Dirty.Get() // track dependency
 
-	node := w.Render()
+	node := w.Render(nil)
 	// Active state with empty workspace list: empty row.
 	if node == nil {
 		t.Fatal("expected non-nil node for active state (empty)")
@@ -916,7 +914,7 @@ func TestDateTime_Render(t *testing.T) {
 	d := barapp.NewDateTime(&fakeClockService{time: "4:20PM"}, barapp.DefaultClockTickInterval)
 	d.Time.Set("4:20PM")
 
-	node := d.Render()
+	node := d.Render(nil)
 	assertVisibleSegment(t, node)
 	if len(node.Children) != 1 {
 		t.Fatalf("expected 1 child, got %d", len(node.Children))
@@ -930,7 +928,6 @@ func TestDateTime_Render(t *testing.T) {
 			t.Errorf("Text content = %q, want %q", tp.Content, "4:20PM")
 		}
 	}
-	assertTextSegmentWidth(t, node, "4:20PM")
 }
 
 // ── Bar ──
@@ -990,32 +987,6 @@ func TestBar_NodeIdentity(t *testing.T) {
 	bar := barapp.NewBar(barapp.BarConfig{})
 	if id := bar.NodeIdentity(); id != "bar" {
 		t.Errorf("NodeIdentity = %q, want %q", id, "bar")
-	}
-}
-
-func TestBar_SetFontProviderUsesGlyphAdvances(t *testing.T) {
-	t.Parallel()
-	bar := barapp.NewBar(barapp.BarConfig{
-		CPUService: &fakeCPUService{usage: 42},
-		WMService:  &fakeWMService{},
-	})
-	bar.SetFontProvider(variableMetricFontProvider{})
-	bar.CPU.Usage.Set(42)
-	bar.CPU.HasUsage.Set(true)
-	bar.CPU.Err.Set(false)
-	bar.Workspace.WMDetected.Set(true)
-	bar.Workspace.Err.Set(false)
-
-	node := bar.Render(flex.Rect{Width: 1200, Height: 32})
-	rightRow := node.Children[1].(*ui.Node)
-	metricsRow := rightRow.Children[0].(*ui.Node)
-	cpuNode := metricsRow.Children[0].(*ui.Node)
-	textNode := cpuNode.Children[1].(*ui.Node)
-	if textNode.Item.Width != 19 {
-		t.Fatalf("CPU text width = %v, want real glyph advance width 19", textNode.Item.Width)
-	}
-	if cpuNode.Item.Width != 53 {
-		t.Fatalf("CPU segment width = %v, want icon + gap + glyph width + padding = 53", cpuNode.Item.Width)
 	}
 }
 
@@ -1123,42 +1094,6 @@ func assertMetricLabelFits(t *testing.T, node *ui.Node, wantLabel string) {
 	if props.Content != wantLabel {
 		t.Fatalf("metric label = %q, want %q", props.Content, wantLabel)
 	}
-	if textNode.Item == nil {
-		t.Fatal("metric text has no flex item sizing")
-	}
-	wantTextWidth := float64(utf8.RuneCountInString(wantLabel) * 8)
-	if textNode.Item.Width < wantTextWidth {
-		t.Fatalf("metric text width = %v, want at least %v", textNode.Item.Width, wantTextWidth)
-	}
-	if node.Item == nil {
-		t.Fatal("metric segment has no flex item sizing")
-	}
-	wantSegmentWidth := textNode.Item.Width + 34
-	if node.Item.Width != wantSegmentWidth {
-		t.Fatalf("metric segment width = %v, want %v", node.Item.Width, wantSegmentWidth)
-	}
-}
-
-func assertIconTextSegmentWidth(t *testing.T, node *ui.Node, label string) {
-	t.Helper()
-	if node.Item == nil {
-		t.Fatal("segment has no flex item sizing")
-	}
-	want := float64(utf8.RuneCountInString(label)*8 + 16 + 8 + 10)
-	if node.Item.Width != want {
-		t.Fatalf("segment width = %v, want %v", node.Item.Width, want)
-	}
-}
-
-func assertTextSegmentWidth(t *testing.T, node *ui.Node, label string) {
-	t.Helper()
-	if node.Item == nil {
-		t.Fatal("segment has no flex item sizing")
-	}
-	want := float64(utf8.RuneCountInString(label)*8 + 10)
-	if node.Item.Width != want {
-		t.Fatalf("segment width = %v, want %v", node.Item.Width, want)
-	}
 }
 
 func assertVisibleSegment(t *testing.T, node *ui.Node) {
@@ -1169,8 +1104,8 @@ func assertVisibleSegment(t *testing.T, node *ui.Node) {
 	if node.Item == nil {
 		t.Fatal("visible segment has no flex item sizing")
 	}
-	if node.Item.Width <= 0 || node.Item.Height <= 0 {
-		t.Fatalf("visible segment size = (%v,%v), want positive", node.Item.Width, node.Item.Height)
+	if node.Item.Height <= 0 {
+		t.Fatalf("visible segment height = %v, want positive", node.Item.Height)
 	}
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok {
@@ -1249,12 +1184,12 @@ func (f *fakeMicService) AdjustMic(delta float64) {
 
 type fakeWMService struct {
 	detected    bool
-	workspaces  []barapp.WorkspaceInfo
+	workspaces  []appservices.WorkspaceInfo
 	switchCalls []string
 }
 
 func (f *fakeWMService) Detect() bool { return f.detected }
-func (f *fakeWMService) GetWorkspaces() ([]barapp.WorkspaceInfo, error) {
+func (f *fakeWMService) GetWorkspaces() ([]appservices.WorkspaceInfo, error) {
 	if f.workspaces == nil {
 		return nil, nil
 	}
@@ -1263,26 +1198,4 @@ func (f *fakeWMService) GetWorkspaces() ([]barapp.WorkspaceInfo, error) {
 func (f *fakeWMService) SwitchWorkspace(id string) error {
 	f.switchCalls = append(f.switchCalls, id)
 	return nil
-}
-
-type variableMetricFontProvider struct{}
-
-func (variableMetricFontProvider) Available() []string { return []string{"Iosevka Term"} }
-func (variableMetricFontProvider) Face(string, float64) (font.Face, error) {
-	return variableMetricFace{}, nil
-}
-
-type variableMetricFace struct{}
-
-func (variableMetricFace) Metrics() font.Metrics { return font.Metrics{Height: 12, LineHeight: 12} }
-func (variableMetricFace) Kerning(_, _ rune) int { return 0 }
-func (variableMetricFace) Name() string          { return "Iosevka Term" }
-func (variableMetricFace) Size() float64         { return 12 }
-func (variableMetricFace) Glyph(r rune) *font.Glyph {
-	advances := map[rune]int{'4': 5, '2': 11, '%': 3}
-	advance := advances[r]
-	if advance == 0 {
-		advance = 7
-	}
-	return &font.Glyph{ID: font.GlyphID(r), Width: advance, Height: 10, Advance: advance}
 }

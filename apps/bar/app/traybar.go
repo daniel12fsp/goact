@@ -4,23 +4,12 @@ import (
 	"context"
 	"time"
 
+	"toolkit/apps/bar/app/services"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
 )
-
-// TrayService provides access to system tray icon state.
-// Implementations manage the X11 system tray protocol and return
-// icon lists for rendering.
-type TrayService interface {
-	// State returns the current tray host state.
-	State() core.TrayState
-
-	// Icons returns the current list of tray icons with pixel data.
-	// Safe to call concurrently from the render goroutine.
-	Icons() []core.TrayIcon
-}
 
 // TrayBar renders the system tray icon area.
 // The component polls the tray service on a ticker, updating signals
@@ -30,11 +19,10 @@ type TrayBar struct {
 	Count *signal.Signal[int]
 	Err   *signal.Signal[bool]
 
-	svc      TrayService
+	svc      services.TrayService
 	interval time.Duration
 	iconSize int
 	spacing  int
-	text     textMeasurer
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -43,14 +31,11 @@ type TrayBar struct {
 // DefaultTrayBarPollInterval is the default poll cadence for tray state.
 const DefaultTrayBarPollInterval = 2 * time.Second
 
-// trayBarIconSize is the pixel size of each tray icon in the bar.
 const trayBarIconSize = 16
-
-// trayBarSpacing is the gap between tray icons.
 const trayBarSpacing = 0
 
 // NewTrayBar creates a TrayBar component.
-func NewTrayBar(svc TrayService) *TrayBar {
+func NewTrayBar(svc services.TrayService) *TrayBar {
 	if svc == nil {
 		svc = &nilTrayService{}
 	}
@@ -59,7 +44,6 @@ func NewTrayBar(svc TrayService) *TrayBar {
 		interval: DefaultTrayBarPollInterval,
 		iconSize: trayBarIconSize,
 		spacing:  trayBarSpacing,
-		text:     defaultTextMeasurer,
 		State:    signal.New(core.TrayStateUnavailable),
 		Count:    signal.New(0),
 		Err:      signal.New(false),
@@ -82,8 +66,7 @@ func (t *TrayBar) Unmount() error {
 }
 
 // Render returns the traybar render tree per state machine.
-func (t *TrayBar) Render() *ui.Node {
-	// No tray service: render nothing (invisible component).
+func (t *TrayBar) Render(_ interface{}) *ui.Node {
 	if _, ok := t.svc.(*nilTrayService); ok {
 		return nil
 	}
@@ -96,7 +79,7 @@ func (t *TrayBar) Render() *ui.Node {
 	case core.TrayStateBusy:
 		return t.renderError("Tray Busy")
 	case core.TrayStateNoIcons:
-		return nil // zero-width invisible
+		return nil
 	case core.TrayStateActive:
 		return t.renderIcons()
 	default:
@@ -109,7 +92,6 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(4),
-		ui.ItemWidth(iconTextSegmentWidth(t.text, msg, 4)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
 	},
@@ -119,23 +101,19 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 		),
 		ui.Text(msg,
 			ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed), ui.FontSize(12), ui.Bold)),
-			ui.ItemWidth(metricTextWidth(t.text, msg)),
 			ui.ItemHeight(16),
 		),
 	)
 }
 
 func (t *TrayBar) renderIcons() *ui.Node {
-	t.Count.Get() // track dependency
+	t.Count.Get()
 
 	icons := t.svc.Icons()
 	if len(icons) == 0 {
 		return nil
 	}
 
-	// Render the traybar background segment only. The actual tray icons
-	// are X11 windows reparented into the bar window and positioned by
-	// the tray host. Rendering Image copies here would create duplicates.
 	return ui.Row([]ui.Option{
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
@@ -164,17 +142,14 @@ func (t *TrayBar) poll() {
 			icons := t.svc.Icons()
 			t.Count.Set(len(icons))
 
-			// Err when tray is unavailable or busy.
 			t.Err.Set(state == core.TrayStateUnavailable || state == core.TrayStateBusy)
 		}
 	}
 }
 
-// nilTrayService is a no-op tray service used when no real tray is injected.
 type nilTrayService struct{}
 
 func (n *nilTrayService) State() core.TrayState  { return core.TrayStateUnavailable }
 func (n *nilTrayService) Icons() []core.TrayIcon { return nil }
 
-// Compile-time interface check.
-var _ TrayService = (*nilTrayService)(nil)
+var _ services.TrayService = (*nilTrayService)(nil)

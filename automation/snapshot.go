@@ -58,7 +58,7 @@ func Capture(h *testkit.Harness, app core.AppDefinition) (*adapter.PixelBuffer, 
 	vp := flex.Rect{Width: float64(w), Height: float64(hPx)}
 
 	node := app.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), toolkitimage.NewLoader(toolkitimage.DefaultProvider()))
+	tree, _ := ui.Convert(node, context.Background(), toolkitimage.NewLoader(toolkitimage.DefaultProvider()), nil)
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 

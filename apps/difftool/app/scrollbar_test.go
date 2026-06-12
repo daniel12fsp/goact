@@ -55,7 +55,7 @@ func TestMeldScrollbarTrackClickPagesDown(t *testing.T) {
 func renderMeldForScrollbarTest(t *testing.T, m *Meld) (render.RenderTree, []layout.HitRegion) {
 	t.Helper()
 	vp := flex.Rect{Width: 1280, Height: 720}
-	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil)
+	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 	return tree, regions
 }

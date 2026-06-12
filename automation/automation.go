@@ -182,7 +182,7 @@ func renderApp(h *testkit.Harness, app core.AppDefinition) *render.RenderTree {
 	if node.InstanceKey == "" {
 		node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
 	}
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	h.Runtime.EndFrame()
 	return &tree
 }
@@ -235,7 +235,7 @@ func renderAppRaw(h *testkit.Harness, app core.AppDefinition) *render.RenderTree
 		Width:  float64(h.Width()),
 		Height: float64(h.Height()),
 	})
-	tree, _ := ui.Convert(node, context.Background(), nil)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 	return &tree
 }
 

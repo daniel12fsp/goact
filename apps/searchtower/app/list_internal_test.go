@@ -105,14 +105,14 @@ func TestResultListPreloadsOffscreenIcons(t *testing.T) {
 
 func resultListDrawOps(t *testing.T, rl *ResultList, vp flex.Rect) []layout.DrawOp {
 	t.Helper()
-	tree, _ := ui.Convert(rl.Render(nil), context.Background(), nil)
+	tree, _ := ui.Convert(rl.Render(nil), context.Background(), nil, nil)
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	return layout.BuildDrawOps(positioned)
 }
 
 func resultListTreeAndRegions(t *testing.T, rl *ResultList, vp flex.Rect) (render.RenderTree, []layout.HitRegion) {
 	t.Helper()
-	tree, _ := ui.Convert(rl.Render(nil), context.Background(), nil)
+	tree, _ := ui.Convert(rl.Render(nil), context.Background(), nil, nil)
 	_, regions := layout.LayoutNode(&tree.Root, vp)
 	return tree, regions
 }
