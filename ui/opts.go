@@ -7,6 +7,11 @@ import (
 	"toolkit/styles"
 )
 
+// WithAlt sets the alt text for an image element.
+func WithAlt(text string) Option {
+	return func(c *nodeConfig) { c.alt = text }
+}
+
 // --- Style options ---
 
 // WithStyle sets the primary style for an element.

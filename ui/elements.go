@@ -61,7 +61,7 @@ func Image(source string, opts ...Option) *Node {
 		Kind:        KindImage,
 		InstanceKey: cfg.instanceKey,
 	}
-	ip := &ImageProps{Source: source}
+	ip := &ImageProps{Source: source, Alt: cfg.alt}
 	ip.Style = cfg.style
 	n.Props = ip
 	if hasItemOpts(cfg) {

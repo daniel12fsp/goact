@@ -117,6 +117,7 @@ func (*ButtonProps) IsNodeProps() {}
 // ImageProps carries configuration for KindImage nodes.
 type ImageProps struct {
 	Source    string
+	Alt       string
 	Pixels    []byte
 	ImgWidth  int
 	ImgHeight int

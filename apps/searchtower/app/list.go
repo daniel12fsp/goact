@@ -347,8 +347,7 @@ func (l *ResultList) iconFor(source string) *resultIcon {
 }
 
 func (l *ResultList) loadIcon(source string, ic *resultIcon) {
-	kind := toolkitimage.DetectKind(source)
-	pixels, width, height, err := toolkitimage.DefaultProvider(kind).Load(source)
+	pixels, width, height, err := toolkitimage.DefaultProvider().Load(source)
 	if err != nil {
 		ic.fail()
 		core.EmitError("searchtower icon load", &ferror.FrameError{

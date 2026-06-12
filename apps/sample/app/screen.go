@@ -61,7 +61,7 @@ func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
 				ui.AlignItems(flex.AlignItemsCenter),
 				ui.Gap(16),
 			},
-				ui.Image(IconMicActiveSource, ui.WithStyle(iconMicStyle), ui.ItemWidth(16), ui.ItemHeight(16), ui.WithInstanceKey("sample:mic-icon")),
+				ui.Image("microphone-active.svg", ui.WithStyle(iconMicStyle), ui.ItemWidth(16), ui.ItemHeight(16), ui.WithInstanceKey("sample:mic-icon")),
 				ui.Child(s.Count),
 				ui.Child(s.Input),
 			),

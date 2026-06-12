@@ -82,7 +82,7 @@ func (d *Disk) Render() *ui.Node {
 
 	// Error state.
 	if hasErr || !hasMetrics {
-		return errorRow(d.text, IconDiskSource)
+		return errorRow(d.text, "disk.svg")
 	}
 
 	totalGB := d.TotalGB.Get()
@@ -106,7 +106,7 @@ func (d *Disk) Render() *ui.Node {
 	usedGB := d.UsedGB.Get()
 	pct := d.Percentage.Get()
 	label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-	return metricRow(d.text, IconDiskSource, label,
+	return metricRow(d.text, "disk.svg", label,
 		diskSegmentStyle, diskIconStyle, diskTextStyle,
 		"bar:disk")
 }

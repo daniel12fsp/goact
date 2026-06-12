@@ -12,26 +12,27 @@ import (
 )
 
 func testImgProvider() {
-	toolkitimage.SetDefaultProvider(toolkitimage.NewSVGAdapter())
+	toolkitimage.SetAssetBaseDir("../assets/icons")
 }
 
 func TestIconSourcesLoadSVG(t *testing.T) {
 	t.Parallel()
-	provider := toolkitimage.NewSVGAdapter()
+	toolkitimage.SetAssetBaseDir("../assets/icons")
+	provider := toolkitimage.DefaultProvider()
 	for _, src := range []string{
-		barapp.IconCPUSource,
-		barapp.IconVolumeMutedSource,
-		barapp.IconVolumeLowSource,
-		barapp.IconVolumeMediumSource,
-		barapp.IconVolumeHighSource,
-		barapp.IconRAMSource,
-		barapp.IconDiskSource,
-		barapp.IconBatteryCharging,
-		barapp.IconBatteryDischarging,
-		barapp.IconBatteryFull,
-		barapp.IconBatteryLow,
-		barapp.IconMicActiveSource,
-		barapp.IconErrorSource,
+		"cpu.svg",
+		"volume-muted.svg",
+		"volume-low.svg",
+		"volume-medium.svg",
+		"volume-high.svg",
+		"ram.svg",
+		"disk.svg",
+		"battery-charging.svg",
+		"battery-discharging.svg",
+		"battery-full.svg",
+		"battery-low.svg",
+		"microphone-active.svg",
+		"error.svg",
 	} {
 		pixels, w, h, err := provider.Load(src)
 		if err != nil {
@@ -305,7 +306,7 @@ func TestVolume_Render_LowVolume(t *testing.T) {
 	// Low volume should use Low icon.
 	iconNode := node.Children[0].(*ui.Node)
 	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
-		if ip.Source != barapp.IconVolumeLowSource {
+		if ip.Source != "volume-low.svg" {
 			t.Errorf("icon = %q, want volume-low", ip.Source)
 		}
 	}
@@ -321,7 +322,7 @@ func TestVolume_Render_HighVolume(t *testing.T) {
 	node := v.Render()
 	iconNode := node.Children[0].(*ui.Node)
 	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
-		if ip.Source != barapp.IconVolumeHighSource {
+		if ip.Source != "volume-high.svg" {
 			t.Errorf("icon = %q, want volume-high", ip.Source)
 		}
 	}
@@ -337,7 +338,7 @@ func TestVolume_Render_MutedShowsMutedIcon(t *testing.T) {
 	node := v.Render()
 	iconNode := node.Children[0].(*ui.Node)
 	if ip, ok := iconNode.Props.(*ui.ImageProps); ok {
-		if ip.Source != barapp.IconVolumeMutedSource {
+		if ip.Source != "volume-muted.svg" {
 			t.Errorf("icon = %q, want volume-muted", ip.Source)
 		}
 	}

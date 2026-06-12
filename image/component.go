@@ -1,6 +1,7 @@
 package image
 
 import (
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -173,7 +174,19 @@ func defaultProvider(k Kind) PixelProvider {
 var (
 	globalProvider   PixelProvider
 	globalProviderMu sync.RWMutex
+	assetBaseDir     string
+	assetBaseDirMu   sync.RWMutex
 )
+
+// SetAssetBaseDir sets the base directory for relative image paths.
+// When set, all relative src paths passed to DefaultProvider().Load
+// are resolved against this directory. Absolute paths pass through
+// unchanged. Call before rendering.
+func SetAssetBaseDir(dir string) {
+	assetBaseDirMu.Lock()
+	defer assetBaseDirMu.Unlock()
+	assetBaseDir = dir
+}
 
 // SetDefaultProvider sets the global image provider used by ui.Image.
 // Call before rendering. Tests call this to inject fake providers.
@@ -183,16 +196,51 @@ func SetDefaultProvider(p PixelProvider) {
 	globalProvider = p
 }
 
+// compoundProvider loads images of any format, auto-detecting kind
+// from the source extension and resolving relative paths against
+// the asset base directory.
+type compoundProvider struct {
+	svg     PixelProvider
+	bitmap  PixelProvider
+	baseDir string
+}
+
+func (p *compoundProvider) Load(src string) ([]byte, int, int, error) {
+	resolved := p.resolvePath(src)
+	kind := DetectKind(resolved)
+	switch kind {
+	case KindSVG:
+		return p.svg.Load(resolved)
+	default:
+		return p.bitmap.Load(resolved)
+	}
+}
+
+func (p *compoundProvider) resolvePath(src string) string {
+	if p.baseDir == "" || filepath.IsAbs(src) {
+		return src
+	}
+	return filepath.Join(p.baseDir, src)
+}
+
 // DefaultProvider returns the global image provider, or creates a
-// suitable one for the given kind if none is set.
-func DefaultProvider(kind Kind) PixelProvider {
+// compound provider that handles all image formats and resolves
+// relative paths against the asset base directory.
+func DefaultProvider() PixelProvider {
 	globalProviderMu.RLock()
 	p := globalProvider
 	globalProviderMu.RUnlock()
 	if p != nil {
 		return p
 	}
-	return defaultProvider(kind)
+	assetBaseDirMu.RLock()
+	dir := assetBaseDir
+	assetBaseDirMu.RUnlock()
+	return &compoundProvider{
+		svg:     &svgAdapter{svg: NewSVGProvider()},
+		bitmap:  &bitmapAdapter{p: NewProvider()},
+		baseDir: dir,
+	}
 }
 
 // NewLoader returns an ImageLoader function for the given PixelProvider.

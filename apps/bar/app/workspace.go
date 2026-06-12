@@ -97,7 +97,7 @@ func (w *Workspace) Render() *ui.Node {
 			ui.Gap(4),
 			ui.WithInstanceKey("bar:workspace"),
 		},
-			ui.Image(IconErrorSource, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Image("error.svg", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text("workspace", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed), ui.FontSize(12))), ui.ItemHeight(16)),
 		)
 	}

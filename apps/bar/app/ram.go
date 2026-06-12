@@ -81,7 +81,7 @@ func (r *RAM) Render() *ui.Node {
 
 	// Error state.
 	if hasErr || !hasMetrics {
-		return errorRow(r.text, IconRAMSource)
+		return errorRow(r.text, "ram.svg")
 	}
 
 	usedGB := r.UsedGB.Get()
@@ -109,7 +109,7 @@ func (r *RAM) Render() *ui.Node {
 		r.blinkOn = false
 		r.lastBlink = time.Time{}
 		label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-		return metricRow(r.text, IconRAMSource, label,
+		return metricRow(r.text, "ram.svg", label,
 			ramSegmentStyle, ramIconStyle, ramTextStyle,
 			"bar:ram")
 	}
@@ -132,7 +132,7 @@ func (r *RAM) Render() *ui.Node {
 		iconStyle = ui.NewStyle(ui.Foreground(dangerRed), ui.Radius(0))
 	}
 
-	return metricRowWithStyles(r.text, IconRAMSource, label,
+	return metricRowWithStyles(r.text, "ram.svg", label,
 		ramSegmentStyle, iconStyle, textStyle,
 		"bar:ram")
 }

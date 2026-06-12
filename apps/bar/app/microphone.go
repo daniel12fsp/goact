@@ -73,10 +73,10 @@ func (m *Microphone) Render() *ui.Node {
 	hasErr := m.Err.Get()
 
 	if hasErr {
-		return errorRow(m.text, IconMicActiveSource)
+		return errorRow(m.text, "microphone-active.svg")
 	}
 
-	iconSource := IconMicActiveSource
+	iconSource := "microphone-active.svg"
 	textStyle := micTextStyle
 	iconStyle := micIconStyle
 

@@ -93,10 +93,14 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		fps = 60
 	}
 
+	if opts.AssetDir != "" {
+		toolkitimage.SetAssetBaseDir(opts.AssetDir)
+	}
+
 	exitCode := core.Run(driver, app, renderFrame, core.RunConfig{
 		FPS:         fps,
 		Diagnostics: opts.Diagnostics,
-		ImageLoader: toolkitimage.NewLoader(toolkitimage.DefaultProvider(0)),
+		ImageLoader: toolkitimage.NewLoader(toolkitimage.DefaultProvider()),
 	})
 	if exitCode != 0 {
 		return ferror.ErrorfWith("framework", "Launch", nil, "exitCode=%d", exitCode)
@@ -198,7 +202,7 @@ func snapshot(app core.AppDefinition, driver core.Driver, rast *renderhless.Rast
 	vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
 	ctx := context.Background()
-	imgLoader := toolkitimage.NewLoader(toolkitimage.DefaultProvider(0))
+	imgLoader := toolkitimage.NewLoader(toolkitimage.DefaultProvider())
 	dirtyCh := make(chan struct{}, 1)
 	tracker := signal.NewTracker(func() {
 		select {

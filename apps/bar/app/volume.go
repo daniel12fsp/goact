@@ -73,7 +73,7 @@ func (v *Volume) Render() *ui.Node {
 	hasErr := v.Err.Get()
 
 	if hasErr {
-		return errorRow(v.text, IconVolumeMutedSource)
+		return errorRow(v.text, "volume-muted.svg")
 	}
 
 	iconSource := iconForLevel(level, muted)
@@ -152,14 +152,14 @@ func (v *Volume) poll() {
 
 func iconForLevel(level float64, muted bool) string {
 	if muted || level == 0 {
-		return IconVolumeMutedSource
+		return "volume-muted.svg"
 	}
 	switch {
 	case level < 30:
-		return IconVolumeLowSource
+		return "volume-low.svg"
 	case level < 70:
-		return IconVolumeMediumSource
+		return "volume-medium.svg"
 	default:
-		return IconVolumeHighSource
+		return "volume-high.svg"
 	}
 }

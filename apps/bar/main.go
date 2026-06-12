@@ -7,7 +7,6 @@ import (
 
 	barapp "toolkit/apps/bar/app"
 	"toolkit/framework"
-	toolkitimage "toolkit/image"
 )
 
 // newTrayService returns a platform-specific tray host or nil.
@@ -46,9 +45,6 @@ func main() {
 		ds.SetDiagnostics(diagnostics)
 	}
 
-	imgProvider := toolkitimage.NewSVGAdapter()
-	toolkitimage.SetDefaultProvider(imgProvider)
-
 	var trayBarSvc barapp.TrayService
 	if ts, ok := traySvc.(barapp.TrayService); ok {
 		trayBarSvc = ts
@@ -68,6 +64,7 @@ func main() {
 
 	if err := framework.Launch(bar, framework.LaunchOpts{
 		Diagnostics: diagnostics,
+		AssetDir:    "apps/bar/assets/icons",
 		TrayService: traySvc,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

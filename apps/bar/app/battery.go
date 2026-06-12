@@ -84,14 +84,14 @@ func (b *Battery) Render() *ui.Node {
 		)
 	}
 
-	icon := IconBatteryDischarging
+	icon := "battery-discharging.svg"
 	switch {
 	case status == "Full" || capacity >= 100:
-		icon = IconBatteryFull
+		icon = "battery-full.svg"
 	case status == "Charging":
-		icon = IconBatteryCharging
+		icon = "battery-charging.svg"
 	case capacity < 15:
-		icon = IconBatteryLow
+		icon = "battery-low.svg"
 	}
 
 	// Full state.
@@ -143,7 +143,7 @@ func (b *Battery) Render() *ui.Node {
 	if capacity < 30 {
 		label := fmt.Sprintf("%d%%", capacity)
 		return batteryRow(b.text, label,
-			ui.Image(IconBatteryDischarging, ui.WithStyle(ui.NewStyle(ui.Foreground(warningAmber))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+			ui.Image("battery-discharging.svg", ui.WithStyle(ui.NewStyle(ui.Foreground(warningAmber))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 		)
 	}
@@ -151,7 +151,7 @@ func (b *Battery) Render() *ui.Node {
 	// Normal (>=30%, not charging, not full).
 	label := fmt.Sprintf("%d%%", capacity)
 	return batteryRow(b.text, label,
-		ui.Image(IconBatteryDischarging, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+		ui.Image("battery-discharging.svg", ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 		ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemWidth(metricTextWidth(b.text, label)), ui.ItemHeight(16)),
 	)
 }

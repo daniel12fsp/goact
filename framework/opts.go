@@ -23,6 +23,12 @@ type LaunchOpts struct {
 	// Diagnostics enables per-frame JSON Lines diagnostics on stdout.
 	Diagnostics bool
 
+	// AssetDir is the base directory for relative image paths.
+	// Relative paths passed to ui.Image (e.g. "icon.svg") are resolved
+	// against this directory. Absolute paths pass through unchanged.
+	// Empty means no resolution (paths used as-is).
+	AssetDir string
+
 	// TrayService provides the system tray host for the bar traybar component.
 	// When nil, no system tray is available. The framework calls Start/Stop
 	// on the tray service during launch/shutdown.

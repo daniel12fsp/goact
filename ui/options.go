@@ -14,6 +14,7 @@ type Option func(*nodeConfig)
 // Fields are consumed by the appropriate constructor (leaf, container, or child).
 type nodeConfig struct {
 	// Leaf element fields
+	alt               string
 	style             styles.Descriptor
 	hoverStyle        styles.Descriptor
 	pressedStyle      styles.Descriptor

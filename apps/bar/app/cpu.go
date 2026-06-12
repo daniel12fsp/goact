@@ -75,11 +75,11 @@ func (c *CPU) Render() *ui.Node {
 	hasUsage := c.HasUsage.Get()
 
 	if hasErr || !hasUsage {
-		return errorRow(c.text, IconCPUSource)
+		return errorRow(c.text, "cpu.svg")
 	}
 
 	usage := c.Usage.Get()
-	return metricRow(c.text, IconCPUSource, fmt.Sprintf("%.0f%%", usage),
+	return metricRow(c.text, "cpu.svg", fmt.Sprintf("%.0f%%", usage),
 		cpuSegmentStyle, cpuIconStyle, cpuTextStyle,
 		"bar:cpu")
 }

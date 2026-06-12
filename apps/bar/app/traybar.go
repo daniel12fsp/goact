@@ -113,7 +113,7 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
 	},
-		ui.Image(IconErrorSource,
+		ui.Image("error.svg",
 			ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))),
 			ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize),
 		),
