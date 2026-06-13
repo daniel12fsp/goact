@@ -207,6 +207,7 @@ func dispatchEvents(h *testkit.Harness, app core.AppDefinition) {
 	})
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 	pipeline.PropagateStatus(&tree.Root)
 	pipeline.PropagateFocus(&tree.Root)
 

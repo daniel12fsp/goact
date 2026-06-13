@@ -2,14 +2,55 @@ package app
 
 import (
 	"context"
+	"path/filepath"
+	"runtime"
 	"testing"
 
+	"toolkit/automation"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
+	"toolkit/testkit"
 	"toolkit/ui"
 )
+
+func pkgDir() string {
+	_, f, _, _ := runtime.Caller(0)
+	return filepath.Dir(f)
+}
+
+func goldenPath(name string) string {
+	return filepath.Join(pkgDir(), "testdata", "golden", name+".png")
+}
+
+func TestIntegration_DiffViewSnapshot(t *testing.T) {
+	h := testkit.NewHarness(1280, 720)
+	m, err := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	err = automation.Snapshot(h, m, automation.SnapshotOpts{
+		Golden: goldenPath("difftool_diffview"),
+	})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestIntegration_PickerViewSnapshot(t *testing.T) {
+	h := testkit.NewHarness(1280, 720)
+	m, err := New(Config{RootPath: "testdata"})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	err = automation.Snapshot(h, m, automation.SnapshotOpts{
+		Golden: goldenPath("difftool_picker"),
+	})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
 
 // TestCtrlZAfterArrowClickIntegration verifies that clicking a gutter arrow
 // (which triggers a merge) preserves keyboard focus so that Ctrl+Z can undo

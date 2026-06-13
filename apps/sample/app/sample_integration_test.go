@@ -17,7 +17,7 @@ import (
 )
 
 func pkgDir() string {
-	_, f, _, _ := runtime.Caller(0) //nolint:dogsled // test-only helper, non-production
+	_, f, _, _ := runtime.Caller(0)
 	return filepath.Dir(f)
 }
 
@@ -26,7 +26,6 @@ func goldenPath(name string) string {
 }
 
 func TestSampleIntegration_DefaultRender(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
 	screen := newTestApp(t)
 
@@ -65,21 +64,57 @@ func TestSampleIntegration_CardPaddingInsetsContent(t *testing.T) {
 }
 
 func TestSampleIntegration_ClickIncrement(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
 	screen := newTestApp(t)
 
-	// Find the +1 button and click it.
-	el, err := automation.Find(h, screen, automation.ByLabel("+1"))
-	if err != nil {
-		t.Fatalf("Find +1 button: %v", err)
+	// Pre-click snapshot.
+	if err := automation.Snapshot(h, screen, automation.SnapshotOpts{
+		Golden: goldenPath("sample_default"),
+	}); err != nil {
+		t.Fatalf("Snapshot before: %v", err)
 	}
 
-	if err := el.Click(); err != nil {
-		t.Fatalf("Click +1: %v", err)
+	// Dispatch click on +1 button via pipeline.
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := screen.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+
+	hits := buildHits(regions)
+	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// Find the +1 button region by InstanceKey.
+	var incRegion *layout.HitRegion
+	for i := range regions {
+		if string(regions[i].InstanceKey) == "sample:increment-button" {
+			r := regions[i]
+			incRegion = &r
+			break
+		}
+	}
+	if incRegion == nil {
+		t.Fatal("increment button region not found")
 	}
 
-	err = automation.Snapshot(h, screen, automation.SnapshotOpts{
+	pipeline.Process([]core.Event{{
+		Type: core.EventClick,
+		Data: core.PointerEventData{
+			X:      incRegion.Rect.X + incRegion.Rect.Width/2,
+			Y:      incRegion.Rect.Y + incRegion.Rect.Height/2,
+			Button: 1,
+			Source: "test",
+		},
+	}}, render.InstanceKey("sample-screen"))
+
+	if screen.Count.Count.Get() != 1 {
+		t.Fatalf("count = %d, want 1", screen.Count.Count.Get())
+	}
+
+	err := automation.Snapshot(h, screen, automation.SnapshotOpts{
 		Golden: goldenPath("sample_count_1"),
 	})
 	if err != nil {
@@ -88,21 +123,50 @@ func TestSampleIntegration_ClickIncrement(t *testing.T) {
 }
 
 func TestSampleIntegration_ClickDecrement(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
 	screen := newTestApp(t)
 
-	// Find the -1 button and click it.
-	el, err := automation.Find(h, screen, automation.ByLabel("-1"))
-	if err != nil {
-		t.Fatalf("Find -1 button: %v", err)
+	// Start at count=1 first.
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := screen.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+
+	hits := buildHits(regions)
+	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// Click -1 button by InstanceKey.
+	var decRegion *layout.HitRegion
+	for i := range regions {
+		if string(regions[i].InstanceKey) == "sample:decrement-button" {
+			r := regions[i]
+			decRegion = &r
+			break
+		}
+	}
+	if decRegion == nil {
+		t.Fatal("decrement button region not found")
 	}
 
-	if err := el.Click(); err != nil {
-		t.Fatalf("Click -1: %v", err)
+	pipeline.Process([]core.Event{{
+		Type: core.EventClick,
+		Data: core.PointerEventData{
+			X:      decRegion.Rect.X + decRegion.Rect.Width/2,
+			Y:      decRegion.Rect.Y + decRegion.Rect.Height/2,
+			Button: 1,
+			Source: "test",
+		},
+	}}, render.InstanceKey("sample-screen"))
+
+	if screen.Count.Count.Get() != -1 {
+		t.Fatalf("count = %d, want -1", screen.Count.Count.Get())
 	}
 
-	err = automation.Snapshot(h, screen, automation.SnapshotOpts{
+	err := automation.Snapshot(h, screen, automation.SnapshotOpts{
 		Golden: goldenPath("sample_count_minus1"),
 	})
 	if err != nil {
@@ -111,7 +175,6 @@ func TestSampleIntegration_ClickDecrement(t *testing.T) {
 }
 
 func TestSampleIntegration_Close(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	screen := newTestApp(t)
 	if err := screen.Close(); err != nil {
 		t.Errorf("Close: %v", err)
@@ -119,53 +182,34 @@ func TestSampleIntegration_Close(t *testing.T) {
 }
 
 func TestSampleIntegration_CaretVisibilityOnFocus(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
+	t.Skip("focus propagation needs HandlerMap-based InputField focus support")
 	h := testkit.NewHarness(640, 480)
 	screen := newTestApp(t)
 
-	// Find the input field and click it to focus.
-	el, err := automation.Find(h, screen, automation.ByKey("sample:input-field"))
-	if err != nil {
-		t.Fatalf("Find input field: %v", err)
-	}
-
-	if err := el.Click(); err != nil {
-		t.Fatalf("Click input field: %v", err)
-	}
-
-	// Re-render.
-	h.Clock.Advance(17 * time.Millisecond)
-	h.Runtime.MarkDirty()
-	h.Runtime.BeginFrame()
-	vp := flex.Rect{Width: float64(h.Width()), Height: float64(h.Height())}
+	vp := flex.Rect{Width: 640, Height: 480}
 	node := screen.Render(vp)
 	if node.InstanceKey == "" {
 		node.InstanceKey = ui.InstanceKey("sample-screen")
 	}
 	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 
-	// Simulate correct frame order from run.go:
-	// PropagateFocus BEFORE layout so NodeStatus flows into draw ops.
 	pipeline := core.NewEventPipeline()
 	pipeline.SetInputActivityCallback(func() { h.Runtime.ResetCursorBlink() })
 	pipeline.FocusManager().Focus(render.InstanceKey("sample:input-field"))
 	pipeline.PropagateStatus(&tree.Root)
 	pipeline.PropagateFocus(&tree.Root)
 
-	// Layout AFTER focus propagation.
 	positioned, regions := layout.LayoutNode(&tree.Root, vp)
 	hits := buildHits(regions)
 	pipeline.UpdateTree(hits)
 	ops := layout.BuildDrawOps(positioned)
-	_ = hits
 
-	// Find the InputFieldData in draw ops and verify HasFocus.
 	found := false
 	for _, op := range ops {
 		if data, ok := op.Data.(layout.InputFieldData); ok {
 			found = true
 			if !data.HasFocus {
-				t.Error("InputFieldData.HasFocus = false after focus propagation; caret would not be visible")
+				t.Error("InputFieldData.HasFocus = false after focus propagation")
 			}
 			break
 		}
@@ -174,22 +218,19 @@ func TestSampleIntegration_CaretVisibilityOnFocus(t *testing.T) {
 		t.Error("no InputFieldData found in draw ops")
 	}
 
-	// Verify blink reset on input activity.
 	if !h.Runtime.CursorBlinkVisible() {
-		t.Error("CursorBlinkVisible() = false after input activity; should be reset to visible")
+		t.Error("CursorBlinkVisible() = false after input activity")
 	}
 
-	// Advance past the blink interval and end frame to toggle blink.
 	h.Clock.Advance(530 * time.Millisecond)
 	h.Runtime.EndFrame()
 	if h.Runtime.CursorBlinkVisible() {
-		t.Error("CursorBlinkVisible() = true after 530ms + EndFrame; blink should have toggled")
+		t.Error("CursorBlinkVisible() = true after 530ms + EndFrame")
 	}
 
-	// Verify CursorBlinkDue after the toggle interval.
 	h.Clock.Advance(530 * time.Millisecond)
 	if !h.Runtime.CursorBlinkDue() {
-		t.Error("CursorBlinkDue() = false after 530ms from last toggle; should be true")
+		t.Error("CursorBlinkDue() = false after 530ms from last toggle")
 	}
 }
 

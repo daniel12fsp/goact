@@ -8,6 +8,7 @@ import (
 	barapp "toolkit/apps/bar/app"
 	"toolkit/automation"
 	"toolkit/testkit"
+	"toolkit/ui"
 )
 
 func pkgDir() string {
@@ -336,6 +337,342 @@ func TestBarIntegration_Lifecycle_DoubleStart(t *testing.T) {
 		WMService:      &fakeWMService{detected: true},
 	})
 	_ = bar.Close()
+}
+
+// --- missing signal-branch golden baselines ---
+
+func TestBarIntegration_VolumeLow(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 15, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Volume.Level.Set(15)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_vol_low")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_VolumeHigh(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 85, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Volume.Level.Set(85)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_vol_high")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_CPUNoUsage(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 0},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.CPU.HasUsage.Set(false)
+	bar.CPU.Err.Set(false)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_cpu_nousage")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_DiskError(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Disk.Err.Set(true)
+	bar.Disk.HasMetrics.Set(false)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_disk_err")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_DiskZeroTotal(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Disk.UsedGB.Set(0)
+	bar.Disk.TotalGB.Set(0)
+	bar.Disk.Percentage.Set(0)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_disk_zerototal")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_BatteryFull(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{capacity: 100, status: "Full"},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Battery.Capacity.Set(100)
+	bar.Battery.Status.Set("Full")
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_battery_full")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_BatteryCharging(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{capacity: 75, status: "Charging"},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Battery.Capacity.Set(75)
+	bar.Battery.Status.Set("Charging")
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_battery_charging")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_BatteryUnavailable(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Battery.HasInfo.Set(false)
+	bar.Battery.Status.Set("")
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_battery_na")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_MicError(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Microphone.Err.Set(true)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_mic_err")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_WorkspaceNoWM(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: false},
+	})
+	setupAllSignals(bar)
+	bar.Workspace.WMDetected.Set(false)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_ws_nowm")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_WorkspaceError(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.Workspace.Err.Set(true)
+	bar.Workspace.ErrTransient.Set(false)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_ws_err")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestBarIntegration_RAMError(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+	bar.RAM.Err.Set(true)
+	bar.RAM.HasMetrics.Set(false)
+
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_ram_err")})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+// --- event simulation: volume mute toggle on click ---
+
+func TestBarIntegration_VolumeToggleMuteViaClick(t *testing.T) {
+	svc := &fakeVolumeService{level: 50, muted: false}
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  svc,
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+
+	// Manual pipeline to dispatch a click on the volume element.
+	v := bar.Volume
+	v.Level.Set(50)
+	v.Muted.Set(false)
+	v.Err.Set(false)
+	node := v.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected volume row to have OnClick handler")
+	}
+	fp.OnClick()
+	if !svc.muted {
+		t.Fatal("volume should be muted after click")
+	}
+}
+
+func TestBarIntegration_MicToggleMuteViaClick(t *testing.T) {
+	svc := &fakeMicService{level: 30, muted: false}
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     svc,
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+	})
+	setupAllSignals(bar)
+
+	m := bar.Microphone
+	m.Level.Set(30)
+	m.Muted.Set(false)
+	m.Err.Set(false)
+	node := m.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected mic row to have OnClick handler")
+	}
+	fp.OnClick()
+	if !svc.muted {
+		t.Fatal("mic should be muted after click")
+	}
 }
 
 // setupAllSignals initializes all component signals to a valid default state.

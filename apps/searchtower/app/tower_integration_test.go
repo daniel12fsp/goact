@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -32,6 +33,15 @@ func (m *integrationFakeMode) Execute(entry searchtower.Entry) error {
 	return nil
 }
 
+func pkgDir() string {
+	_, f, _, _ := runtime.Caller(0)
+	return filepath.Dir(f)
+}
+
+func goldenPath(name string) string {
+	return filepath.Join(pkgDir(), "testdata", "golden", name+".png")
+}
+
 func TestIntegration_DefaultRender(t *testing.T) {
 	h := testkit.NewHarness(640, 480)
 
@@ -41,7 +51,9 @@ func TestIntegration_DefaultRender(t *testing.T) {
 	}
 	st := newTestApp(t, fm)
 
-	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
+	err := automation.Snapshot(h, st, automation.SnapshotOpts{
+		Golden: goldenPath("searchtower_default"),
+	})
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
@@ -60,66 +72,22 @@ func TestIntegration_RenderWithEntries(t *testing.T) {
 	}
 	st := newTestApp(t, fm)
 
-	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
+	err := automation.Snapshot(h, st, automation.SnapshotOpts{
+		Golden: goldenPath("searchtower_three_entries"),
+	})
 	if err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 }
 
-func TestIntegration_ResultRowsEmitVisibleTextAndImageOps(t *testing.T) {
-	iconPath, err := filepath.Abs(filepath.Join("..", "..", "..", "image", "testdata", "icon.svg"))
-	if err != nil {
-		t.Fatalf("icon path: %v", err)
-	}
+func TestIntegration_FilteredEntriesCount(t *testing.T) {
+	t.Parallel()
 	fm := &integrationFakeMode{
 		name: "fake",
 		entries: []searchtower.Entry{
-			{ID: "1", Label: "First App", Icon: iconPath},
-		},
-	}
-	st := newTestApp(t, fm)
-
-	vp := flex.Rect{Width: 640, Height: 480}
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		tree, _ := ui.Convert(st.Render(vp), context.Background(), nil, nil)
-		positioned, _ := layout.LayoutNode(&tree.Root, vp)
-		ops := layout.BuildDrawOps(positioned)
-
-		foundText := false
-		foundImage := false
-		for _, op := range ops {
-			if op.Kind == layout.DrawOpText && op.Data == "First App" {
-				foundText = true
-				if op.Rect.Height <= 0 {
-					t.Fatalf("text op height = %.0f, want > 0", op.Rect.Height)
-				}
-			}
-			if op.Kind == layout.DrawOpImage {
-				foundImage = true
-				if op.Rect.Width <= 0 || op.Rect.Height <= 0 {
-					t.Fatalf("image op rect = %+v, want non-zero", op.Rect)
-				}
-			}
-		}
-		if !foundText {
-			t.Fatal("missing text op for First App")
-		}
-		if foundImage {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("missing image op for result icon")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-func TestIntegration_ListHasSelection(t *testing.T) {
-	fm := &integrationFakeMode{
-		name: "fake",
-		entries: []searchtower.Entry{
-			{ID: "1", Label: "Selected App"},
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+			{ID: "3", Label: "Gamma"},
 		},
 	}
 	st := newTestApp(t, fm)
@@ -127,10 +95,10 @@ func TestIntegration_ListHasSelection(t *testing.T) {
 	rl := st.List
 	e, ok := rl.Selected()
 	if !ok {
-		t.Fatal("no selection after init")
+		t.Fatal("no selection")
 	}
-	if e.Label != "Selected App" {
-		t.Errorf("selected = %q, want Selected App", e.Label)
+	if e.Label != "Alpha" {
+		t.Errorf("selected = %q, want Alpha", e.Label)
 	}
 }
 
@@ -241,8 +209,76 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 	}
 }
 
-func TestIntegration_FilteredEntriesCount(t *testing.T) {
-	t.Parallel()
+func TestIntegration_ResultRowsEmitVisibleTextAndImageOps(t *testing.T) {
+	iconPath, err := filepath.Abs(filepath.Join("..", "..", "..", "image", "testdata", "icon.svg"))
+	if err != nil {
+		t.Fatalf("icon path: %v", err)
+	}
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "First App", Icon: iconPath},
+		},
+	}
+	st := newTestApp(t, fm)
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		tree, _ := ui.Convert(st.Render(vp), context.Background(), nil, nil)
+		positioned, _ := layout.LayoutNode(&tree.Root, vp)
+		ops := layout.BuildDrawOps(positioned)
+
+		foundText := false
+		foundImage := false
+		for _, op := range ops {
+			if op.Kind == layout.DrawOpText && op.Data == "First App" {
+				foundText = true
+				if op.Rect.Height <= 0 {
+					t.Fatalf("text op height = %.0f, want > 0", op.Rect.Height)
+				}
+			}
+			if op.Kind == layout.DrawOpImage {
+				foundImage = true
+				if op.Rect.Width <= 0 || op.Rect.Height <= 0 {
+					t.Fatalf("image op rect = %+v, want non-zero", op.Rect)
+				}
+			}
+		}
+		if !foundText {
+			t.Fatal("missing text op for First App")
+		}
+		if foundImage {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("missing image op for result icon")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestIntegration_ListHasSelection(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Selected App"},
+		},
+	}
+	st := newTestApp(t, fm)
+
+	rl := st.List
+	e, ok := rl.Selected()
+	if !ok {
+		t.Fatal("no selection after init")
+	}
+	if e.Label != "Selected App" {
+		t.Errorf("selected = %q, want Selected App", e.Label)
+	}
+}
+
+func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
+	h := testkit.NewHarness(640, 480)
 	fm := &integrationFakeMode{
 		name: "fake",
 		entries: []searchtower.Entry{
@@ -253,12 +289,45 @@ func TestIntegration_FilteredEntriesCount(t *testing.T) {
 	}
 	st := newTestApp(t, fm)
 
-	rl := st.List
-	e, ok := rl.Selected()
-	if !ok {
-		t.Fatal("no selection")
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
 	}
-	if e.Label != "Alpha" {
-		t.Errorf("selected = %q, want Alpha", e.Label)
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// ArrowDown to select Beta.
+	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowDown"}}}, render.InstanceKey("search-tower"))
+	e, ok := st.List.Selected()
+	if !ok || e.Label != "Beta" {
+		t.Fatalf("after ArrowDown: selected = %q, want Beta", e.Label)
+	}
+
+	// Enter key to execute.
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Return"},
+	}}, render.InstanceKey("search-tower"))
+
+	if len(fm.execLog) != 1 || fm.execLog[0] != "2" {
+		t.Fatalf("execLog = %v, want [2]", fm.execLog)
+	}
+
+	// Snapshot post-event state.
+	err := automation.Snapshot(h, st, automation.SnapshotOpts{
+		Golden: goldenPath("searchtower_entered"),
+	})
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
 	}
 }
