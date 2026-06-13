@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 
+	"toolkit/flex"
+	"toolkit/signal"
 	"toolkit/ui"
 )
 
@@ -31,7 +33,7 @@ type TreeView[T any] struct {
 	expanded  map[string]bool
 	selected  []string
 	scrollOff int
-	viewportH int
+	Viewport  *signal.Signal[flex.Rect]
 	rowHeight float64
 
 	renderFn func(node TreeNode[T], depth int, expanded bool, isSelected bool) *ui.Node
@@ -48,13 +50,12 @@ type TreeView[T any] struct {
 // loadFn is called lazily when a collapsed node with nil Children is expanded.
 // Pass nil for loadFn to disable lazy loading.
 func NewTreeView[T any](
-	viewportHeight int,
 	renderFn func(TreeNode[T], int, bool, bool) *ui.Node,
 	loadFn func(string, T) ([]*TreeNode[T], error),
 ) *TreeView[T] {
 	return &TreeView[T]{
 		expanded:  make(map[string]bool),
-		viewportH: viewportHeight,
+		Viewport:  signal.New(flex.Rect{}),
 		rowHeight: 24,
 		renderFn:  renderFn,
 		loadFn:    loadFn,
@@ -125,9 +126,17 @@ func (tv *TreeView[T]) SetDirtyCallback(fn func()) {
 	tv.onDirty = fn
 }
 
-// SetViewportHeight updates the viewport height.
-func (tv *TreeView[T]) SetViewportHeight(h int) {
-	tv.viewportH = h
+// visibleRows returns the number of visible rows based on the Viewport signal.
+func (tv *TreeView[T]) visibleRows() int {
+	vpH := int(tv.Viewport.Get().Height)
+	if vpH <= 0 {
+		return 1
+	}
+	n := vpH / int(tv.rowHeight)
+	if n < 1 {
+		return 1
+	}
+	return n
 }
 
 // Mount starts the TreeView context. Implements ui.MountedComponent.
@@ -147,7 +156,7 @@ func (tv *TreeView[T]) Unmount() error {
 }
 
 // Render returns the virtualized tree UI node. Implements ui.Component.
-func (tv *TreeView[T]) Render(props ui.ComponentProps) *ui.Node {
+func (tv *TreeView[T]) Render(_ interface{}) *ui.Node {
 	tv.mu.RLock()
 	flat := tv.flattenLocked()
 	offset := tv.scrollOff
@@ -158,10 +167,7 @@ func (tv *TreeView[T]) Render(props ui.ComponentProps) *ui.Node {
 	}
 	tv.mu.RUnlock()
 
-	visibleCount := tv.viewportH / int(tv.rowHeight)
-	if visibleCount < 1 {
-		visibleCount = 1
-	}
+	visibleCount := tv.visibleRows()
 
 	maxOffset := len(flat) - visibleCount
 	if maxOffset < 0 {
@@ -246,39 +252,6 @@ func (tv *TreeView[T]) flattenRecursiveLocked(nodes []*TreeNode[T], depth int, r
 	}
 }
 
-func (tv *TreeView[T]) toggleExpand(nodeID string) {
-	tv.mu.Lock()
-	tv.expanded[nodeID] = !tv.expanded[nodeID]
-	wasExpanded := tv.expanded[nodeID]
-	hasLoadFn := tv.loadFn != nil
-	hasCtx := tv.ctx != nil
-	tv.mu.Unlock()
-
-	// Fire dirty so the tree re-renders with the new expanded state.
-	if tv.onDirty != nil {
-		tv.onDirty()
-	}
-
-	// Check for lazy loading: if now expanded, children are nil, and we have
-	// a context (mounted), trigger async load.
-	if wasExpanded && hasLoadFn && hasCtx {
-		node := tv.findNode(nodeID)
-		if node != nil && node.Children == nil {
-			tv.loadChildren(nodeID, node.Data)
-		}
-	}
-}
-
-func (tv *TreeView[T]) selectNode(nodeID string) {
-	tv.mu.Lock()
-	tv.selected = []string{nodeID}
-	tv.mu.Unlock()
-	// Fire dirty so the tree re-renders with selection highlight.
-	if tv.onDirty != nil {
-		tv.onDirty()
-	}
-}
-
 // findNode walks the tree to find a node by ID. Not mutex-protected internally —
 // caller should hold appropriate lock if accessing mutable tree data.
 func (tv *TreeView[T]) findNode(nodeID string) *TreeNode[T] {
@@ -346,10 +319,7 @@ func (tv *TreeView[T]) ScrollBy(delta int) {
 	tv.mu.Lock()
 
 	flat := tv.flattenLocked()
-	visibleCount := tv.viewportH / int(tv.rowHeight)
-	if visibleCount < 1 {
-		visibleCount = 1
-	}
+	visibleCount := tv.visibleRows()
 	maxOff := len(flat) - visibleCount
 	if maxOff < 0 {
 		maxOff = 0
@@ -417,10 +387,7 @@ func (tv *TreeView[T]) MoveSelection(delta int) {
 	changed := currentID != newID
 	tv.selected = []string{newID}
 
-	visibleCount := tv.viewportH / int(tv.rowHeight)
-	if visibleCount < 1 {
-		visibleCount = 1
-	}
+	visibleCount := tv.visibleRows()
 	if newIdx < tv.scrollOff {
 		tv.scrollOff = newIdx
 	} else if newIdx >= tv.scrollOff+visibleCount {

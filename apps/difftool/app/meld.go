@@ -54,6 +54,8 @@ type Meld struct {
 	undoStack []bufferSnapshot
 	redoStack []bufferSnapshot
 
+	diffView *DiffView
+
 	// --- picker view fields ---
 	view           *signal.Signal[MeldView]
 	leftPath       *signal.Signal[string]
@@ -93,6 +95,13 @@ func NewMeld(leftPath, rightPath string) (*Meld, error) {
 		dirty:        signal.New(0),
 		view:         signal.New(MeldViewDiff),
 	}
+	m.diffView = NewDiffView(
+		result,
+		m.offset, m.selectedLine,
+		m.mergeLineLR, m.mergeLineRL,
+		m.handleDiffKey,
+		m.scrollDown, m.scrollUp,
+	)
 	return m, nil
 }
 
@@ -116,12 +125,12 @@ func NewMeldPicker(rootPath string) *Meld {
 
 	fi := FileInfo{Name: rootPath, Path: rootPath, IsDir: true}
 
-	m.leftTree = widgets.NewTreeView[FileInfo](600, m.renderFileNode("L"), m.loadDirectory)
+	m.leftTree = widgets.NewTreeView[FileInfo](m.renderFileNode("L"), m.loadDirectory)
 	m.leftTree.SetData([]*widgets.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
 	m.leftTree.SetSelected([]string{rootPath})
 	m.leftTree.SetDirtyCallback(func() { m.markDirty() })
 
-	m.rightTree = widgets.NewTreeView[FileInfo](600, m.renderFileNode("R"), m.loadDirectory)
+	m.rightTree = widgets.NewTreeView[FileInfo](m.renderFileNode("R"), m.loadDirectory)
 	m.rightTree.SetData([]*widgets.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
 	m.rightTree.SetSelected([]string{rootPath})
 	m.rightTree.SetDirtyCallback(func() { m.markDirty() })
@@ -155,6 +164,13 @@ func NewMeldWithResult(result *DiffResult) *Meld {
 		dirty:        signal.New(0),
 		view:         signal.New(MeldViewDiff),
 	}
+	m.diffView = NewDiffView(
+		result,
+		m.offset, m.selectedLine,
+		m.mergeLineLR, m.mergeLineRL,
+		m.handleDiffKey,
+		m.scrollDown, m.scrollUp,
+	)
 	return m
 }
 
@@ -181,8 +197,17 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	_ = m.selectedLine.Get()
 	_ = m.dirty.Get()
 
-	return RenderDiffScreen(m.result, m.offset.Get(), m.selectedLine.Get(), vp.Width, int(vp.Height),
-		m.setScrollOffset, m.mergeLineLR, m.mergeLineRL, m.handleDiffKey, m.scrollDown, m.scrollUp)
+	if m.diffView != nil {
+		m.diffView.Viewport.Set(vp)
+		return ui.Col([]ui.Option{
+			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
+			ui.ItemWidth(vp.Width),
+			ui.ItemHeight(vp.Height),
+			ui.OnScrollDown(m.scrollDown),
+			ui.OnScrollUp(m.scrollUp),
+		}, renderHeader(m.result), ui.Child(m.diffView), renderFooter())
+	}
+	return nil
 }
 
 // handleDiffKey processes keyboard events for the diff view.
@@ -437,6 +462,7 @@ func (m *Meld) recomputeDiff() {
 		return
 	}
 	m.result = result
+	m.diffView.SetResult(result)
 	m.dirty.Set(m.dirty.Get() + 1)
 
 	// Clamp offset and selection if they exceed new line count.
@@ -570,9 +596,9 @@ func preserveNewline(text, original string) string {
 // --- file picker ---
 
 func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
-	m.leftTree.SetViewportHeight(m.viewportH - 48)
-	m.rightTree.SetViewportHeight(m.viewportH - 48)
-	m.confirmModal.SetViewport(vp)
+	m.leftTree.Viewport.Set(flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)})
+	m.rightTree.Viewport.Set(flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)})
+	m.confirmModal.Viewport.Set(vp)
 
 	_ = m.dirty.Get()
 	_ = m.leftPath.Get()
@@ -956,6 +982,13 @@ func (m *Meld) transitionToDiff() {
 	m.undoStack = nil
 	m.redoStack = nil
 	m.view.Set(MeldViewDiff)
+	m.diffView = NewDiffView(
+		result,
+		m.offset, m.selectedLine,
+		m.mergeLineLR, m.mergeLineRL,
+		m.handleDiffKey,
+		m.scrollDown, m.scrollUp,
+	)
 	m.markDirty()
 }
 

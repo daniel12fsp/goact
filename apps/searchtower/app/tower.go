@@ -29,7 +29,7 @@ type SearchTower struct {
 func NewSearchTower(modes ...Mode) *SearchTower {
 	t := &SearchTower{
 		Input:     NewSearchInput("Type to search..."),
-		List:      NewResultList(400),
+		List:      NewResultList(),
 		modes:     NewModeRegistry(modes...),
 		query:     signal.New(""),
 		dirtyTick: signal.New(0),
@@ -79,7 +79,7 @@ func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 	if listHeight < 0 {
 		listHeight = 0
 	}
-	t.List.SetViewHeight(listHeight)
+	t.List.Viewport.Set(flex.Rect{Width: vp.Width, Height: listHeight})
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),

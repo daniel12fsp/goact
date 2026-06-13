@@ -56,7 +56,7 @@ func NewSampleCount() *SampleCount {
 }
 
 // Render returns the counter's render tree.
-func (c *SampleCount) Render(props ui.ComponentProps) *ui.Node {
+func (c *SampleCount) Render(_ interface{}) *ui.Node {
 	n := c.Count.Get()
 	countStr := strconv.Itoa(n)
 

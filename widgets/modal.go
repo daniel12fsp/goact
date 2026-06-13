@@ -23,7 +23,7 @@ type Modal struct {
 	title      string
 	body       *ui.Node
 	buttons    []ModalButton
-	viewport   flex.Rect
+	Viewport   *signal.Signal[flex.Rect]
 	onBackdrop func()
 	dirty      func()
 }
@@ -42,14 +42,10 @@ func NewModal(
 		title:      title,
 		body:       body,
 		buttons:    buttons,
+		Viewport:   signal.New(flex.Rect{}),
 		onBackdrop: onBackdrop,
 		dirty:      dirty,
 	}
-}
-
-// SetViewport updates the viewport dimensions used for centering.
-func (m *Modal) SetViewport(vp flex.Rect) {
-	m.viewport = vp
 }
 
 // SetTitle updates the modal title.
@@ -64,11 +60,12 @@ func (m *Modal) SetBody(body *ui.Node) {
 
 // Render returns the modal overlay UI tree.
 func (m *Modal) Render() *ui.Node {
-	if m.viewport.Width <= 0 || m.viewport.Height <= 0 {
+	vp := m.Viewport.Get()
+	if vp.Width <= 0 || vp.Height <= 0 {
 		return nil
 	}
-	vpW := m.viewport.Width
-	vpH := m.viewport.Height
+	vpW := vp.Width
+	vpH := vp.Height
 
 	dialogW := 560.0
 	if vpW < dialogW+48 {
@@ -210,12 +207,4 @@ func (m *Modal) Render() *ui.Node {
 			}
 		}),
 	}, backdrop, centeringRow)
-}
-
-// RenderComponent implements ui.Component.
-func (m *Modal) RenderComponent(props ui.ComponentProps) *ui.Node {
-	if !m.visible.Get() {
-		return nil
-	}
-	return m.Render()
 }

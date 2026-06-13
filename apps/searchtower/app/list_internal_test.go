@@ -37,7 +37,8 @@ func (p *listFakeImageProvider) Load(src string) ([]byte, int, int, error) {
 }
 
 func TestResultListHighlightSegmentsDoNotInsertGap(t *testing.T) {
-	rl := NewResultList(400)
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
 	rl.SetEntries([]RankedEntry{
 		{
 			Entry:  Entry{ID: "1", Label: "Zen Browser"},
@@ -74,7 +75,8 @@ func TestResultListPreloadsOffscreenIcons(t *testing.T) {
 	defer toolkitimage.SetDefaultProvider(nil)
 
 	const offscreenIcon = "offscreen.png"
-	rl := NewResultList(36)
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 36})
 	rl.SetEntries([]RankedEntry{
 		{Entry: Entry{ID: "1", Label: "Visible"}},
 		{Entry: Entry{ID: "2", Label: "Offscreen", Icon: offscreenIcon}},
@@ -146,7 +148,8 @@ func findScrollbarTrackOp(ops []layout.DrawOp) (layout.DrawOp, bool) {
 
 func TestResultListScrollbarVisibleWhenOverflow(t *testing.T) {
 	// 20 entries at rowHeight=36 -> 720px. ViewHeight=200 -> ~5 visible rows.
-	rl := NewResultList(200)
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 200})
 	entries := make([]RankedEntry, 20)
 	for i := range entries {
 		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
@@ -166,7 +169,8 @@ func TestResultListScrollbarVisibleWhenOverflow(t *testing.T) {
 
 func TestResultListScrollbarHiddenWhenFit(t *testing.T) {
 	// 3 entries at rowHeight=36 -> 108px. ViewHeight=400 -> all fit.
-	rl := NewResultList(400)
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
 	entries := make([]RankedEntry, 3)
 	for i := range entries {
 		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
@@ -181,7 +185,8 @@ func TestResultListScrollbarHiddenWhenFit(t *testing.T) {
 }
 
 func TestResultListScrollbarUpdatesOnMove(t *testing.T) {
-	rl := NewResultList(72) // 2 visible rows at rowHeight=36
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 72})
 	entries := make([]RankedEntry, 10)
 	for i := range entries {
 		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
@@ -207,7 +212,8 @@ func TestResultListScrollbarUpdatesOnMove(t *testing.T) {
 }
 
 func TestResultListRowContentUsesSameHeight(t *testing.T) {
-	rl := NewResultList(400)
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
 	row := rl.renderRow(0, RankedEntry{Entry: Entry{ID: "1", Label: "App"}}, false)
 	if len(row.Children) < 3 {
 		t.Fatalf("row children = %d, want icon spacer + gap + label", len(row.Children))
@@ -226,7 +232,8 @@ func TestResultListRowContentUsesSameHeight(t *testing.T) {
 }
 
 func TestResultListWheelScrollsBrowserStepAndClamps(t *testing.T) {
-	rl := NewResultList(72)
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 72})
 	entries := make([]RankedEntry, 10)
 	for i := range entries {
 		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i)}}
@@ -264,7 +271,7 @@ func TestResultListWheelScrollsBrowserStepAndClamps(t *testing.T) {
 func TestSearchTowerRenderUpdatesListViewportHeight(t *testing.T) {
 	st := NewSearchTower(&listFakeMode{entries: []Entry{{ID: "1", Label: "App"}}})
 	st.Render(flex.Rect{Width: 600, Height: 600})
-	if st.List.viewHeight != 550 {
-		t.Fatalf("list view height = %.0f, want 550", st.List.viewHeight)
+	if st.List.Viewport.Get().Height != 550 {
+		t.Fatalf("list view height = %.0f, want 550", st.List.Viewport.Get().Height)
 	}
 }

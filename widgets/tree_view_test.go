@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"testing"
 
+	"toolkit/flex"
 	"toolkit/ui"
 )
 
 func TestTreeViewRenderScrolledWindowStartsAtOffset(t *testing.T) {
-	tv := NewTreeView[string](72, renderStringTreeNode, nil)
+	tv := NewTreeView[string](renderStringTreeNode, nil)
+	tv.Viewport.Set(flex.Rect{Width: 0, Height: 72})
 	tv.SetData(makeStringTreeNodes(8))
 	tv.SetScrollOffset(3)
 
@@ -23,7 +25,8 @@ func TestTreeViewRenderScrolledWindowStartsAtOffset(t *testing.T) {
 }
 
 func TestTreeViewScrollBy(t *testing.T) {
-	tv := NewTreeView[string](72, renderStringTreeNode, nil)
+	tv := NewTreeView[string](renderStringTreeNode, nil)
+	tv.Viewport.Set(flex.Rect{Width: 0, Height: 72})
 	tv.SetData(makeStringTreeNodes(8))
 
 	tv.ScrollBy(1)
@@ -38,7 +41,8 @@ func TestTreeViewScrollBy(t *testing.T) {
 }
 
 func TestTreeViewRenderShowsScrollbarOnOverflow(t *testing.T) {
-	tv := NewTreeView[string](72, renderStringTreeNode, nil)
+	tv := NewTreeView[string](renderStringTreeNode, nil)
+	tv.Viewport.Set(flex.Rect{Width: 0, Height: 72})
 	tv.SetData(makeStringTreeNodes(8))
 
 	node := tv.Render(nil)

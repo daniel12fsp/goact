@@ -46,7 +46,7 @@ func NewSearchInput(placeholder string) *SearchInput {
 // Render returns the search input UI node.
 // The outer Col has the same InstanceKey as the InputField so that
 // OnKeyDown on the Col fires for keys dispatched to this target.
-func (s *SearchInput) Render(props ui.ComponentProps) *ui.Node {
+func (s *SearchInput) Render(_ interface{}) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.AlignItems(flex.AlignItemsStretch),

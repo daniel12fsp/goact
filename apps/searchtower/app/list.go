@@ -9,6 +9,7 @@ import (
 	"toolkit/ferror"
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
+	"toolkit/signal"
 	"toolkit/ui"
 	"toolkit/widgets"
 )
@@ -27,11 +28,11 @@ const (
 
 // ResultList renders the filtered entry list with selection and scroll support.
 type ResultList struct {
-	entries    []RankedEntry
-	selected   int // index into entries, -1 = none
-	scrollOff  int
-	viewHeight float64
-	rowHeight  float64
+	entries   []RankedEntry
+	selected  int // index into entries, -1 = none
+	scrollOff int
+	Viewport  *signal.Signal[flex.Rect]
+	rowHeight float64
 
 	// Icon cache loads and thumbnails icons off the render path.
 	iconCache map[string]*resultIcon
@@ -76,12 +77,12 @@ func (i *resultIcon) fail() {
 }
 
 // NewResultList creates a result list with the given viewport height.
-func NewResultList(viewHeight float64) *ResultList {
+func NewResultList() *ResultList {
 	return &ResultList{
-		selected:   -1,
-		viewHeight: viewHeight,
-		rowHeight:  resultRowHeight,
-		iconCache:  make(map[string]*resultIcon),
+		selected:  -1,
+		Viewport:  signal.New(flex.Rect{}),
+		rowHeight: resultRowHeight,
+		iconCache: make(map[string]*resultIcon),
 	}
 }
 
@@ -136,16 +137,17 @@ func (l *ResultList) scrollToSelected() {
 }
 
 // SetViewHeight updates the result viewport height used for virtualization.
-func (l *ResultList) SetViewHeight(height float64) {
-	if height < 0 {
-		height = 0
+// viewportHeight returns the current viewport height from the signal.
+func (l *ResultList) viewportHeight() float64 {
+	h := l.Viewport.Get().Height
+	if h <= 0 {
+		return 0
 	}
-	l.viewHeight = height
-	l.scrollOff = l.clampScrollOffset(l.scrollOff)
+	return h
 }
 
 func (l *ResultList) visibleRows() int {
-	visible := int(l.viewHeight / l.rowHeight)
+	visible := int(l.viewportHeight() / l.rowHeight)
 	if visible < 1 {
 		visible = 1
 	}
@@ -213,7 +215,7 @@ func (l *ResultList) OnClickEntry(idx int) {
 }
 
 // Render returns the virtualized scrollable list UI node.
-func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
+func (l *ResultList) Render(_ interface{}) *ui.Node {
 	visible := l.visibleRows()
 	total := len(l.entries)
 	off := l.clampScrollOffset(l.scrollOff)
@@ -236,7 +238,7 @@ func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
 
 	listCol := ui.Col([]ui.Option{
 		ui.WithInstanceKey(listKey),
-		ui.ItemHeight(l.viewHeight),
+		ui.ItemHeight(l.viewportHeight()),
 		ui.Grow(1),
 		ui.OnScrollUp(scrollUp),
 		ui.OnScrollDown(scrollDown),
@@ -251,7 +253,7 @@ func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
 		Total:       total,
 		Visible:     visible,
 		Offset:      off,
-		Height:      l.viewHeight,
+		Height:      l.viewportHeight(),
 		LineStep:    scrollWheelRows,
 		OnOffsetChange: func(next int) {
 			if next == l.scrollOff {
@@ -267,7 +269,7 @@ func (l *ResultList) Render(props ui.ComponentProps) *ui.Node {
 		return listCol
 	}
 	return ui.Row([]ui.Option{
-		ui.ItemHeight(l.viewHeight),
+		ui.ItemHeight(l.viewportHeight()),
 		ui.Grow(1),
 	}, listCol, bar)
 }

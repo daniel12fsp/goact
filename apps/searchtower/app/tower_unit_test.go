@@ -132,7 +132,7 @@ func TestSearchInput_Binding(t *testing.T) {
 
 func TestResultList_New(t *testing.T) {
 	t.Parallel()
-	rl := searchtower.NewResultList(400)
+	rl := searchtower.NewResultList()
 	if rl == nil {
 		t.Fatal("NewResultList returned nil")
 	}
@@ -140,7 +140,7 @@ func TestResultList_New(t *testing.T) {
 
 func TestResultList_SetEntries(t *testing.T) {
 	t.Parallel()
-	rl := searchtower.NewResultList(400)
+	rl := searchtower.NewResultList()
 	entries := []searchtower.RankedEntry{
 		{Entry: searchtower.Entry{ID: "1", Label: "Alpha"}, Score: 10},
 		{Entry: searchtower.Entry{ID: "2", Label: "Beta"}, Score: 5},
@@ -158,7 +158,7 @@ func TestResultList_SetEntries(t *testing.T) {
 
 func TestResultList_MoveSelection(t *testing.T) {
 	t.Parallel()
-	rl := searchtower.NewResultList(400)
+	rl := searchtower.NewResultList()
 	entries := []searchtower.RankedEntry{
 		{Entry: searchtower.Entry{ID: "1", Label: "Alpha"}, Score: 10},
 		{Entry: searchtower.Entry{ID: "2", Label: "Beta"}, Score: 5},
@@ -181,7 +181,7 @@ func TestResultList_MoveSelection(t *testing.T) {
 
 func TestResultList_MoveSelection_WrapAround(t *testing.T) {
 	t.Parallel()
-	rl := searchtower.NewResultList(400)
+	rl := searchtower.NewResultList()
 	entries := []searchtower.RankedEntry{
 		{Entry: searchtower.Entry{ID: "1", Label: "Alpha"}, Score: 10},
 		{Entry: searchtower.Entry{ID: "2", Label: "Beta"}, Score: 5},
@@ -206,7 +206,7 @@ func TestResultList_MoveSelection_WrapAround(t *testing.T) {
 
 func TestResultList_Empty(t *testing.T) {
 	t.Parallel()
-	rl := searchtower.NewResultList(400)
+	rl := searchtower.NewResultList()
 	_, ok := rl.Selected()
 	if ok {
 		t.Fatal("expected no selection on empty list")

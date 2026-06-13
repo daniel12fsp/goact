@@ -50,7 +50,7 @@ func NewSampleInput(placeholder string) *SampleInput {
 }
 
 // Render returns the input's render tree.
-func (s *SampleInput) Render(props ui.ComponentProps) *ui.Node {
+func (s *SampleInput) Render(_ interface{}) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.AlignItems(flex.AlignItemsCenter),
