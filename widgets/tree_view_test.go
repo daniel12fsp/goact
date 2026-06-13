@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	"toolkit/core"
 	"toolkit/ui"
 )
 
@@ -23,22 +22,16 @@ func TestTreeViewRenderScrolledWindowStartsAtOffset(t *testing.T) {
 	}
 }
 
-func TestTreeViewScrollHandlesRawPointerScrollEvents(t *testing.T) {
+func TestTreeViewScrollBy(t *testing.T) {
 	tv := NewTreeView[string](72, renderStringTreeNode, nil)
 	tv.SetData(makeStringTreeNodes(8))
 
-	tv.HandleEvent(core.Event{
-		Type: core.EventScroll,
-		Data: core.PointerEventData{Button: 5},
-	})
+	tv.ScrollBy(1)
 	if got := tv.GetScrollOffset(); got != 1 {
 		t.Fatalf("scroll down offset = %d, want 1", got)
 	}
 
-	tv.HandleEvent(core.Event{
-		Type: core.EventScroll,
-		Data: core.PointerEventData{Button: 4},
-	})
+	tv.ScrollBy(-1)
 	if got := tv.GetScrollOffset(); got != 0 {
 		t.Fatalf("scroll up offset = %d, want 0", got)
 	}

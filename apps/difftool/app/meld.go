@@ -7,6 +7,7 @@ import (
 
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
@@ -162,7 +163,7 @@ func (m *Meld) DefaultSize() (string, string) {
 	return "1280px", "720px"
 }
 
-// NodeIdentity implements core.Target.
+// NodeIdentity returns the stable instance key for event routing.
 func (m *Meld) NodeIdentity() string {
 	return "meld"
 }
@@ -181,50 +182,21 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 	_ = m.dirty.Get()
 
 	return RenderDiffScreen(m.result, m.offset.Get(), m.selectedLine.Get(), vp.Width, int(vp.Height),
-		m.setScrollOffset, m.mergeLineLR, m.mergeLineRL)
+		m.setScrollOffset, m.mergeLineLR, m.mergeLineRL, m.handleDiffKey, m.scrollDown, m.scrollUp)
 }
 
-// HandleEvent implements core.Target.
-func (m *Meld) HandleEvent(evt core.Event) {
-	if m.view.Get() == MeldViewPicker {
-		if m.confirmVisible.Get() {
-			if evt.Type == core.EventKeyDown || evt.Type == core.EventClick {
-				m.confirmModal.HandleEvent(evt)
-			}
-			return
-		}
-		switch evt.Type {
-		case core.EventKeyDown:
-			if kd, ok := evt.Data.(core.KeyEventData); ok {
-				m.handlePickerKey(kd)
-			}
-		case core.EventScroll:
-			if m.activeTree != nil {
-				m.activeTree.HandleEvent(evt)
-			}
-		default:
-		}
+// handleDiffKey processes keyboard events for the diff view.
+func (m *Meld) handleDiffKey(evt render.Event) {
+	ce, ok := evt.(core.Event)
+	if !ok || ce.Type != core.EventKeyDown {
 		return
 	}
-
-	switch evt.Type {
-	case core.EventKeyDown:
-		if kd, ok := evt.Data.(core.KeyEventData); ok {
-			fmt.Fprintf(os.Stderr, "[meld] HandleEvent KeyDown key=%q rune=%c mod=0x%x undo=%d redo=%d\n",
-				kd.Key, kd.Rune, kd.Modifiers, len(m.undoStack), len(m.redoStack))
-		}
-		m.handleKey(evt)
-	case core.EventScroll:
-		m.handleScroll(evt)
-	default:
-	}
-}
-
-func (m *Meld) handleKey(evt core.Event) {
-	data, ok := evt.Data.(core.KeyEventData)
+	data, ok := ce.Data.(core.KeyEventData)
 	if !ok {
 		return
 	}
+	fmt.Fprintf(os.Stderr, "[meld] handleDiffKey key=%q rune=%c mod=0x%x undo=%d redo=%d\n",
+		data.Key, data.Rune, data.Modifiers, len(m.undoStack), len(m.redoStack))
 	// Ctrl+Z / Ctrl+Y undo/redo.
 	if data.Modifiers&core.CtrlMask != 0 {
 		switch data.Key {
@@ -264,21 +236,8 @@ func (m *Meld) handleKey(evt core.Event) {
 	}
 }
 
-func (m *Meld) handleScroll(evt core.Event) {
-	data, ok := evt.Data.(core.DragEventData)
-	if !ok {
-		return
-	}
-	lines := int(data.DY / diffLineHeight)
-	if lines == 0 {
-		if data.DY > 0 {
-			lines = 1
-		} else if data.DY < 0 {
-			lines = -1
-		}
-	}
-	m.scrollBy(lines)
-}
+func (m *Meld) scrollDown() { m.scrollBy(1) }
+func (m *Meld) scrollUp()   { m.scrollBy(-1) }
 
 func (m *Meld) scrollBy(delta int) {
 	m.setScrollOffset(m.offset.Get() + delta)
@@ -705,6 +664,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 			ui.Background(ui.RGB(2, 6, 23)),
 		)),
 		ui.ItemHeight(float64(m.viewportH)),
+		ui.OnKeyDown(m.handlePickerKeyEvent),
 	},
 		statusBar,
 		pickerRow,
@@ -712,7 +672,9 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 
 	if m.confirmVisible.Get() {
 		m.confirmModal.SetBody(m.confirmBodyNode(left, right))
-		return ui.Stack([]ui.Option{}, content, m.confirmModal.Render())
+		return ui.Stack([]ui.Option{
+			ui.OnKeyDown(m.handlePickerKeyEvent),
+		}, content, m.confirmModal.Render())
 	}
 
 	return content
@@ -823,6 +785,18 @@ func (m *Meld) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[
 		})
 	}
 	return nodes, nil
+}
+
+func (m *Meld) handlePickerKeyEvent(evt render.Event) {
+	ce, ok := evt.(core.Event)
+	if !ok || ce.Type != core.EventKeyDown {
+		return
+	}
+	kd, ok := ce.Data.(core.KeyEventData)
+	if !ok {
+		return
+	}
+	m.handlePickerKey(kd)
 }
 
 func (m *Meld) handlePickerKey(data core.KeyEventData) {

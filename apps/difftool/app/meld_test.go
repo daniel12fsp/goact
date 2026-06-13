@@ -37,7 +37,6 @@ func containsStr(s, substr string) bool {
 }
 
 func TestNewMeldFromFiles(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, err := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	if err != nil {
 		t.Fatalf("NewMeld: %v", err)
@@ -51,7 +50,6 @@ func TestNewMeldFromFiles(t *testing.T) {
 }
 
 func TestNewMeldInvalidFile(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	_, err := NewMeld("testdata/nonexistent.txt", "testdata/file_b.txt")
 	if err == nil {
 		t.Fatal("expected error for missing file")
@@ -59,7 +57,6 @@ func TestNewMeldInvalidFile(t *testing.T) {
 }
 
 func TestMeldDefaultSize(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	w, h := m.DefaultSize()
 	if w != "1280px" || h != "720px" {
@@ -68,7 +65,6 @@ func TestMeldDefaultSize(t *testing.T) {
 }
 
 func TestMeldRenderProducesOutput(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 	node := m.Render(vp)
@@ -78,7 +74,6 @@ func TestMeldRenderProducesOutput(t *testing.T) {
 }
 
 func TestMeldRenderContainsDiffText(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 
@@ -107,7 +102,6 @@ func TestMeldRenderContainsDiffText(t *testing.T) {
 }
 
 func TestMeldScrollPageDown(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	lines := make([]DiffLine, 100)
 	for i := range lines {
 		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1,
@@ -116,17 +110,13 @@ func TestMeldScrollPageDown(t *testing.T) {
 	m := NewMeldWithResult(&DiffResult{Lines: lines})
 	m.Render(flex.Rect{Width: 1280, Height: 720})
 
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "PageDown"},
-	})
+	m.scrollBy(m.visibleLines())
 	if m.Offset().Get() == 0 {
 		t.Fatal("expected offset > 0 after PageDown")
 	}
 }
 
 func TestMeldScrollMouseWheel(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	lines := make([]DiffLine, 100)
 	for i := range lines {
 		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1}
@@ -134,34 +124,26 @@ func TestMeldScrollMouseWheel(t *testing.T) {
 	m := NewMeldWithResult(&DiffResult{Lines: lines})
 	m.Render(flex.Rect{Width: 1280, Height: 720})
 
-	m.HandleEvent(core.Event{
-		Type: core.EventScroll,
-		Data: core.DragEventData{DY: 80},
-	})
+	m.scrollBy(4) // ~80px / 20px per line
 	if m.Offset().Get() <= 0 {
 		t.Fatal("expected positive offset after wheel down")
 	}
 }
 
 func TestMeldScrollClampedToMax(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	lines := make([]DiffLine, 5)
 	for i := range lines {
 		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1}
 	}
 	m := NewMeldWithResult(&DiffResult{Lines: lines})
 	m.Render(flex.Rect{Width: 1280, Height: 720})
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "PageDown"},
-	})
+	m.scrollBy(m.visibleLines())
 	if m.Offset().Get() != 0 {
 		t.Fatal("expected clamped to 0 for small file")
 	}
 }
 
 func TestMeldMergeLRModified(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	// The diff includes: Modified line "line 2" (left) / "line 2 modified" (right).
@@ -193,7 +175,6 @@ func TestMeldMergeLRModified(t *testing.T) {
 }
 
 func TestMeldMergeRLModified(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	res := m.Result()
@@ -218,7 +199,6 @@ func TestMeldMergeRLModified(t *testing.T) {
 }
 
 func TestMeldMergeDirtySignal(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	res := m.Result()
 	var modIdx int
@@ -238,7 +218,6 @@ func TestMeldMergeDirtySignal(t *testing.T) {
 }
 
 func TestMeldRealDiffRendersContent(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 
@@ -260,7 +239,6 @@ func TestMeldRealDiffRendersContent(t *testing.T) {
 }
 
 func TestMeldSnapshotBaseline(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 
@@ -274,7 +252,6 @@ func TestMeldSnapshotBaseline(t *testing.T) {
 }
 
 func TestMeldGutterClickDispatchesMerge(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 
@@ -288,6 +265,7 @@ func TestMeldGutterClickDispatchesMerge(t *testing.T) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 	pipeline.UpdateTree(hits)
 
 	// Find a gutter arrow region with a click action.
@@ -340,7 +318,6 @@ func TestMeldGutterClickDispatchesMerge(t *testing.T) {
 }
 
 func TestMeldClose(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	if err := m.Close(); err != nil {
 		t.Fatalf("close: %v", err)
@@ -348,7 +325,6 @@ func TestMeldClose(t *testing.T) {
 }
 
 func TestMeldUndoRedoMerge(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	res := m.Result()
@@ -376,11 +352,8 @@ func TestMeldUndoRedoMerge(t *testing.T) {
 	// Verify merge changed state.
 	_ = m.Result() // at least verify no panic after merge
 
-	// Undo via Ctrl+Z key event.
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
-	})
+	// Undo via direct method.
+	m.undo()
 
 	if m.UndoDepth() != 0 {
 		t.Fatalf("expected 0 undo entries after undo, got %d", m.UndoDepth())
@@ -409,7 +382,6 @@ func TestMeldUndoRedoMerge(t *testing.T) {
 }
 
 func TestMeldUndoRedoRoundTrip(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	res := m.Result()
@@ -425,16 +397,10 @@ func TestMeldUndoRedoRoundTrip(t *testing.T) {
 	m.mergeLineLR(modIdx)
 
 	// 2. Undo.
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
-	})
+	m.undo()
 
-	// 3. Redo via Ctrl+Y.
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "y", Modifiers: core.CtrlMask},
-	})
+	// 3. Redo.
+	m.redo()
 
 	if m.UndoDepth() != 1 {
 		t.Fatalf("expected 1 undo entry after redo (should push current state), got %d", m.UndoDepth())
@@ -458,14 +424,10 @@ func TestMeldUndoRedoRoundTrip(t *testing.T) {
 }
 
 func TestMeldUndoEmptyStackNoOp(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	// Undo with empty stack should be safe no-op.
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
-	})
+	m.undo()
 
 	if m.UndoDepth() != 0 || m.RedoDepth() != 0 {
 		t.Fatal("undo on empty stack should be no-op")
@@ -473,7 +435,6 @@ func TestMeldUndoEmptyStackNoOp(t *testing.T) {
 }
 
 func TestMeldRedoClearedOnNewMerge(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	res := m.Result()
@@ -487,10 +448,7 @@ func TestMeldRedoClearedOnNewMerge(t *testing.T) {
 
 	// Merge and undo to create a redo entry.
 	m.mergeLineLR(modIdx)
-	m.HandleEvent(core.Event{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "z", Modifiers: core.CtrlMask},
-	})
+	m.undo()
 
 	if m.RedoDepth() != 1 {
 		t.Fatal("expected 1 redo entry after undo")
@@ -508,7 +466,6 @@ func TestMeldRedoClearedOnNewMerge(t *testing.T) {
 }
 
 func TestMeldUndoRawMethod(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	res := m.Result()
@@ -544,7 +501,6 @@ func TestMeldUndoRawMethod(t *testing.T) {
 }
 
 func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 
 	// Render, layout, build hit results.
@@ -558,6 +514,7 @@ func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 
 	// Simulate auto-focus registration (normally done by the frame loop).
 	for _, h := range hits {

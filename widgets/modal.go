@@ -3,6 +3,7 @@ package widgets
 import (
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -59,39 +60,6 @@ func (m *Modal) SetTitle(title string) {
 // SetBody updates the modal body content.
 func (m *Modal) SetBody(body *ui.Node) {
 	m.body = body
-}
-
-// HandleEvent implements core.Target.
-func (m *Modal) HandleEvent(evt core.Event) {
-	if !m.visible.Get() {
-		return
-	}
-	if evt.Type != core.EventKeyDown {
-		return
-	}
-	data, ok := evt.Data.(core.KeyEventData)
-	if !ok {
-		return
-	}
-	switch data.Key {
-	case "Enter":
-		for _, b := range m.buttons {
-			if b.Primary && b.OnClick != nil {
-				b.OnClick()
-				return
-			}
-		}
-		for _, b := range m.buttons {
-			if b.OnClick != nil {
-				b.OnClick()
-				return
-			}
-		}
-	case "Escape":
-		if m.onBackdrop != nil {
-			m.onBackdrop()
-		}
-	}
 }
 
 // Render returns the modal overlay UI tree.
@@ -211,7 +179,37 @@ func (m *Modal) Render() *ui.Node {
 		ui.AlignItems(flex.AlignItemsCenter),
 	}, dialog)
 
-	return ui.Stack([]ui.Option{}, backdrop, centeringRow)
+	return ui.Stack([]ui.Option{
+		ui.OnKeyDown(func(evt render.Event) {
+			ce, ok := evt.(core.Event)
+			if !ok || ce.Type != core.EventKeyDown {
+				return
+			}
+			data, ok := ce.Data.(core.KeyEventData)
+			if !ok {
+				return
+			}
+			switch data.Key {
+			case "Enter":
+				for _, b := range m.buttons {
+					if b.Primary && b.OnClick != nil {
+						b.OnClick()
+						return
+					}
+				}
+				for _, b := range m.buttons {
+					if b.OnClick != nil {
+						b.OnClick()
+						return
+					}
+				}
+			case "Escape":
+				if m.onBackdrop != nil {
+					m.onBackdrop()
+				}
+			}
+		}),
+	}, backdrop, centeringRow)
 }
 
 // RenderComponent implements ui.Component.

@@ -29,6 +29,7 @@ func setupMeldPipeline(t *testing.T) (*Meld, *core.EventPipeline) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 	for _, h := range hits {
 		if h.Target != "" && h.Region.AutoFocus {
 			pipeline.SetAutoFocusTarget(h.Target, true)
@@ -41,8 +42,6 @@ func setupMeldPipeline(t *testing.T) (*Meld, *core.EventPipeline) {
 // TestChunkNavigationSelection verifies Tab/Arrows move the selectedLine cursor
 // between diff chunks with wrap-around.
 func TestChunkNavigationSelection(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, pipeline := setupMeldPipeline(t)
 
 	first := m.Result().FirstChunkLine(0)
@@ -94,8 +93,6 @@ func TestChunkNavigationSelection(t *testing.T) {
 
 // TestAltArrowMergeSelected verifies Alt+ArrowRight/Left merge the SELECTED chunk.
 func TestAltArrowMergeSelected(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, pipeline := setupMeldPipeline(t)
 
 	first := m.Result().FirstChunkLine(0)
@@ -130,7 +127,6 @@ func TestAltArrowMergeSelected(t *testing.T) {
 
 // TestChunkHelperFunctions verifies edge cases for chunk navigation helpers.
 func TestChunkHelperFunctions(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	r := &DiffResult{
 		Lines: []DiffLine{
 			{Op: DiffContext},

@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"toolkit/core"
 	"toolkit/ui"
 )
 
@@ -24,7 +23,7 @@ type treeFlatItem[T any] struct {
 }
 
 // TreeView is a generic virtualized tree widget with lazy loading.
-// It implements ui.Component for rendering and core.Target for event handling.
+// It implements ui.Component for rendering.
 // All access to data, expanded, selected, scrollOff is protected by mu.
 type TreeView[T any] struct {
 	mu        sync.RWMutex
@@ -145,36 +144,6 @@ func (tv *TreeView[T]) Unmount() error {
 		tv.cancel()
 	}
 	return nil
-}
-
-// HandleEvent handles expand/collapse and selection events from rendered children.
-// Implements core.Target.
-func (tv *TreeView[T]) HandleEvent(evt core.Event) {
-	if evt.Type == core.EventClick {
-		action, ok := evt.Data.(core.StringPayload)
-		if !ok {
-			return
-		}
-		if len(action) > 7 && action[:7] == "expand:" {
-			nodeID := string(action[7:])
-			tv.toggleExpand(nodeID)
-			return
-		}
-		if len(action) > 7 && action[:7] == "select:" {
-			nodeID := string(action[7:])
-			tv.selectNode(nodeID)
-			return
-		}
-	}
-	if evt.Type == core.EventScroll {
-		if dy, ok := scrollDeltaY(evt.Data); ok {
-			if dy > 0 {
-				tv.ScrollBy(-1)
-			} else if dy < 0 {
-				tv.ScrollBy(1)
-			}
-		}
-	}
 }
 
 // Render returns the virtualized tree UI node. Implements ui.Component.
@@ -328,24 +297,6 @@ func findNodeInList[T any](nodes []*TreeNode[T], nodeID string) *TreeNode[T] {
 		}
 	}
 	return nil
-}
-
-func scrollDeltaY(data core.EventPayload) (float64, bool) {
-	switch d := data.(type) {
-	case core.DragEventData:
-		return d.DY, true
-	case core.PointerEventData:
-		switch d.Button {
-		case 4:
-			return 1, true
-		case 5:
-			return -1, true
-		default:
-			return 0, false
-		}
-	default:
-		return 0, false
-	}
 }
 
 func (tv *TreeView[T]) loadChildren(nodeID string, data T) {

@@ -9,7 +9,6 @@ import (
 
 // TestClickPanelSetsFocus verifies click-to-focus for the diff panes.
 func TestClickPanelSetsFocus(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, pipeline := setupMeldPipeline(t)
 	_ = m
 
@@ -44,7 +43,6 @@ func TestClickPanelSetsFocus(t *testing.T) {
 }
 
 func TestTabMovesFocusBetweenPanels(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, pipeline := setupMeldPipeline(t)
 	_ = m
 

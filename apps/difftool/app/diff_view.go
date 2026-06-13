@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"toolkit/render"
 	"toolkit/styles"
 	"toolkit/ui"
 	"toolkit/widgets"
@@ -36,7 +37,7 @@ const (
 )
 
 // RenderDiffScreen builds the full conflict-merge screen node tree.
-func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidth float64, viewportHeight int, onOffsetChange func(int), onMergeLR, onMergeRL func(lineIdx int)) *ui.Node {
+func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidth float64, viewportHeight int, onOffsetChange func(int), onMergeLR, onMergeRL func(lineIdx int), onKeyDown func(render.Event), onScrollDown, onScrollUp func()) *ui.Node {
 	bodyHeight := viewportHeight - int(headerHeight) - int(footerHeight)
 	if bodyHeight < 1 {
 		bodyHeight = 1
@@ -67,13 +68,15 @@ func RenderDiffScreen(result *DiffResult, offset, selectedLine int, viewportWidt
 	visible := lines[start:end]
 
 	header := renderHeader(result)
-	body := renderBody(visible, bodyHeight, start, selectedLine, len(lines), visibleCount, offset, onOffsetChange, onMergeLR, onMergeRL)
+	body := renderBody(visible, bodyHeight, start, selectedLine, len(lines), visibleCount, offset, onOffsetChange, onMergeLR, onMergeRL, onKeyDown)
 	footer := renderFooter()
 
 	return ui.Col([]ui.Option{
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(appBgR, appBgG, appBgB)))),
 		ui.ItemWidth(viewportWidth),
 		ui.ItemHeight(float64(viewportHeight)),
+		ui.OnScrollDown(onScrollDown),
+		ui.OnScrollUp(onScrollUp),
 	}, header, body, footer)
 }
 
@@ -145,11 +148,11 @@ func renderFooter() *ui.Node {
 	)
 }
 
-func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine, totalLines, visibleCount, offset int, onOffsetChange, onMergeLR, onMergeRL func(int)) *ui.Node {
+func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine, totalLines, visibleCount, offset int, onOffsetChange, onMergeLR, onMergeRL func(int), onKeyDown func(render.Event)) *ui.Node {
 	children := []ui.NodeChild{
-		renderPane(visible, paneLeft, bodyHeight, absoluteStart, selectedLine),
+		renderPane(visible, paneLeft, bodyHeight, absoluteStart, selectedLine, onKeyDown),
 		renderGutter(visible, bodyHeight, absoluteStart, onMergeLR, onMergeRL),
-		renderPane(visible, paneRight, bodyHeight, absoluteStart, selectedLine),
+		renderPane(visible, paneRight, bodyHeight, absoluteStart, selectedLine, onKeyDown),
 	}
 	if scrollbar := widgets.VerticalScrollbar(widgets.VerticalScrollbarConfig{
 		InstanceKey:    "difftool:scrollbar",
@@ -165,7 +168,7 @@ func renderBody(visible []DiffLine, bodyHeight, absoluteStart, selectedLine, tot
 	return ui.Row([]ui.Option{ui.ItemHeight(float64(bodyHeight))}, children...)
 }
 
-func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, selectedLine int) *ui.Node {
+func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, selectedLine int, onKeyDown func(render.Event)) *ui.Node {
 	paneKey := diffPaneLeftKey
 	tabIndex := 0
 	autoFocus := false
@@ -189,6 +192,7 @@ func renderPane(visible []DiffLine, side paneSide, bodyHeight, absoluteStart, se
 		ui.WithTabIndex(tabIndex),
 		ui.ItemHeight(float64(bodyHeight)),
 		ui.Grow(1),
+		ui.OnKeyDown(onKeyDown),
 	}
 	if autoFocus {
 		opts = append(opts, ui.WithAutoFocus())

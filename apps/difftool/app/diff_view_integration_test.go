@@ -15,8 +15,6 @@ import (
 // (which triggers a merge) preserves keyboard focus so that Ctrl+Z can undo
 // the merge. This mirrors the real frame-loop event path end-to-end.
 func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, err := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	if err != nil {
 		t.Fatalf("NewMeld: %v", err)
@@ -34,6 +32,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 
 	// Mimic registerAutoFocusTargets from run.go.
 	for _, h := range hits {
@@ -154,7 +153,6 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 // TestCtrlZUndoDirectMerge verifies the simpler path: programmatic merge then
 // Ctrl+Z undo via pipeline (no click needed, focus set by auto-focus).
 func TestCtrlZUndoDirectMerge(t *testing.T) {
-	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
 	vp := flex.Rect{Width: 1280, Height: 720}
 
@@ -168,6 +166,7 @@ func TestCtrlZUndoDirectMerge(t *testing.T) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 	for _, h := range hits {
 		if h.Target != "" && h.Region.AutoFocus {
 			pipeline.SetAutoFocusTarget(h.Target, true)
@@ -225,6 +224,7 @@ func TestCtrlZWithoutFocusIsDropped(t *testing.T) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 	// Deliberately skip auto-focus registration to simulate unfocused state.
 	pipeline.UpdateTree(hits)
 
@@ -272,6 +272,7 @@ func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	}
 
 	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
 	for _, h := range hits {
 		if h.Target != "" && h.Region.AutoFocus {
 			pipeline.SetAutoFocusTarget(h.Target, true)
