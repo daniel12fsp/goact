@@ -24,7 +24,7 @@ func TestVolumeImplementsMountedLifecycle(t *testing.T) {
 }
 
 func TestBar_ComponentsImplementMountedComponent(t *testing.T) {
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},

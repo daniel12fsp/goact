@@ -36,10 +36,10 @@ func containsStr(s, substr string) bool {
 	return false
 }
 
-func TestNewMeldFromFiles(t *testing.T) {
-	m, err := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+func TestNewFromFiles(t *testing.T) {
+	m, err := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	if err != nil {
-		t.Fatalf("NewMeld: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	if m.Result() == nil {
 		t.Fatal("result is nil")
@@ -49,15 +49,15 @@ func TestNewMeldFromFiles(t *testing.T) {
 	}
 }
 
-func TestNewMeldInvalidFile(t *testing.T) {
-	_, err := NewMeld("testdata/nonexistent.txt", "testdata/file_b.txt")
+func TestNewInvalidFile(t *testing.T) {
+	_, err := New(Config{LeftPath: "testdata/nonexistent.txt", RightPath: "testdata/file_b.txt"})
 	if err == nil {
 		t.Fatal("expected error for missing file")
 	}
 }
 
 func TestMeldDefaultSize(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	w, h := m.DefaultSize()
 	if w != "1280px" || h != "720px" {
 		t.Fatalf("expected 1280x720, got %sx%s", w, h)
@@ -65,7 +65,7 @@ func TestMeldDefaultSize(t *testing.T) {
 }
 
 func TestMeldRenderProducesOutput(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 	node := m.Render(vp)
 	if node == nil {
@@ -74,7 +74,7 @@ func TestMeldRenderProducesOutput(t *testing.T) {
 }
 
 func TestMeldRenderContainsDiffText(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	ctx := context.Background()
@@ -107,7 +107,7 @@ func TestMeldScrollPageDown(t *testing.T) {
 		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1,
 			LeftText: "line", RightText: "line"}
 	}
-	m := NewMeldWithResult(&DiffResult{Lines: lines})
+	m := newTestAppWithResult(t, &DiffResult{Lines: lines})
 	m.Render(flex.Rect{Width: 1280, Height: 720})
 
 	m.scrollBy(m.visibleLines())
@@ -121,7 +121,7 @@ func TestMeldScrollMouseWheel(t *testing.T) {
 	for i := range lines {
 		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1}
 	}
-	m := NewMeldWithResult(&DiffResult{Lines: lines})
+	m := newTestAppWithResult(t, &DiffResult{Lines: lines})
 	m.Render(flex.Rect{Width: 1280, Height: 720})
 
 	m.scrollBy(4) // ~80px / 20px per line
@@ -135,7 +135,7 @@ func TestMeldScrollClampedToMax(t *testing.T) {
 	for i := range lines {
 		lines[i] = DiffLine{Op: DiffContext, LeftLineNo: i + 1, RightLineNo: i + 1}
 	}
-	m := NewMeldWithResult(&DiffResult{Lines: lines})
+	m := newTestAppWithResult(t, &DiffResult{Lines: lines})
 	m.Render(flex.Rect{Width: 1280, Height: 720})
 	m.scrollBy(m.visibleLines())
 	if m.Offset().Get() != 0 {
@@ -144,7 +144,7 @@ func TestMeldScrollClampedToMax(t *testing.T) {
 }
 
 func TestMeldMergeLRModified(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	// The diff includes: Modified line "line 2" (left) / "line 2 modified" (right).
 	// Click → on that modified line to copy left text to right buffer.
@@ -175,7 +175,7 @@ func TestMeldMergeLRModified(t *testing.T) {
 }
 
 func TestMeldMergeRLModified(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	res := m.Result()
 	var modIdx int
@@ -199,7 +199,7 @@ func TestMeldMergeRLModified(t *testing.T) {
 }
 
 func TestMeldMergeDirtySignal(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	res := m.Result()
 	var modIdx int
 	for i, l := range res.Lines {
@@ -218,7 +218,7 @@ func TestMeldMergeDirtySignal(t *testing.T) {
 }
 
 func TestMeldRealDiffRendersContent(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	ctx := context.Background()
@@ -239,7 +239,7 @@ func TestMeldRealDiffRendersContent(t *testing.T) {
 }
 
 func TestMeldSnapshotBaseline(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -252,7 +252,7 @@ func TestMeldSnapshotBaseline(t *testing.T) {
 }
 
 func TestMeldGutterClickDispatchesMerge(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil, nil)
@@ -318,14 +318,14 @@ func TestMeldGutterClickDispatchesMerge(t *testing.T) {
 }
 
 func TestMeldClose(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	if err := m.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 }
 
 func TestMeldUndoRedoMerge(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	res := m.Result()
 	var modIdx int
@@ -382,7 +382,7 @@ func TestMeldUndoRedoMerge(t *testing.T) {
 }
 
 func TestMeldUndoRedoRoundTrip(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	res := m.Result()
 	var modIdx int
@@ -424,7 +424,7 @@ func TestMeldUndoRedoRoundTrip(t *testing.T) {
 }
 
 func TestMeldUndoEmptyStackNoOp(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	// Undo with empty stack should be safe no-op.
 	m.undo()
@@ -435,7 +435,7 @@ func TestMeldUndoEmptyStackNoOp(t *testing.T) {
 }
 
 func TestMeldRedoClearedOnNewMerge(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	res := m.Result()
 	var modIdx int
@@ -466,7 +466,7 @@ func TestMeldRedoClearedOnNewMerge(t *testing.T) {
 }
 
 func TestMeldUndoRawMethod(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	res := m.Result()
 	var modIdx int
@@ -501,7 +501,7 @@ func TestMeldUndoRawMethod(t *testing.T) {
 }
 
 func TestMeldUndoViaPipelineWithAutoFocus(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 
 	// Render, layout, build hit results.
 	vp := flex.Rect{Width: 1280, Height: 720}

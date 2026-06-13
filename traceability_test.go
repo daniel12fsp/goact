@@ -129,9 +129,9 @@ var finalGoals = []goal{
 		Tests:    []string{"boundary_test.go", "internaltest/imports_test.go"},
 	},
 	{
-		Name:     "CLI command behavior and error handling",
-		Packages: []string{"core"},
-		Tests:    []string{"command_integration_test.go"},
+		Name:     "Framework command behavior and error handling",
+		Packages: []string{"framework"},
+		Tests:    []string{"framework/env_test.go", "framework/launch_config_test.go"},
 	},
 	{
 		Name:     "Headless runtime determinism and lifecycle",

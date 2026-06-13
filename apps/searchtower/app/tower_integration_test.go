@@ -39,7 +39,7 @@ func TestIntegration_DefaultRender(t *testing.T) {
 		name:    "fake",
 		entries: []searchtower.Entry{{ID: "1", Label: "Test App"}},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
 	if err != nil {
@@ -58,7 +58,7 @@ func TestIntegration_RenderWithEntries(t *testing.T) {
 			{ID: "3", Label: "Third App", Meta: "command3"},
 		},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	err := automation.Snapshot(h, st, automation.SnapshotOpts{})
 	if err != nil {
@@ -77,7 +77,7 @@ func TestIntegration_ResultRowsEmitVisibleTextAndImageOps(t *testing.T) {
 			{ID: "1", Label: "First App", Icon: iconPath},
 		},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	vp := flex.Rect{Width: 640, Height: 480}
 	deadline := time.Now().Add(2 * time.Second)
@@ -122,7 +122,7 @@ func TestIntegration_ListHasSelection(t *testing.T) {
 			{ID: "1", Label: "Selected App"},
 		},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	rl := st.List
 	e, ok := rl.Selected()
@@ -141,7 +141,7 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 		name:    "fake",
 		entries: []searchtower.Entry{{ID: "1", Label: "App"}},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	// Render, convert, layout, propagate focus.
 	vp := flex.Rect{Width: 640, Height: 480}
@@ -188,7 +188,7 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 			{ID: "3", Label: "Gamma"},
 		},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	// Render, convert, layout, propagate focus (same as CaretOnFocus).
 	vp := flex.Rect{Width: 640, Height: 480}
@@ -251,7 +251,7 @@ func TestIntegration_FilteredEntriesCount(t *testing.T) {
 			{ID: "3", Label: "Gamma"},
 		},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 
 	rl := st.List
 	e, ok := rl.Selected()

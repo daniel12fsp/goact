@@ -8,12 +8,12 @@ import (
 	"toolkit/apps/bar/app/services"
 )
 
-// Bar is the signal-driven status bar application.
+// App is the signal-driven status bar application.
 //
 // Layout: left zone (workspace) | center zone (metrics + traybar in fixed order).
 // Components manage their own goroutines and signals.
 // Render reads component Render trees and builds the flex layout.
-type Bar struct {
+type App struct {
 	Workspace  *Workspace
 	CPU        *CPU
 	RAM        *RAM
@@ -33,8 +33,16 @@ type TrayHost = interface {
 	Stop() error
 }
 
+// ConfigureLaunch forwards resolved launch configuration to optional app services.
+func (b *App) ConfigureLaunch(ctx core.LaunchContext) error {
+	if ds, ok := b.trayHost.(interface{ SetDiagnostics(bool) }); ok {
+		ds.SetDiagnostics(ctx.Diagnostics)
+	}
+	return nil
+}
+
 // OnDriverReady starts the tray host with the given window ID.
-func (b *Bar) OnDriverReady(windowID uintptr) {
+func (b *App) OnDriverReady(windowID uintptr) {
 	if b.trayHost != nil && windowID != 0 {
 		if err := b.trayHost.Start(windowID); err != nil {
 			core.EmitError("tray start", err)
@@ -42,8 +50,8 @@ func (b *Bar) OnDriverReady(windowID uintptr) {
 	}
 }
 
-// BarConfig holds service implementations and optional overrides.
-type BarConfig struct {
+// Config holds service implementations and optional overrides.
+type Config struct {
 	WMService      services.WMService
 	CPUService     services.CPUService
 	RAMService     services.RAMService
@@ -64,13 +72,17 @@ type BarConfig struct {
 	DiskMountPoint string
 }
 
-// NewBar creates a Bar with the given service implementations.
-func NewBar(cfg BarConfig) *Bar {
+// DefaultConfig returns an empty bar app configuration. Command packages should
+// inject real platform services explicitly.
+func DefaultConfig() Config { return Config{} }
+
+// New creates a bar app with the given service implementations.
+func New(cfg Config) (*App, error) {
 	mp := cfg.DiskMountPoint
 	if mp == "" {
 		mp = DefaultDiskMountPoint
 	}
-	return &Bar{
+	return &App{
 		Workspace:  NewWorkspace(cfg.WMService, DefaultWorkspacePollInterval),
 		CPU:        NewCPU(cfg.CPUService, DefaultCPUPollInterval),
 		RAM:        NewRAM(cfg.RAMService, DefaultRAMPollInterval),
@@ -81,20 +93,23 @@ func NewBar(cfg BarConfig) *Bar {
 		DateTime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
 		TrayBar:    NewTrayBar(cfg.TrayService),
 		trayHost:   cfg.TrayHost,
-	}
+	}, nil
 }
 
 // DefaultSize returns "100%" x "36px".
-func (b *Bar) DefaultSize() (string, string) { return "100%", "36px" }
+func (b *App) DefaultSize() (string, string) { return "100%", "36px" }
+
+// AssetDir returns the bar icon directory.
+func (b *App) AssetDir() string { return "apps/bar/assets/icons" }
 
 // WindowPlacement returns PlaceBarBottomLeft to dock at screen bottom.
-func (b *Bar) WindowPlacement() core.WindowPlacement { return core.PlaceBarBottomLeft }
+func (b *App) WindowPlacement() core.WindowPlacement { return core.PlaceBarBottomLeft }
 
 // NodeIdentity returns the instance key for event routing.
-func (b *Bar) NodeIdentity() string { return "bar" }
+func (b *App) NodeIdentity() string { return "bar" }
 
 // Close releases resources including the tray host.
-func (b *Bar) Close() error {
+func (b *App) Close() error {
 	if b.trayHost != nil {
 		if err := b.trayHost.Stop(); err != nil {
 			core.EmitError("tray stop", err)
@@ -105,7 +120,7 @@ func (b *Bar) Close() error {
 
 // Render returns the current render tree.
 // Layout: space-between Row with workspace on left, metrics + traybar on right.
-func (b *Bar) Render(vp flex.Rect) *ui.Node {
+func (b *App) Render(vp flex.Rect) *ui.Node {
 	// Right zone: metrics row followed by traybar.
 	rightChildren := []ui.NodeChild{
 		ui.Row([]ui.Option{

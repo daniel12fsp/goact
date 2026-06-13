@@ -15,9 +15,9 @@ import (
 // (which triggers a merge) preserves keyboard focus so that Ctrl+Z can undo
 // the merge. This mirrors the real frame-loop event path end-to-end.
 func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
-	m, err := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, err := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	if err != nil {
-		t.Fatalf("NewMeld: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	vp := flex.Rect{Width: 1280, Height: 720}
 
@@ -153,7 +153,7 @@ func TestCtrlZAfterArrowClickIntegration(t *testing.T) {
 // TestCtrlZUndoDirectMerge verifies the simpler path: programmatic merge then
 // Ctrl+Z undo via pipeline (no click needed, focus set by auto-focus).
 func TestCtrlZUndoDirectMerge(t *testing.T) {
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)
@@ -211,7 +211,7 @@ func TestCtrlZUndoDirectMerge(t *testing.T) {
 // TestCtrlZWithoutFocusIsDropped verifies that without focus, Ctrl+Z is dropped.
 func TestCtrlZWithoutFocusIsDropped(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)
@@ -259,7 +259,7 @@ func TestCtrlZWithoutFocusIsDropped(t *testing.T) {
 // the platform window loses and regains focus (X11 FocusOut/FocusIn cycle).
 func TestCtrlZAfterPlatformFocusCycle(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	m, _ := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, _ := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	vp := flex.Rect{Width: 1280, Height: 720}
 
 	node := m.Render(vp)

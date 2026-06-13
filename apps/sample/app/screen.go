@@ -26,30 +26,39 @@ var (
 	)
 )
 
-// ── SampleScreen ──
+// ── App ──
 
-// SampleScreen is the top-level screen component implementing AppDefinition.
-type SampleScreen struct {
+// Config configures the sample app.
+type Config struct{}
+
+// DefaultConfig returns the default sample app configuration.
+func DefaultConfig() Config { return Config{} }
+
+// App is the top-level screen component implementing AppDefinition.
+type App struct {
 	Count *SampleCount
 	Input *SampleInput
 }
 
-// DefaultSize returns "640px" x "480px".
-func (s *SampleScreen) DefaultSize() (string, string) { return "640px", "480px" }
-
-// NewSampleScreen creates a new sample screen.
-func NewSampleScreen() *SampleScreen {
-	return &SampleScreen{
+// New creates a sample app.
+func New(Config) (*App, error) {
+	return &App{
 		Count: NewSampleCount(),
 		Input: NewSampleInput("type here"),
-	}
+	}, nil
 }
 
+// DefaultSize returns "640px" x "480px".
+func (s *App) DefaultSize() (string, string) { return "640px", "480px" }
+
+// AssetDir returns the sample app icon directory.
+func (s *App) AssetDir() string { return "apps/sample/assets/icons" }
+
 // NodeIdentity returns the instance key for event routing.
-func (s *SampleScreen) NodeIdentity() string { return "sample-screen" }
+func (s *App) NodeIdentity() string { return "sample-screen" }
 
 // Render returns the current UI node tree for the given viewport.
-func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
+func (s *App) Render(vp flex.Rect) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.AlignItems(flex.AlignItemsCenter),
@@ -70,4 +79,4 @@ func (s *SampleScreen) Render(vp flex.Rect) *ui.Node {
 }
 
 // Close releases resources.
-func (s *SampleScreen) Close() error { return nil }
+func (s *App) Close() error { return nil }

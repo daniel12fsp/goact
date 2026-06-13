@@ -213,21 +213,21 @@ func TestResultList_Empty(t *testing.T) {
 	}
 }
 
-// ── SearchTower tests ──
+// ── App tests ──
 
-func TestSearchTower_New(t *testing.T) {
+func TestApp_New(t *testing.T) {
 	t.Parallel()
-	st := searchtower.NewSearchTower(
+	st := newTestApp(t,
 		searchtower.NewDrunMode(),
 	)
 	if st == nil {
-		t.Fatal("NewSearchTower returned nil")
+		t.Fatal("NewApp returned nil")
 	}
 }
 
-func TestSearchTower_DefaultSize(t *testing.T) {
+func TestApp_DefaultSize(t *testing.T) {
 	t.Parallel()
-	st := searchtower.NewSearchTower(
+	st := newTestApp(t,
 		searchtower.NewDrunMode(),
 	)
 	w, h := st.DefaultSize()
@@ -236,9 +236,9 @@ func TestSearchTower_DefaultSize(t *testing.T) {
 	}
 }
 
-func TestSearchTower_Close(t *testing.T) {
+func TestApp_Close(t *testing.T) {
 	t.Parallel()
-	st := searchtower.NewSearchTower(
+	st := newTestApp(t,
 		searchtower.NewDrunMode(),
 	)
 	if err := st.Close(); err != nil {
@@ -246,9 +246,9 @@ func TestSearchTower_Close(t *testing.T) {
 	}
 }
 
-func TestSearchTower_Render(t *testing.T) {
+func TestApp_Render(t *testing.T) {
 	t.Parallel()
-	st := searchtower.NewSearchTower(
+	st := newTestApp(t,
 		searchtower.NewDrunMode(),
 	)
 	vp := flex.Rect{Width: 640, Height: 480}
@@ -271,9 +271,9 @@ func TestSearchTower_Render(t *testing.T) {
 	}
 }
 
-func TestSearchTower_Input(t *testing.T) {
+func TestApp_Input(t *testing.T) {
 	t.Parallel()
-	st := searchtower.NewSearchTower(
+	st := newTestApp(t,
 		searchtower.NewDrunMode(),
 	)
 	if si := st.Input; si == nil {
@@ -281,9 +281,9 @@ func TestSearchTower_Input(t *testing.T) {
 	}
 }
 
-func TestSearchTower_List(t *testing.T) {
+func TestApp_List(t *testing.T) {
 	t.Parallel()
-	st := searchtower.NewSearchTower(
+	st := newTestApp(t,
 		searchtower.NewDrunMode(),
 	)
 	if rl := st.List; rl == nil {
@@ -313,7 +313,7 @@ func (m *fakeMode) Name() string                          { return m.name }
 func (m *fakeMode) Entries() ([]searchtower.Entry, error) { return m.entries, m.err }
 func (m *fakeMode) Execute(entry searchtower.Entry) error { return nil }
 
-func TestSearchTower_WithFakeMode(t *testing.T) {
+func TestApp_WithFakeMode(t *testing.T) {
 	t.Parallel()
 	fm := &fakeMode{
 		name: "fake",
@@ -321,7 +321,7 @@ func TestSearchTower_WithFakeMode(t *testing.T) {
 			{ID: "1", Label: "Test App"},
 		},
 	}
-	st := searchtower.NewSearchTower(fm)
+	st := newTestApp(t, fm)
 	rl := st.List
 	e, ok := rl.Selected()
 	if !ok {

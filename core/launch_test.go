@@ -65,3 +65,18 @@ func TestLaunchConfigValidateValid(t *testing.T) {
 		t.Fatalf("unexpected validation error: %v", err)
 	}
 }
+
+func TestLaunchConfigResolveLaunchSizes(t *testing.T) {
+	t.Parallel()
+	cfg := LaunchConfig{
+		Width:  ParseSizeExpr("50%", AxisWidth),
+		Height: ParseSizeExpr("25%", AxisHeight),
+	}
+	w, h, err := cfg.ResolveLaunchSizes(800, 600)
+	if err != nil {
+		t.Fatalf("ResolveLaunchSizes: %v", err)
+	}
+	if w != 400 || h != 150 {
+		t.Fatalf("sizes = %dx%d, want 400x150", w, h)
+	}
+}

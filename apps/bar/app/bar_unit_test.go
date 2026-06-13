@@ -936,19 +936,19 @@ func TestDateTime_Render(t *testing.T) {
 
 func TestBar_New(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:    &fakeCPUService{usage: 50},
 		VolumeService: &fakeVolumeService{level: 75, muted: false},
 		ClockService:  &fakeClockService{time: "12:00PM"},
 	})
 	if bar == nil {
-		t.Fatal("NewBar returned nil")
+		t.Fatal("New returned nil")
 	}
 }
 
 func TestBar_DefaultSize(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(barapp.BarConfig{})
+	bar := newTestBar(t, barapp.Config{})
 	w, h := bar.DefaultSize()
 	if w != "100%" || h != "36px" {
 		t.Errorf("DefaultSize = (%q, %q), want (%q, %q)", w, h, "100%", "36px")
@@ -957,7 +957,7 @@ func TestBar_DefaultSize(t *testing.T) {
 
 func TestBar_ComponentAccessors(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(barapp.BarConfig{})
+	bar := newTestBar(t, barapp.Config{})
 	if c := bar.CPU; c == nil {
 		t.Error("CPU returned nil")
 	}
@@ -986,7 +986,7 @@ func TestBar_ComponentAccessors(t *testing.T) {
 
 func TestBar_NodeIdentity(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(barapp.BarConfig{})
+	bar := newTestBar(t, barapp.Config{})
 	if id := bar.NodeIdentity(); id != "bar" {
 		t.Errorf("NodeIdentity = %q, want %q", id, "bar")
 	}
@@ -994,7 +994,7 @@ func TestBar_NodeIdentity(t *testing.T) {
 
 func TestBar_Render(t *testing.T) {
 	t.Parallel()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 42},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},

@@ -93,6 +93,28 @@ type AppPostInit interface {
 	OnDriverReady(windowID uintptr)
 }
 
+// LaunchContext is the resolved, process-free runtime configuration supplied
+// to apps that need to react to launch options.
+type LaunchContext struct {
+	Diagnostics bool
+	Mode        LaunchMode
+	Snapshot    bool
+	FPS         int
+}
+
+// LaunchConfigurer is an optional interface apps implement to react to the
+// resolved launch configuration before driver startup.
+type LaunchConfigurer interface {
+	ConfigureLaunch(LaunchContext) error
+}
+
+// AppCloseRequester is an optional interface apps implement to receive the
+// runtime's request-close callback. Calling it enters the same shutdown path as
+// window/signal shutdown.
+type AppCloseRequester interface {
+	SetRequestClose(func())
+}
+
 // WindowPlacement tells the driver where to position the window.
 type WindowPlacement int
 

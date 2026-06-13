@@ -191,36 +191,36 @@ func TestSampleInput_InputBinding(t *testing.T) {
 	}
 }
 
-// ── SampleScreen ──
+// ── App ──
 
-func TestSampleScreen_New(t *testing.T) {
+func TestApp_New(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	if s == nil {
-		t.Fatal("NewSampleScreen returned nil")
+		t.Fatal("NewApp returned nil")
 	}
 }
 
-func TestSampleScreen_DefaultSize(t *testing.T) {
+func TestApp_DefaultSize(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	w, h := s.DefaultSize()
 	if w != "640px" || h != "480px" {
 		t.Errorf("DefaultSize = (%q, %q), want (%q, %q)", w, h, "640px", "480px")
 	}
 }
 
-func TestSampleScreen_NodeIdentity(t *testing.T) {
+func TestApp_NodeIdentity(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	if id := s.NodeIdentity(); id != "sample-screen" {
 		t.Errorf("NodeIdentity = %q, want %q", id, "sample-screen")
 	}
 }
 
-func TestSampleScreen_Count(t *testing.T) {
+func TestApp_Count(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	if s.Count == nil {
 		t.Fatal("Count field is nil")
 	}
@@ -229,9 +229,9 @@ func TestSampleScreen_Count(t *testing.T) {
 	}
 }
 
-func TestSampleScreen_Input(t *testing.T) {
+func TestApp_Input(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	if s.Input == nil {
 		t.Fatal("Input field is nil")
 	}
@@ -240,9 +240,9 @@ func TestSampleScreen_Input(t *testing.T) {
 	}
 }
 
-func TestSampleScreen_Render(t *testing.T) {
+func TestApp_Render(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	vp := flex.Rect{Width: 640, Height: 480}
 	node := s.Render(vp)
 	if node == nil {
@@ -253,9 +253,9 @@ func TestSampleScreen_Render(t *testing.T) {
 	}
 }
 
-func TestSampleScreen_Close(t *testing.T) {
+func TestApp_Close(t *testing.T) {
 	t.Parallel()
-	s := sampleapp.NewSampleScreen()
+	s := newTestApp(t)
 	if err := s.Close(); err != nil {
 		t.Errorf("Close: %v", err)
 	}

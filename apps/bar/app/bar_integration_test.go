@@ -22,7 +22,7 @@ func goldenPath(name string) string {
 func TestBarIntegration_DefaultRender(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},
@@ -77,7 +77,7 @@ func TestBarIntegration_DefaultRender(t *testing.T) {
 func TestBarIntegration_CPUError(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 0},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},
@@ -130,7 +130,7 @@ func TestBarIntegration_CPUError(t *testing.T) {
 func TestBarIntegration_VolumeMuted(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},
@@ -184,7 +184,7 @@ func TestBarIntegration_VolumeMuted(t *testing.T) {
 func TestBarIntegration_VolumeError(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},
@@ -236,7 +236,7 @@ func TestBarIntegration_VolumeError(t *testing.T) {
 func TestBarIntegration_RAMBlink(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{usedGB: 13.0, totalGB: 15.6, pct: 85},
 		DiskService:    &fakeDiskService{usedGB: 120.5, totalGB: 500.0, pct: 24},
@@ -262,7 +262,7 @@ func TestBarIntegration_RAMBlink(t *testing.T) {
 func TestBarIntegration_BatteryLow(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{usedGB: 7.2, totalGB: 15.6, pct: 46},
 		DiskService:    &fakeDiskService{usedGB: 120.5, totalGB: 500.0, pct: 24},
@@ -287,7 +287,7 @@ func TestBarIntegration_BatteryLow(t *testing.T) {
 func TestBarIntegration_MicMuted(t *testing.T) {
 	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{usedGB: 7.2, totalGB: 15.6, pct: 46},
 		DiskService:    &fakeDiskService{usedGB: 120.5, totalGB: 500.0, pct: 24},
@@ -309,7 +309,7 @@ func TestBarIntegration_MicMuted(t *testing.T) {
 }
 
 func TestBarIntegration_Lifecycle_StartStop(t *testing.T) {
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},
@@ -325,7 +325,7 @@ func TestBarIntegration_Lifecycle_StartStop(t *testing.T) {
 }
 
 func TestBarIntegration_Lifecycle_DoubleStart(t *testing.T) {
-	bar := barapp.NewBar(barapp.BarConfig{
+	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
 		RAMService:     &fakeRAMService{},
 		DiskService:    &fakeDiskService{},
@@ -339,7 +339,7 @@ func TestBarIntegration_Lifecycle_DoubleStart(t *testing.T) {
 }
 
 // setupAllSignals initializes all component signals to a valid default state.
-func setupAllSignals(bar *barapp.Bar) {
+func setupAllSignals(bar *barapp.App) {
 	bar.Workspace.WMDetected.Set(true)
 	bar.Workspace.Err.Set(false)
 

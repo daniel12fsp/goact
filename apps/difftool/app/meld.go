@@ -38,8 +38,19 @@ const (
 	MeldViewDiff   MeldView = "diff"
 )
 
-// Meld is the top-level AppDefinition for the difftool.
-type Meld struct {
+// Config configures the difftool app.
+type Config struct {
+	RootPath  string
+	LeftPath  string
+	RightPath string
+	Result    *DiffResult
+}
+
+// DefaultConfig returns the default difftool app configuration.
+func DefaultConfig() Config { return Config{RootPath: "."} }
+
+// App is the top-level AppDefinition for the difftool.
+type App struct {
 	// --- diff view fields (populated on transition) ---
 	engine       DiffEngine
 	result       *DiffResult
@@ -68,8 +79,25 @@ type Meld struct {
 	rootPath       string
 }
 
-// NewMeld creates a Meld screen by computing a diff from two files.
-func NewMeld(leftPath, rightPath string) (*Meld, error) {
+// New creates a difftool app.
+func New(cfg Config) (*App, error) {
+	if cfg.Result != nil {
+		return newWithResult(cfg.Result), nil
+	}
+	if cfg.LeftPath != "" || cfg.RightPath != "" {
+		if cfg.LeftPath == "" || cfg.RightPath == "" {
+			return nil, fmt.Errorf("difftool config: left and right paths must both be set")
+		}
+		return newFromFiles(cfg.LeftPath, cfg.RightPath)
+	}
+	rootPath := cfg.RootPath
+	if rootPath == "" {
+		rootPath = "."
+	}
+	return newPicker(rootPath), nil
+}
+
+func newFromFiles(leftPath, rightPath string) (*App, error) {
 	engine := NewDiffEngine()
 	result, err := engine.Diff(leftPath, rightPath)
 	if err != nil {
@@ -85,7 +113,7 @@ func NewMeld(leftPath, rightPath string) (*Meld, error) {
 		return nil, fmt.Errorf("read right: %w", err)
 	}
 
-	m := &Meld{
+	m := &App{
 		engine:       engine,
 		result:       result,
 		leftBuffer:   leftLines,
@@ -105,14 +133,13 @@ func NewMeld(leftPath, rightPath string) (*Meld, error) {
 	return m, nil
 }
 
-// NewMeldPicker creates a Meld screen starting in file picker mode.
-func NewMeldPicker(rootPath string) *Meld {
+func newPicker(rootPath string) *App {
 	view := signal.New(MeldViewPicker)
 	leftPath := signal.New("")
 	rightPath := signal.New("")
 	confirmVisible := signal.New(false)
 
-	m := &Meld{
+	m := &App{
 		view:           view,
 		leftPath:       leftPath,
 		rightPath:      rightPath,
@@ -152,9 +179,8 @@ func NewMeldPicker(rootPath string) *Meld {
 	return m
 }
 
-// NewMeldWithResult creates a Meld screen from a pre-computed result (for tests).
-func NewMeldWithResult(result *DiffResult) *Meld {
-	m := &Meld{
+func newWithResult(result *DiffResult) *App {
+	m := &App{
 		engine:       NewDiffEngine(),
 		result:       result,
 		leftBuffer:   nil,
@@ -175,17 +201,17 @@ func NewMeldWithResult(result *DiffResult) *Meld {
 }
 
 // DefaultSize returns the preferred 16:9 dimensions.
-func (m *Meld) DefaultSize() (string, string) {
+func (m *App) DefaultSize() (string, string) {
 	return "1280px", "720px"
 }
 
 // NodeIdentity returns the stable instance key for event routing.
-func (m *Meld) NodeIdentity() string {
+func (m *App) NodeIdentity() string {
 	return "meld"
 }
 
 // Render returns the current UI node tree.
-func (m *Meld) Render(vp flex.Rect) *ui.Node {
+func (m *App) Render(vp flex.Rect) *ui.Node {
 	m.viewport = vp
 	m.viewportH = int(vp.Height)
 
@@ -211,7 +237,7 @@ func (m *Meld) Render(vp flex.Rect) *ui.Node {
 }
 
 // handleDiffKey processes keyboard events for the diff view.
-func (m *Meld) handleDiffKey(evt render.Event) {
+func (m *App) handleDiffKey(evt render.Event) {
 	ce, ok := evt.(core.Event)
 	if !ok || ce.Type != core.EventKeyDown {
 		return
@@ -261,14 +287,14 @@ func (m *Meld) handleDiffKey(evt render.Event) {
 	}
 }
 
-func (m *Meld) scrollDown() { m.scrollBy(1) }
-func (m *Meld) scrollUp()   { m.scrollBy(-1) }
+func (m *App) scrollDown() { m.scrollBy(1) }
+func (m *App) scrollUp()   { m.scrollBy(-1) }
 
-func (m *Meld) scrollBy(delta int) {
+func (m *App) scrollBy(delta int) {
 	m.setScrollOffset(m.offset.Get() + delta)
 }
 
-func (m *Meld) setScrollOffset(offset int) {
+func (m *App) setScrollOffset(offset int) {
 	lines := m.result.Lines
 	visible := m.visibleLines()
 	maxOff := len(lines) - visible
@@ -284,7 +310,7 @@ func (m *Meld) setScrollOffset(offset int) {
 	m.offset.Set(offset)
 }
 
-func (m *Meld) visibleLines() int {
+func (m *App) visibleLines() int {
 	bodyH := m.viewportH - int(headerHeight) - int(footerHeight)
 	if bodyH < 1 {
 		return 1
@@ -304,7 +330,7 @@ const (
 )
 
 // pushUndo saves the current buffer state onto the undo stack (before a merge).
-func (m *Meld) pushUndo() {
+func (m *App) pushUndo() {
 	snap := bufferSnapshot{
 		leftLines:    copyStringSlice(m.leftBuffer),
 		rightLines:   copyStringSlice(m.rightBuffer),
@@ -320,7 +346,7 @@ func (m *Meld) pushUndo() {
 
 // restoreSnapshot pops from src stack, pushes current state onto dst stack,
 // and restores the popped snapshot. Both undo and redo delegate here.
-func (m *Meld) restoreSnapshot(label string, src, dst *[]bufferSnapshot) {
+func (m *App) restoreSnapshot(label string, src, dst *[]bufferSnapshot) {
 	fmt.Fprintf(os.Stderr, "[meld] %s ENTER undo=%d redo=%d\n", label, len(m.undoStack), len(m.redoStack))
 	if len(*src) == 0 {
 		fmt.Fprintf(os.Stderr, "[meld] %s SKIP empty stack\n", label)
@@ -349,18 +375,18 @@ func (m *Meld) restoreSnapshot(label string, src, dst *[]bufferSnapshot) {
 
 // undo pops the last snapshot from the undo stack, pushes the current state
 // onto the redo stack, and restores the snapshot.
-func (m *Meld) undo() {
+func (m *App) undo() {
 	m.restoreSnapshot("undo", &m.undoStack, &m.redoStack)
 }
 
 // redo pops the last snapshot from the redo stack, pushes the current state
 // onto the undo stack, and restores the snapshot.
-func (m *Meld) redo() {
+func (m *App) redo() {
 	m.restoreSnapshot("redo", &m.redoStack, &m.undoStack)
 }
 
 // mergeLine merges a single diff line in the given direction.
-func (m *Meld) mergeLine(lineIdx int, dir mergeDirection) {
+func (m *App) mergeLine(lineIdx int, dir mergeDirection) {
 	if m.leftBuffer == nil || m.rightBuffer == nil {
 		return
 	}
@@ -398,12 +424,12 @@ func (m *Meld) mergeLine(lineIdx int, dir mergeDirection) {
 	m.recomputeDiff()
 }
 
-func (m *Meld) mergeLineLR(lineIdx int) { m.mergeLine(lineIdx, mergeLR) }
-func (m *Meld) mergeLineRL(lineIdx int) { m.mergeLine(lineIdx, mergeRL) }
+func (m *App) mergeLineLR(lineIdx int) { m.mergeLine(lineIdx, mergeLR) }
+func (m *App) mergeLineRL(lineIdx int) { m.mergeLine(lineIdx, mergeRL) }
 
 // mergeAndAdvance merges the selected diff chunk in the given direction,
 // then moves selection to the next chunk.
-func (m *Meld) mergeAndAdvance(dir mergeDirection) {
+func (m *App) mergeAndAdvance(dir mergeDirection) {
 	idx := m.selectedLine.Get()
 	lines := m.result.Lines
 	if idx < 0 || idx >= len(lines) {
@@ -418,7 +444,7 @@ func (m *Meld) mergeAndAdvance(dir mergeDirection) {
 
 // selectNextChunk moves selectedLine to the next diff chunk (first non-context
 // line after the current selection). Wraps to first chunk.
-func (m *Meld) selectNextChunk() {
+func (m *App) selectNextChunk() {
 	idx := m.selectedLine.Get()
 	next := m.result.NextChunkLine(idx)
 	if next == idx {
@@ -431,7 +457,7 @@ func (m *Meld) selectNextChunk() {
 
 // selectPrevChunk moves selectedLine to the previous diff chunk (first non-context
 // line before the current selection). Wraps to last chunk.
-func (m *Meld) selectPrevChunk() {
+func (m *App) selectPrevChunk() {
 	idx := m.selectedLine.Get()
 	prev := m.result.PrevChunkLine(idx)
 	if prev == idx {
@@ -443,7 +469,7 @@ func (m *Meld) selectPrevChunk() {
 }
 
 // ensureVisible scrolls the viewport so lineIdx is visible.
-func (m *Meld) ensureVisible(lineIdx int) {
+func (m *App) ensureVisible(lineIdx int) {
 	off := m.offset.Get()
 	vis := m.visibleLines()
 	if lineIdx < off {
@@ -453,7 +479,7 @@ func (m *Meld) ensureVisible(lineIdx int) {
 	}
 }
 
-func (m *Meld) recomputeDiff() {
+func (m *App) recomputeDiff() {
 	if m.leftBuffer == nil || m.rightBuffer == nil {
 		return
 	}
@@ -520,41 +546,41 @@ func cloneDiffResult(r *DiffResult) *DiffResult {
 }
 
 // UndoDepth returns the number of undo stack entries (for testing).
-func (m *Meld) UndoDepth() int {
+func (m *App) UndoDepth() int {
 	return len(m.undoStack)
 }
 
 // RedoDepth returns the number of redo stack entries (for testing).
-func (m *Meld) RedoDepth() int {
+func (m *App) RedoDepth() int {
 	return len(m.redoStack)
 }
 
 // Close releases resources.
-func (m *Meld) Close() error {
+func (m *App) Close() error {
 	return nil
 }
 
-func (m *Meld) markDirty() {
+func (m *App) markDirty() {
 	m.dirty.Set(m.dirty.Get() + 1)
 }
 
 // Result returns the diff result for testing.
-func (m *Meld) Result() *DiffResult {
+func (m *App) Result() *DiffResult {
 	return m.result
 }
 
 // Offset returns the scroll offset signal for testing.
-func (m *Meld) Offset() *signal.Signal[int] {
+func (m *App) Offset() *signal.Signal[int] {
 	return m.offset
 }
 
 // SelectedLine returns the selected line index signal for testing.
-func (m *Meld) SelectedLine() *signal.Signal[int] {
+func (m *App) SelectedLine() *signal.Signal[int] {
 	return m.selectedLine
 }
 
 // Dirty returns the dirty signal for testing.
-func (m *Meld) Dirty() *signal.Signal[int] {
+func (m *App) Dirty() *signal.Signal[int] {
 	return m.dirty
 }
 
@@ -595,7 +621,7 @@ func preserveNewline(text, original string) string {
 
 // --- file picker ---
 
-func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
+func (m *App) renderPicker(vp flex.Rect) *ui.Node {
 	m.leftTree.Viewport.Set(flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)})
 	m.rightTree.Viewport.Set(flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)})
 	m.confirmModal.Viewport.Set(vp)
@@ -707,7 +733,7 @@ func (m *Meld) renderPicker(vp flex.Rect) *ui.Node {
 }
 
 // renderFileNode returns a TreeView render function for the given side.
-func (m *Meld) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int, bool, bool) *ui.Node {
+func (m *App) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int, bool, bool) *ui.Node {
 	return func(node widgets.TreeNode[FileInfo], depth int, expanded, isSelected bool) *ui.Node {
 		pathSig := m.leftPath
 		if side == "R" {
@@ -790,7 +816,7 @@ func (m *Meld) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int,
 }
 
 // loadDirectory reads directory contents for lazy tree loading.
-func (m *Meld) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[FileInfo], error) {
+func (m *App) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[FileInfo], error) {
 	entries, err := os.ReadDir(info.Path)
 	if err != nil && len(entries) == 0 {
 		return nil, err
@@ -813,7 +839,7 @@ func (m *Meld) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[
 	return nodes, nil
 }
 
-func (m *Meld) handlePickerKeyEvent(evt render.Event) {
+func (m *App) handlePickerKeyEvent(evt render.Event) {
 	ce, ok := evt.(core.Event)
 	if !ok || ce.Type != core.EventKeyDown {
 		return
@@ -825,7 +851,7 @@ func (m *Meld) handlePickerKeyEvent(evt render.Event) {
 	m.handlePickerKey(kd)
 }
 
-func (m *Meld) handlePickerKey(data core.KeyEventData) {
+func (m *App) handlePickerKey(data core.KeyEventData) {
 	switch data.Key {
 	case "Escape":
 		m.leftPath.Set("")
@@ -851,7 +877,7 @@ func (m *Meld) handlePickerKey(data core.KeyEventData) {
 	}
 }
 
-func (m *Meld) collapseOrGoUp() {
+func (m *App) collapseOrGoUp() {
 	id := m.activeTree.SelectedID()
 	if id == "" {
 		return
@@ -874,7 +900,7 @@ func (m *Meld) collapseOrGoUp() {
 	}
 }
 
-func (m *Meld) expandOrGoDown() {
+func (m *App) expandOrGoDown() {
 	id := m.activeTree.SelectedID()
 	if id == "" {
 		return
@@ -893,7 +919,7 @@ func (m *Meld) expandOrGoDown() {
 	}
 }
 
-func (m *Meld) handlePickerEnter() {
+func (m *App) handlePickerEnter() {
 	id := m.activeTree.SelectedID()
 	if id == "" {
 		return
@@ -924,7 +950,7 @@ func (m *Meld) handlePickerEnter() {
 	}
 }
 
-func (m *Meld) commitPath(side, path string) {
+func (m *App) commitPath(side, path string) {
 	pathSig := m.leftPath
 	if side == "R" {
 		pathSig = m.rightPath
@@ -938,17 +964,17 @@ func (m *Meld) commitPath(side, path string) {
 	m.markDirty()
 }
 
-func (m *Meld) onConfirm() {
+func (m *App) onConfirm() {
 	m.confirmVisible.Set(false)
 	m.transitionToDiff()
 }
 
-func (m *Meld) onConfirmCancel() {
+func (m *App) onConfirmCancel() {
 	m.confirmVisible.Set(false)
 	m.markDirty()
 }
 
-func (m *Meld) transitionToDiff() {
+func (m *App) transitionToDiff() {
 	left := m.leftPath.Get()
 	right := m.rightPath.Get()
 	if left == "" || right == "" {
@@ -992,7 +1018,7 @@ func (m *Meld) transitionToDiff() {
 	m.markDirty()
 }
 
-func (m *Meld) confirmBodyNode(left, right string) *ui.Node {
+func (m *App) confirmBodyNode(left, right string) *ui.Node {
 	return ui.Col([]ui.Option{ui.Grow(1)},
 		ui.Text("Compare the following paths?",
 			ui.ItemHeight(24),

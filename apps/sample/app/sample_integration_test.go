@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	sampleapp "toolkit/apps/sample/app"
 	"toolkit/automation"
 	"toolkit/core"
 	"toolkit/flex"
@@ -29,7 +28,7 @@ func goldenPath(name string) string {
 func TestSampleIntegration_DefaultRender(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
-	screen := sampleapp.NewSampleScreen()
+	screen := newTestApp(t)
 
 	err := automation.Snapshot(h, screen, automation.SnapshotOpts{
 		Golden: goldenPath("sample_default"),
@@ -41,7 +40,7 @@ func TestSampleIntegration_DefaultRender(t *testing.T) {
 
 func TestSampleIntegration_CardPaddingInsetsContent(t *testing.T) {
 	vp := flex.Rect{Width: 640, Height: 480}
-	screen := sampleapp.NewSampleScreen()
+	screen := newTestApp(t)
 	node := screen.Render(vp)
 	tree, _ := ui.Convert(node, context.Background(), nil, nil)
 
@@ -68,7 +67,7 @@ func TestSampleIntegration_CardPaddingInsetsContent(t *testing.T) {
 func TestSampleIntegration_ClickIncrement(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
-	screen := sampleapp.NewSampleScreen()
+	screen := newTestApp(t)
 
 	// Find the +1 button and click it.
 	el, err := automation.Find(h, screen, automation.ByLabel("+1"))
@@ -91,7 +90,7 @@ func TestSampleIntegration_ClickIncrement(t *testing.T) {
 func TestSampleIntegration_ClickDecrement(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
-	screen := sampleapp.NewSampleScreen()
+	screen := newTestApp(t)
 
 	// Find the -1 button and click it.
 	el, err := automation.Find(h, screen, automation.ByLabel("-1"))
@@ -113,7 +112,7 @@ func TestSampleIntegration_ClickDecrement(t *testing.T) {
 
 func TestSampleIntegration_Close(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
-	screen := sampleapp.NewSampleScreen()
+	screen := newTestApp(t)
 	if err := screen.Close(); err != nil {
 		t.Errorf("Close: %v", err)
 	}
@@ -122,7 +121,7 @@ func TestSampleIntegration_Close(t *testing.T) {
 func TestSampleIntegration_CaretVisibilityOnFocus(t *testing.T) {
 	t.Skip("HandleEvent dispatch removed — needs HandlerMap-based rewrite")
 	h := testkit.NewHarness(640, 480)
-	screen := sampleapp.NewSampleScreen()
+	screen := newTestApp(t)
 
 	// Find the input field and click it to focus.
 	el, err := automation.Find(h, screen, automation.ByKey("sample:input-field"))

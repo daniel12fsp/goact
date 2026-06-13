@@ -1,8 +1,6 @@
 package app
 
 import (
-	"os"
-
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/render"
@@ -15,22 +13,33 @@ const (
 	inputBarHeight = 50
 )
 
-// SearchTower is the main app component implementing AppDefinition.
-type SearchTower struct {
-	Input      *SearchInput
-	List       *ResultList
-	modes      *ModeRegistry
-	query      *signal.Signal[string]
-	dirtyTick  *signal.Signal[int]
-	rebuilding bool // re-entrancy guard for rebuildFiltered
+// Config configures the search tower app.
+type Config struct {
+	Modes []Mode
 }
 
-// NewSearchTower creates a new search tower with the given modes.
-func NewSearchTower(modes ...Mode) *SearchTower {
-	t := &SearchTower{
+// DefaultConfig returns the default search tower app configuration.
+func DefaultConfig() Config {
+	return Config{Modes: []Mode{NewDrunMode()}}
+}
+
+// App is the main app component implementing AppDefinition.
+type App struct {
+	Input       *SearchInput
+	List        *ResultList
+	modes       *ModeRegistry
+	query       *signal.Signal[string]
+	dirtyTick   *signal.Signal[int]
+	rebuilding  bool // re-entrancy guard for rebuildFiltered
+	requestStop func()
+}
+
+// New creates a search tower app.
+func New(cfg Config) (*App, error) {
+	t := &App{
 		Input:     NewSearchInput("Type to search..."),
 		List:      NewResultList(),
-		modes:     NewModeRegistry(modes...),
+		modes:     NewModeRegistry(cfg.Modes...),
 		query:     signal.New(""),
 		dirtyTick: signal.New(0),
 	}
@@ -57,23 +66,32 @@ func NewSearchTower(modes ...Mode) *SearchTower {
 	// Initial load.
 	t.rebuildFiltered()
 
-	return t
+	return t, nil
 }
 
 // DefaultSize returns default window dimensions.
-func (t *SearchTower) DefaultSize() (string, string) { return "600px", "600px" }
+func (t *App) DefaultSize() (string, string) { return "600px", "600px" }
 
 // WindowPlacement returns PlaceFloatingCentered for an undecorated floating popup.
-func (t *SearchTower) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingCentered }
+func (t *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingCentered }
 
 // NodeIdentity returns the app identity for event routing.
-func (t *SearchTower) NodeIdentity() string { return towerKey }
+func (t *App) NodeIdentity() string { return towerKey }
 
 // Close releases resources.
-func (t *SearchTower) Close() error { return nil }
+func (t *App) Close() error { return nil }
+
+// SetRequestClose receives the framework runtime close callback.
+func (t *App) SetRequestClose(fn func()) { t.requestStop = fn }
+
+func (t *App) requestClose() {
+	if t.requestStop != nil {
+		t.requestStop()
+	}
+}
 
 // Render returns the UI tree for the current viewport.
-func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
+func (t *App) Render(vp flex.Rect) *ui.Node {
 	_ = t.dirtyTick.Get()
 	listHeight := vp.Height - inputBarHeight
 	if listHeight < 0 {
@@ -101,11 +119,11 @@ func (t *SearchTower) Render(vp flex.Rect) *ui.Node {
 }
 
 // handleKeyEvent processes keyboard events from the input OnKeyDown handler.
-func (t *SearchTower) markDirty() {
+func (t *App) markDirty() {
 	t.dirtyTick.Set(t.dirtyTick.Get() + 1)
 }
 
-func (t *SearchTower) handleKeyEvent(evt render.Event) {
+func (t *App) handleKeyEvent(evt render.Event) {
 	ce, ok := evt.(core.Event)
 	if !ok || ce.Type != core.EventKeyDown {
 		return
@@ -119,7 +137,7 @@ func (t *SearchTower) handleKeyEvent(evt render.Event) {
 	// Only intercept navigation/action keys.
 	switch kd.Key {
 	case "Escape":
-		os.Exit(0)
+		t.requestClose()
 	case "Return", "KP_Enter":
 		t.executeSelection()
 	case "ArrowUp":
@@ -130,7 +148,7 @@ func (t *SearchTower) handleKeyEvent(evt render.Event) {
 }
 
 // rebuildFiltered loads entries from all modes and re-filters.
-func (t *SearchTower) rebuildFiltered() {
+func (t *App) rebuildFiltered() {
 	if t.rebuilding {
 		return
 	}
@@ -147,12 +165,12 @@ func (t *SearchTower) rebuildFiltered() {
 }
 
 // executeSelection runs the currently selected entry.
-func (t *SearchTower) executeSelection() {
+func (t *App) executeSelection() {
 	entry, ok := t.List.Selected()
 	if !ok {
 		return
 	}
 	//nolint:errcheck,gosec // non-critical: entry may not match any mode
 	t.modes.Execute(entry)
-	os.Exit(0)
+	t.requestClose()
 }

@@ -1,7 +1,7 @@
 package framework
 
-// LaunchOpts configures framework.Launch. Zero values trigger sensible defaults:
-// dimensions from app.DefaultSize(), mode "x11", 60 FPS.
+// LaunchOpts configures framework.LaunchWithOptions. Zero values trigger sensible
+// defaults: dimensions from app.DefaultSize(), mode "x11", 60 FPS.
 type LaunchOpts struct {
 	// Width overrides the app's default width expression (e.g. "640px", "100%").
 	Width string

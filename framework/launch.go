@@ -27,20 +27,32 @@ import (
 	"toolkit/ui"
 )
 
-// Launch bootstraps the platform driver, creates the rasterizer, and
-// starts the main render loop. It blocks until the app exits or an
-// error occurs.
-//
-// The app must be fully constructed (including service injection) before
-// calling Launch. The opts parameter sets dimensions, FPS, mode, snapshot,
-// and diagnostics. Zero/empty fields fall back to app.DefaultSize() and
-// sensible defaults (X11 mode, 60 FPS).
-func Launch(app core.AppDefinition, opts LaunchOpts) error {
+// Launch reads framework runtime options from GOACT_OPTIONS, bootstraps the
+// platform driver, creates the rasterizer, and starts the main render loop. It
+// blocks until the app exits or an error occurs.
+func Launch(app core.AppDefinition) error {
+	opts, err := optsFromEnv()
+	if err != nil {
+		return err
+	}
+	return LaunchWithOptions(app, opts)
+}
+
+// LaunchWithOptions bootstraps the platform driver with explicit options. It is
+// intended for tests and embedding; command packages should use Launch or Main.
+func LaunchWithOptions(app core.AppDefinition, opts LaunchOpts) error {
+	if app == nil {
+		return ferror.Sentinel("framework", "Launch", "nil app")
+	}
 	cfg, err := buildLaunchConfig(app, opts)
 	if err != nil {
 		return ferror.Errorf("framework", "Launch", "buildLaunchConfig", err)
 	}
-	if err := configureAssetDir(opts.AssetDir); err != nil {
+	if err := configureLaunch(app, cfg); err != nil {
+		return ferror.Errorf("framework", "Launch", "configureLaunch", err)
+	}
+
+	if err := configureAssetDir(resolveAppAssetDir(app, opts)); err != nil {
 		return ferror.Errorf("framework", "Launch", "configureAssetDir", err)
 	}
 
@@ -48,16 +60,6 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 	if err != nil {
 		return ferror.Errorf("framework", "Launch", "bootstrap", err)
 	}
-	defer func() {
-		if cerr := driver.Close(); cerr != nil {
-			core.EmitError("driver close", cerr)
-		}
-	}()
-	defer func() {
-		if cerr := app.Close(); cerr != nil {
-			core.EmitError("app close", cerr)
-		}
-	}()
 
 	// Notify app after driver init (e.g. for tray host lifecycle).
 	if pi, ok := app.(core.AppPostInit); ok {
@@ -81,6 +83,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 
 	// Snapshot mode: render one frame, save PNG, return.
 	if cfg.Snapshot {
+		defer closeLaunchResources(driver, app)
 		return snapshot(app, driver, rast, opts, measurer)
 	}
 
@@ -91,7 +94,7 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 
 	exitCode := core.Run(driver, app, renderFrame, core.RunConfig{
 		FPS:         fps,
-		Diagnostics: opts.Diagnostics,
+		Diagnostics: cfg.DiagnosticsEnabled,
 		ImageLoader: toolkitimage.NewLoader(toolkitimage.DefaultProvider()),
 		Measurer:    measurer,
 	})
@@ -99,6 +102,50 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		return ferror.ErrorfWith("framework", "Launch", nil, "exitCode=%d", exitCode)
 	}
 	return nil
+}
+
+type assetDirProvider interface {
+	AssetDir() string
+}
+
+func resolveAppAssetDir(app core.AppDefinition, opts LaunchOpts) string {
+	if opts.AssetDir != "" {
+		return opts.AssetDir
+	}
+	if p, ok := app.(assetDirProvider); ok {
+		return p.AssetDir()
+	}
+	return ""
+}
+
+func configureLaunch(app core.AppDefinition, cfg core.LaunchConfig) error {
+	lc, ok := app.(core.LaunchConfigurer)
+	if !ok {
+		return nil
+	}
+	fps := cfg.TargetFPS
+	if fps <= 0 {
+		fps = 60
+	}
+	mode := cfg.Mode
+	if mode == "" {
+		mode = core.ModeX11
+	}
+	return lc.ConfigureLaunch(core.LaunchContext{
+		Diagnostics: cfg.DiagnosticsEnabled,
+		Mode:        mode,
+		Snapshot:    cfg.Snapshot,
+		FPS:         fps,
+	})
+}
+
+func closeLaunchResources(driver core.Driver, app core.AppDefinition) {
+	if cerr := driver.Close(); cerr != nil {
+		core.EmitError("driver close", cerr)
+	}
+	if cerr := app.Close(); cerr != nil {
+		core.EmitError("app close", cerr)
+	}
 }
 
 func configureAssetDir(assetDir string) error {
@@ -201,6 +248,7 @@ func buildLaunchConfig(app core.AppDefinition, opts LaunchOpts) (core.LaunchConf
 		Width:              core.ParseSizeExpr(widthStr, core.AxisWidth),
 		Height:             core.ParseSizeExpr(heightStr, core.AxisHeight),
 		TargetFPS:          opts.FPS,
+		Mode:               core.ModeX11,
 		Snapshot:           opts.Snapshot != "",
 		DiagnosticsEnabled: opts.Diagnostics,
 	}

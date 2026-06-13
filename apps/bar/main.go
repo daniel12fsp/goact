@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	barapp "toolkit/apps/bar/app"
+	app "toolkit/apps/bar/app"
 	appservices "toolkit/apps/bar/app/services"
 	"toolkit/apps/bar/services"
 	"toolkit/framework"
@@ -32,53 +32,28 @@ type sysClockService struct {
 func (s *sysClockService) Now() string { return s.clock.Now().Format(s.layout) }
 
 func main() {
-	cpuSvc := services.NewSysCPU()
-	volSvc := services.NewSysVolume()
-	ramSvc := services.NewSysRAM()
-	diskSvc := services.NewSysDisk()
-	battSvc := services.NewSysBattery()
-	micSvc := services.NewSysMic()
-	wmSvc := services.NewSysWM()
-	clkSvc := &sysClockService{clock: sysClock{}, layout: "2006-01-02 15:04:05"}
-
-	diagnostics := hasFlag("--diagnostics")
-	traySvc := newTrayService()
-	if ds, ok := traySvc.(interface{ SetDiagnostics(bool) }); ok {
-		ds.SetDiagnostics(diagnostics)
+	if len(os.Args) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: bar")
+		os.Exit(2)
 	}
+
+	traySvc := newTrayService()
 
 	var trayBarSvc appservices.TrayService
 	if ts, ok := traySvc.(appservices.TrayService); ok {
 		trayBarSvc = ts
 	}
 
-	bar := barapp.NewBar(barapp.BarConfig{
-		WMService:      wmSvc,
-		CPUService:     cpuSvc,
-		RAMService:     ramSvc,
-		DiskService:    diskSvc,
-		BatteryService: battSvc,
-		VolumeService:  volSvc,
-		MicService:     micSvc,
-		ClockService:   clkSvc,
+	framework.Main(app.New(app.Config{
+		WMService:      services.NewSysWM(),
+		CPUService:     services.NewSysCPU(),
+		RAMService:     services.NewSysRAM(),
+		DiskService:    services.NewSysDisk(),
+		BatteryService: services.NewSysBattery(),
+		VolumeService:  services.NewSysVolume(),
+		MicService:     services.NewSysMic(),
+		ClockService:   &sysClockService{clock: sysClock{}, layout: "2006-01-02 15:04:05"},
 		TrayService:    trayBarSvc,
 		TrayHost:       traySvc,
-	})
-
-	if err := framework.Launch(bar, framework.LaunchOpts{
-		Diagnostics: diagnostics,
-		AssetDir:    "apps/bar/assets/icons",
-	}); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-}
-
-func hasFlag(name string) bool {
-	for _, a := range os.Args[1:] {
-		if a == name {
-			return true
-		}
-	}
-	return false
+	}))
 }

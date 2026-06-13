@@ -11,11 +11,11 @@ import (
 	"toolkit/ui"
 )
 
-func setupMeldPipeline(t *testing.T) (*Meld, *core.EventPipeline) {
+func setupMeldPipeline(t *testing.T) (*App, *core.EventPipeline) {
 	t.Helper()
-	m, err := NewMeld("testdata/file_a.txt", "testdata/file_b.txt")
+	m, err := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	if err != nil {
-		t.Fatalf("NewMeld: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 	vp := flex.Rect{Width: 1280, Height: 720}
 

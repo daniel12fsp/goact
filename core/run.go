@@ -204,6 +204,16 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	closeCh := make(chan struct{}, 1)
+	if cr, ok := app.(AppCloseRequester); ok {
+		cr.SetRequestClose(func() {
+			select {
+			case closeCh <- struct{}{}:
+			default:
+			}
+		})
+	}
+
 	imgLoader := ui.ImageLoader(cfg.ImageLoader)
 	measurer := cfg.Measurer
 
@@ -258,6 +268,8 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 	for running {
 		select {
 		case <-sigCh:
+			running = false
+		case <-closeCh:
 			running = false
 		case <-ticker.C:
 			running = state.handleTick(driver, app, clk, ctx)

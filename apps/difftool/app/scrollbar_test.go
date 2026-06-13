@@ -13,7 +13,7 @@ import (
 )
 
 func TestMeldDiffViewUsesSharedScrollbar(t *testing.T) {
-	m := NewMeldWithResult(&DiffResult{Lines: makeScrollbarDiffLines(100)})
+	m := newTestAppWithResult(t, &DiffResult{Lines: makeScrollbarDiffLines(100)})
 	_, regions := renderMeldForScrollbarTest(t, m)
 	if findRegionByKey(regions, "difftool:scrollbar:thumb") == nil {
 		t.Fatal("missing shared scrollbar thumb in difftool diff view")
@@ -21,7 +21,7 @@ func TestMeldDiffViewUsesSharedScrollbar(t *testing.T) {
 }
 
 func TestMeldScrollbarTrackClickPagesDown(t *testing.T) {
-	m := NewMeldWithResult(&DiffResult{Lines: makeScrollbarDiffLines(100)})
+	m := newTestAppWithResult(t, &DiffResult{Lines: makeScrollbarDiffLines(100)})
 	tree, regions := renderMeldForScrollbarTest(t, m)
 	trackAfter := findRegionByKey(regions, "difftool:scrollbar:track-after")
 	if trackAfter == nil {
@@ -52,7 +52,7 @@ func TestMeldScrollbarTrackClickPagesDown(t *testing.T) {
 	}
 }
 
-func renderMeldForScrollbarTest(t *testing.T, m *Meld) (render.RenderTree, []layout.HitRegion) {
+func renderMeldForScrollbarTest(t *testing.T, m *App) (render.RenderTree, []layout.HitRegion) {
 	t.Helper()
 	vp := flex.Rect{Width: 1280, Height: 720}
 	tree, _ := ui.Convert(m.Render(vp), context.Background(), nil, nil)
