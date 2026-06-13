@@ -59,20 +59,11 @@ func Launch(app core.AppDefinition, opts LaunchOpts) error {
 		}
 	}()
 
-	// Start tray service if configured.
-	if opts.TrayService != nil {
-		if wp, ok := driver.(interface{ WindowID() uintptr }); ok {
-			if winID := wp.WindowID(); winID != 0 {
-				if err := opts.TrayService.Start(winID); err != nil {
-					core.EmitError("tray start", err)
-				}
-			}
+	// Notify app after driver init (e.g. for tray host lifecycle).
+	if pi, ok := app.(core.AppPostInit); ok {
+		if wp, ok2 := driver.(interface{ WindowID() uintptr }); ok2 {
+			pi.OnDriverReady(wp.WindowID())
 		}
-		defer func() {
-			if err := opts.TrayService.Stop(); err != nil {
-				core.EmitError("tray stop", err)
-			}
-		}()
 	}
 
 	fontProvider := resolveFontProvider()

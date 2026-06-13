@@ -62,12 +62,12 @@ func main() {
 		MicService:     micSvc,
 		ClockService:   clkSvc,
 		TrayService:    trayBarSvc,
+		TrayHost:       traySvc,
 	})
 
 	if err := framework.Launch(bar, framework.LaunchOpts{
 		Diagnostics: diagnostics,
 		AssetDir:    "apps/bar/assets/icons",
-		TrayService: traySvc,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

@@ -23,6 +23,23 @@ type Bar struct {
 	Microphone *Microphone
 	DateTime   *DateTime
 	TrayBar    *TrayBar
+
+	trayHost TrayHost
+}
+
+// TrayHost is the lifecycle interface for a system tray host.
+type TrayHost = interface {
+	Start(windowID uintptr) error
+	Stop() error
+}
+
+// OnDriverReady starts the tray host with the given window ID.
+func (b *Bar) OnDriverReady(windowID uintptr) {
+	if b.trayHost != nil && windowID != 0 {
+		if err := b.trayHost.Start(windowID); err != nil {
+			core.EmitError("tray start", err)
+		}
+	}
 }
 
 // BarConfig holds service implementations and optional overrides.
@@ -36,6 +53,13 @@ type BarConfig struct {
 	MicService     services.MicService
 	ClockService   services.ClockService
 	TrayService    services.TrayService
+
+	// TrayHost manages the system tray lifecycle (Start/Stop).
+	// When nil, no tray host is available.
+	TrayHost interface {
+		Start(windowID uintptr) error
+		Stop() error
+	}
 
 	DiskMountPoint string
 }
@@ -56,6 +80,7 @@ func NewBar(cfg BarConfig) *Bar {
 		Microphone: NewMicrophone(cfg.MicService, DefaultMicPollInterval),
 		DateTime:   NewDateTime(cfg.ClockService, DefaultClockTickInterval),
 		TrayBar:    NewTrayBar(cfg.TrayService),
+		trayHost:   cfg.TrayHost,
 	}
 }
 
@@ -68,8 +93,15 @@ func (b *Bar) WindowPlacement() core.WindowPlacement { return core.PlaceBarBotto
 // NodeIdentity returns the instance key for event routing.
 func (b *Bar) NodeIdentity() string { return "bar" }
 
-// Close releases resources.
-func (b *Bar) Close() error { return nil }
+// Close releases resources including the tray host.
+func (b *Bar) Close() error {
+	if b.trayHost != nil {
+		if err := b.trayHost.Stop(); err != nil {
+			core.EmitError("tray stop", err)
+		}
+	}
+	return nil
+}
 
 // Render returns the current render tree.
 // Layout: space-between Row with workspace on left, metrics + traybar on right.

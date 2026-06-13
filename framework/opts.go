@@ -28,12 +28,4 @@ type LaunchOpts struct {
 	// against this directory. Absolute paths pass through unchanged.
 	// Empty means no resolution (paths used as-is).
 	AssetDir string
-
-	// TrayService provides the system tray host for the bar traybar component.
-	// When nil, no system tray is available. The framework calls Start/Stop
-	// on the tray service during launch/shutdown.
-	TrayService interface {
-		Start(windowID uintptr) error
-		Stop() error
-	}
 }

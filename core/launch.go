@@ -86,6 +86,13 @@ type WindowPlacer interface {
 	WindowPlacement() WindowPlacement
 }
 
+// AppPostInit is an optional interface apps implement to receive the
+// window ID after driver initialisation. Use it for lifecycle hooks that
+// depend on a valid window (e.g. embedding a system tray).
+type AppPostInit interface {
+	OnDriverReady(windowID uintptr)
+}
+
 // WindowPlacement tells the driver where to position the window.
 type WindowPlacement int
 
