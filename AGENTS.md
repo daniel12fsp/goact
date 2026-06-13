@@ -16,6 +16,18 @@
 - Errors must not pass silently unless explicitly silenced.
 - One obvious way to do it. Refuse to guess when ambiguous.
 - Hard to explain = bad idea. Easy to explain = good idea.
+- Missing context blocks action. State missing input, risk, smallest next step.
+
+## Agent Discipline
+
+- Session audit: read `~/.pi/agent/sessions/**/<project>/**/*.jsonl` before claiming prior-session facts.
+- Track failures: command/tool, exact error, cause, fix, verification.
+- After failure: classify as expected/env/current-change; run smallest diagnostic, not broad retry.
+- Use only declared tools. Do not invent `run`, `todo`, `exec`, `rg`; use `bash` for shell tools.
+- Read exact target block before `edit`; if edit fails once, re-read. Merge overlapping edits.
+- Use `read` only for files. Probe directories with `bash find/ls`.
+- Avoid nested one-liners. For complex shell, write `/tmp/*.sh`; set timeouts for GUI/X11/lint/long tests.
+- For expected no-match search, use `rg ... || true` / `grep ... || true`.
 
 ## Go Standards
 

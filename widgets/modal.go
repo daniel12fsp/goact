@@ -58,36 +58,63 @@ func (m *Modal) SetBody(body *ui.Node) {
 	m.body = body
 }
 
+type modalLayout struct {
+	vpW     float64
+	vpH     float64
+	dialogW float64
+	dialogH float64
+	bodyH   float64
+}
+
 // Render returns the modal overlay UI tree.
 func (m *Modal) Render() *ui.Node {
-	vp := m.Viewport.Get()
-	if vp.Width <= 0 || vp.Height <= 0 {
+	layout, ok := m.layout()
+	if !ok {
 		return nil
 	}
-	vpW := vp.Width
-	vpH := vp.Height
+
+	dialog := m.renderDialog(layout)
+	centeringRow := ui.Row([]ui.Option{
+		ui.ItemWidth(layout.vpW),
+		ui.ItemHeight(layout.vpH),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+	}, dialog)
+
+	return ui.Stack([]ui.Option{ui.OnKeyDown(m.handleKeyDown)}, m.renderBackdrop(layout), centeringRow)
+}
+
+func (m *Modal) layout() (modalLayout, bool) {
+	vp := m.Viewport.Get()
+	if vp.Width <= 0 || vp.Height <= 0 {
+		return modalLayout{}, false
+	}
 
 	dialogW := 560.0
-	if vpW < dialogW+48 {
-		dialogW = vpW - 48
+	if vp.Width < dialogW+48 {
+		dialogW = vp.Width - 48
 	}
 	if dialogW < 280 {
 		dialogW = 280
 	}
+
 	bodyH := 112.0
 	dialogH := 36 + bodyH + 52
-	if vpH < dialogH+48 {
-		bodyH = vpH - 36 - 52 - 48
+	if vp.Height < dialogH+48 {
+		bodyH = vp.Height - 36 - 52 - 48
 		if bodyH < 72 {
 			bodyH = 72
 		}
 		dialogH = 36 + bodyH + 52
 	}
 
-	// Backdrop.
-	backdrop := ui.Col([]ui.Option{
-		ui.ItemWidth(vpW),
-		ui.ItemHeight(vpH),
+	return modalLayout{vpW: vp.Width, vpH: vp.Height, dialogW: dialogW, dialogH: dialogH, bodyH: bodyH}, true
+}
+
+func (m *Modal) renderBackdrop(layout modalLayout) *ui.Node {
+	return ui.Col([]ui.Option{
+		ui.ItemWidth(layout.vpW),
+		ui.ItemHeight(layout.vpH),
 		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(0, 0, 0, 220)))),
 		ui.OnClick(func() {
 			if m.onBackdrop != nil {
@@ -95,70 +122,18 @@ func (m *Modal) Render() *ui.Node {
 			}
 		}),
 	})
+}
 
-	// Title bar.
-	titleBar := ui.Row([]ui.Option{
-		ui.ItemWidth(dialogW),
-		ui.ItemHeight(36),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(51, 65, 85)), ui.Padding(12))),
-		ui.AlignItems(flex.AlignItemsCenter),
-	},
-		ui.Text(m.title, ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(226, 232, 240)), ui.FontSize(14)))),
-	)
-
-	// Body row.
-	var bodyRow *ui.Node
-	if m.body != nil {
-		bodyRow = ui.Row([]ui.Option{
-			ui.ItemWidth(dialogW),
-			ui.ItemHeight(bodyH),
-			ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(16))),
-			ui.OnClick(func() {}),
-		},
-			ui.Col([]ui.Option{ui.Grow(1)}, m.body),
-		)
+func (m *Modal) renderDialog(layout modalLayout) *ui.Node {
+	children := []ui.NodeChild{m.renderTitleBar(layout)}
+	if body := m.renderBody(layout); body != nil {
+		children = append(children, body)
 	}
+	children = append(children, m.renderFooter(layout))
 
-	// Button row.
-	var buttonNodes []ui.NodeChild
-	for i := range m.buttons {
-		b := &m.buttons[i]
-		bg := ui.RGB(71, 85, 105)
-		btnW := 88.0
-		if b.Primary {
-			bg = ui.RGB(37, 99, 235)
-			btnW = 104
-		}
-		buttonNodes = append(buttonNodes, ui.Button(b.Label,
-			ui.WithStyle(ui.NewStyle(ui.Background(bg), ui.Foreground(ui.RGB(248, 250, 252)), ui.Padding(6), ui.Radius(4), ui.FontSize(12))),
-			ui.ItemWidth(btnW),
-			ui.ItemHeight(28),
-			ui.OnClick(b.OnClick),
-		))
-		if i < len(m.buttons)-1 {
-			buttonNodes = append(buttonNodes, ui.Spacer(ui.ItemWidth(8)))
-		}
-	}
-	buttonNodes = append(buttonNodes, ui.Spacer(ui.ItemWidth(12)))
-
-	footer := ui.Row([]ui.Option{
-		ui.ItemWidth(dialogW),
-		ui.ItemHeight(52),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(12))),
-		ui.AlignItems(flex.AlignItemsCenter),
-	}, buttonNodes...)
-
-	// Dialog content.
-	dialogChildren := make([]ui.NodeChild, 0, 3)
-	dialogChildren = append(dialogChildren, titleBar)
-	if bodyRow != nil {
-		dialogChildren = append(dialogChildren, bodyRow)
-	}
-	dialogChildren = append(dialogChildren, footer)
-
-	dialog := ui.Col([]ui.Option{
-		ui.ItemWidth(dialogW),
-		ui.ItemHeight(dialogH),
+	return ui.Col([]ui.Option{
+		ui.ItemWidth(layout.dialogW),
+		ui.ItemHeight(layout.dialogH),
 		ui.WithStyle(ui.NewStyle(
 			ui.Background(ui.RGB(17, 24, 39)),
 			ui.Border(ui.RGB(203, 213, 225), 1),
@@ -166,45 +141,99 @@ func (m *Modal) Render() *ui.Node {
 			ui.Shadow(0, 4, 24, ui.RGBA(0, 0, 0, 220)),
 		)),
 		ui.OnClick(func() {}),
-	}, dialogChildren...)
+	}, children...)
+}
 
-	// Centering row.
-	centeringRow := ui.Row([]ui.Option{
-		ui.ItemWidth(vpW),
-		ui.ItemHeight(vpH),
-		ui.JustifyContent(flex.JustifyCenter),
+func (m *Modal) renderTitleBar(layout modalLayout) *ui.Node {
+	return ui.Row([]ui.Option{
+		ui.ItemWidth(layout.dialogW),
+		ui.ItemHeight(36),
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(51, 65, 85)), ui.Padding(12))),
 		ui.AlignItems(flex.AlignItemsCenter),
-	}, dialog)
+	},
+		ui.Text(m.title, ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(226, 232, 240)), ui.FontSize(14)))),
+	)
+}
 
-	return ui.Stack([]ui.Option{
-		ui.OnKeyDown(func(evt render.Event) {
-			ce, ok := evt.(core.Event)
-			if !ok || ce.Type != core.EventKeyDown {
-				return
-			}
-			data, ok := ce.Data.(core.KeyEventData)
-			if !ok {
-				return
-			}
-			switch data.Key {
-			case "Enter":
-				for _, b := range m.buttons {
-					if b.Primary && b.OnClick != nil {
-						b.OnClick()
-						return
-					}
-				}
-				for _, b := range m.buttons {
-					if b.OnClick != nil {
-						b.OnClick()
-						return
-					}
-				}
-			case "Escape":
-				if m.onBackdrop != nil {
-					m.onBackdrop()
-				}
-			}
-		}),
-	}, backdrop, centeringRow)
+func (m *Modal) renderBody(layout modalLayout) *ui.Node {
+	if m.body == nil {
+		return nil
+	}
+	return ui.Row([]ui.Option{
+		ui.ItemWidth(layout.dialogW),
+		ui.ItemHeight(layout.bodyH),
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(16))),
+		ui.OnClick(func() {}),
+	},
+		ui.Col([]ui.Option{ui.Grow(1)}, m.body),
+	)
+}
+
+func (m *Modal) renderFooter(layout modalLayout) *ui.Node {
+	return ui.Row([]ui.Option{
+		ui.ItemWidth(layout.dialogW),
+		ui.ItemHeight(52),
+		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(12))),
+		ui.AlignItems(flex.AlignItemsCenter),
+	}, m.renderButtonNodes()...)
+}
+
+func (m *Modal) renderButtonNodes() []ui.NodeChild {
+	buttonNodes := make([]ui.NodeChild, 0, len(m.buttons)*2+1)
+	for i := range m.buttons {
+		buttonNodes = append(buttonNodes, renderModalButton(&m.buttons[i]))
+		if i < len(m.buttons)-1 {
+			buttonNodes = append(buttonNodes, ui.Spacer(ui.ItemWidth(8)))
+		}
+	}
+	return append(buttonNodes, ui.Spacer(ui.ItemWidth(12)))
+}
+
+func renderModalButton(button *ModalButton) *ui.Node {
+	bg := ui.RGB(71, 85, 105)
+	btnW := 88.0
+	if button.Primary {
+		bg = ui.RGB(37, 99, 235)
+		btnW = 104
+	}
+	return ui.Button(button.Label,
+		ui.WithStyle(ui.NewStyle(ui.Background(bg), ui.Foreground(ui.RGB(248, 250, 252)), ui.Padding(6), ui.Radius(4), ui.FontSize(12))),
+		ui.ItemWidth(btnW),
+		ui.ItemHeight(28),
+		ui.OnClick(button.OnClick),
+	)
+}
+
+func (m *Modal) handleKeyDown(evt render.Event) {
+	ce, ok := evt.(core.Event)
+	if !ok || ce.Type != core.EventKeyDown {
+		return
+	}
+	data, ok := ce.Data.(core.KeyEventData)
+	if !ok {
+		return
+	}
+	switch data.Key {
+	case "Enter":
+		m.clickDefaultButton()
+	case "Escape":
+		if m.onBackdrop != nil {
+			m.onBackdrop()
+		}
+	}
+}
+
+func (m *Modal) clickDefaultButton() {
+	for _, button := range m.buttons {
+		if button.Primary && button.OnClick != nil {
+			button.OnClick()
+			return
+		}
+	}
+	for _, button := range m.buttons {
+		if button.OnClick != nil {
+			button.OnClick()
+			return
+		}
+	}
 }
