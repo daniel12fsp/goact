@@ -1,12 +1,11 @@
 package app
 
 import (
-	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/input"
-	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 var (
@@ -32,12 +31,9 @@ var (
 
 // SampleInput is a stateful text input component.
 type SampleInput struct {
-	Binding  *input.Binding
-	text     string
-	cursor   int
-	selStart int
-	selEnd   int
-	Label    *signal.Signal[string]
+	Binding *input.Binding
+	Field   *widgets.Input
+	Label   *signal.Signal[string]
 }
 
 // NewSampleInput creates a text input with the given placeholder.
@@ -45,28 +41,31 @@ func NewSampleInput(placeholder string) *SampleInput {
 	s := &SampleInput{
 		Label: signal.New(""),
 	}
-	s.Binding = input.NewBinding(input.Props{Placeholder: placeholder}, input.NewState(&s.text, &s.cursor, &s.selStart, &s.selEnd))
+	s.Field = widgets.NewInput(widgets.InputConfig{
+		InstanceKey: "sample:input-field",
+		Placeholder: placeholder,
+		Style: widgets.InputStyles{
+			Style:   widgets.StyleFromDescriptor(inputIdle),
+			Hover:   widgets.StyleFromDescriptor(inputHover),
+			Focused: widgets.StyleFromDescriptor(inputFocus),
+		},
+		ContainerOptions: []ui.Option{
+			ui.JustifyContent(flex.JustifyCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.ItemWidth(292),
+			ui.ItemHeight(42),
+		},
+		FieldOptions: []ui.Option{
+			ui.ItemWidth(292),
+			ui.ItemHeight(38),
+		},
+	})
+	s.Binding = s.Field.Binding
+	s.Binding.OnTextChanged(func(_, newText string) { s.Label.Set(newText) })
 	return s
 }
 
 // Render returns the input's render tree.
 func (s *SampleInput) Render(_ interface{}) *ui.Node {
-	return ui.Col([]ui.Option{
-		ui.JustifyContent(flex.JustifyCenter),
-		ui.AlignItems(flex.AlignItemsCenter),
-		ui.ItemWidth(292),
-		ui.ItemHeight(42),
-	},
-		ui.InputField(s.text, s.cursor, s.selStart, s.selEnd, s.Binding.Props.Placeholder,
-			ui.WithStyle(inputIdle),
-			ui.WithHover(inputHover),
-			ui.WithFocused(inputFocus),
-			ui.WithInputBinding(s.Binding),
-			ui.OnChange(func(event render.Event) { s.Label.Set(s.text) }),
-			ui.WithCursor(cursor.Text),
-			ui.WithInstanceKey("sample:input-field"),
-			ui.ItemWidth(292),
-			ui.ItemHeight(38),
-		),
-	)
+	return s.Field.Render(nil)
 }

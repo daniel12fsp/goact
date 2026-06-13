@@ -1,11 +1,11 @@
 package app
 
 import (
-	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/render"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 const inputKey = "search-tower:input"
@@ -15,10 +15,7 @@ const inputKey = "search-tower:input"
 // via callbacks.
 type SearchInput struct {
 	Binding *input.Binding
-	text    string
-	cursor  int
-	selSt   int
-	selEnd  int
+	Field   *widgets.Input
 
 	// Callbacks set by the tower.
 	onChanged  func(query string)
@@ -27,15 +24,33 @@ type SearchInput struct {
 
 // NewSearchInput creates a search input with the given placeholder.
 func NewSearchInput(placeholder string) *SearchInput {
-	si := &SearchInput{
-		text:   "",
-		cursor: 0,
-	}
-	si.Binding = input.NewBinding(
-		input.Props{Placeholder: placeholder},
-		input.NewState(&si.text, &si.cursor, &si.selSt, &si.selEnd),
-	)
-	si.Binding.OnTextChanged(func(oldText, newText string) {
+	si := &SearchInput{}
+	si.Field = widgets.NewInput(widgets.InputConfig{
+		InstanceKey: inputKey,
+		Placeholder: placeholder,
+		AutoFocus:   true,
+		Style: widgets.InputStyles{
+			Style:   widgets.StyleFromDescriptor(inputIdle),
+			Focused: widgets.StyleFromDescriptor(inputFocus),
+		},
+		ContainerOptions: []ui.Option{
+			ui.JustifyContent(flex.JustifyCenter),
+			ui.AlignItems(flex.AlignItemsStretch),
+			ui.ItemHeight(48),
+			ui.Grow(1),
+		},
+		FieldOptions: []ui.Option{
+			ui.Grow(1),
+			ui.ItemHeight(38),
+		},
+		OnKeyDown: func(evt render.Event) {
+			if si.onKeyEvent != nil {
+				si.onKeyEvent(evt)
+			}
+		},
+	})
+	si.Binding = si.Field.Binding
+	si.Binding.OnTextChanged(func(_, newText string) {
 		if si.onChanged != nil {
 			si.onChanged(newText)
 		}
@@ -47,30 +62,8 @@ func NewSearchInput(placeholder string) *SearchInput {
 // The outer Col has the same InstanceKey as the InputField so that
 // OnKeyDown on the Col fires for keys dispatched to this target.
 func (s *SearchInput) Render(_ interface{}) *ui.Node {
-	return ui.Col([]ui.Option{
-		ui.JustifyContent(flex.JustifyCenter),
-		ui.AlignItems(flex.AlignItemsStretch),
-		ui.ItemHeight(48),
-		ui.Grow(1),
-		ui.WithInstanceKey(inputKey),
-		ui.OnKeyDown(func(evt render.Event) {
-			if s.onKeyEvent != nil {
-				s.onKeyEvent(evt)
-			}
-		}),
-	},
-		ui.InputField(s.text, s.cursor, s.selSt, s.selEnd, s.Binding.Props.Placeholder,
-			ui.WithStyle(inputIdle),
-			ui.WithFocused(inputFocus),
-			ui.WithInputBinding(s.Binding),
-			ui.WithCursor(cursor.Text),
-			ui.WithInstanceKey(inputKey),
-			ui.WithAutoFocus(),
-			ui.Grow(1),
-			ui.ItemHeight(38),
-		),
-	)
+	return s.Field.Render(nil)
 }
 
 // Text returns the current search text.
-func (s *SearchInput) Text() string { return s.text }
+func (s *SearchInput) Text() string { return s.Field.Value() }

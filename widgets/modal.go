@@ -196,12 +196,22 @@ func renderModalButton(button *ModalButton) *ui.Node {
 		bg = ui.RGB(37, 99, 235)
 		btnW = 104
 	}
-	return ui.Button(button.Label,
-		ui.WithStyle(ui.NewStyle(ui.Background(bg), ui.Foreground(ui.RGB(248, 250, 252)), ui.Padding(6), ui.Radius(4), ui.FontSize(12))),
-		ui.ItemWidth(btnW),
-		ui.ItemHeight(28),
-		ui.OnClick(button.OnClick),
-	)
+	style := StyleFromDescriptor(ui.NewStyle(ui.Background(bg), ui.Foreground(ui.RGB(248, 250, 252)), ui.Padding(6), ui.Radius(4), ui.FontSize(12)))
+	return Button(ButtonConfig{
+		Label:   button.Label,
+		OnClick: button.OnClick,
+		Style: ButtonStyles{
+			Style:        style,
+			Hover:        style,
+			Pressed:      style,
+			Focused:      style,
+			FocusVisible: style,
+		},
+		Options: []ui.Option{
+			ui.ItemWidth(btnW),
+			ui.ItemHeight(28),
+		},
+	})
 }
 
 func (m *Modal) handleKeyDown(evt render.Event) {

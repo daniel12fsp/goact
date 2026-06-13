@@ -3,10 +3,10 @@ package app
 import (
 	"strconv"
 
-	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
+	"toolkit/widgets"
 )
 
 // ── Shared styles ──
@@ -68,30 +68,38 @@ func (c *SampleCount) Render(_ interface{}) *ui.Node {
 		ui.ItemWidth(292),
 		ui.ItemHeight(48),
 	},
-		ui.Button("-1",
-			ui.WithStyle(btnMinus),
-			ui.WithHover(btnHover),
-			ui.WithPressed(btnActive),
-			ui.WithCursor(cursor.Hand),
-			ui.WithInstanceKey("sample:decrement-button"),
-			ui.OnClick(func() { c.Count.Set(n - 1) }),
-			ui.ItemWidth(62),
-			ui.ItemHeight(32),
-		),
+		widgets.Button(widgets.ButtonConfig{
+			Label:       "-1",
+			InstanceKey: "sample:decrement-button",
+			OnClick:     func() { c.Count.Set(n - 1) },
+			Style: widgets.ButtonStyles{
+				Style:   widgets.StyleFromDescriptor(btnMinus),
+				Hover:   widgets.StyleFromDescriptor(btnHover),
+				Pressed: widgets.StyleFromDescriptor(btnActive),
+			},
+			Options: []ui.Option{
+				ui.ItemWidth(62),
+				ui.ItemHeight(32),
+			},
+		}),
 		ui.View([]ui.NodeChild{
 			ui.Text(countStr,
 				ui.WithStyle(ui.Extend(counterDisplay, ui.Background(ui.RGBA(0, 0, 0, 0)), ui.Foreground(ui.RGB(226, 232, 240)))),
 			),
 		}, ui.WithStyle(counterDisplay), ui.ItemWidth(72), ui.ItemHeight(32)),
-		ui.Button("+1",
-			ui.WithStyle(btnIdle),
-			ui.WithHover(btnHover),
-			ui.WithPressed(btnActive),
-			ui.WithCursor(cursor.Hand),
-			ui.WithInstanceKey("sample:increment-button"),
-			ui.OnClick(func() { c.Count.Set(n + 1) }),
-			ui.ItemWidth(62),
-			ui.ItemHeight(32),
-		),
+		widgets.Button(widgets.ButtonConfig{
+			Label:       "+1",
+			InstanceKey: "sample:increment-button",
+			OnClick:     func() { c.Count.Set(n + 1) },
+			Style: widgets.ButtonStyles{
+				Style:   widgets.StyleFromDescriptor(btnIdle),
+				Hover:   widgets.StyleFromDescriptor(btnHover),
+				Pressed: widgets.StyleFromDescriptor(btnActive),
+			},
+			Options: []ui.Option{
+				ui.ItemWidth(62),
+				ui.ItemHeight(32),
+			},
+		}),
 	)
 }

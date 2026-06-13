@@ -16,6 +16,12 @@ const (
 	defaultScrollbarLineStep     = 3
 )
 
+// VerticalScrollbarStyles customizes scrollbar visual states. Nil fields use defaults.
+type VerticalScrollbarStyles struct {
+	Track *Style
+	Thumb *Style
+}
+
 // VerticalScrollbarConfig describes a reusable vertical item scrollbar.
 // Total and Visible are item counts, Offset is the first visible item index.
 type VerticalScrollbarConfig struct {
@@ -30,8 +36,7 @@ type VerticalScrollbarConfig struct {
 	MinThumbSize float64
 	LineStep     int
 
-	TrackStyle styles.Descriptor
-	ThumbStyle styles.Descriptor
+	Style VerticalScrollbarStyles
 
 	OnOffsetChange func(offset int)
 }
@@ -40,12 +45,14 @@ type VerticalScrollbarConfig struct {
 // It returns nil when content does not overflow.
 func VerticalScrollbar(cfg VerticalScrollbarConfig) *ui.Node {
 	cfg = normalizeVerticalScrollbarConfig(cfg)
-	maxOffset := cfg.Total - cfg.Visible
+	trackStyle, thumbStyle := resolveVerticalScrollbarStyles(cfg.Style)
+	model := NewScrollModel(cfg.Total, cfg.Visible, cfg.Offset, cfg.LineStep)
+	maxOffset := model.MaxOffset()
 	if cfg.Total <= cfg.Visible || maxOffset <= 0 || cfg.Height <= 0 {
 		return nil
 	}
 
-	currentOffset := clampScrollbarOffset(cfg.Offset, maxOffset)
+	currentOffset := model.Offset
 	thumbHeight := scrollbarThumbHeight(cfg.Height, cfg.Visible, cfg.Total, cfg.MinThumbSize)
 	thumbTravel := cfg.Height - thumbHeight
 	thumbTop := 0.0
@@ -58,13 +65,13 @@ func VerticalScrollbar(cfg VerticalScrollbarConfig) *ui.Node {
 	}
 
 	setOffset := func(next int) {
-		next = clampScrollbarOffset(next, maxOffset)
-		if next == currentOffset {
+		events := model.SetOffset(next)
+		if len(events) == 0 {
 			return
 		}
-		currentOffset = next
+		currentOffset = model.Offset
 		if cfg.OnOffsetChange != nil {
-			cfg.OnOffsetChange(next)
+			cfg.OnOffsetChange(events[0].Offset)
 		}
 	}
 	scrollUp := func() { setOffset(currentOffset - cfg.LineStep) }
@@ -104,7 +111,7 @@ func VerticalScrollbar(cfg VerticalScrollbarConfig) *ui.Node {
 	}
 
 	children = append(children, ui.Rect(
-		ui.WithStyle(cfg.ThumbStyle),
+		ui.WithStyle(thumbStyle),
 		ui.ItemWidth(cfg.ThumbWidth),
 		ui.ItemHeight(thumbHeight),
 		ui.OnClick(func() {}),
@@ -128,7 +135,7 @@ func VerticalScrollbar(cfg VerticalScrollbarConfig) *ui.Node {
 	}
 
 	return ui.Col([]ui.Option{
-		ui.WithStyle(cfg.TrackStyle),
+		ui.WithStyle(trackStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.ItemWidth(cfg.TrackWidth),
 		ui.ItemHeight(cfg.Height),
@@ -157,20 +164,6 @@ func normalizeVerticalScrollbarConfig(cfg VerticalScrollbarConfig) VerticalScrol
 	if cfg.LineStep <= 0 {
 		cfg.LineStep = defaultScrollbarLineStep
 	}
-	if cfg.TrackStyle.IsZero() {
-		cfg.TrackStyle = ui.NewStyle(
-			ui.Background(ui.RGBA(15, 18, 27, 210)),
-			ui.Border(ui.RGBA(71, 85, 105, 90), 1),
-			ui.Radius(5),
-		)
-	}
-	if cfg.ThumbStyle.IsZero() {
-		cfg.ThumbStyle = ui.NewStyle(
-			ui.Background(ui.RGBA(100, 116, 139, 230)),
-			ui.Border(ui.RGBA(148, 163, 184, 240), 1),
-			ui.Radius(4),
-		)
-	}
 	return cfg
 }
 
@@ -188,14 +181,18 @@ func scrollbarThumbHeight(height float64, visible, total int, minThumb float64) 
 	return thumb
 }
 
-func clampScrollbarOffset(offset, maxOffset int) int {
-	if offset < 0 {
-		return 0
-	}
-	if offset > maxOffset {
-		return maxOffset
-	}
-	return offset
+func resolveVerticalScrollbarStyles(custom VerticalScrollbarStyles) (track, thumb styles.Descriptor) {
+	trackDefault := ui.NewStyle(
+		ui.Background(ui.RGBA(15, 18, 27, 210)),
+		ui.Border(ui.RGBA(71, 85, 105, 90), 1),
+		ui.Radius(5),
+	)
+	thumbDefault := ui.NewStyle(
+		ui.Background(ui.RGBA(100, 116, 139, 230)),
+		ui.Border(ui.RGBA(148, 163, 184, 240), 1),
+		ui.Radius(4),
+	)
+	return resolveStyle(trackDefault, custom.Track), resolveStyle(thumbDefault, custom.Thumb)
 }
 
 func scrollbarDragHandler(dragBy func(float64)) ui.EventHandler {
