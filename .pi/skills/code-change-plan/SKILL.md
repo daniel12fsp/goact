@@ -15,7 +15,7 @@ Do not implement, patch, edit, or generate full code during planning. Stop after
 
 1. Prefer codebase discovery when tools/files are available.
 2. Keep discovery focused:
-   - root/project instructions: `AGENTS.md`, `CLAUDE.md`, `README.md`, or equivalent
+   - root/project instructions: `AGENTS.md`, `README.md`, or equivalent
    - directly relevant entry points
    - affected files
    - nearby tests
@@ -63,7 +63,7 @@ Ask only for context that changes:
 - data/config/migration impact
 - implementation order
 
-Avoid broad questions like “Can you explain more?”
+Avoid broad questions like "Can you explain more?"
 
 ### 3. Final Plan
 
@@ -80,6 +80,19 @@ Use this compact format:
 - User context: [important user-provided constraints]
 - Assumptions: [only blocking or material assumptions]
 - Discovery gaps: [only if incomplete]
+
+## What Model Understands
+
+```mermaid
+flowchart TD
+    EntityA[Entity A]
+    EntityB[Entity B<br/>ASSUME: <brief assumption><br/>UNTOLD: <brief untold constraint>]
+    EntityC[Entity C]
+    EntityA --> EntityB
+    EntityB -.->|assumes: <specific dependency>| EntityC
+
+[Solid edges: data/control flow that changes. Dashed edges: assumed dependencies with label. ASSUME:/UNTOLD: tags only when model is carrying something about that entity. Diagram always present.]
+```
 
 ## Change Flow
 
@@ -112,7 +125,7 @@ Validation:
 
 ## Confidence
 
-[1-5]/5 — [short reason]
+[1-5]/5 — [short reason]. See dashed edges/annotations in What Model Understands for specific uncertainty sources.
 
 ## Review
 
@@ -125,23 +138,21 @@ Validation:
 
 - Keep each bullet short.
 - Use grouped bullets for impacted files, not tables.
-- Do not include full implementation code.
-- Do not include generic explanations.
 - Do not include unrelated risks.
-- Do not include rollback.
 - Do not continue after the review menu.
 - If exact files are unknown, mark them as candidate.
 - If no tests exist or no command is discoverable, say the closest validation path.
 
+### Mermaid Rules
+
+- Nodes represent code entities (files, modules, services). Use short, recognizable names.
+- Node annotations use `ASSUME:` and `UNTOLD:` tags on separate `<br/>` lines. Only include when the model is carrying an assumption or untold constraint about that entity.
+- Solid edges represent data/control flow that changes. Dashed edges represent assumed dependencies and must be labeled with the specific assumption.
+- The `## What Model Understands` section must be present in every plan, even if no assumptions or untold constraints exist (solid-edge diagram only).
+
 ## Test Path Rules
 
 The plan must enumerate concrete test paths.
-
-Do not write:
-
-```md
-Add tests.
-```
 
 Write:
 
@@ -169,6 +180,28 @@ Use numeric confidence:
 - `3/5`: partial discovery or unclear tests/contracts.
 - `2/5`: mostly inferred from user context.
 - `1/5`: insufficient context; plan is only a rough direction.
+
+Explain what is missing for full confidence.
+
+## Example
+
+Below is a sample `## What Model Understands` mermaid diagram for a change that adds an HTTP timeout to a gateway client:
+
+```mermaid
+flowchart TD
+    GW[Gateway]
+    Client[HTTPClient<br/>UNTOLD: default timeout acceptable<br/>ASSUME: config key exists]
+    Config[TimeoutConfig]
+    GW -->|timeout passed via context| Client
+    Client -->|reads timeout| Config
+    Client -.->|assumes: ctx propagation intact| GW
+```
+
+- **GW → Client**: the changed flow — timeout is now passed via context.
+- **Client → Config**: the client reads the timeout value from config (new dependency).
+- **Dashed edge Client → GW**: the model assumes context propagation from Gateway to Client already exists and won't need changes.
+- **UNTOLD**: the model is silently assuming the default timeout value is acceptable if config is missing.
+- **ASSUME**: the model assumes the config key already exists and no config schema change is needed.
 
 ## Implementation Boundary
 

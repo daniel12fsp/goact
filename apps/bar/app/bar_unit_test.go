@@ -1116,14 +1116,14 @@ func TestMetricSegment_RenderLayoutAppliesPaddingAndGap(t *testing.T) {
 	if cpuRect.Width == 0 || cpuIcon.Width == 0 || cpuText.Width == 0 || ramRect.Width == 0 {
 		t.Fatalf("missing positioned bar nodes: cpu=%+v icon=%+v text=%+v ram=%+v", cpuRect, cpuIcon, cpuText, ramRect)
 	}
-	if got := cpuIcon.X - cpuRect.X; got != 3 {
-		t.Fatalf("cpu left padding = %.0f, want 3", got)
+	if got := cpuIcon.X - cpuRect.X; got != 10 {
+		t.Fatalf("cpu left padding = %.0f, want 10", got)
 	}
 	if got := cpuText.X - (cpuIcon.X + cpuIcon.Width); got != 8 {
 		t.Fatalf("cpu icon/text gap = %.0f, want 8", got)
 	}
-	if got := (cpuRect.X + cpuRect.Width) - (cpuText.X + cpuText.Width); got != 3 {
-		t.Fatalf("cpu right padding = %.0f, want 3", got)
+	if got := (cpuRect.X + cpuRect.Width) - (cpuText.X + cpuText.Width); got != 10 {
+		t.Fatalf("cpu right padding = %.0f, want 10", got)
 	}
 	if got := ramRect.X - (cpuRect.X + cpuRect.Width); got != 6 {
 		t.Fatalf("segment gap = %.0f, want 6", got)

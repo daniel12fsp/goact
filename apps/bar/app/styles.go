@@ -64,7 +64,7 @@ var (
 		ui.LinearGradient(styles.GradientDown, segmentBkgTop, segmentBkg),
 		ui.Border(segmentBorder, 1),
 		ui.Radius(segmentRadius),
-		ui.PaddingTRBL(0, 3, 0, 3),
+		ui.PaddingTRBL(0, 10, 0, 10),
 	)
 
 	// ── Shared element styles ──
