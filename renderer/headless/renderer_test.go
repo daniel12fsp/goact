@@ -571,6 +571,45 @@ func TestRasterize_TextEmptyString(t *testing.T) {
 	}
 }
 
+func TestRasterize_TextVerticallyCentersInTallRect(t *testing.T) {
+	r := NewRasterizer(nil, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpText,
+			Rect: rectF(0, 0, 20, 16),
+			Z:    0,
+			Data: "A",
+		},
+	}
+	r.Rasterize(buf, ops)
+
+	if alpha := pixelAlpha(buf, 2, 0); alpha != 0 {
+		t.Fatalf("top text pixel alpha = %d, want 0", alpha)
+	}
+	if alpha := pixelAlpha(buf, 2, 3); alpha != 255 {
+		t.Fatalf("centered text pixel alpha = %d, want 255", alpha)
+	}
+}
+
+func TestRasterize_TextKeepsTopOriginWhenRectMatchesLineHeight(t *testing.T) {
+	r := NewRasterizer(nil, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(20, 20)
+	ops := []layout.DrawOp{
+		{
+			Kind: layout.DrawOpText,
+			Rect: rectF(0, 0, 20, 10),
+			Z:    0,
+			Data: "A",
+		},
+	}
+	r.Rasterize(buf, ops)
+
+	if alpha := pixelAlpha(buf, 2, 0); alpha != 255 {
+		t.Fatalf("top-origin text pixel alpha = %d, want 255", alpha)
+	}
+}
+
 func TestRasterize_TextDefaultFG(t *testing.T) {
 	// No style registry — text should use default white foreground.
 	r := NewRasterizer(nil, font.BitmapProvider())

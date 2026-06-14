@@ -249,9 +249,9 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	originX := rectX + int(padLeft)
 
-	// Vertical centering: center text/caret within the input rect.
+	// Vertical centering: center text/caret within the available rect.
 	originY := rectY
-	if isInput {
+	if rectH > lineHeight {
 		originY = rectY + (rectH-lineHeight)/2
 	}
 	baseline := originY + face.Metrics().Ascent

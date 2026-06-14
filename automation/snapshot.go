@@ -57,12 +57,15 @@ func Capture(h *testkit.Harness, app core.AppDefinition) (*adapter.PixelBuffer, 
 
 	vp := flex.Rect{Width: float64(w), Height: float64(hPx)}
 
+	fontProvider := font.BitmapProvider()
+	measurer := layout.NewFontMeasurer(fontProvider)
+
 	node := app.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), toolkitimage.NewLoader(toolkitimage.DefaultProvider()), nil)
+	tree, _ := ui.Convert(node, context.Background(), toolkitimage.NewLoader(toolkitimage.DefaultProvider()), measurer)
 	positioned, _ := layout.LayoutNode(&tree.Root, vp)
 	ops := layout.BuildDrawOps(positioned)
 
-	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), font.BitmapProvider())
+	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), fontProvider)
 	buf := rast.Snapshot(w, hPx, ops)
 
 	return buf, nil
