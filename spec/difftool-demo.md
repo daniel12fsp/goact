@@ -11,19 +11,19 @@ All dashboard gaps, plus:
 | Gap | Implementation |
 |-----|---------------|
 | Tab/Shift+Tab focus cycling in `EventPipeline` | Wire Tab key to next/prev focusable target via tabIndex or tree order |
-| `SelectionModel` in `widgets/` | Multi-select wrapper: `*signal.Signal[[]string]` for selected IDs, click/ctrl-click/shift-click handling |
-| `TreeView[T]` in `widgets/` | Generic tree widget: expand signal, lazy `LoadChildren`, virtual scrolling, SelectionModel integration |
+| `SelectionModel` in `components/` | Multi-select wrapper: `*signal.Signal[[]string]` for selected IDs, click/ctrl-click/shift-click handling |
+| `TreeView[T]` in `components/` | Generic tree component: expand signal, lazy `LoadChildren`, virtual scrolling, SelectionModel integration |
 
 ## New Packages
 
 ```
-widgets/tree_view.go
-widgets/tree_view_test.go
-widgets/selection_model.go
-widgets/selection_model_test.go
+components/tree_view.go
+components/tree_view_test.go
+components/selection_model.go
+components/selection_model_test.go
 ```
 
-Plus all `widgets/` from dashboard plan (ScrollView, ScrollBar).
+Plus all `components/` from dashboard plan (ScrollView, ScrollBar).
 
 ## Dependencies
 
@@ -253,10 +253,10 @@ func NewFilePicker() *FilePicker {
     fp := &FilePicker{
         expanded:  signal.New("picker-expanded", map[string]bool{}),
         selected:  signal.New("picker-selected", []string{}),
-        treeData:  signal.New[[]*widgets.TreeNode[FileInfo]](...),
+        treeData:  signal.New[[]*components.TreeNode[FileInfo]](...),
         scrollOff: signal.New("picker-scroll", 0),
     }
-    fp.tree = widgets.NewTreeView[FileInfo](
+    fp.tree = components.NewTreeView[FileInfo](
         fp.treeData, fp.expanded, fp.selected, fp.scrollOff,
         600, // viewport height
         fp.renderFileNode,
@@ -265,12 +265,12 @@ func NewFilePicker() *FilePicker {
     return fp
 }
 
-func (fp *FilePicker) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[FileInfo], error) {
+func (fp *FilePicker) loadDirectory(nodeID string, info FileInfo) ([]*components.TreeNode[FileInfo], error) {
     entries, err := os.ReadDir(info.Path)
     if err != nil { return nil, err }
-    nodes := make([]*widgets.TreeNode[FileInfo], 0)
+    nodes := make([]*components.TreeNode[FileInfo], 0)
     for _, e := range entries {
-        nodes = append(nodes, &widgets.TreeNode[FileInfo]{
+        nodes = append(nodes, &components.TreeNode[FileInfo]{
             ID:   filepath.Join(info.Path, e.Name()),
             Data: FileInfo{Name: e.Name(), Path: filepath.Join(info.Path, e.Name()), IsDir: e.IsDir()},
         })
@@ -336,10 +336,10 @@ Root node starts with `FileInfo{Name: "/", Path: "/", IsDir: true}`, `Children: 
 
 | Step | Depends on | Why |
 |------|-----------|-----|
-| 1–6. All framework gaps from dashboard plan | — | Shared widgets + interfaces |
+| 1–6. All framework gaps from dashboard plan | — | Shared components + interfaces |
 | 7. Tab/Shift+Tab focus cycling | EventPipeline | Keyboard nav |
-| 8. `SelectionModel` widget | signals | Used by TreeView and FilePicker |
-| 9. `TreeView[T]` widget | 5, 6, 8, Lifecycle | Virtualized tree with lazy loading |
+| 8. `SelectionModel` component | signals | Used by TreeView and FilePicker |
+| 9. `TreeView[T]` component | 5, 6, 8, Lifecycle | Virtualized tree with lazy loading |
 | 10. `DiffEngine` + go-difflib wrapper | — | Independent |
 | 11. `DiffPane` component | 5, 10 | Renders diff content |
 | 12. `DiffView` component | 5, 11, Lifecycle | Async compute + panes |
@@ -357,8 +357,8 @@ Root node starts with `FileInfo{Name: "/", Path: "/", IsDir: true}`, `Children: 
 
 1. Implement all framework gaps from dashboard plan (steps 1–6)
 2. Implement Tab/Shift+Tab focus cycling
-3. Implement `SelectionModel` in `widgets/`
-4. Implement `TreeView[T]` in `widgets/`
+3. Implement `SelectionModel` in `components/`
+4. Implement `TreeView[T]` in `components/`
 5. Implement `DiffEngine` with go-difflib
 6. Implement `DiffPane` (line rendering, gutter, per-hunk background)
 7. Implement `DiffView` (async compute, two-pane layout, shared offset)

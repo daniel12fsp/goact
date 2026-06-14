@@ -1,11 +1,11 @@
 package app
 
 import (
+	"toolkit/components"
 	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/signal"
 	"toolkit/ui"
-	"toolkit/widgets"
 )
 
 var (
@@ -32,7 +32,7 @@ var (
 // SampleInput is a stateful text input component.
 type SampleInput struct {
 	Binding *input.Binding
-	Field   *widgets.Input
+	Field   *components.Input
 	Label   *signal.Signal[string]
 }
 
@@ -41,13 +41,13 @@ func NewSampleInput(placeholder string) *SampleInput {
 	s := &SampleInput{
 		Label: signal.New(""),
 	}
-	s.Field = widgets.NewInput(widgets.InputConfig{
+	s.Field = components.NewInput(components.InputConfig{
 		InstanceKey: "sample:input-field",
 		Placeholder: placeholder,
-		Style: widgets.InputStyles{
-			Style:   widgets.StyleFromDescriptor(inputIdle),
-			Hover:   widgets.StyleFromDescriptor(inputHover),
-			Focused: widgets.StyleFromDescriptor(inputFocus),
+		Style: components.InputStyles{
+			Style:   components.StyleFromDescriptor(inputIdle),
+			Hover:   components.StyleFromDescriptor(inputHover),
+			Focused: components.StyleFromDescriptor(inputFocus),
 		},
 		ContainerOptions: []ui.Option{
 			ui.JustifyContent(flex.JustifyCenter),

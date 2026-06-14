@@ -1,8 +1,8 @@
-package widgets
+package components
 
 import "toolkit/styles"
 
-// Style is a sparse style override. Nil fields inherit the widget default;
+// Style is a sparse style override. Nil fields inherit the component default;
 // non-nil fields replace the default, including explicit zero values.
 type Style struct {
 	Background *styles.Color

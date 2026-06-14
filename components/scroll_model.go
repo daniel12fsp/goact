@@ -1,6 +1,6 @@
-package widgets
+package components
 
-// ScrollEventType names widget-level scroll events using HTML-like names.
+// ScrollEventType names component-level scroll events using HTML-like names.
 type ScrollEventType string
 
 const ScrollEventScroll ScrollEventType = "scroll"

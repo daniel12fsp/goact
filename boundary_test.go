@@ -33,7 +33,7 @@ var forbiddenInPackage = map[string][]string{
 	"apps/sample/app": {"toolkit/apps/sample/main", "toolkit/adapter", "toolkit/renderer"},
 
 	// component must not import adapters, renderers, or apps
-	"component": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"components": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
 
 	// flex must not import adapters, renderers, or apps
 	"flex": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
@@ -219,7 +219,7 @@ func TestImportBoundaries_AdapterPackagesAreIsolated(t *testing.T) {
 func TestImportBoundaries_RendererDoesNotImportOtherAdapter(t *testing.T) {
 	t.Parallel()
 
-	renderers := []string{"headless", "terminal", "x11", "fake"}
+	renderers := []string{"headless", "terminal", "x11"}
 	for _, r := range renderers {
 		dir := filepath.Join(repoRootBoundary, "renderer", r)
 		matches, err := filepath.Glob(filepath.Join(dir, "*.go"))

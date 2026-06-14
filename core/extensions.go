@@ -120,11 +120,11 @@ const (
 // DragEvent carries the payload of a drag-and-drop lifecycle event.
 type DragEvent struct {
 	Type      DragEventType
-	X, Y      int // pointer position relative to the target widget
+	X, Y      int // pointer position relative to the target component
 	Actions   DragAction
 	MIMETypes []string                          // available MIME types offered by the source
 	Data      func(mime string) ([]byte, error) // lazily read source data
-	Source    DragSource                        // the widget that initiated the drag
+	Source    DragSource                        // the component that initiated the drag
 	KeyState  ModifierKeyState                  // modifier keys held during the event
 }
 
@@ -137,13 +137,13 @@ type ModifierKeyState struct {
 	Super   bool
 }
 
-// DragSource identifies the widget that initiated a drag operation.
+// DragSource identifies the component that initiated a drag operation.
 type DragSource interface {
 	// SourceID returns a unique identifier for this source within its tree.
 	SourceID() string
 }
 
-// DropTarget is the contract for widgets that accept drops.
+// DropTarget is the contract for components that accept drops.
 type DropTarget interface {
 	// OnDragEnter is called when a drag enters the target. Return the set of
 	// supported actions or 0 to reject the drop.

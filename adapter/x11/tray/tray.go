@@ -792,8 +792,17 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 	if err := xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeInsert, window).Check(); err != nil {
 		h.emitDiagnosticErrorLocked("tray_item_change_save_set", err, "window=%d reason=%s", window, reason)
 	}
-	if err := xproto.UnmapWindowChecked(h.conn, window).Check(); err != nil {
-		h.emitDiagnosticErrorLocked("tray_item_unmap", err, "window=%d reason=%s", window, reason)
+
+	// During recovery the window is already mapped and visible on
+	// the root window. Unmapping here causes GDK-based clients
+	// (Slack, GTK apps) to tear down their internal GdkWindow
+	// tracking. When we later MapWindow, they crash on the
+	// now-invalid handle. Skip the unmap/remap cycle for adoptions;
+	// ReparentWindow handles the move atomically.
+	if reason != "adopt" {
+		if err := xproto.UnmapWindowChecked(h.conn, window).Check(); err != nil {
+			h.emitDiagnosticErrorLocked("tray_item_unmap", err, "window=%d reason=%s", window, reason)
+		}
 	}
 
 	err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, x, y).Check()
@@ -828,8 +837,10 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 		h.emitDiagnosticErrorLocked("tray_item_configure_size", err, "window=%d reason=%s", window, reason)
 	}
 
-	if err := xproto.MapWindowChecked(h.conn, window).Check(); err != nil {
-		h.emitDiagnosticErrorLocked("tray_item_map", err, "window=%d reason=%s", window, reason)
+	if reason != "adopt" {
+		if err := xproto.MapWindowChecked(h.conn, window).Check(); err != nil {
+			h.emitDiagnosticErrorLocked("tray_item_map", err, "window=%d reason=%s", window, reason)
+		}
 	}
 
 	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), XEmbedVersion)

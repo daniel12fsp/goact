@@ -4,12 +4,12 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"toolkit/components"
 	"toolkit/flex"
 	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
-	"toolkit/widgets"
 )
 
 // paneSide identifies which side of the diff a pane renders.
@@ -199,7 +199,7 @@ func (dv *DiffView) renderBody(visible []DiffLine, bodyHeight float64, absoluteS
 		dv.renderGutter(visible, bodyHeight, absoluteStart),
 		dv.renderPane(visible, paneRight, bodyHeight, absoluteStart, selectedLine),
 	}
-	if scrollbar := widgets.VerticalScrollbar(widgets.VerticalScrollbarConfig{
+	if scrollbar := components.VerticalScrollbar(components.VerticalScrollbarConfig{
 		InstanceKey:    "difftool:scrollbar",
 		Total:          totalLines,
 		Visible:        visibleCount,

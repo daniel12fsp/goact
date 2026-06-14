@@ -88,9 +88,9 @@ This section records the selected option-1 decisions and supersedes conflicting 
 
 - Resources MUST use typed handles. Adapters/plugins provide loaders for fonts, images, icons, and external assets. Results return through scheduled UI messages.
 - Renderer/resource failures MUST surface as typed diagnostics plus resource state changes. Widgets render deterministic fallbacks.
-- Renderers MUST report typed limits/capabilities. Core/widgets choose fallbacks or diagnostics without silent backend-specific behavior changes.
+- Renderers MUST report typed limits/capabilities. Core/components choose fallbacks or diagnostics without silent backend-specific behavior changes.
 - Adapters MUST expose typed capability structs and feature flags at startup and on change.
-- Native controls MAY exist only as adapter/plugin-provided widgets implementing the same core contracts and declaring platform constraints.
+- Native controls MAY exist only as adapter/plugin-provided components implementing the same core contracts and declaring platform constraints.
 
 ### Required Platform Families
 

@@ -1,4 +1,4 @@
-package widgets
+package components
 
 import (
 	"toolkit/core"
@@ -15,7 +15,7 @@ type ModalButton struct {
 	Primary bool // first primary button fires on Enter key
 }
 
-// Modal is a generic overlay dialog widget.
+// Modal is a generic overlay dialog component.
 // It renders a backdrop-dimming overlay with a centered dialog box
 // containing a title, body content, and action buttons.
 type Modal struct {
@@ -28,7 +28,7 @@ type Modal struct {
 	dirty      func()
 }
 
-// NewModal creates a new Modal widget.
+// NewModal creates a new Modal component.
 func NewModal(
 	visible *signal.Signal[bool],
 	title string,

@@ -1,4 +1,4 @@
-package widgets
+package components
 
 import (
 	"unicode/utf8"
@@ -11,7 +11,7 @@ import (
 	"toolkit/ui"
 )
 
-// InputEventType names widget-level input events using HTML-like names.
+// InputEventType names component-level input events using HTML-like names.
 type InputEventType string
 
 const (
@@ -59,7 +59,7 @@ type InputConfig struct {
 	OnKeyDown        ui.EventHandler
 }
 
-// Input is a reusable, stateful, single-line text input widget.
+// Input is a reusable, stateful, single-line text input component.
 type Input struct {
 	Binding *textinput.Binding
 
@@ -72,7 +72,7 @@ type Input struct {
 	events       []InputEvent
 }
 
-// NewInput creates a reusable text input with widget-owned UI state.
+// NewInput creates a reusable text input with component-owned UI state.
 func NewInput(cfg InputConfig) *Input {
 	if cfg.InstanceKey == "" {
 		cfg.InstanceKey = "input"
@@ -115,7 +115,7 @@ func (w *Input) SetValue(value string) {
 	w.Binding.SetText(value)
 }
 
-// DrainEvents returns queued widget events and clears the queue.
+// DrainEvents returns queued component events and clears the queue.
 func (w *Input) DrainEvents() []InputEvent {
 	if w == nil || len(w.events) == 0 {
 		return nil

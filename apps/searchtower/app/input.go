@@ -1,11 +1,11 @@
 package app
 
 import (
+	"toolkit/components"
 	"toolkit/flex"
 	"toolkit/input"
 	"toolkit/render"
 	"toolkit/ui"
-	"toolkit/widgets"
 )
 
 const inputKey = "search-tower:input"
@@ -15,7 +15,7 @@ const inputKey = "search-tower:input"
 // via callbacks.
 type SearchInput struct {
 	Binding *input.Binding
-	Field   *widgets.Input
+	Field   *components.Input
 
 	// Callbacks set by the tower.
 	onChanged  func(query string)
@@ -25,13 +25,13 @@ type SearchInput struct {
 // NewSearchInput creates a search input with the given placeholder.
 func NewSearchInput(placeholder string) *SearchInput {
 	si := &SearchInput{}
-	si.Field = widgets.NewInput(widgets.InputConfig{
+	si.Field = components.NewInput(components.InputConfig{
 		InstanceKey: inputKey,
 		Placeholder: placeholder,
 		AutoFocus:   true,
-		Style: widgets.InputStyles{
-			Style:   widgets.StyleFromDescriptor(inputIdle),
-			Focused: widgets.StyleFromDescriptor(inputFocus),
+		Style: components.InputStyles{
+			Style:   components.StyleFromDescriptor(inputIdle),
+			Focused: components.StyleFromDescriptor(inputFocus),
 		},
 		ContainerOptions: []ui.Option{
 			ui.JustifyContent(flex.JustifyCenter),

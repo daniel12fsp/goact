@@ -5,13 +5,13 @@ import (
 	"os"
 	"path/filepath"
 
+	"toolkit/components"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/styles"
 	"toolkit/ui"
-	"toolkit/widgets"
 )
 
 // bufferSnapshot captures the mutable diff state for undo/redo.
@@ -72,10 +72,10 @@ type App struct {
 	leftPath       *signal.Signal[string]
 	rightPath      *signal.Signal[string]
 	confirmVisible *signal.Signal[bool]
-	confirmModal   *widgets.Modal
-	leftTree       *widgets.TreeView[FileInfo]
-	rightTree      *widgets.TreeView[FileInfo]
-	activeTree     *widgets.TreeView[FileInfo] // which tree receives nav events
+	confirmModal   *components.Modal
+	leftTree       *components.TreeView[FileInfo]
+	rightTree      *components.TreeView[FileInfo]
+	activeTree     *components.TreeView[FileInfo] // which tree receives nav events
 	rootPath       string
 }
 
@@ -152,23 +152,23 @@ func newPicker(rootPath string) *App {
 
 	fi := FileInfo{Name: rootPath, Path: rootPath, IsDir: true}
 
-	m.leftTree = widgets.NewTreeView[FileInfo](m.renderFileNode("L"), m.loadDirectory)
-	m.leftTree.SetData([]*widgets.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
+	m.leftTree = components.NewTreeView[FileInfo](m.renderFileNode("L"), m.loadDirectory)
+	m.leftTree.SetData([]*components.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
 	m.leftTree.SetSelected([]string{rootPath})
 	m.leftTree.SetDirtyCallback(func() { m.markDirty() })
 
-	m.rightTree = widgets.NewTreeView[FileInfo](m.renderFileNode("R"), m.loadDirectory)
-	m.rightTree.SetData([]*widgets.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
+	m.rightTree = components.NewTreeView[FileInfo](m.renderFileNode("R"), m.loadDirectory)
+	m.rightTree.SetData([]*components.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
 	m.rightTree.SetSelected([]string{rootPath})
 	m.rightTree.SetDirtyCallback(func() { m.markDirty() })
 
 	m.activeTree = m.leftTree
 
-	m.confirmModal = widgets.NewModal(
+	m.confirmModal = components.NewModal(
 		confirmVisible,
 		"Compare?",
 		nil, // body set dynamically in Render
-		[]widgets.ModalButton{
+		[]components.ModalButton{
 			{Label: "Compare", OnClick: func() { m.onConfirm() }, Primary: true},
 			{Label: "Cancel", OnClick: func() { m.onConfirmCancel() }},
 		},
@@ -733,8 +733,8 @@ func (m *App) renderPicker(vp flex.Rect) *ui.Node {
 }
 
 // renderFileNode returns a TreeView render function for the given side.
-func (m *App) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int, bool, bool) *ui.Node {
-	return func(node widgets.TreeNode[FileInfo], depth int, expanded, isSelected bool) *ui.Node {
+func (m *App) renderFileNode(side string) func(components.TreeNode[FileInfo], int, bool, bool) *ui.Node {
+	return func(node components.TreeNode[FileInfo], depth int, expanded, isSelected bool) *ui.Node {
 		pathSig := m.leftPath
 		if side == "R" {
 			pathSig = m.rightPath
@@ -816,21 +816,21 @@ func (m *App) renderFileNode(side string) func(widgets.TreeNode[FileInfo], int, 
 }
 
 // loadDirectory reads directory contents for lazy tree loading.
-func (m *App) loadDirectory(nodeID string, info FileInfo) ([]*widgets.TreeNode[FileInfo], error) {
+func (m *App) loadDirectory(nodeID string, info FileInfo) ([]*components.TreeNode[FileInfo], error) {
 	entries, err := os.ReadDir(info.Path)
 	if err != nil && len(entries) == 0 {
 		return nil, err
 	}
 
-	nodes := make([]*widgets.TreeNode[FileInfo], 0, len(entries))
+	nodes := make([]*components.TreeNode[FileInfo], 0, len(entries))
 	for _, e := range entries {
 		fullPath := filepath.Join(info.Path, e.Name())
 		isDir := e.IsDir()
-		var childNodes []*widgets.TreeNode[FileInfo]
+		var childNodes []*components.TreeNode[FileInfo]
 		if !isDir {
-			childNodes = []*widgets.TreeNode[FileInfo]{}
+			childNodes = []*components.TreeNode[FileInfo]{}
 		}
-		nodes = append(nodes, &widgets.TreeNode[FileInfo]{
+		nodes = append(nodes, &components.TreeNode[FileInfo]{
 			ID:       fullPath,
 			Data:     FileInfo{Name: e.Name(), Path: fullPath, IsDir: isDir},
 			Children: childNodes,
@@ -891,7 +891,7 @@ func (m *App) collapseOrGoUp() {
 	parent := filepath.Dir(id)
 	if parent != id && parent != "." {
 		for _, n := range m.activeTree.Data() {
-			if found := findNodeByID([]*widgets.TreeNode[FileInfo]{n}, parent); found != nil {
+			if found := findNodeByID([]*components.TreeNode[FileInfo]{n}, parent); found != nil {
 				m.activeTree.SetSelected([]string{parent})
 				m.markDirty()
 				return
@@ -1045,7 +1045,7 @@ func (m *App) confirmBodyNode(left, right string) *ui.Node {
 	)
 }
 
-func findNodeByID(nodes []*widgets.TreeNode[FileInfo], nodeID string) *widgets.TreeNode[FileInfo] {
+func findNodeByID(nodes []*components.TreeNode[FileInfo], nodeID string) *components.TreeNode[FileInfo] {
 	for _, n := range nodes {
 		if n.ID == nodeID {
 			return n

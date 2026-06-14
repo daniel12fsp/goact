@@ -13,8 +13,6 @@ import (
 // forbiddenPrefixes lists import paths that core must never depend on.
 // These represent architectural layers that must sit below or beside core.
 var forbiddenPrefixes = []string{
-	"toolkit/adapter/fake",
-	"toolkit/renderer/fake",
 	"toolkit/adapter",
 	"toolkit/renderer",
 	"toolkit/renderer/x11",
@@ -114,13 +112,13 @@ func TestCoreOnlyImportsAllowedPackages(t *testing.T) {
 	}
 }
 
-// TestComponentDoesNotImportForbiddenPackages verifies that component/
+// TestComponentsDoesNotImportForbiddenPackages verifies that components/
 // only imports render (its allowed dependency) plus stdlib.
-func TestComponentDoesNotImportForbiddenPackages(t *testing.T) {
+func TestComponentsDoesNotImportForbiddenPackages(t *testing.T) {
 	t.Parallel()
 
 	root := repoRoot()
-	matches, err := filepath.Glob(filepath.Join(root, "component/*.go"))
+	matches, err := filepath.Glob(filepath.Join(root, "components/*.go"))
 	if err != nil {
 		t.Fatalf("glob component/*.go: %v", err)
 	}
@@ -284,7 +282,7 @@ func TestRendererDoesNotImportAdapter(t *testing.T) {
 		"terminal": "toolkit/adapter/terminal",
 	}
 
-	rendererDirs := []string{"headless", "terminal", "x11", "fake"}
+	rendererDirs := []string{"headless", "terminal", "x11"}
 
 	for _, r := range rendererDirs {
 		dir := filepath.Join(root, "renderer", r)
@@ -360,32 +358,5 @@ func TestHeadlessAdapterProvidesSeamForTesting(t *testing.T) {
 	rendererTests, err := filepath.Glob(filepath.Join(root, "renderer/headless/*_test.go"))
 	if err != nil || len(rendererTests) == 0 {
 		t.Error("renderer/headless: no test files found")
-	}
-}
-
-// TestFakeDocsAreDeprecated verifies that the deprecated fake packages
-// (adapter/fake, renderer/fake) contain doc comments pointing to the
-// replacement (testkit and headless packages).
-func TestFakeDocsAreDeprecated(t *testing.T) {
-	t.Parallel()
-
-	root := repoRoot()
-
-	adapterFake := filepath.Join(root, "adapter/fake/doc.go")
-	data, err := os.ReadFile(adapterFake)
-	if err != nil {
-		t.Fatalf("read adapter/fake/doc.go: %v", err)
-	}
-	if !strings.Contains(string(data), "deprecated") {
-		t.Error("adapter/fake/doc.go must mark package as deprecated")
-	}
-
-	rendererFake := filepath.Join(root, "renderer/fake/doc.go")
-	data, err = os.ReadFile(rendererFake)
-	if err != nil {
-		t.Fatalf("read renderer/fake/doc.go: %v", err)
-	}
-	if !strings.Contains(string(data), "deprecated") {
-		t.Error("renderer/fake/doc.go must mark package as deprecated")
 	}
 }

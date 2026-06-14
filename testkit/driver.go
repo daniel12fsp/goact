@@ -1,5 +1,5 @@
-// Package testkit provides deterministic test helpers that replace the
-// deprecated adapter/fake and renderer/fake packages.
+// Package testkit provides deterministic test helpers for fake platform
+// behavior and frame recording.
 //
 // Use testkit.Driver for fake platform behavior and testkit.Renderer for
 // fake frame recording. For offscreen headless rasterization use
@@ -25,8 +25,6 @@ const (
 
 // Driver implements core.Driver for deterministic testing.
 // All calls are recorded for later inspection.
-//
-// This replaces the deprecated adapter/fake package.
 type Driver struct {
 	width  int
 	height int

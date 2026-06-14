@@ -1,4 +1,4 @@
-package widgets
+package components
 
 import (
 	"context"
@@ -24,7 +24,7 @@ type treeFlatItem[T any] struct {
 	hasChildren bool
 }
 
-// TreeView is a generic virtualized tree widget with lazy loading.
+// TreeView is a generic virtualized tree component with lazy loading.
 // It implements ui.Component for rendering.
 // All access to data, expanded, selected, scrollOff is protected by mu.
 type TreeView[T any] struct {

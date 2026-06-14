@@ -1,4 +1,4 @@
-package widgets
+package components
 
 // SelectionModel manages a list of selected IDs with optional multi-select.
 type SelectionModel struct {

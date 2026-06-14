@@ -5,13 +5,13 @@ import (
 	"sort"
 	"sync"
 
+	"toolkit/components"
 	"toolkit/core"
 	"toolkit/ferror"
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
 	"toolkit/signal"
 	"toolkit/ui"
-	"toolkit/widgets"
 )
 
 const (
@@ -248,7 +248,7 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 		return listCol
 	}
 
-	bar := widgets.VerticalScrollbar(widgets.VerticalScrollbarConfig{
+	bar := components.VerticalScrollbar(components.VerticalScrollbarConfig{
 		InstanceKey: "search-tower:scrollbar",
 		Total:       total,
 		Visible:     visible,

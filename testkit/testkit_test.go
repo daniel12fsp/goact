@@ -2,11 +2,6 @@ package testkit
 
 import (
 	"errors"
-	"go/parser"
-	"go/token"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -1102,59 +1097,6 @@ func TestRuntimeSnapshotWithDiagnosticsCapturesImage(t *testing.T) {
 	if img[0] != 255 || img[1] != 0 || img[2] != 0 || img[3] != 0 {
 		t.Errorf("pixel(0,0) = [%d,%d,%d,%d], want [255,0,0,0]",
 			img[0], img[1], img[2], img[3])
-	}
-}
-
-// ──────────────────────────────────────────────
-// Import validation: testkit must not import deprecated fake packages.
-// ──────────────────────────────────────────────
-
-func TestTestkitImportsNotFromFake(t *testing.T) {
-	t.Parallel()
-
-	root := func() string {
-		dir, err := os.Getwd()
-		if err != nil {
-			return "."
-		}
-		for {
-			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-				return dir
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				return "."
-			}
-			dir = parent
-		}
-	}()
-
-	testkitDir := filepath.Join(root, "testkit")
-	matches, err := filepath.Glob(filepath.Join(testkitDir, "*.go"))
-	if err != nil {
-		t.Fatalf("glob testkit/*.go: %v", err)
-	}
-
-	forbiddenPrefixes := []string{
-		"toolkit/adapter/fake",
-		"toolkit/renderer/fake",
-	}
-
-	fset := token.NewFileSet()
-	for _, path := range matches {
-		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Errorf("parse %s: %v", path, err)
-			continue
-		}
-		for _, imp := range f.Imports {
-			raw := strings.Trim(imp.Path.Value, `"`)
-			for _, forbid := range forbiddenPrefixes {
-				if strings.HasPrefix(raw, forbid) {
-					t.Errorf("%s imports deprecated fake package %q", filepath.Base(path), raw)
-				}
-			}
-		}
 	}
 }
 

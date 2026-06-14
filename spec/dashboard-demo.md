@@ -13,18 +13,18 @@ System dashboard with 4 independent panels (CPU, Memory, Disk, Network), each ow
 | `Lifecycle` interface in `core/` | `type Lifecycle interface { Mount(ctx context.Context) error; Unmount() }` |
 | `Converter` stateful in `ui/` | `ui.Convert` becomes method on `Converter` struct tracking mounted identity set across frames |
 | `DrawOp.Clip Rect` in `core/` or `layout/` | Clip rect field on `DrawOp`; layout propagates intersected clip rects |
-| `ScrollView` in `widgets/` | Wraps child content, owns `*signal.Signal[int]` offset, applies clip rect, dispatches wheel events |
-| `ScrollBar` in `widgets/` | Reads offset + content/viewport height from ScrollView's signal, writes back via `signal.Set` on drag/click |
+| `ScrollView` in `components/` | Wraps child content, owns `*signal.Signal[int]` offset, applies clip rect, dispatches wheel events |
+| `ScrollBar` in `components/` | Reads offset + content/viewport height from ScrollView's signal, writes back via `signal.Set` on drag/click |
 
 ## New Packages
 
 ```
-widgets/           — framework-provided composable widgets
-widgets/doc.go
-widgets/scroll_view.go
-widgets/scroll_view_test.go
-widgets/scroll_bar.go
-widgets/scroll_bar_test.go
+components/           — framework-provided composable components
+components/doc.go
+components/scroll_view.go
+components/scroll_view_test.go
+components/scroll_bar.go
+components/scroll_bar_test.go
 ```
 
 ## App Structure
@@ -195,8 +195,8 @@ Thumb drag: adjust offset by drag delta.
 | 2. `signal.Set` Track warning | — | Independent invariant |
 | 3. `Lifecycle` interface + `Converter` mount tracking | — | Foundation for goroutine management |
 | 4. `DrawOp.Clip` | — | Needed by ScrollView |
-| 5. `ScrollView` widget | 1, 4 | First composed widget |
-| 6. `ScrollBar` widget | 5 | Reads ScrollView's offset signal |
+| 5. `ScrollView` component | 1, 4 | First composed component |
+| 6. `ScrollBar` component | 5 | Reads ScrollView's offset signal |
 | 7. Dashboard data services + fakes | — | Independent |
 | 8. Dashboard panels (CPU, Memory, Disk, Network) | 3, 7 | Each panel uses Lifecycle + service |
 | 9. Dashboard screen (AppDefinition) | 5, 6, 8 | Composes panels in ScrollView |
@@ -214,7 +214,7 @@ Thumb drag: adjust offset by drag delta.
 3. Implement `Lifecycle` interface in `core/`
 4. Make `ui.Convert` stateful (`Converter` struct)
 5. Add `DrawOp.Clip` to layout pipeline
-6. Implement `ScrollView` + `ScrollBar` in `widgets/`
+6. Implement `ScrollView` + `ScrollBar` in `components/`
 7. Implement data service interfaces + `/proc` Linux implementations + fakes
 8. Implement 4 dashboard panels
 9. Implement dashboard screen + main.go

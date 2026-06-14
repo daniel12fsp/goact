@@ -1,4 +1,4 @@
-package widgets
+package components
 
 import (
 	"toolkit/core"
@@ -17,7 +17,7 @@ type ButtonStyles struct {
 	Error        *Style
 }
 
-// ButtonConfig describes a reusable button widget.
+// ButtonConfig describes a reusable button component.
 type ButtonConfig struct {
 	Label       string
 	InstanceKey ui.InstanceKey
