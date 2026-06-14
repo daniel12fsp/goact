@@ -29,6 +29,11 @@ var (
 	ErrInvalidWindowID = errors.New("invalid bar window ID")
 )
 
+const (
+	recoveryScanAttempts = 5
+	recoveryScanInterval = 50 * time.Millisecond
+)
+
 // Host implements core.TrayService using the freedesktop.org system tray
 // protocol over an independent X11 connection.
 type Host struct {
@@ -120,6 +125,9 @@ func (h *Host) Start(windowID uintptr) error {
 	h.screenNum = 0
 	h.trayAtom = 0
 	h.barWindow = xproto.Window(windowID)
+	h.ownerWindow = 0
+	h.icons = nil
+	h.deadDock = make(map[xproto.Window]int)
 
 	ownerWin, err := h.createOwnerWindow()
 	if err != nil {
@@ -145,7 +153,7 @@ func (h *Host) Start(windowID uintptr) error {
 
 	h.owning = true
 	h.started = true
-	h.adoptExistingIconsLocked()
+	h.recoverExistingIconsLocked()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
@@ -172,7 +180,6 @@ func (h *Host) Stop() error {
 
 	conn := h.conn
 	doneChan := h.doneChan
-	icons := h.icons
 	h.icons = nil
 	h.deadDock = nil
 
@@ -180,16 +187,20 @@ func (h *Host) Stop() error {
 	// destroys the bar window. Docked client windows remain in the save-set;
 	// X11 reparents them when the bar window goes away, which lets the next tray
 	// host adopt surviving XEmbed tray windows instead of making Slack exit.
-	_ = icons
 	if conn != nil {
 		trayAtom, aErr := h.getTrayAtom()
-		if aErr == nil && trayAtom != 0 {
+		if aErr != nil {
+			h.emitDiagnosticErrorLocked("tray_stop_get_selection_atom", aErr, "owner_window=%d", h.ownerWindow)
+		} else if trayAtom != 0 {
 			ownerReply, ownerErr := xproto.GetSelectionOwner(conn, trayAtom).Reply()
-			if ownerErr == nil && ownerReply.Owner == h.ownerWindow {
+			if ownerErr != nil {
+				h.emitDiagnosticErrorLocked("tray_stop_get_selection_owner", ownerErr, "tray_atom=%d owner_window=%d", trayAtom, h.ownerWindow)
+			} else if ownerReply.Owner == h.ownerWindow {
 				if err := xproto.SetSelectionOwnerChecked(conn, 0, trayAtom, xproto.TimeCurrentTime).Check(); err != nil {
-					_ = err
+					h.emitDiagnosticErrorLocked("tray_stop_release_selection", err, "tray_atom=%d owner_window=%d", trayAtom, h.ownerWindow)
 				}
 				conn.Sync()
+				h.emitDiagnosticLocked("tray_stop_release_selection", "tray_atom=%d owner_window=%d", trayAtom, h.ownerWindow)
 			}
 		}
 	}
@@ -207,10 +218,12 @@ func (h *Host) Stop() error {
 	h.mu.Unlock()
 
 	// Wait for the event-loop goroutine to terminate now that the
-	// connection is closed.
-	select {
-	case <-doneChan:
-	case <-time.After(1 * time.Second):
+	// connection is closed. Unit-test and failed-start states may not have one.
+	if conn != nil {
+		select {
+		case <-doneChan:
+		case <-time.After(1 * time.Second):
+		}
 	}
 
 	return nil
@@ -295,7 +308,7 @@ func (h *Host) createOwnerWindow() (xproto.Window, error) {
 	).Check()
 	if err != nil {
 		if dErr := xproto.DestroyWindowChecked(conn, ownerWindow).Check(); dErr != nil {
-			_ = dErr
+			h.emitDiagnosticErrorLocked("tray_owner_destroy_after_create_failure", dErr, "owner_window=%d", ownerWindow)
 		}
 		return 0, fmt.Errorf("tray: ChangeWindowAttributes for owner: %w", err)
 	}
@@ -308,7 +321,7 @@ func (h *Host) destroyOwnerWindow() {
 		return
 	}
 	if err := xproto.DestroyWindowChecked(h.conn, h.ownerWindow).Check(); err != nil {
-		_ = err
+		h.emitDiagnosticErrorLocked("tray_owner_destroy", err, "owner_window=%d", h.ownerWindow)
 	}
 	h.ownerWindow = 0
 }
@@ -366,10 +379,25 @@ func (h *Host) getTrayAtom() (xproto.Atom, error) {
 }
 
 func (h *Host) emitDiagnosticLocked(operation, format string, args ...interface{}) {
+	h.emitDiagnosticSeverityLocked(operation, "info", format, args...)
+}
+
+func (h *Host) emitDiagnosticErrorLocked(operation string, err error, format string, args ...interface{}) {
+	if err == nil {
+		return
+	}
+	msg := fmt.Sprintf(format, args...)
+	if msg != "" {
+		msg += " "
+	}
+	h.emitDiagnosticSeverityLocked(operation, "error", "%serror=%q", msg, err.Error())
+}
+
+func (h *Host) emitDiagnosticSeverityLocked(operation, severity, format string, args ...interface{}) {
 	if !h.diagnostics {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "diagnostic source=traybar operation=%s severity=info %s\n", operation, fmt.Sprintf(format, args...))
+	fmt.Fprintf(os.Stderr, "diagnostic source=traybar operation=%s severity=%s %s\n", operation, severity, fmt.Sprintf(format, args...))
 }
 
 func (h *Host) describeIconWindow(window xproto.Window) (name, class, title string) {
@@ -407,7 +435,11 @@ func (h *Host) windowPropertyBytes(window xproto.Window, propertyName string, le
 		return nil
 	}
 	reply, err := xproto.GetProperty(h.conn, false, window, atom, xproto.GetPropertyTypeAny, 0, length).Reply()
-	if err != nil || reply == nil || len(reply.Value) == 0 {
+	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_window_property", err, "window=%d property=%q", window, propertyName)
+		return nil
+	}
+	if reply == nil || len(reply.Value) == 0 {
 		return nil
 	}
 	return reply.Value
@@ -430,6 +462,7 @@ func (h *Host) acquireSelection() error {
 
 	h.sendManagerMessage(managerAtom, trayAtom)
 	h.conn.Sync()
+	h.emitDiagnosticLocked("tray_selection_manager_notify", "stage=before_acquire tray_atom=%d owner_window=%d", trayAtom, h.ownerWindow)
 
 	currentOwner, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
 	if err != nil {
@@ -437,6 +470,7 @@ func (h *Host) acquireSelection() error {
 	}
 
 	if currentOwner.Owner != 0 && currentOwner.Owner != h.ownerWindow {
+		h.emitDiagnosticLocked("tray_selection_busy", "tray_atom=%d current_owner=%d owner_window=%d", trayAtom, currentOwner.Owner, h.ownerWindow)
 		if !h.waitForSelectionRelease(trayAtom) {
 			return ErrSelectionOwned
 		}
@@ -458,6 +492,7 @@ func (h *Host) acquireSelection() error {
 
 	h.sendManagerMessage(managerAtom, trayAtom)
 	h.conn.Sync()
+	h.emitDiagnosticLocked("tray_selection_acquired", "tray_atom=%d owner_window=%d", trayAtom, h.ownerWindow)
 
 	return nil
 }
@@ -492,7 +527,9 @@ func (h *Host) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 		Data:   data,
 	}
 
-	xproto.SendEvent(h.conn, false, h.screen.Root, xproto.EventMaskStructureNotify, string(ev.Bytes()))
+	if err := xproto.SendEventChecked(h.conn, false, h.screen.Root, xproto.EventMaskStructureNotify, string(ev.Bytes())).Check(); err != nil {
+		h.emitDiagnosticErrorLocked("tray_selection_manager_notify", err, "root=%d tray_atom=%d owner_window=%d", h.screen.Root, trayAtom, h.ownerWindow)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +553,7 @@ func (h *Host) eventLoop(ctx context.Context, conn *xgb.Conn, stopChan <-chan st
 			h.mu.Lock()
 			if h.conn == conn {
 				h.owning = false
+				h.emitDiagnosticErrorLocked("tray_event_loop", err, "state=active")
 			}
 			h.mu.Unlock()
 			return
@@ -608,7 +646,7 @@ func (h *Host) handleConfigureRequest(ev xproto.ConfigureRequestEvent) {
 			safeIntToUint32(h.iconSize),
 		},
 	).Check(); err != nil {
-		_ = err
+		h.emitDiagnosticErrorLocked("tray_configure_icon", err, "window=%d", ev.Window)
 	}
 }
 
@@ -621,6 +659,7 @@ func (h *Host) handleSelectionClear(ev xproto.SelectionClearEvent) {
 		var err error
 		trayAtom, err = h.getTrayAtom()
 		if err != nil {
+			h.emitDiagnosticErrorLocked("tray_selection_clear_get_atom", err, "selection=%d", ev.Selection)
 			return
 		}
 	}
@@ -633,31 +672,94 @@ func (h *Host) handleSelectionClear(ev xproto.SelectionClearEvent) {
 // Icon docking / undocking
 // ---------------------------------------------------------------------------
 
-func (h *Host) adoptExistingIconsLocked() {
-	if h.conn == nil || h.screen == nil {
-		return
-	}
-	tree, err := xproto.QueryTree(h.conn, h.screen.Root).Reply()
-	if err != nil || tree == nil {
-		return
-	}
-	for _, window := range tree.Children {
-		if !h.isCandidateTrayIconLocked(window) {
-			continue
-		}
-		h.dockIconLocked(window, "adopt")
-	}
+type recoveryScanResult struct {
+	candidates int
+	attached   int
 }
 
-func (h *Host) isCandidateTrayIconLocked(window xproto.Window) bool {
-	if window == 0 || window == h.ownerWindow || window == h.barWindow || h.icons.findIndex(window) >= 0 {
-		return false
+func (h *Host) recoverExistingIconsLocked() {
+	if h.conn == nil || h.screen == nil || !h.started || !h.owning {
+		h.emitDiagnosticLocked("tray_recovery_skip", "reason=inactive")
+		return
+	}
+
+	h.emitDiagnosticLocked("tray_recovery_start", "attempts=%d interval_ms=%d", recoveryScanAttempts, recoveryScanInterval.Milliseconds())
+	for attempt := 1; attempt <= recoveryScanAttempts; attempt++ {
+		result := h.adoptExistingIconsLocked(attempt)
+		h.emitDiagnosticLocked("tray_recovery_scan", "attempt=%d candidates=%d attached=%d icon_count=%d", attempt, result.candidates, result.attached, len(h.icons))
+		if result.attached > 0 {
+			h.emitDiagnosticLocked("tray_recovery_complete", "result=attached attempt=%d icon_count=%d", attempt, len(h.icons))
+			return
+		}
+		if attempt < recoveryScanAttempts {
+			time.Sleep(recoveryScanInterval)
+		}
+	}
+	h.emitDiagnosticLocked("tray_recovery_complete", "result=no_attach icon_count=%d", len(h.icons))
+}
+
+func (h *Host) adoptExistingIconsLocked(attempt int) recoveryScanResult {
+	var result recoveryScanResult
+	if h.conn == nil || h.screen == nil {
+		return result
+	}
+	tree, err := xproto.QueryTree(h.conn, h.screen.Root).Reply()
+	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_recovery_query_tree", err, "attempt=%d root=%d", attempt, h.screen.Root)
+		return result
+	}
+	if tree == nil {
+		h.emitDiagnosticLocked("tray_recovery_query_tree", "attempt=%d result=nil_tree root=%d", attempt, h.screen.Root)
+		return result
+	}
+	for _, window := range tree.Children {
+		candidate, reason := h.isCandidateTrayIconLocked(window)
+		if !candidate {
+			h.emitDiagnosticLocked("tray_recovery_candidate_reject", "attempt=%d window=%d reason=%s", attempt, window, reason)
+			continue
+		}
+		result.candidates++
+		before := len(h.icons)
+		h.emitDiagnosticLocked("tray_recovery_candidate", "attempt=%d window=%d", attempt, window)
+		h.dockIconLocked(window, "adopt")
+		if len(h.icons) > before {
+			result.attached++
+		}
+	}
+	return result
+}
+
+func (h *Host) isCandidateTrayIconLocked(window xproto.Window) (bool, string) {
+	if window == 0 {
+		return false, "zero_window"
+	}
+	if window == h.ownerWindow {
+		return false, "owner_window"
+	}
+	if window == h.barWindow {
+		return false, "bar_window"
+	}
+	if h.icons.findIndex(window) >= 0 {
+		return false, "already_tracked"
 	}
 	geo, err := xproto.GetGeometry(h.conn, xproto.Drawable(window)).Reply()
-	if err != nil || geo == nil || geo.Width == 0 || geo.Height == 0 {
-		return false
+	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_recovery_candidate_geometry", err, "window=%d", window)
+		return false, "geometry_error"
 	}
-	return len(h.windowPropertyBytes(window, AtomXEmbedInfo, 2)) > 0 && geo.Width <= 64 && geo.Height <= 64
+	if geo == nil {
+		return false, "nil_geometry"
+	}
+	if geo.Width == 0 || geo.Height == 0 {
+		return false, "zero_geometry"
+	}
+	if geo.Width > 64 || geo.Height > 64 {
+		return false, "oversize"
+	}
+	if len(h.windowPropertyBytes(window, AtomXEmbedInfo, 2)) == 0 {
+		return false, "missing_xembed_info"
+	}
+	return true, "candidate"
 }
 
 func (h *Host) dockIcon(window xproto.Window) {
@@ -669,30 +771,35 @@ func (h *Host) dockIcon(window xproto.Window) {
 
 func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 	if h.conn == nil || h.screen == nil || !h.started || !h.owning || h.barWindow == 0 {
+		h.emitDiagnosticLocked("tray_item_dock_skip", "window=%d reason=inactive request_reason=%s", window, reason)
 		return
 	}
 	if h.icons.findIndex(window) >= 0 {
+		h.emitDiagnosticLocked("tray_item_dock_skip", "window=%d reason=already_tracked request_reason=%s", window, reason)
 		return
 	}
 
 	if !h.checkDeadDock(window) {
+		h.emitDiagnosticLocked("tray_item_dock_skip", "window=%d reason=dead_window request_reason=%s", window, reason)
 		return
 	}
 
 	name, class, title := h.describeIconWindow(window)
 	icon := newTrayIcon(window, name)
 	x, y := h.iconPosition(len(h.icons))
+	h.emitDiagnosticLocked("tray_item_dock_attempt", "window=%d reason=%s name=%q class=%q title=%q x=%d y=%d", window, reason, name, class, title, x, y)
 
 	if err := xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeInsert, window).Check(); err != nil {
-		_ = err
+		h.emitDiagnosticErrorLocked("tray_item_change_save_set", err, "window=%d reason=%s", window, reason)
 	}
 	if err := xproto.UnmapWindowChecked(h.conn, window).Check(); err != nil {
-		_ = err
+		h.emitDiagnosticErrorLocked("tray_item_unmap", err, "window=%d reason=%s", window, reason)
 	}
 
 	err := xproto.ReparentWindowChecked(h.conn, window, h.barWindow, x, y).Check()
 	if err != nil {
-		h.deadDock[window]++
+		h.incrementDeadDock(window)
+		h.emitDiagnosticErrorLocked("tray_item_reparent", err, "window=%d bar_window=%d reason=%s", window, h.barWindow, reason)
 		return
 	}
 	delete(h.deadDock, window)
@@ -703,23 +810,27 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 		if err := xproto.ChangeWindowAttributesChecked(h.conn, window,
 			xproto.CwBackPixel, []uint32{alloc.Pixel},
 		).Check(); err != nil {
-			_ = err
+			h.emitDiagnosticErrorLocked("tray_item_set_background", err, "window=%d reason=%s", window, reason)
 		}
+	} else {
+		h.emitDiagnosticErrorLocked("tray_item_alloc_background", aerr, "window=%d reason=%s", window, reason)
 	}
 	if err := xproto.ChangeWindowAttributesChecked(h.conn, window,
 		xproto.CwEventMask,
 		[]uint32{xproto.EventMaskStructureNotify | xproto.EventMaskPropertyChange},
 	).Check(); err != nil {
-		_ = err
+		h.emitDiagnosticErrorLocked("tray_item_set_event_mask", err, "window=%d reason=%s", window, reason)
 	}
 	if err := xproto.ConfigureWindowChecked(h.conn, window,
 		xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
 		[]uint32{safeIntToUint32(h.iconSize), safeIntToUint32(h.iconSize)},
 	).Check(); err != nil {
-		_ = err
+		h.emitDiagnosticErrorLocked("tray_item_configure_size", err, "window=%d reason=%s", window, reason)
 	}
 
-	xproto.MapWindow(h.conn, window)
+	if err := xproto.MapWindowChecked(h.conn, window).Check(); err != nil {
+		h.emitDiagnosticErrorLocked("tray_item_map", err, "window=%d reason=%s", window, reason)
+	}
 
 	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), XEmbedVersion)
 
@@ -750,8 +861,16 @@ func (h *Host) checkDeadDock(window xproto.Window) bool {
 		delete(h.deadDock, window)
 		return true
 	}
-	h.deadDock[window] = attempts + 1
+	h.incrementDeadDock(window)
+	h.emitDiagnosticLocked("tray_item_dead_window", "window=%d attempts=%d", window, attempts+1)
 	return false
+}
+
+func (h *Host) incrementDeadDock(window xproto.Window) {
+	if h.deadDock == nil {
+		h.deadDock = make(map[xproto.Window]int)
+	}
+	h.deadDock[window]++
 }
 
 // ---------------------------------------------------------------------------
@@ -787,6 +906,7 @@ func (h *Host) barWidth() int {
 	}
 	geo, err := xproto.GetGeometry(h.conn, xproto.Drawable(h.barWindow)).Reply()
 	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_bar_geometry", err, "bar_window=%d", h.barWindow)
 		return 0
 	}
 	return int(geo.Width)
@@ -802,7 +922,7 @@ func (h *Host) repositionIcons() {
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
 			[]uint32{safeInt16ToUint32(x), safeInt16ToUint32(y)},
 		).Check(); err != nil {
-			_ = err
+			h.emitDiagnosticErrorLocked("tray_item_reposition", err, "window=%d index=%d", icon.window, i)
 		}
 	}
 }
@@ -835,7 +955,9 @@ func (h *Host) sendXEmbedMessage(window xproto.Window, opcode, detail, data1, da
 		Data:   msgData,
 	}
 
-	xproto.SendEvent(h.conn, false, window, xproto.EventMaskNoEvent, string(ev.Bytes()))
+	if err := xproto.SendEventChecked(h.conn, false, window, xproto.EventMaskNoEvent, string(ev.Bytes())).Check(); err != nil {
+		h.emitDiagnosticErrorLocked("tray_xembed_message", err, "window=%d opcode=%d detail=%d data1=%d data2=%d", window, opcode, detail, data1, data2)
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -849,6 +971,7 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 
 	geo, err := xproto.GetGeometry(h.conn, xproto.Drawable(icon.window)).Reply()
 	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_item_pixels_geometry", err, "window=%d", icon.window)
 		return
 	}
 
@@ -861,6 +984,7 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 	img, err := xproto.GetImage(h.conn, xproto.ImageFormatZPixmap, xproto.Drawable(icon.window),
 		0, 0, geo.Width, geo.Height, 0xFFFFFFFF).Reply()
 	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_item_pixels_get_image", err, "window=%d width=%d height=%d", icon.window, geo.Width, geo.Height)
 		return
 	}
 
@@ -920,7 +1044,11 @@ func (h *Host) windowExists(window xproto.Window) bool {
 		return false
 	}
 	_, err := xproto.GetWindowAttributes(h.conn, window).Reply()
-	return err == nil
+	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_window_exists", err, "window=%d", window)
+		return false
+	}
+	return true
 }
 
 func safeIntToUint32(v int) uint32 {

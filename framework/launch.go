@@ -140,11 +140,11 @@ func configureLaunch(app core.AppDefinition, cfg core.LaunchConfig) error {
 }
 
 func closeLaunchResources(driver core.Driver, app core.AppDefinition) {
-	if cerr := driver.Close(); cerr != nil {
-		core.EmitError("driver close", cerr)
-	}
 	if cerr := app.Close(); cerr != nil {
 		core.EmitError("app close", cerr)
+	}
+	if cerr := driver.Close(); cerr != nil {
+		core.EmitError("driver close", cerr)
 	}
 }
 

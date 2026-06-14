@@ -80,3 +80,50 @@ func TestRunStateReusesMountScopeAcrossDirtyFrames(t *testing.T) {
 		t.Fatalf("unmounts = %d, want 1", got)
 	}
 }
+
+func TestCloseDriverAndAppClosesAppBeforeDriver(t *testing.T) {
+	var order []string
+	app := &closeOrderApp{onClose: func() { order = append(order, "app") }}
+	driver := &closeOrderDriver{onClose: func() { order = append(order, "driver") }}
+
+	closeDriverAndApp(driver, app)
+
+	if len(order) != 2 || order[0] != "app" || order[1] != "driver" {
+		t.Fatalf("close order = %#v, want [app driver]", order)
+	}
+}
+
+type closeOrderApp struct {
+	onClose func()
+}
+
+func (a *closeOrderApp) NodeIdentity() string          { return "close-order" }
+func (a *closeOrderApp) DefaultSize() (string, string) { return "20px", "20px" }
+func (a *closeOrderApp) Render(flex.Rect) *ui.Node     { return ui.View(nil) }
+func (a *closeOrderApp) Close() error {
+	a.onClose()
+	return nil
+}
+
+type closeOrderDriver struct {
+	onClose func()
+}
+
+func (d *closeOrderDriver) Init(WindowConfig) error                 { return nil }
+func (d *closeOrderDriver) Poll() ([]Event, error)                  { return nil, nil }
+func (d *closeOrderDriver) Present() error                          { return nil }
+func (d *closeOrderDriver) Size() (int, int)                        { return 20, 20 }
+func (d *closeOrderDriver) SetCursor(CursorShape) error             { return nil }
+func (d *closeOrderDriver) Clipboard() Clipboard                    { return nil }
+func (d *closeOrderDriver) CreateImage(ImageData) (ImageRef, error) { return closeOrderImage{}, nil }
+func (d *closeOrderDriver) Diagnostics() Metrics                    { return Metrics{} }
+func (d *closeOrderDriver) Chan() <-chan Event                      { return nil }
+func (d *closeOrderDriver) Close() error {
+	d.onClose()
+	return nil
+}
+
+type closeOrderImage struct{}
+
+func (closeOrderImage) Size() (int, int) { return 0, 0 }
+func (closeOrderImage) Release()         {}

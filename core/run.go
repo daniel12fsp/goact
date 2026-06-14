@@ -287,11 +287,11 @@ func Run(driver Driver, app AppDefinition, renderFrame func(w, h int, ops []layo
 
 // closeDriverAndApp handles cleanup, logging any errors.
 func closeDriverAndApp(driver Driver, app AppDefinition) {
-	if err := driver.Close(); err != nil {
-		EmitError("driver close", err)
-	}
 	if err := app.Close(); err != nil {
 		EmitError("app close", err)
+	}
+	if err := driver.Close(); err != nil {
+		EmitError("driver close", err)
 	}
 }
 

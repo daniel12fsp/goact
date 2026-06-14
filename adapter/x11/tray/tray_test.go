@@ -4,6 +4,9 @@ package tray
 
 import (
 	"errors"
+	"io"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/BurntSushi/xgb/xproto"
@@ -68,4 +71,100 @@ func TestDockIconIgnoredWithoutConnection(t *testing.T) {
 	if len(h.icons) != 0 {
 		t.Fatalf("icons len = %d, want 0", len(h.icons))
 	}
+}
+
+func TestDiagnosticErrorPrintedWhenEnabled(t *testing.T) {
+	h := NewHost(16, 0, 36)
+	h.SetDiagnostics(true)
+
+	out := captureStderr(t, func() {
+		h.emitDiagnosticErrorLocked("tray_test_error", errors.New("boom"), "window=%d", 42)
+	})
+
+	if !strings.Contains(out, "operation=tray_test_error") {
+		t.Fatalf("diagnostic missing operation: %q", out)
+	}
+	if !strings.Contains(out, "severity=error") {
+		t.Fatalf("diagnostic missing severity: %q", out)
+	}
+	if !strings.Contains(out, "error=\"boom\"") {
+		t.Fatalf("diagnostic missing error: %q", out)
+	}
+}
+
+func TestDiagnosticErrorSilentWhenDisabled(t *testing.T) {
+	h := NewHost(16, 0, 36)
+
+	out := captureStderr(t, func() {
+		h.emitDiagnosticErrorLocked("tray_test_error", errors.New("boom"), "window=%d", 42)
+	})
+
+	if out != "" {
+		t.Fatalf("diagnostic output = %q, want empty", out)
+	}
+}
+
+func TestCheckDeadDockInitializesMap(t *testing.T) {
+	h := NewHost(16, 0, 36)
+	h.deadDock = nil
+
+	if h.checkDeadDock(xproto.Window(30)) {
+		t.Fatal("checkDeadDock = true without connection, want false")
+	}
+	if h.deadDock[xproto.Window(30)] != 1 {
+		t.Fatalf("deadDock attempts = %d, want 1", h.deadDock[xproto.Window(30)])
+	}
+}
+
+func TestRecoverExistingIconsInactiveDiagnostic(t *testing.T) {
+	h := NewHost(16, 0, 36)
+	h.SetDiagnostics(true)
+
+	out := captureStderr(t, h.recoverExistingIconsLocked)
+
+	if !strings.Contains(out, "operation=tray_recovery_skip") {
+		t.Fatalf("diagnostic missing recovery skip: %q", out)
+	}
+}
+
+func TestStartResetsRestartStateBeforeX11Connect(t *testing.T) {
+	h := NewHost(16, 0, 36)
+	h.icons = iconList{newTrayIcon(xproto.Window(30), "stale")}
+	h.deadDock[xproto.Window(31)] = 2
+	h.started = true
+
+	if err := h.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if len(h.icons) != 0 {
+		t.Fatalf("icons len after Stop = %d, want 0", len(h.icons))
+	}
+	if h.deadDock != nil {
+		t.Fatalf("deadDock after Stop = %#v, want nil", h.deadDock)
+	}
+}
+
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	os.Stderr = w
+
+	fn()
+
+	if err := w.Close(); err != nil {
+		t.Fatalf("stderr pipe close: %v", err)
+	}
+	os.Stderr = old
+	defer r.Close()
+
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("stderr read: %v", err)
+	}
+	return string(out)
 }
