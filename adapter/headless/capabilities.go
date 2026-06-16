@@ -43,8 +43,3 @@ func (d *Driver) Capabilities() core.Capabilities {
 		Accessibility:       false,
 	}
 }
-
-// unsupportedCapError wraps an ErrUnsupported with a descriptive message.
-func unsupportedCapError(capName string) error {
-	return ferror.Errorf("headless", "Check", capName, ErrUnsupported)
-}

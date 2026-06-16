@@ -47,7 +47,7 @@ func TestIMESeamsAreReplaceable(t *testing.T) {
 	s := IMESeams{
 		Start: func(window uint, locale string) (*IMEContext, error) {
 			startCalled = true
-			return &IMEContext{connectionID: window, locale: locale}, nil
+			return &IMEContext{}, nil
 		},
 		Stop: func(ctx *IMEContext) error {
 			stopCalled = true
@@ -68,12 +68,6 @@ func TestIMESeamsAreReplaceable(t *testing.T) {
 	}
 	if ctx == nil {
 		t.Fatal("Start returned nil context")
-	}
-	if ctx.connectionID != 100 {
-		t.Errorf("connectionID = %d, want 100", ctx.connectionID)
-	}
-	if ctx.locale != "ja_JP.UTF-8" {
-		t.Errorf("locale = %q, want %q", ctx.locale, "ja_JP.UTF-8")
 	}
 
 	if err := s.Stop(ctx); err != nil {
@@ -333,7 +327,7 @@ func TestATSpiSeamsAreReplaceable(t *testing.T) {
 		},
 	}
 
-	conn := &DbusConnection{address: ":1.100"}
+	conn := &DbusConnection{}
 	root := &core.ATSpiNode{Role: core.ATRoleWindow, Name: "App"}
 
 	if err := s.Register(conn, root); err != nil {
@@ -607,24 +601,6 @@ func TestXRenderSeamsAreReplaceable(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// DbusConnection test
-// ---------------------------------------------------------------------------
-
-func TestDbusConnectionAddress(t *testing.T) {
-	conn := &DbusConnection{address: ":1.100"}
-	if conn.address != ":1.100" {
-		t.Errorf("address = %q, want %q", conn.address, ":1.100")
-	}
-}
-
-func TestDbusConnectionZeroValue(t *testing.T) {
-	var conn DbusConnection
-	if conn.address != "" {
-		t.Errorf("address = %q, want empty", conn.address)
-	}
-}
-
-// ---------------------------------------------------------------------------
 // DragContext test
 // ---------------------------------------------------------------------------
 
@@ -651,27 +627,6 @@ func TestExtensionSentinelErrors(t *testing.T) {
 			t.Errorf("duplicate error message: %q", msg)
 		}
 		seen[msg] = true
-	}
-}
-
-// ---------------------------------------------------------------------------
-// IMEContext test
-// ---------------------------------------------------------------------------
-
-func TestIMEContextFields(t *testing.T) {
-	ctx := &IMEContext{
-		connectionID: 50,
-		windowID:     100,
-		locale:       "ko_KR.UTF-8",
-	}
-	if ctx.connectionID != 50 {
-		t.Errorf("connectionID = %d, want 50", ctx.connectionID)
-	}
-	if ctx.windowID != 100 {
-		t.Errorf("windowID = %d, want 100", ctx.windowID)
-	}
-	if ctx.locale != "ko_KR.UTF-8" {
-		t.Errorf("locale = %q, want %q", ctx.locale, "ko_KR.UTF-8")
 	}
 }
 

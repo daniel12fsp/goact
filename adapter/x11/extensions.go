@@ -40,11 +40,7 @@ type X11IMEEventType int
 
 // IMEContext is an opaque handle representing an active IME input context
 // on the X11 display connection.
-type IMEContext struct {
-	connectionID uint
-	windowID     uint
-	locale       string
-}
+type IMEContext struct{}
 
 // IMEStartFunc is an injectable seam for starting an IME input context.
 type IMEStartFunc func(window uint, locale string) (*IMEContext, error)
@@ -172,9 +168,7 @@ func DefaultXDNDSeams() XDNDSeams {
 
 // DbusConnection is an opaque handle representing a D-Bus connection
 // to the AT-SPI2 bus.
-type DbusConnection struct {
-	address string
-}
+type DbusConnection struct{}
 
 // ATSpiRegisterFunc is an injectable seam for registering the toolkit's
 // accessibility tree with the AT-SPI2 D-Bus daemon.

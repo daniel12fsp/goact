@@ -68,16 +68,6 @@ func TestIsUnsupported(t *testing.T) {
 	}
 }
 
-func TestUnsupportedCapError(t *testing.T) {
-	err := unsupportedCapError("hardware-acceleration")
-	if !IsUnsupported(err) {
-		t.Error("unsupportedCapError should report as unsupported")
-	}
-	if err.Error() != "headless: Check [hardware-acceleration]: headless: Capability [unsupported]" {
-		t.Errorf("unexpected error message: %q", err.Error())
-	}
-}
-
 func TestCapabilitiesNotPanicOnNilDriver(t *testing.T) {
 	// Ensure calling Capabilities on a zero-value Driver works.
 	var d *Driver = nil
