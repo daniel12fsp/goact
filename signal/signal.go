@@ -1,6 +1,10 @@
 package signal
 
-import "sync"
+import (
+	"fmt"
+	"os"
+	"sync"
+)
 
 // Signal holds a reactive comparable value.
 type Signal[T comparable] struct {
@@ -11,7 +15,16 @@ type Signal[T comparable] struct {
 }
 
 // New creates a new signal with the given initial value.
+//
+// If a Tracker is active (e.g. during Render), New logs a diagnostic warning
+// to stderr — creating signals during render causes state loss on re-render.
+// Signals should be created in component constructors, not in Render methods.
 func New[T comparable](initial T) *Signal[T] {
+	if IsTracking() {
+		fmt.Fprintf(os.Stderr, "[signal] WARNING: signal.New called during active render tracking scope. "+
+			"Creating signals during Render() causes state loss on re-render. "+
+			"Create signals in component constructors (e.g. NewSampleCount), not in Render().\n")
+	}
 	return &Signal[T]{value: initial}
 }
 

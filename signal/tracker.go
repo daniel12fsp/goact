@@ -88,6 +88,16 @@ func (t *Tracker) Dependencies() int {
 	return len(t.deps)
 }
 
+// IsTracking reports whether a signal.Tracker is currently active.
+// Creating signals while tracking is active (e.g. during Render) is usually
+// a bug — signals should be created in component constructors, not on every
+// render frame.
+func IsTracking() bool {
+	globalMu.Lock()
+	defer globalMu.Unlock()
+	return active != nil
+}
+
 // Dirty returns whether a tracked dependency changed since the last Reset.
 func (t *Tracker) Dirty() bool {
 	t.mu.Lock()

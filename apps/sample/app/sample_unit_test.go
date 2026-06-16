@@ -100,5 +100,3 @@ func TestSampleCount_Render_AfterSet(t *testing.T) {
 		}
 	}
 }
-
-

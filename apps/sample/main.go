@@ -8,6 +8,7 @@ import (
 	"toolkit/components"
 	"toolkit/flex"
 	"toolkit/framework"
+	"toolkit/signal"
 	"toolkit/ui"
 )
 
@@ -54,11 +55,17 @@ var (
 // ── App ──
 
 // App is the top-level screen component implementing AppDefinition.
-type App struct{}
+type App struct {
+	Count *app.SampleCount
+	Text  *signal.Signal[string]
+}
 
 // New creates a sample app.
-func New() (*App, error) {
-	return &App{}, nil
+func New() *App {
+	return &App{
+		Count: app.NewSampleCount(),
+		Text:  signal.New(""),
+	}
 }
 
 // DefaultSize returns "640px" x "480px".
@@ -84,10 +91,14 @@ func (s *App) Render(vp flex.Rect) *ui.Node {
 				ui.Gap(16),
 			},
 				ui.Image("microphone-active.svg", ui.WithStyle(iconMicStyle), ui.ItemWidth(16), ui.ItemHeight(16), ui.WithInstanceKey("sample:mic-icon")),
-				ui.Child(app.NewSampleCount()),
+				ui.Child(s.Count),
 				components.InputField(components.InputFieldConfig{
 					InstanceKey: "sample:input-field",
 					Placeholder: "type here",
+					Value:       s.Text.Get(),
+					OnTextChanged: func(text string) {
+						s.Text.Set(text)
+					},
 					Style: components.InputFieldStyles{
 						Style:   components.StyleFromDescriptor(inputIdle),
 						Hover:   components.StyleFromDescriptor(inputHover),
@@ -104,8 +115,14 @@ func (s *App) Render(vp flex.Rect) *ui.Node {
 						ui.ItemHeight(38),
 					},
 				}),
+				ui.Text(s.Text.Get(),
+					ui.WithStyle(ui.NewStyle(
+						ui.Foreground(ui.RGBA(148, 163, 184, 180)),
+						ui.FontSize(12),
+					)),
+				),
 			),
-		}, ui.WithStyle(cardStyle), ui.ItemWidth(360), ui.ItemHeight(210)),
+		}, ui.WithStyle(cardStyle), ui.ItemWidth(360), ui.ItemHeight(240)),
 	)
 }
 
@@ -117,5 +134,5 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: sample")
 		os.Exit(2)
 	}
-	framework.Main(New())
+	framework.Main(New(), nil)
 }

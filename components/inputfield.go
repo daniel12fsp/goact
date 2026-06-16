@@ -20,6 +20,7 @@ type InputFieldStyles struct {
 type InputFieldConfig struct {
 	InstanceKey   ui.InstanceKey
 	Placeholder   string
+	Value         string
 	OnTextChanged func(string)
 	Style         InputFieldStyles
 
@@ -37,6 +38,12 @@ func InputField(cfg InputFieldConfig) *ui.Node {
 	b := input.GetOrCreateBinding(string(cfg.InstanceKey), input.Props{
 		Placeholder: cfg.Placeholder,
 	})
+	// Sync Value to binding text when it differs. Only set when the binding
+	// is empty or Value changed externally, to avoid resetting cursor on
+	// every render.
+	if cfg.Value != "" && b.Text() != cfg.Value {
+		b.SetText(cfg.Value)
+	}
 	b.OnTextChanged(func(_, newText string) {
 		if cfg.OnTextChanged != nil {
 			cfg.OnTextChanged(newText)
