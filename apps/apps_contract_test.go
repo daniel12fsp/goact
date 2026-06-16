@@ -273,7 +273,15 @@ func hasFrameworkMainAppNewCall(file *ast.File, frameworkNames, appNames map[str
 		if !ok {
 			return true
 		}
-		found = isSelector(firstArgCall.Fun, appNames, "New")
+		// Accept app.New(...) or bare New() in main package.
+		if isSelector(firstArgCall.Fun, appNames, "New") {
+			found = true
+			return false
+		}
+		if ident, ok := firstArgCall.Fun.(*ast.Ident); ok && ident.Name == "New" {
+			found = true
+			return false
+		}
 		return true
 	})
 	return found

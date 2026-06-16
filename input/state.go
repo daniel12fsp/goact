@@ -43,6 +43,24 @@ func (s *State) Text() string {
 	return *s.textPtr
 }
 
+// SelectionStart returns the selection start position, or 0 if selection is
+// not supported.
+func (s *State) SelectionStart() int {
+	if s.selStartPtr == nil {
+		return 0
+	}
+	return *s.selStartPtr
+}
+
+// SelectionEnd returns the selection end position, or 0 if selection is
+// not supported.
+func (s *State) SelectionEnd() int {
+	if s.selEndPtr == nil {
+		return 0
+	}
+	return *s.selEndPtr
+}
+
 // Cursor returns the current cursor position clamped to [0, runeCount].
 func (s *State) Cursor() int {
 	if s.cursorPtr == nil {

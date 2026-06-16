@@ -34,6 +34,15 @@ func NewBinding(props Props, state *State) *Binding {
 	}
 }
 
+// NewBindingOwned creates a Binding that owns its backing state variables.
+// The caller does not need to provide or keep alive external pointers.
+func NewBindingOwned(props Props) *Binding {
+	var text string
+	var cursor, selStart, selEnd, scrollOffset int
+	state := NewStateWithScrollOffset(&text, &cursor, &selStart, &selEnd, &scrollOffset)
+	return NewBinding(props, state)
+}
+
 // Changed reports whether a text-mutating event was applied since the last
 // call to ResetChanged. Cursor-only movements do not set this flag.
 func (b *Binding) Changed() bool {
