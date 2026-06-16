@@ -340,7 +340,7 @@ func (r *Rasterizer) renderTextContent(buf *adapter.PixelBuffer, cs *clipStack, 
 	// For placeholder text, dim the foreground.
 	drawColor := fg
 	if isPlaceholder {
-		dimmed := dimColor(*fg, 100)
+		dimmed := dimColor(*fg, 150)
 		drawColor = &dimmed
 	}
 

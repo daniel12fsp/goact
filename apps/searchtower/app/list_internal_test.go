@@ -184,6 +184,26 @@ func TestResultListScrollbarHiddenWhenFit(t *testing.T) {
 	}
 }
 
+func TestResultListSingleEntryDoesNotStretchRow(t *testing.T) {
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
+	rl.SetEntries([]RankedEntry{{Entry: Entry{ID: "1", Label: "Only App"}}})
+
+	_, regions := resultListTreeAndRegions(t, rl, flex.Rect{Width: 600, Height: 400})
+	rowRects := make([]flex.Rect, 0, 1)
+	for _, region := range regions {
+		if _, ok := region.EventActions["click"]; ok {
+			rowRects = append(rowRects, region.Rect)
+		}
+	}
+	if len(rowRects) != 1 {
+		t.Fatalf("clickable row regions = %d, want 1", len(rowRects))
+	}
+	if rowRects[0].Height != resultRowHeight {
+		t.Fatalf("single row height = %.0f, want %.0f", rowRects[0].Height, float64(resultRowHeight))
+	}
+}
+
 func TestResultListScrollbarUpdatesOnMove(t *testing.T) {
 	rl := NewResultList()
 	rl.Viewport.Set(flex.Rect{Width: 0, Height: 72})

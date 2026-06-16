@@ -305,7 +305,6 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(0),
 		ui.ItemHeight(l.rowHeight),
-		ui.Grow(1),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
 		ui.OnScrollUp(func() { l.scrollByRows(-scrollWheelRows) }),
 		ui.OnScrollDown(func() { l.scrollByRows(scrollWheelRows) }),
