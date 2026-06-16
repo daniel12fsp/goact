@@ -115,16 +115,12 @@ func TestSearchInput_New(t *testing.T) {
 	}
 }
 
-func TestSearchInput_Binding(t *testing.T) {
+func TestSearchInput_Text(t *testing.T) {
 	t.Parallel()
 	si := searchtower.NewSearchInput("search...")
 
-	b := si.Binding
-	if b == nil {
-		t.Fatal("Binding returned nil")
-	}
-	if b.Text() != "" {
-		t.Errorf("initial text = %q, want empty", b.Text())
+	if text := si.Text(); text != "" {
+		t.Errorf("initial text = %q, want empty", text)
 	}
 }
 

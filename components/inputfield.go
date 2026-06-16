@@ -3,6 +3,7 @@ package components
 import (
 	"toolkit/cursor"
 	"toolkit/input"
+	"toolkit/render"
 	"toolkit/styles"
 	"toolkit/ui"
 )
@@ -22,6 +23,8 @@ type InputFieldConfig struct {
 	Placeholder   string
 	Value         string
 	OnTextChanged func(string)
+	OnKeyDown     func(render.Event)
+	AutoFocus     bool
 	Style         InputFieldStyles
 
 	ContainerOptions []ui.Option
@@ -57,6 +60,9 @@ func InputField(cfg InputFieldConfig) *ui.Node {
 
 	containerOpts := append([]ui.Option{}, cfg.ContainerOptions...)
 	containerOpts = append(containerOpts, ui.WithInstanceKey(cfg.InstanceKey))
+	if cfg.OnKeyDown != nil {
+		containerOpts = append(containerOpts, ui.OnKeyDown(cfg.OnKeyDown))
+	}
 
 	fieldOpts := append([]ui.Option{}, cfg.FieldOptions...)
 	fieldOpts = append(fieldOpts,
@@ -69,6 +75,10 @@ func InputField(cfg InputFieldConfig) *ui.Node {
 		ui.WithCursor(cursor.Text),
 		ui.WithInstanceKey(cfg.InstanceKey),
 	)
+
+	if cfg.AutoFocus {
+		fieldOpts = append(fieldOpts, ui.WithAutoFocus())
+	}
 
 	return ui.Col(containerOpts,
 		ui.InputField(text, cursorPos, selStart, selEnd, cfg.Placeholder, fieldOpts...),

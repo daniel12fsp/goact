@@ -1,6 +1,9 @@
 package input
 
-import "unicode/utf8"
+import (
+	"sync"
+	"unicode/utf8"
+)
 
 // Rejection describes blocked text input.
 type Rejection struct {
@@ -20,6 +23,8 @@ type Binding struct {
 	State         *State
 	changed       bool
 	validationErr error
+
+	mu sync.Mutex
 
 	textChangedHandlers   []func(oldText, newText string)
 	cursorMovedHandlers   []func(oldPos, newPos int)
@@ -213,21 +218,27 @@ func (b *Binding) ClearSelection() {
 // OnTextChanged registers a textChanged signal callback.
 func (b *Binding) OnTextChanged(fn func(oldText, newText string)) {
 	if fn != nil {
+		b.mu.Lock()
 		b.textChangedHandlers = append(b.textChangedHandlers, fn)
+		b.mu.Unlock()
 	}
 }
 
 // OnCursorMoved registers a cursorMoved signal callback.
 func (b *Binding) OnCursorMoved(fn func(oldPos, newPos int)) {
 	if fn != nil {
+		b.mu.Lock()
 		b.cursorMovedHandlers = append(b.cursorMovedHandlers, fn)
+		b.mu.Unlock()
 	}
 }
 
 // OnInputRejected registers an inputRejected signal callback.
 func (b *Binding) OnInputRejected(fn func(Rejection)) {
 	if fn != nil {
+		b.mu.Lock()
 		b.inputRejectedHandlers = append(b.inputRejectedHandlers, fn)
+		b.mu.Unlock()
 	}
 }
 
@@ -239,19 +250,31 @@ func (b *Binding) RejectInput(reason, attempted string) {
 func (b *Binding) RenderInputBindingRef() {}
 
 func (b *Binding) emitTextChanged(oldText, newText string) {
-	for _, fn := range b.textChangedHandlers {
+	b.mu.Lock()
+	handlers := make([]func(oldText, newText string), len(b.textChangedHandlers))
+	copy(handlers, b.textChangedHandlers)
+	b.mu.Unlock()
+	for _, fn := range handlers {
 		fn(oldText, newText)
 	}
 }
 
 func (b *Binding) emitCursorMoved(oldPos, newPos int) {
-	for _, fn := range b.cursorMovedHandlers {
+	b.mu.Lock()
+	handlers := make([]func(oldPos, newPos int), len(b.cursorMovedHandlers))
+	copy(handlers, b.cursorMovedHandlers)
+	b.mu.Unlock()
+	for _, fn := range handlers {
 		fn(oldPos, newPos)
 	}
 }
 
 func (b *Binding) emitInputRejected(r Rejection) {
-	for _, fn := range b.inputRejectedHandlers {
+	b.mu.Lock()
+	handlers := make([]func(Rejection), len(b.inputRejectedHandlers))
+	copy(handlers, b.inputRejectedHandlers)
+	b.mu.Unlock()
+	for _, fn := range handlers {
 		fn(r)
 	}
 }
