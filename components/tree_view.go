@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"toolkit/flex"
-	"toolkit/signal"
+	"toolkit/styles"
 	"toolkit/ui"
 )
 
@@ -24,20 +24,41 @@ type treeFlatItem[T any] struct {
 	hasChildren bool
 }
 
-// TreeView is a generic virtualized tree component with lazy loading.
-// It implements ui.Component for rendering.
-// All access to data, expanded, selected, scrollOff is protected by mu.
-type TreeView[T any] struct {
+// TreeViewStyles customizes tree view visual regions. Nil fields use defaults.
+type TreeViewStyles struct {
+	Container *Style
+	Scrollbar *Style
+}
+
+// TreeViewConfig describes a reusable virtualized tree component.
+type TreeViewConfig[T any] struct {
+	InstanceKey ui.InstanceKey
+	Viewport    flex.Rect
+	RowHeight   float64
+	RenderFn    func(TreeNode[T], int, bool, bool) *ui.Node
+	LoadFn      func(string, T) ([]*TreeNode[T], error)
+	Style       TreeViewStyles
+	Options     []ui.Option
+
+	// State holds the long-lived TreeView instance. When nil, a new one is created.
+	// Pass the state returned by a previous TreeView call to reuse the same instance
+	// across frames.
+	State *TreeViewState[T]
+}
+
+// TreeViewState owns the mutable state and lifecycle of a virtualized tree.
+// It implements ui.Component and ui.MountedComponent.
+type TreeViewState[T any] struct {
 	mu        sync.RWMutex
 	data      []*TreeNode[T]
 	expanded  map[string]bool
 	selected  []string
 	scrollOff int
-	Viewport  *signal.Signal[flex.Rect]
 	rowHeight float64
+	viewportH float64
 
-	renderFn func(node TreeNode[T], depth int, expanded bool, isSelected bool) *ui.Node
-	loadFn   func(nodeID string, data T) ([]*TreeNode[T], error)
+	renderFn func(TreeNode[T], int, bool, bool) *ui.Node
+	loadFn   func(string, T) ([]*TreeNode[T], error)
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -45,18 +66,27 @@ type TreeView[T any] struct {
 	onDirty func()
 }
 
-// NewTreeView creates a new TreeView.
-// renderFn receives the node, depth, expanded state, and selection state.
-// loadFn is called lazily when a collapsed node with nil Children is expanded.
-// Pass nil for loadFn to disable lazy loading.
-func NewTreeView[T any](
-	renderFn func(TreeNode[T], int, bool, bool) *ui.Node,
-	loadFn func(string, T) ([]*TreeNode[T], error),
-) *TreeView[T] {
-	return &TreeView[T]{
+// TreeView renders a virtualized tree component. On first call with cfg.State == nil,
+// it creates a new TreeViewState. On subsequent calls, pass the returned state in cfg.State
+// to reuse the same instance.
+func TreeView[T any](cfg TreeViewConfig[T]) (*ui.Node, *TreeViewState[T]) {
+	var st *TreeViewState[T]
+	if cfg.State != nil {
+		st = cfg.State
+	} else {
+		st = newTreeViewState[T](cfg.RenderFn, cfg.LoadFn)
+	}
+	st.rowHeight = cfg.RowHeight
+
+	node := st.render(cfg.Viewport, cfg.Options, cfg.Style, cfg.InstanceKey)
+	return node, st
+}
+
+func newTreeViewState[T any](renderFn func(TreeNode[T], int, bool, bool) *ui.Node, loadFn func(string, T) ([]*TreeNode[T], error)) *TreeViewState[T] {
+	rowH := 24.0
+	return &TreeViewState[T]{
 		expanded:  make(map[string]bool),
-		Viewport:  signal.New(flex.Rect{}),
-		rowHeight: 24,
+		rowHeight: rowH,
 		renderFn:  renderFn,
 		loadFn:    loadFn,
 		loading:   make(map[string]bool),
@@ -64,42 +94,42 @@ func NewTreeView[T any](
 }
 
 // SetData replaces the tree data. Thread-safe.
-func (tv *TreeView[T]) SetData(nodes []*TreeNode[T]) {
+func (tv *TreeViewState[T]) SetData(nodes []*TreeNode[T]) {
 	tv.mu.Lock()
 	tv.data = nodes
 	tv.mu.Unlock()
 }
 
 // Data returns the current tree data. Thread-safe.
-func (tv *TreeView[T]) Data() []*TreeNode[T] {
+func (tv *TreeViewState[T]) Data() []*TreeNode[T] {
 	tv.mu.RLock()
 	defer tv.mu.RUnlock()
 	return tv.data
 }
 
 // SetExpanded sets expanded state for a node. Thread-safe.
-func (tv *TreeView[T]) SetExpanded(nodeID string, expanded bool) {
+func (tv *TreeViewState[T]) SetExpanded(nodeID string, expanded bool) {
 	tv.mu.Lock()
 	tv.expanded[nodeID] = expanded
 	tv.mu.Unlock()
 }
 
 // IsExpanded returns whether a node is expanded. Thread-safe.
-func (tv *TreeView[T]) IsExpanded(nodeID string) bool {
+func (tv *TreeViewState[T]) IsExpanded(nodeID string) bool {
 	tv.mu.RLock()
 	defer tv.mu.RUnlock()
 	return tv.expanded[nodeID]
 }
 
 // SetSelected sets the selected IDs. Thread-safe.
-func (tv *TreeView[T]) SetSelected(ids []string) {
+func (tv *TreeViewState[T]) SetSelected(ids []string) {
 	tv.mu.Lock()
 	tv.selected = ids
 	tv.mu.Unlock()
 }
 
 // Selected returns the current selection. Thread-safe.
-func (tv *TreeView[T]) Selected() []string {
+func (tv *TreeViewState[T]) Selected() []string {
 	tv.mu.RLock()
 	defer tv.mu.RUnlock()
 	out := make([]string, len(tv.selected))
@@ -107,28 +137,31 @@ func (tv *TreeView[T]) Selected() []string {
 	return out
 }
 
-// SetScrollOffset sets the scroll position. Thread-safe.
-func (tv *TreeView[T]) SetScrollOffset(offset int) {
-	tv.mu.Lock()
-	tv.scrollOff = offset
-	tv.mu.Unlock()
-}
-
-// GetScrollOffset returns the current scroll position. Thread-safe.
-func (tv *TreeView[T]) GetScrollOffset() int {
+// ScrollOffset returns the current scroll position. Thread-safe.
+func (tv *TreeViewState[T]) ScrollOffset() int {
 	tv.mu.RLock()
 	defer tv.mu.RUnlock()
 	return tv.scrollOff
 }
 
-// SetDirtyCallback sets a function called when the tree data changes (e.g. lazy load).
-func (tv *TreeView[T]) SetDirtyCallback(fn func()) {
+// SetScrollOffset sets the scroll position. Thread-safe.
+func (tv *TreeViewState[T]) SetScrollOffset(offset int) {
+	tv.mu.Lock()
+	tv.scrollOff = offset
+	tv.mu.Unlock()
+}
+
+// SetDirtyCallback sets a function called when the tree data changes.
+func (tv *TreeViewState[T]) SetDirtyCallback(fn func()) {
 	tv.onDirty = fn
 }
 
-// visibleRows returns the number of visible rows based on the Viewport signal.
-func (tv *TreeView[T]) visibleRows() int {
-	vpH := int(tv.Viewport.Get().Height)
+// visibleRows returns the number of visible rows based on the stored viewport height.
+func (tv *TreeViewState[T]) visibleRows() int {
+	if tv.rowHeight <= 0 {
+		return 1
+	}
+	vpH := int(tv.viewportH)
 	if vpH <= 0 {
 		return 1
 	}
@@ -140,7 +173,7 @@ func (tv *TreeView[T]) visibleRows() int {
 }
 
 // Mount starts the TreeView context. Implements ui.MountedComponent.
-func (tv *TreeView[T]) Mount(ctx context.Context) error {
+func (tv *TreeViewState[T]) Mount(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx) //nolint:gosec // cancel stored in tv.cancel, called in Unmount
 	tv.ctx = ctx
 	tv.cancel = cancel
@@ -148,15 +181,17 @@ func (tv *TreeView[T]) Mount(ctx context.Context) error {
 }
 
 // Unmount cancels the TreeView context. Implements ui.MountedComponent.
-func (tv *TreeView[T]) Unmount() error {
+func (tv *TreeViewState[T]) Unmount() error {
 	if tv.cancel != nil {
 		tv.cancel()
 	}
 	return nil
 }
 
-// Render returns the virtualized tree UI node. Implements ui.Component.
-func (tv *TreeView[T]) Render(_ interface{}) *ui.Node {
+// render produces the UI node for the current state and viewport.
+func (tv *TreeViewState[T]) render(viewport flex.Rect, options []ui.Option, treeStyles TreeViewStyles, instanceKey ui.InstanceKey) *ui.Node {
+	tv.viewportH = viewport.Height
+
 	tv.mu.RLock()
 	flat := tv.flattenLocked()
 	offset := tv.scrollOff
@@ -195,24 +230,38 @@ func (tv *TreeView[T]) Render(_ interface{}) *ui.Node {
 		children = append(children, node)
 	}
 
-	content := ui.Col([]ui.Option{
+	contentOpts := []ui.Option{
 		ui.ItemHeight(visibleHeight),
 		ui.Grow(1),
 		ui.OnScrollUp(func() { tv.ScrollBy(-1) }),
 		ui.OnScrollDown(func() { tv.ScrollBy(1) }),
-	}, children...)
+	}
+	content := ui.Col(contentOpts, children...)
 
 	if len(flat) <= visibleCount {
 		return content
 	}
 
+	resolvedScrollbarTrack, resolvedScrollbarThumb := resolveTreeViewStyles(treeStyles)
 	scrollbar := VerticalScrollbar(VerticalScrollbarConfig{
-		InstanceKey: "tree-view:scrollbar",
+		InstanceKey: joinInstanceKey(instanceKey, "tree-view:scrollbar"),
 		Total:       len(flat),
 		Visible:     visibleCount,
 		Offset:      offset,
 		Height:      visibleHeight,
 		LineStep:    1,
+		Style: VerticalScrollbarStyles{
+			Track: &Style{
+				Background: &resolvedScrollbarTrack.Background,
+				Border:     &resolvedScrollbarTrack.Border,
+				Radius:     &resolvedScrollbarTrack.Radius,
+			},
+			Thumb: &Style{
+				Background: &resolvedScrollbarThumb.Background,
+				Border:     &resolvedScrollbarThumb.Border,
+				Radius:     &resolvedScrollbarThumb.Radius,
+			},
+		},
 		OnOffsetChange: func(next int) {
 			tv.mu.Lock()
 			changed := tv.scrollOff != next
@@ -226,17 +275,19 @@ func (tv *TreeView[T]) Render(_ interface{}) *ui.Node {
 	if scrollbar == nil {
 		return content
 	}
-	return ui.Row([]ui.Option{ui.ItemHeight(visibleHeight)}, content, scrollbar)
+
+	rowOpts := append([]ui.Option{ui.ItemHeight(visibleHeight)}, options...)
+	return ui.Row(rowOpts, content, scrollbar)
 }
 
 // flattenLocked returns the depth-first flattened visible tree. Caller must hold tv.mu at least RLock.
-func (tv *TreeView[T]) flattenLocked() []treeFlatItem[T] {
+func (tv *TreeViewState[T]) flattenLocked() []treeFlatItem[T] {
 	var result []treeFlatItem[T]
 	tv.flattenRecursiveLocked(tv.data, 0, &result)
 	return result
 }
 
-func (tv *TreeView[T]) flattenRecursiveLocked(nodes []*TreeNode[T], depth int, result *[]treeFlatItem[T]) {
+func (tv *TreeViewState[T]) flattenRecursiveLocked(nodes []*TreeNode[T], depth int, result *[]treeFlatItem[T]) {
 	for _, n := range nodes {
 		expanded := tv.expanded[n.ID]
 		hasChildren := len(n.Children) > 0
@@ -254,7 +305,7 @@ func (tv *TreeView[T]) flattenRecursiveLocked(nodes []*TreeNode[T], depth int, r
 
 // findNode walks the tree to find a node by ID. Not mutex-protected internally —
 // caller should hold appropriate lock if accessing mutable tree data.
-func (tv *TreeView[T]) findNode(nodeID string) *TreeNode[T] {
+func (tv *TreeViewState[T]) findNode(nodeID string) *TreeNode[T] {
 	return findNodeInList(tv.data, nodeID)
 }
 
@@ -272,7 +323,7 @@ func findNodeInList[T any](nodes []*TreeNode[T], nodeID string) *TreeNode[T] {
 	return nil
 }
 
-func (tv *TreeView[T]) loadChildren(nodeID string, data T) {
+func (tv *TreeViewState[T]) loadChildren(nodeID string, data T) {
 	tv.loading[nodeID] = true
 
 	go func() {
@@ -315,7 +366,7 @@ func updateChildrenInList[T any](nodes []*TreeNode[T], nodeID string, children [
 }
 
 // ScrollBy adjusts the scroll offset by delta lines (clamped to valid range).
-func (tv *TreeView[T]) ScrollBy(delta int) {
+func (tv *TreeViewState[T]) ScrollBy(delta int) {
 	tv.mu.Lock()
 
 	flat := tv.flattenLocked()
@@ -342,7 +393,7 @@ func (tv *TreeView[T]) ScrollBy(delta int) {
 }
 
 // SelectedID returns the first selected ID or empty string. Thread-safe.
-func (tv *TreeView[T]) SelectedID() string {
+func (tv *TreeViewState[T]) SelectedID() string {
 	tv.mu.RLock()
 	defer tv.mu.RUnlock()
 	if len(tv.selected) > 0 {
@@ -352,7 +403,7 @@ func (tv *TreeView[T]) SelectedID() string {
 }
 
 // MoveSelection moves the cursor by delta visible rows and keeps it in view.
-func (tv *TreeView[T]) MoveSelection(delta int) {
+func (tv *TreeViewState[T]) MoveSelection(delta int) {
 	tv.mu.Lock()
 	flat := tv.flattenLocked()
 	if len(flat) == 0 {
@@ -403,7 +454,7 @@ func (tv *TreeView[T]) MoveSelection(delta int) {
 
 // Expand marks a node as expanded, triggers lazy load if children are nil,
 // and fires the dirty callback. Idempotent — no-op if already expanded.
-func (tv *TreeView[T]) Expand(nodeID string) {
+func (tv *TreeViewState[T]) Expand(nodeID string) {
 	tv.mu.Lock()
 	alreadyExpanded := tv.expanded[nodeID]
 	tv.expanded[nodeID] = true
@@ -425,7 +476,7 @@ func (tv *TreeView[T]) Expand(nodeID string) {
 
 // Collapse marks a node as collapsed and fires the dirty callback.
 // Idempotent — no-op if already collapsed.
-func (tv *TreeView[T]) Collapse(nodeID string) {
+func (tv *TreeViewState[T]) Collapse(nodeID string) {
 	tv.mu.Lock()
 	alreadyCollapsed := !tv.expanded[nodeID]
 	tv.expanded[nodeID] = false
@@ -437,8 +488,44 @@ func (tv *TreeView[T]) Collapse(nodeID string) {
 }
 
 // TotalLines returns the count of visible items in the flattened tree. Thread-safe.
-func (tv *TreeView[T]) TotalLines() int {
+func (tv *TreeViewState[T]) TotalLines() int {
 	tv.mu.RLock()
 	defer tv.mu.RUnlock()
 	return len(tv.flattenLocked())
+}
+
+// resolvedTreeViewStyles contains the resolved scrollbar styles for the tree view.
+type resolvedTreeViewStyles struct {
+	ScrollbarTrack styles.Descriptor
+	ScrollbarThumb styles.Descriptor
+}
+
+func resolveTreeViewStyles(custom TreeViewStyles) (track, thumb styles.Descriptor) {
+	defaults := defaultTreeViewStyles()
+	return resolveStyle(defaults.ScrollbarTrack, custom.Scrollbar), resolveStyle(defaults.ScrollbarThumb, nil)
+}
+
+func defaultTreeViewStyles() resolvedTreeViewStyles {
+	return resolvedTreeViewStyles{
+		ScrollbarTrack: ui.NewStyle(
+			ui.Background(ui.RGBA(15, 18, 27, 210)),
+			ui.Border(ui.RGBA(71, 85, 105, 90), 1),
+			ui.Radius(5),
+		),
+		ScrollbarThumb: ui.NewStyle(
+			ui.Background(ui.RGBA(100, 116, 139, 230)),
+			ui.Border(ui.RGBA(148, 163, 184, 240), 1),
+			ui.Radius(4),
+		),
+	}
+}
+
+func joinInstanceKey(a, b ui.InstanceKey) ui.InstanceKey {
+	if a == "" {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	return a + ":" + b
 }

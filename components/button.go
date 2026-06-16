@@ -25,6 +25,7 @@ type ButtonConfig struct {
 	Style       ButtonStyles
 	TabIndex    int
 	AutoFocus   bool
+	Primary     bool
 	TextAlign   int
 
 	Options []ui.Option
@@ -32,7 +33,7 @@ type ButtonConfig struct {
 
 // Button renders a reusable button with default visual states.
 func Button(cfg ButtonConfig) *ui.Node {
-	resolvedStyles := resolveButtonStyles(cfg.Style)
+	resolvedStyles := resolveButtonStyles(cfg.Style, cfg.Primary)
 	opts := append([]ui.Option{}, cfg.Options...)
 	opts = append(opts,
 		ui.WithStyle(resolvedStyles.Style),
@@ -65,8 +66,8 @@ type resolvedButtonStyles struct {
 	Error        styles.Descriptor
 }
 
-func resolveButtonStyles(custom ButtonStyles) resolvedButtonStyles {
-	defaults := defaultButtonStyles()
+func resolveButtonStyles(custom ButtonStyles, primary bool) resolvedButtonStyles {
+	defaults := defaultButtonStyles(primary)
 	return resolvedButtonStyles{
 		Style:        resolveStyle(defaults.Style, custom.Style),
 		Hover:        resolveStyle(defaults.Hover, custom.Hover),
@@ -77,9 +78,17 @@ func resolveButtonStyles(custom ButtonStyles) resolvedButtonStyles {
 	}
 }
 
-func defaultButtonStyles() resolvedButtonStyles {
+func defaultButtonStyles(primary bool) resolvedButtonStyles {
+	baseBg := ui.RGB(37, 99, 235)
+	hoverBg := ui.RGB(59, 130, 246)
+	pressedBg := ui.RGB(30, 64, 175)
+	if primary {
+		baseBg = ui.RGB(22, 163, 74)
+		hoverBg = ui.RGB(34, 197, 94)
+		pressedBg = ui.RGB(21, 128, 61)
+	}
 	base := ui.NewStyle(
-		ui.Background(ui.RGB(37, 99, 235)),
+		ui.Background(baseBg),
 		ui.Foreground(ui.RGB(248, 250, 252)),
 		ui.Border(ui.RGBA(147, 197, 253, 150), 1),
 		ui.Radius(6),
@@ -87,11 +96,11 @@ func defaultButtonStyles() resolvedButtonStyles {
 		ui.FontSize(12),
 	)
 	hover := ui.Extend(base,
-		ui.Background(ui.RGB(59, 130, 246)),
+		ui.Background(hoverBg),
 		ui.Border(ui.RGBA(191, 219, 254, 180), 1),
 	)
 	pressed := ui.Extend(base,
-		ui.Background(ui.RGB(30, 64, 175)),
+		ui.Background(pressedBg),
 		ui.Shadow(0, 1, 2, ui.RGBA(0, 0, 0, 90)),
 	)
 	focused := ui.Extend(base,

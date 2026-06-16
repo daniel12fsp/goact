@@ -3,6 +3,7 @@ package components
 import (
 	"testing"
 
+	"toolkit/styles"
 	"toolkit/ui"
 )
 
@@ -34,5 +35,22 @@ func TestButtonStyleOverrideMergesWithDefaults(t *testing.T) {
 	}
 	if props.Style.Foreground == bg {
 		t.Fatalf("foreground was not defaulted after partial override")
+	}
+}
+
+func TestButtonPrimaryDefaultStyle(t *testing.T) {
+	normal := Button(ButtonConfig{Label: "Normal"})
+	props := normal.Props.(*ui.ButtonProps)
+	normalBg := props.Style.Background
+
+	primary := Button(ButtonConfig{Label: "Primary", Primary: true})
+	props = primary.Props.(*ui.ButtonProps)
+	primaryBg := props.Style.Background
+
+	if normalBg == primaryBg {
+		t.Fatalf("primary background %v must differ from non-primary %v", primaryBg, normalBg)
+	}
+	if primaryBg == (styles.Color{}) {
+		t.Fatal("primary background must not be zero")
 	}
 }

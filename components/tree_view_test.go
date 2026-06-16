@@ -9,12 +9,18 @@ import (
 )
 
 func TestTreeViewRenderScrolledWindowStartsAtOffset(t *testing.T) {
-	tv := NewTreeView[string](renderStringTreeNode, nil)
-	tv.Viewport.Set(flex.Rect{Width: 0, Height: 72})
-	tv.SetData(makeStringTreeNodes(8))
-	tv.SetScrollOffset(3)
+	cfg := TreeViewConfig[string]{
+		Viewport:  flex.Rect{Width: 0, Height: 72},
+		RowHeight: 24,
+		RenderFn:  renderStringTreeNode,
+	}
+	_, state := TreeView(cfg)
+	state.SetData(makeStringTreeNodes(8))
+	state.SetScrollOffset(3)
 
-	node := tv.Render(nil)
+	cfg.State = state
+	node, _ := TreeView(cfg)
+
 	texts := collectTreeViewText(node)
 	if len(texts) < 3 {
 		t.Fatalf("expected at least 3 rendered rows, got %d (%v)", len(texts), texts)
@@ -25,27 +31,37 @@ func TestTreeViewRenderScrolledWindowStartsAtOffset(t *testing.T) {
 }
 
 func TestTreeViewScrollBy(t *testing.T) {
-	tv := NewTreeView[string](renderStringTreeNode, nil)
-	tv.Viewport.Set(flex.Rect{Width: 0, Height: 72})
-	tv.SetData(makeStringTreeNodes(8))
+	cfg := TreeViewConfig[string]{
+		Viewport:  flex.Rect{Width: 0, Height: 72},
+		RowHeight: 24,
+		RenderFn:  renderStringTreeNode,
+	}
+	_, state := TreeView(cfg)
+	state.SetData(makeStringTreeNodes(8))
 
-	tv.ScrollBy(1)
-	if got := tv.GetScrollOffset(); got != 1 {
+	state.ScrollBy(1)
+	if got := state.ScrollOffset(); got != 1 {
 		t.Fatalf("scroll down offset = %d, want 1", got)
 	}
 
-	tv.ScrollBy(-1)
-	if got := tv.GetScrollOffset(); got != 0 {
+	state.ScrollBy(-1)
+	if got := state.ScrollOffset(); got != 0 {
 		t.Fatalf("scroll up offset = %d, want 0", got)
 	}
 }
 
 func TestTreeViewRenderShowsScrollbarOnOverflow(t *testing.T) {
-	tv := NewTreeView[string](renderStringTreeNode, nil)
-	tv.Viewport.Set(flex.Rect{Width: 0, Height: 72})
-	tv.SetData(makeStringTreeNodes(8))
+	cfg := TreeViewConfig[string]{
+		Viewport:  flex.Rect{Width: 0, Height: 72},
+		RowHeight: 24,
+		RenderFn:  renderStringTreeNode,
+	}
+	_, state := TreeView(cfg)
+	state.SetData(makeStringTreeNodes(8))
 
-	node := tv.Render(nil)
+	cfg.State = state
+	node, _ := TreeView(cfg)
+
 	if node.Kind != ui.KindRow {
 		t.Fatalf("overflow tree root kind = %v, want row containing content + scrollbar", node.Kind)
 	}

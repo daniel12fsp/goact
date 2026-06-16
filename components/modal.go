@@ -4,58 +4,98 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/render"
-	"toolkit/signal"
+	"toolkit/styles"
 	"toolkit/ui"
 )
 
-// ModalButton describes a button in a modal dialog.
-type ModalButton struct {
-	Label   string
-	OnClick func()
-	Primary bool // first primary button fires on Enter key
+// ModalStyles customizes modal visual regions. Nil fields use defaults.
+type ModalStyles struct {
+	Overlay   *Style
+	Dialog    *Style
+	TitleBar  *Style
+	Body      *Style
+	Footer    *Style
+	ButtonRow *Style
 }
 
-// Modal is a generic overlay dialog component.
-// It renders a backdrop-dimming overlay with a centered dialog box
-// containing a title, body content, and action buttons.
-type Modal struct {
-	visible    *signal.Signal[bool]
-	title      string
-	body       *ui.Node
-	buttons    []ModalButton
-	Viewport   *signal.Signal[flex.Rect]
-	onBackdrop func()
-	dirty      func()
+// ModalConfig describes an overlay dialog component.
+type ModalConfig struct {
+	InstanceKey ui.InstanceKey
+	Visible     bool
+	Title       string
+	Body        *ui.Node
+	Buttons     []ButtonConfig
+	Viewport    flex.Rect
+	OnBackdrop  func()
+	Style       ModalStyles
+
+	Options []ui.Option
 }
 
-// NewModal creates a new Modal component.
-func NewModal(
-	visible *signal.Signal[bool],
-	title string,
-	body *ui.Node,
-	buttons []ModalButton,
-	onBackdrop func(),
-	dirty func(),
-) *Modal {
-	return &Modal{
-		visible:    visible,
-		title:      title,
-		body:       body,
-		buttons:    buttons,
-		Viewport:   signal.New(flex.Rect{}),
-		onBackdrop: onBackdrop,
-		dirty:      dirty,
+// ModalState provides mutation methods for a Modal instance.
+// SetTitle and SetBody trigger re-render via the dirty callback.
+type ModalState struct {
+	title string
+	body  *ui.Node
+	dirty func()
+}
+
+// SetTitle updates the modal title and triggers re-render.
+func (ms *ModalState) SetTitle(title string) {
+	ms.title = title
+	if ms.dirty != nil {
+		ms.dirty()
 	}
 }
 
-// SetTitle updates the modal title.
-func (m *Modal) SetTitle(title string) {
-	m.title = title
+// SetBody updates the modal body content and triggers re-render.
+func (ms *ModalState) SetBody(body *ui.Node) {
+	ms.body = body
+	if ms.dirty != nil {
+		ms.dirty()
+	}
 }
 
-// SetBody updates the modal body content.
-func (m *Modal) SetBody(body *ui.Node) {
-	m.body = body
+// Title returns the current modal title.
+func (ms *ModalState) Title() string {
+	return ms.title
+}
+
+// Body returns the current modal body.
+func (ms *ModalState) Body() *ui.Node {
+	return ms.body
+}
+
+// Modal renders an overlay dialog with backdrop dimming, title bar, body, and action buttons.
+// Returns the UI node and a state handle for runtime mutations.
+func Modal(cfg ModalConfig) (*ui.Node, *ModalState) {
+	if cfg.Viewport.Width <= 0 || cfg.Viewport.Height <= 0 || !cfg.Visible {
+		return nil, nil
+	}
+
+	st := &ModalState{
+		title: cfg.Title,
+		body:  cfg.Body,
+	}
+	resolvedStyles := resolveModalStyles(cfg.Style)
+
+	layout := computeModalLayout(cfg.Viewport)
+
+	dialog := renderModalDialog(layout, st, resolvedStyles, cfg.Buttons)
+	centeringRow := ui.Row([]ui.Option{
+		ui.ItemWidth(layout.vpW),
+		ui.ItemHeight(layout.vpH),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.AlignItems(flex.AlignItemsCenter),
+	}, dialog)
+
+	opts := append([]ui.Option{}, cfg.Options...)
+	opts = append(opts, ui.WithInstanceKey(cfg.InstanceKey))
+	if cfg.OnBackdrop != nil || len(cfg.Buttons) > 0 {
+		opts = append(opts, ui.OnKeyDown(modalKeyDownHandler(cfg.Buttons, cfg.OnBackdrop)))
+	}
+
+	return ui.Stack(opts, renderModalOverlay(layout, resolvedStyles, cfg.OnBackdrop), centeringRow), st
 }
 
 type modalLayout struct {
@@ -66,30 +106,7 @@ type modalLayout struct {
 	bodyH   float64
 }
 
-// Render returns the modal overlay UI tree.
-func (m *Modal) Render() *ui.Node {
-	layout, ok := m.layout()
-	if !ok {
-		return nil
-	}
-
-	dialog := m.renderDialog(layout)
-	centeringRow := ui.Row([]ui.Option{
-		ui.ItemWidth(layout.vpW),
-		ui.ItemHeight(layout.vpH),
-		ui.JustifyContent(flex.JustifyCenter),
-		ui.AlignItems(flex.AlignItemsCenter),
-	}, dialog)
-
-	return ui.Stack([]ui.Option{ui.OnKeyDown(m.handleKeyDown)}, m.renderBackdrop(layout), centeringRow)
-}
-
-func (m *Modal) layout() (modalLayout, bool) {
-	vp := m.Viewport.Get()
-	if vp.Width <= 0 || vp.Height <= 0 {
-		return modalLayout{}, false
-	}
-
+func computeModalLayout(vp flex.Rect) modalLayout {
 	dialogW := 560.0
 	if vp.Width < dialogW+48 {
 		dialogW = vp.Width - 48
@@ -108,142 +125,166 @@ func (m *Modal) layout() (modalLayout, bool) {
 		dialogH = 36 + bodyH + 52
 	}
 
-	return modalLayout{vpW: vp.Width, vpH: vp.Height, dialogW: dialogW, dialogH: dialogH, bodyH: bodyH}, true
+	return modalLayout{vpW: vp.Width, vpH: vp.Height, dialogW: dialogW, dialogH: dialogH, bodyH: bodyH}
 }
 
-func (m *Modal) renderBackdrop(layout modalLayout) *ui.Node {
-	return ui.Col([]ui.Option{
+func renderModalOverlay(layout modalLayout, resolved resolvedModalStyles, onBackdrop func()) *ui.Node {
+	opts := []ui.Option{
 		ui.ItemWidth(layout.vpW),
 		ui.ItemHeight(layout.vpH),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGBA(0, 0, 0, 220)))),
-		ui.OnClick(func() {
-			if m.onBackdrop != nil {
-				m.onBackdrop()
-			}
-		}),
-	})
+		ui.WithStyle(resolved.Overlay),
+	}
+	if onBackdrop != nil {
+		opts = append(opts, ui.OnClick(onBackdrop))
+	}
+	return ui.Col(opts)
 }
 
-func (m *Modal) renderDialog(layout modalLayout) *ui.Node {
-	children := []ui.NodeChild{m.renderTitleBar(layout)}
-	if body := m.renderBody(layout); body != nil {
+func renderModalDialog(layout modalLayout, st *ModalState, resolved resolvedModalStyles, buttons []ButtonConfig) *ui.Node {
+	children := []ui.NodeChild{
+		renderModalTitleBar(layout, st, resolved),
+	}
+	if body := renderModalBody(layout, st, resolved); body != nil {
 		children = append(children, body)
 	}
-	children = append(children, m.renderFooter(layout))
+	children = append(children, renderModalFooter(layout, resolved, buttons))
 
-	return ui.Col([]ui.Option{
+	dialogOpts := []ui.Option{
 		ui.ItemWidth(layout.dialogW),
 		ui.ItemHeight(layout.dialogH),
-		ui.WithStyle(ui.NewStyle(
-			ui.Background(ui.RGB(17, 24, 39)),
-			ui.Border(ui.RGB(203, 213, 225), 1),
-			ui.Radius(8),
-			ui.Shadow(0, 4, 24, ui.RGBA(0, 0, 0, 220)),
-		)),
+		ui.WithStyle(resolved.Dialog),
 		ui.OnClick(func() {}),
-	}, children...)
+	}
+	return ui.Col(dialogOpts, children...)
 }
 
-func (m *Modal) renderTitleBar(layout modalLayout) *ui.Node {
+func renderModalTitleBar(layout modalLayout, st *ModalState, resolved resolvedModalStyles) *ui.Node {
 	return ui.Row([]ui.Option{
 		ui.ItemWidth(layout.dialogW),
 		ui.ItemHeight(36),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(51, 65, 85)), ui.Padding(12))),
+		ui.WithStyle(resolved.TitleBar),
 		ui.AlignItems(flex.AlignItemsCenter),
 	},
-		ui.Text(m.title, ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(226, 232, 240)), ui.FontSize(14)))),
+		ui.Text(st.title, ui.WithStyle(ui.NewStyle(ui.Foreground(ui.RGB(226, 232, 240)), ui.FontSize(14)))),
 	)
 }
 
-func (m *Modal) renderBody(layout modalLayout) *ui.Node {
-	if m.body == nil {
+func renderModalBody(layout modalLayout, st *ModalState, resolved resolvedModalStyles) *ui.Node {
+	if st.body == nil {
 		return nil
 	}
 	return ui.Row([]ui.Option{
 		ui.ItemWidth(layout.dialogW),
 		ui.ItemHeight(layout.bodyH),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(16))),
+		ui.WithStyle(resolved.Body),
 		ui.OnClick(func() {}),
 	},
-		ui.Col([]ui.Option{ui.Grow(1)}, m.body),
+		ui.Col([]ui.Option{ui.Grow(1)}, st.body),
 	)
 }
 
-func (m *Modal) renderFooter(layout modalLayout) *ui.Node {
-	return ui.Row([]ui.Option{
-		ui.ItemWidth(layout.dialogW),
-		ui.ItemHeight(52),
-		ui.WithStyle(ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(12))),
-		ui.AlignItems(flex.AlignItemsCenter),
-	}, m.renderButtonNodes()...)
-}
-
-func (m *Modal) renderButtonNodes() []ui.NodeChild {
-	buttonNodes := make([]ui.NodeChild, 0, len(m.buttons)*2+1)
-	for i := range m.buttons {
-		buttonNodes = append(buttonNodes, renderModalButton(&m.buttons[i]))
-		if i < len(m.buttons)-1 {
+func renderModalFooter(layout modalLayout, resolved resolvedModalStyles, buttons []ButtonConfig) *ui.Node {
+	buttonNodes := make([]ui.NodeChild, 0, len(buttons)*2+1)
+	for i := range buttons {
+		buttonNodes = append(buttonNodes, renderModalFooterButton(&buttons[i]))
+		if i < len(buttons)-1 {
 			buttonNodes = append(buttonNodes, ui.Spacer(ui.ItemWidth(8)))
 		}
 	}
-	return append(buttonNodes, ui.Spacer(ui.ItemWidth(12)))
+	buttonNodes = append(buttonNodes, ui.Spacer(ui.ItemWidth(12)))
+
+	return ui.Row([]ui.Option{
+		ui.ItemWidth(layout.dialogW),
+		ui.ItemHeight(52),
+		ui.WithStyle(resolved.Footer),
+		ui.AlignItems(flex.AlignItemsCenter),
+	}, buttonNodes...)
 }
 
-func renderModalButton(button *ModalButton) *ui.Node {
+func renderModalFooterButton(cfg *ButtonConfig) *ui.Node {
 	bg := ui.RGB(71, 85, 105)
 	btnW := 88.0
-	if button.Primary {
+	if cfg.Primary {
 		bg = ui.RGB(37, 99, 235)
 		btnW = 104
 	}
 	style := StyleFromDescriptor(ui.NewStyle(ui.Background(bg), ui.Foreground(ui.RGB(248, 250, 252)), ui.Padding(6), ui.Radius(4), ui.FontSize(12)))
-	return Button(ButtonConfig{
-		Label:   button.Label,
-		OnClick: button.OnClick,
-		Style: ButtonStyles{
-			Style:        style,
-			Hover:        style,
-			Pressed:      style,
-			Focused:      style,
-			FocusVisible: style,
-		},
-		Options: []ui.Option{
-			ui.ItemWidth(btnW),
-			ui.ItemHeight(28),
-		},
-	})
+	cfgCopy := *cfg
+	cfgCopy.Style = ButtonStyles{
+		Style:        style,
+		Hover:        style,
+		Pressed:      style,
+		Focused:      style,
+		FocusVisible: style,
+	}
+	cfgCopy.Options = append([]ui.Option{ui.ItemWidth(btnW), ui.ItemHeight(28)}, cfg.Options...)
+	return Button(cfgCopy)
 }
 
-func (m *Modal) handleKeyDown(evt render.Event) {
-	ce, ok := evt.(core.Event)
-	if !ok || ce.Type != core.EventKeyDown {
-		return
-	}
-	data, ok := ce.Data.(core.KeyEventData)
-	if !ok {
-		return
-	}
-	switch data.Key {
-	case "Enter":
-		m.clickDefaultButton()
-	case "Escape":
-		if m.onBackdrop != nil {
-			m.onBackdrop()
+func modalKeyDownHandler(buttons []ButtonConfig, onBackdrop func()) ui.EventHandler {
+	return func(event render.Event) {
+		ce, ok := event.(core.Event)
+		if !ok || ce.Type != core.EventKeyDown {
+			return
+		}
+		data, ok := ce.Data.(core.KeyEventData)
+		if !ok {
+			return
+		}
+		switch data.Key {
+		case "Enter":
+			for _, btn := range buttons {
+				if btn.Primary && btn.OnClick != nil {
+					btn.OnClick()
+					return
+				}
+			}
+			for _, btn := range buttons {
+				if btn.OnClick != nil {
+					btn.OnClick()
+					return
+				}
+			}
+		case "Escape":
+			if onBackdrop != nil {
+				onBackdrop()
+			}
 		}
 	}
 }
 
-func (m *Modal) clickDefaultButton() {
-	for _, button := range m.buttons {
-		if button.Primary && button.OnClick != nil {
-			button.OnClick()
-			return
-		}
+type resolvedModalStyles struct {
+	Overlay   styles.Descriptor
+	Dialog    styles.Descriptor
+	TitleBar  styles.Descriptor
+	Body      styles.Descriptor
+	Footer    styles.Descriptor
+	ButtonRow styles.Descriptor
+}
+
+func resolveModalStyles(custom ModalStyles) resolvedModalStyles {
+	defaults := defaultModalStyles()
+	return resolvedModalStyles{
+		Overlay:   resolveStyle(defaults.Overlay, custom.Overlay),
+		Dialog:    resolveStyle(defaults.Dialog, custom.Dialog),
+		TitleBar:  resolveStyle(defaults.TitleBar, custom.TitleBar),
+		Body:      resolveStyle(defaults.Body, custom.Body),
+		Footer:    resolveStyle(defaults.Footer, custom.Footer),
+		ButtonRow: resolveStyle(defaults.ButtonRow, custom.ButtonRow),
 	}
-	for _, button := range m.buttons {
-		if button.OnClick != nil {
-			button.OnClick()
-			return
-		}
+}
+
+func defaultModalStyles() resolvedModalStyles {
+	return resolvedModalStyles{
+		Overlay: ui.NewStyle(ui.Background(ui.RGBA(0, 0, 0, 220))),
+		Dialog: ui.NewStyle(
+			ui.Background(ui.RGB(17, 24, 39)),
+			ui.Border(ui.RGB(203, 213, 225), 1),
+			ui.Radius(8),
+			ui.Shadow(0, 4, 24, ui.RGBA(0, 0, 0, 220)),
+		),
+		TitleBar: ui.NewStyle(ui.Background(ui.RGB(51, 65, 85)), ui.Padding(12)),
+		Body:     ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(16)),
+		Footer:   ui.NewStyle(ui.Background(ui.RGB(17, 24, 39)), ui.Padding(12)),
 	}
 }

@@ -68,15 +68,14 @@ type App struct {
 	diffView *DiffView
 
 	// --- picker view fields ---
-	view           *signal.Signal[MeldView]
-	leftPath       *signal.Signal[string]
-	rightPath      *signal.Signal[string]
-	confirmVisible *signal.Signal[bool]
-	confirmModal   *components.Modal
-	leftTree       *components.TreeView[FileInfo]
-	rightTree      *components.TreeView[FileInfo]
-	activeTree     *components.TreeView[FileInfo] // which tree receives nav events
-	rootPath       string
+	view            *signal.Signal[MeldView]
+	leftPath        *signal.Signal[string]
+	rightPath       *signal.Signal[string]
+	confirmVisible  *signal.Signal[bool]
+	leftTreeState   *components.TreeViewState[FileInfo]
+	rightTreeState  *components.TreeViewState[FileInfo]
+	activeTreeState *components.TreeViewState[FileInfo] // which tree receives nav events
+	rootPath        string
 }
 
 // New creates a difftool app.
@@ -152,29 +151,23 @@ func newPicker(rootPath string) *App {
 
 	fi := FileInfo{Name: rootPath, Path: rootPath, IsDir: true}
 
-	m.leftTree = components.NewTreeView[FileInfo](m.renderFileNode("L"), m.loadDirectory)
-	m.leftTree.SetData([]*components.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
-	m.leftTree.SetSelected([]string{rootPath})
-	m.leftTree.SetDirtyCallback(func() { m.markDirty() })
+	_, m.leftTreeState = components.TreeView(components.TreeViewConfig[FileInfo]{
+		RenderFn: m.renderFileNode("L"),
+		LoadFn:   m.loadDirectory,
+	})
+	m.leftTreeState.SetData([]*components.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
+	m.leftTreeState.SetSelected([]string{rootPath})
+	m.leftTreeState.SetDirtyCallback(func() { m.markDirty() })
 
-	m.rightTree = components.NewTreeView[FileInfo](m.renderFileNode("R"), m.loadDirectory)
-	m.rightTree.SetData([]*components.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
-	m.rightTree.SetSelected([]string{rootPath})
-	m.rightTree.SetDirtyCallback(func() { m.markDirty() })
+	_, m.rightTreeState = components.TreeView(components.TreeViewConfig[FileInfo]{
+		RenderFn: m.renderFileNode("R"),
+		LoadFn:   m.loadDirectory,
+	})
+	m.rightTreeState.SetData([]*components.TreeNode[FileInfo]{{ID: rootPath, Data: fi}})
+	m.rightTreeState.SetSelected([]string{rootPath})
+	m.rightTreeState.SetDirtyCallback(func() { m.markDirty() })
 
-	m.activeTree = m.leftTree
-
-	m.confirmModal = components.NewModal(
-		confirmVisible,
-		"Compare?",
-		nil, // body set dynamically in Render
-		[]components.ModalButton{
-			{Label: "Compare", OnClick: func() { m.onConfirm() }, Primary: true},
-			{Label: "Cancel", OnClick: func() { m.onConfirmCancel() }},
-		},
-		func() { m.onConfirmCancel() },
-		func() { m.markDirty() },
-	)
+	m.activeTreeState = m.leftTreeState
 
 	return m
 }
@@ -622,9 +615,23 @@ func preserveNewline(text, original string) string {
 // --- file picker ---
 
 func (m *App) renderPicker(vp flex.Rect) *ui.Node {
-	m.leftTree.Viewport.Set(flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)})
-	m.rightTree.Viewport.Set(flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)})
-	m.confirmModal.Viewport.Set(vp)
+	treeViewport := flex.Rect{Width: vp.Width, Height: float64(m.viewportH - 48)}
+	leftTreeCfg := components.TreeViewConfig[FileInfo]{
+		Viewport:  treeViewport,
+		RowHeight: 24,
+		RenderFn:  m.renderFileNode("L"),
+		LoadFn:    m.loadDirectory,
+		State:     m.leftTreeState,
+	}
+	rightTreeCfg := components.TreeViewConfig[FileInfo]{
+		Viewport:  treeViewport,
+		RowHeight: 24,
+		RenderFn:  m.renderFileNode("R"),
+		LoadFn:    m.loadDirectory,
+		State:     m.rightTreeState,
+	}
+	leftTreeNode, _ := components.TreeView(leftTreeCfg)
+	rightTreeNode, _ := components.TreeView(rightTreeCfg)
 
 	_ = m.dirty.Get()
 	_ = m.leftPath.Get()
@@ -676,8 +683,8 @@ func (m *App) renderPicker(vp flex.Rect) *ui.Node {
 		ui.Background(ui.RGB(25, 40, 65)),
 	)
 
-	leftActive := m.activeTree == m.leftTree
-	rightActive := m.activeTree == m.rightTree
+	leftActive := m.activeTreeState == m.leftTreeState
+	rightActive := m.activeTreeState == m.rightTreeState
 
 	leftPane := ui.Col([]ui.Option{
 		ui.WithInstanceKey("file-picker-L"),
@@ -687,7 +694,7 @@ func (m *App) renderPicker(vp flex.Rect) *ui.Node {
 		ui.WithFocused(paneFocused),
 		ui.Grow(1),
 	},
-		ui.Child(m.leftTree),
+		leftTreeNode,
 	)
 
 	rightPane := ui.Col([]ui.Option{
@@ -697,7 +704,7 @@ func (m *App) renderPicker(vp flex.Rect) *ui.Node {
 		ui.WithFocused(paneFocused),
 		ui.Grow(1),
 	},
-		ui.Child(m.rightTree),
+		rightTreeNode,
 	)
 
 	_ = leftActive
@@ -723,10 +730,21 @@ func (m *App) renderPicker(vp flex.Rect) *ui.Node {
 	)
 
 	if m.confirmVisible.Get() {
-		m.confirmModal.SetBody(m.confirmBodyNode(left, right))
+		modalNode, _ := components.Modal(components.ModalConfig{
+			InstanceKey: "confirm-modal",
+			Visible:     true,
+			Title:       "Compare?",
+			Body:        m.confirmBodyNode(left, right),
+			Buttons: []components.ButtonConfig{
+				{Label: "Compare", OnClick: func() { m.onConfirm() }, Primary: true},
+				{Label: "Cancel", OnClick: func() { m.onConfirmCancel() }},
+			},
+			Viewport:   vp,
+			OnBackdrop: func() { m.onConfirmCancel() },
+		})
 		return ui.Stack([]ui.Option{
 			ui.OnKeyDown(m.handlePickerKeyEvent),
-		}, content, m.confirmModal.Render())
+		}, content, modalNode)
 	}
 
 	return content
@@ -784,9 +802,9 @@ func (m *App) renderFileNode(side string) func(components.TreeNode[FileInfo], in
 			)),
 			ui.ItemHeight(24),
 			ui.OnClick(func() {
-				tree := m.leftTree
+				tree := m.leftTreeState
 				if side == "R" {
-					tree = m.rightTree
+					tree = m.rightTreeState
 				}
 				if node.Data.IsDir {
 					if tree.IsExpanded(node.ID) {
@@ -858,16 +876,16 @@ func (m *App) handlePickerKey(data core.KeyEventData) {
 		m.rightPath.Set("")
 		m.markDirty()
 	case "Tab":
-		if m.activeTree == m.leftTree {
-			m.activeTree = m.rightTree
+		if m.activeTreeState == m.leftTreeState {
+			m.activeTreeState = m.rightTreeState
 		} else {
-			m.activeTree = m.leftTree
+			m.activeTreeState = m.leftTreeState
 		}
 		m.markDirty()
 	case "ArrowUp":
-		m.activeTree.MoveSelection(-1)
+		m.activeTreeState.MoveSelection(-1)
 	case "ArrowDown":
-		m.activeTree.MoveSelection(1)
+		m.activeTreeState.MoveSelection(1)
 	case "ArrowLeft":
 		m.collapseOrGoUp()
 	case "ArrowRight":
@@ -878,21 +896,21 @@ func (m *App) handlePickerKey(data core.KeyEventData) {
 }
 
 func (m *App) collapseOrGoUp() {
-	id := m.activeTree.SelectedID()
+	id := m.activeTreeState.SelectedID()
 	if id == "" {
 		return
 	}
-	if node := findNodeByID(m.activeTree.Data(), id); node != nil && node.Data.IsDir && m.activeTree.IsExpanded(id) {
-		m.activeTree.Collapse(id)
+	if node := findNodeByID(m.activeTreeState.Data(), id); node != nil && node.Data.IsDir && m.activeTreeState.IsExpanded(id) {
+		m.activeTreeState.Collapse(id)
 		m.markDirty()
 		return
 	}
 	// Go to parent directory.
 	parent := filepath.Dir(id)
 	if parent != id && parent != "." {
-		for _, n := range m.activeTree.Data() {
+		for _, n := range m.activeTreeState.Data() {
 			if found := findNodeByID([]*components.TreeNode[FileInfo]{n}, parent); found != nil {
-				m.activeTree.SetSelected([]string{parent})
+				m.activeTreeState.SetSelected([]string{parent})
 				m.markDirty()
 				return
 			}
@@ -901,45 +919,45 @@ func (m *App) collapseOrGoUp() {
 }
 
 func (m *App) expandOrGoDown() {
-	id := m.activeTree.SelectedID()
+	id := m.activeTreeState.SelectedID()
 	if id == "" {
 		return
 	}
-	node := findNodeByID(m.activeTree.Data(), id)
+	node := findNodeByID(m.activeTreeState.Data(), id)
 	if node == nil {
 		return
 	}
 	if node.Data.IsDir {
-		if !m.activeTree.IsExpanded(id) {
-			m.activeTree.Expand(id)
+		if !m.activeTreeState.IsExpanded(id) {
+			m.activeTreeState.Expand(id)
 			return
 		}
 		// Already expanded: move to first child.
-		m.activeTree.MoveSelection(1)
+		m.activeTreeState.MoveSelection(1)
 	}
 }
 
 func (m *App) handlePickerEnter() {
-	id := m.activeTree.SelectedID()
+	id := m.activeTreeState.SelectedID()
 	if id == "" {
 		return
 	}
-	node := findNodeByID(m.activeTree.Data(), id)
+	node := findNodeByID(m.activeTreeState.Data(), id)
 	if node == nil {
 		return
 	}
 	if node.Data.IsDir {
-		if m.activeTree.IsExpanded(id) {
-			m.activeTree.Collapse(id)
+		if m.activeTreeState.IsExpanded(id) {
+			m.activeTreeState.Collapse(id)
 		} else {
-			m.activeTree.Expand(id)
+			m.activeTreeState.Expand(id)
 		}
 		m.markDirty()
 		return
 	}
 
 	side := "L"
-	if m.activeTree == m.rightTree {
+	if m.activeTreeState == m.rightTreeState {
 		side = "R"
 	}
 	m.commitPath(side, node.Data.Path)
