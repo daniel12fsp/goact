@@ -1,13 +1,17 @@
 package app_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	searchtower "toolkit/apps/searchtower/app"
+	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -284,6 +288,38 @@ func TestApp_List(t *testing.T) {
 	)
 	if rl := st.List; rl == nil {
 		t.Fatal("List returned nil")
+	}
+}
+
+func TestApp_BlurClosesApp(t *testing.T) {
+	t.Parallel()
+	st := newTestApp(t,
+		searchtower.NewDrunMode(),
+	)
+
+	closed := false
+	st.SetRequestClose(func() { closed = true })
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	node.InstanceKey = ui.InstanceKey(st.NodeIdentity())
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+	}
+
+	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+	pipeline.Process([]core.Event{{Type: core.EventBlur}}, render.InstanceKey(st.NodeIdentity()))
+
+	if !closed {
+		t.Fatal("blur event did not trigger requestClose")
 	}
 }
 

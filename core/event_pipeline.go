@@ -246,6 +246,7 @@ func (ep *EventPipeline) Process(events []Event, appIdentity render.InstanceKey)
 		case EventBlur:
 			ep.tracef("[pipeline] Process EventBlur platform_blur")
 			ep.fm.PlatformBlur()
+			ep.dispatchHandler(appIdentity, "blur", evt)
 
 		case EventClose:
 			ep.dispatchHandler(appIdentity, "close", evt)

@@ -331,3 +331,103 @@ func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
 		t.Fatalf("Snapshot: %v", err)
 	}
 }
+
+func TestIntegration_BlurClosesApp(t *testing.T) {
+	fm := &integrationFakeMode{
+		name:    "fake",
+		entries: []searchtower.Entry{{ID: "1", Label: "App"}},
+	}
+	st := newTestApp(t, fm)
+
+	closed := make(chan struct{})
+	st.SetRequestClose(func() { close(closed) })
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	node.InstanceKey = ui.InstanceKey(st.NodeIdentity())
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	pipeline.Process([]core.Event{{Type: core.EventBlur}}, render.InstanceKey(st.NodeIdentity()))
+
+	select {
+	case <-closed:
+		// blur triggered requestClose
+	case <-time.After(time.Second):
+		t.Fatal("blur event did not trigger requestClose")
+	}
+}
+
+func TestIntegration_ClickEntryExecutesAndCloses(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+		},
+	}
+	st := newTestApp(t, fm)
+
+	closed := make(chan struct{})
+	st.SetRequestClose(func() { close(closed) })
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	node.InstanceKey = ui.InstanceKey(st.NodeIdentity())
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(st.NodeIdentity()), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// Find a clickable result row region.
+	var rowRegion layout.HitRegion
+	for _, r := range regions {
+		if _, ok := r.EventActions["click"]; ok {
+			rowRegion = r
+			break
+		}
+	}
+	if rowRegion.Rect.Width == 0 && rowRegion.Rect.Height == 0 {
+		t.Fatal("no clickable result row region found")
+	}
+
+	// Simulate a click on the row.
+	cx := rowRegion.Rect.X + rowRegion.Rect.Width/2
+	cy := rowRegion.Rect.Y + rowRegion.Rect.Height/2
+	pipeline.Process([]core.Event{{
+		Type: core.EventClick,
+		Data: core.PointerEventData{X: cx, Y: cy, Button: 1},
+	}}, render.InstanceKey(st.NodeIdentity()))
+
+	if len(fm.execLog) != 1 || fm.execLog[0] != "1" {
+		t.Fatalf("execLog = %v, want [1]", fm.execLog)
+	}
+
+	select {
+	case <-closed:
+		// click triggered requestClose
+	case <-time.After(time.Second):
+		t.Fatal("click on entry did not trigger requestClose")
+	}
+}

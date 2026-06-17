@@ -58,6 +58,7 @@ func New(cfg Config) (*App, error) {
 	t.List.onSelect = func(entry Entry) {
 		//nolint:errcheck,gosec // non-critical: entry may not match any mode
 		t.modes.Execute(entry)
+		t.requestClose()
 	}
 	t.List.onDirty = func() {
 		t.markDirty()
@@ -101,6 +102,7 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
+		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
 	},
 		// Input bar area
 		ui.Row([]ui.Option{
