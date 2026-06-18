@@ -6,13 +6,12 @@ import (
 )
 
 const (
-	barSegmentHeight              = 28
-	barIconSize                   = 16
-	segmentGap                    = 6    // uniform gap between metric pills
-	moduleInnerGap                = 8    // icon/text breathing room inside each pill
-	segmentRadius                 = 9999 // full Material-style capsules
-	rightSegmentHorizontalPadding = 3    // left/right padding inside right-side component pills
-	workspaceButtonMinWidth       = 36
+	barSegmentHeight        = 28
+	barIconSize             = 16
+	segmentGap              = 6    // uniform gap between metric pills
+	moduleInnerGap          = 8    // icon/text breathing room inside each pill
+	segmentRadius           = 9999 // full Material-style capsules
+	workspaceButtonMinWidth = 36
 )
 
 // ── Shared colors ──

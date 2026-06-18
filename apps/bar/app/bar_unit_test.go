@@ -6,6 +6,7 @@ import (
 
 	barapp "toolkit/apps/bar/app"
 	appservices "toolkit/apps/bar/app/services"
+	"toolkit/core"
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
 	"toolkit/layout"
@@ -932,6 +933,37 @@ func TestDateTime_Render(t *testing.T) {
 	}
 }
 
+// ── Traybar ──
+
+func TestTrayBar_RenderActiveIconReservesNativeWindowSpace(t *testing.T) {
+	t.Parallel()
+	tray := barapp.NewTrayBar(&fakeTrayService{
+		state: core.TrayStateActive,
+		icons: []core.TrayIcon{{Name: "demo", Width: 16, Height: 16}},
+	})
+	tray.State.Set(core.TrayStateActive)
+	tray.Count.Set(1)
+
+	node := tray.Render(nil)
+	assertVisibleSegment(t, node)
+	if len(node.Children) != 0 {
+		t.Fatalf("tray children = %d, want 0; native XEmbed windows render themselves", len(node.Children))
+	}
+	if node.Item.Width != 16 {
+		t.Fatalf("tray reserved width = %v, want 16", node.Item.Width)
+	}
+}
+
+func TestTrayBar_RenderNoIconsHidden(t *testing.T) {
+	t.Parallel()
+	tray := barapp.NewTrayBar(&fakeTrayService{state: core.TrayStateNoIcons})
+	tray.State.Set(core.TrayStateNoIcons)
+
+	if node := tray.Render(nil); node != nil {
+		t.Fatalf("no-icons tray render = %#v, want nil", node)
+	}
+}
+
 // ── Bar ──
 
 func TestBar_New(t *testing.T) {
@@ -1170,6 +1202,14 @@ func assertVisibleSegment(t *testing.T, node *ui.Node) {
 }
 
 // ── Fake service implementations ──
+
+type fakeTrayService struct {
+	state core.TrayState
+	icons []core.TrayIcon
+}
+
+func (f *fakeTrayService) State() core.TrayState  { return f.state }
+func (f *fakeTrayService) Icons() []core.TrayIcon { return f.icons }
 
 type fakeCPUService struct{ usage float64 }
 

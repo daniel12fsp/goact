@@ -527,6 +527,14 @@ func handleEvent(ev xgb.Event, s *trayState) {
 	logEvent(ev)
 
 	switch e := ev.(type) {
+	case xproto.ExposeEvent:
+		if e.Window == s.iconWin {
+			paintIcon(s.conn, s.screen, s.iconWin)
+		}
+	case xproto.ConfigureNotifyEvent:
+		if e.Window == s.iconWin {
+			paintIcon(s.conn, s.screen, s.iconWin)
+		}
 	case xproto.ReparentNotifyEvent:
 		if e.Window == s.iconWin {
 			if e.Parent == s.screen.Root {
@@ -536,6 +544,7 @@ func handleEvent(ev xgb.Event, s *trayState) {
 			} else {
 				log.Printf("reparented into host parent=%d", e.Parent)
 				s.embedded = true
+				paintIcon(s.conn, s.screen, s.iconWin)
 			}
 		}
 	case xproto.ClientMessageEvent:
@@ -580,8 +589,36 @@ func createAndDock(conn *xgb.Conn, screen *xproto.ScreenInfo, a *atoms) (xproto.
 		return 0, false
 	}
 	log.Printf("icon window created id=%d", iconWin)
+	paintIcon(conn, screen, iconWin)
 	owner := dock(conn, a, iconWin)
 	return iconWin, owner != 0
+}
+
+func paintIcon(conn *xgb.Conn, screen *xproto.ScreenInfo, win xproto.Window) {
+	if conn == nil || screen == nil || win == 0 {
+		return
+	}
+
+	gc, err := xproto.NewGcontextId(conn)
+	if err != nil {
+		log.Printf("paint icon NewGcontextId: %v", err)
+		return
+	}
+	if err := xproto.CreateGCChecked(conn, gc, xproto.Drawable(win), xproto.GcForeground, []uint32{screen.WhitePixel}).Check(); err != nil {
+		log.Printf("paint icon CreateGC: %v", err)
+		return
+	}
+	defer func() {
+		if err := xproto.FreeGCChecked(conn, gc).Check(); err != nil {
+			log.Printf("paint icon FreeGC: %v", err)
+		}
+	}()
+
+	if err := xproto.PolyFillRectangleChecked(conn, xproto.Drawable(win), gc, []xproto.Rectangle{{X: 0, Y: 0, Width: iconSize, Height: iconSize}}).Check(); err != nil {
+		log.Printf("paint icon PolyFillRectangle: %v", err)
+		return
+	}
+	conn.Sync()
 }
 
 // dock finds the tray host and sends a REQUEST_DOCK for iconWin.

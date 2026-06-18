@@ -248,8 +248,8 @@ func (h *Host) State() core.TrayState {
 
 // Icons returns the current list of tray icons with pixel data.
 func (h *Host) Icons() []core.TrayIcon {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 
 	if !h.started || !h.owning {
 		return nil
@@ -793,12 +793,11 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 		h.emitDiagnosticErrorLocked("tray_item_change_save_set", err, "window=%d reason=%s", window, reason)
 	}
 
-	// During recovery the window is already mapped and visible on
-	// the root window. Unmapping here causes GDK-based clients
-	// (Slack, GTK apps) to tear down their internal GdkWindow
-	// tracking. When we later MapWindow, they crash on the
-	// now-invalid handle. Skip the unmap/remap cycle for adoptions;
-	// ReparentWindow handles the move atomically.
+	// During recovery the window may already be mapped and visible on
+	// the root window. Explicitly unmapping here causes GDK-based clients
+	// (Slack, GTK apps) to tear down their internal GdkWindow tracking.
+	// Skip the pre-unmap for adoptions; after reparent/configure, still
+	// map the tray window because X11 may leave the adopted child unmapped.
 	if reason != "adopt" {
 		if err := xproto.UnmapWindowChecked(h.conn, window).Check(); err != nil {
 			h.emitDiagnosticErrorLocked("tray_item_unmap", err, "window=%d reason=%s", window, reason)
@@ -837,10 +836,8 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 		h.emitDiagnosticErrorLocked("tray_item_configure_size", err, "window=%d reason=%s", window, reason)
 	}
 
-	if reason != "adopt" {
-		if err := xproto.MapWindowChecked(h.conn, window).Check(); err != nil {
-			h.emitDiagnosticErrorLocked("tray_item_map", err, "window=%d reason=%s", window, reason)
-		}
+	if err := xproto.MapWindowChecked(h.conn, window).Check(); err != nil {
+		h.emitDiagnosticErrorLocked("tray_item_map", err, "window=%d reason=%s", window, reason)
 	}
 
 	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), XEmbedVersion)
@@ -976,13 +973,13 @@ func (h *Host) sendXEmbedMessage(window xproto.Window, opcode, detail, data1, da
 // ---------------------------------------------------------------------------
 
 func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
-	if h.conn == nil || icon.window == 0 {
+	if h.conn == nil || h.screen == nil || icon.window == 0 {
 		return
 	}
 
 	geo, err := xproto.GetGeometry(h.conn, xproto.Drawable(icon.window)).Reply()
 	if err != nil {
-		h.emitDiagnosticErrorLocked("tray_item_pixels_geometry", err, "window=%d", icon.window)
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_geometry", err, "window=%d", icon.window)
 		return
 	}
 
@@ -992,10 +989,37 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 		return
 	}
 
-	img, err := xproto.GetImage(h.conn, xproto.ImageFormatZPixmap, xproto.Drawable(icon.window),
+	pixmap, err := xproto.NewPixmapId(h.conn)
+	if err != nil {
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_pixmap_id", err, "window=%d", icon.window)
+		return
+	}
+	if err := xproto.CreatePixmapChecked(h.conn, geo.Depth, pixmap, xproto.Drawable(h.screen.Root), geo.Width, geo.Height).Check(); err != nil {
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_create_pixmap", err, "window=%d width=%d height=%d depth=%d", icon.window, geo.Width, geo.Height, geo.Depth)
+		return
+	}
+	defer xproto.FreePixmap(h.conn, pixmap)
+
+	gc, err := xproto.NewGcontextId(h.conn)
+	if err != nil {
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_gc_id", err, "window=%d", icon.window)
+		return
+	}
+	if err := xproto.CreateGCChecked(h.conn, gc, xproto.Drawable(pixmap), 0, nil).Check(); err != nil {
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_create_gc", err, "window=%d pixmap=%d", icon.window, pixmap)
+		return
+	}
+	defer xproto.FreeGC(h.conn, gc)
+
+	if err := xproto.CopyAreaChecked(h.conn, xproto.Drawable(icon.window), xproto.Drawable(pixmap), gc, 0, 0, 0, 0, geo.Width, geo.Height).Check(); err != nil {
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_copy_area", err, "window=%d width=%d height=%d depth=%d", icon.window, geo.Width, geo.Height, geo.Depth)
+		return
+	}
+
+	img, err := xproto.GetImage(h.conn, xproto.ImageFormatZPixmap, xproto.Drawable(pixmap),
 		0, 0, geo.Width, geo.Height, 0xFFFFFFFF).Reply()
 	if err != nil {
-		h.emitDiagnosticErrorLocked("tray_item_pixels_get_image", err, "window=%d width=%d height=%d", icon.window, geo.Width, geo.Height)
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", err, "window=%d pixmap=%d width=%d height=%d", icon.window, pixmap, geo.Width, geo.Height)
 		return
 	}
 
@@ -1003,7 +1027,7 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 		return
 	}
 
-	pixels := convertToRGBA(img.Data, int(geo.Depth), iconW, iconH)
+	pixels := convertToRGBA(img.Data, int(img.Depth), iconW, iconH)
 	if len(pixels) > 0 {
 		icon.width = iconW
 		icon.height = iconH
@@ -1011,37 +1035,47 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 	}
 }
 
+func (h *Host) emitPixelCaptureErrorLocked(icon *trayIcon, operation string, err error, format string, args ...any) {
+	if icon.pixelCaptureFailures == 0 {
+		h.emitDiagnosticErrorLocked(operation, err, format, args...)
+	}
+	icon.pixelCaptureFailures++
+}
+
 // convertToRGBA converts raw X11 ZPixmap data to RGBA byte order.
-// X11 typically uses BGRA (depth 32) or BGRX (depth 24).
+// X11 typically returns 32 bits per pixel for both depth-32 and depth-24
+// drawables: BGRA for depth 32, BGRX for depth 24.
 func convertToRGBA(data []byte, depth, width, height int) []byte {
+	if width <= 0 || height <= 0 {
+		return nil
+	}
+
 	rgba := make([]byte, width*height*4)
-	switch depth {
-	case 32:
+	if depth == 24 || depth == 32 {
+		if len(data) < width*height*4 {
+			return nil
+		}
 		for i := 0; i < width*height; i++ {
 			src := i * 4
 			dst := i * 4
 			rgba[dst+0] = data[src+2]
 			rgba[dst+1] = data[src+1]
 			rgba[dst+2] = data[src+0]
-			rgba[dst+3] = data[src+3]
+			if depth == 32 {
+				rgba[dst+3] = data[src+3]
+			} else {
+				rgba[dst+3] = 0xFF
+			}
 		}
-	case 24:
-		for i := 0; i < width*height; i++ {
-			src := i * 3
-			dst := i * 4
-			rgba[dst+0] = data[src+2]
-			rgba[dst+1] = data[src+1]
-			rgba[dst+2] = data[src+0]
-			rgba[dst+3] = 0xFF
-		}
-	default:
-		for i := 0; i < width*height; i++ {
-			dst := i * 4
-			rgba[dst+0] = 255
-			rgba[dst+1] = 0
-			rgba[dst+2] = 0
-			rgba[dst+3] = 255
-		}
+		return rgba
+	}
+
+	for i := 0; i < width*height; i++ {
+		dst := i * 4
+		rgba[dst+0] = 255
+		rgba[dst+1] = 0
+		rgba[dst+2] = 0
+		rgba[dst+3] = 255
 	}
 	return rgba
 }

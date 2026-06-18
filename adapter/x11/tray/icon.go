@@ -26,8 +26,12 @@ type trayIcon struct {
 	state    iconState
 	priority int
 
-	// pixels is the cached RGBA pixel data from the last GetImage.
+	// pixels is the cached RGBA pixel data from the last successful capture.
 	pixels []byte
+
+	// pixelCaptureFailures suppresses repeated diagnostics while still allowing
+	// later capture attempts to succeed when an icon becomes readable.
+	pixelCaptureFailures int
 }
 
 // newTrayIcon creates a new trayIcon for the given X11 window.

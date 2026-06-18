@@ -144,6 +144,45 @@ func TestStartResetsRestartStateBeforeX11Connect(t *testing.T) {
 	}
 }
 
+func TestPixelCaptureErrorLogsOncePerIcon(t *testing.T) {
+	h := NewHost(16, 0, 36)
+	h.SetDiagnostics(true)
+	icon := newTrayIcon(xproto.Window(30), "demo")
+
+	out := captureStderr(t, func() {
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", errors.New("boom"), "window=%d", icon.window)
+		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", errors.New("boom"), "window=%d", icon.window)
+	})
+
+	if got := strings.Count(out, "operation=tray_item_pixels_get_image"); got != 1 {
+		t.Fatalf("pixel capture diagnostics = %d, want 1; output=%q", got, out)
+	}
+	if icon.pixelCaptureFailures != 2 {
+		t.Fatalf("pixel capture failures = %d, want 2", icon.pixelCaptureFailures)
+	}
+}
+
+func TestConvertToRGBAUsesFourByteStrideForDepth24(t *testing.T) {
+	raw := []byte{
+		1, 2, 3, 0,
+		4, 5, 6, 0,
+	}
+
+	got := convertToRGBA(raw, 24, 2, 1)
+	want := []byte{
+		3, 2, 1, 255,
+		6, 5, 4, 255,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("rgba len = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("rgba[%d] = %d, want %d; rgba=%v", i, got[i], want[i], got)
+		}
+	}
+}
+
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 

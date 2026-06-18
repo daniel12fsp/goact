@@ -117,10 +117,21 @@ func (t *TrayBar) renderIcons() *ui.Node {
 	return ui.Row([]ui.Option{
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
-		ui.ItemWidth(float64(len(icons)*t.iconSize) + rightSegmentHorizontalPadding*2),
+		ui.ItemWidth(t.reservedIconWidth(len(icons))),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
 	})
+}
+
+func (t *TrayBar) reservedIconWidth(count int) float64 {
+	if count <= 0 {
+		return 0
+	}
+	spacing := t.spacing
+	if spacing < 0 {
+		spacing = 0
+	}
+	return float64(count*t.iconSize + (count-1)*spacing)
 }
 
 func (t *TrayBar) poll() {

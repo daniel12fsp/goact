@@ -44,8 +44,12 @@ func TestHostDockAndRestartAdoptUnderXvfb(t *testing.T) {
 
 	sendTrayDockRequest(t, itemConn, host1.ownerWindow, host1.atoms[AtomNetSystemTrayOpcode], item)
 	waitForTrayState(t, host1, core.TrayStateActive)
-	if got := len(host1.Icons()); got != 1 {
+	icons1 := host1.Icons()
+	if got := len(icons1); got != 1 {
 		t.Fatalf("host1 icons = %d, want 1", got)
+	}
+	if len(icons1[0].Pixels) == 0 {
+		t.Fatal("host1 icon pixels are empty")
 	}
 
 	if err := host1.Stop(); err != nil {
@@ -77,6 +81,10 @@ func TestHostDockAndRestartAdoptUnderXvfb(t *testing.T) {
 	if icons[0].Name != "fake-tray" {
 		t.Fatalf("adopted icon name = %q, want fake-tray", icons[0].Name)
 	}
+	if len(icons[0].Pixels) == 0 {
+		t.Fatal("adopted icon pixels are empty")
+	}
+	waitForWindowViewable(t, itemConn, item)
 }
 
 func connectTrayTestX11(t *testing.T) *xgb.Conn {
@@ -201,4 +209,21 @@ func waitForRootChild(t *testing.T, conn *xgb.Conn, root, child xproto.Window) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("window %d was not reparented to root %d", child, root)
+}
+
+func waitForWindowViewable(t *testing.T, conn *xgb.Conn, window xproto.Window) {
+	t.Helper()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		attrs, err := xproto.GetWindowAttributes(conn, window).Reply()
+		if err != nil {
+			t.Fatalf("GetWindowAttributes: %v", err)
+		}
+		if attrs.MapState == xproto.MapStateViewable {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("window %d map state is not viewable", window)
 }
