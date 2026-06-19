@@ -63,3 +63,16 @@ func (s *SearchInput) Render(_ interface{}) *ui.Node {
 func (s *SearchInput) Text() string {
 	return input.GetOrCreateBinding(inputKey, input.Props{Placeholder: s.placeholder}).Text()
 }
+
+// SetReadOnly toggles the read-only state of the input.
+func (s *SearchInput) SetReadOnly(readOnly bool) {
+	b := input.GetOrCreateBinding(inputKey, input.Props{Placeholder: s.placeholder})
+	b.Props.ReadOnly = readOnly
+}
+
+// SetPlaceholder changes the placeholder text displayed when the field is empty.
+func (s *SearchInput) SetPlaceholder(placeholder string) {
+	s.placeholder = placeholder
+	b := input.GetOrCreateBinding(inputKey, input.Props{Placeholder: s.placeholder})
+	b.Props.Placeholder = placeholder
+}

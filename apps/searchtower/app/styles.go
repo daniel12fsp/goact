@@ -27,6 +27,14 @@ var (
 // ── Styles ──
 
 var (
+	inputDim = ui.NewStyle(
+		ui.Background(ui.RGBA(9, 24, 43, 180)),
+		ui.Border(ui.RGBA(103, 232, 249, 60), 1),
+		ui.Radius(12),
+		ui.PaddingTRBL(8, 10, 8, 10),
+		ui.Shadow(0, 0, 8, ui.RGBA(34, 211, 238, 20)),
+	)
+
 	inputBar = ui.NewStyle(
 		ui.Background(bgPanel),
 		ui.Border(borderColor, 1),

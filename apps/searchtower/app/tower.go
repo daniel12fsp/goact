@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os/exec"
+
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/render"
@@ -11,6 +13,13 @@ import (
 const (
 	towerKey       = "search-tower"
 	inputBarHeight = 50
+)
+
+type towerMode int
+
+const (
+	modeCommand towerMode = iota
+	modePath
 )
 
 // Config configures the search tower app.
@@ -32,16 +41,34 @@ type App struct {
 	dirtyTick   *signal.Signal[int]
 	rebuilding  bool // re-entrancy guard for rebuildFiltered
 	requestStop func()
+
+	// Path mode state.
+	mode             towerMode
+	lockedCommand    Entry
+	pathMode         *PathMode
+	cacheUpdaterPath string
 }
 
 // New creates a search tower app.
 func New(cfg Config) (*App, error) {
+	history, err := NewPathHistory()
+	if err != nil {
+		return nil, err
+	}
+	pm, err := NewPathMode(history)
+	if err != nil {
+		return nil, err
+	}
+
 	t := &App{
-		Input:     NewSearchInput("Type to search..."),
-		List:      NewResultList(),
-		modes:     NewModeRegistry(cfg.Modes...),
-		query:     signal.New(""),
-		dirtyTick: signal.New(0),
+		Input:            NewSearchInput("Type to search..."),
+		List:             NewResultList(),
+		modes:            NewModeRegistry(cfg.Modes...),
+		query:            signal.New(""),
+		dirtyTick:        signal.New(0),
+		mode:             modeCommand,
+		pathMode:         pm,
+		cacheUpdaterPath: FindCacheUpdater(),
 	}
 
 	// Wire input callbacks.
@@ -56,9 +83,14 @@ func New(cfg Config) (*App, error) {
 
 	// Wire list callbacks.
 	t.List.onSelect = func(entry Entry) {
-		//nolint:errcheck,gosec // non-critical: entry may not match any mode
-		t.modes.Execute(entry)
-		t.requestClose()
+		switch t.mode {
+		case modeCommand:
+			//nolint:errcheck,gosec // non-critical: entry may not match any mode
+			t.modes.Execute(entry)
+			t.requestClose()
+		case modePath:
+			t.executePathSelection()
+		}
 	}
 	t.List.onDirty = func() {
 		t.markDirty()
@@ -66,6 +98,11 @@ func New(cfg Config) (*App, error) {
 
 	// Initial load.
 	t.rebuildFiltered()
+
+	// Refresh file cache asynchronously on startup.
+	if t.cacheUpdaterPath != "" {
+		t.pathMode.RefreshCache(t.cacheUpdaterPath)
+	}
 
 	return t, nil
 }
@@ -79,8 +116,17 @@ func (t *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloating
 // NodeIdentity returns the app identity for event routing.
 func (t *App) NodeIdentity() string { return towerKey }
 
-// Close releases resources.
-func (t *App) Close() error { return nil }
+// Close releases resources and persists state.
+func (t *App) Close() error {
+	// Refresh the file cache on exit.
+	if t.cacheUpdaterPath != "" {
+		//nolint:errcheck,gosec // best-effort cache refresh on exit
+		exec.Command(t.cacheUpdaterPath, "update").Run()
+	}
+	//nolint:errcheck,gosec // best-effort history save on exit
+	t.pathMode.history.Save()
+	return nil
+}
 
 // SetRequestClose receives the framework runtime close callback.
 func (t *App) SetRequestClose(fn func()) { t.requestStop = fn }
@@ -99,6 +145,12 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 		listHeight = 0
 	}
 	t.List.Viewport.Set(flex.Rect{Width: vp.Width, Height: listHeight})
+
+	barStyle := inputBar
+	if t.mode == modePath {
+		barStyle = inputDim
+	}
+
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
@@ -106,7 +158,7 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 	},
 		// Input bar area
 		ui.Row([]ui.Option{
-			ui.WithStyle(inputBar),
+			ui.WithStyle(barStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(inputBarHeight),
 		},
@@ -120,7 +172,6 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 	)
 }
 
-// handleKeyEvent processes keyboard events from the input OnKeyDown handler.
 func (t *App) markDirty() {
 	t.dirtyTick.Set(t.dirtyTick.Get() + 1)
 }
@@ -135,11 +186,15 @@ func (t *App) handleKeyEvent(evt render.Event) {
 		return
 	}
 
-	// Skip keys that the input binding handles (text, backspace, cursor).
-	// Only intercept navigation/action keys.
 	switch kd.Key {
 	case "Escape":
-		t.requestClose()
+		if t.mode == modePath {
+			t.switchToCommandMode()
+		} else {
+			t.requestClose()
+		}
+	case "Tab":
+		t.handleTab()
 	case "Return", "KP_Enter", "Enter":
 		t.executeSelection()
 	case "ArrowUp":
@@ -149,6 +204,72 @@ func (t *App) handleKeyEvent(evt render.Event) {
 	}
 }
 
+func (t *App) handleTab() {
+	switch t.mode {
+	case modeCommand:
+		t.switchToPathMode()
+	case modePath:
+		t.switchToCommandMode()
+	}
+}
+
+func (t *App) switchToPathMode() {
+	entry, ok := t.List.Selected()
+	if !ok {
+		return
+	}
+	t.lockedCommand = entry
+	t.mode = modePath
+
+	// Lock input.
+	t.Input.SetReadOnly(true)
+	t.Input.SetPlaceholder(entry.Label)
+
+	// Load path entries.
+	entries, err := t.pathMode.LoadEntries(entry.ID)
+	if err != nil {
+		entries = nil
+	}
+	t.query.Set("")
+	ranked := Filter("", entries)
+	t.List.SetEntries(ranked)
+
+	t.markDirty()
+}
+
+func (t *App) switchToCommandMode() {
+	t.mode = modeCommand
+	t.lockedCommand = Entry{}
+
+	t.Input.SetReadOnly(false)
+	t.Input.SetPlaceholder("Type to search...")
+
+	t.rebuildFiltered()
+	t.markDirty()
+}
+
+// executePathSelection runs the locked command with the selected path.
+func (t *App) executePathSelection() {
+	pathEntry, ok := t.List.Selected()
+	if !ok {
+		return
+	}
+
+	// Save to history.
+	t.pathMode.SaveHistory(t.lockedCommand.ID, pathEntry.Meta)
+
+	// Execute: command + path.
+	execStr := t.lockedCommand.Meta
+	if pathEntry.Meta != "" {
+		execStr = execStr + " " + pathEntry.Meta
+	}
+
+	cmd := exec.Command("sh", "-c", execStr)
+	//nolint:errcheck // non-critical: Start is fire-and-forget
+	_ = cmd.Start()
+	t.requestClose()
+}
+
 // rebuildFiltered loads entries from all modes and re-filters.
 func (t *App) rebuildFiltered() {
 	if t.rebuilding {
@@ -156,6 +277,18 @@ func (t *App) rebuildFiltered() {
 	}
 	t.rebuilding = true
 	defer func() { t.rebuilding = false }()
+
+	if t.mode == modePath {
+		// In path mode, filter the already-loaded path entries.
+		entries, err := t.pathMode.LoadEntries(t.lockedCommand.ID)
+		if err != nil {
+			return
+		}
+		query := t.query.Get()
+		ranked := Filter(query, entries)
+		t.List.SetEntries(ranked)
+		return
+	}
 
 	entries, err := t.modes.Entries()
 	if err != nil {
@@ -168,6 +301,11 @@ func (t *App) rebuildFiltered() {
 
 // executeSelection runs the currently selected entry.
 func (t *App) executeSelection() {
+	if t.mode == modePath {
+		t.executePathSelection()
+		return
+	}
+
 	entry, ok := t.List.Selected()
 	if !ok {
 		return
