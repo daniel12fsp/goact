@@ -2,6 +2,8 @@ package app
 
 import (
 	"os/exec"
+	"path/filepath"
+	"strings"
 
 	"toolkit/core"
 	"toolkit/flex"
@@ -43,10 +45,9 @@ type App struct {
 	requestStop func()
 
 	// Path mode state.
-	mode             towerMode
-	lockedCommand    Entry
-	pathMode         *PathMode
-	cacheUpdaterPath string
+	mode          towerMode
+	lockedCommand Entry
+	pathMode      *PathMode
 }
 
 // New creates a search tower app.
@@ -61,14 +62,13 @@ func New(cfg Config) (*App, error) {
 	}
 
 	t := &App{
-		Input:            NewSearchInput("Type to search..."),
-		List:             NewResultList(),
-		modes:            NewModeRegistry(cfg.Modes...),
-		query:            signal.New(""),
-		dirtyTick:        signal.New(0),
-		mode:             modeCommand,
-		pathMode:         pm,
-		cacheUpdaterPath: FindCacheUpdater(),
+		Input:     NewSearchInput("Type to search..."),
+		List:      NewResultList(),
+		modes:     NewModeRegistry(cfg.Modes...),
+		query:     signal.New(""),
+		dirtyTick: signal.New(0),
+		mode:      modeCommand,
+		pathMode:  pm,
 	}
 
 	// Wire input callbacks.
@@ -99,11 +99,6 @@ func New(cfg Config) (*App, error) {
 	// Initial load.
 	t.rebuildFiltered()
 
-	// Refresh file cache asynchronously on startup.
-	if t.cacheUpdaterPath != "" {
-		t.pathMode.RefreshCache(t.cacheUpdaterPath)
-	}
-
 	return t, nil
 }
 
@@ -118,11 +113,6 @@ func (t *App) NodeIdentity() string { return towerKey }
 
 // Close releases resources and persists state.
 func (t *App) Close() error {
-	// Refresh the file cache on exit.
-	if t.cacheUpdaterPath != "" {
-		//nolint:errcheck,gosec // best-effort cache refresh on exit
-		exec.Command(t.cacheUpdaterPath, "update").Run()
-	}
 	//nolint:errcheck,gosec // best-effort history save on exit
 	t.pathMode.history.Save()
 	return nil
@@ -201,6 +191,10 @@ func (t *App) handleKeyEvent(evt render.Event) {
 		t.List.MoveSelection(-1)
 	case "ArrowDown":
 		t.List.MoveSelection(1)
+	case "ArrowLeft":
+		if t.mode == modePath {
+			t.descendInto()
+		}
 	}
 }
 
@@ -221,17 +215,18 @@ func (t *App) switchToPathMode() {
 	t.lockedCommand = entry
 	t.mode = modePath
 
-	// Lock input.
-	t.Input.SetReadOnly(true)
-	t.Input.SetPlaceholder(entry.Label)
+	// Allow typing in path mode.
+	t.Input.SetReadOnly(false)
+	t.Input.SetPlaceholder("~")
+	t.Input.SetText("")
 
-	// Load path entries.
-	entries, err := t.pathMode.LoadEntries(entry.ID)
+	// Load path entries from HOME.
+	entries, err := t.pathMode.LoadEntries(entry.ID, "")
 	if err != nil {
 		entries = nil
 	}
 	t.query.Set("")
-	ranked := Filter("", entries)
+	ranked := entriesToRanked(PrefixFilter("", entries))
 	t.List.SetEntries(ranked)
 
 	t.markDirty()
@@ -244,6 +239,25 @@ func (t *App) switchToCommandMode() {
 	t.Input.SetReadOnly(false)
 	t.Input.SetPlaceholder("Type to search...")
 
+	t.rebuildFiltered()
+	t.markDirty()
+}
+
+// descendInto enters the selected folder in path mode.
+func (t *App) descendInto() {
+	if t.mode != modePath {
+		return
+	}
+	entry, ok := t.List.Selected()
+	if !ok {
+		return
+	}
+	if !strings.HasSuffix(entry.Label, "/") {
+		return // not a folder
+	}
+	// Build the new path and reload.
+	newPath := filepath.Join(t.pathMode.CurrentDir(t.Input.Text()), entry.Label[:len(entry.Label)-1])
+	t.Input.SetText(newPath + "/")
 	t.rebuildFiltered()
 	t.markDirty()
 }
@@ -279,13 +293,13 @@ func (t *App) rebuildFiltered() {
 	defer func() { t.rebuilding = false }()
 
 	if t.mode == modePath {
-		// In path mode, filter the already-loaded path entries.
-		entries, err := t.pathMode.LoadEntries(t.lockedCommand.ID)
+		// In path mode, resolve directory from input text.
+		input := t.Input.Text()
+		entries, err := t.pathMode.LoadEntries(t.lockedCommand.ID, input)
 		if err != nil {
 			return
 		}
-		query := t.query.Get()
-		ranked := Filter(query, entries)
+		ranked := entriesToRanked(PrefixFilter("", entries))
 		t.List.SetEntries(ranked)
 		return
 	}
@@ -300,6 +314,14 @@ func (t *App) rebuildFiltered() {
 }
 
 // executeSelection runs the currently selected entry.
+func entriesToRanked(entries []Entry) []RankedEntry {
+	ranked := make([]RankedEntry, len(entries))
+	for i, e := range entries {
+		ranked[i] = RankedEntry{Entry: e}
+	}
+	return ranked
+}
+
 func (t *App) executeSelection() {
 	if t.mode == modePath {
 		t.executePathSelection()

@@ -76,3 +76,9 @@ func (s *SearchInput) SetPlaceholder(placeholder string) {
 	b := input.GetOrCreateBinding(inputKey, input.Props{Placeholder: s.placeholder})
 	b.Props.Placeholder = placeholder
 }
+
+// SetText sets the current text value.
+func (s *SearchInput) SetText(text string) {
+	b := input.GetOrCreateBinding(inputKey, input.Props{Placeholder: s.placeholder})
+	b.SetText(text)
+}
