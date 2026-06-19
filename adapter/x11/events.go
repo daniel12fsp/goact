@@ -19,6 +19,7 @@ const (
 	MapNotify       = 19
 	UnmapNotify     = 20
 	ConfigureNotify = 22
+	MappingNotify   = 34
 	ClientMessage   = 33
 )
 
@@ -72,6 +73,10 @@ type NormalizedEvent struct {
 
 	// Keycode is set for keyboard events.
 	Keycode uint
+
+	// State is the X11 modifier mask (Shift, Ctrl, AltGr, etc.) for
+	// keyboard events. Carried through to keysym resolution.
+	State uint16
 
 	// Width/Height are set for resize events.
 	Width  int
@@ -138,6 +143,7 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 		return NormalizedEvent{
 			EventType: core.EventKeyDown,
 			Keycode:   xev.Keycode,
+			State:     xev.State,
 			SourceX11: true,
 		}
 
@@ -145,6 +151,7 @@ func NormalizeEvent(xev X11Event) NormalizedEvent {
 		return NormalizedEvent{
 			EventType: core.EventKeyUp,
 			Keycode:   xev.Keycode,
+			State:     xev.State,
 			SourceX11: true,
 		}
 

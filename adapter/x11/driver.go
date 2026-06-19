@@ -51,6 +51,9 @@ type Driver struct {
 	// Clipboard adapter using X11 selection protocol.
 	clipboard core.Clipboard
 
+	// Keyboard mapping + dead‑key compositor.
+	keymap *keysym.Keymap
+
 	// Event buffer for poll-then-dispatch pattern.
 	events []core.Event
 
@@ -189,6 +192,16 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		}
 		return ferror.Errorf("x11", "Init", "sync", err)
 	}
+
+	// Query the X11 keyboard mapping for keysym resolution.
+	km, err := keysym.NewKeymap(conn)
+	if err != nil {
+		if cerr := w.Close(); cerr != nil {
+			return ferror.Errorf("x11", "Init", "keymap, close_also_failed", err)
+		}
+		return ferror.Errorf("x11", "Init", "keymap", err)
+	}
+	d.keymap = km
 
 	// Wire real X11 clipboard seams now that we have a connection and window.
 	x11Clip, err := NewX11Clipboard(conn, w.Window(), defaultClipboardTimeout)
@@ -719,10 +732,25 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 		d.cfg.Height = x11Ev.Height
 	}
 
+	// MappingNotify: keyboard layout changed; refresh the keymap.
+	if x11Ev.Type == MappingNotify && d.keymap != nil {
+		km, err := keysym.NewKeymap(d.window.Conn())
+		if err == nil {
+			d.keymap = km
+		}
+		return
+	}
+
 	ne := d.seams.NormalizeEvent(*x11Ev)
+
+	// FocusOut: reset dead‑key compositor state.
+	if ne.EventType == core.EventBlur && d.keymap != nil {
+		d.keymap.ResetDead()
+	}
+
 	e := core.Event{
 		Type: ne.EventType,
-		Data: normalizeToTyped(ne),
+		Data: d.normalizeToTyped(ne),
 	}
 	d.events = append(d.events, e)
 }
@@ -730,7 +758,7 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 // normalizeToTyped converts a NormalizedEvent into a typed core event
 // payload (PointerEventData or KeyEventData). Non-pointer/non-key events
 // return the NormalizedEvent as-is for backwards consumption.
-func normalizeToTyped(ne NormalizedEvent) core.EventPayload {
+func (d *Driver) normalizeToTyped(ne NormalizedEvent) core.EventPayload {
 	switch ne.EventType {
 	case core.EventClick, core.EventPointer, core.EventScroll:
 		return core.PointerEventData{
@@ -741,7 +769,7 @@ func normalizeToTyped(ne NormalizedEvent) core.EventPayload {
 			Source:  "x11",
 		}
 	case core.EventKeyDown, core.EventKeyUp:
-		r, k := keysym.Lookup(ne.Keycode, 0)
+		r, k := d.keymapLookup(ne.Keycode, ne.State)
 		return core.KeyEventData{
 			Rune: r,
 			Key:  k,
@@ -770,10 +798,25 @@ func isDeleteWindowEvent(ev xproto.ClientMessageEvent) bool {
 	return false
 }
 
+// keymapLookup resolves a keycode+state to (rune, keyName) using the
+// driver's Keymap. Falls back to the static US‑QWERTY Lookup when no
+// Keymap is available.
+func (d *Driver) keymapLookup(keycode uint, state uint16) (rune, string) {
+	if d.keymap != nil {
+		return d.keymap.Lookup(keycode, state)
+	}
+	return keysym.Lookup(keycode, state)
+}
+
 // xgbEventToX11Event converts an xgb.Event to an X11Event for
 // normalisation. Returns nil for unknown/unhandled event types.
 func xgbEventToX11Event(ev xgb.Event) *X11Event {
 	switch e := ev.(type) {
+	case xproto.MappingNotifyEvent:
+		return &X11Event{
+			Type: MappingNotify,
+		}
+
 	case xproto.KeyPressEvent:
 		return &X11Event{
 			Type:    KeyPress,
