@@ -140,7 +140,7 @@ func (t *App) handleKeyEvent(evt render.Event) {
 	switch kd.Key {
 	case "Escape":
 		t.requestClose()
-	case "Return", "KP_Enter":
+	case "Return", "KP_Enter", "Enter":
 		t.executeSelection()
 	case "ArrowUp":
 		t.List.MoveSelection(-1)

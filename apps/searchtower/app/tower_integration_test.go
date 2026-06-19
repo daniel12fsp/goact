@@ -332,6 +332,45 @@ func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
 	}
 }
 
+func TestIntegration_EnterKeyNameExecutesEntry(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+		},
+	}
+	st := newTestApp(t, fm)
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// Enter key (X11 keysym uses "Enter" not "Return").
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Enter"},
+	}}, render.InstanceKey("search-tower"))
+
+	// First entry should be selected and executed.
+	if len(fm.execLog) != 1 || fm.execLog[0] != "1" {
+		t.Fatalf("execLog = %v, want [1]", fm.execLog)
+	}
+}
+
 func TestIntegration_BlurClosesApp(t *testing.T) {
 	fm := &integrationFakeMode{
 		name:    "fake",
