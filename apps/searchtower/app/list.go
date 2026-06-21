@@ -10,6 +10,7 @@ import (
 	"toolkit/ferror"
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
+	"toolkit/render"
 	"toolkit/signal"
 	"toolkit/ui"
 )
@@ -38,8 +39,12 @@ type ResultList struct {
 	iconCache map[string]*resultIcon
 
 	// Callbacks
-	onSelect func(entry Entry)
-	onDirty  func()
+	onSelect       func(entry Entry)
+	onDirty        func()
+	onNavigateUp   func()
+	onNavigateInto func()
+
+	// EntryAtForTest returns the entry at index i for testing.
 }
 
 type resultIcon struct {
@@ -200,6 +205,14 @@ func (l *ResultList) SelectByLabel(label string) {
 	l.selected = 0
 }
 
+// EntryAtForTest returns the entry at index i. For testing only.
+func (l *ResultList) EntryAtForTest(i int) (Entry, bool) {
+	if i < 0 || i >= len(l.entries) {
+		return Entry{}, false
+	}
+	return l.entries[i].Entry, true
+}
+
 // OnClickEntry handles click selection.
 func (l *ResultList) OnClickEntry(idx int) {
 	if idx < 0 || idx >= len(l.entries) {
@@ -306,6 +319,26 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		ui.Gap(0),
 		ui.ItemHeight(l.rowHeight),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
+		ui.OnKeyDown(func(evt render.Event) {
+			ce, ok := evt.(core.Event)
+			if !ok || ce.Type != core.EventKeyDown {
+				return
+			}
+			kd, ok := ce.Data.(core.KeyEventData)
+			if !ok {
+				return
+			}
+			switch kd.Key {
+			case "ArrowLeft":
+				if l.onNavigateUp != nil {
+					l.onNavigateUp()
+				}
+			case "ArrowRight":
+				if l.onNavigateInto != nil {
+					l.onNavigateInto()
+				}
+			}
+		}),
 		ui.OnScrollUp(func() { l.scrollByRows(-scrollWheelRows) }),
 		ui.OnScrollDown(func() { l.scrollByRows(scrollWheelRows) }),
 	}, children...)

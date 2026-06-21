@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -95,6 +96,8 @@ func New(cfg Config) (*App, error) {
 	t.List.onDirty = func() {
 		t.markDirty()
 	}
+	t.List.onNavigateUp = func() { t.navigateUp() }
+	t.List.onNavigateInto = func() { t.navigateInto() }
 
 	// Initial load.
 	t.rebuildFiltered()
@@ -193,7 +196,11 @@ func (t *App) handleKeyEvent(evt render.Event) {
 		t.List.MoveSelection(1)
 	case "ArrowLeft":
 		if t.mode == modePath {
-			t.descendInto()
+			t.navigateUp()
+		}
+	case "ArrowRight":
+		if t.mode == modePath {
+			t.navigateInto()
 		}
 	}
 }
@@ -203,8 +210,25 @@ func (t *App) handleTab() {
 	case modeCommand:
 		t.switchToPathMode()
 	case modePath:
-		t.switchToCommandMode()
+		t.handlePathCompletion()
 	}
+}
+
+func (t *App) handlePathCompletion() {
+	input := t.Input.Text()
+	result, err := t.pathMode.Complete(input)
+	if err != nil {
+		return
+	}
+	if !result.Changed && len(result.Matches) == 0 {
+		return
+	}
+	if result.Changed {
+		t.Input.SetText(result.Completed)
+	}
+	// Rebuild the filtered list so the user sees the matches.
+	t.rebuildFiltered()
+	t.markDirty()
 }
 
 func (t *App) switchToPathMode() {
@@ -218,15 +242,15 @@ func (t *App) switchToPathMode() {
 	// Allow typing in path mode.
 	t.Input.SetReadOnly(false)
 	t.Input.SetPlaceholder("~")
-	t.Input.SetText("")
+	t.Input.SetText("~/")
 
 	// Load path entries from HOME.
-	entries, err := t.pathMode.LoadEntries(entry.ID, "")
+	entries, err := t.pathMode.LoadEntries(entry.ID, "~/")
 	if err != nil {
 		entries = nil
 	}
 	t.query.Set("")
-	ranked := entriesToRanked(PrefixFilter("", entries))
+	ranked := entriesToRanked(entries)
 	t.List.SetEntries(ranked)
 
 	t.markDirty()
@@ -243,8 +267,8 @@ func (t *App) switchToCommandMode() {
 	t.markDirty()
 }
 
-// descendInto enters the selected folder in path mode.
-func (t *App) descendInto() {
+// navigateInto enters the selected folder in path mode.
+func (t *App) navigateInto() {
 	if t.mode != modePath {
 		return
 	}
@@ -252,12 +276,25 @@ func (t *App) descendInto() {
 	if !ok {
 		return
 	}
-	if !strings.HasSuffix(entry.Label, "/") {
+	// Directory check: label has trailing "/" (os.ReadDir entries) or
+	// ID has trailing "/" (history entries from pathToEntry).
+	if !strings.HasSuffix(entry.Label, "/") && !strings.HasSuffix(entry.ID, "/") {
 		return // not a folder
 	}
-	// Build the new path and reload.
-	newPath := filepath.Join(t.pathMode.CurrentDir(t.Input.Text()), entry.Label[:len(entry.Label)-1])
-	t.Input.SetText(newPath + "/")
+	// Use ID (full path, strip trailing "/") as the new directory.
+	d := strings.TrimSuffix(entry.ID, "/")
+	t.Input.SetText(shorten(d + "/"))
+	t.rebuildFiltered()
+	t.markDirty()
+}
+
+// navigateUp goes to the parent directory in path mode.
+func (t *App) navigateUp() {
+	if t.mode != modePath {
+		return
+	}
+	parent := filepath.Dir(t.pathMode.CurrentDir(t.Input.Text()))
+	t.Input.SetText(shorten(parent))
 	t.rebuildFiltered()
 	t.markDirty()
 }
@@ -269,13 +306,14 @@ func (t *App) executePathSelection() {
 		return
 	}
 
-	// Save to history.
-	t.pathMode.SaveHistory(t.lockedCommand.ID, pathEntry.Meta)
+	// Save to history. ID holds the full path; strip trailing "/" for dirs.
+	path := strings.TrimSuffix(pathEntry.ID, "/")
+	t.pathMode.SaveHistory(t.lockedCommand.ID, path)
 
 	// Execute: command + path.
 	execStr := t.lockedCommand.Meta
-	if pathEntry.Meta != "" {
-		execStr = execStr + " " + pathEntry.Meta
+	if path != "" {
+		execStr = execStr + " " + path
 	}
 
 	cmd := exec.Command("sh", "-c", execStr)
@@ -293,14 +331,48 @@ func (t *App) rebuildFiltered() {
 	defer func() { t.rebuilding = false }()
 
 	if t.mode == modePath {
-		// In path mode, resolve directory from input text.
+		// In path mode, resolve directory from input text, apply fuzzy filter.
 		input := t.Input.Text()
 		entries, err := t.pathMode.LoadEntries(t.lockedCommand.ID, input)
 		if err != nil {
 			return
 		}
-		ranked := entriesToRanked(PrefixFilter("", entries))
-		t.List.SetEntries(ranked)
+		dir, prefix, _ := parseInput(input) //nolint:errcheck // input already validated
+		historyScope := pathHistoryScope(dir, prefix)
+
+		// Split raw entries into history and directory entries.
+		historyIDs := make(map[string]bool)
+		for _, p := range t.pathMode.history.Get(t.lockedCommand.ID) {
+			if id := normalizePathID(p); id != "" {
+				historyIDs[id] = true
+			}
+		}
+		var histEntries, dirEntries []Entry
+		for _, e := range entries {
+			id := normalizePathID(e.ID)
+			if historyIDs[id] {
+				// History must be inside the typed path scope, not just inside
+				// the parent directory that was read for ordinary entries.
+				if historyEntryInScope(id, dir, historyScope) {
+					histEntries = append(histEntries, e)
+				}
+			} else {
+				dirEntries = append(dirEntries, e)
+			}
+		}
+
+		// Filter directory entries and history entries by prefix.
+		dirRanked := Filter(prefix, dirEntries)
+		histRanked := Filter(prefix, histEntries)
+
+		// Prepend history entries with max score so they stay on top.
+		ranked := make([]RankedEntry, 0, len(histRanked)+len(dirRanked))
+		for _, e := range histRanked {
+			e.Score = math.MaxInt
+			ranked = append(ranked, e)
+		}
+		ranked = append(ranked, dirRanked...)
+		t.List.SetEntries(dedupeRankedByPath(ranked))
 		return
 	}
 
@@ -320,6 +392,53 @@ func entriesToRanked(entries []Entry) []RankedEntry {
 		ranked[i] = RankedEntry{Entry: e}
 	}
 	return ranked
+}
+
+func pathHistoryScope(dir, prefix string) string {
+	dir = normalizePathID(dir)
+	if prefix == "" {
+		return dir
+	}
+	return normalizePathID(filepath.Join(dir, prefix))
+}
+
+func historyEntryInScope(path, currentDir, scope string) bool {
+	path = normalizePathID(path)
+	if path == "" || path == normalizePathID(currentDir) {
+		return false
+	}
+	return isUnderDir(path, scope)
+}
+
+func dedupeRankedByPath(entries []RankedEntry) []RankedEntry {
+	seen := make(map[string]bool, len(entries))
+	result := make([]RankedEntry, 0, len(entries))
+	for _, e := range entries {
+		id := normalizePathID(e.ID)
+		if id == "" {
+			id = e.Label
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		result = append(result, e)
+	}
+	return result
+}
+
+// isUnderDir returns true if path is inside dir (equal or dir + separator prefix).
+func isUnderDir(path, dir string) bool {
+	path = normalizePathID(path)
+	dir = normalizePathID(dir)
+	if path == "" || dir == "" {
+		return false
+	}
+	if path == dir {
+		return true
+	}
+	p := dir + string(filepath.Separator)
+	return strings.HasPrefix(path, p)
 }
 
 func (t *App) executeSelection() {
