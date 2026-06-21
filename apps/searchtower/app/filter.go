@@ -1,8 +1,10 @@
 package app
 
 import (
+	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Entry represents a single matchable item in any mode.
@@ -119,7 +121,7 @@ func matchScore(tokens []string, e Entry) (int, []MatchRange) {
 		posScore := maxInt(0, 1000-idx)
 		lengthBonus := len(tok) * 10
 		// Bonus if match is at start of a word boundary.
-		if idx == 0 || (idx > 0 && !isAlphaNum(rune(searchable[idx-1]))) {
+		if idx == 0 || (idx > 0 && !isAlphaNum(previousRune(searchable, idx))) {
 			posScore += 500
 		}
 		totalScore += posScore + lengthBonus
@@ -138,12 +140,25 @@ func matchScore(tokens []string, e Entry) (int, []MatchRange) {
 // matchWordPrefix tries to match a token as a prefix of any space-separated
 // word in the searchable string. Returns a score and the match position, or -1.
 func matchWordPrefix(tok, s string) (int, int, int) {
-	pos := 0
-	for i, w := range strings.Fields(s) {
-		if strings.HasPrefix(w, tok) {
-			return 800 - i*10 + len(tok)*5, pos, pos
+	wordIndex := 0
+	wordStart := 0
+	inWord := false
+	for i, r := range s {
+		if unicode.IsSpace(r) {
+			if inWord {
+				inWord = false
+				wordIndex++
+			}
+			continue
 		}
-		pos += len(w) + 1 // +1 for space separator
+		if inWord {
+			continue
+		}
+		inWord = true
+		wordStart = i
+		if strings.HasPrefix(s[wordStart:], tok) {
+			return 800 - wordIndex*10 + len(tok)*5, wordStart, wordStart
+		}
 	}
 	return -1, 0, 0
 }
@@ -151,24 +166,24 @@ func matchWordPrefix(tok, s string) (int, int, int) {
 // fuzzyMatch checks if each rune of tok appears in s in order (not
 // necessarily contiguous). Returns a score and match ranges, or -1.
 func fuzzyMatch(tok, s string) (int, []MatchRange) {
-	searchRunes := []rune(s)
-	si := 0
+	start := 0
 	gaps := 0
-	ranges := make([]MatchRange, 0, len(tok))
-	for _, r := range tok {
+	ranges := make([]MatchRange, 0, utf8.RuneCountInString(tok))
+	for _, want := range tok {
 		found := false
-		for si < len(searchRunes) {
-			if searchRunes[si] == r {
+		for off, got := range s[start:] {
+			idx := start + off
+			if got == want {
+				size := utf8.RuneLen(got)
+				if size < 0 {
+					size = 1
+				}
+				ranges = append(ranges, MatchRange{Start: idx, End: idx + size})
+				start = idx + size
 				found = true
-				// Record byte range for this matched rune.
-				byteStart := len(string(searchRunes[:si]))
-				byteEnd := byteStart + len(string(r))
-				ranges = append(ranges, MatchRange{Start: byteStart, End: byteEnd})
-				si++
 				break
 			}
 			gaps++
-			si++
 		}
 		if !found {
 			return -1, nil
@@ -182,16 +197,22 @@ func isAlphaNum(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
+func previousRune(s string, byteEnd int) rune {
+	if byteEnd <= 0 || byteEnd > len(s) {
+		return 0
+	}
+	r, _ := utf8.DecodeLastRuneInString(s[:byteEnd])
+	return r
+}
+
 // sortRanked sorts by score descending. Stable-secondary: label ascending.
 func sortRanked(entries []RankedEntry) {
-	for i := 0; i < len(entries); i++ {
-		for j := i + 1; j < len(entries); j++ {
-			if entries[i].Score < entries[j].Score ||
-				(entries[i].Score == entries[j].Score && entries[i].Label > entries[j].Label) {
-				entries[i], entries[j] = entries[j], entries[i]
-			}
+	sort.SliceStable(entries, func(i, j int) bool {
+		if entries[i].Score != entries[j].Score {
+			return entries[i].Score > entries[j].Score
 		}
-	}
+		return entries[i].Label < entries[j].Label
+	})
 }
 
 func maxInt(a, b int) int {

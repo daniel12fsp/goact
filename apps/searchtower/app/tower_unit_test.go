@@ -529,6 +529,45 @@ func TestFilter_MatchRanges_EmptyQuery(t *testing.T) {
 	}
 }
 
+func TestFilter_FuzzyUnicodeRangesStayOnRuneBoundaries(t *testing.T) {
+	t.Parallel()
+	entries := []searchtower.Entry{
+		{ID: "1", Label: "Ångström Browser"},
+	}
+	result := searchtower.Filter("åb", entries)
+	if len(result) != 1 {
+		t.Fatalf("got %d results, want 1", len(result))
+	}
+	if len(result[0].Ranges) != 2 {
+		t.Fatalf("got %d ranges, want 2", len(result[0].Ranges))
+	}
+	got := []string{
+		result[0].Label[result[0].Ranges[0].Start:result[0].Ranges[0].End],
+		result[0].Label[result[0].Ranges[1].Start:result[0].Ranges[1].End],
+	}
+	want := []string{"Å", "B"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("range %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestFilter_EqualScoresSortByLabel(t *testing.T) {
+	t.Parallel()
+	entries := []searchtower.Entry{
+		{ID: "2", Label: "b App"},
+		{ID: "1", Label: "a App"},
+	}
+	result := searchtower.Filter("app", entries)
+	if len(result) != 2 {
+		t.Fatalf("got %d results, want 2", len(result))
+	}
+	if result[0].Label != "a App" || result[1].Label != "b App" {
+		t.Fatalf("labels = [%q %q], want [a App b App]", result[0].Label, result[1].Label)
+	}
+}
+
 // ── mergeRanges tests (via exported test helpers not available; tested via highlightLabel) ──
 
 // ── Benchmark ──
@@ -538,6 +577,21 @@ func BenchmarkFilter(b *testing.B) {
 		entries[i] = searchtower.Entry{
 			ID:    fmt.Sprintf("%d", i),
 			Label: fmt.Sprintf("Application %d", i),
+		}
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		searchtower.Filter("app 10", entries)
+	}
+}
+
+func BenchmarkFilterLarge(b *testing.B) {
+	entries := make([]searchtower.Entry, 2000)
+	for i := 0; i < len(entries); i++ {
+		entries[i] = searchtower.Entry{
+			ID:    fmt.Sprintf("%d", i),
+			Label: fmt.Sprintf("Application %d", i),
+			Meta:  fmt.Sprintf("app-%d utility browser editor", i),
 		}
 	}
 	b.ResetTimer()

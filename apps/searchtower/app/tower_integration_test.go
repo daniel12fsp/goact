@@ -147,6 +147,50 @@ func TestIntegration_CaretOnFocus(t *testing.T) {
 	}
 }
 
+func TestIntegration_TextInputFiltersEntries(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+			{ID: "3", Label: "Gamma"},
+		},
+	}
+	st := newTestApp(t, fm)
+	st.Input.SetText("")
+	defer st.Input.SetText("")
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "g", Rune: 'g'},
+	}}, render.InstanceKey("search-tower"))
+
+	e, ok := st.List.Selected()
+	if !ok || e.Label != "Gamma" {
+		t.Fatalf("selected after typing g = %q, want Gamma", e.Label)
+	}
+	if _, ok := st.List.EntryAtForTest(1); ok {
+		t.Fatal("filtered list has more than one entry after typing g")
+	}
+}
+
 func TestIntegration_KeyDownDispatch(t *testing.T) {
 	fm := &integrationFakeMode{
 		name: "fake",

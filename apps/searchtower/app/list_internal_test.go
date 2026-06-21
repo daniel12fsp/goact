@@ -105,6 +105,39 @@ func TestResultListPreloadsOffscreenIcons(t *testing.T) {
 	t.Fatal("offscreen row rendered without preloaded image op")
 }
 
+func TestResultListBoundsInitialIconPreload(t *testing.T) {
+	provider := &listFakeImageProvider{loads: make(chan string, 32)}
+	toolkitimage.SetDefaultProvider(provider)
+	defer toolkitimage.SetDefaultProvider(nil)
+
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: resultRowHeight})
+
+	preloadLimit := 1 + iconPreloadBufferRows
+	entries := make([]RankedEntry, preloadLimit+1)
+	for i := range entries {
+		icon := fmt.Sprintf("icon-%d.png", i)
+		entries[i] = RankedEntry{Entry: Entry{ID: fmt.Sprintf("%d", i), Label: fmt.Sprintf("Item %d", i), Icon: icon}}
+	}
+	rl.SetEntries(entries)
+
+	for i := 0; i < preloadLimit; i++ {
+		if _, ok := rl.iconCache[entries[i].Icon]; !ok {
+			t.Fatalf("icon %d was not preloaded", i)
+		}
+	}
+	distantIcon := entries[preloadLimit].Icon
+	if _, ok := rl.iconCache[distantIcon]; ok {
+		t.Fatalf("distant offscreen icon %q was preloaded", distantIcon)
+	}
+
+	rl.MoveSelection(preloadLimit)
+	_ = resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: resultRowHeight})
+	if _, ok := rl.iconCache[distantIcon]; !ok {
+		t.Fatalf("newly visible icon %q was not loaded on render", distantIcon)
+	}
+}
+
 func resultListDrawOps(t *testing.T, rl *ResultList, vp flex.Rect) []layout.DrawOp {
 	t.Helper()
 	tree, _ := ui.Convert(rl.Render(nil), context.Background(), nil, nil)

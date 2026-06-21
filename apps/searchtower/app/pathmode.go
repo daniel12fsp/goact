@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -47,9 +46,6 @@ func (pm *PathMode) LoadEntries(commandID, input string) ([]Entry, error) {
 				Label: label,
 			})
 		}
-		sort.Slice(entries, func(i, j int) bool {
-			return entries[i].Label < entries[j].Label
-		})
 	}
 
 	// Prepend history entries (most recent first), deduplicated by normalized path.

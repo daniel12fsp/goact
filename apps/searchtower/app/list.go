@@ -24,7 +24,8 @@ const (
 	resultRowHeight   = 36
 	resultRowGap      = 8
 
-	scrollWheelRows = 3
+	scrollWheelRows       = 3
+	iconPreloadBufferRows = 6
 )
 
 // ResultList renders the filtered entry list with selection and scroll support.
@@ -100,7 +101,7 @@ func (l *ResultList) SetEntries(entries []RankedEntry) {
 		l.selected = -1
 	}
 	l.scrollOff = 0
-	l.preloadIcons(entries)
+	l.preloadVisibleIcons()
 }
 
 // Selected returns the currently selected entry, or zero value if none.
@@ -238,6 +239,7 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 	if end > total {
 		end = total
 	}
+	l.preloadIconRange(off, end+iconPreloadBufferRows)
 
 	children := make([]ui.NodeChild, 0, end-off)
 	for i := off; i < end; i++ {
@@ -361,10 +363,22 @@ func iconNode(source string, pixels []byte, width, height int) *ui.Node {
 	}
 }
 
-func (l *ResultList) preloadIcons(entries []RankedEntry) {
-	for _, e := range entries {
-		if e.Icon != "" {
-			l.iconFor(e.Icon)
+func (l *ResultList) preloadVisibleIcons() {
+	visible := l.visibleRows()
+	off := l.clampScrollOffset(l.scrollOff)
+	l.preloadIconRange(off, off+visible+iconPreloadBufferRows)
+}
+
+func (l *ResultList) preloadIconRange(start, end int) {
+	if start < 0 {
+		start = 0
+	}
+	if end > len(l.entries) {
+		end = len(l.entries)
+	}
+	for i := start; i < end; i++ {
+		if l.entries[i].Icon != "" {
+			l.iconFor(l.entries[i].Icon)
 		}
 	}
 }
