@@ -6,7 +6,10 @@ import (
 	"testing"
 
 	barapp "toolkit/apps/bar/app"
+	appservices "toolkit/apps/bar/app/services"
 	"toolkit/automation"
+	"toolkit/core"
+	"toolkit/flex"
 	"toolkit/testkit"
 	"toolkit/ui"
 )
@@ -708,4 +711,85 @@ func setupAllSignals(bar *barapp.App) {
 	bar.Microphone.Level.Set(30)
 	bar.Microphone.Muted.Set(false)
 	bar.Microphone.Err.Set(false)
+}
+
+// ── Multi-monitor integration tests ──
+
+func TestBarIntegration_MultiMonitor_TrayBarOnlyOnPrimary(t *testing.T) {
+	h := testkit.NewHarness(1200, 32)
+	testImgProvider()
+
+	monitorSvc := &fakeMonitorService{
+		monitors: []appservices.MonitorInfo{
+			{ID: "eDP-1", X: 0, Y: 0, W: 1920, H: 1080, Primary: true},
+			{ID: "HDMI-1", X: 1920, Y: 0, W: 2560, H: 1440, Primary: false},
+		},
+		changeCh: make(chan struct{}, 1),
+	}
+
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50, muted: false},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "2026-06-05 14:30:00"},
+		WMService:      &fakeWMService{detected: true},
+		TrayService:    &fakeTrayService{state: core.TrayStateActive, icons: []core.TrayIcon{{Name: "tray", Width: 16, Height: 16}}},
+		MonitorService: monitorSvc,
+	})
+	setupAllSignals(bar)
+	bar.TrayBar.State.Set(core.TrayStateActive)
+	bar.TrayBar.Count.Set(1)
+
+	// Primary monitor render.
+	primaryNode := bar.RenderSurface("eDP-1", flex.Rect{Width: 1920, Height: 36})
+	if primaryNode == nil {
+		t.Fatal("primary RenderSurface returned nil")
+	}
+	rightPrimary, ok := primaryNode.Children[1].(*ui.Node)
+	if !ok {
+		t.Fatalf("primary right child is %T", primaryNode.Children[1])
+	}
+	if len(rightPrimary.Children) != 2 {
+		t.Fatalf("primary: expected 2 right children (metrics + traybar), got %d", len(rightPrimary.Children))
+	}
+
+	// Non-primary monitor render.
+	secondaryNode := bar.RenderSurface("HDMI-1", flex.Rect{Width: 2560, Height: 36})
+	if secondaryNode == nil {
+		t.Fatal("secondary RenderSurface returned nil")
+	}
+	rightSecondary, ok := secondaryNode.Children[1].(*ui.Node)
+	if !ok {
+		t.Fatalf("secondary right child is %T", secondaryNode.Children[1])
+	}
+	if len(rightSecondary.Children) != 1 {
+		t.Fatalf("secondary: expected 1 right child (metrics only), got %d", len(rightSecondary.Children))
+	}
+
+	// SurfaceIDs returns both monitors.
+	ids := bar.SurfaceIDs()
+	if len(ids) != 2 || ids[0] != "eDP-1" || ids[1] != "HDMI-1" {
+		t.Fatalf("SurfaceIDs = %v, want [eDP-1 HDMI-1]", ids)
+	}
+
+	// SurfaceGeometry returns per-monitor geometry.
+	x1, y1, w1, h1 := bar.SurfaceGeometry("eDP-1")
+	if w1 != 1920 || h1 != 1080 {
+		t.Errorf("eDP-1 geometry = (%d,%d,%d,%d), want (0,0,1920,1080)", x1, y1, w1, h1)
+	}
+	x2, y2, w2, h2 := bar.SurfaceGeometry("HDMI-1")
+	if w2 != 2560 || h2 != 1440 {
+		t.Errorf("HDMI-1 geometry = (%d,%d,%d,%d), want (1920,0,2560,1440)", x2, y2, w2, h2)
+	}
+
+	// Snapshot the primary bar for golden file.
+	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
+		Golden: goldenPath("bar_multi_primary"),
+	})
+	if err != nil {
+		t.Fatalf("Snapshot primary: %v", err)
+	}
 }

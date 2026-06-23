@@ -1291,3 +1291,190 @@ func (f *fakeWMService) SwitchWorkspace(id string) error {
 	f.switchCalls = append(f.switchCalls, id)
 	return nil
 }
+
+// ── fakeMonitorService ──
+
+type fakeMonitorService struct {
+	monitors []appservices.MonitorInfo
+	changeCh chan struct{}
+}
+
+func (f *fakeMonitorService) Monitors() ([]appservices.MonitorInfo, error) {
+	return f.monitors, nil
+}
+
+func (f *fakeMonitorService) OnChange() <-chan struct{} {
+	return f.changeCh
+}
+
+func (f *fakeMonitorService) notifyChange() {
+	select {
+	case f.changeCh <- struct{}{}:
+	default:
+	}
+}
+
+func newFakeMonitorService(monitors ...appservices.MonitorInfo) *fakeMonitorService {
+	return &fakeMonitorService{
+		monitors: monitors,
+		changeCh: make(chan struct{}, 1),
+	}
+}
+
+// ── MultiSurfaceApp unit tests ──
+
+func TestApp_SurfaceIDs_NoMonitorService(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+	ids := bar.SurfaceIDs()
+	if len(ids) != 1 || ids[0] != "default" {
+		t.Fatalf("SurfaceIDs = %v, want [default]", ids)
+	}
+}
+
+func TestApp_SurfaceIDs_SingleMonitor(t *testing.T) {
+	t.Parallel()
+	mon := newFakeMonitorService(appservices.MonitorInfo{ID: "eDP-1", W: 1920, H: 1080, Primary: true})
+	bar := newTestBar(t, barapp.Config{MonitorService: mon})
+	ids := bar.SurfaceIDs()
+	if len(ids) != 1 || ids[0] != "eDP-1" {
+		t.Fatalf("SurfaceIDs = %v, want [eDP-1]", ids)
+	}
+}
+
+func TestApp_SurfaceIDs_MultipleMonitors(t *testing.T) {
+	t.Parallel()
+	mon := newFakeMonitorService(
+		appservices.MonitorInfo{ID: "eDP-1", W: 1920, H: 1080, Primary: true},
+		appservices.MonitorInfo{ID: "HDMI-1", W: 2560, H: 1440, Primary: false},
+	)
+	bar := newTestBar(t, barapp.Config{MonitorService: mon})
+	ids := bar.SurfaceIDs()
+	if len(ids) != 2 {
+		t.Fatalf("SurfaceIDs len = %d, want 2", len(ids))
+	}
+	if ids[0] != "eDP-1" || ids[1] != "HDMI-1" {
+		t.Fatalf("SurfaceIDs = %v, want [eDP-1 HDMI-1]", ids)
+	}
+}
+
+func TestApp_SurfaceIDs_DrainChange(t *testing.T) {
+	mon := newFakeMonitorService(
+		appservices.MonitorInfo{ID: "eDP-1", Primary: true},
+	)
+	bar := newTestBar(t, barapp.Config{MonitorService: mon})
+
+	ids := bar.SurfaceIDs()
+	if len(ids) != 1 {
+		t.Fatalf("initial SurfaceIDs = %v, want 1", ids)
+	}
+
+	mon.monitors = append(mon.monitors, appservices.MonitorInfo{ID: "HDMI-1"})
+	mon.notifyChange()
+
+	ids = bar.SurfaceIDs()
+	if len(ids) != 2 {
+		t.Fatalf("after change SurfaceIDs = %v, want 2", ids)
+	}
+}
+
+func TestApp_SurfacePlacement(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+	p := bar.SurfacePlacement("any")
+	if p != core.PlaceBarBottomLeft {
+		t.Errorf("SurfacePlacement = %v, want PlaceBarBottomLeft", p)
+	}
+}
+
+func TestApp_SurfaceSize(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+	w, h := bar.SurfaceSize("any")
+	if w != "100%" || h != "36px" {
+		t.Errorf("SurfaceSize = (%q, %q), want (100%%, 36px)", w, h)
+	}
+}
+
+func TestApp_SurfaceGeometry(t *testing.T) {
+	t.Parallel()
+	mon := newFakeMonitorService(
+		appservices.MonitorInfo{ID: "eDP-1", X: 0, Y: 0, W: 1920, H: 1080},
+	)
+	bar := newTestBar(t, barapp.Config{MonitorService: mon})
+	x, y, w, h := bar.SurfaceGeometry("eDP-1")
+	if x != 0 || y != 0 || w != 1920 || h != 1080 {
+		t.Errorf("SurfaceGeometry = (%d,%d,%d,%d), want (0,0,1920,1080)", x, y, w, h)
+	}
+}
+
+func TestApp_SurfaceGeometry_Unknown(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+	x, y, w, h := bar.SurfaceGeometry("unknown")
+	if w != 1920 || h != 1080 {
+		t.Errorf("SurfaceGeometry for unknown = (%d,%d,%d,%d), want fallback (0,0,1920,1080)", x, y, w, h)
+	}
+}
+
+func TestApp_RenderSurface_PrimaryIncludesTrayBar(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "12:00"},
+		WMService:      &fakeWMService{detected: true},
+		TrayService:    &fakeTrayService{state: core.TrayStateActive, icons: []core.TrayIcon{{Name: "t", Width: 16, Height: 16}}},
+		MonitorService: newFakeMonitorService(appservices.MonitorInfo{ID: "eDP-1", Primary: true}),
+	})
+	setupAllSignals(bar)
+	bar.TrayBar.State.Set(core.TrayStateActive)
+	bar.TrayBar.Count.Set(1)
+
+	node := bar.RenderSurface("eDP-1", flex.Rect{Width: 1920, Height: 36})
+	if node == nil {
+		t.Fatal("RenderSurface returned nil")
+	}
+	rightRow, ok := node.Children[1].(*ui.Node)
+	if !ok {
+		t.Fatalf("right child is %T, want *ui.Node", node.Children[1])
+	}
+	if len(rightRow.Children) != 2 {
+		t.Fatalf("primary right zone children = %d, want 2 (metrics + traybar)", len(rightRow.Children))
+	}
+}
+
+func TestApp_RenderSurface_NonPrimaryExcludesTrayBar(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{
+		CPUService:     &fakeCPUService{usage: 25},
+		RAMService:     &fakeRAMService{},
+		DiskService:    &fakeDiskService{},
+		BatteryService: &fakeBatteryService{},
+		VolumeService:  &fakeVolumeService{level: 50},
+		MicService:     &fakeMicService{level: 30},
+		ClockService:   &fakeClockService{time: "12:00"},
+		WMService:      &fakeWMService{detected: true},
+		TrayService:    &fakeTrayService{state: core.TrayStateActive, icons: []core.TrayIcon{{Name: "t", Width: 16, Height: 16}}},
+		MonitorService: newFakeMonitorService(appservices.MonitorInfo{ID: "HDMI-1", Primary: false}),
+	})
+	setupAllSignals(bar)
+	bar.TrayBar.State.Set(core.TrayStateActive)
+	bar.TrayBar.Count.Set(1)
+
+	node := bar.RenderSurface("HDMI-1", flex.Rect{Width: 2560, Height: 36})
+	if node == nil {
+		t.Fatal("RenderSurface returned nil")
+	}
+	rightRow, ok := node.Children[1].(*ui.Node)
+	if !ok {
+		t.Fatalf("right child is %T, want *ui.Node", node.Children[1])
+	}
+	if len(rightRow.Children) != 1 {
+		t.Fatalf("non-primary right zone children = %d, want 1 (metrics only)", len(rightRow.Children))
+	}
+}
