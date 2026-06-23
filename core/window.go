@@ -17,6 +17,11 @@ type WindowConfig struct {
 	// ARGBVisual enables transparent window background (BackPixmapNone)
 	// for floating/composited windows.
 	ARGBVisual bool
+
+	// MonitorX, MonitorY, MonitorW, MonitorH specify the monitor's geometry
+	// for per-display window positioning. When MonitorW > 0, the driver uses
+	// these values instead of querying the primary screen geometry.
+	MonitorX, MonitorY, MonitorW, MonitorH int
 }
 
 const (

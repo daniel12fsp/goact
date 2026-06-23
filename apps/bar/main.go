@@ -19,6 +19,11 @@ func newTrayService() interface {
 	return newX11TrayService()
 }
 
+// newMonitorSvc returns a platform-specific monitor service.
+func newMonitorSvc() appservices.MonitorService {
+	return newMonitorService()
+}
+
 type sysClock struct{}
 
 func (sysClock) Now() time.Time                  { return time.Now() }
@@ -44,6 +49,13 @@ func main() {
 		trayBarSvc = ts
 	}
 
+	monitorSvc := newMonitorSvc()
+	if ms, err := monitorSvc.Monitors(); err == nil {
+		for _, m := range ms {
+			fmt.Fprintf(os.Stderr, "monitor: id=%q primary=%v size=%dx%d pos=%d,%d\n", m.ID, m.Primary, m.W, m.H, m.X, m.Y)
+		}
+	}
+
 	framework.Main(app.New(app.Config{
 		WMService:      services.NewSysWM(),
 		CPUService:     services.NewSysCPU(),
@@ -55,5 +67,6 @@ func main() {
 		ClockService:   &sysClockService{clock: sysClock{}, layout: "2006-01-02 15:04:05"},
 		TrayService:    trayBarSvc,
 		TrayHost:       traySvc,
+		MonitorService: monitorSvc,
 	}))
 }

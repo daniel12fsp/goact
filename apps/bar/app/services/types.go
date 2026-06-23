@@ -69,3 +69,25 @@ type WMService interface {
 	GetWorkspaces() ([]WorkspaceInfo, error)
 	SwitchWorkspace(id string) error
 }
+
+// MonitorInfo describes a connected display output.
+type MonitorInfo struct {
+	// ID is the stable output identifier (e.g. RandR output name: "eDP-1").
+	ID string
+	// Name is the human-readable monitor name.
+	Name string
+	// X, Y are the offset of this monitor within the virtual screen.
+	X, Y int
+	// W, H are the pixel dimensions of this monitor.
+	W, H int
+	// Primary is true when this monitor is the primary output.
+	Primary bool
+}
+
+// MonitorService provides connected display information and change notification.
+// OnChange returns a channel that receives when monitors are connected or disconnected.
+// The channel never closes; the caller should stop reading after Unmount.
+type MonitorService interface {
+	Monitors() ([]MonitorInfo, error)
+	OnChange() <-chan struct{}
+}

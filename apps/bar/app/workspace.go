@@ -25,6 +25,10 @@ type Workspace struct {
 	btnCache   map[string]*cachedButton
 	workspaces []services.WorkspaceInfo
 
+	// monitorFilter, when non-empty, restricts rendered workspaces to
+	// those whose Output matches this monitor ID.
+	monitorFilter string
+
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -71,6 +75,12 @@ func (w *Workspace) Unmount() error {
 	return nil
 }
 
+// SetMonitorFilter restricts rendered workspaces to those whose Output
+// matches the given monitor ID. An empty filter shows all workspaces.
+func (w *Workspace) SetMonitorFilter(monitorID string) {
+	w.monitorFilter = monitorID
+}
+
 // Render returns the Workspace render tree per state machine.
 func (w *Workspace) Render(_ interface{}) *ui.Node {
 	detected := w.WMDetected.Get()
@@ -106,7 +116,7 @@ func (w *Workspace) Render(_ interface{}) *ui.Node {
 	}
 
 	w.Dirty.Get()
-	ws := w.workspaces
+	ws := w.filterWorkspaces(w.workspaces)
 	if len(ws) == 0 {
 		return ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
@@ -270,4 +280,19 @@ func isTransientWMError(err error) bool {
 		}
 	}
 	return false
+}
+
+// filterWorkspaces returns workspaces matching the current monitor filter.
+// An empty filter returns all workspaces unfiltered.
+func (w *Workspace) filterWorkspaces(all []services.WorkspaceInfo) []services.WorkspaceInfo {
+	if w.monitorFilter == "" {
+		return all
+	}
+	filtered := make([]services.WorkspaceInfo, 0, len(all))
+	for _, wi := range all {
+		if wi.Output == w.monitorFilter {
+			filtered = append(filtered, wi)
+		}
+	}
+	return filtered
 }

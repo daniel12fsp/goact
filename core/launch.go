@@ -115,6 +115,33 @@ type AppCloseRequester interface {
 	SetRequestClose(func())
 }
 
+// MultiSurfaceApp is an optional interface for apps that render across multiple
+// independent windows (e.g. a status bar on each monitor). When implemented,
+// the framework creates and manages one window per surface ID.
+//
+// SurfaceIDs returns the current set of active surface identifiers. IDs that
+// appear across frames are kept; IDs that disappear trigger window destruction.
+type MultiSurfaceApp interface {
+	AppDefinition
+
+	// SurfaceIDs returns the current set of active surface identifiers.
+	SurfaceIDs() []string
+
+	// RenderSurface returns the UI node tree for a single surface.
+	// Called inside a signal.Tracker.Track scope.
+	RenderSurface(id string, viewport flex.Rect) *ui.Node
+
+	// SurfacePlacement returns the window placement for a surface.
+	SurfacePlacement(id string) WindowPlacement
+
+	// SurfaceSize returns the preferred size expressions for a surface.
+	SurfaceSize(id string) (width, height string)
+
+	// SurfaceGeometry returns the monitor's position and dimensions in pixels.
+	// Used to position the window on the correct monitor.
+	SurfaceGeometry(id string) (x, y, w, h int)
+}
+
 // WindowPlacement tells the driver where to position the window.
 type WindowPlacement int
 

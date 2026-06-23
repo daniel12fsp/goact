@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	ossignal "os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"toolkit/ferror"
@@ -85,6 +87,15 @@ func LaunchWithOptions(app core.AppDefinition, opts LaunchOpts) error {
 	if cfg.Snapshot {
 		defer closeLaunchResources(driver, app)
 		return snapshot(app, driver, rast, opts, measurer)
+	}
+
+	// Multi-surface path: app renders across multiple independent windows.
+	if msa, ok := app.(core.MultiSurfaceApp); ok {
+		// Discard the single bootstrap driver — multiSurfaceLoop manages its own.
+		if err := driver.Close(); err != nil {
+			core.EmitError("driver close", err)
+		}
+		return launchMultiSurface(msa, cfg, rast, measurer)
 	}
 
 	fps := cfg.TargetFPS
@@ -406,4 +417,253 @@ func unmountSnapshotComponents(scope *ui.MountScope) {
 	if err := scope.UnmountAll(); err != nil {
 		core.EmitError("snapshot component unmount", err)
 	}
+}
+
+// ── multi-surface render loop ──
+
+// surfaceWindow holds a driver+window for one surface.
+type surfaceWindow struct {
+	id     string
+	driver core.Driver
+	width  int
+	height int
+}
+
+// sysClock implements core.Clock using the real system time.
+type sysClock struct{}
+
+func (sysClock) Now() time.Time                  { return time.Now() }
+func (sysClock) Since(t time.Time) time.Duration { return time.Since(t) }
+
+// launchMultiSurface manages a render loop with N independent windows.
+// It creates/destroys windows as surfaces appear/disappear and renders
+// each surface through its own driver.
+func launchMultiSurface(
+	app core.MultiSurfaceApp,
+	cfg core.LaunchConfig,
+	rast *renderhless.Rasterizer,
+	measurer layout.Measurer,
+) error {
+	windows := make(map[string]*surfaceWindow)
+	imgLoader := toolkitimage.NewLoader(toolkitimage.DefaultProvider())
+
+	fps := cfg.TargetFPS
+	if fps <= 0 {
+		fps = 60
+	}
+
+	rt := core.NewRuntime(sysClock{}, float64(fps))
+	tracker := signal.NewTracker(func() { rt.MarkDirty() })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	if mc, ok := app.(ui.MountedComponent); ok {
+		if err := mc.Mount(ctx); err != nil {
+			core.EmitError("app mount", err)
+			return err
+		}
+	}
+
+	mountScope := ui.NewMountScope()
+	defer func() {
+		if err := mountScope.UnmountAll(); err != nil {
+			core.EmitError("component unmount", err)
+		}
+	}()
+
+	// Signal handling.
+	sigCh := make(chan os.Signal, 1)
+	ossignal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer ossignal.Stop(sigCh)
+
+	closeCh := make(chan struct{}, 1)
+	if cr, ok := app.(core.AppCloseRequester); ok {
+		cr.SetRequestClose(func() {
+			select {
+			case closeCh <- struct{}{}:
+			default:
+			}
+		})
+	}
+
+	rt.MarkDirty()
+	firstFrame := true
+	period := time.Second / time.Duration(fps)
+	ticker := time.NewTicker(period)
+	defer ticker.Stop()
+
+	running := true
+	for running {
+		select {
+		case <-sigCh:
+			running = false
+		case <-closeCh:
+			running = false
+		case <-ticker.C:
+			handleMultiFrame(app, cfg, rast, measurer, imgLoader, rt, tracker, mountScope, windows, &firstFrame)
+		}
+	}
+
+	// Close all windows.
+	for _, sw := range windows {
+		if err := sw.driver.Close(); err != nil {
+			core.EmitError("surface driver close", err)
+		}
+	}
+	if err := app.Close(); err != nil {
+		core.EmitError("app close", err)
+	}
+	return nil
+}
+
+func handleMultiFrame(
+	app core.MultiSurfaceApp,
+	cfg core.LaunchConfig,
+	rast *renderhless.Rasterizer,
+	measurer layout.Measurer,
+	imgLoader ui.ImageLoader,
+	rt *core.Runtime,
+	tracker *signal.Tracker,
+	mountScope *ui.MountScope,
+	windows map[string]*surfaceWindow,
+	firstFrame *bool,
+) {
+	// Sync surface list: create new windows, remove stale ones.
+	ids := app.SurfaceIDs()
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		seen[id] = true
+	}
+	for id := range windows {
+		if !seen[id] {
+			if err := windows[id].driver.Close(); err != nil {
+				core.EmitError("surface driver close", err)
+			}
+			delete(windows, id)
+			rt.MarkDirty()
+		}
+	}
+	for _, id := range ids {
+		if _, ok := windows[id]; ok {
+			continue
+		}
+		sw, err := createSurfaceWindow(app, cfg, id)
+		if err != nil {
+			core.EmitError("surface window create", err)
+			continue
+		}
+		windows[id] = sw
+		rt.MarkDirty()
+
+		// Notify app on first window (primary).
+		if *firstFrame {
+			if pi, ok := app.(core.AppPostInit); ok {
+				if wp, ok2 := sw.driver.(interface{ WindowID() uintptr }); ok2 {
+					pi.OnDriverReady(wp.WindowID())
+				}
+			}
+			*firstFrame = false
+		}
+	}
+
+	if !rt.BeginFrame() {
+		return
+	}
+
+	for _, sw := range windows {
+		w, h := sw.driver.Size()
+		if w <= 0 {
+			w = 640
+		}
+		if h <= 0 {
+			h = 480
+		}
+		vp := flex.Rect{Width: float64(w), Height: float64(h)}
+
+		var tree render.RenderTree
+		tracker.Track(func() {
+			node := app.RenderSurface(sw.id, vp)
+			if node.InstanceKey == "" {
+				node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
+			}
+			var err error
+			tree, _, err = ui.ConvertWithMountScope(node, context.Background(), imgLoader, measurer, mountScope)
+			if err != nil {
+				core.EmitError("ui convert", err)
+			}
+		})
+
+		positioned, _ := layout.LayoutNode(&tree.Root, vp)
+		ops := layout.BuildDrawOps(positioned)
+
+		rast.SetCursorBlinkVisible(false)
+		buf := rast.Snapshot(w, h, ops)
+		if d, ok := sw.driver.(core.FrameBufferDrawer); ok {
+			if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
+				core.EmitError("draw frame", err)
+			}
+		}
+		if err := sw.driver.Present(); err != nil {
+			core.EmitError("present", err)
+		}
+	}
+	rt.EndFrame()
+}
+
+// createSurfaceWindow bootstraps a driver+window for a single surface.
+func createSurfaceWindow(app core.MultiSurfaceApp, cfg core.LaunchConfig, id string) (*surfaceWindow, error) {
+	defW, defH := app.SurfaceSize(id)
+	widthStr := defW
+	if widthStr == "" {
+		widthStr = "100%"
+	}
+	heightStr := defH
+	if heightStr == "" {
+		heightStr = "36px"
+	}
+
+	baseW, baseH := 1920, 1080
+	wExpr := core.ParseSizeExpr(widthStr, core.AxisWidth)
+	hExpr := core.ParseSizeExpr(heightStr, core.AxisHeight)
+	wPx, err := wExpr.Resolve(baseW)
+	if err != nil {
+		return nil, err
+	}
+	hPx, err := hExpr.Resolve(baseH)
+	if err != nil {
+		return nil, err
+	}
+
+	placement := app.SurfacePlacement(id)
+	mx, my, mw, mh := app.SurfaceGeometry(id)
+
+	var driver core.Driver
+	switch cfg.Mode {
+	case core.ModeHeadless:
+		driver = headlessdriver.NewDriver(wPx, hPx)
+	default:
+		d := x11driver.NewDriver()
+		d.SetPlacement(placement)
+		driver = d
+	}
+
+	wc := core.WindowConfig{
+		Width:    wPx,
+		Height:   hPx,
+		MonitorX: mx,
+		MonitorY: my,
+		MonitorW: mw,
+		MonitorH: mh,
+	}
+	if err := driver.Init(wc); err != nil {
+		return nil, err
+	}
+
+	return &surfaceWindow{
+		id:     id,
+		driver: driver,
+		width:  wPx,
+		height: hPx,
+	}, nil
 }

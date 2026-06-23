@@ -132,11 +132,7 @@ func (d *Driver) Init(config core.WindowConfig) error {
 	}
 
 	// Determine screen geometry and window position.
-	screenW, screenH, err := GetPrimaryScreenGeometry(conn, screen)
-	if err != nil {
-		conn.Close()
-		return ferror.Errorf("x11", "Init", "screen_geometry", err)
-	}
+	screenW, screenH := resolveScreenGeometry(conn, screen, config)
 
 	placement := d.placement
 	// Bar windows span the full screen width regardless of the
@@ -152,6 +148,11 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		d.cfg.ARGBVisual = true
 	}
 	pos := ComputePosition(screenW, screenH, config.Width, config.Height, placement)
+	// Offset by monitor position within virtual screen.
+	if config.MonitorW > 0 {
+		pos.X += config.MonitorX
+		pos.Y += config.MonitorY
+	}
 
 	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title, config.ARGBVisual)
 	if err != nil {
@@ -947,4 +948,21 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 	default:
 		return nil
 	}
+}
+
+// resolveScreenGeometry returns the effective screen dimensions for window
+// positioning. When config.MonitorW > 0, the per-monitor geometry is used.
+// Otherwise the primary screen is queried via X11.
+func resolveScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo, config core.WindowConfig) (int, int) {
+	if config.MonitorW > 0 {
+		return config.MonitorW, config.MonitorH
+	}
+	sw, sh, err := GetPrimaryScreenGeometry(conn, screen)
+	if err != nil || sw <= 0 {
+		sw = 1920
+	}
+	if err != nil || sh <= 0 {
+		sh = 1080
+	}
+	return sw, sh
 }
