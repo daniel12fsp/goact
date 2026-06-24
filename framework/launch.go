@@ -576,7 +576,7 @@ func handleMultiFrame(
 	layout.SetFrameArena(fa)
 
 	for _, sw := range windows {
-		renderSurfaceFrame(sw, app, cfg.Mode, rast, measurer, imgLoader, tracker, mountScope)
+		renderSurfaceFrame(sw, app, rast, measurer, imgLoader, tracker, mountScope)
 	}
 
 	layout.SetFrameArena(nil)
@@ -675,7 +675,6 @@ func pollMultiSurfaceEvents(
 func renderSurfaceFrame(
 	sw *surfaceWindow,
 	app core.MultiSurfaceApp,
-	mode core.LaunchMode,
 	rast *renderhless.Rasterizer,
 	measurer layout.Measurer,
 	imgLoader ui.ImageLoader,
@@ -717,15 +716,11 @@ func renderSurfaceFrame(
 
 	ops := layout.BuildDrawOps(positioned)
 
-	// Snapshot + framebuffer draw is only needed in headless mode.
-	// X11 renders natively; the pixel buffer is dead work.
-	if mode == core.ModeHeadless {
-		rast.SetCursorBlinkVisible(false)
-		buf := rast.Snapshot(w, h, ops)
-		if d, ok := sw.driver.(core.FrameBufferDrawer); ok {
-			if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
-				core.EmitError("draw frame", err)
-			}
+	rast.SetCursorBlinkVisible(false)
+	buf := rast.Snapshot(w, h, ops)
+	if d, ok := sw.driver.(core.FrameBufferDrawer); ok {
+		if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
+			core.EmitError("draw frame", err)
 		}
 	}
 	if err := sw.driver.Present(); err != nil {
