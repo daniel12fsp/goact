@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"log"
+	"net/http"
+	_ "net/http/pprof" // #nosec G108 -- pprof is behind BAR_PPROF_ADDR env var gate, only for local debugging
 	"os"
 	"time"
 
@@ -40,6 +43,20 @@ func main() {
 	if len(os.Args) != 1 {
 		fmt.Fprintln(os.Stderr, "usage: bar")
 		os.Exit(2)
+	}
+
+	// Start pprof HTTP server when BAR_PPROF_ADDR is set.
+	if addr := os.Getenv("BAR_PPROF_ADDR"); addr != "" {
+		go func() {
+			log.Println("bar: pprof enabled")
+			srv := &http.Server{
+				Addr:        addr,
+				ReadTimeout: 5 * time.Second,
+			}
+			if err := srv.ListenAndServe(); err != nil {
+				log.Printf("bar: pprof server: %v", err)
+			}
+		}()
 	}
 
 	traySvc := newTrayService()
