@@ -268,26 +268,41 @@ func (h *Host) State() core.TrayState {
 	return core.TrayStateActive
 }
 
-// Icons returns the current list of tray icons with pixel data.
+// Icons returns the current list of tray icons with cached pixel data.
+// Pixel extraction happens at dock time and on PropertyNotify events.
+// This method does not perform X11 round-trips.
 func (h *Host) Icons() []core.TrayIcon {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.mu.RLock()
+	defer h.mu.RUnlock()
 
 	if !h.started || !h.owning {
 		return nil
 	}
 
-	now := time.Now()
 	visible := make([]core.TrayIcon, 0, len(h.icons))
 	for _, icon := range h.icons {
 		if icon.isVisible() {
-			if h.conn != nil && icon.needsPixelRefresh(now) {
-				h.refreshIconPixelsLocked(icon)
-			}
 			visible = append(visible, icon.toCore())
 		}
 	}
 	return visible
+}
+
+// Count returns the number of docked tray icons without pixel extraction.
+func (h *Host) Count() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	if !h.started || !h.owning {
+		return 0
+	}
+	count := 0
+	for _, icon := range h.icons {
+		if icon.isVisible() {
+			count++
+		}
+	}
+	return count
 }
 
 // ---------------------------------------------------------------------------
@@ -891,9 +906,6 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 	).Check(); err != nil {
 		h.emitDiagnosticErrorLocked("tray_item_set_event_mask", err, "window=%d reason=%s", window, reason)
 	}
-	// Invalidate pixel cache after reparent so Icons() refreshes on next read.
-	icon.pixels = nil
-	icon.pixelsAge = time.Time{}
 	if err := xproto.ConfigureWindowChecked(h.conn, window,
 		xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
 		[]uint32{safeIntToUint32(h.iconSize), safeIntToUint32(h.iconSize)},
@@ -906,6 +918,9 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 	}
 
 	h.sendXEmbedMessage(window, XEmbedEmbeddedNotify, 0, uint32(h.barWindow), XEmbedVersion)
+
+	// Extract pixels immediately after mapping so cache is populated.
+	h.refreshIconPixelsLocked(icon)
 
 	icon.setEmbedded()
 	h.icons = append(h.icons, icon)
@@ -937,8 +952,7 @@ func (h *Host) invalidateIconPixels(window xproto.Window) {
 	if idx == -1 {
 		return
 	}
-	h.icons[idx].pixels = nil
-	h.icons[idx].pixelsAge = time.Time{}
+	h.refreshIconPixelsLocked(h.icons[idx])
 }
 
 func (h *Host) checkDeadDock(window xproto.Window) bool {
@@ -1111,7 +1125,6 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 		icon.width = iconW
 		icon.height = iconH
 		icon.pixels = pixels
-		icon.pixelsAge = time.Now()
 	}
 }
 

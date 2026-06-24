@@ -256,7 +256,7 @@ func (b *App) runPollers(ctx context.Context) {
 		}
 		if b.traySvc != nil {
 			b.TrayBar.State.Set(b.traySvc.State())
-			b.TrayBar.Count.Set(len(b.traySvc.Icons()))
+			b.TrayBar.Count.Set(b.traySvc.Count())
 		}
 	})
 

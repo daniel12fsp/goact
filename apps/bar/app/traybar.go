@@ -77,17 +77,16 @@ func (t *TrayBar) renderError(msg string) *ui.Node {
 }
 
 func (t *TrayBar) renderIcons() *ui.Node {
-	t.Count.Get()
+	count := t.Count.Get()
 
-	icons := t.svc.Icons()
-	if len(icons) == 0 {
+	if count == 0 {
 		return nil
 	}
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(traybarSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
-		ui.ItemWidth(t.reservedIconWidth(len(icons))),
+		ui.ItemWidth(t.reservedIconWidth(count)),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:traybar"),
 	})

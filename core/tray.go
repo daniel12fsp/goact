@@ -67,4 +67,8 @@ type TrayService interface {
 	// Icons returns the current list of tray icons.
 	// Must be safe to call concurrently from the render goroutine.
 	Icons() []TrayIcon
+
+	// Count returns the number of visible tray icons without extracting
+	// pixel data. Must be safe to call concurrently.
+	Count() int
 }

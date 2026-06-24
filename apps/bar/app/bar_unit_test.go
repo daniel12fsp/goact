@@ -1210,6 +1210,7 @@ type fakeTrayService struct {
 
 func (f *fakeTrayService) State() core.TrayState  { return f.state }
 func (f *fakeTrayService) Icons() []core.TrayIcon { return f.icons }
+func (f *fakeTrayService) Count() int             { return len(f.icons) }
 
 type fakeCPUService struct{ usage float64 }
 

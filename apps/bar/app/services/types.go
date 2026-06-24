@@ -58,6 +58,7 @@ type WorkspaceInfo struct {
 type TrayService interface {
 	State() core.TrayState
 	Icons() []core.TrayIcon
+	Count() int
 }
 
 // WMService provides workspace management via the window manager.
