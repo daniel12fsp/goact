@@ -809,7 +809,8 @@ func (h *Host) isCandidateTrayIconLocked(window xproto.Window) (bool, string) {
 	}
 	geo, err := xproto.GetGeometry(h.conn, xproto.Drawable(window)).Reply()
 	if err != nil {
-		h.emitDiagnosticErrorLocked("tray_recovery_candidate_geometry", err, "window=%d", window)
+		// Expected transient: windows can disappear between tree query and geometry query.
+		h.emitDiagnosticLocked("tray_recovery_candidate_geometry", "window=%d transient_gone", window)
 		return false, "geometry_error"
 	}
 	if geo == nil {

@@ -514,6 +514,7 @@ func launchMultiSurface(
 		case <-ticker.C:
 			tickStart := time.Now()
 			preCounters := rt.Counters()
+			uiWorkStart := time.Now()
 			handleMultiFrame(app, cfg, rast, measurer, imgLoader, rt, tracker, mountScope, windows, &firstFrame)
 			if diagWriter != nil {
 				post := rt.Counters()
@@ -522,6 +523,9 @@ func launchMultiSurface(
 					FrameIndex:         post.TotalFrames + post.IdleFrames - 1,
 					TotalFrameDuration: time.Since(tickStart),
 					Rendered:           rendered,
+				}
+				if rendered {
+					diag.UIWorkDuration = time.Since(uiWorkStart)
 				}
 				if !rendered {
 					diag.SkippedReason = "clean"

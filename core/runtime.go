@@ -92,11 +92,14 @@ func (r *Runtime) BeginFrame() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.shouldFrameLocked() {
-		// If we're pending but capped, keep pending set — we'll retry.
-		// If we're not dirty, reset pending and count idle.
+		// Count every tick that doesn't produce a frame as idle,
+		// including capped-but-dirty ticks. Keeps frame_index
+		// strictly monotonic in diagnostics.
+		r.counters.RecordIdle()
+		// If we're not dirty, reset pending.
+		// If capped but dirty, keep dirty+pending — we'll retry.
 		if !r.dirty {
 			r.pending = false
-			r.counters.RecordIdle()
 		}
 		return false
 	}
