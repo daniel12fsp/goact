@@ -3,9 +3,8 @@
 package tray
 
 import (
+	"bytes"
 	"errors"
-	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -75,12 +74,12 @@ func TestDockIconIgnoredWithoutConnection(t *testing.T) {
 
 func TestDiagnosticErrorPrintedWhenEnabled(t *testing.T) {
 	h := NewHost(16, 0, 36)
-	h.SetDiagnostics(true)
+	var buf bytes.Buffer
+	h.SetDiagnosticWriter(&buf)
 
-	out := captureStderr(t, func() {
-		h.emitDiagnosticErrorLocked("tray_test_error", errors.New("boom"), "window=%d", 42)
-	})
+	h.emitDiagnosticErrorLocked("tray_test_error", errors.New("boom"), "window=%d", 42)
 
+	out := buf.String()
 	if !strings.Contains(out, "operation=tray_test_error") {
 		t.Fatalf("diagnostic missing operation: %q", out)
 	}
@@ -94,12 +93,13 @@ func TestDiagnosticErrorPrintedWhenEnabled(t *testing.T) {
 
 func TestDiagnosticErrorSilentWhenDisabled(t *testing.T) {
 	h := NewHost(16, 0, 36)
+	var buf bytes.Buffer
+	h.SetDiagnosticWriter(&buf)
+	h.SetDiagnosticWriter(nil)
 
-	out := captureStderr(t, func() {
-		h.emitDiagnosticErrorLocked("tray_test_error", errors.New("boom"), "window=%d", 42)
-	})
+	h.emitDiagnosticErrorLocked("tray_test_error", errors.New("boom"), "window=%d", 42)
 
-	if out != "" {
+	if out := buf.String(); out != "" {
 		t.Fatalf("diagnostic output = %q, want empty", out)
 	}
 }
@@ -118,10 +118,12 @@ func TestCheckDeadDockInitializesMap(t *testing.T) {
 
 func TestRecoverExistingIconsInactiveDiagnostic(t *testing.T) {
 	h := NewHost(16, 0, 36)
-	h.SetDiagnostics(true)
+	var buf bytes.Buffer
+	h.SetDiagnosticWriter(&buf)
 
-	out := captureStderr(t, h.recoverExistingIconsLocked)
+	h.recoverExistingIconsLocked()
 
+	out := buf.String()
 	if !strings.Contains(out, "operation=tray_recovery_skip") {
 		t.Fatalf("diagnostic missing recovery skip: %q", out)
 	}
@@ -146,14 +148,14 @@ func TestStartResetsRestartStateBeforeX11Connect(t *testing.T) {
 
 func TestPixelCaptureErrorLogsOncePerIcon(t *testing.T) {
 	h := NewHost(16, 0, 36)
-	h.SetDiagnostics(true)
+	var buf bytes.Buffer
+	h.SetDiagnosticWriter(&buf)
 	icon := newTrayIcon(xproto.Window(30), "demo")
 
-	out := captureStderr(t, func() {
-		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", errors.New("boom"), "window=%d", icon.window)
-		h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", errors.New("boom"), "window=%d", icon.window)
-	})
+	h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", errors.New("boom"), "window=%d", icon.window)
+	h.emitPixelCaptureErrorLocked(icon, "tray_item_pixels_get_image", errors.New("boom"), "window=%d", icon.window)
 
+	out := buf.String()
 	if got := strings.Count(out, "operation=tray_item_pixels_get_image"); got != 1 {
 		t.Fatalf("pixel capture diagnostics = %d, want 1; output=%q", got, out)
 	}
@@ -181,29 +183,4 @@ func TestConvertToRGBAUsesFourByteStrideForDepth24(t *testing.T) {
 			t.Fatalf("rgba[%d] = %d, want %d; rgba=%v", i, got[i], want[i], got)
 		}
 	}
-}
-
-func captureStderr(t *testing.T, fn func()) string {
-	t.Helper()
-
-	old := os.Stderr
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("os.Pipe: %v", err)
-	}
-	os.Stderr = w
-
-	fn()
-
-	if err := w.Close(); err != nil {
-		t.Fatalf("stderr pipe close: %v", err)
-	}
-	os.Stderr = old
-	defer r.Close()
-
-	out, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatalf("stderr read: %v", err)
-	}
-	return string(out)
 }

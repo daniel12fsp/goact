@@ -1,6 +1,9 @@
 package app
 
 import (
+	"io"
+	"os"
+
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/ui"
@@ -40,8 +43,10 @@ type TrayHost = interface {
 
 // ConfigureLaunch forwards resolved launch configuration to optional app services.
 func (b *App) ConfigureLaunch(ctx core.LaunchContext) error {
-	if ds, ok := b.trayHost.(interface{ SetDiagnostics(bool) }); ok {
-		ds.SetDiagnostics(ctx.Diagnostics)
+	if ctx.Diagnostics {
+		if dw, ok := b.trayHost.(interface{ SetDiagnosticWriter(io.Writer) }); ok {
+			dw.SetDiagnosticWriter(os.Stdout)
+		}
 	}
 	return nil
 }

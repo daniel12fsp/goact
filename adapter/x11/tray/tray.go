@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"strings"
@@ -64,7 +65,11 @@ type Host struct {
 
 	deadDock map[xproto.Window]int
 
-	diagnostics bool
+	// diagWriter receives diagnostic log lines when non-nil.
+	diagWriter io.Writer
+
+	// bgPixel is the pre-allocated background color pixel for icon windows.
+	bgPixel uint32
 }
 
 // NewHost creates a new tray host. Call Start() to initialize.
@@ -89,11 +94,26 @@ func NewHost(iconSize, spacing, barHeight int) *Host {
 }
 
 // SetDiagnostics enables or disables tray lifecycle diagnostics on stderr.
+// Use SetDiagnosticWriter to send diagnostics to a custom writer instead.
 func (h *Host) SetDiagnostics(enabled bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	h.diagnostics = enabled
+	if enabled {
+		h.diagWriter = os.Stderr
+	} else {
+		h.diagWriter = nil
+	}
+}
+
+// SetDiagnosticWriter sets the io.Writer that receives tray diagnostic log
+// lines. When non-nil, diagnostics are enabled and written to w. Pass nil to
+// disable. This takes precedence over SetDiagnostics.
+func (h *Host) SetDiagnosticWriter(w io.Writer) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.diagWriter = w
 }
 
 // Start initializes the X11 connection and tray host. windowID is the X11
@@ -136,6 +156,8 @@ func (h *Host) Start(windowID uintptr) error {
 		return err
 	}
 	h.ownerWindow = ownerWin
+
+	h.initBackgroundPixelLocked()
 
 	if err := h.initAtoms(); err != nil {
 		h.destroyOwnerWindow()
@@ -316,6 +338,22 @@ func (h *Host) createOwnerWindow() (xproto.Window, error) {
 	return ownerWindow, nil
 }
 
+// initBackgroundPixelLocked pre-allocates the background color pixel used
+// for docked icon windows. The color is a dark navy (RGB 15, 23, 42).
+// Must be called with h.mu held.
+func (h *Host) initBackgroundPixelLocked() {
+	if h.conn == nil || h.screen == nil {
+		return
+	}
+	alloc, err := xproto.AllocColor(h.conn, h.screen.DefaultColormap,
+		15*257, 23*257, 42*257).Reply()
+	if err != nil {
+		h.emitDiagnosticErrorLocked("tray_init_background_pixel", err, "")
+		return
+	}
+	h.bgPixel = alloc.Pixel
+}
+
 func (h *Host) destroyOwnerWindow() {
 	if h.conn == nil || h.ownerWindow == 0 {
 		return
@@ -394,10 +432,12 @@ func (h *Host) emitDiagnosticErrorLocked(operation string, err error, format str
 }
 
 func (h *Host) emitDiagnosticSeverityLocked(operation, severity, format string, args ...interface{}) {
-	if !h.diagnostics {
+	if h.diagWriter == nil {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "diagnostic source=traybar operation=%s severity=%s %s\n", operation, severity, fmt.Sprintf(format, args...))
+	if _, err := fmt.Fprintf(h.diagWriter, "diagnostic source=traybar operation=%s severity=%s %s\n", operation, severity, fmt.Sprintf(format, args...)); err != nil {
+		_ = err // diagnostics write failure is non-fatal
+	}
 }
 
 func (h *Host) describeIconWindow(window xproto.Window) (name, class, title string) {
@@ -636,7 +676,7 @@ func (h *Host) handleConfigureRequest(ev xproto.ConfigureRequestEvent) {
 		return
 	}
 
-	x, y := h.iconPosition(idx)
+	x, y := h.iconPosition(idx, h.barWidth())
 	if err := xproto.ConfigureWindowChecked(h.conn, ev.Window,
 		xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
 		[]uint32{
@@ -689,6 +729,10 @@ func (h *Host) recoverExistingIconsLocked() {
 		h.emitDiagnosticLocked("tray_recovery_scan", "attempt=%d candidates=%d attached=%d icon_count=%d", attempt, result.candidates, result.attached, len(h.icons))
 		if result.attached > 0 {
 			h.emitDiagnosticLocked("tray_recovery_complete", "result=attached attempt=%d icon_count=%d", attempt, len(h.icons))
+			return
+		}
+		if result.candidates == 0 && len(h.icons) == 0 {
+			h.emitDiagnosticLocked("tray_recovery_complete", "result=no_candidates attempt=%d icon_count=%d", attempt, len(h.icons))
 			return
 		}
 		if attempt < recoveryScanAttempts {
@@ -786,7 +830,7 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 
 	name, class, title := h.describeIconWindow(window)
 	icon := newTrayIcon(window, name)
-	x, y := h.iconPosition(len(h.icons))
+	x, y := h.iconPosition(len(h.icons), h.barWidth())
 	h.emitDiagnosticLocked("tray_item_dock_attempt", "window=%d reason=%s name=%q class=%q title=%q x=%d y=%d", window, reason, name, class, title, x, y)
 
 	if err := xproto.ChangeSaveSetChecked(h.conn, xproto.SetModeInsert, window).Check(); err != nil {
@@ -812,16 +856,12 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 	}
 	delete(h.deadDock, window)
 
-	// Set the icon window's background pixel to match the bar.
-	if alloc, aerr := xproto.AllocColor(h.conn, h.screen.DefaultColormap,
-		15*257, 23*257, 42*257).Reply(); aerr == nil {
+	if h.bgPixel != 0 {
 		if err := xproto.ChangeWindowAttributesChecked(h.conn, window,
-			xproto.CwBackPixel, []uint32{alloc.Pixel},
+			xproto.CwBackPixel, []uint32{h.bgPixel},
 		).Check(); err != nil {
 			h.emitDiagnosticErrorLocked("tray_item_set_background", err, "window=%d reason=%s", window, reason)
 		}
-	} else {
-		h.emitDiagnosticErrorLocked("tray_item_alloc_background", aerr, "window=%d reason=%s", window, reason)
 	}
 	if err := xproto.ChangeWindowAttributesChecked(h.conn, window,
 		xproto.CwEventMask,
@@ -885,7 +925,7 @@ func (h *Host) incrementDeadDock(window xproto.Window) {
 // Positioning
 // ---------------------------------------------------------------------------
 
-func (h *Host) iconPosition(index int) (x, y int16) {
+func (h *Host) iconPosition(index, barWidth int) (x, y int16) {
 	spacing := h.spacing
 	if spacing < 0 {
 		spacing = 0
@@ -899,8 +939,7 @@ func (h *Host) iconPosition(index int) (x, y int16) {
 
 	// Position icons from the right edge of the bar window, matching the
 	// flex layout where traybar is the rightmost element.
-	barW := h.barWidth()
-	xVal := barW - iconAreaW + index*(h.iconSize+spacing)
+	xVal := barWidth - iconAreaW + index*(h.iconSize+spacing)
 	yVal := (h.barHeight - h.iconSize) / 2
 
 	return safeIntToInt16(xVal), safeIntToInt16(yVal)
@@ -924,8 +963,9 @@ func (h *Host) repositionIcons() {
 	if h.conn == nil {
 		return
 	}
+	barW := h.barWidth()
 	for i, icon := range h.icons {
-		x, y := h.iconPosition(i)
+		x, y := h.iconPosition(i, barW)
 		if err := xproto.ConfigureWindowChecked(h.conn, icon.window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
 			[]uint32{safeInt16ToUint32(x), safeInt16ToUint32(y)},

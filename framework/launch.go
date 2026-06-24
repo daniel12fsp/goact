@@ -63,13 +63,6 @@ func LaunchWithOptions(app core.AppDefinition, opts LaunchOpts) error {
 		return ferror.Errorf("framework", "Launch", "bootstrap", err)
 	}
 
-	// Notify app after driver init (e.g. for tray host lifecycle).
-	if pi, ok := app.(core.AppPostInit); ok {
-		if wp, ok2 := driver.(interface{ WindowID() uintptr }); ok2 {
-			pi.OnDriverReady(wp.WindowID())
-		}
-	}
-
 	fontProvider := resolveFontProvider()
 	measurer := layout.NewFontMeasurer(fontProvider)
 	rast := renderhless.NewRasterizer(styles.DefaultRegistry(), fontProvider)
@@ -87,6 +80,16 @@ func LaunchWithOptions(app core.AppDefinition, opts LaunchOpts) error {
 	if cfg.Snapshot {
 		defer closeLaunchResources(driver, app)
 		return snapshot(app, driver, rast, opts, measurer)
+	}
+
+	// Notify app after driver init (e.g. for tray host lifecycle).
+	// Multi-surface apps receive this via launchMultiSurface instead.
+	if _, isMS := app.(core.MultiSurfaceApp); !isMS {
+		if pi, ok := app.(core.AppPostInit); ok {
+			if wp, ok2 := driver.(interface{ WindowID() uintptr }); ok2 {
+				pi.OnDriverReady(wp.WindowID())
+			}
+		}
 	}
 
 	// Multi-surface path: app renders across multiple independent windows.
@@ -423,10 +426,13 @@ func unmountSnapshotComponents(scope *ui.MountScope) {
 
 // surfaceWindow holds a driver+window for one surface.
 type surfaceWindow struct {
-	id     string
-	driver core.Driver
-	width  int
-	height int
+	id       string
+	driver   core.Driver
+	width    int
+	height   int
+	pipeline *core.EventPipeline
+	lastW    int
+	lastH    int
 }
 
 // sysClock implements core.Clock using the real system time.
@@ -450,6 +456,11 @@ func launchMultiSurface(
 	fps := cfg.TargetFPS
 	if fps <= 0 {
 		fps = 60
+	}
+
+	var diagWriter *core.DiagnosticsWriter
+	if cfg.DiagnosticsEnabled {
+		diagWriter = core.NewDiagnosticsWriter(os.Stdout)
 	}
 
 	rt := core.NewRuntime(sysClock{}, float64(fps))
@@ -501,7 +512,24 @@ func launchMultiSurface(
 		case <-closeCh:
 			running = false
 		case <-ticker.C:
+			tickStart := time.Now()
+			preCounters := rt.Counters()
 			handleMultiFrame(app, cfg, rast, measurer, imgLoader, rt, tracker, mountScope, windows, &firstFrame)
+			if diagWriter != nil {
+				post := rt.Counters()
+				rendered := post.TotalFrames > preCounters.TotalFrames
+				diag := core.FrameDiagnostics{
+					FrameIndex:         post.TotalFrames + post.IdleFrames - 1,
+					TotalFrameDuration: time.Since(tickStart),
+					Rendered:           rendered,
+				}
+				if !rendered {
+					diag.SkippedReason = "clean"
+				}
+				if err := diagWriter.WriteFrame(diag); err != nil {
+					fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
+				}
+			}
 		}
 	}
 
@@ -529,7 +557,27 @@ func handleMultiFrame(
 	windows map[string]*surfaceWindow,
 	firstFrame *bool,
 ) {
-	// Sync surface list: create new windows, remove stale ones.
+	syncSurfaceWindows(app, cfg, rt, windows, firstFrame)
+	pollMultiSurfaceEvents(app, rt, windows)
+
+	if !rt.BeginFrame() {
+		return
+	}
+
+	for _, sw := range windows {
+		renderSurfaceFrame(sw, app, rast, measurer, imgLoader, tracker, mountScope)
+	}
+	rt.EndFrame()
+}
+
+// syncSurfaceWindows creates windows for new surfaces and removes stale ones.
+func syncSurfaceWindows(
+	app core.MultiSurfaceApp,
+	cfg core.LaunchConfig,
+	rt *core.Runtime,
+	windows map[string]*surfaceWindow,
+	firstFrame *bool,
+) {
 	ids := app.SurfaceIDs()
 	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -556,6 +604,10 @@ func handleMultiFrame(
 		windows[id] = sw
 		rt.MarkDirty()
 
+		// Wire pipeline callbacks after creation.
+		sw.pipeline.SetDirtyCallback(func() { rt.MarkDirty() })
+		sw.pipeline.SetInputActivityCallback(func() { rt.ResetCursorBlink() })
+
 		// Notify app on first window (primary).
 		if *firstFrame {
 			if pi, ok := app.(core.AppPostInit); ok {
@@ -566,49 +618,98 @@ func handleMultiFrame(
 			*firstFrame = false
 		}
 	}
+}
 
-	if !rt.BeginFrame() {
-		return
-	}
-
+// pollMultiSurfaceEvents polls events from all surface drivers and processes
+// them through each surface's pipeline. Also checks resize and cursor blink.
+func pollMultiSurfaceEvents(
+	app core.MultiSurfaceApp,
+	rt *core.Runtime,
+	windows map[string]*surfaceWindow,
+) {
+	appIdentity := render.InstanceKey(app.NodeIdentity())
 	for _, sw := range windows {
-		w, h := sw.driver.Size()
-		if w <= 0 {
-			w = 640
+		events, err := sw.driver.Poll()
+		if err != nil {
+			core.EmitError("driver poll", err)
 		}
-		if h <= 0 {
-			h = 480
+		if sw.pipeline.Process(events, appIdentity) {
+			rt.MarkDirty()
 		}
-		vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
-		var tree render.RenderTree
-		tracker.Track(func() {
-			node := app.RenderSurface(sw.id, vp)
-			if node.InstanceKey == "" {
-				node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
-			}
-			var err error
-			tree, _, err = ui.ConvertWithMountScope(node, context.Background(), imgLoader, measurer, mountScope)
-			if err != nil {
-				core.EmitError("ui convert", err)
-			}
-		})
-
-		positioned, _ := layout.LayoutNode(&tree.Root, vp)
-		ops := layout.BuildDrawOps(positioned)
-
-		rast.SetCursorBlinkVisible(false)
-		buf := rast.Snapshot(w, h, ops)
-		if d, ok := sw.driver.(core.FrameBufferDrawer); ok {
-			if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
-				core.EmitError("draw frame", err)
-			}
-		}
-		if err := sw.driver.Present(); err != nil {
-			core.EmitError("present", err)
+		curW, curH := sw.driver.Size()
+		if curW != sw.lastW || curH != sw.lastH {
+			sw.lastW = curW
+			sw.lastH = curH
+			rt.MarkDirty()
 		}
 	}
-	rt.EndFrame()
+
+	if !rt.IsDirty() && rt.CursorBlinkDue() {
+		for _, sw := range windows {
+			if sw.pipeline.HasFocusedInput() {
+				rt.MarkDirty()
+				break
+			}
+		}
+	}
+}
+
+// renderSurfaceFrame renders a single surface: converts the node tree, wires
+// the pipeline, performs two-pass layout, rasterizes, and presents.
+func renderSurfaceFrame(
+	sw *surfaceWindow,
+	app core.MultiSurfaceApp,
+	rast *renderhless.Rasterizer,
+	measurer layout.Measurer,
+	imgLoader ui.ImageLoader,
+	tracker *signal.Tracker,
+	mountScope *ui.MountScope,
+) {
+	w, h := sw.driver.Size()
+	if w <= 0 {
+		w = 640
+	}
+	if h <= 0 {
+		h = 480
+	}
+	vp := flex.Rect{Width: float64(w), Height: float64(h)}
+
+	var tree render.RenderTree
+	tracker.Track(func() {
+		node := app.RenderSurface(sw.id, vp)
+		if node.InstanceKey == "" {
+			node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
+		}
+		var err error
+		tree, _, err = ui.ConvertWithMountScope(node, context.Background(), imgLoader, measurer, mountScope)
+		if err != nil {
+			core.EmitError("ui convert", err)
+		}
+	})
+
+	// Wire pipeline: handler map, hit regions, status, focus.
+	sw.pipeline.SetHandlerMap(tree.HandlerMap)
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := buildHitResults(regions)
+	registerAutoFocusTargets(sw.pipeline, hits)
+	sw.pipeline.UpdateTree(hits)
+	sw.pipeline.PropagateStatus(&tree.Root)
+	sw.pipeline.PropagateFocus(&tree.Root)
+
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
+
+	rast.SetCursorBlinkVisible(false)
+	buf := rast.Snapshot(w, h, ops)
+	if d, ok := sw.driver.(core.FrameBufferDrawer); ok {
+		if err := d.DrawFrameBuffer(core.FrameBuffer{Width: w, Height: h, Pixels: buf.Pixels}); err != nil {
+			core.EmitError("draw frame", err)
+		}
+	}
+	if err := sw.driver.Present(); err != nil {
+		core.EmitError("present", err)
+	}
 }
 
 // createSurfaceWindow bootstraps a driver+window for a single surface.
@@ -660,10 +761,42 @@ func createSurfaceWindow(app core.MultiSurfaceApp, cfg core.LaunchConfig, id str
 		return nil, err
 	}
 
-	return &surfaceWindow{
-		id:     id,
-		driver: driver,
-		width:  wPx,
-		height: hPx,
-	}, nil
+	pipeline := core.NewEventPipeline()
+	pipeline.SetDriver(driver)
+	pipeline.SetClipboard(driver.Clipboard())
+
+	sw := &surfaceWindow{
+		id:       id,
+		driver:   driver,
+		width:    wPx,
+		height:   hPx,
+		pipeline: pipeline,
+	}
+	sw.lastW, sw.lastH = driver.Size()
+	return sw, nil
+}
+
+// buildHitResults constructs core.HitResult slices from layout hit regions.
+func buildHitResults(regions []layout.HitRegion) []core.HitResult {
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: r.InstanceKey, Region: r}
+	}
+	return hits
+}
+
+// registerAutoFocusTargets sets auto-focus targets on the pipeline from hit regions.
+func registerAutoFocusTargets(pipeline *core.EventPipeline, hits []core.HitResult) {
+	if pipeline == nil {
+		return
+	}
+	for _, h := range hits {
+		key := h.Region.InstanceKey
+		if key == "" {
+			key = h.Target
+		}
+		if key != "" && h.Region.AutoFocus {
+			pipeline.SetAutoFocusTarget(key, true)
+		}
+	}
 }
