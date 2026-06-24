@@ -33,6 +33,10 @@ type Rasterizer struct {
 	// fontCache stores loaded font faces keyed by "family:size".
 	// Faces are reused across frames for performance.
 	fontCache map[string]font.Face
+
+	// target is an optional pre-allocated buffer reused by Snapshot.
+	// When nil, Snapshot allocates a new buffer each call.
+	target *adapter.PixelBuffer
 }
 
 // NewRasterizer creates a Rasterizer that resolves styles via registry and
@@ -207,12 +211,34 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 	fillRect(buf, rr, *fill)
 }
 
-// Snapshot renders ops into a new PixelBuffer of the given dimensions
-// and returns the buffer. This is a convenience for snapshot capture and
-// PNG encoding — the caller can immediately pass the result to EncodePNG
-// or SavePNG without creating an intermediate buffer.
+// SetTarget sets a pre-allocated PixelBuffer that Snapshot reuses across
+// frames. When nil (default), Snapshot allocates a new buffer each call.
+// The buffer is resized if dimensions change.
+func (r *Rasterizer) SetTarget(buf *adapter.PixelBuffer) {
+	r.target = buf
+}
+
+// Snapshot renders ops into a PixelBuffer. When a target buffer is set via
+// SetTarget, it is reused (resized if needed). Otherwise a new buffer is
+// allocated.
 func (r *Rasterizer) Snapshot(width, height int, ops []layout.DrawOp) *adapter.PixelBuffer {
-	buf := adapter.NewPixelBuffer(width, height)
+	var buf *adapter.PixelBuffer
+	switch {
+	case r.target != nil && r.target.Width == width && r.target.Height == height:
+		// Reuse: clear to transparent.
+		for i := range r.target.Pixels {
+			r.target.Pixels[i] = 0
+		}
+		buf = r.target
+	case r.target != nil:
+		// Dimensions changed, resize in place.
+		r.target.Width = width
+		r.target.Height = height
+		r.target.Pixels = make([]byte, width*height*4)
+		buf = r.target
+	default:
+		buf = adapter.NewPixelBuffer(width, height)
+	}
 	r.Rasterize(buf, ops)
 	return buf
 }

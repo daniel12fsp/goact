@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"toolkit/arena"
 	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/render"
@@ -156,8 +157,19 @@ func buildHitRegionNoAction(n *render.RenderNode, myRect flex.Rect, z int) HitRe
 func layoutNode(n *render.RenderNode, containerRect flex.Rect, z int) ([]PositionedNode, []HitRegion) {
 	isFlex := n.Kind == flex.KindRow || n.Kind == flex.KindCol
 
+	// Heuristic: each child produces ~2 positioned nodes (self + content).
+	estNodes := 2 + len(n.Children)*2
 	var nodes []PositionedNode
 	var regions []HitRegion
+	if frameArena != nil {
+		nodes = arena.AllocSlice[PositionedNode](frameArena, estNodes)
+		nodes = nodes[:0]
+		regions = arena.AllocSlice[HitRegion](frameArena, estNodes)
+		regions = regions[:0]
+	} else {
+		nodes = make([]PositionedNode, 0, estNodes)
+		regions = make([]HitRegion, 0, estNodes)
+	}
 
 	myRect := containerRect
 	nodes = append(nodes, PositionedNode{Node: *n, Rect: myRect, Z: z})

@@ -79,6 +79,7 @@ type InputFieldData struct {
 type DrawOpBuilder struct {
 	ops                 []DrawOp
 	focusBorderOverlays []DrawOp
+	sorted              []PositionedNode // reused across frames to avoid allocation
 }
 
 // NewDrawOpBuilder creates a new builder.
@@ -105,13 +106,17 @@ func (b *DrawOpBuilder) Build(nodes []PositionedNode) []DrawOp {
 	b.ops = b.ops[:0]
 	b.focusBorderOverlays = b.focusBorderOverlays[:0]
 
-	// Sort a copy so caller's slice is not mutated.
-	sorted := make([]PositionedNode, len(nodes))
-	copy(sorted, nodes)
-	sortNodesByPaintOrder(sorted)
+	// Reuse sorted slice capacity across frames.
+	if cap(b.sorted) < len(nodes) {
+		b.sorted = make([]PositionedNode, len(nodes))
+	} else {
+		b.sorted = b.sorted[:len(nodes)]
+	}
+	copy(b.sorted, nodes)
+	sortNodesByPaintOrder(b.sorted)
 
-	for i := range sorted {
-		b.emit(&sorted[i])
+	for i := range b.sorted {
+		b.emit(&b.sorted[i])
 	}
 	if len(b.focusBorderOverlays) > 0 {
 		b.ops = append(b.ops, b.focusBorderOverlays...)
