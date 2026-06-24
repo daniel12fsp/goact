@@ -241,7 +241,7 @@ func (t *App) switchToPathMode() {
 
 	// Allow typing in path mode.
 	t.Input.SetReadOnly(false)
-	t.Input.SetPlaceholder("~")
+	t.Input.SetPlaceholder("~/")
 	t.Input.SetText("~/")
 
 	// Load path entries from HOME.
