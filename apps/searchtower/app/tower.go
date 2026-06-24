@@ -394,20 +394,27 @@ func entriesToRanked(entries []Entry) []RankedEntry {
 	return ranked
 }
 
+func historyEntryInScope(path, currentDir, scope string) bool {
+	path = normalizePathID(path)
+	cur := normalizePathID(currentDir)
+	if path == "" || path == cur {
+		return false
+	}
+	if isUnderDir(path, scope) {
+		return true
+	}
+	// Also include direct children of the browsed directory, so
+	// fuzzy-filtering can match them by leaf name even when the
+	// typed prefix doesn't form a real subdirectory yet.
+	return normalizePathID(filepath.Dir(path)) == cur
+}
+
 func pathHistoryScope(dir, prefix string) string {
 	dir = normalizePathID(dir)
 	if prefix == "" {
 		return dir
 	}
 	return normalizePathID(filepath.Join(dir, prefix))
-}
-
-func historyEntryInScope(path, currentDir, scope string) bool {
-	path = normalizePathID(path)
-	if path == "" || path == normalizePathID(currentDir) {
-		return false
-	}
-	return isUnderDir(path, scope)
 }
 
 func dedupeRankedByPath(entries []RankedEntry) []RankedEntry {

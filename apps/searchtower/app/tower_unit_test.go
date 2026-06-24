@@ -725,6 +725,67 @@ func TestPathMode_HistorySiblingDirExcluded(t *testing.T) {
 	}
 }
 
+func TestPathMode_HistoryFuzzyMatchInParentDir(t *testing.T) {
+	// When browsing a parent directory with a typed prefix, history entries
+	// in that parent directory that fuzzy-match the prefix must appear.
+	// Scope should be the browsed directory, not dir+prefix.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	os.Mkdir(filepath.Join(home, "Documents"), 0755)
+	os.Mkdir(filepath.Join(home, "Downloads"), 0755)
+	os.Mkdir(filepath.Join(home, "other"), 0755)
+
+	history, _ := searchtower.NewPathHistory()
+	history.Add("cmd1", filepath.Join(home, "Documents"))
+	history.Add("cmd1", filepath.Join(home, "Downloads"))
+	history.Add("cmd1", filepath.Join(home, "other"))
+
+	pm, _ := searchtower.NewPathMode(history)
+
+	// Simulate user typing "~/Do" — dir = home, prefix = "Do".
+	// LoadEntries returns all entries from home + all history entries.
+	entries, err := pm.LoadEntries("cmd1", filepath.Join(home, "Do"))
+	if err != nil {
+		t.Fatalf("LoadEntries: %v", err)
+	}
+
+	// Simulate rebuildFiltered scoping — scope is home, not home/Do.
+	var histEntries []searchtower.Entry
+	for _, e := range entries {
+		if strings.HasPrefix(e.ID, home) {
+			histEntries = append(histEntries, e)
+		}
+	}
+
+	// Filter by prefix "Do" — Documents and Downloads fuzzy-match.
+	filtered := searchtower.Filter("Do", histEntries)
+
+	foundDocs := false
+	foundDowns := false
+	foundOther := false
+	for _, e := range filtered {
+		if strings.Contains(e.Label, "Documents") {
+			foundDocs = true
+		}
+		if strings.Contains(e.Label, "Downloads") {
+			foundDowns = true
+		}
+		if strings.Contains(e.Label, "other") {
+			foundOther = true
+		}
+	}
+	if !foundDocs {
+		t.Error("expected Documents to match prefix 'Do'")
+	}
+	if !foundDowns {
+		t.Error("expected Downloads to match prefix 'Do'")
+	}
+	if foundOther {
+		t.Error("other should not match prefix 'Do'")
+	}
+}
+
 // ── ResultList navigation callback tests ──
 
 func TestApp_NavigateCallbacksWired(t *testing.T) {
