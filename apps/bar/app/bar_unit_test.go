@@ -48,7 +48,7 @@ func TestIconSourcesLoadSVG(t *testing.T) {
 
 func TestCPU_New(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	if c == nil {
 		t.Fatal("NewCPU returned nil")
 	}
@@ -56,7 +56,7 @@ func TestCPU_New(t *testing.T) {
 
 func TestCPU_Usage(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	c.Usage.Set(75.0)
 	if u := c.Usage.Get(); u != 75.0 {
 		t.Errorf("Usage = %f, want 75.0", u)
@@ -65,7 +65,7 @@ func TestCPU_Usage(t *testing.T) {
 
 func TestCPU_HasUsage(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	c.HasUsage.Set(true)
 	if !c.HasUsage.Get() {
 		t.Error("HasUsage should be true")
@@ -78,7 +78,7 @@ func TestCPU_HasUsage(t *testing.T) {
 
 func TestCPU_HasErr(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	c.Err.Set(true)
 	if !c.Err.Get() {
 		t.Error("Err should be true")
@@ -91,7 +91,7 @@ func TestCPU_HasErr(t *testing.T) {
 
 func TestCPU_Render_Normal(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	c.Usage.Set(42.0)
 	c.HasUsage.Set(true)
 	c.Err.Set(false)
@@ -118,7 +118,7 @@ func TestCPU_Render_Normal(t *testing.T) {
 
 func TestCPU_Render_Error(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	c.Err.Set(true)
 
 	node := c.Render(nil)
@@ -135,7 +135,7 @@ func TestCPU_Render_Error(t *testing.T) {
 
 func TestCPU_Render_NoUsage(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	c.Usage.Set(0.0)
 	c.HasUsage.Set(false)
 	c.Err.Set(false)
@@ -155,7 +155,7 @@ func TestCPU_Render_NoUsage(t *testing.T) {
 
 func TestCPU_UsageTransition(t *testing.T) {
 	t.Parallel()
-	c := barapp.NewCPU(&fakeCPUService{}, barapp.DefaultCPUPollInterval)
+	c := barapp.NewCPU()
 	// No usage yet → error.
 	c.Usage.Set(0)
 	c.HasUsage.Set(false)
@@ -181,7 +181,7 @@ func TestCPU_UsageTransition(t *testing.T) {
 
 func TestVolume_New(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	if v == nil {
 		t.Fatal("NewVolume returned nil")
 	}
@@ -189,7 +189,7 @@ func TestVolume_New(t *testing.T) {
 
 func TestVolume_Level(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Level.Set(75.0)
 	if l := v.Level.Get(); l != 75.0 {
 		t.Errorf("Level = %f, want 75.0", l)
@@ -198,7 +198,7 @@ func TestVolume_Level(t *testing.T) {
 
 func TestVolume_Muted(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Muted.Set(true)
 	if !v.Muted.Get() {
 		t.Error("Muted should be true")
@@ -207,7 +207,7 @@ func TestVolume_Muted(t *testing.T) {
 
 func TestVolume_HasErr(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Err.Set(true)
 	if !v.Err.Get() {
 		t.Error("HasErr should be true")
@@ -216,7 +216,7 @@ func TestVolume_HasErr(t *testing.T) {
 
 func TestVolume_Render_Muted(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Level.Set(50.0)
 	v.Muted.Set(true)
 	v.Err.Set(false)
@@ -236,7 +236,7 @@ func TestVolume_Render_Muted(t *testing.T) {
 
 func TestVolume_Render_Error(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Err.Set(true)
 
 	node := v.Render(nil)
@@ -251,7 +251,7 @@ func TestVolume_Render_Error(t *testing.T) {
 func TestVolume_ToggleMuteOnClick(t *testing.T) {
 	t.Parallel()
 	svc := &fakeVolumeService{level: 50, muted: false}
-	v := barapp.NewVolume(svc, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(svc)
 	v.Level.Set(50)
 	v.Muted.Set(false)
 	v.Err.Set(false)
@@ -270,7 +270,7 @@ func TestVolume_ToggleMuteOnClick(t *testing.T) {
 func TestVolume_AdjustOnScroll(t *testing.T) {
 	t.Parallel()
 	svc := &fakeVolumeService{level: 50}
-	v := barapp.NewVolume(svc, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(svc)
 	v.Level.Set(50)
 	v.Muted.Set(false)
 	v.Err.Set(false)
@@ -292,7 +292,7 @@ func TestVolume_AdjustOnScroll(t *testing.T) {
 
 func TestVolume_Render_LowVolume(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Level.Set(15.0)
 	v.Muted.Set(false)
 	v.Err.Set(false)
@@ -315,7 +315,7 @@ func TestVolume_Render_LowVolume(t *testing.T) {
 
 func TestVolume_Render_HighVolume(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Level.Set(85.0)
 	v.Muted.Set(false)
 	v.Err.Set(false)
@@ -331,7 +331,7 @@ func TestVolume_Render_HighVolume(t *testing.T) {
 
 func TestVolume_Render_MutedShowsMutedIcon(t *testing.T) {
 	t.Parallel()
-	v := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+	v := barapp.NewVolume(nil)
 	v.Level.Set(50.0)
 	v.Muted.Set(true)
 	v.Err.Set(false)
@@ -349,7 +349,7 @@ func TestVolume_Render_MutedShowsMutedIcon(t *testing.T) {
 
 func TestRAM_New(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	if r == nil {
 		t.Fatal("NewRAM returned nil")
 	}
@@ -357,7 +357,7 @@ func TestRAM_New(t *testing.T) {
 
 func TestRAM_Signals(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(7.2)
 	r.TotalGB.Set(15.6)
 	r.Percentage.Set(46)
@@ -374,7 +374,7 @@ func TestRAM_Signals(t *testing.T) {
 
 func TestRAM_Render_Normal(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(7.2)
 	r.TotalGB.Set(15.6)
 	r.Percentage.Set(46)
@@ -393,7 +393,7 @@ func TestRAM_Render_Normal(t *testing.T) {
 
 func TestRAM_Render_Error(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.Err.Set(true)
 
 	node := r.Render(nil)
@@ -410,7 +410,7 @@ func TestRAM_Render_Error(t *testing.T) {
 
 func TestRAM_Render_Blink(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(12.2)
 	r.TotalGB.Set(15.6)
 	r.Percentage.Set(82)
@@ -426,7 +426,7 @@ func TestRAM_Render_Blink(t *testing.T) {
 }
 
 func TestRAM_Render_BlinkToggles(t *testing.T) {
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(13.0)
 	r.TotalGB.Set(15.6)
 	r.Percentage.Set(85)
@@ -447,7 +447,7 @@ func TestRAM_Render_BlinkToggles(t *testing.T) {
 }
 
 func TestRAM_Render_BlinkReturnsToNormal(t *testing.T) {
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(13.0)
 	r.TotalGB.Set(15.6)
 	r.Percentage.Set(85)
@@ -468,7 +468,7 @@ func TestRAM_Render_BlinkReturnsToNormal(t *testing.T) {
 
 func TestRAM_Render_ZeroTotal(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(0)
 	r.TotalGB.Set(0)
 	r.Percentage.Set(0)
@@ -493,7 +493,7 @@ func TestRAM_Render_ZeroTotal(t *testing.T) {
 
 func TestDisk_New(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d := barapp.NewDisk()
 	if d == nil {
 		t.Fatal("NewDisk returned nil")
 	}
@@ -501,7 +501,7 @@ func TestDisk_New(t *testing.T) {
 
 func TestDisk_Render_Normal(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d := barapp.NewDisk()
 	d.UsedGB.Set(120.5)
 	d.TotalGB.Set(500.0)
 	d.Percentage.Set(24)
@@ -520,7 +520,7 @@ func TestDisk_Render_Normal(t *testing.T) {
 
 func TestRAM_Render_SizesStorageLabelToContent(t *testing.T) {
 	t.Parallel()
-	r := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	r := barapp.NewRAM()
 	r.UsedGB.Set(8.5)
 	r.TotalGB.Set(31.2)
 	r.Percentage.Set(27)
@@ -533,7 +533,7 @@ func TestRAM_Render_SizesStorageLabelToContent(t *testing.T) {
 
 func TestDisk_Render_SizesStorageLabelToContent(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d := barapp.NewDisk()
 	d.UsedGB.Set(76.7)
 	d.TotalGB.Set(91.9)
 	d.Percentage.Set(83)
@@ -546,7 +546,7 @@ func TestDisk_Render_SizesStorageLabelToContent(t *testing.T) {
 
 func TestDisk_Render_Error(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d := barapp.NewDisk()
 	d.Err.Set(true)
 
 	node := d.Render(nil)
@@ -560,7 +560,7 @@ func TestDisk_Render_Error(t *testing.T) {
 
 func TestDisk_Render_ZeroTotal(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDisk(&fakeDiskService{}, "/", barapp.DefaultDiskPollInterval)
+	d := barapp.NewDisk()
 	d.UsedGB.Set(0)
 	d.TotalGB.Set(0)
 	d.Percentage.Set(0)
@@ -585,7 +585,7 @@ func TestDisk_Render_ZeroTotal(t *testing.T) {
 
 func TestBattery_New(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	if b == nil {
 		t.Fatal("NewBattery returned nil")
 	}
@@ -593,7 +593,7 @@ func TestBattery_New(t *testing.T) {
 
 func TestBattery_Render_Unavailable(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.HasInfo.Set(false)
 	b.Err.Set(false)
 
@@ -608,7 +608,7 @@ func TestBattery_Render_Unavailable(t *testing.T) {
 
 func TestBattery_Render_Full(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.Capacity.Set(100)
 	b.Status.Set("Full")
 	b.HasInfo.Set(true)
@@ -622,7 +622,7 @@ func TestBattery_Render_Full(t *testing.T) {
 
 func TestBattery_Render_Charging(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.Capacity.Set(75)
 	b.Status.Set("Charging")
 	b.HasInfo.Set(true)
@@ -636,7 +636,7 @@ func TestBattery_Render_Charging(t *testing.T) {
 
 func TestBattery_Render_Warning(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.Capacity.Set(20)
 	b.Status.Set("Discharging")
 	b.HasInfo.Set(true)
@@ -649,7 +649,7 @@ func TestBattery_Render_Warning(t *testing.T) {
 }
 
 func TestBattery_Render_LowBlinkToggles(t *testing.T) {
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.Capacity.Set(5)
 	b.Status.Set("Discharging")
 	b.HasInfo.Set(true)
@@ -674,7 +674,7 @@ func TestBattery_Render_LowBlinkToggles(t *testing.T) {
 
 func TestBattery_Render_LowNonBlink(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.Capacity.Set(10)
 	b.Status.Set("Discharging")
 	b.HasInfo.Set(true)
@@ -692,7 +692,7 @@ func TestBattery_Render_LowNonBlink(t *testing.T) {
 
 func TestBattery_Render_Normal(t *testing.T) {
 	t.Parallel()
-	b := barapp.NewBattery(&fakeBatteryService{}, barapp.DefaultBatteryPollInterval)
+	b := barapp.NewBattery()
 	b.Capacity.Set(60)
 	b.Status.Set("Discharging")
 	b.HasInfo.Set(true)
@@ -714,7 +714,7 @@ func TestBattery_Render_Normal(t *testing.T) {
 
 func TestMicrophone_New(t *testing.T) {
 	t.Parallel()
-	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
+	m := barapp.NewMicrophone(nil)
 	if m == nil {
 		t.Fatal("NewMicrophone returned nil")
 	}
@@ -722,7 +722,7 @@ func TestMicrophone_New(t *testing.T) {
 
 func TestMicrophone_Render_Active(t *testing.T) {
 	t.Parallel()
-	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
+	m := barapp.NewMicrophone(nil)
 	m.Level.Set(75.0)
 	m.Muted.Set(false)
 	m.Err.Set(false)
@@ -739,7 +739,7 @@ func TestMicrophone_Render_Active(t *testing.T) {
 
 func TestMicrophone_Render_Muted(t *testing.T) {
 	t.Parallel()
-	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
+	m := barapp.NewMicrophone(nil)
 	m.Level.Set(50.0)
 	m.Muted.Set(true)
 	m.Err.Set(false)
@@ -755,7 +755,7 @@ func TestMicrophone_Render_Muted(t *testing.T) {
 
 func TestMicrophone_Render_Error(t *testing.T) {
 	t.Parallel()
-	m := barapp.NewMicrophone(&fakeMicService{level: 50}, barapp.DefaultMicPollInterval)
+	m := barapp.NewMicrophone(nil)
 	m.Err.Set(true)
 
 	node := m.Render(nil)
@@ -770,7 +770,7 @@ func TestMicrophone_Render_Error(t *testing.T) {
 func TestMicrophone_ToggleMuteOnClick(t *testing.T) {
 	t.Parallel()
 	svc := &fakeMicService{level: 50, muted: false}
-	m := barapp.NewMicrophone(svc, barapp.DefaultMicPollInterval)
+	m := barapp.NewMicrophone(svc)
 	m.Level.Set(50)
 	m.Muted.Set(false)
 	m.Err.Set(false)
@@ -789,7 +789,7 @@ func TestMicrophone_ToggleMuteOnClick(t *testing.T) {
 func TestMicrophone_AdjustOnScroll(t *testing.T) {
 	t.Parallel()
 	svc := &fakeMicService{level: 50}
-	m := barapp.NewMicrophone(svc, barapp.DefaultMicPollInterval)
+	m := barapp.NewMicrophone(svc)
 	m.Level.Set(50)
 	m.Muted.Set(false)
 	m.Err.Set(false)
@@ -813,7 +813,7 @@ func TestMicrophone_AdjustOnScroll(t *testing.T) {
 
 func TestWorkspace_New(t *testing.T) {
 	t.Parallel()
-	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
+	w := barapp.NewWorkspace(nil)
 	if w == nil {
 		t.Fatal("NewWorkspace returned nil")
 	}
@@ -821,7 +821,7 @@ func TestWorkspace_New(t *testing.T) {
 
 func TestWorkspace_Render_NotDetected(t *testing.T) {
 	t.Parallel()
-	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
+	w := barapp.NewWorkspace(nil)
 	w.WMDetected.Set(false)
 
 	node := w.Render(nil)
@@ -841,7 +841,7 @@ func TestWorkspace_Render_NotDetected(t *testing.T) {
 
 func TestWorkspace_Render_TransientError(t *testing.T) {
 	t.Parallel()
-	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
+	w := barapp.NewWorkspace(nil)
 	w.WMDetected.Set(true)
 	w.Err.Set(true)
 	w.ErrTransient.Set(true)
@@ -854,7 +854,7 @@ func TestWorkspace_Render_TransientError(t *testing.T) {
 
 func TestWorkspace_Render_WMError(t *testing.T) {
 	t.Parallel()
-	w := barapp.NewWorkspace(&fakeWMService{}, barapp.DefaultWorkspacePollInterval)
+	w := barapp.NewWorkspace(nil)
 	w.WMDetected.Set(true)
 	w.Err.Set(true)
 	w.ErrTransient.Set(false)
@@ -877,7 +877,7 @@ func TestWorkspace_Render_WMError(t *testing.T) {
 
 func TestWorkspace_Render_EmptyButtons(t *testing.T) {
 	t.Parallel()
-	w := barapp.NewWorkspace(&fakeWMService{detected: true}, barapp.DefaultWorkspacePollInterval)
+	w := barapp.NewWorkspace(&fakeWMService{detected: true})
 	w.WMDetected.Set(true)
 	w.Err.Set(false)
 	w.ErrTransient.Set(false)
@@ -897,7 +897,7 @@ func TestWorkspace_Render_EmptyButtons(t *testing.T) {
 
 func TestDateTime_New(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime(&fakeClockService{time: "12:00PM"}, barapp.DefaultClockTickInterval)
+	d := barapp.NewDateTime()
 	if d == nil {
 		t.Fatal("NewDateTime returned nil")
 	}
@@ -905,7 +905,7 @@ func TestDateTime_New(t *testing.T) {
 
 func TestDateTime_TimeStr(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime(&fakeClockService{time: "3:45PM"}, barapp.DefaultClockTickInterval)
+	d := barapp.NewDateTime()
 	d.Time.Set("3:45PM")
 	if got := d.Time.Get(); got != "3:45PM" {
 		t.Errorf("TimeStr = %q, want %q", got, "3:45PM")
@@ -914,7 +914,7 @@ func TestDateTime_TimeStr(t *testing.T) {
 
 func TestDateTime_Render(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime(&fakeClockService{time: "4:20PM"}, barapp.DefaultClockTickInterval)
+	d := barapp.NewDateTime()
 	d.Time.Set("4:20PM")
 
 	node := d.Render(nil)
@@ -1114,10 +1114,10 @@ func TestBar_Render(t *testing.T) {
 
 func TestMetricSegment_RenderLayoutAppliesPaddingAndGap(t *testing.T) {
 	t.Parallel()
-	cpu := barapp.NewCPU(&fakeCPUService{usage: 42}, barapp.DefaultCPUPollInterval)
+	cpu := barapp.NewCPU()
 	cpu.Usage.Set(42)
 	cpu.HasUsage.Set(true)
-	ram := barapp.NewRAM(&fakeRAMService{}, barapp.DefaultRAMPollInterval)
+	ram := barapp.NewRAM()
 	ram.UsedGB.Set(7.2)
 	ram.TotalGB.Set(15.6)
 	ram.Percentage.Set(46)

@@ -1,9 +1,7 @@
 package app
 
 import (
-	"context"
 	"strings"
-	"time"
 
 	"toolkit/apps/bar/app/services"
 	"toolkit/core"
@@ -21,16 +19,12 @@ type Workspace struct {
 	Dirty        *signal.Signal[int]
 
 	svc        services.WMService
-	interval   time.Duration
 	btnCache   map[string]*cachedButton
 	workspaces []services.WorkspaceInfo
 
 	// monitorFilter, when non-empty, restricts rendered workspaces to
 	// those whose Output matches this monitor ID.
 	monitorFilter string
-
-	ctx    context.Context
-	cancel context.CancelFunc
 }
 
 type cachedButton struct {
@@ -38,14 +32,10 @@ type cachedButton struct {
 	name string
 }
 
-// DefaultWorkspacePollInterval is the default poll cadence (1s per spec).
-const DefaultWorkspacePollInterval = 1 * time.Second
-
-// NewWorkspace creates a Workspace component. Goroutine starts when Mount is called.
-func NewWorkspace(svc services.WMService, pollInterval time.Duration) *Workspace {
+// NewWorkspace creates a Workspace component.
+func NewWorkspace(svc services.WMService) *Workspace {
 	w := &Workspace{
 		svc:      svc,
-		interval: pollInterval,
 		btnCache: make(map[string]*cachedButton),
 	}
 	w.WMDetected = signal.New(false)
@@ -56,23 +46,6 @@ func NewWorkspace(svc services.WMService, pollInterval time.Duration) *Workspace
 		w.WMDetected.Set(svc.Detect())
 	}
 	return w
-}
-
-// Mount starts the background workspace poll goroutine.
-func (w *Workspace) Mount(ctx context.Context) error {
-	w.ctx, w.cancel = context.WithCancel(ctx)
-	if w.svc != nil {
-		go w.poll()
-	}
-	return nil
-}
-
-// Unmount stops the poll goroutine.
-func (w *Workspace) Unmount() error {
-	if w.cancel != nil {
-		w.cancel()
-	}
-	return nil
 }
 
 // SetMonitorFilter restricts rendered workspaces to those whose Output
@@ -207,31 +180,6 @@ func (w *Workspace) refresh() {
 	w.ErrTransient.Set(false)
 	w.workspaces = ws
 	w.Dirty.Set(w.Dirty.Get() + 1)
-}
-
-func (w *Workspace) poll() {
-	ticker := time.NewTicker(w.interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-w.ctx.Done():
-			return
-		case <-ticker.C:
-			if w.svc == nil {
-				continue
-			}
-			ws, err := w.svc.GetWorkspaces()
-			if err != nil {
-				w.Err.Set(true)
-				w.ErrTransient.Set(isTransientWMError(err))
-				continue
-			}
-			w.Err.Set(false)
-			w.ErrTransient.Set(false)
-			w.workspaces = ws
-			w.Dirty.Set(w.Dirty.Get() + 1)
-		}
-	}
 }
 
 func workspaceKey(wi services.WorkspaceInfo) string {

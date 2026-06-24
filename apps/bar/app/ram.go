@@ -1,11 +1,9 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"time"
 
-	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/styles"
@@ -20,57 +18,19 @@ type RAM struct {
 	HasMetrics *signal.Signal[bool]
 	Err        *signal.Signal[bool]
 
-	svc       services.RAMService
-	interval  time.Duration
 	lastBlink time.Time
 	blinkOn   bool
-
-	ctx    context.Context
-	cancel context.CancelFunc
 }
 
-// DefaultRAMPollInterval is the default poll cadence (2s per spec).
-const DefaultRAMPollInterval = 2 * time.Second
-
-// NewRAM creates a RAM component. Goroutine starts when Mount is called.
-func NewRAM(svc services.RAMService, pollInterval time.Duration) *RAM {
-	r := &RAM{
-		svc:      svc,
-		interval: pollInterval,
+// NewRAM creates a RAM component.
+func NewRAM() *RAM {
+	return &RAM{
+		UsedGB:     signal.New(0.0),
+		TotalGB:    signal.New(0.0),
+		Percentage: signal.New(0),
+		HasMetrics: signal.New(false),
+		Err:        signal.New(false),
 	}
-	r.UsedGB = signal.New(0.0)
-	r.TotalGB = signal.New(0.0)
-	r.Percentage = signal.New(0)
-	r.HasMetrics = signal.New(false)
-	r.Err = signal.New(false)
-	if svc != nil {
-		usedGB, totalGB, pct, err := svc.RAM()
-		if err == nil {
-			r.UsedGB.Set(usedGB)
-			r.TotalGB.Set(totalGB)
-			r.Percentage.Set(pct)
-			r.HasMetrics.Set(true)
-		}
-		r.Err.Set(err != nil)
-	}
-	return r
-}
-
-// Mount starts the background RAM poll goroutine.
-func (r *RAM) Mount(ctx context.Context) error {
-	r.ctx, r.cancel = context.WithCancel(ctx)
-	if r.svc != nil {
-		go r.poll()
-	}
-	return nil
-}
-
-// Unmount stops the poll goroutine.
-func (r *RAM) Unmount() error {
-	if r.cancel != nil {
-		r.cancel()
-	}
-	return nil
 }
 
 // Render returns the RAM render tree per state machine.
@@ -127,24 +87,4 @@ func (r *RAM) Render(_ interface{}) *ui.Node {
 	return metricRowWithStyles("ram.svg", label,
 		ramSegmentStyle, iconStyle, textStyle,
 		"bar:ram")
-}
-
-func (r *RAM) poll() {
-	ticker := time.NewTicker(r.interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-r.ctx.Done():
-			return
-		case <-ticker.C:
-			usedGB, totalGB, pct, err := r.svc.RAM()
-			if err == nil {
-				r.UsedGB.Set(usedGB)
-				r.TotalGB.Set(totalGB)
-				r.Percentage.Set(pct)
-				r.HasMetrics.Set(true)
-			}
-			r.Err.Set(err != nil)
-		}
-	}
 }

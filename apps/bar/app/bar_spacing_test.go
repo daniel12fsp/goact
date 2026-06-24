@@ -13,34 +13,34 @@ import (
 func TestBarMetricComponentsDSLApplyPadding(t *testing.T) {
 	wantPadding := [4]float64{0, 10, 0, 10}
 
-	cpu := barapp.NewCPU(nil, barapp.DefaultCPUPollInterval)
+	cpu := barapp.NewCPU()
 	cpu.Usage.Set(42)
 	cpu.HasUsage.Set(true)
 
-	ram := barapp.NewRAM(nil, barapp.DefaultRAMPollInterval)
+	ram := barapp.NewRAM()
 	ram.UsedGB.Set(4.1)
 	ram.TotalGB.Set(31.2)
 	ram.Percentage.Set(13)
 	ram.HasMetrics.Set(true)
 
-	disk := barapp.NewDisk(nil, barapp.DefaultDiskMountPoint, barapp.DefaultDiskPollInterval)
+	disk := barapp.NewDisk()
 	disk.UsedGB.Set(76.5)
 	disk.TotalGB.Set(91.9)
 	disk.Percentage.Set(83)
 	disk.HasMetrics.Set(true)
 
-	battery := barapp.NewBattery(nil, barapp.DefaultBatteryPollInterval)
+	battery := barapp.NewBattery()
 	battery.Capacity.Set(97)
 	battery.Status.Set("Discharging")
 	battery.HasInfo.Set(true)
 
-	volume := barapp.NewVolume(nil, barapp.DefaultVolumePollInterval)
+	volume := barapp.NewVolume(nil)
 	volume.Level.Set(100)
 
-	mic := barapp.NewMicrophone(nil, barapp.DefaultMicPollInterval)
+	mic := barapp.NewMicrophone(nil)
 	mic.Level.Set(100)
 
-	datetime := barapp.NewDateTime(nil, barapp.DefaultClockTickInterval)
+	datetime := barapp.NewDateTime()
 	datetime.Time.Set("2026-06-14 07:17:36")
 
 	cases := []struct {

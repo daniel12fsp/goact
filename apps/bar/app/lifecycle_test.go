@@ -8,22 +8,24 @@ import (
 	"toolkit/ui"
 )
 
-func TestVolumeImplementsMountedLifecycle(t *testing.T) {
-	vol := barapp.NewVolume(&fakeVolumeService{level: 50}, barapp.DefaultVolumePollInterval)
+func TestAppImplementsMountedLifecycle(t *testing.T) {
+	bar := newTestBar(t, barapp.Config{
+		WMService: &fakeWMService{},
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
-	var mounted ui.MountedComponent = vol
+	var mounted ui.MountedComponent = bar
 	if err := mounted.Mount(ctx); err != nil {
 		t.Fatalf("Mount returned error: %v", err)
 	}
+	cancel()
 	if err := mounted.Unmount(); err != nil {
 		t.Fatalf("Unmount returned error: %v", err)
 	}
 }
 
-func TestBar_ComponentsImplementMountedComponent(t *testing.T) {
+func TestBar_AppIsMountedComponent(t *testing.T) {
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{},
 		RAMService:     &fakeRAMService{},
@@ -35,21 +37,12 @@ func TestBar_ComponentsImplementMountedComponent(t *testing.T) {
 		WMService:      &fakeWMService{},
 	})
 
-	components := []ui.MountedComponent{
-		bar.Workspace, bar.CPU, bar.RAM, bar.Disk, bar.Battery,
-		bar.Volume, bar.Microphone, bar.DateTime, bar.TrayBar,
+	var mounted ui.MountedComponent = bar
+	ctx, cancel := context.WithCancel(context.Background())
+	err := mounted.Mount(ctx)
+	cancel()
+	if err != nil {
+		t.Errorf("App Mount returned error: %v", err)
 	}
-
-	for _, c := range components {
-		if c == nil {
-			continue
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		err := c.Mount(ctx)
-		cancel()
-		if err != nil {
-			t.Errorf("component Mount returned error: %v", err)
-		}
-		_ = c.Unmount()
-	}
+	_ = mounted.Unmount()
 }

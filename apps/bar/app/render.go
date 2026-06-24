@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"io"
 	"os"
+	"time"
 
 	"toolkit/core"
 	"toolkit/flex"
@@ -14,7 +16,7 @@ import (
 // App is the signal-driven status bar application.
 //
 // Layout: left zone (workspace) | center zone (metrics + traybar in fixed order).
-// Components manage their own goroutines and signals.
+// RunPollers starts shared poll goroutines grouped by interval.
 // Render reads component Render trees and builds the flex layout.
 //
 // App implements core.MultiSurfaceApp: one bar window per connected monitor.
@@ -30,9 +32,21 @@ type App struct {
 	DateTime   *DateTime
 	TrayBar    *TrayBar
 
+	// Service handles used by RunPollers.
+	wmSvc      services.WMService
+	cpuSvc     services.CPUService
+	ramSvc     services.RAMService
+	diskSvc    services.DiskService
+	batterySvc services.BatteryService
+	volumeSvc  services.VolumeService
+	micSvc     services.MicService
+	clockSvc   services.ClockService
+	traySvc    services.TrayService
+
 	trayHost       TrayHost
 	monitorService services.MonitorService
 	cachedMonitors []services.MonitorInfo
+	diskMountPoint string
 }
 
 // TrayHost is the lifecycle interface for a system tray host.
@@ -83,6 +97,9 @@ type Config struct {
 	DiskMountPoint string
 }
 
+// DefaultDiskMountPoint is the default mount point to monitor.
+const DefaultDiskMountPoint = "/"
+
 // DefaultConfig returns an empty bar app configuration. Command packages should
 // inject real platform services explicitly.
 func DefaultConfig() Config { return Config{} }
@@ -94,18 +111,32 @@ func New(cfg Config) (*App, error) {
 		mp = DefaultDiskMountPoint
 	}
 	app := &App{
-		Workspace:      NewWorkspace(cfg.WMService, DefaultWorkspacePollInterval),
-		CPU:            NewCPU(cfg.CPUService, DefaultCPUPollInterval),
-		RAM:            NewRAM(cfg.RAMService, DefaultRAMPollInterval),
-		Disk:           NewDisk(cfg.DiskService, mp, DefaultDiskPollInterval),
-		Battery:        NewBattery(cfg.BatteryService, DefaultBatteryPollInterval),
-		Volume:         NewVolume(cfg.VolumeService, DefaultVolumePollInterval),
-		Microphone:     NewMicrophone(cfg.MicService, DefaultMicPollInterval),
-		DateTime:       NewDateTime(cfg.ClockService, DefaultClockTickInterval),
+		Workspace:      NewWorkspace(cfg.WMService),
+		CPU:            NewCPU(),
+		RAM:            NewRAM(),
+		Disk:           NewDisk(),
+		Battery:        NewBattery(),
+		Volume:         NewVolume(cfg.VolumeService),
+		Microphone:     NewMicrophone(cfg.MicService),
+		DateTime:       NewDateTime(),
 		TrayBar:        NewTrayBar(cfg.TrayService),
+		wmSvc:          cfg.WMService,
+		cpuSvc:         cfg.CPUService,
+		ramSvc:         cfg.RAMService,
+		diskSvc:        cfg.DiskService,
+		batterySvc:     cfg.BatteryService,
+		volumeSvc:      cfg.VolumeService,
+		micSvc:         cfg.MicService,
+		clockSvc:       cfg.ClockService,
+		traySvc:        cfg.TrayService,
 		trayHost:       cfg.TrayHost,
 		monitorService: cfg.MonitorService,
+		diskMountPoint: mp,
 	}
+
+	// Seed initial values.
+	app.seed()
+
 	// Seed cached monitors from service.
 	if app.monitorService != nil {
 		ms, err := app.monitorService.Monitors()
@@ -115,6 +146,182 @@ func New(cfg Config) (*App, error) {
 		app.cachedMonitors = ms
 	}
 	return app, nil
+}
+
+// seed performs initial service fetches for components that need them.
+func (b *App) seed() {
+	// CPU: two initial fetches to seed the delta so Render shows a real value.
+	if b.cpuSvc != nil {
+		usage, err := b.cpuSvc.CPU()
+		b.CPU.Update(usage, err != nil)
+		if err == nil {
+			usage2, err2 := b.cpuSvc.CPU()
+			b.CPU.Update(usage2, err2 != nil)
+		}
+	}
+
+	// RAM: initial fetch.
+	if b.ramSvc != nil {
+		used, total, pct, err := b.ramSvc.RAM()
+		if err == nil {
+			b.RAM.UsedGB.Set(used)
+			b.RAM.TotalGB.Set(total)
+			b.RAM.Percentage.Set(pct)
+			b.RAM.HasMetrics.Set(true)
+		}
+		b.RAM.Err.Set(err != nil)
+	}
+
+	// Disk: initial fetch.
+	if b.diskSvc != nil {
+		used, total, pct, err := b.diskSvc.Disk(b.diskMountPoint)
+		if err == nil {
+			b.Disk.UsedGB.Set(used)
+			b.Disk.TotalGB.Set(total)
+			b.Disk.Percentage.Set(pct)
+			b.Disk.HasMetrics.Set(true)
+		}
+		b.Disk.Err.Set(err != nil)
+	}
+
+	// Battery: initial fetch.
+	if b.batterySvc != nil {
+		capacity, status, err := b.batterySvc.Battery()
+		if err == nil {
+			b.Battery.Capacity.Set(capacity)
+			b.Battery.Status.Set(status)
+			b.Battery.HasInfo.Set(status != "")
+		}
+		b.Battery.Err.Set(err != nil)
+	}
+
+	// Volume: initial fetch.
+	if b.volumeSvc != nil {
+		level, muted, err := b.volumeSvc.Volume()
+		if err == nil {
+			b.Volume.Level.Set(level)
+			b.Volume.Muted.Set(muted)
+		}
+		b.Volume.Err.Set(err != nil)
+	}
+
+	// Mic: initial fetch.
+	if b.micSvc != nil {
+		level, muted, err := b.micSvc.Mic()
+		if err == nil {
+			b.Microphone.Level.Set(level)
+			b.Microphone.Muted.Set(muted)
+		}
+		b.Microphone.Err.Set(err != nil)
+	}
+
+	// DateTime: initial fetch.
+	if b.clockSvc != nil {
+		b.DateTime.Time.Set(b.clockSvc.Now())
+	}
+}
+
+// Mount starts all poll goroutines. Called by the framework on launch.
+func (b *App) Mount(ctx context.Context) error {
+	b.runPollers(ctx)
+	return nil
+}
+
+// Unmount is a no-op; poll goroutines exit via ctx cancellation from the framework.
+func (b *App) Unmount() error { return nil }
+
+// runPollers starts grouped poll goroutines.
+func (b *App) runPollers(ctx context.Context) {
+	// ── 1s: workspace + clock ──
+	go pollEvery(ctx, 1*time.Second, func() {
+		if b.wmSvc != nil {
+			ws, err := b.wmSvc.GetWorkspaces()
+			if err != nil {
+				b.Workspace.Err.Set(true)
+				b.Workspace.ErrTransient.Set(isTransientWMError(err))
+			} else {
+				b.Workspace.Err.Set(false)
+				b.Workspace.ErrTransient.Set(false)
+				b.Workspace.workspaces = ws
+			}
+			b.Workspace.Dirty.Set(b.Workspace.Dirty.Get() + 1)
+		}
+		if b.clockSvc != nil {
+			b.DateTime.Time.Set(b.clockSvc.Now())
+		}
+	})
+
+	// ── 2s: volume + mic + tray ──
+	go pollEvery(ctx, 2*time.Second, func() {
+		if b.volumeSvc != nil {
+			level, muted, err := b.volumeSvc.Volume()
+			b.Volume.Level.Set(level)
+			b.Volume.Muted.Set(muted)
+			b.Volume.Err.Set(err != nil)
+		}
+		if b.micSvc != nil {
+			level, muted, err := b.micSvc.Mic()
+			b.Microphone.Level.Set(level)
+			b.Microphone.Muted.Set(muted)
+			b.Microphone.Err.Set(err != nil)
+		}
+		if b.traySvc != nil {
+			b.TrayBar.State.Set(b.traySvc.State())
+			b.TrayBar.Count.Set(len(b.traySvc.Icons()))
+		}
+	})
+
+	// ── 30s: cpu + ram + disk + battery ──
+	go pollEvery(ctx, 30*time.Second, func() {
+		if b.cpuSvc != nil {
+			usage, err := b.cpuSvc.CPU()
+			b.CPU.Update(usage, err != nil)
+		}
+		if b.ramSvc != nil {
+			used, total, pct, err := b.ramSvc.RAM()
+			if err == nil {
+				b.RAM.UsedGB.Set(used)
+				b.RAM.TotalGB.Set(total)
+				b.RAM.Percentage.Set(pct)
+				b.RAM.HasMetrics.Set(true)
+			}
+			b.RAM.Err.Set(err != nil)
+		}
+		if b.diskSvc != nil {
+			used, total, pct, err := b.diskSvc.Disk(b.diskMountPoint)
+			if err == nil {
+				b.Disk.UsedGB.Set(used)
+				b.Disk.TotalGB.Set(total)
+				b.Disk.Percentage.Set(pct)
+				b.Disk.HasMetrics.Set(true)
+			}
+			b.Disk.Err.Set(err != nil)
+		}
+		if b.batterySvc != nil {
+			capacity, status, err := b.batterySvc.Battery()
+			if err == nil {
+				b.Battery.Capacity.Set(capacity)
+				b.Battery.Status.Set(status)
+				b.Battery.HasInfo.Set(status != "")
+			}
+			b.Battery.Err.Set(err != nil)
+		}
+	})
+}
+
+// pollEvery runs fn on each tick of a time.Ticker with the given interval.
+// Returns when ctx is cancelled.
+func pollEvery(ctx context.Context, interval time.Duration, fn func()) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			fn()
+		}
+	}
 }
 
 // DefaultSize returns "100%" x "36px".

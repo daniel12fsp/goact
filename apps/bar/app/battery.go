@@ -1,11 +1,9 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"time"
 
-	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -13,59 +11,23 @@ import (
 
 // Battery renders battery state with blink at low capacity (<15%).
 type Battery struct {
-	Capacity  *signal.Signal[int]
-	Status    *signal.Signal[string]
-	HasInfo   *signal.Signal[bool]
-	Err       *signal.Signal[bool]
-	svc       services.BatteryService
-	interval  time.Duration
+	Capacity *signal.Signal[int]
+	Status   *signal.Signal[string]
+	HasInfo  *signal.Signal[bool]
+	Err      *signal.Signal[bool]
+
 	lastBlink time.Time
 	blinkOn   bool
-
-	ctx    context.Context
-	cancel context.CancelFunc
 }
 
-// DefaultBatteryPollInterval is the default poll cadence (30s per spec).
-const DefaultBatteryPollInterval = 30 * time.Second
-
-// NewBattery creates a Battery component. Goroutine starts when Mount is called.
-func NewBattery(svc services.BatteryService, pollInterval time.Duration) *Battery {
-	b := &Battery{
-		svc:      svc,
-		interval: pollInterval,
+// NewBattery creates a Battery component.
+func NewBattery() *Battery {
+	return &Battery{
+		Capacity: signal.New(0),
+		Status:   signal.New(""),
+		HasInfo:  signal.New(false),
+		Err:      signal.New(false),
 	}
-	b.Capacity = signal.New(0)
-	b.Status = signal.New("")
-	b.HasInfo = signal.New(false)
-	b.Err = signal.New(false)
-	if svc != nil {
-		capacity, status, err := svc.Battery()
-		if err == nil {
-			b.Capacity.Set(capacity)
-			b.Status.Set(status)
-			b.HasInfo.Set(status != "")
-		}
-		b.Err.Set(err != nil)
-	}
-	return b
-}
-
-// Mount starts the background Battery poll goroutine.
-func (b *Battery) Mount(ctx context.Context) error {
-	b.ctx, b.cancel = context.WithCancel(ctx)
-	if b.svc != nil {
-		go b.poll()
-	}
-	return nil
-}
-
-// Unmount stops the poll goroutine.
-func (b *Battery) Unmount() error {
-	if b.cancel != nil {
-		b.cancel()
-	}
-	return nil
 }
 
 // Render returns the Battery render tree per state machine.
@@ -157,23 +119,4 @@ func batteryRow(children ...ui.NodeChild) *ui.Node {
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:battery"),
 	}, children...)
-}
-
-func (b *Battery) poll() {
-	ticker := time.NewTicker(b.interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-b.ctx.Done():
-			return
-		case <-ticker.C:
-			capacity, status, err := b.svc.Battery()
-			if err == nil {
-				b.Capacity.Set(capacity)
-				b.Status.Set(status)
-				b.HasInfo.Set(status != "")
-			}
-			b.Err.Set(err != nil)
-		}
-	}
 }

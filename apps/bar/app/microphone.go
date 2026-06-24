@@ -1,9 +1,7 @@
 package app
 
 import (
-	"context"
 	"fmt"
-	"time"
 
 	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
@@ -12,56 +10,22 @@ import (
 )
 
 // Microphone renders mic volume level and mute state.
-// State machine: Error → MutedDisplay → ActiveDisplay.
+// svc is retained for click/scroll handlers (ToggleMic, AdjustMic, LaunchMixer).
 type Microphone struct {
-	Level    *signal.Signal[float64]
-	Muted    *signal.Signal[bool]
-	Err      *signal.Signal[bool]
-	svc      services.MicService
-	interval time.Duration
-
-	ctx    context.Context
-	cancel context.CancelFunc
+	Level *signal.Signal[float64]
+	Muted *signal.Signal[bool]
+	Err   *signal.Signal[bool]
+	svc   services.MicService
 }
 
-// DefaultMicPollInterval is the default poll cadence (2s per spec).
-const DefaultMicPollInterval = 2 * time.Second
-
-// NewMicrophone creates a Microphone. Goroutine starts when Mount is called.
-func NewMicrophone(svc services.MicService, pollInterval time.Duration) *Microphone {
-	m := &Microphone{
-		svc:      svc,
-		interval: pollInterval,
+// NewMicrophone creates a Microphone component.
+func NewMicrophone(svc services.MicService) *Microphone {
+	return &Microphone{
+		Level: signal.New(0.0),
+		Muted: signal.New(false),
+		Err:   signal.New(false),
+		svc:   svc,
 	}
-	m.Level = signal.New(0.0)
-	m.Muted = signal.New(false)
-	m.Err = signal.New(false)
-	if svc != nil {
-		level, muted, err := svc.Mic()
-		if err == nil {
-			m.Level.Set(level)
-			m.Muted.Set(muted)
-		}
-		m.Err.Set(err != nil)
-	}
-	return m
-}
-
-// Mount starts the background Microphone poll goroutine.
-func (m *Microphone) Mount(ctx context.Context) error {
-	m.ctx, m.cancel = context.WithCancel(ctx)
-	if m.svc != nil {
-		go m.poll()
-	}
-	return nil
-}
-
-// Unmount stops the poll goroutine.
-func (m *Microphone) Unmount() error {
-	if m.cancel != nil {
-		m.cancel()
-	}
-	return nil
 }
 
 // Render returns the Microphone render tree per state machine.
@@ -124,28 +88,13 @@ func (m *Microphone) Render(_ interface{}) *ui.Node {
 // refresh immediately re-reads the current mic state from the service
 // and updates signals so the visual responds without waiting for the next poll.
 func (m *Microphone) refresh() {
+	if m.svc == nil {
+		return
+	}
 	level, muted, err := m.svc.Mic()
 	if err == nil {
 		m.Level.Set(level)
 		m.Muted.Set(muted)
 	}
 	m.Err.Set(err != nil)
-}
-
-func (m *Microphone) poll() {
-	ticker := time.NewTicker(m.interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-m.ctx.Done():
-			return
-		case <-ticker.C:
-			level, muted, err := m.svc.Mic()
-			if err == nil {
-				m.Level.Set(level)
-				m.Muted.Set(muted)
-			}
-			m.Err.Set(err != nil)
-		}
-	}
 }

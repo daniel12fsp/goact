@@ -1,9 +1,7 @@
 package app
 
 import (
-	"context"
 	"fmt"
-	"time"
 
 	"toolkit/apps/bar/app/services"
 	"toolkit/flex"
@@ -11,57 +9,23 @@ import (
 	"toolkit/ui"
 )
 
-// Volume renders volume level from signals and runs its own poll goroutine.
-// State machine: Error → MutedDisplay → LowVolume → MediumVolume → HighVolume.
+// Volume renders volume level from signals.
+// svc is retained for click/scroll handlers (ToggleMute, AdjustVolume, LaunchMixer).
 type Volume struct {
-	Level    *signal.Signal[float64]
-	Muted    *signal.Signal[bool]
-	Err      *signal.Signal[bool]
-	svc      services.VolumeService
-	interval time.Duration
-
-	ctx    context.Context
-	cancel context.CancelFunc
+	Level *signal.Signal[float64]
+	Muted *signal.Signal[bool]
+	Err   *signal.Signal[bool]
+	svc   services.VolumeService
 }
 
-// DefaultVolumePollInterval is the default poll cadence (2s per spec).
-const DefaultVolumePollInterval = 2 * time.Second
-
-// NewVolume creates a Volume. Goroutine starts when Mount is called.
-func NewVolume(svc services.VolumeService, pollInterval time.Duration) *Volume {
-	v := &Volume{
-		svc:      svc,
-		interval: pollInterval,
+// NewVolume creates a Volume component.
+func NewVolume(svc services.VolumeService) *Volume {
+	return &Volume{
+		Level: signal.New(0.0),
+		Muted: signal.New(false),
+		Err:   signal.New(false),
+		svc:   svc,
 	}
-	v.Level = signal.New(0.0)
-	v.Muted = signal.New(false)
-	v.Err = signal.New(false)
-	if svc != nil {
-		level, muted, err := svc.Volume()
-		if err == nil {
-			v.Level.Set(level)
-			v.Muted.Set(muted)
-		}
-		v.Err.Set(err != nil)
-	}
-	return v
-}
-
-// Mount starts the background Volume poll goroutine.
-func (v *Volume) Mount(ctx context.Context) error {
-	v.ctx, v.cancel = context.WithCancel(ctx)
-	if v.svc != nil {
-		go v.poll()
-	}
-	return nil
-}
-
-// Unmount stops the poll goroutine.
-func (v *Volume) Unmount() error {
-	if v.cancel != nil {
-		v.cancel()
-	}
-	return nil
 }
 
 // Render returns the volume render tree per state machine.
@@ -121,30 +85,15 @@ func (v *Volume) Render(_ interface{}) *ui.Node {
 // refresh immediately re-reads the current volume state from the service
 // and updates signals so the visual responds without waiting for the next poll.
 func (v *Volume) refresh() {
+	if v.svc == nil {
+		return
+	}
 	level, muted, err := v.svc.Volume()
 	if err == nil {
 		v.Level.Set(level)
 		v.Muted.Set(muted)
 	}
 	v.Err.Set(err != nil)
-}
-
-func (v *Volume) poll() {
-	ticker := time.NewTicker(v.interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-v.ctx.Done():
-			return
-		case <-ticker.C:
-			level, muted, err := v.svc.Volume()
-			if err == nil {
-				v.Level.Set(level)
-				v.Muted.Set(muted)
-			}
-			v.Err.Set(err != nil)
-		}
-	}
 }
 
 func iconForLevel(level float64, muted bool) string {
