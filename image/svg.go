@@ -50,9 +50,16 @@ func NewSVGProvider() *SVGProvider {
 }
 
 // Warm decodes and rasterizes an SVG file at the given path and caches the
-// result. The output dimensions are determined by the SVG's intrinsic viewBox
+// result. Returns immediately if the SVG is already cached.
+// The output dimensions are determined by the SVG's intrinsic viewBox
 // or width/height attributes. Returns nil on success or a diagnostic error.
 func (p *SVGProvider) Warm(path string) error {
+	p.mu.Lock()
+	_, ok := p.cache[path]
+	p.mu.Unlock()
+	if ok {
+		return nil
+	}
 	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return err

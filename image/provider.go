@@ -47,8 +47,15 @@ func NewProvider() *Provider {
 }
 
 // Warm decodes a PNG or JPEG image from path and caches it.
+// Returns immediately if the image is already cached.
 // Returns nil on success or a diagnostic error on decode failure.
 func (p *Provider) Warm(path string) (err error) {
+	p.mu.Lock()
+	_, ok := p.cache[path]
+	p.mu.Unlock()
+	if ok {
+		return nil
+	}
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return err
