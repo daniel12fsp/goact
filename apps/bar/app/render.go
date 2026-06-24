@@ -234,18 +234,7 @@ func (b *App) Unmount() error { return nil }
 func (b *App) runPollers(ctx context.Context) {
 	// ── 1s: workspace + clock ──
 	go pollEvery(ctx, 1*time.Second, func() {
-		if b.wmSvc != nil {
-			ws, err := b.wmSvc.GetWorkspaces()
-			if err != nil {
-				b.Workspace.Err.Set(true)
-				b.Workspace.ErrTransient.Set(isTransientWMError(err))
-			} else {
-				b.Workspace.Err.Set(false)
-				b.Workspace.ErrTransient.Set(false)
-				b.Workspace.workspaces = ws
-			}
-			b.Workspace.Dirty.Set(b.Workspace.Dirty.Get() + 1)
-		}
+		b.pollWorkspace()
 		if b.clockSvc != nil {
 			b.DateTime.Time.Set(b.clockSvc.Now())
 		}
@@ -307,6 +296,37 @@ func (b *App) runPollers(ctx context.Context) {
 			b.Battery.Err.Set(err != nil)
 		}
 	})
+}
+
+func (b *App) pollWorkspace() {
+	if b.wmSvc == nil {
+		return
+	}
+	ws, err := b.wmSvc.GetWorkspaces()
+	if err != nil {
+		b.Workspace.Err.Set(true)
+		b.Workspace.ErrTransient.Set(isTransientWMError(err))
+		return
+	}
+	b.Workspace.Err.Set(false)
+	b.Workspace.ErrTransient.Set(false)
+	if sameWorkspaceInfos(b.Workspace.workspaces, ws) {
+		return
+	}
+	b.Workspace.workspaces = ws
+	b.Workspace.Dirty.Set(b.Workspace.Dirty.Get() + 1)
+}
+
+func sameWorkspaceInfos(a, b []services.WorkspaceInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // pollEvery runs fn on each tick of a time.Ticker with the given interval.

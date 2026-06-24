@@ -87,6 +87,30 @@ func TestDirtyCallbackOnChange(t *testing.T) {
 	}
 }
 
+func TestIdenticalWriteDoesNotDirtyTracker(t *testing.T) {
+	var calls int
+	s := New(0)
+	tr := NewTracker(func() { calls++ })
+
+	tr.Track(func() { _ = s.Get() })
+
+	s.Set(0)
+	if tr.Dirty() {
+		t.Fatal("expected Dirty() to remain false after identical write")
+	}
+	if calls != 0 {
+		t.Fatalf("expected 0 onDirty calls after identical write, got %d", calls)
+	}
+
+	s.Set(1)
+	if !tr.Dirty() {
+		t.Fatal("expected Dirty() to be true after changed write")
+	}
+	if calls != 1 {
+		t.Fatalf("expected 1 onDirty call after changed write, got %d", calls)
+	}
+}
+
 func TestDirtyResetClearsFlag(t *testing.T) {
 	s := New(0)
 	tr := NewTracker(nil)
