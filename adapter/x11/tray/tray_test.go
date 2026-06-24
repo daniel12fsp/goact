@@ -164,6 +164,38 @@ func TestPixelCaptureErrorLogsOncePerIcon(t *testing.T) {
 	}
 }
 
+// ── Benchmarks ──
+
+func BenchmarkConvertToRGBA_Depth24(b *testing.B) {
+	raw := make([]byte, 256*4) // 16x16 icon at 4bpp
+	b.ResetTimer()
+	for b.Loop() {
+		convertToRGBA(raw, 24, 16, 16)
+	}
+}
+
+func BenchmarkConvertToRGBA_Depth32(b *testing.B) {
+	raw := make([]byte, 256*4)
+	b.ResetTimer()
+	for b.Loop() {
+		convertToRGBA(raw, 32, 16, 16)
+	}
+}
+
+func BenchmarkIconListFindIndex(b *testing.B) {
+	list := iconList{
+		newTrayIcon(xproto.Window(1), "a"),
+		newTrayIcon(xproto.Window(2), "b"),
+		newTrayIcon(xproto.Window(3), "c"),
+		newTrayIcon(xproto.Window(4), "d"),
+		newTrayIcon(xproto.Window(5), "e"),
+	}
+	b.ResetTimer()
+	for b.Loop() {
+		list.findIndex(xproto.Window(5))
+	}
+}
+
 func TestConvertToRGBAUsesFourByteStrideForDepth24(t *testing.T) {
 	raw := []byte{
 		1, 2, 3, 0,

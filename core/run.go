@@ -80,6 +80,8 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		s.mountScope = ui.NewMountScope()
 	}
 
+	uiWorkStart := clk.Now()
+
 	var tree render.RenderTree
 	s.tracker.Track(func() {
 		node := app.Render(vp)
@@ -112,6 +114,9 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		s.emitError("render frame", err)
 		return true
 	}
+
+	uiWorkDur := clk.Since(uiWorkStart)
+
 	if err := driver.Present(); err != nil {
 		s.emitError("driver present", err)
 		return true
@@ -123,6 +128,7 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 		diag := FrameDiagnostics{
 			FrameIndex:         cs.TotalFrames + cs.IdleFrames - 1,
 			TotalFrameDuration: clk.Since(frameStart),
+			UIWorkDuration:     uiWorkDur,
 			Rendered:           true,
 			Errors:             s.frameErrs,
 			EventTraces:        s.eventTraces,

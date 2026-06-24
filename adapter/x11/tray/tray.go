@@ -277,10 +277,11 @@ func (h *Host) Icons() []core.TrayIcon {
 		return nil
 	}
 
+	now := time.Now()
 	visible := make([]core.TrayIcon, 0, len(h.icons))
 	for _, icon := range h.icons {
 		if icon.isVisible() {
-			if h.conn != nil && icon.pixels == nil {
+			if h.conn != nil && icon.needsPixelRefresh(now) {
 				h.refreshIconPixelsLocked(icon)
 			}
 			visible = append(visible, icon.toCore())
@@ -435,7 +436,20 @@ func (h *Host) emitDiagnosticSeverityLocked(operation, severity, format string, 
 	if h.diagWriter == nil {
 		return
 	}
-	if _, err := fmt.Fprintf(h.diagWriter, "diagnostic source=traybar operation=%s severity=%s %s\n", operation, severity, fmt.Sprintf(format, args...)); err != nil {
+	// Build the line directly to avoid the inner fmt.Sprintf allocation.
+	var b strings.Builder
+	b.WriteString("diagnostic source=traybar operation=")
+	b.WriteString(operation)
+	b.WriteString(" severity=")
+	b.WriteString(severity)
+	b.WriteByte(' ')
+	if len(args) > 0 {
+		fmt.Fprintf(&b, format, args...)
+	} else {
+		b.WriteString(format)
+	}
+	b.WriteByte('\n')
+	if _, err := io.WriteString(h.diagWriter, b.String()); err != nil {
 		_ = err // diagnostics write failure is non-fatal
 	}
 }
@@ -619,6 +633,8 @@ func (h *Host) handleEvent(ev xgb.Event) {
 		h.handleClientMessage(e)
 	case xproto.ConfigureRequestEvent:
 		h.handleConfigureRequest(e)
+	case xproto.PropertyNotifyEvent:
+		h.invalidateIconPixels(e.Window)
 	case xproto.ReparentNotifyEvent:
 		if e.Parent != h.barWindow {
 			h.undockIcon(e.Window)
@@ -756,10 +772,12 @@ func (h *Host) adoptExistingIconsLocked(attempt int) recoveryScanResult {
 		h.emitDiagnosticLocked("tray_recovery_query_tree", "attempt=%d result=nil_tree root=%d", attempt, h.screen.Root)
 		return result
 	}
+
+	rejectCounts := make(map[string]int, 4)
 	for _, window := range tree.Children {
 		candidate, reason := h.isCandidateTrayIconLocked(window)
 		if !candidate {
-			h.emitDiagnosticLocked("tray_recovery_candidate_reject", "attempt=%d window=%d reason=%s", attempt, window, reason)
+			rejectCounts[reason]++
 			continue
 		}
 		result.candidates++
@@ -769,6 +787,9 @@ func (h *Host) adoptExistingIconsLocked(attempt int) recoveryScanResult {
 		if len(h.icons) > before {
 			result.attached++
 		}
+	}
+	if len(rejectCounts) > 0 {
+		h.emitDiagnosticLocked("tray_recovery_candidate_reject_summary", "attempt=%d total_rejected=%d reasons=%v", attempt, len(tree.Children)-result.candidates, rejectCounts)
 	}
 	return result
 }
@@ -869,6 +890,9 @@ func (h *Host) dockIconLocked(window xproto.Window, reason string) {
 	).Check(); err != nil {
 		h.emitDiagnosticErrorLocked("tray_item_set_event_mask", err, "window=%d reason=%s", window, reason)
 	}
+	// Invalidate pixel cache after reparent so Icons() refreshes on next read.
+	icon.pixels = nil
+	icon.pixelsAge = time.Time{}
 	if err := xproto.ConfigureWindowChecked(h.conn, window,
 		xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
 		[]uint32{safeIntToUint32(h.iconSize), safeIntToUint32(h.iconSize)},
@@ -900,6 +924,20 @@ func (h *Host) undockIcon(window xproto.Window) {
 	h.icons.remove(idx)
 	h.emitDiagnosticLocked("tray_item_detach", "window=%d name=%q icon_count=%d", window, name, len(h.icons))
 	h.repositionIcons()
+}
+
+// invalidateIconPixels clears the pixel cache for an icon window in response
+// to a PropertyNotify event (e.g. icon content changed).
+func (h *Host) invalidateIconPixels(window xproto.Window) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	idx := h.icons.findIndex(window)
+	if idx == -1 {
+		return
+	}
+	h.icons[idx].pixels = nil
+	h.icons[idx].pixelsAge = time.Time{}
 }
 
 func (h *Host) checkDeadDock(window xproto.Window) bool {
@@ -1072,6 +1110,7 @@ func (h *Host) refreshIconPixelsLocked(icon *trayIcon) {
 		icon.width = iconW
 		icon.height = iconH
 		icon.pixels = pixels
+		icon.pixelsAge = time.Now()
 	}
 }
 

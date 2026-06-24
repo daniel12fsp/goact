@@ -5,20 +5,42 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
+
+	"toolkit/core"
 )
 
 // SysDisk provides disk usage via df.
-type SysDisk struct{}
+type SysDisk struct {
+	memo *core.Memo[diskResult]
+}
 
-// NewSysDisk creates a disk service.
-func NewSysDisk() *SysDisk { return &SysDisk{} }
+type diskResult struct {
+	usedGB  float64
+	totalGB float64
+	pct     int
+}
+
+// NewSysDisk creates a disk service with a 15s memo TTL.
+func NewSysDisk() *SysDisk {
+	s := &SysDisk{}
+	s.memo = core.NewMemo(func() (diskResult, error) {
+		out, err := exec.Command("df", "-B1", "/").CombinedOutput()
+		if err != nil {
+			return diskResult{}, fmt.Errorf("disk: df failed: %w", err)
+		}
+		usedGB, totalGB, pct, err := parseDisk(out, "/")
+		return diskResult{usedGB: usedGB, totalGB: totalGB, pct: pct}, err
+	}, 15*time.Second)
+	return s
+}
 
 func (s *SysDisk) Disk(mountPoint string) (float64, float64, int, error) {
-	out, err := exec.Command("df", "-B1", mountPoint).CombinedOutput()
+	r, err := s.memo.Get()
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("disk: df failed: %w", err)
+		return 0, 0, 0, err
 	}
-	return parseDisk(out, mountPoint)
+	return r.usedGB, r.totalGB, r.pct, nil
 }
 
 func parseDisk(out []byte, mountPoint string) (float64, float64, int, error) {

@@ -4,58 +4,73 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"toolkit/core"
 )
+
+type batteryResult struct {
+	capacity int
+	status   string
+}
 
 // SysBattery provides battery state from /sys/class/power_supply.
 type SysBattery struct {
 	batteryPath string
+	memo        *core.Memo[batteryResult]
 }
 
-// NewSysBattery discovers the first battery under /sys/class/power_supply.
+// NewSysBattery discovers the first battery under /sys/class/power_supply
+// and creates a memo with 15s TTL.
 func NewSysBattery() *SysBattery {
+	s := &SysBattery{batteryPath: findBatteryPath()}
+	if s.batteryPath != "" {
+		s.memo = core.NewMemo(func() (batteryResult, error) {
+			capRaw, err := os.ReadFile(s.batteryPath + "/capacity")
+			if err != nil {
+				return batteryResult{}, err
+			}
+			capacity, err := strconv.Atoi(strings.TrimSpace(string(capRaw)))
+			if err != nil {
+				return batteryResult{}, err
+			}
+			statusRaw, err := os.ReadFile(s.batteryPath + "/status")
+			if err != nil {
+				return batteryResult{}, err
+			}
+			status := strings.TrimSpace(string(statusRaw))
+			return batteryResult{capacity: capacity, status: status}, nil
+		}, 15*time.Second)
+	}
+	return s
+}
+
+func findBatteryPath() string {
 	entries, err := os.ReadDir("/sys/class/power_supply")
 	if err != nil {
-		return &SysBattery{batteryPath: ""}
+		return ""
 	}
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), "BAT") && e.IsDir() {
-			return &SysBattery{batteryPath: "/sys/class/power_supply/" + e.Name()}
+			return "/sys/class/power_supply/" + e.Name()
 		}
 	}
 	for _, e := range entries {
-		s := &SysBattery{batteryPath: "/sys/class/power_supply/" + e.Name()}
-		if s.hasBatteryType() {
-			return s
+		typeData, err := os.ReadFile("/sys/class/power_supply/" + e.Name() + "/type")
+		if err == nil && strings.TrimSpace(string(typeData)) == "Battery" {
+			return "/sys/class/power_supply/" + e.Name()
 		}
 	}
-	return &SysBattery{batteryPath: ""}
+	return ""
 }
 
 func (s *SysBattery) Battery() (int, string, error) {
-	if s.batteryPath == "" {
+	if s.memo == nil {
 		return 0, "", nil
 	}
-	capRaw, err := os.ReadFile(s.batteryPath + "/capacity")
+	r, err := s.memo.Get()
 	if err != nil {
 		return 0, "", err
 	}
-	capacity, err := strconv.Atoi(strings.TrimSpace(string(capRaw)))
-	if err != nil {
-		return 0, "", err
-	}
-
-	statusRaw, err := os.ReadFile(s.batteryPath + "/status")
-	if err != nil {
-		return 0, "", err
-	}
-	status := strings.TrimSpace(string(statusRaw))
-	return capacity, status, nil
-}
-
-func (s *SysBattery) hasBatteryType() bool {
-	typeData, err := os.ReadFile(s.batteryPath + "/type")
-	if err != nil {
-		return false
-	}
-	return strings.TrimSpace(string(typeData)) == "Battery"
+	return r.capacity, r.status, nil
 }

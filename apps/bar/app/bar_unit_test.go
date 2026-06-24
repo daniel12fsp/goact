@@ -1478,3 +1478,43 @@ func TestApp_RenderSurface_NonPrimaryExcludesTrayBar(t *testing.T) {
 		t.Fatalf("non-primary right zone children = %d, want 1 (metrics only)", len(rightRow.Children))
 	}
 }
+
+// ── Benchmarks ──
+
+func BenchmarkTrayBarRenderActive(b *testing.B) {
+	tray := barapp.NewTrayBar(&fakeTrayService{
+		state: core.TrayStateActive,
+		icons: []core.TrayIcon{{Name: "test", Width: 16, Height: 16}},
+	})
+	tray.State.Set(core.TrayStateActive)
+	tray.Count.Set(1)
+
+	b.ResetTimer()
+	for b.Loop() {
+		tray.Render(nil)
+	}
+}
+
+func BenchmarkTrayBarRenderNoIcons(b *testing.B) {
+	tray := barapp.NewTrayBar(&fakeTrayService{
+		state: core.TrayStateNoIcons,
+	})
+	tray.State.Set(core.TrayStateNoIcons)
+
+	b.ResetTimer()
+	for b.Loop() {
+		tray.Render(nil)
+	}
+}
+
+func BenchmarkTrayBarRenderUnavailable(b *testing.B) {
+	tray := barapp.NewTrayBar(&fakeTrayService{
+		state: core.TrayStateUnavailable,
+	})
+	tray.State.Set(core.TrayStateUnavailable)
+
+	b.ResetTimer()
+	for b.Loop() {
+		tray.Render(nil)
+	}
+}

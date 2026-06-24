@@ -5,22 +5,42 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"toolkit/core"
 )
 
-// SysRAM provides memory usage from /proc/meminfo.
-type SysRAM struct{ read func() ([]byte, error) }
+type ramResult struct {
+	usedGB  float64
+	totalGB float64
+	pct     int
+}
 
-// NewSysRAM creates a RAM service reading from /proc/meminfo.
+// SysRAM provides memory usage from /proc/meminfo.
+type SysRAM struct {
+	memo *core.Memo[ramResult]
+}
+
+// NewSysRAM creates a RAM service reading from /proc/meminfo with a 15s memo TTL.
 func NewSysRAM() *SysRAM {
-	return &SysRAM{read: func() ([]byte, error) { return os.ReadFile("/proc/meminfo") }}
+	s := &SysRAM{}
+	s.memo = core.NewMemo(func() (ramResult, error) {
+		data, err := os.ReadFile("/proc/meminfo")
+		if err != nil {
+			return ramResult{}, err
+		}
+		usedGB, totalGB, pct, err := parseMeminfo(data)
+		return ramResult{usedGB: usedGB, totalGB: totalGB, pct: pct}, err
+	}, 15*time.Second)
+	return s
 }
 
 func (s *SysRAM) RAM() (float64, float64, int, error) {
-	data, err := s.read()
+	r, err := s.memo.Get()
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	return parseMeminfo(data)
+	return r.usedGB, r.totalGB, r.pct, nil
 }
 
 func parseMeminfo(data []byte) (float64, float64, int, error) {

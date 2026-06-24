@@ -3,6 +3,8 @@
 package tray
 
 import (
+	"time"
+
 	"github.com/BurntSushi/xgb/xproto"
 
 	"toolkit/core"
@@ -29,6 +31,10 @@ type trayIcon struct {
 	// pixels is the cached RGBA pixel data from the last successful capture.
 	pixels []byte
 
+	// pixelsAge is the monotonic time of the last successful pixel capture.
+	// Zero means never captured.
+	pixelsAge time.Time
+
 	// pixelCaptureFailures suppresses repeated diagnostics while still allowing
 	// later capture attempts to succeed when an icon becomes readable.
 	pixelCaptureFailures int
@@ -52,6 +58,14 @@ func (i *trayIcon) setEmbedded() { i.state = iconStateEmbedded }
 // isVisible returns true if the icon should be displayed.
 func (i *trayIcon) isVisible() bool {
 	return i.state == iconStateEmbedded || i.state == iconStateDocking
+}
+
+// pixelStaleAge is the maximum age of pixel data before a refresh is triggered.
+const pixelStaleAge = 2 * time.Second
+
+// needsPixelRefresh returns true when the pixel cache should be refreshed.
+func (i *trayIcon) needsPixelRefresh(now time.Time) bool {
+	return i.pixels == nil || now.Sub(i.pixelsAge) > pixelStaleAge
 }
 
 // toCore converts to the core.TrayIcon type.
