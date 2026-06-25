@@ -18,7 +18,8 @@ const (
 
 // FontMeasurer computes intrinsic sizes and glyph advances from a font provider.
 type FontMeasurer struct {
-	provider font.Provider
+	provider  font.Provider
+	faceCache map[string]font.Face // key: "family:size"
 }
 
 // NewFontMeasurer creates a FontMeasurer backed by the given font provider.
@@ -26,7 +27,10 @@ func NewFontMeasurer(provider font.Provider) *FontMeasurer {
 	if provider == nil {
 		provider = font.BitmapProvider()
 	}
-	return &FontMeasurer{provider: provider}
+	return &FontMeasurer{
+		provider:  provider,
+		faceCache: make(map[string]font.Face),
+	}
 }
 
 // MeasureText returns intrinsic measurements for the given text string.
@@ -91,9 +95,15 @@ func (m *FontMeasurer) GlyphAdvances(text string) []int {
 }
 
 func (m *FontMeasurer) resolveFace(family string, size float64) font.Face {
+	key := fmt.Sprintf("%s:%.1f", strings.ToLower(family), size)
+	if f, ok := m.faceCache[key]; ok {
+		return f
+	}
+
 	for _, candidate := range fontCandidates(m.provider, family) {
 		face, err := m.provider.Face(candidate, size)
 		if err == nil && face != nil {
+			m.faceCache[key] = face
 			return face
 		}
 	}
@@ -101,6 +111,7 @@ func (m *FontMeasurer) resolveFace(family string, size float64) font.Face {
 	if err != nil {
 		return nil
 	}
+	m.faceCache[key] = face
 	return face
 }
 

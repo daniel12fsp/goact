@@ -24,7 +24,8 @@ type Workspace struct {
 
 	// monitorFilter, when non-empty, restricts rendered workspaces to
 	// those whose Output matches this monitor ID.
-	monitorFilter string
+	monitorFilter     string
+	lastMonitorFilter string
 
 	lastDetected, lastWSErr, lastTransient, lastDirty int
 	cachedNoWM                                        *ui.Node
@@ -60,10 +61,11 @@ func (w *Workspace) SetMonitorFilter(monitorID string) {
 }
 
 func (w *Workspace) sameGeneration() bool {
-	return w.WMDetected.Generation() == w.lastDetected && w.Err.Generation() == w.lastWSErr && w.ErrTransient.Generation() == w.lastTransient && w.Dirty.Generation() == w.lastDirty
+	return w.monitorFilter == w.lastMonitorFilter && w.WMDetected.Generation() == w.lastDetected && w.Err.Generation() == w.lastWSErr && w.ErrTransient.Generation() == w.lastTransient && w.Dirty.Generation() == w.lastDirty
 }
 
 func (w *Workspace) saveGeneration() {
+	w.lastMonitorFilter = w.monitorFilter
 	w.lastDetected = w.WMDetected.Generation()
 	w.lastWSErr = w.Err.Generation()
 	w.lastTransient = w.ErrTransient.Generation()

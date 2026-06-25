@@ -893,6 +893,59 @@ func TestWorkspace_Render_EmptyButtons(t *testing.T) {
 	}
 }
 
+func TestWorkspace_Render_MonitorFilter(t *testing.T) {
+	t.Parallel()
+	svc := &fakeWMService{
+		detected: true,
+		workspaces: []appservices.WorkspaceInfo{
+			{ID: "1", Name: "1", Focused: true, Output: "eDP-1"},
+			{ID: "2", Name: "2", Output: "eDP-1"},
+			{ID: "3", Name: "3", Output: "DP-2"},
+		},
+	}
+	w := barapp.NewWorkspace(svc)
+	w.WMDetected.Set(true)
+	w.Err.Set(false)
+	w.ErrTransient.Set(false)
+	w.Dirty.Get() // track dependency
+
+	// Prime workspaces via the export_test shim.
+	barapp.SetWorkspaces(w, svc.workspaces)
+
+	// First monitor: only eDP-1 workspaces.
+	w.SetMonitorFilter("eDP-1")
+	node := w.Render(nil)
+	if node == nil {
+		t.Fatal("expected non-nil node for eDP-1 filter")
+	}
+	if len(node.Children) != 2 {
+		t.Fatalf("eDP-1: expected 2 workspace buttons (1,2), got %d", len(node.Children))
+	}
+
+	// Second monitor: only DP-2 workspaces.
+	w.SetMonitorFilter("DP-2")
+	node = w.Render(nil)
+	if node == nil {
+		t.Fatal("expected non-nil node for DP-2 filter")
+	}
+	if len(node.Children) != 1 {
+		t.Fatalf("DP-2: expected 1 workspace button (3), got %d", len(node.Children))
+	}
+	btn := node.Children[0].(*ui.Node)
+	if bp, ok := btn.Props.(*ui.ButtonProps); ok {
+		if bp.Label != "3" {
+			t.Errorf("DP-2 button label = %q, want %q", bp.Label, "3")
+		}
+	}
+
+	// Back to first: cache must work across filter changes.
+	w.SetMonitorFilter("eDP-1")
+	node = w.Render(nil)
+	if len(node.Children) != 2 {
+		t.Fatalf("eDP-1 again: expected 2 workspace buttons, got %d", len(node.Children))
+	}
+}
+
 // ── DateTime ──
 
 func TestDateTime_New(t *testing.T) {
