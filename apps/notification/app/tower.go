@@ -14,7 +14,7 @@ import (
 
 const (
 	appKey       = "notification-gui"
-	headerHeight = 48
+	headerHeight = 56
 )
 
 // Config configures the notification GUI.

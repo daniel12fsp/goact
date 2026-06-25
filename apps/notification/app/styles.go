@@ -5,11 +5,11 @@ import "toolkit/ui"
 // ── Color palette ──
 
 var (
-	bgDark   = ui.RGBA(5, 12, 24, 255)
-	bgPanel  = ui.RGBA(9, 24, 43, 242)
-	bgRow    = ui.RGBA(6, 16, 30, 236)
-	bgHover  = ui.RGBA(12, 54, 78, 244)
-	bgSelect = ui.RGBA(0, 92, 124, 248)
+	bgDark   = ui.RGBA(3, 8, 18, 255)
+	bgPanel  = ui.RGBA(8, 23, 42, 248)
+	bgRow    = ui.RGBA(9, 19, 34, 242)
+	bgHover  = ui.RGBA(16, 58, 82, 246)
+	bgSelect = ui.RGBA(0, 84, 114, 248)
 
 	textPrimary   = ui.RGB(238, 250, 252)
 	textSecondary = ui.RGBA(148, 163, 184, 230)
@@ -29,67 +29,58 @@ var (
 var (
 	headerBar = ui.NewStyle(
 		ui.Background(bgPanel),
-		ui.Border(ui.RGBA(103, 232, 249, 76), 1),
-		ui.Radius(12),
-		ui.PaddingTRBL(10, 16, 10, 16),
+		ui.Border(ui.RGBA(103, 232, 249, 92), 1),
+		ui.Radius(14),
+		ui.PaddingTRBL(14, 18, 12, 18),
 	)
 
 	headerTitle = ui.NewStyle(
 		ui.Foreground(accent),
 		ui.FontName("sans"),
-		ui.FontSize(16),
+		ui.FontSize(18),
 	)
 
 	listContainer = ui.NewStyle(
 		ui.Background(bgDark),
-		ui.PaddingTRBL(4, 4, 4, 4),
+		ui.PaddingTRBL(10, 8, 8, 8),
 	)
 
 	rowIdle = ui.NewStyle(
 		ui.Background(bgRow),
 		ui.Foreground(textPrimary),
-		ui.Border(ui.RGBA(103, 232, 249, 28), 1),
-		ui.Radius(8),
-		ui.PaddingTRBL(5, 10, 5, 10),
+		ui.Border(ui.RGBA(103, 232, 249, 32), 1),
+		ui.Radius(10),
+		ui.PaddingTRBL(9, 12, 9, 12),
 	)
 
 	rowSelected = ui.NewStyle(
 		ui.Background(bgSelect),
 		ui.Foreground(accent),
 		ui.Border(accentGlow, 1),
-		ui.Radius(8),
-		ui.PaddingTRBL(5, 10, 5, 10),
-		ui.Shadow(0, 0, 22, ui.RGBA(34, 211, 238, 76)),
+		ui.Radius(10),
+		ui.PaddingTRBL(9, 12, 9, 12),
+		ui.Shadow(0, 0, 20, ui.RGBA(34, 211, 238, 70)),
 	)
 
 	rowHover = ui.NewStyle(
 		ui.Background(bgHover),
 		ui.Foreground(textPrimary),
 		ui.Border(accentDim, 1),
-		ui.Radius(8),
-		ui.PaddingTRBL(5, 10, 5, 10),
+		ui.Radius(10),
+		ui.PaddingTRBL(9, 12, 9, 12),
 		ui.Shadow(0, 0, 14, accentAmb),
-	)
-
-	appBadge = ui.NewStyle(
-		ui.Background(ui.RGBA(34, 211, 238, 30)),
-		ui.Foreground(textSecondary),
-		ui.Radius(4),
-		ui.PaddingTRBL(1, 6, 1, 6),
-		ui.FontName("sans"),
-		ui.FontSize(10),
 	)
 
 	summaryStyle = ui.NewStyle(
 		ui.Foreground(textPrimary),
 		ui.FontName("sans"),
-		ui.FontSize(13),
+		ui.FontSize(14),
 	)
 
 	bodyStyle = ui.NewStyle(
 		ui.Foreground(textMuted),
 		ui.FontName("sans"),
-		ui.FontSize(11),
+		ui.FontSize(12),
 	)
 
 	tsStyle = ui.NewStyle(

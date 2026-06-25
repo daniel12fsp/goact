@@ -19,10 +19,11 @@ import (
 const (
 	listKey = "notification:list"
 
-	iconSize      = 24
-	rowHeight     = 48
-	rowGap        = 6
-	dotSize       = 6
+	iconSize      = 28
+	rowHeight     = 88
+	rowSpacing    = 10
+	iconGap       = 10
+	dotSize       = 7
 	scrollRows    = 3
 	iconBuffer    = 6
 	maxSummaryLen = 60
@@ -160,7 +161,7 @@ func (l *NotificationList) viewportHeight() float64 {
 }
 
 func (l *NotificationList) visibleRows() int {
-	v := int(l.viewportHeight() / rowHeight)
+	v := int((l.viewportHeight() + rowSpacing) / (rowHeight + rowSpacing))
 	if v < 1 {
 		v = 1
 	}
@@ -261,6 +262,7 @@ func (l *NotificationList) Render(_ interface{}) *ui.Node {
 		ui.WithInstanceKey(listKey),
 		ui.ItemHeight(l.viewportHeight()),
 		ui.Grow(1),
+		ui.Gap(rowSpacing),
 		ui.OnScrollUp(scrollUp),
 		ui.OnScrollDown(scrollDown),
 	}, children...)
@@ -319,40 +321,35 @@ func (l *NotificationList) renderRow(idx int, n internal.Notification, selected 
 	}
 
 	// Spacer after icon.
-	children = append(children, ui.Spacer(ui.ItemWidth(rowGap), ui.ItemHeight(1)))
+	children = append(children, ui.Spacer(ui.ItemWidth(iconGap), ui.ItemHeight(1)))
 
-	// Text column: summary + body.
+	// Text column: metadata, summary, and body.
 	textChildren := make([]ui.NodeChild, 0, 3)
 
-	// Row: timestamp + app badge + summary.
-	rowParts := make([]ui.NodeChild, 0)
+	meta := ""
 	if n.Timestamp > 0 {
 		t := time.Unix(int64(n.Timestamp), 0)
-		rowParts = append(rowParts,
-			ui.Text(t.Format("15:04"), ui.WithStyle(tsStyle)),
-			ui.Spacer(ui.ItemWidth(6), ui.ItemHeight(1)))
+		meta = t.Format("15:04")
 	}
-	rowParts = append(rowParts, ui.Text(truncate(n.Summary, maxSummaryLen), ui.WithStyle(summaryStyle), ui.Grow(1)))
-
-	textChildren = append(textChildren, ui.Row([]ui.Option{
-		ui.AlignItems(flex.AlignItemsCenter),
-		ui.Gap(0),
-		ui.ItemHeight(18),
-	}, rowParts...))
-
-	// App badge row.
 	if n.Application != "" {
-		textChildren = append(textChildren, ui.Text(truncate(n.Application, 30), ui.WithStyle(appBadge)))
+		if meta != "" {
+			meta += "  •  "
+		}
+		meta += truncate(n.Application, 30)
+	}
+	if meta != "" {
+		textChildren = append(textChildren, ui.Text(meta, ui.WithStyle(tsStyle), ui.ItemHeight(14)))
 	}
 
-	// Body row.
+	textChildren = append(textChildren, ui.Text(truncate(n.Summary, maxSummaryLen), ui.WithStyle(summaryStyle), ui.ItemHeight(18)))
+
 	if n.Body != "" {
-		textChildren = append(textChildren, ui.Text(truncate(n.Body, maxBodyLen), ui.WithStyle(bodyStyle)))
+		textChildren = append(textChildren, ui.Text(truncate(n.Body, maxBodyLen), ui.WithStyle(bodyStyle), ui.ItemHeight(16)))
 	}
 
 	textCol := ui.Col([]ui.Option{
 		ui.AlignItems(flex.AlignItemsFlexStart),
-		ui.Gap(2),
+		ui.Gap(4),
 		ui.Grow(1),
 	}, textChildren...)
 	children = append(children, textCol)
@@ -360,7 +357,7 @@ func (l *NotificationList) renderRow(idx int, n internal.Notification, selected 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(rowStyle),
 		ui.WithHover(rowHover),
-		ui.AlignItems(flex.AlignItemsCenter),
+		ui.AlignItems(flex.AlignItemsFlexStart),
 		ui.Gap(0),
 		ui.ItemHeight(rowHeight),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
@@ -376,23 +373,26 @@ func (l *NotificationList) urgencyDot(urgency internal.Urgency) *ui.Node {
 			ui.WithStyle(criticalDot),
 			ui.ItemWidth(dotSize),
 			ui.ItemHeight(dotSize),
+			ui.AlignSelf(flex.AlignSelfCenter),
 		)
 	case internal.UrgencyLow:
 		return ui.Rect(
 			ui.WithStyle(lowDot),
 			ui.ItemWidth(dotSize),
 			ui.ItemHeight(dotSize),
+			ui.AlignSelf(flex.AlignSelfCenter),
 		)
 	default:
-		return ui.Spacer(ui.ItemWidth(dotSize), ui.ItemHeight(dotSize))
+		return ui.Spacer(ui.ItemWidth(dotSize), ui.ItemHeight(dotSize), ui.AlignSelf(flex.AlignSelfCenter))
 	}
 }
 
 func iconPlaceholder() *ui.Node {
-	return ui.Spacer(ui.ItemWidth(iconSize), ui.ItemHeight(iconSize))
+	return ui.Spacer(ui.ItemWidth(iconSize), ui.ItemHeight(iconSize), ui.AlignSelf(flex.AlignSelfCenter))
 }
 
 func iconNode(source string, pixels []byte, width, height int) *ui.Node {
+	alignCenter := flex.AlignSelfCenter
 	return &ui.Node{
 		Kind: ui.KindImage,
 		Props: &ui.ImageProps{
@@ -401,7 +401,7 @@ func iconNode(source string, pixels []byte, width, height int) *ui.Node {
 			ImgWidth:  width,
 			ImgHeight: height,
 		},
-		Item: &flex.Item{Width: iconSize, Height: iconSize},
+		Item: &flex.Item{Width: iconSize, Height: iconSize, AlignSelf: &alignCenter},
 	}
 }
 
