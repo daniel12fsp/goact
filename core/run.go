@@ -75,6 +75,10 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 	}
 	vp := flex.Rect{Width: float64(w), Height: float64(h)}
 
+	// Clear per-frame flex metadata so stale render nodes from prior
+	// frames are released for garbage collection.
+	flex.ClearFrame()
+
 	frameStart := clk.Now()
 	if s.mountScope == nil {
 		s.mountScope = ui.NewMountScope()

@@ -62,6 +62,17 @@ func ItemFor(n *render.RenderNode) Item {
 	return itemStore[n]
 }
 
+// ClearFrame clears all per-frame flex metadata maps. Call once per frame
+// before tree conversion so that stale render nodes from prior frames are
+// released for garbage collection.
+func ClearFrame() {
+	mu.Lock()
+	container = make(map[*render.RenderNode]Container)
+	containerByChildren = make(map[childrenKey]Container)
+	itemStore = make(map[*render.RenderNode]Item)
+	mu.Unlock()
+}
+
 // WithContainer records a flex Container configuration on the given render node.
 // opts are applied to a default Container (DirectionRow / stretch / flex-start).
 func WithContainer(n *render.RenderNode, opts ...ContainerOption) {
