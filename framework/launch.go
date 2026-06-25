@@ -571,7 +571,7 @@ func handleMultiFrame(
 
 	// Clear per-frame flex metadata so stale render nodes from prior
 	// frames are released for garbage collection.
-	flex.ClearFrame()
+	flex.Reset()
 
 	// Create a frame arena for per-frame layout allocations.
 	// Layout output slices use bump allocation to avoid GC pressure.

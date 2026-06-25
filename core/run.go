@@ -77,7 +77,7 @@ func (s *runState) processFrame(driver Driver, app AppDefinition, clk Clock, ctx
 
 	// Clear per-frame flex metadata so stale render nodes from prior
 	// frames are released for garbage collection.
-	flex.ClearFrame()
+	flex.Reset()
 
 	frameStart := clk.Now()
 	if s.mountScope == nil {

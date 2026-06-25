@@ -62,14 +62,14 @@ func ItemFor(n *render.RenderNode) Item {
 	return itemStore[n]
 }
 
-// ClearFrame clears all per-frame flex metadata maps. Call once per frame
-// before tree conversion so that stale render nodes from prior frames are
-// released for garbage collection.
-func ClearFrame() {
+// Reset clears all per-frame flex metadata maps. Call once per frame before
+// tree conversion so that stale render nodes from prior frames are released
+// for garbage collection. Uses clear() to retain map backing memory.
+func Reset() {
 	mu.Lock()
-	container = make(map[*render.RenderNode]Container)
-	containerByChildren = make(map[childrenKey]Container)
-	itemStore = make(map[*render.RenderNode]Item)
+	clear(container)
+	clear(containerByChildren)
+	clear(itemStore)
 	mu.Unlock()
 }
 
