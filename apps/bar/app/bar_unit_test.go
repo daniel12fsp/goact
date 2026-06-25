@@ -1073,6 +1073,23 @@ func TestDateTime_Render(t *testing.T) {
 	}
 }
 
+func TestDateTime_ClickLaunchesDatePicker(t *testing.T) {
+	t.Parallel()
+	svc := &fakeDatePickerService{}
+	d := barapp.NewDateTime(svc)
+	d.Time.Set("4:20PM")
+
+	node := d.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected datetime row to have OnClick handler")
+	}
+	fp.OnClick()
+	if svc.launchCount != 1 {
+		t.Fatalf("LaunchDatePicker called %d times, want 1", svc.launchCount)
+	}
+}
+
 // ── Traybar ──
 
 func TestTrayBar_RenderActiveIconReservesNativeWindowSpace(t *testing.T) {
@@ -1399,6 +1416,13 @@ func (f *fakeVolumeService) AdjustVolume(delta float64) {
 type fakeClockService struct{ time string }
 
 func (f *fakeClockService) Now() string { return f.time }
+
+type fakeDatePickerService struct{ launchCount int }
+
+func (f *fakeDatePickerService) LaunchDatePicker() error {
+	f.launchCount++
+	return nil
+}
 
 type fakeRAMService struct {
 	usedGB  float64

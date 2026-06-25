@@ -21,6 +21,11 @@ type ClockService interface {
 	Now() string
 }
 
+// DatePickerService launches the datepicker popup.
+type DatePickerService interface {
+	LaunchDatePicker() error
+}
+
 // RAMService provides memory usage readings.
 type RAMService interface {
 	RAM() (usedGB, totalGB float64, pct int, err error)

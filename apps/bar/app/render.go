@@ -87,6 +87,7 @@ type Config struct {
 	VolumeService       services.VolumeService
 	MicService          services.MicService
 	ClockService        services.ClockService
+	DatePickerService   services.DatePickerService
 	TrayService         services.TrayService
 	MonitorService      services.MonitorService
 
@@ -122,7 +123,7 @@ func New(cfg Config) (*App, error) {
 		Notifications:   NewNotifications(cfg.NotificationService),
 		Volume:          NewVolume(cfg.VolumeService),
 		Microphone:      NewMicrophone(cfg.MicService),
-		DateTime:        NewDateTime(),
+		DateTime:        NewDateTime(cfg.DatePickerService),
 		TrayBar:         NewTrayBar(cfg.TrayService),
 		wmSvc:           cfg.WMService,
 		cpuSvc:          cfg.CPUService,
