@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 
 	adapter "toolkit/adapter/headless"
 	"toolkit/core"
@@ -34,6 +35,12 @@ type Rasterizer struct {
 	// Faces are reused across frames for performance.
 	fontCache map[string]font.Face
 
+	// shadowCache caches rasterized shadow pixel buffers. Shadows with
+	// identical dimensions, radius, blur, offsets, and colour are reused
+	// across frames to avoid re-rendering the multi-pass blur.
+	shadowMu    sync.Mutex
+	shadowCache map[string]*cachedShadow
+
 	// target is an optional pre-allocated buffer reused by Snapshot.
 	// When nil, Snapshot allocates a new buffer each call.
 	target *adapter.PixelBuffer
@@ -48,6 +55,7 @@ func NewRasterizer(registry *styles.Registry, fontProvider font.Provider) *Raste
 		fontProvider:       fontProvider,
 		cursorBlinkVisible: true,
 		fontCache:          make(map[string]font.Face),
+		shadowCache:        make(map[string]*cachedShadow),
 	}
 }
 
@@ -104,7 +112,7 @@ func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	}
 
 	if !rs.Shadow.IsZero() {
-		drawRoundedShadow(buf, rr, rs.Radius, rs.Shadow, cr)
+		r.drawRoundedShadow(buf, rr, rs.Radius, rs.Shadow, cr)
 	}
 
 	fillRR := intersectRect(rr, cr)
@@ -893,21 +901,117 @@ func drawRoundedBorderSegment(buf *adapter.PixelBuffer, strip, outer image.Recta
 	}
 }
 
-func drawRoundedShadow(buf *adapter.PixelBuffer, rr image.Rectangle, radius float64, shadow styles.Shadow, clip image.Rectangle) {
+// cachedShadow stores a pre-rendered shadow pixel buffer for reuse across frames.
+type cachedShadow struct {
+	pixels []byte
+	w, h   int
+}
+
+// shadowCacheKey builds a deterministic cache key from all shadow inputs.
+func shadowCacheKey(w, h int, radius, blur, ox, oy float64, c styles.Color) string {
+	r, g, b, a := c.RGBA()
+	packed := uint32(r)<<24 | uint32(g)<<16 | uint32(b)<<8 | uint32(a)
+	return fmt.Sprintf("%dx%d_r%.1f_b%.1f_o%.1f:%.1f_%08x", w, h, radius, blur, ox, oy, packed)
+}
+
+func (r *Rasterizer) drawRoundedShadow(buf *adapter.PixelBuffer, rr image.Rectangle, radius float64, shadow styles.Shadow, clip image.Rectangle) {
 	_, _, _, a := shadow.Color.RGBA()
 	if a == 0 {
 		return
 	}
+
 	blur := int(math.Round(shadow.Blur))
+	if blur <= 0 && shadow.OffsetX == 0 && shadow.OffsetY == 0 {
+		fillRoundedRect(buf, rr, radius, clip, shadow.Color)
+		return
+	}
+
 	steps := max(1, blur/2+1)
 	xOff := int(math.Round(shadow.OffsetX))
 	yOff := int(math.Round(shadow.OffsetY))
-	for i := steps; i >= 1; i-- {
-		expand := i - 1
-		alphaScale := float64(i) / float64(steps*steps)
-		shadowColor := scaleAlpha(shadow.Color, alphaScale)
-		shadowRect := image.Rect(rr.Min.X+xOff-expand, rr.Min.Y+yOff-expand, rr.Max.X+xOff+expand, rr.Max.Y+yOff+expand)
-		fillRoundedRect(buf, shadowRect, radius+float64(expand), clip, shadowColor)
+
+	// Shadow extends beyond rr by blur on all sides.
+	pad := steps - 1
+	sw := rr.Dx() + 2*pad
+	sh := rr.Dy() + 2*pad
+	if sw <= 0 || sh <= 0 {
+		return
+	}
+
+	key := shadowCacheKey(rr.Dx(), rr.Dy(), radius, shadow.Blur, shadow.OffsetX, shadow.OffsetY, shadow.Color)
+	r.shadowMu.Lock()
+	cached, ok := r.shadowCache[key]
+	r.shadowMu.Unlock()
+
+	if !ok {
+		// Render full multi-step shadow into a temporary buffer.
+		tmpRR := image.Rect(pad, pad, pad+rr.Dx(), pad+rr.Dy())
+		tmpClip := image.Rect(0, 0, sw, sh)
+		tmp := getShadowBuf(sw * sh * 4)
+		tmp.Width = sw
+		tmp.Height = sh
+		for p := range tmp.Pixels {
+			tmp.Pixels[p] = 0
+		}
+
+		for i := steps; i >= 1; i-- {
+			expand := i - 1
+			alphaScale := float64(i) / float64(steps*steps)
+			shadowColor := scaleAlpha(shadow.Color, alphaScale)
+			shadowRect := image.Rect(
+				tmpRR.Min.X+xOff-expand,
+				tmpRR.Min.Y+yOff-expand,
+				tmpRR.Max.X+xOff+expand,
+				tmpRR.Max.Y+yOff+expand,
+			)
+			fillRoundedRect(tmp, shadowRect, radius+float64(expand), tmpClip, shadowColor)
+		}
+
+		// Copy pixels out of the pooled buffer into a dedicated slice.
+		pix := make([]byte, sw*sh*4)
+		copy(pix, tmp.Pixels)
+		cached = &cachedShadow{pixels: pix, w: sw, h: sh}
+
+		r.shadowMu.Lock()
+		r.shadowCache[key] = cached
+		r.shadowMu.Unlock()
+	}
+
+	// Blend cached shadow onto output buffer.
+	blendShadowBuf(buf, cached.pixels, cached.w, cached.h, rr.Min.X-pad, rr.Min.Y-pad, clip)
+}
+
+// shadowBufPool is a pooled temporary buffer for shadow rendering.
+var shadowBufPool = &adapter.PixelBuffer{Pixels: make([]byte, 0, 4<<20)} // 4 MiB initial
+
+func getShadowBuf(size int) *adapter.PixelBuffer {
+	if cap(shadowBufPool.Pixels) < size {
+		shadowBufPool.Pixels = make([]byte, size)
+	}
+	shadowBufPool.Pixels = shadowBufPool.Pixels[:size]
+	return shadowBufPool
+}
+
+// blendShadowBuf blends srcPixels onto dst at position (dx, dy), respecting clip.
+func blendShadowBuf(dst *adapter.PixelBuffer, srcPixels []byte, srcW, srcH, dx, dy int, clip image.Rectangle) {
+	for sy := 0; sy < srcH; sy++ {
+		for sx := 0; sx < srcW; sx++ {
+			px := dx + sx
+			py := dy + sy
+			if px < clip.Min.X || px >= clip.Max.X || py < clip.Min.Y || py >= clip.Max.Y {
+				continue
+			}
+			if px < 0 || px >= dst.Width || py < 0 || py >= dst.Height {
+				continue
+			}
+			si := (sy*srcW + sx) * 4
+			sa := srcPixels[si+3]
+			if sa == 0 {
+				continue
+			}
+			di := (py*dst.Width + px) * 4
+			blendPixel(dst.Pixels, di, srcPixels[si], srcPixels[si+1], srcPixels[si+2], sa)
+		}
 	}
 }
 
@@ -916,7 +1020,7 @@ func scaleAlpha(c styles.Color, scale float64) styles.Color {
 	return styles.NewColor(r, g, b, uint8(math.Round(float64(a)*scale)))
 }
 
-const roundedRectAASamples = 4
+const roundedRectAASamples = 3
 
 type roundedRectGeom struct {
 	x0, y0 float64
