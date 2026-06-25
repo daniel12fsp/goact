@@ -25,6 +25,11 @@ type Workspace struct {
 	// monitorFilter, when non-empty, restricts rendered workspaces to
 	// those whose Output matches this monitor ID.
 	monitorFilter string
+
+	lastDetected, lastWSErr, lastTransient, lastDirty int
+	cachedNoWM                                        *ui.Node
+	cachedErr                                         *ui.Node
+	cachedWS                                          *ui.Node
 }
 
 type cachedButton struct {
@@ -54,49 +59,85 @@ func (w *Workspace) SetMonitorFilter(monitorID string) {
 	w.monitorFilter = monitorID
 }
 
+func (w *Workspace) sameGeneration() bool {
+	return w.WMDetected.Generation() == w.lastDetected && w.Err.Generation() == w.lastWSErr && w.ErrTransient.Generation() == w.lastTransient && w.Dirty.Generation() == w.lastDirty
+}
+
+func (w *Workspace) saveGeneration() {
+	w.lastDetected = w.WMDetected.Generation()
+	w.lastWSErr = w.Err.Generation()
+	w.lastTransient = w.ErrTransient.Generation()
+	w.lastDirty = w.Dirty.Generation()
+}
+
 // Render returns the Workspace render tree per state machine.
 func (w *Workspace) Render(_ interface{}) *ui.Node {
 	detected := w.WMDetected.Get()
 	hasErr := w.Err.Get()
 	transient := w.ErrTransient.Get()
 
-	if !detected {
-		return ui.Row([]ui.Option{
-			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(flex.AlignItemsCenter),
-			ui.ItemHeight(barSegmentHeight),
-			ui.WithInstanceKey("bar:workspace"),
-		},
-			ui.Text("No WM", ui.WithStyle(workspaceNotDetectedStyle), ui.ItemHeight(16)),
-		)
-	}
-
-	if hasErr && !transient {
-		return ui.Row([]ui.Option{
-			ui.WithStyle(workspaceSegmentStyle),
-			ui.AlignItems(flex.AlignItemsCenter),
-			ui.ItemHeight(barSegmentHeight),
-			ui.Gap(4),
-			ui.WithInstanceKey("bar:workspace"),
-		},
-			ui.Image("error.svg", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text("workspace", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed), ui.FontSize(12))), ui.ItemHeight(16)),
-		)
-	}
-
-	if transient {
+	switch {
+	case !detected:
+		return w.renderNoWM()
+	case hasErr && !transient:
+		return w.renderErr()
+	case transient:
 		return nil
+	default:
+		return w.renderWS()
 	}
+}
+
+func (w *Workspace) renderNoWM() *ui.Node {
+	if w.sameGeneration() && w.cachedNoWM != nil {
+		return w.cachedNoWM
+	}
+	w.saveGeneration()
+	w.cachedNoWM = ui.Row([]ui.Option{
+		ui.WithStyle(workspaceSegmentStyle),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.ItemHeight(barSegmentHeight),
+		ui.WithInstanceKey("bar:workspace"),
+	},
+		ui.Text("No WM", ui.WithStyle(workspaceNotDetectedStyle), ui.ItemHeight(16)),
+	)
+	return w.cachedNoWM
+}
+
+func (w *Workspace) renderErr() *ui.Node {
+	if w.sameGeneration() && w.cachedErr != nil {
+		return w.cachedErr
+	}
+	w.saveGeneration()
+	w.cachedErr = ui.Row([]ui.Option{
+		ui.WithStyle(workspaceSegmentStyle),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.ItemHeight(barSegmentHeight),
+		ui.Gap(4),
+		ui.WithInstanceKey("bar:workspace"),
+	},
+		ui.Image("error.svg", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
+		ui.Text("workspace", ui.WithStyle(ui.NewStyle(ui.Foreground(dangerRed), ui.FontSize(12))), ui.ItemHeight(16)),
+	)
+	return w.cachedErr
+}
+
+func (w *Workspace) renderWS() *ui.Node {
+	if w.sameGeneration() && w.cachedWS != nil {
+		return w.cachedWS
+	}
+	w.saveGeneration()
 
 	w.Dirty.Get()
 	ws := w.filterWorkspaces(w.workspaces)
 	if len(ws) == 0 {
-		return ui.Row([]ui.Option{
+		w.cachedWS = ui.Row([]ui.Option{
 			ui.WithStyle(workspaceSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.ItemHeight(barSegmentHeight),
 			ui.WithInstanceKey("bar:workspace"),
 		})
+		return w.cachedWS
 	}
 
 	focusedOutput := ""
@@ -157,13 +198,14 @@ func (w *Workspace) Render(_ interface{}) *ui.Node {
 		))
 	}
 
-	return ui.Row([]ui.Option{
+	w.cachedWS = ui.Row([]ui.Option{
 		ui.WithStyle(workspaceSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.Gap(segmentGap),
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:workspace"),
 	}, children...)
+	return w.cachedWS
 }
 
 func (w *Workspace) refresh() {

@@ -9,6 +9,9 @@ import (
 // DateTime renders the current time from a signal.
 type DateTime struct {
 	Time *signal.Signal[string]
+
+	lastTime int
+	cached   *ui.Node
 }
 
 // NewDateTime creates a DateTime component.
@@ -20,8 +23,13 @@ func NewDateTime() *DateTime {
 
 // Render returns the datetime render tree.
 func (d *DateTime) Render(_ interface{}) *ui.Node {
+	if d.Time.Generation() == d.lastTime && d.cached != nil {
+		return d.cached
+	}
+	d.lastTime = d.Time.Generation()
+
 	label := d.Time.Get()
-	return ui.Row([]ui.Option{
+	d.cached = ui.Row([]ui.Option{
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -30,4 +38,5 @@ func (d *DateTime) Render(_ interface{}) *ui.Node {
 	},
 		ui.Text(label, ui.WithStyle(dtTextStyle), ui.ItemHeight(16)),
 	)
+	return d.cached
 }

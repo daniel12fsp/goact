@@ -20,6 +20,9 @@ type RAM struct {
 
 	lastBlink time.Time
 	blinkOn   bool
+
+	lastUsedGB, lastTotalGB, lastPct, lastMetrics, lastErr int
+	cached                                                 *ui.Node
 }
 
 // NewRAM creates a RAM component.
@@ -38,16 +41,28 @@ func (r *RAM) Render(_ interface{}) *ui.Node {
 	hasErr := r.Err.Get()
 	hasMetrics := r.HasMetrics.Get()
 
+	// High-usage blink: always re-render because blink state depends on wall time.
+	pct := r.Percentage.Get()
+	blinking := !hasErr && hasMetrics && pct >= 80
+	if !blinking && r.UsedGB.Generation() == r.lastUsedGB && r.TotalGB.Generation() == r.lastTotalGB && r.Percentage.Generation() == r.lastPct && r.HasMetrics.Generation() == r.lastMetrics && r.Err.Generation() == r.lastErr && r.cached != nil {
+		return r.cached
+	}
+	r.lastUsedGB = r.UsedGB.Generation()
+	r.lastTotalGB = r.TotalGB.Generation()
+	r.lastPct = r.Percentage.Generation()
+	r.lastMetrics = r.HasMetrics.Generation()
+	r.lastErr = r.Err.Generation()
+
 	if hasErr || !hasMetrics {
-		return errorRow("ram.svg")
+		r.cached = errorRow("ram.svg")
+		return r.cached
 	}
 
 	usedGB := r.UsedGB.Get()
 	totalGB := r.TotalGB.Get()
-	pct := r.Percentage.Get()
 
 	if totalGB == 0 {
-		return ui.Row([]ui.Option{
+		r.cached = ui.Row([]ui.Option{
 			ui.WithStyle(ramSegmentStyle),
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.JustifyContent(flex.JustifyCenter),
@@ -56,15 +71,17 @@ func (r *RAM) Render(_ interface{}) *ui.Node {
 		},
 			ui.Text("0%", ui.WithStyle(ramTextStyle), ui.ItemHeight(16)),
 		)
+		return r.cached
 	}
 
 	if pct < 80 {
 		r.blinkOn = false
 		r.lastBlink = time.Time{}
 		label := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, pct)
-		return metricRow("ram.svg", label,
+		r.cached = metricRow("ram.svg", label,
 			ramSegmentStyle, ramIconStyle, ramTextStyle,
 			"bar:ram")
+		return r.cached
 	}
 
 	now := time.Now()
@@ -84,7 +101,8 @@ func (r *RAM) Render(_ interface{}) *ui.Node {
 		iconStyle = ui.NewStyle(ui.Foreground(dangerRed), ui.Radius(0))
 	}
 
-	return metricRowWithStyles("ram.svg", label,
+	r.cached = metricRowWithStyles("ram.svg", label,
 		ramSegmentStyle, iconStyle, textStyle,
 		"bar:ram")
+	return r.cached
 }

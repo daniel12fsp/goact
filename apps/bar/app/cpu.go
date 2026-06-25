@@ -15,6 +15,9 @@ type CPU struct {
 	Err      *signal.Signal[bool]
 
 	pollCount int
+
+	lastUsage, lastHasUsage, lastErr int
+	cached                           *ui.Node
 }
 
 // NewCPU creates a CPU component.
@@ -41,15 +44,24 @@ func (c *CPU) Update(usage float64, err bool) {
 
 // Render returns the CPU render tree.
 func (c *CPU) Render(_ interface{}) *ui.Node {
+	if c.Usage.Generation() == c.lastUsage && c.HasUsage.Generation() == c.lastHasUsage && c.Err.Generation() == c.lastErr && c.cached != nil {
+		return c.cached
+	}
+	c.lastUsage = c.Usage.Generation()
+	c.lastHasUsage = c.HasUsage.Generation()
+	c.lastErr = c.Err.Generation()
+
 	hasErr := c.Err.Get()
 	hasUsage := c.HasUsage.Get()
 
 	if hasErr || !hasUsage {
-		return errorRow("cpu.svg")
+		c.cached = errorRow("cpu.svg")
+		return c.cached
 	}
 
 	usage := c.Usage.Get()
-	return metricRow("cpu.svg", fmt.Sprintf("%.0f%%", usage),
+	c.cached = metricRow("cpu.svg", fmt.Sprintf("%.0f%%", usage),
 		cpuSegmentStyle, cpuIconStyle, cpuTextStyle,
 		"bar:cpu")
+	return c.cached
 }

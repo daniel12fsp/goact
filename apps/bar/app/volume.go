@@ -16,6 +16,9 @@ type Volume struct {
 	Muted *signal.Signal[bool]
 	Err   *signal.Signal[bool]
 	svc   services.VolumeService
+
+	lastLevel, lastMuted, lastErr int
+	cached                        *ui.Node
 }
 
 // NewVolume creates a Volume component.
@@ -30,12 +33,20 @@ func NewVolume(svc services.VolumeService) *Volume {
 
 // Render returns the volume render tree per state machine.
 func (v *Volume) Render(_ interface{}) *ui.Node {
+	if v.Level.Generation() == v.lastLevel && v.Muted.Generation() == v.lastMuted && v.Err.Generation() == v.lastErr && v.cached != nil {
+		return v.cached
+	}
+	v.lastLevel = v.Level.Generation()
+	v.lastMuted = v.Muted.Generation()
+	v.lastErr = v.Err.Generation()
+
 	level := v.Level.Get()
 	muted := v.Muted.Get()
 	hasErr := v.Err.Get()
 
 	if hasErr {
-		return errorRow("volume-muted.svg")
+		v.cached = errorRow("volume-muted.svg")
+		return v.cached
 	}
 
 	iconSource := iconForLevel(level, muted)
@@ -50,7 +61,7 @@ func (v *Volume) Render(_ interface{}) *ui.Node {
 
 	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemHeight(16))
 
-	return ui.Row([]ui.Option{
+	v.cached = ui.Row([]ui.Option{
 		ui.WithStyle(volumeSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -80,6 +91,7 @@ func (v *Volume) Render(_ interface{}) *ui.Node {
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:volume-icon")),
 		textNode,
 	)
+	return v.cached
 }
 
 // refresh immediately re-reads the current volume state from the service

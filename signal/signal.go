@@ -10,6 +10,7 @@ import (
 type Signal[T comparable] struct {
 	mu     sync.Mutex
 	value  T
+	gen    int
 	closed bool
 	subs   []func()
 }
@@ -39,6 +40,16 @@ func (s *Signal[T]) Get() T {
 	return v
 }
 
+// Generation returns a monotonically-increasing counter that changes on every
+// successful Set. Components can use this to detect whether a signal changed
+// since the last render and skip re-rendering when unchanged.
+func (s *Signal[T]) Generation() int {
+	s.mu.Lock()
+	g := s.gen
+	s.mu.Unlock()
+	return g
+}
+
 // Set updates the value. No-op if closed or the new value equals the current value.
 func (s *Signal[T]) Set(v T) {
 	s.mu.Lock()
@@ -47,6 +58,7 @@ func (s *Signal[T]) Set(v T) {
 		return
 	}
 	s.value = v
+	s.gen++
 	subs := make([]func(), len(s.subs))
 	copy(subs, s.subs)
 	s.mu.Unlock()
