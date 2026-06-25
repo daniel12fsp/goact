@@ -95,6 +95,34 @@ func TestDriverConfigureNotifyUpdatesWindowSize(t *testing.T) {
 	}
 }
 
+func TestDriverOutsideButtonPressEmitsClose(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+
+	t.Setenv("DISPLAY", xh.Display())
+
+	d := NewDriver()
+	if err := d.Init(core.WindowConfig{Width: 320, Height: 240, Title: "outside-click-test", CloseOnOutsideClick: true}); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer d.Close()
+
+	d.mu.Lock()
+	d.processX11Event(xproto.ButtonPressEvent{RootX: 0, RootY: 0, Detail: xproto.ButtonIndex1})
+	events := append([]core.Event(nil), d.events...)
+	d.mu.Unlock()
+
+	if len(events) != 1 || events[0].Type != core.EventClose {
+		t.Fatalf("events = %#v, want one close event", events)
+	}
+}
+
 // TestDriverInitWithConfig verifies that Init with different configs works.
 func TestDriverInitWithConfig(t *testing.T) {
 	runWithXvfb := func(t *testing.T, fn func(*Driver)) {
@@ -222,6 +250,45 @@ func TestDriverCreateImage(t *testing.T) {
 	_, err := d.CreateImage(core.ImageData{})
 	if err == nil {
 		t.Fatal("CreateImage: expected error for unsupported operation")
+	}
+}
+
+func TestPointerButtonMaskDown(t *testing.T) {
+	t.Parallel()
+	if pointerButtonMaskDown(0) {
+		t.Fatal("zero mask reported button down")
+	}
+	if !pointerButtonMaskDown(xproto.KeyButMaskButton1) {
+		t.Fatal("button1 mask not reported down")
+	}
+	if !pointerButtonMaskDown(xproto.KeyButMaskButton3) {
+		t.Fatal("button3 mask not reported down")
+	}
+}
+
+func TestPointInsideWindow(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		x    int
+		y    int
+		want bool
+	}{
+		{name: "top-left", x: 10, y: 20, want: true},
+		{name: "inside", x: 109, y: 219, want: true},
+		{name: "left", x: 9, y: 20, want: false},
+		{name: "top", x: 10, y: 19, want: false},
+		{name: "right-edge-exclusive", x: 110, y: 20, want: false},
+		{name: "bottom-edge-exclusive", x: 10, y: 220, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := pointInsideWindow(tt.x, tt.y, 10, 20, 100, 200)
+			if got != tt.want {
+				t.Fatalf("pointInsideWindow(%d, %d) = %v, want %v", tt.x, tt.y, got, tt.want)
+			}
+		})
 	}
 }
 

@@ -31,12 +31,12 @@ notify-send → D-Bus (org.freedesktop.Notifications) → Daemon
 
 | Key          | Action                          |
 | ------------ | ------------------------------- |
-| Escape       | Close window                    |
-| ArrowUp/Down | Move selection (wraps)          |
-| Enter        | See/activate notification, close |
-| Delete       | Dismiss selected notification   |
-| r            | Refresh from daemon             |
-| Blur         | Close window                    |
+| Escape        | Close window                     |
+| Outside click | Close window                     |
+| ArrowUp/Down  | Move selection (wraps)           |
+| Enter         | See/activate notification, close |
+| Delete        | Dismiss selected notification    |
+| r             | Refresh from daemon              |
 
 ## Daemon (notification-daemon)
 
@@ -53,6 +53,7 @@ Socket protocol (matches existing Python daemon):
 | `delm`            | `delm:<csv>\n`   | (none)           |
 | `dela`            | `dela:<app>\n`   | (none)           |
 | `see`             | `see:<id>\n`     | (none)           |
+| `clear`           | `clear\n`        | (none)           |
 
 Queue persisted to `~/.cache/rofication/notifications.json`.
 Cleanup runs on every socket request + every 10s ticker.
@@ -78,7 +79,7 @@ Flags:
 
 Framework app. 480×600 floating popup. Dark theme.
 Shows notification list with: app icon (async loaded, 24×24), urgency dot, timestamp, summary, body.
-Polls daemon every 2 seconds via Unix socket.
+Polls daemon every 2 seconds via Unix socket. Closing the GUI clears the daemon queue and persisted JSON.
 
 ### Build
 

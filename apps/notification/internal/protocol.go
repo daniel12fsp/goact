@@ -13,10 +13,11 @@ var (
 
 // Socket commands (no colon suffix — colon added during send).
 const (
-	CmdNum  = "num"
-	CmdList = "list"
-	CmdDel  = "del"
-	CmdDelM = "delm"
-	CmdDelA = "dela"
-	CmdSee  = "see"
+	CmdNum   = "num"
+	CmdList  = "list"
+	CmdDel   = "del"
+	CmdDelM  = "delm"
+	CmdDelA  = "dela"
+	CmdSee   = "see"
+	CmdClear = "clear"
 )

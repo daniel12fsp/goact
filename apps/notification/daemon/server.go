@@ -19,14 +19,21 @@ type Server struct {
 	listener   net.Listener
 	queue      *NotificationQueue
 	socketPath string
+	queueFile  string
 	wg         sync.WaitGroup
 }
 
 // NewServer creates a socket server bound to the given path.
 func NewServer(queue *NotificationQueue, socketPath string) *Server {
+	return NewServerWithQueueFile(queue, socketPath, "")
+}
+
+// NewServerWithQueueFile creates a socket server that persists clear commands.
+func NewServerWithQueueFile(queue *NotificationQueue, socketPath, queueFile string) *Server {
 	return &Server{
 		queue:      queue,
 		socketPath: socketPath,
+		queueFile:  queueFile,
 	}
 }
 
@@ -108,6 +115,9 @@ func (s *Server) handleConn(conn net.Conn) {
 		s.queue.RemoveAll(ids)
 	case internal.CmdDelA:
 		s.queue.RemoveByApp(arg)
+	case internal.CmdClear:
+		s.queue.Clear()
+		s.saveQueueAfterClear()
 	case internal.CmdSee:
 		id, err := strconv.ParseUint(arg, 10, 32)
 		if err != nil {
@@ -117,6 +127,15 @@ func (s *Server) handleConn(conn net.Conn) {
 		s.queue.See(uint32(id))
 	default:
 		slog.Warn("Unknown command", "cmd", cmd)
+	}
+}
+
+func (s *Server) saveQueueAfterClear() {
+	if s.queueFile == "" {
+		return
+	}
+	if err := s.queue.Save(s.queueFile); err != nil {
+		slog.Error("Failed to persist cleared notification queue", "path", s.queueFile, "error", err)
 	}
 }
 

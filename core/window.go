@@ -18,6 +18,12 @@ type WindowConfig struct {
 	// for floating/composited windows.
 	ARGBVisual bool
 
+	// CloseOnOutsideClick requests a platform close event when a mouse click
+	// moves focus outside this window. Platforms that cannot distinguish the
+	// cause of focus loss should ignore this flag instead of treating blur as
+	// close.
+	CloseOnOutsideClick bool
+
 	// MonitorX, MonitorY, MonitorW, MonitorH specify the monitor's geometry
 	// for per-display window positioning. When MonitorW > 0, the driver uses
 	// these values instead of querying the primary screen geometry.

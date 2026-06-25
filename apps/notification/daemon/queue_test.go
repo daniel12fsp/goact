@@ -120,6 +120,28 @@ func TestQueueRemoveByApp(t *testing.T) {
 	}
 }
 
+func TestQueueClear(t *testing.T) {
+	q := NewQueue()
+	q.Put(&internal.Notification{Application: "app-a"})
+	q.Put(&internal.Notification{Application: "app-b"})
+	closed := 0
+	q.OnClosed = func(*internal.Notification, internal.CloseReason) { closed++ }
+
+	q.Clear()
+
+	if total, _ := q.Count(); total != 0 {
+		t.Fatalf("count after clear = %d, want 0", total)
+	}
+	if closed != 2 {
+		t.Fatalf("closed callbacks = %d, want 2", closed)
+	}
+	n := &internal.Notification{Application: "app-c"}
+	q.Put(n)
+	if n.ID != 1 {
+		t.Fatalf("next ID after clear = %d, want 1", n.ID)
+	}
+}
+
 func TestQueueSee(t *testing.T) {
 	q := NewQueue()
 	var seen *internal.Notification

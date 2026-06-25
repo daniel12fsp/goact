@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"sync"
 	"time"
 
 	"toolkit/apps/notification/internal"
@@ -38,6 +40,8 @@ type App struct {
 	refreshTick *signal.Signal[int]
 	requestStop func()
 	stopPoll    chan struct{}
+	closeOnce   sync.Once
+	closeErr    error
 }
 
 // New creates a notification GUI app.
@@ -80,13 +84,23 @@ func (a *App) DefaultSize() (string, string) { return "480px", "600px" }
 // WindowPlacement returns PlaceFloatingCentered for an undecorated floating popup.
 func (a *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingCentered }
 
+// CloseOnOutsideClick requests close only for real outside pointer clicks, not blur.
+func (a *App) CloseOnOutsideClick() bool { return true }
+
 // NodeIdentity returns the app identity for event routing.
 func (a *App) NodeIdentity() string { return appKey }
 
-// Close releases resources.
+// Close clears notifications and releases resources.
 func (a *App) Close() error {
-	close(a.stopPoll)
-	return nil
+	a.closeOnce.Do(func() {
+		if a.client != nil {
+			if err := a.client.Clear(); err != nil {
+				a.closeErr = fmt.Errorf("notification close clear: %w", err)
+			}
+		}
+		close(a.stopPoll)
+	})
+	return a.closeErr
 }
 
 // SetRequestClose receives the framework runtime close callback.
@@ -111,7 +125,7 @@ func (a *App) Render(vp flex.Rect) *ui.Node {
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
 		ui.OnKeyDown(a.handleKeyDown),
-		ui.OnBlur(func(evt render.Event) { a.requestClose() }),
+		ui.OnClose(func(evt render.Event) { a.requestClose() }),
 	},
 		// Header bar.
 		ui.Row([]ui.Option{

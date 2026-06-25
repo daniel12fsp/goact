@@ -108,6 +108,40 @@ func TestServerSee(t *testing.T) {
 	}
 }
 
+func TestServerClear(t *testing.T) {
+	q, sock := setupServer(t)
+	q.Put(&internal.Notification{Application: "a"})
+	q.Put(&internal.Notification{Application: "b"})
+
+	clientSend(t, sock, internal.CmdClear)
+
+	if total, _ := q.Count(); total != 0 {
+		t.Fatalf("count after clear = %d, want 0", total)
+	}
+}
+
+func TestServerClearPersistsEmptyQueue(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "test.sock")
+	queueFile := filepath.Join(dir, internal.QueueFileName)
+	q := NewQueue()
+	q.Put(&internal.Notification{Application: "a"})
+	q.Put(&internal.Notification{Application: "b"})
+
+	srv := NewServerWithQueueFile(q, sock, queueFile)
+	if err := srv.Start(); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	t.Cleanup(func() { srv.Shutdown() })
+
+	clientSend(t, sock, internal.CmdClear)
+
+	loaded := LoadQueue(queueFile)
+	if total, _ := loaded.Count(); total != 0 {
+		t.Fatalf("persisted count after clear = %d, want 0", total)
+	}
+}
+
 func TestServerEmptyCount(t *testing.T) {
 	_, sock := setupServer(t)
 

@@ -86,6 +86,12 @@ type WindowPlacer interface {
 	WindowPlacement() WindowPlacement
 }
 
+// WindowOutsideClickCloser is an optional interface apps implement to request
+// close on actual outside mouse clicks without closing on generic focus loss.
+type WindowOutsideClickCloser interface {
+	CloseOnOutsideClick() bool
+}
+
 // AppPostInit is an optional interface apps implement to receive the
 // window ID after driver initialisation. Use it for lifecycle hooks that
 // depend on a valid window (e.g. embedding a system tray).

@@ -50,7 +50,7 @@ func Run(socketPath, queueDir string, replace, verbose bool) {
 	}
 
 	// Start Unix socket server.
-	server := NewServer(queue, socketPath)
+	server := NewServerWithQueueFile(queue, socketPath, queueFile)
 	if err := server.Start(); err != nil {
 		slog.Error("Failed to start socket server", "error", err)
 		os.Exit(1)

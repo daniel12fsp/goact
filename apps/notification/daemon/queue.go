@@ -165,6 +165,16 @@ func (q *NotificationQueue) RemoveByApp(app string) {
 	}
 }
 
+// Clear deletes all notifications and resets the ID counter.
+func (q *NotificationQueue) Clear() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for id := range q.notifications {
+		q.removeLocked(id)
+	}
+	q.lastID = 1
+}
+
 // See marks a notification as seen (urgency → Normal) and fires OnSeen.
 func (q *NotificationQueue) See(id uint32) {
 	q.mu.Lock()

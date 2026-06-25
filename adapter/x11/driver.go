@@ -194,6 +194,10 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		return ferror.Errorf("x11", "Init", "sync", err)
 	}
 
+	if config.CloseOnOutsideClick {
+		d.enableOutsideClickClose()
+	}
+
 	// Query the X11 keyboard mapping for keysym resolution.
 	km, err := keysym.NewKeymap(conn)
 	if err != nil {
@@ -706,6 +710,110 @@ func routeClipboardXEvent(clip core.Clipboard, xev xgb.Event) bool {
 	return false
 }
 
+func pointerButtonMaskDown(mask uint16) bool {
+	const buttons = uint16(xproto.KeyButMaskButton1 |
+		xproto.KeyButMaskButton2 |
+		xproto.KeyButMaskButton3 |
+		xproto.KeyButMaskButton4 |
+		xproto.KeyButMaskButton5)
+	return mask&buttons != 0
+}
+
+func pointInsideWindow(rootX, rootY, windowX, windowY, width, height int) bool {
+	return rootX >= windowX && rootY >= windowY && rootX < windowX+width && rootY < windowY+height
+}
+
+func (d *Driver) enableOutsideClickClose() {
+	if d.window == nil {
+		return
+	}
+	conn := d.window.Conn()
+	screen := d.window.Screen()
+	if conn == nil || screen == nil {
+		return
+	}
+
+	modifiers := []uint16{0, xproto.ModMaskLock, xproto.ModMask2, xproto.ModMaskLock | xproto.ModMask2}
+	for _, mod := range modifiers {
+		if err := xproto.GrabButtonChecked(
+			conn,
+			true,
+			screen.Root,
+			uint16(xproto.EventMaskButtonPress),
+			xproto.GrabModeAsync,
+			xproto.GrabModeAsync,
+			xproto.WindowNone,
+			xproto.CursorNone,
+			xproto.ButtonIndexAny,
+			mod,
+		).Check(); err != nil {
+			core.EmitError("x11 outside click grab", ferror.ErrorfWith("x11", "EnableOutsideClickClose", err, "modifier=%d", mod))
+		}
+	}
+}
+
+type windowRootBounds struct {
+	x      int
+	y      int
+	width  int
+	height int
+	ok     bool
+}
+
+func (d *Driver) windowRootBounds() (windowRootBounds, error) {
+	if d.window == nil {
+		return windowRootBounds{}, nil
+	}
+	conn := d.window.Conn()
+	screen := d.window.Screen()
+	if conn == nil || screen == nil {
+		return windowRootBounds{}, nil
+	}
+
+	origin, err := xproto.TranslateCoordinates(conn, d.window.Window(), screen.Root, 0, 0).Reply()
+	if err != nil {
+		return windowRootBounds{}, ferror.Errorf("x11", "CloseOnOutsideClick", "TranslateCoordinates", err)
+	}
+	if origin == nil || !origin.SameScreen {
+		return windowRootBounds{}, nil
+	}
+
+	width, height := d.window.Size()
+	return windowRootBounds{x: int(origin.DstX), y: int(origin.DstY), width: width, height: height, ok: true}, nil
+}
+
+func (d *Driver) closeOnOutsideRootPoint(rootX, rootY int16) (bool, error) {
+	if !d.cfg.CloseOnOutsideClick {
+		return false, nil
+	}
+	bounds, err := d.windowRootBounds()
+	if err != nil || !bounds.ok {
+		return false, err
+	}
+	return !pointInsideWindow(int(rootX), int(rootY), bounds.x, bounds.y, bounds.width, bounds.height), nil
+}
+
+func (d *Driver) closeOnOutsidePointerFocusOut() (bool, error) {
+	if !d.cfg.CloseOnOutsideClick || d.window == nil {
+		return false, nil
+	}
+	conn := d.window.Conn()
+	screen := d.window.Screen()
+	if conn == nil || screen == nil {
+		return false, nil
+	}
+
+	pointer, err := xproto.QueryPointer(conn, screen.Root).Reply()
+	if err != nil {
+		return false, ferror.Errorf("x11", "CloseOnOutsideClick", "QueryPointer", err)
+	}
+	if pointer == nil || !pointer.SameScreen || !pointerButtonMaskDown(pointer.Mask) {
+		return false, nil
+	}
+
+	return d.closeOnOutsideRootPoint(pointer.RootX, pointer.RootY)
+}
+
 func (d *Driver) processX11Event(xev xgb.Event) {
 	if cm, ok := xev.(xproto.ClientMessageEvent); ok {
 		if isDeleteWindowEvent(cm) {
@@ -720,6 +828,26 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 	// Route selection events to clipboard.
 	if routeClipboardXEvent(d.clipboard, xev) {
 		return
+	}
+
+	if bp, ok := xev.(xproto.ButtonPressEvent); ok && d.cfg.CloseOnOutsideClick {
+		closeWindow, err := d.closeOnOutsideRootPoint(bp.RootX, bp.RootY)
+		if err != nil {
+			core.EmitError("x11 outside click close", err)
+		} else if closeWindow {
+			d.events = append(d.events, core.Event{Type: core.EventClose})
+			return
+		}
+	}
+
+	if _, ok := xev.(xproto.FocusOutEvent); ok && d.cfg.CloseOnOutsideClick {
+		closeWindow, err := d.closeOnOutsidePointerFocusOut()
+		if err != nil {
+			core.EmitError("x11 outside click close", err)
+		} else if closeWindow {
+			d.events = append(d.events, core.Event{Type: core.EventClose})
+			return
+		}
 	}
 
 	x11Ev := xgbEventToX11Event(xev)

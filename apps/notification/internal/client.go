@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -102,6 +103,27 @@ func (c *Client) See(id uint32) error {
 	return c.send(CmdSee, fmt.Sprintf("%d", id))
 }
 
+// Clear removes every notification from the daemon queue.
+func (c *Client) Clear() error {
+	notifications, err := c.List()
+	if err != nil {
+		return fmt.Errorf("clear list: %w", err)
+	}
+	ids := make([]uint32, 0, len(notifications))
+	for _, n := range notifications {
+		ids = append(ids, n.ID)
+	}
+	if len(ids) > 0 {
+		if err := c.DeleteMulti(ids); err != nil {
+			return fmt.Errorf("clear delete: %w", err)
+		}
+	}
+	if err := c.send(CmdClear, ""); err != nil {
+		return fmt.Errorf("clear persist: %w", err)
+	}
+	return nil
+}
+
 func (c *Client) dial() (net.Conn, error) {
 	return net.DialTimeout("unix", c.SocketPath, dialTimeout)
 }
@@ -114,9 +136,16 @@ func (c *Client) send(cmd, arg string) error {
 	//nolint:errcheck // best-effort close on return
 	defer conn.Close()
 
-	_, err = fmt.Fprintf(conn, "%s:%s\n", cmd, arg)
+	if arg == "" {
+		_, err = fmt.Fprintf(conn, "%s\n", cmd)
+	} else {
+		_, err = fmt.Fprintf(conn, "%s:%s\n", cmd, arg)
+	}
 	if err != nil {
 		return fmt.Errorf("%s send: %w", cmd, err)
+	}
+	if _, err := io.Copy(io.Discard, conn); err != nil {
+		return fmt.Errorf("%s wait: %w", cmd, err)
 	}
 	return nil
 }
