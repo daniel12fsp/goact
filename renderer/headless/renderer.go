@@ -41,10 +41,11 @@ type Rasterizer struct {
 	shadowMu    sync.Mutex
 	shadowCache map[string]*cachedShadow
 
-	// gradientRampCache caches precomputed gradient colour ramps (256 steps).
-	// Gradient colour interpolation is replaced with an array lookup,
-	// avoiding per-pixel float division and lerpU8 calls.
-	gradientRampCache map[string][256]styles.Color
+	// gradientTextureCache caches precomputed gradient textures as RGBA pixel
+	// strips. A texture is a 1D array of pixels along the gradient direction.
+	// This replaces per-pixel gradient colour computation with a simple byte
+	// lookup. Opaque textures skip blendPixel entirely (direct write).
+	gradientTextureCache map[string]*gradientTexture
 
 	// target is an optional pre-allocated buffer reused by Snapshot.
 	// When nil, Snapshot allocates a new buffer each call.
@@ -56,12 +57,12 @@ type Rasterizer struct {
 // text ops render nothing). Cursor blink starts visible.
 func NewRasterizer(registry *styles.Registry, fontProvider font.Provider) *Rasterizer {
 	return &Rasterizer{
-		registry:           registry,
-		fontProvider:       fontProvider,
-		cursorBlinkVisible: true,
-		fontCache:          make(map[string]font.Face),
-		shadowCache:        make(map[string]*cachedShadow),
-		gradientRampCache:  make(map[string][256]styles.Color),
+		registry:             registry,
+		fontProvider:         fontProvider,
+		cursorBlinkVisible:   true,
+		fontCache:            make(map[string]font.Face),
+		shadowCache:          make(map[string]*cachedShadow),
+		gradientTextureCache: make(map[string]*gradientTexture),
 	}
 }
 
@@ -772,103 +773,80 @@ func fillRoundedRect(buf *adapter.PixelBuffer, rr image.Rectangle, radius float6
 	}
 }
 
-func (r *Rasterizer) fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
-	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
-		return
-	}
-	ramp := r.getGradientRamp(gradient)
-	if radius <= 0 {
-		for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
-			for x := clipped.Min.X; x < clipped.Max.X; x++ {
-				t := gradientPosition(full, x, y, gradient.Direction)
-				c := rampLookup(ramp, t)
-				r, g, b, a := c.RGBA()
-				idx := (y*buf.Width + x) * 4
-				blendPixel(buf.Pixels, idx, r, g, b, a)
-			}
-		}
-		return
-	}
-	geom := roundedRectGeometry(full, radius)
-	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
-		for x := clipped.Min.X; x < clipped.Max.X; x++ {
-			coverage := roundedRectCoverage(x, y, geom)
-			if coverage <= 0 {
-				continue
-			}
-			t := gradientPosition(full, x, y, gradient.Direction)
-			c := rampLookup(ramp, t)
-			r, g, b, a := c.RGBA()
-			idx := (y*buf.Width + x) * 4
-			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
-		}
-	}
+// gradientTexture is a precomputed 1D strip of RGBA pixels along the gradient
+// direction. It replaces per-pixel ramp lookup and colour interpolation with a
+// byte-array lookup. When opaque is true, all pixels have alpha=255 and
+// blendPixel can be skipped entirely (direct write).
+type gradientTexture struct {
+	pixels []byte // RGBA, len = length*4
+	length int    // pixel count along the gradient direction
+	opaque bool   // true when every stop colour has alpha=255
 }
 
-// getGradientRamp returns a 256-step precomputed colour ramp for the gradient.
-// The ramp is cached per unique gradient specification.
-func (r *Rasterizer) getGradientRamp(gradient styles.Gradient) [256]styles.Color {
-	key := gradientRampKey(gradient)
-	if ramp, ok := r.gradientRampCache[key]; ok {
-		return ramp
-	}
-	var ramp [256]styles.Color
-	for i := 0; i < 256; i++ {
-		t := float64(i) / 255.0
-		ramp[i] = gradientColorForPosition(t, gradient)
-	}
-	r.gradientRampCache[key] = ramp
-	return ramp
-}
-
-// gradientRampKey builds a deterministic cache key from a gradient spec.
-func gradientRampKey(gradient styles.Gradient) string {
+// gradientTextureKey builds a cache key that distinguishes gradient spec,
+// direction, and size along that direction (w for horizontal, h for vertical).
+func gradientTextureKey(gradient styles.Gradient, w, h int) string {
 	fr, fg, fb, fa := gradient.From.RGBA()
 	tr, tg, tb, ta := gradient.To.RGBA()
-	key := fmt.Sprintf("grad_%02x%02x%02x%02x_%02x%02x%02x%02x", fr, fg, fb, fa, tr, tg, tb, ta)
+	var b strings.Builder
+	b.Grow(128)
+	fmt.Fprintf(&b, "gt_%02x%02x%02x%02x_%02x%02x%02x%02x_%d", fr, fg, fb, fa, tr, tg, tb, ta, gradient.Direction)
 	for _, stop := range gradient.Stops {
 		sr, sg, sb, sa := stop.Color.RGBA()
-		key += fmt.Sprintf("_%d_%02x%02x%02x%02x", int(stop.Offset*1000), sr, sg, sb, sa)
+		fmt.Fprintf(&b, "_%d_%02x%02x%02x%02x", int(stop.Offset*1000), sr, sg, sb, sa)
 	}
-	return key
+	fmt.Fprintf(&b, "_%dx%d", w, h)
+	return b.String()
 }
 
-// rampLookup returns the colour from a precomputed ramp at position t [0,1].
-func rampLookup(ramp [256]styles.Color, t float64) styles.Color {
-	if t <= 0 {
-		return ramp[0]
+// getGradientTexture returns a cached or newly built gradient texture for the
+// given gradient and bounding rectangle dimensions.
+func (r *Rasterizer) getGradientTexture(gradient styles.Gradient, w, h int) *gradientTexture {
+	key := gradientTextureKey(gradient, w, h)
+	if gt, ok := r.gradientTextureCache[key]; ok {
+		return gt
 	}
-	if t >= 1 {
-		return ramp[255]
-	}
-	return ramp[int(t*255.0)]
-}
 
-func gradientPosition(rr image.Rectangle, x, y int, direction styles.GradientDirection) float64 {
-	switch direction {
-	case styles.GradientRight:
-		return axisPosition(x, rr.Min.X, rr.Dx())
-	case styles.GradientUp:
-		return 1 - axisPosition(y, rr.Min.Y, rr.Dy())
-	case styles.GradientLeft:
-		return 1 - axisPosition(x, rr.Min.X, rr.Dx())
+	var length int
+	switch gradient.Direction {
+	case styles.GradientDown, styles.GradientUp:
+		length = h
 	default:
-		return axisPosition(y, rr.Min.Y, rr.Dy())
+		length = w
 	}
+	if length <= 0 {
+		length = 1
+	}
+
+	pixels := make([]byte, length*4)
+	allOpaque := true
+	for i := 0; i < length; i++ {
+		t := float64(i) / float64(length-1)
+		if length == 1 {
+			t = 0
+		}
+		c := gradientColorAt(gradient, t)
+		rv, gv, bv, av := c.RGBA()
+		if av != 255 {
+			allOpaque = false
+		}
+		off := i * 4
+		pixels[off+0] = rv
+		pixels[off+1] = gv
+		pixels[off+2] = bv
+		pixels[off+3] = av
+	}
+
+	gt := &gradientTexture{pixels: pixels, length: length, opaque: allOpaque}
+	r.gradientTextureCache[key] = gt
+	return gt
 }
 
-func axisPosition(value, origin, length int) float64 {
-	denom := length - 1
-	if denom <= 0 {
-		return 0
-	}
-	return float64(value-origin) / float64(denom)
-}
-
-func gradientColorForPosition(t float64, gradient styles.Gradient) styles.Color {
+// gradientColorAt returns the interpolated colour at position t [0,1].
+func gradientColorAt(gradient styles.Gradient, t float64) styles.Color {
 	stops := gradient.Stops
 	if len(stops) == 0 {
-		return interpolateColor(gradient.From, gradient.To, t)
+		return lerpColor(gradient.From, gradient.To, t)
 	}
 	if t <= stops[0].Offset {
 		return stops[0].Color
@@ -881,16 +859,116 @@ func gradientColorForPosition(t float64, gradient styles.Gradient) styles.Color 
 			if span <= 0 {
 				return next.Color
 			}
-			return interpolateColor(prev.Color, next.Color, (t-prev.Offset)/span)
+			return lerpColor(prev.Color, next.Color, (t-prev.Offset)/span)
 		}
 	}
 	return stops[len(stops)-1].Color
 }
 
-func interpolateColor(from, to styles.Color, t float64) styles.Color {
+// lerpColor linearly interpolates between two colours.
+func lerpColor(from, to styles.Color, t float64) styles.Color {
 	fr, fg, fb, fa := from.RGBA()
 	tr, tg, tb, ta := to.RGBA()
 	return styles.NewColor(lerpU8(fr, tr, t), lerpU8(fg, tg, t), lerpU8(fb, tb, t), lerpU8(fa, ta, t))
+}
+
+func (r *Rasterizer) fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
+	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
+		return
+	}
+	tex := r.getGradientTexture(gradient, full.Dx(), full.Dy())
+
+	if radius <= 0 {
+		r.fillLinearGradientNoRadius(buf, full, clipped, gradient, tex)
+		return
+	}
+	r.fillLinearGradientRadius(buf, full, clipped, radius, gradient, tex)
+}
+
+// fillLinearGradientNoRadius fills a non-rounded rectangle with a gradient.
+func (r *Rasterizer) fillLinearGradientNoRadius(buf *adapter.PixelBuffer, full, clipped image.Rectangle, gradient styles.Gradient, tex *gradientTexture) {
+	if tex.opaque {
+		r.fillLinearGradientOpaque(buf, full, clipped, gradient, tex)
+		return
+	}
+	direction := gradient.Direction
+	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
+		for x := clipped.Min.X; x < clipped.Max.X; x++ {
+			ti := gradientTexIndex(direction, full, x, y, tex.length)
+			off := ti * 4
+			idx := (y*buf.Width + x) * 4
+			blendPixel(buf.Pixels, idx, tex.pixels[off+0], tex.pixels[off+1], tex.pixels[off+2], tex.pixels[off+3])
+		}
+	}
+}
+
+// fillLinearGradientOpaque fills a non-rounded rectangle with an opaque
+// gradient, writing pixels directly without alpha blending.
+func (r *Rasterizer) fillLinearGradientOpaque(buf *adapter.PixelBuffer, full, clipped image.Rectangle, gradient styles.Gradient, tex *gradientTexture) {
+	direction := gradient.Direction
+	rowStride := buf.Width * 4
+	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
+		rowBase := y * rowStride
+		for x := clipped.Min.X; x < clipped.Max.X; x++ {
+			ti := gradientTexIndex(direction, full, x, y, tex.length)
+			off := ti * 4
+			idx := rowBase + x*4
+			buf.Pixels[idx+0] = tex.pixels[off+0]
+			buf.Pixels[idx+1] = tex.pixels[off+1]
+			buf.Pixels[idx+2] = tex.pixels[off+2]
+			buf.Pixels[idx+3] = 255
+		}
+	}
+}
+
+// fillLinearGradientRadius fills a rounded rectangle with a gradient,
+// using per-pixel coverage for anti-aliased edges.
+func (r *Rasterizer) fillLinearGradientRadius(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient, tex *gradientTexture) {
+	geom := roundedRectGeometry(full, radius)
+	direction := gradient.Direction
+	for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
+		for x := clipped.Min.X; x < clipped.Max.X; x++ {
+			coverage := roundedRectCoverage(x, y, geom)
+			if coverage <= 0 {
+				continue
+			}
+			ti := gradientTexIndex(direction, full, x, y, tex.length)
+			off := ti * 4
+			a := tex.pixels[off+3]
+			idx := (y*buf.Width + x) * 4
+			if tex.opaque && coverage >= 1 {
+				// Opaque source + full coverage = direct write.
+				buf.Pixels[idx+0] = tex.pixels[off+0]
+				buf.Pixels[idx+1] = tex.pixels[off+1]
+				buf.Pixels[idx+2] = tex.pixels[off+2]
+				buf.Pixels[idx+3] = 255
+			} else {
+				blendPixel(buf.Pixels, idx, tex.pixels[off+0], tex.pixels[off+1], tex.pixels[off+2], scaleAlphaByte(a, coverage))
+			}
+		}
+	}
+}
+
+// gradientTexIndex returns the texture pixel index for a given (x,y) position.
+func gradientTexIndex(direction styles.GradientDirection, full image.Rectangle, x, y, texLen int) int {
+	var pos int
+	switch direction {
+	case styles.GradientRight:
+		pos = x - full.Min.X
+	case styles.GradientUp:
+		pos = full.Max.Y - 1 - y
+	case styles.GradientLeft:
+		pos = full.Max.X - 1 - x
+	default: // GradientDown
+		pos = y - full.Min.Y
+	}
+	if pos <= 0 {
+		return 0
+	}
+	if pos >= texLen-1 {
+		return texLen - 1
+	}
+	return pos
 }
 
 func lerpU8(a, b uint8, t float64) uint8 {
