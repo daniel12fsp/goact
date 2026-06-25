@@ -121,11 +121,6 @@ func lookupBusOwnerPid(conn *dbus.Conn, name string) (int, string, error) {
 	return int(pid), cmd, nil
 }
 
-// Run blocks until the D-Bus connection closes.
-func (s *DBusService) Run() {
-	select {}
-}
-
 // Close releases the D-Bus connection.
 func (s *DBusService) Close() error {
 	if s.conn != nil {
@@ -186,7 +181,7 @@ func (s *DBusService) Notify(
 		deadline := time.Now().Add(time.Duration(expireTimeout) * time.Millisecond)
 		n.Deadline = &deadline
 	} else if expireTimeout == 0 {
-		// -1 means never expire, anything else: use sensible default.
+		// 0 means use server default. -1 (never expire) leaves Deadline nil.
 		deadline := time.Now().Add(5 * time.Second)
 		n.Deadline = &deadline
 	}

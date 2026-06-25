@@ -37,6 +37,12 @@ type BatteryService interface {
 	Battery() (capacity int, status string, err error)
 }
 
+// NotificationService provides notification counts and launches the notification viewer.
+type NotificationService interface {
+	Count() (total, critical int, err error)
+	LaunchViewer() error
+}
+
 // MicService provides microphone volume readings, mute state, and control.
 type MicService interface {
 	Mic() (level float64, muted bool, err error)

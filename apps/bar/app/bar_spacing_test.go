@@ -17,6 +17,9 @@ func TestBarMetricComponentsDSLApplyPadding(t *testing.T) {
 	cpu.Usage.Set(42)
 	cpu.HasUsage.Set(true)
 
+	notifications := barapp.NewNotifications(nil)
+	notifications.Update(2, 0, false)
+
 	ram := barapp.NewRAM()
 	ram.UsedGB.Set(4.1)
 	ram.TotalGB.Set(31.2)
@@ -49,6 +52,7 @@ func TestBarMetricComponentsDSLApplyPadding(t *testing.T) {
 		textIndex int
 	}{
 		{name: "cpu", node: cpu.Render(nil), textIndex: 1},
+		{name: "notifications", node: notifications.Render(nil), textIndex: 1},
 		{name: "ram", node: ram.Render(nil), textIndex: 1},
 		{name: "disk", node: disk.Render(nil), textIndex: 1},
 		{name: "battery", node: battery.Render(nil), textIndex: 1},

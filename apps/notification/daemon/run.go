@@ -22,7 +22,7 @@ func Run(socketPath, queueDir string, replace, verbose bool) {
 
 	// Expand queue dir.
 	dir := queueDir
-	if dir[:2] == "~/" {
+	if len(dir) >= 2 && dir[:2] == "~/" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			slog.Error("Failed to resolve home directory", "error", err)

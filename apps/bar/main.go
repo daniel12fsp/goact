@@ -74,16 +74,17 @@ func main() {
 	}
 
 	framework.Main(app.New(app.Config{
-		WMService:      services.NewSysWM(),
-		CPUService:     services.NewSysCPU(),
-		RAMService:     services.NewSysRAM(),
-		DiskService:    services.NewSysDisk(),
-		BatteryService: services.NewSysBattery(),
-		VolumeService:  services.NewSysVolume(),
-		MicService:     services.NewSysMic(),
-		ClockService:   &sysClockService{clock: sysClock{}, layout: "Mon 01(Jan)/02 03:04:05 PM"},
-		TrayService:    trayBarSvc,
-		TrayHost:       traySvc,
-		MonitorService: monitorSvc,
+		WMService:           services.NewSysWM(),
+		CPUService:          services.NewSysCPU(),
+		RAMService:          services.NewSysRAM(),
+		DiskService:         services.NewSysDisk(),
+		BatteryService:      services.NewSysBattery(),
+		NotificationService: services.NewSysNotification(),
+		VolumeService:       services.NewSysVolume(),
+		MicService:          services.NewSysMic(),
+		ClockService:        &sysClockService{clock: sysClock{}, layout: "Mon 01(Jan)/02 03:04:05 PM"},
+		TrayService:         trayBarSvc,
+		TrayHost:            traySvc,
+		MonitorService:      monitorSvc,
 	}))
 }

@@ -40,13 +40,14 @@ var (
 	activeFocusedBorder = ui.RGBA(88, 241, 229, 255) // #58f1e5
 
 	// Accent colors are reserved for icons/status signals.
-	cpuAccent     = ui.RGBA(244, 204, 96, 255) // #f4cc60 hardware
-	ramAccent     = ui.RGBA(244, 204, 96, 255) // #f4cc60 memory
-	diskAccent    = ui.RGBA(58, 134, 255, 255) // #3a86ff
-	batteryAccent = ui.RGBA(42, 195, 162, 255) // #2ac3a2
-	volumeAccent  = ui.RGBA(88, 241, 229, 255) // #58f1e5
-	micAccent     = ui.RGBA(42, 195, 162, 255) // #2ac3a2
-	dtTextColor   = textPrimary
+	cpuAccent          = ui.RGBA(244, 204, 96, 255) // #f4cc60 hardware
+	ramAccent          = ui.RGBA(244, 204, 96, 255) // #f4cc60 memory
+	diskAccent         = ui.RGBA(58, 134, 255, 255) // #3a86ff
+	batteryAccent      = ui.RGBA(42, 195, 162, 255) // #2ac3a2
+	notificationAccent = ui.RGBA(88, 241, 229, 255) // #58f1e5
+	volumeAccent       = ui.RGBA(88, 241, 229, 255) // #58f1e5
+	micAccent          = ui.RGBA(42, 195, 162, 255) // #2ac3a2
+	dtTextColor        = textPrimary
 )
 
 var (
@@ -149,6 +150,24 @@ var (
 	)
 
 	batteryTextStyle = metricTextStyle
+
+	// ── Notifications ──
+
+	notificationSegmentStyle = segmentBaseStyle
+
+	notificationIconStyle = ui.NewStyle(
+		ui.Foreground(notificationAccent),
+	)
+
+	notificationTextStyle = metricTextStyle
+
+	criticalNotificationTextStyle = ui.NewStyle(
+		ui.Foreground(dangerRed),
+		ui.FontName("Inter"),
+		ui.FontSize(12),
+		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
+	)
 
 	// ── Volume ──
 

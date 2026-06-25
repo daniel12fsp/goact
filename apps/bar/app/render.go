@@ -22,26 +22,28 @@ import (
 // App implements core.MultiSurfaceApp: one bar window per connected monitor.
 // The TrayBar only renders on the primary monitor.
 type App struct {
-	Workspace  *Workspace
-	CPU        *CPU
-	RAM        *RAM
-	Disk       *Disk
-	Battery    *Battery
-	Volume     *Volume
-	Microphone *Microphone
-	DateTime   *DateTime
-	TrayBar    *TrayBar
+	Workspace     *Workspace
+	CPU           *CPU
+	RAM           *RAM
+	Disk          *Disk
+	Battery       *Battery
+	Notifications *Notifications
+	Volume        *Volume
+	Microphone    *Microphone
+	DateTime      *DateTime
+	TrayBar       *TrayBar
 
 	// Service handles used by RunPollers.
-	wmSvc      services.WMService
-	cpuSvc     services.CPUService
-	ramSvc     services.RAMService
-	diskSvc    services.DiskService
-	batterySvc services.BatteryService
-	volumeSvc  services.VolumeService
-	micSvc     services.MicService
-	clockSvc   services.ClockService
-	traySvc    services.TrayService
+	wmSvc           services.WMService
+	cpuSvc          services.CPUService
+	ramSvc          services.RAMService
+	diskSvc         services.DiskService
+	batterySvc      services.BatteryService
+	notificationSvc services.NotificationService
+	volumeSvc       services.VolumeService
+	micSvc          services.MicService
+	clockSvc        services.ClockService
+	traySvc         services.TrayService
 
 	trayHost       TrayHost
 	monitorService services.MonitorService
@@ -76,16 +78,17 @@ func (b *App) OnDriverReady(windowID uintptr) {
 
 // Config holds service implementations and optional overrides.
 type Config struct {
-	WMService      services.WMService
-	CPUService     services.CPUService
-	RAMService     services.RAMService
-	DiskService    services.DiskService
-	BatteryService services.BatteryService
-	VolumeService  services.VolumeService
-	MicService     services.MicService
-	ClockService   services.ClockService
-	TrayService    services.TrayService
-	MonitorService services.MonitorService
+	WMService           services.WMService
+	CPUService          services.CPUService
+	RAMService          services.RAMService
+	DiskService         services.DiskService
+	BatteryService      services.BatteryService
+	NotificationService services.NotificationService
+	VolumeService       services.VolumeService
+	MicService          services.MicService
+	ClockService        services.ClockService
+	TrayService         services.TrayService
+	MonitorService      services.MonitorService
 
 	// TrayHost manages the system tray lifecycle (Start/Stop).
 	// When nil, no tray host is available.
@@ -111,27 +114,29 @@ func New(cfg Config) (*App, error) {
 		mp = DefaultDiskMountPoint
 	}
 	app := &App{
-		Workspace:      NewWorkspace(cfg.WMService),
-		CPU:            NewCPU(),
-		RAM:            NewRAM(),
-		Disk:           NewDisk(),
-		Battery:        NewBattery(),
-		Volume:         NewVolume(cfg.VolumeService),
-		Microphone:     NewMicrophone(cfg.MicService),
-		DateTime:       NewDateTime(),
-		TrayBar:        NewTrayBar(cfg.TrayService),
-		wmSvc:          cfg.WMService,
-		cpuSvc:         cfg.CPUService,
-		ramSvc:         cfg.RAMService,
-		diskSvc:        cfg.DiskService,
-		batterySvc:     cfg.BatteryService,
-		volumeSvc:      cfg.VolumeService,
-		micSvc:         cfg.MicService,
-		clockSvc:       cfg.ClockService,
-		traySvc:        cfg.TrayService,
-		trayHost:       cfg.TrayHost,
-		monitorService: cfg.MonitorService,
-		diskMountPoint: mp,
+		Workspace:       NewWorkspace(cfg.WMService),
+		CPU:             NewCPU(),
+		RAM:             NewRAM(),
+		Disk:            NewDisk(),
+		Battery:         NewBattery(),
+		Notifications:   NewNotifications(cfg.NotificationService),
+		Volume:          NewVolume(cfg.VolumeService),
+		Microphone:      NewMicrophone(cfg.MicService),
+		DateTime:        NewDateTime(),
+		TrayBar:         NewTrayBar(cfg.TrayService),
+		wmSvc:           cfg.WMService,
+		cpuSvc:          cfg.CPUService,
+		ramSvc:          cfg.RAMService,
+		diskSvc:         cfg.DiskService,
+		batterySvc:      cfg.BatteryService,
+		notificationSvc: cfg.NotificationService,
+		volumeSvc:       cfg.VolumeService,
+		micSvc:          cfg.MicService,
+		clockSvc:        cfg.ClockService,
+		traySvc:         cfg.TrayService,
+		trayHost:        cfg.TrayHost,
+		monitorService:  cfg.MonitorService,
+		diskMountPoint:  mp,
 	}
 
 	// Seed initial values.
@@ -193,6 +198,12 @@ func (b *App) seed() {
 			b.Battery.HasInfo.Set(status != "")
 		}
 		b.Battery.Err.Set(err != nil)
+	}
+
+	// Notifications: initial fetch.
+	if b.notificationSvc != nil {
+		total, critical, err := b.notificationSvc.Count()
+		b.Notifications.Update(total, critical, err != nil)
 	}
 
 	// Volume: initial fetch.
@@ -257,6 +268,10 @@ func (b *App) runPollers(ctx context.Context) {
 		if b.traySvc != nil {
 			b.TrayBar.State.Set(b.traySvc.State())
 			b.TrayBar.Count.Set(b.traySvc.Count())
+		}
+		if b.notificationSvc != nil {
+			total, critical, err := b.notificationSvc.Count()
+			b.Notifications.Update(total, critical, err != nil)
 		}
 	})
 
@@ -425,19 +440,26 @@ func (b *App) renderBar(monitorID string, isPrimary bool) *ui.Node {
 	b.Workspace.SetMonitorFilter(monitorID)
 
 	// Build right zone: metrics row + traybar (primary only).
+	metricsChildren := []ui.NodeChild{
+		ui.Child(b.CPU),
+	}
+	if notifications := b.Notifications.Render(nil); notifications != nil {
+		metricsChildren = append(metricsChildren, notifications)
+	}
+	metricsChildren = append(metricsChildren,
+		ui.Child(b.RAM),
+		ui.Child(b.Disk),
+		ui.Child(b.Battery),
+		ui.Child(b.Volume),
+		ui.Child(b.Microphone),
+		ui.Child(b.DateTime),
+	)
+
 	rightChildren := []ui.NodeChild{
 		ui.Row([]ui.Option{
 			ui.AlignItems(flex.AlignItemsCenter),
 			ui.Gap(segmentGap),
-		},
-			ui.Child(b.CPU),
-			ui.Child(b.RAM),
-			ui.Child(b.Disk),
-			ui.Child(b.Battery),
-			ui.Child(b.Volume),
-			ui.Child(b.Microphone),
-			ui.Child(b.DateTime),
-		),
+		}, metricsChildren...),
 	}
 	if isPrimary {
 		if tr := b.TrayBar.Render(nil); tr != nil {

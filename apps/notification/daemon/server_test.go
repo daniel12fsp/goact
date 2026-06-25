@@ -12,7 +12,6 @@ import (
 
 func TestServerCount(t *testing.T) {
 	q, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	q.Put(&internal.Notification{Urgency: internal.UrgencyCritical})
 	q.Put(&internal.Notification{Urgency: internal.UrgencyNormal})
@@ -28,7 +27,6 @@ func TestServerCount(t *testing.T) {
 
 func TestServerList(t *testing.T) {
 	q, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	q.Put(&internal.Notification{Application: "app-a", Summary: "s1"})
 	q.Put(&internal.Notification{Application: "app-b", Summary: "s2"})
@@ -49,7 +47,6 @@ func TestServerList(t *testing.T) {
 
 func TestServerDelete(t *testing.T) {
 	q, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	n := &internal.Notification{Application: "test"}
 	q.Put(n)
@@ -64,7 +61,6 @@ func TestServerDelete(t *testing.T) {
 
 func TestServerDeleteMulti(t *testing.T) {
 	q, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	q.Put(&internal.Notification{Application: "a"})
 	q.Put(&internal.Notification{Application: "b"})
@@ -83,7 +79,6 @@ func TestServerDeleteMulti(t *testing.T) {
 
 func TestServerDeleteAll(t *testing.T) {
 	q, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	q.Put(&internal.Notification{Application: "app-x"})
 	q.Put(&internal.Notification{Application: "app-y"})
@@ -102,7 +97,6 @@ func TestServerDeleteAll(t *testing.T) {
 
 func TestServerSee(t *testing.T) {
 	q, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	n := &internal.Notification{Application: "test", Urgency: internal.UrgencyCritical}
 	q.Put(n)
@@ -116,7 +110,6 @@ func TestServerSee(t *testing.T) {
 
 func TestServerEmptyCount(t *testing.T) {
 	_, sock := setupServer(t)
-	defer cleanupServer(sock)
 
 	total, crit := clientCount(t, sock)
 	if total != 0 || crit != 0 {
@@ -137,10 +130,6 @@ func setupServer(t *testing.T) (*NotificationQueue, string) {
 	t.Cleanup(func() { srv.Shutdown() })
 
 	return q, sock
-}
-
-func cleanupServer(sock string) {
-	// Handled by t.Cleanup in setupServer.
 }
 
 func clientDial(t *testing.T, sock string) net.Conn {

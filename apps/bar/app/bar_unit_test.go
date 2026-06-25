@@ -23,6 +23,7 @@ func TestIconSourcesLoadSVG(t *testing.T) {
 	provider := toolkitimage.DefaultProvider()
 	for _, src := range []string{
 		"cpu.svg",
+		"notification.svg",
 		"volume-muted.svg",
 		"volume-low.svg",
 		"volume-medium.svg",
@@ -174,6 +175,92 @@ func TestCPU_UsageTransition(t *testing.T) {
 		if tp.Content != "25%" {
 			t.Errorf("after hasUsage: %q, want %q", tp.Content, "25%")
 		}
+	}
+}
+
+// ── Notifications ──
+
+func TestNotifications_RenderHiddenWhenEmpty(t *testing.T) {
+	t.Parallel()
+	n := barapp.NewNotifications(nil)
+	if node := n.Render(nil); node != nil {
+		t.Fatalf("empty notifications render = %#v, want nil", node)
+	}
+}
+
+func TestNotifications_RenderCount(t *testing.T) {
+	t.Parallel()
+	n := barapp.NewNotifications(nil)
+	n.Update(3, 0, false)
+
+	node := n.Render(nil)
+	assertVisibleSegment(t, node)
+	if node.InstanceKey != "bar:notifications" {
+		t.Fatalf("instance key = %q, want bar:notifications", node.InstanceKey)
+	}
+	textNode := node.Children[1].(*ui.Node)
+	if tp := textNode.Props.(*ui.TextProps); tp.Content != "3" {
+		t.Fatalf("notification label = %q, want 3", tp.Content)
+	}
+}
+
+func TestNotifications_ClickLaunchesViewer(t *testing.T) {
+	t.Parallel()
+	svc := &fakeNotificationService{total: 3}
+	n := barapp.NewNotifications(svc)
+	n.Update(3, 0, false)
+
+	node := n.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected notification row to have OnClick handler")
+	}
+	fp.OnClick()
+	if svc.launchCount != 1 {
+		t.Fatalf("LaunchViewer called %d times, want 1", svc.launchCount)
+	}
+}
+
+func TestNotifications_UpdateErrorShowsERR(t *testing.T) {
+	t.Parallel()
+	n := barapp.NewNotifications(nil)
+	n.Update(2, 0, false)
+	n.Update(0, 0, true)
+
+	node := n.Render(nil)
+	assertVisibleSegment(t, node)
+	textNode := node.Children[1].(*ui.Node)
+	if tp := textNode.Props.(*ui.TextProps); tp.Content != "ERR" {
+		t.Fatalf("notification label after error = %q, want ERR", tp.Content)
+	}
+}
+
+func TestNotifications_ErrorClickLaunchesViewer(t *testing.T) {
+	t.Parallel()
+	svc := &fakeNotificationService{}
+	n := barapp.NewNotifications(svc)
+	n.Update(0, 0, true)
+
+	node := n.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected notification error row to have OnClick handler")
+	}
+	fp.OnClick()
+	if svc.launchCount != 1 {
+		t.Fatalf("LaunchViewer called %d times, want 1", svc.launchCount)
+	}
+}
+
+func TestNotifications_UpdateErrorBeforeCountShowsERR(t *testing.T) {
+	t.Parallel()
+	n := barapp.NewNotifications(nil)
+	n.Update(0, 0, true)
+	node := n.Render(nil)
+	assertVisibleSegment(t, node)
+	textNode := node.Children[1].(*ui.Node)
+	if tp := textNode.Props.(*ui.TextProps); tp.Content != "ERR" {
+		t.Fatalf("notification label after initial error = %q, want ERR", tp.Content)
 	}
 }
 
@@ -1061,6 +1148,9 @@ func TestBar_ComponentAccessors(t *testing.T) {
 	if b := bar.Battery; b == nil {
 		t.Error("Battery returned nil")
 	}
+	if n := bar.Notifications; n == nil {
+		t.Error("Notifications returned nil")
+	}
 	if m := bar.Microphone; m == nil {
 		t.Error("Microphone returned nil")
 	}
@@ -1162,6 +1252,28 @@ func TestBar_Render(t *testing.T) {
 	// Metrics row should contain 7 segments.
 	if len(metricsRow.Children) != 7 {
 		t.Fatalf("expected 7 metrics, got %d", len(metricsRow.Children))
+	}
+}
+
+func TestBar_RenderPlacesNotificationsAfterCPU(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{
+		NotificationService: &fakeNotificationService{total: 4},
+	})
+	setupAllSignals(bar)
+
+	node := bar.Render(flex.Rect{Width: 1200, Height: 32})
+	rightRow := node.Children[1].(*ui.Node)
+	metricsRow := rightRow.Children[0].(*ui.Node)
+	if len(metricsRow.Children) != 8 {
+		t.Fatalf("metrics children = %d, want 8", len(metricsRow.Children))
+	}
+	notifications, ok := metricsRow.Children[1].(*ui.Node)
+	if !ok {
+		t.Fatalf("metrics child 1 = %T, want notification node", metricsRow.Children[1])
+	}
+	if notifications.InstanceKey != "bar:notifications" {
+		t.Fatalf("metrics child 1 key = %q, want bar:notifications", notifications.InstanceKey)
 	}
 }
 
@@ -1312,6 +1424,22 @@ type fakeBatteryService struct {
 }
 
 func (f *fakeBatteryService) Battery() (int, string, error) { return f.capacity, f.status, nil }
+
+type fakeNotificationService struct {
+	total       int
+	critical    int
+	err         error
+	launchCount int
+}
+
+func (f *fakeNotificationService) Count() (int, int, error) {
+	return f.total, f.critical, f.err
+}
+
+func (f *fakeNotificationService) LaunchViewer() error {
+	f.launchCount++
+	return nil
+}
 
 type fakeMicService struct {
 	level        float64
