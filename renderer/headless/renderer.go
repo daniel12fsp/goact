@@ -41,6 +41,11 @@ type Rasterizer struct {
 	shadowMu    sync.Mutex
 	shadowCache map[string]*cachedShadow
 
+	// gradientRampCache caches precomputed gradient colour ramps (256 steps).
+	// Gradient colour interpolation is replaced with an array lookup,
+	// avoiding per-pixel float division and lerpU8 calls.
+	gradientRampCache map[string][256]styles.Color
+
 	// target is an optional pre-allocated buffer reused by Snapshot.
 	// When nil, Snapshot allocates a new buffer each call.
 	target *adapter.PixelBuffer
@@ -56,6 +61,7 @@ func NewRasterizer(registry *styles.Registry, fontProvider font.Provider) *Raste
 		cursorBlinkVisible: true,
 		fontCache:          make(map[string]font.Face),
 		shadowCache:        make(map[string]*cachedShadow),
+		gradientRampCache:  make(map[string][256]styles.Color),
 	}
 }
 
@@ -118,7 +124,7 @@ func (r *Rasterizer) rasterizeRect(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 	fillRR := intersectRect(rr, cr)
 	if fillRR.Dx() > 0 && fillRR.Dy() > 0 {
 		if rs.Gradient.Enabled {
-			fillLinearGradientRounded(buf, rr, fillRR, rs.Radius, rs.Gradient)
+			r.fillLinearGradientRounded(buf, rr, fillRR, rs.Radius, rs.Gradient)
 		} else if visibleColor(rs.Background) {
 			fillRoundedRect(buf, rr, rs.Radius, cr, rs.Background)
 		}
@@ -766,14 +772,16 @@ func fillRoundedRect(buf *adapter.PixelBuffer, rr image.Rectangle, radius float6
 	}
 }
 
-func fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
+func (r *Rasterizer) fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rectangle, radius float64, gradient styles.Gradient) {
 	if clipped.Dx() <= 0 || clipped.Dy() <= 0 {
 		return
 	}
+	ramp := r.getGradientRamp(gradient)
 	if radius <= 0 {
 		for y := clipped.Min.Y; y < clipped.Max.Y; y++ {
 			for x := clipped.Min.X; x < clipped.Max.X; x++ {
-				c := gradientColorAt(full, x, y, gradient)
+				t := gradientPosition(full, x, y, gradient.Direction)
+				c := rampLookup(ramp, t)
 				r, g, b, a := c.RGBA()
 				idx := (y*buf.Width + x) * 4
 				blendPixel(buf.Pixels, idx, r, g, b, a)
@@ -788,7 +796,8 @@ func fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rec
 			if coverage <= 0 {
 				continue
 			}
-			c := gradientColorAt(full, x, y, gradient)
+			t := gradientPosition(full, x, y, gradient.Direction)
+			c := rampLookup(ramp, t)
 			r, g, b, a := c.RGBA()
 			idx := (y*buf.Width + x) * 4
 			blendPixel(buf.Pixels, idx, r, g, b, scaleAlphaByte(a, coverage))
@@ -796,9 +805,43 @@ func fillLinearGradientRounded(buf *adapter.PixelBuffer, full, clipped image.Rec
 	}
 }
 
-func gradientColorAt(rr image.Rectangle, x, y int, gradient styles.Gradient) styles.Color {
-	t := gradientPosition(rr, x, y, gradient.Direction)
-	return gradientColorForPosition(t, gradient)
+// getGradientRamp returns a 256-step precomputed colour ramp for the gradient.
+// The ramp is cached per unique gradient specification.
+func (r *Rasterizer) getGradientRamp(gradient styles.Gradient) [256]styles.Color {
+	key := gradientRampKey(gradient)
+	if ramp, ok := r.gradientRampCache[key]; ok {
+		return ramp
+	}
+	var ramp [256]styles.Color
+	for i := 0; i < 256; i++ {
+		t := float64(i) / 255.0
+		ramp[i] = gradientColorForPosition(t, gradient)
+	}
+	r.gradientRampCache[key] = ramp
+	return ramp
+}
+
+// gradientRampKey builds a deterministic cache key from a gradient spec.
+func gradientRampKey(gradient styles.Gradient) string {
+	fr, fg, fb, fa := gradient.From.RGBA()
+	tr, tg, tb, ta := gradient.To.RGBA()
+	key := fmt.Sprintf("grad_%02x%02x%02x%02x_%02x%02x%02x%02x", fr, fg, fb, fa, tr, tg, tb, ta)
+	for _, stop := range gradient.Stops {
+		sr, sg, sb, sa := stop.Color.RGBA()
+		key += fmt.Sprintf("_%d_%02x%02x%02x%02x", int(stop.Offset*1000), sr, sg, sb, sa)
+	}
+	return key
+}
+
+// rampLookup returns the colour from a precomputed ramp at position t [0,1].
+func rampLookup(ramp [256]styles.Color, t float64) styles.Color {
+	if t <= 0 {
+		return ramp[0]
+	}
+	if t >= 1 {
+		return ramp[255]
+	}
+	return ramp[int(t*255.0)]
 }
 
 func gradientPosition(rr image.Rectangle, x, y int, direction styles.GradientDirection) float64 {
