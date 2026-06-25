@@ -1,0 +1,192 @@
+package app
+
+import (
+	"time"
+
+	"toolkit/apps/notification/internal"
+
+	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/render"
+	"toolkit/signal"
+	"toolkit/ui"
+)
+
+const (
+	appKey       = "notification-gui"
+	headerHeight = 48
+)
+
+// Config configures the notification GUI.
+type Config struct {
+	SocketPath   string
+	PollInterval time.Duration
+}
+
+// DefaultConfig returns the default configuration.
+func DefaultConfig() Config {
+	return Config{
+		SocketPath:   internal.DefaultSocketPath,
+		PollInterval: 2 * time.Second,
+	}
+}
+
+// App is the notification GUI app implementing core.AppDefinition.
+type App struct {
+	client      *internal.Client
+	list        *NotificationList
+	refreshTick *signal.Signal[int]
+	requestStop func()
+	stopPoll    chan struct{}
+}
+
+// New creates a notification GUI app.
+func New(cfg Config) (*App, error) {
+	client := internal.NewClient(cfg.SocketPath)
+	list := NewNotificationList()
+
+	a := &App{
+		client:      client,
+		list:        list,
+		refreshTick: signal.New(0),
+		stopPoll:    make(chan struct{}),
+	}
+
+	// Wire list callbacks.
+	list.onDirty = func() { a.markDirty() }
+	list.onActivate = func(n internal.Notification) {
+		//nolint:errcheck // best-effort
+		_ = client.See(n.ID)
+		a.requestClose()
+	}
+	list.onDismiss = func(n internal.Notification) {
+		//nolint:errcheck // best-effort
+		_ = client.Delete(n.ID)
+		a.refresh()
+	}
+
+	// Initial load.
+	a.refresh()
+
+	// Start poll goroutine.
+	go a.pollLoop(cfg.PollInterval)
+
+	return a, nil
+}
+
+// DefaultSize returns default window dimensions.
+func (a *App) DefaultSize() (string, string) { return "480px", "600px" }
+
+// WindowPlacement returns PlaceFloatingCentered for an undecorated floating popup.
+func (a *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingCentered }
+
+// NodeIdentity returns the app identity for event routing.
+func (a *App) NodeIdentity() string { return appKey }
+
+// Close releases resources.
+func (a *App) Close() error {
+	close(a.stopPoll)
+	return nil
+}
+
+// SetRequestClose receives the framework runtime close callback.
+func (a *App) SetRequestClose(fn func()) { a.requestStop = fn }
+
+func (a *App) requestClose() {
+	if a.requestStop != nil {
+		a.requestStop()
+	}
+}
+
+// Render returns the UI tree.
+func (a *App) Render(vp flex.Rect) *ui.Node {
+	_ = a.refreshTick.Get()
+	listHeight := vp.Height - headerHeight
+	if listHeight < 0 {
+		listHeight = 0
+	}
+	a.list.Viewport.Set(flex.Rect{Width: vp.Width, Height: listHeight})
+
+	return ui.Col([]ui.Option{
+		ui.JustifyContent(flex.JustifyFlexStart),
+		ui.AlignItems(flex.AlignItemsStretch),
+		ui.OnKeyDown(a.handleKeyDown),
+		ui.OnBlur(func(evt render.Event) { a.requestClose() }),
+	},
+		// Header bar.
+		ui.Row([]ui.Option{
+			ui.WithStyle(headerBar),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.ItemHeight(headerHeight),
+		},
+			ui.Text("Notifications", ui.WithStyle(headerTitle)),
+		),
+
+		// Notification list.
+		ui.View([]ui.NodeChild{
+			ui.Child(a.list),
+		}, ui.WithStyle(listContainer), ui.Grow(1)),
+	)
+}
+
+func (a *App) markDirty() {
+	a.refreshTick.Set(a.refreshTick.Get() + 1)
+}
+
+func (a *App) refresh() {
+	notifications, err := a.client.List()
+	if err != nil {
+		a.list.SetDaemonDown()
+		a.markDirty()
+		return
+	}
+	a.list.SetNotifications(notifications)
+	a.markDirty()
+}
+
+func (a *App) pollLoop(interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-a.stopPoll:
+			return
+		case <-ticker.C:
+			a.refresh()
+		}
+	}
+}
+
+func (a *App) handleKeyDown(evt render.Event) {
+	ce, ok := evt.(core.Event)
+	if !ok || ce.Type != core.EventKeyDown {
+		return
+	}
+	kd, ok := ce.Data.(core.KeyEventData)
+	if !ok {
+		return
+	}
+
+	switch kd.Key {
+	case "Escape":
+		a.requestClose()
+	case "ArrowUp":
+		a.list.MoveSelection(-1)
+	case "ArrowDown":
+		a.list.MoveSelection(1)
+	case "Return", "KP_Enter", "Enter":
+		if n, ok := a.list.Selected(); ok {
+			//nolint:errcheck // best-effort
+			_ = a.client.See(n.ID)
+			a.requestClose()
+		}
+	case "Delete", "BackSpace":
+		if n, ok := a.list.Selected(); ok {
+			//nolint:errcheck // best-effort
+			_ = a.client.Delete(n.ID)
+			a.refresh()
+		}
+	case "r":
+		a.refresh()
+	}
+}
