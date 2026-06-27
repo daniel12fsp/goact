@@ -129,6 +129,42 @@ func TestDefaultScreenSize(t *testing.T) {
 	}
 }
 
+func TestComputePositionFloatingBottomRight(t *testing.T) {
+	t.Run("normal popup on 1920x1080", func(t *testing.T) {
+		pos := ComputePosition(1920, 1080, 360, 380, core.PlaceFloatingBottomRight)
+		// X = 1920 - 360 - 8 = 1552
+		if pos.X != 1552 {
+			t.Errorf("X = %d, want 1552", pos.X)
+		}
+		// Y = 1080 - 380 - 44 = 656
+		if pos.Y != 656 {
+			t.Errorf("Y = %d, want 656", pos.Y)
+		}
+	})
+
+	t.Run("small screen 1024x768", func(t *testing.T) {
+		pos := ComputePosition(1024, 768, 360, 380, core.PlaceFloatingBottomRight)
+		// X = 1024 - 360 - 8 = 656
+		if pos.X != 656 {
+			t.Errorf("X = %d, want 656", pos.X)
+		}
+		// Y = 768 - 380 - 44 = 344
+		if pos.Y != 344 {
+			t.Errorf("Y = %d, want 344", pos.Y)
+		}
+	})
+
+	t.Run("window larger than screen clamps to zero", func(t *testing.T) {
+		pos := ComputePosition(800, 600, 1920, 1080, core.PlaceFloatingBottomRight)
+		if pos.X != 0 {
+			t.Errorf("X = %d, want 0 (clamped)", pos.X)
+		}
+		if pos.Y != 0 {
+			t.Errorf("Y = %d, want 0 (clamped)", pos.Y)
+		}
+	})
+}
+
 func TestComputePositionEdgeCases(t *testing.T) {
 	t.Run("zero window dimensions bar", func(t *testing.T) {
 		pos := ComputePosition(1920, 1080, 0, 0, core.PlaceBarBottomLeft)

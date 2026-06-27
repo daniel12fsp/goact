@@ -1037,7 +1037,7 @@ func TestWorkspace_Render_MonitorFilter(t *testing.T) {
 
 func TestDateTime_New(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime()
+	d := barapp.NewDateTime(nil, nil)
 	if d == nil {
 		t.Fatal("NewDateTime returned nil")
 	}
@@ -1045,7 +1045,7 @@ func TestDateTime_New(t *testing.T) {
 
 func TestDateTime_TimeStr(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime()
+	d := barapp.NewDateTime(nil, nil)
 	d.Time.Set("3:45PM")
 	if got := d.Time.Get(); got != "3:45PM" {
 		t.Errorf("TimeStr = %q, want %q", got, "3:45PM")
@@ -1054,7 +1054,7 @@ func TestDateTime_TimeStr(t *testing.T) {
 
 func TestDateTime_Render(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime()
+	d := barapp.NewDateTime(nil, nil)
 	d.Time.Set("4:20PM")
 
 	node := d.Render(nil)
@@ -1076,7 +1076,7 @@ func TestDateTime_Render(t *testing.T) {
 func TestDateTime_ClickLaunchesDatePicker(t *testing.T) {
 	t.Parallel()
 	svc := &fakeDatePickerService{}
-	d := barapp.NewDateTime(svc)
+	d := barapp.NewDateTime(svc, nil)
 	d.Time.Set("4:20PM")
 
 	node := d.Render(nil)
@@ -1087,6 +1087,31 @@ func TestDateTime_ClickLaunchesDatePicker(t *testing.T) {
 	fp.OnClick()
 	if svc.launchCount != 1 {
 		t.Fatalf("LaunchDatePicker called %d times, want 1", svc.launchCount)
+	}
+}
+
+func TestDateTime_ClickLaunchesDatePickerWithMonitorCoords(t *testing.T) {
+	t.Parallel()
+	svc := &fakeDatePickerService{}
+	d := barapp.NewDateTime(svc, func(monitorID string) (int, int, int, int) {
+		return 100, 200, 1920, 1080
+	})
+	d.SetMonitorFilter("eDP-1")
+	d.Time.Set("4:20PM")
+
+	node := d.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected datetime row to have OnClick handler")
+	}
+	fp.OnClick()
+	if svc.launchCount != 1 {
+		t.Fatalf("LaunchDatePicker called %d times, want 1", svc.launchCount)
+	}
+	if svc.lastMonitorX != 100 || svc.lastMonitorY != 200 ||
+		svc.lastMonitorW != 1920 || svc.lastMonitorH != 1080 {
+		t.Fatalf("LaunchDatePicker coords = (%d,%d,%d,%d), want (100,200,1920,1080)",
+			svc.lastMonitorX, svc.lastMonitorY, svc.lastMonitorW, svc.lastMonitorH)
 	}
 }
 
@@ -1417,10 +1442,17 @@ type fakeClockService struct{ time string }
 
 func (f *fakeClockService) Now() string { return f.time }
 
-type fakeDatePickerService struct{ launchCount int }
+type fakeDatePickerService struct {
+	launchCount                                            int
+	lastMonitorX, lastMonitorY, lastMonitorW, lastMonitorH int
+}
 
-func (f *fakeDatePickerService) LaunchDatePicker() error {
+func (f *fakeDatePickerService) LaunchDatePicker(monitorX, monitorY, monitorW, monitorH int) error {
 	f.launchCount++
+	f.lastMonitorX = monitorX
+	f.lastMonitorY = monitorY
+	f.lastMonitorW = monitorW
+	f.lastMonitorH = monitorH
 	return nil
 }
 

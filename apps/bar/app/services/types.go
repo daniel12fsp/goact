@@ -21,9 +21,10 @@ type ClockService interface {
 	Now() string
 }
 
-// DatePickerService launches the datepicker popup.
+// DatePickerService launches the datepicker popup positioned near the datetime
+// component. monitorX/Y/W/H identify the display where the bar was clicked.
 type DatePickerService interface {
-	LaunchDatePicker() error
+	LaunchDatePicker(monitorX, monitorY, monitorW, monitorH int) error
 }
 
 // RAMService provides memory usage readings.

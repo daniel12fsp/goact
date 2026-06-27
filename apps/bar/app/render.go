@@ -123,7 +123,7 @@ func New(cfg Config) (*App, error) {
 		Notifications:   NewNotifications(cfg.NotificationService),
 		Volume:          NewVolume(cfg.VolumeService),
 		Microphone:      NewMicrophone(cfg.MicService),
-		DateTime:        NewDateTime(cfg.DatePickerService),
+		DateTime:        NewDateTime(cfg.DatePickerService, nil),
 		TrayBar:         NewTrayBar(cfg.TrayService),
 		wmSvc:           cfg.WMService,
 		cpuSvc:          cfg.CPUService,
@@ -138,6 +138,15 @@ func New(cfg Config) (*App, error) {
 		trayHost:        cfg.TrayHost,
 		monitorService:  cfg.MonitorService,
 		diskMountPoint:  mp,
+	}
+
+	// Wire DateTime monitor lookup after app is fully constructed.
+	app.DateTime.monitorLookup = func(monitorID string) (int, int, int, int) {
+		m := app.monitorByID(monitorID)
+		if m == nil {
+			return 0, 0, 0, 0
+		}
+		return m.X, m.Y, m.W, m.H
 	}
 
 	// Seed initial values.
@@ -439,6 +448,7 @@ func (b *App) SurfaceGeometry(id string) (x, y, w, h int) {
 func (b *App) renderBar(monitorID string, isPrimary bool) *ui.Node {
 	// Set workspace monitor filter.
 	b.Workspace.SetMonitorFilter(monitorID)
+	b.DateTime.SetMonitorFilter(monitorID)
 
 	// Build right zone: metrics row + traybar (primary only).
 	metricsChildren := []ui.NodeChild{

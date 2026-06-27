@@ -104,6 +104,10 @@ func (d *Driver) SetPlacement(p core.WindowPlacement) {
 	d.mu.Unlock()
 }
 
+func isFloatingPlacement(p core.WindowPlacement) bool {
+	return p == core.PlaceFloatingCentered || p == core.PlaceFloatingBottomRight
+}
+
 // Init implements core.Driver.Init.
 //
 // It connects to the X11 display, resolves the screen geometry, positions
@@ -143,7 +147,7 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		d.cfg.Width = screenW
 	}
 	// Floating windows request ARGB visual for compositor transparency.
-	if placement == core.PlaceFloatingCentered {
+	if isFloatingPlacement(placement) {
 		config.ARGBVisual = true
 		d.cfg.ARGBVisual = true
 	}
@@ -169,7 +173,7 @@ func (d *Driver) Init(config core.WindowConfig) error {
 	}
 
 	// If this is a floating placement, set floating window type before mapping.
-	if placement == core.PlaceFloatingCentered {
+	if isFloatingPlacement(placement) {
 		w.SetFloating()
 	}
 
@@ -182,7 +186,7 @@ func (d *Driver) Init(config core.WindowConfig) error {
 	}
 
 	// Set compositor opacity for floating windows (~87% opaque).
-	if placement == core.PlaceFloatingCentered {
+	if isFloatingPlacement(placement) {
 		w.SetOpacity(0xE0000000)
 	}
 

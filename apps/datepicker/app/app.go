@@ -20,6 +20,11 @@ type Config struct {
 	Selected time.Time
 	MinDate  time.Time
 	MaxDate  time.Time
+
+	// MonitorX, MonitorY, MonitorW, MonitorH identify the display
+	// where the popup should appear (from the bar's SurfaceGeometry).
+	// When MonitorW <= 0 the popup defaults to the primary screen.
+	MonitorX, MonitorY, MonitorW, MonitorH int
 }
 
 // DefaultConfig returns datepicker defaults.
@@ -33,6 +38,8 @@ type App struct {
 	selected *signal.Signal[time.Time]
 	focused  *signal.Signal[time.Time]
 	month    *signal.Signal[time.Time]
+
+	monitorX, monitorY, monitorW, monitorH int
 
 	requestStop func()
 }
@@ -54,6 +61,10 @@ func New(cfg Config) (*App, error) {
 		selected: signal.New(selected),
 		focused:  signal.New(selected),
 		month:    signal.New(firstOfMonth(selected)),
+		monitorX: cfg.MonitorX,
+		monitorY: cfg.MonitorY,
+		monitorW: cfg.MonitorW,
+		monitorH: cfg.MonitorH,
 	}, nil
 }
 
@@ -63,8 +74,20 @@ func (a *App) NodeIdentity() string { return appKey }
 // DefaultSize returns default popup dimensions.
 func (a *App) DefaultSize() (string, string) { return "360px", "380px" }
 
-// WindowPlacement returns a floating centered popup.
-func (a *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingCentered }
+// WindowPlacement returns a floating popup anchored at the bottom-right
+// of the target monitor, near the bar's datetime component.
+func (a *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingBottomRight }
+
+// CustomizeWindowConfig sets monitor geometry on the window config so the
+// driver positions the popup on the correct display.
+func (a *App) CustomizeWindowConfig(cfg *core.WindowConfig) {
+	if a.monitorW > 0 {
+		cfg.MonitorX = a.monitorX
+		cfg.MonitorY = a.monitorY
+		cfg.MonitorW = a.monitorW
+		cfg.MonitorH = a.monitorH
+	}
+}
 
 // CloseOnOutsideClick requests close only for real outside pointer clicks.
 func (a *App) CloseOnOutsideClick() bool { return true }

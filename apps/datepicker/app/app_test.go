@@ -22,8 +22,8 @@ func TestAppDefaults(t *testing.T) {
 	if w != "360px" || h != "380px" {
 		t.Fatalf("DefaultSize = (%q,%q), want (360px,380px)", w, h)
 	}
-	if a.WindowPlacement() != core.PlaceFloatingCentered {
-		t.Fatalf("WindowPlacement = %v, want floating", a.WindowPlacement())
+	if a.WindowPlacement() != core.PlaceFloatingBottomRight {
+		t.Fatalf("WindowPlacement = %v, want floating bottom-right", a.WindowPlacement())
 	}
 	if !a.CloseOnOutsideClick() {
 		t.Fatal("CloseOnOutsideClick = false, want true")
@@ -126,4 +126,35 @@ func findDay(t *testing.T, picker *ui.Node, label string) *ui.Node {
 	}
 	t.Fatalf("day %s not found", label)
 	return nil
+}
+
+func TestCustomizeWindowConfig_SetsMonitorGeometry(t *testing.T) {
+	a, err := New(Config{
+		Today:    time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC),
+		MonitorX: 1920,
+		MonitorY: 0,
+		MonitorW: 1920,
+		MonitorH: 1080,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	cfg := &core.WindowConfig{}
+	a.CustomizeWindowConfig(cfg)
+	if cfg.MonitorX != 1920 || cfg.MonitorY != 0 || cfg.MonitorW != 1920 || cfg.MonitorH != 1080 {
+		t.Fatalf("CustomizeWindowConfig = (%d,%d,%d,%d), want (1920,0,1920,1080)",
+			cfg.MonitorX, cfg.MonitorY, cfg.MonitorW, cfg.MonitorH)
+	}
+}
+
+func TestCustomizeWindowConfig_NoMonitorSkips(t *testing.T) {
+	a, err := New(Config{Today: time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	cfg := &core.WindowConfig{}
+	a.CustomizeWindowConfig(cfg)
+	if cfg.MonitorW != 0 {
+		t.Fatalf("CustomizeWindowConfig with no monitor should leave MonitorW=0, got %d", cfg.MonitorW)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 )
 
 // SysDatePicker launches the standalone datepicker popup.
@@ -12,8 +13,9 @@ type SysDatePicker struct{}
 // NewSysDatePicker creates the datepicker launcher service.
 func NewSysDatePicker() *SysDatePicker { return &SysDatePicker{} }
 
-// LaunchDatePicker opens the datepicker popup without blocking the bar.
-func (s *SysDatePicker) LaunchDatePicker() error {
+// LaunchDatePicker opens the datepicker popup positioned near the bar's datetime
+// component on the specified monitor.
+func (s *SysDatePicker) LaunchDatePicker(monitorX, monitorY, monitorW, monitorH int) error {
 	root, err := projectRoot()
 	if err != nil {
 		return err
@@ -24,7 +26,12 @@ func (s *SysDatePicker) LaunchDatePicker() error {
 		return fmt.Errorf("datepicker log open: %w", err)
 	}
 
-	cmd := exec.Command("go", "run", "apps/datepicker/main.go")
+	cmd := exec.Command("go", "run", "apps/datepicker/main.go",
+		"--monitor-x="+strconv.Itoa(monitorX),
+		"--monitor-y="+strconv.Itoa(monitorY),
+		"--monitor-w="+strconv.Itoa(monitorW),
+		"--monitor-h="+strconv.Itoa(monitorH),
+	)
 	cmd.Dir = root
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile

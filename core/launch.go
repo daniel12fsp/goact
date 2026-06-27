@@ -121,6 +121,13 @@ type AppCloseRequester interface {
 	SetRequestClose(func())
 }
 
+// WindowConfigCustomizer is an optional interface apps implement to customize
+// the WindowConfig before driver initialisation. Use it to set monitor geometry
+// for per-display window positioning in non-MultiSurface apps.
+type WindowConfigCustomizer interface {
+	CustomizeWindowConfig(cfg *WindowConfig)
+}
+
 // MultiSurfaceApp is an optional interface for apps that render across multiple
 // independent windows (e.g. a status bar on each monitor). When implemented,
 // the framework creates and manages one window per surface ID.
@@ -159,6 +166,9 @@ const (
 	// PlaceFloatingCentered positions the window centred on screen as an undecorated
 	// floating popup with ARGB visual for compositor transparency.
 	PlaceFloatingCentered
+	// PlaceFloatingBottomRight positions the window at the bottom-right of the
+	// monitor, just above the bar area, as an undecorated floating popup.
+	PlaceFloatingBottomRight
 )
 
 // RunConfig supplies optional parameters to core.Run.
