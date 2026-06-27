@@ -72,7 +72,7 @@ func New(cfg Config) (*App, error) {
 func (a *App) NodeIdentity() string { return appKey }
 
 // DefaultSize returns default popup dimensions.
-func (a *App) DefaultSize() (string, string) { return "360px", "380px" }
+func (a *App) DefaultSize() (string, string) { return "560px", "562px" }
 
 // WindowPlacement returns a floating popup anchored at the bottom-right
 // of the target monitor, near the bar's datetime component.

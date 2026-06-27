@@ -727,6 +727,36 @@ func pointInsideWindow(rootX, rootY, windowX, windowY, width, height int) bool {
 	return rootX >= windowX && rootY >= windowY && rootX < windowX+width && rootY < windowY+height
 }
 
+func isPointerX11Event(eventType int) bool {
+	switch eventType {
+	case ButtonPress, ButtonRelease, MotionNotify, EnterNotify, LeaveNotify:
+		return true
+	default:
+		return false
+	}
+}
+
+func (d *Driver) localizePointerX11Event(evt *X11Event) {
+	if evt == nil || !isPointerX11Event(evt.Type) {
+		return
+	}
+	bounds, err := d.windowRootBounds()
+	if err != nil {
+		core.EmitError("x11 pointer localize", err)
+		return
+	}
+	if !bounds.ok {
+		return
+	}
+	rootX := int(evt.RootX)
+	rootY := int(evt.RootY)
+	if !pointInsideWindow(rootX, rootY, bounds.x, bounds.y, bounds.width, bounds.height) {
+		return
+	}
+	evt.EventX = int16(rootX - bounds.x)
+	evt.EventY = int16(rootY - bounds.y)
+}
+
 func (d *Driver) enableOutsideClickClose() {
 	if d.window == nil {
 		return
@@ -874,6 +904,7 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 		return
 	}
 
+	d.localizePointerX11Event(x11Ev)
 	ne := d.seams.NormalizeEvent(*x11Ev)
 
 	// FocusOut: reset dead‑key compositor state.

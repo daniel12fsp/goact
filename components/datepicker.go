@@ -13,12 +13,18 @@ import (
 )
 
 const (
-	datePickerDefaultWidth  = 320.0
-	datePickerDefaultHeight = 324.0
-	datePickerHeaderHeight  = 40.0
-	datePickerWeekdayHeight = 24.0
-	datePickerDaySize       = 36.0
-	datePickerGap           = 6.0
+	datePickerDefaultWidth     = 558.0
+	datePickerDefaultHeight    = 560.0
+	datePickerContentWidth     = 502.0
+	datePickerGridWidth        = 500.0
+	datePickerGridContentWidth = 484.0
+	datePickerGridHeight       = 378.0
+	datePickerHeaderHeight     = 64.0
+	datePickerWeekdayHeight    = 34.0
+	datePickerDaySize          = 52.0
+	datePickerColumnGap        = 20.0
+	datePickerRowGap           = 10.0
+	datePickerSectionGap       = 8.0
 )
 
 // DatePickerStyles customizes datepicker visual states. Nil fields use defaults.
@@ -28,6 +34,7 @@ type DatePickerStyles struct {
 	Month     *Style
 	NavButton *Style
 	Weekday   *Style
+	Grid      *Style
 	Day       *Style
 	MutedDay  *Style
 	Today     *Style
@@ -66,12 +73,11 @@ func DatePicker(cfg DatePickerConfig) *ui.Node {
 	model := resolveDatePickerModel(cfg)
 	resolved := resolveDatePickerStyles(cfg.Style)
 
-	children := make([]ui.NodeChild, 0, 8)
-	children = append(children,
+	children := []ui.NodeChild{
 		renderDatePickerHeader(cfg, model, resolved),
 		renderDatePickerWeekdays(cfg.InstanceKey, resolved),
-	)
-	children = append(children, renderDatePickerWeeks(cfg, model, resolved)...)
+		renderDatePickerGrid(cfg, model, resolved),
+	}
 
 	opts := append([]ui.Option{}, cfg.Options...)
 	opts = append(opts,
@@ -79,6 +85,8 @@ func DatePicker(cfg DatePickerConfig) *ui.Node {
 		ui.ItemWidth(datePickerDefaultWidth),
 		ui.ItemHeight(datePickerDefaultHeight),
 		ui.WithStyle(resolved.Container),
+		ui.Gap(datePickerSectionGap),
+		ui.AlignItems(flex.AlignItemsCenter),
 		ui.WithFocused(resolved.Focused),
 		ui.WithFocusVisible(resolved.Focused),
 		ui.WithTabIndex(0),
@@ -129,15 +137,22 @@ func resolveDatePickerModel(cfg DatePickerConfig) datePickerModel {
 }
 
 func renderDatePickerHeader(cfg DatePickerConfig, model datePickerModel, resolved resolvedDatePickerStyles) *ui.Node {
+	viewMonth := model.viewMonth
+	changeMonth := func(delta int) {
+		viewMonth = firstOfMonth(viewMonth.AddDate(0, delta, 0))
+		changeDatePickerMonth(cfg, viewMonth)
+	}
+
 	return ui.Row([]ui.Option{
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:header", cfg.InstanceKey))),
+		ui.ItemWidth(datePickerContentWidth),
 		ui.ItemHeight(datePickerHeaderHeight),
 		ui.WithStyle(resolved.Header),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifySpaceBetween),
 	},
 		datePickerNavButton(cfg.InstanceKey, "prev", "<", func() {
-			changeDatePickerMonth(cfg, model.viewMonth.AddDate(0, -1, 0))
+			changeMonth(-1)
 		}, resolved),
 		ui.Text(model.viewMonth.Format("January 2006"),
 			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:month", cfg.InstanceKey))),
@@ -145,7 +160,7 @@ func renderDatePickerHeader(cfg DatePickerConfig, model datePickerModel, resolve
 			ui.ItemHeight(20),
 		),
 		datePickerNavButton(cfg.InstanceKey, "next", ">", func() {
-			changeDatePickerMonth(cfg, model.viewMonth.AddDate(0, 1, 0))
+			changeMonth(1)
 		}, resolved),
 	)
 }
@@ -153,11 +168,16 @@ func renderDatePickerHeader(cfg DatePickerConfig, model datePickerModel, resolve
 func datePickerNavButton(root ui.InstanceKey, suffix, label string, onClick func(), resolved resolvedDatePickerStyles) *ui.Node {
 	return ui.Button(label,
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:%s", root, suffix))),
-		ui.ItemWidth(36),
-		ui.ItemHeight(28),
+		ui.ItemWidth(54),
+		ui.ItemHeight(54),
 		ui.WithStyle(resolved.NavButton),
-		ui.WithHover(ui.Extend(resolved.NavButton, ui.Background(ui.RGB(51, 65, 85)))),
-		ui.WithPressed(ui.Extend(resolved.NavButton, ui.Background(ui.RGB(30, 41, 59)))),
+		ui.WithHover(ui.Extend(resolved.NavButton,
+			ui.Gradient(ui.RGBA(75, 91, 110, 230), ui.RGBA(18, 27, 39, 230)),
+			ui.Border(ui.RGBA(184, 209, 232, 150), 1),
+		)),
+		ui.WithPressed(ui.Extend(resolved.NavButton,
+			ui.Gradient(ui.RGBA(14, 22, 34, 240), ui.RGBA(51, 65, 85, 230)),
+		)),
 		ui.WithFocused(resolved.Focused),
 		ui.WithFocusVisible(resolved.Focused),
 		ui.WithCursor(cursor.Hand),
@@ -179,10 +199,21 @@ func renderDatePickerWeekdays(root ui.InstanceKey, resolved resolvedDatePickerSt
 	}
 	return ui.Row([]ui.Option{
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:weekdays", root))),
+		ui.ItemWidth(datePickerGridContentWidth),
 		ui.ItemHeight(datePickerWeekdayHeight),
-		ui.Gap(datePickerGap),
+		ui.Gap(datePickerColumnGap),
 		ui.AlignItems(flex.AlignItemsCenter),
 	}, children...)
+}
+
+func renderDatePickerGrid(cfg DatePickerConfig, model datePickerModel, resolved resolvedDatePickerStyles) *ui.Node {
+	return ui.Col([]ui.Option{
+		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:grid", cfg.InstanceKey))),
+		ui.ItemWidth(datePickerGridWidth),
+		ui.ItemHeight(datePickerGridHeight),
+		ui.WithStyle(resolved.Grid),
+		ui.Gap(datePickerRowGap),
+	}, renderDatePickerWeeks(cfg, model, resolved)...)
 }
 
 func renderDatePickerWeeks(cfg DatePickerConfig, model datePickerModel, resolved resolvedDatePickerStyles) []ui.NodeChild {
@@ -196,8 +227,9 @@ func renderDatePickerWeeks(cfg DatePickerConfig, model datePickerModel, resolved
 		}
 		weeks = append(weeks, ui.Row([]ui.Option{
 			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:week:%d", cfg.InstanceKey, week))),
+			ui.ItemWidth(datePickerGridContentWidth),
 			ui.ItemHeight(datePickerDaySize),
-			ui.Gap(datePickerGap),
+			ui.Gap(datePickerColumnGap),
 			ui.AlignItems(flex.AlignItemsCenter),
 		}, children...))
 	}
@@ -227,17 +259,20 @@ func renderDatePickerDay(cfg DatePickerConfig, cell datePickerCell, resolved res
 		ui.ItemWidth(datePickerDaySize),
 		ui.ItemHeight(datePickerDaySize),
 		ui.WithStyle(style),
-		ui.WithHover(ui.Extend(style, ui.Background(ui.RGB(51, 65, 85)))),
-		ui.WithPressed(ui.Extend(style, ui.Background(ui.RGB(30, 41, 59)))),
 		ui.TextAlign(int(core.InputAlignCenter)),
 	}
 	if !cell.Disabled {
 		date := cell.Date
-		opts = append(opts, ui.WithCursor(cursor.Hand), ui.OnClick(func() {
-			if cfg.OnSelect != nil {
-				cfg.OnSelect(date)
-			}
-		}))
+		opts = append(opts,
+			ui.WithHover(ui.Extend(style, ui.Background(ui.RGBA(50, 76, 99, 115)))),
+			ui.WithPressed(ui.Extend(style, ui.Background(ui.RGBA(18, 27, 39, 180)))),
+			ui.WithCursor(cursor.Hand),
+			ui.OnClick(func() {
+				if cfg.OnSelect != nil {
+					cfg.OnSelect(date)
+				}
+			}),
+		)
 	}
 	return ui.Button(fmt.Sprintf("%d", cell.Date.Day()), opts...)
 }
@@ -366,6 +401,7 @@ type resolvedDatePickerStyles struct {
 	Month     styles.Descriptor
 	NavButton styles.Descriptor
 	Weekday   styles.Descriptor
+	Grid      styles.Descriptor
 	Day       styles.Descriptor
 	MutedDay  styles.Descriptor
 	Today     styles.Descriptor
@@ -382,6 +418,7 @@ func resolveDatePickerStyles(custom DatePickerStyles) resolvedDatePickerStyles {
 		Month:     resolveStyle(defaults.Month, custom.Month),
 		NavButton: resolveStyle(defaults.NavButton, custom.NavButton),
 		Weekday:   resolveStyle(defaults.Weekday, custom.Weekday),
+		Grid:      resolveStyle(defaults.Grid, custom.Grid),
 		Day:       resolveStyle(defaults.Day, custom.Day),
 		MutedDay:  resolveStyle(defaults.MutedDay, custom.MutedDay),
 		Today:     resolveStyle(defaults.Today, custom.Today),
@@ -393,56 +430,58 @@ func resolveDatePickerStyles(custom DatePickerStyles) resolvedDatePickerStyles {
 
 func defaultDatePickerStyles() resolvedDatePickerStyles {
 	baseDay := ui.NewStyle(
-		ui.Background(ui.RGB(15, 23, 42)),
-		ui.Foreground(ui.RGB(226, 232, 240)),
-		ui.Border(ui.RGBA(100, 116, 139, 90), 1),
-		ui.Radius(6),
-		ui.FontSize(12),
+		ui.Background(ui.RGBA(0, 0, 0, 0)),
+		ui.Foreground(ui.RGB(219, 230, 241)),
+		ui.Radius(999),
+		ui.FontSize(24),
 	)
 	return resolvedDatePickerStyles{
 		Container: ui.NewStyle(
-			ui.Background(ui.RGB(2, 6, 23)),
-			ui.Border(ui.RGBA(148, 163, 184, 140), 1),
+			ui.Gradient(ui.RGBA(32, 47, 65, 235), ui.RGBA(3, 8, 15, 248)),
+			ui.Border(ui.RGBA(105, 129, 154, 125), 1),
 			ui.Radius(10),
-			ui.Padding(12),
-			ui.Shadow(0, 8, 28, ui.RGBA(0, 0, 0, 180)),
+			ui.Padding(28),
+			ui.Shadow(0, 16, 48, ui.RGBA(0, 0, 0, 220)),
 		),
 		Header: ui.NewStyle(ui.Background(ui.RGBA(0, 0, 0, 0))),
 		Month: ui.NewStyle(
-			ui.Foreground(ui.RGB(248, 250, 252)),
-			ui.FontSize(14),
-			ui.Bold,
+			ui.Foreground(ui.RGB(224, 234, 244)),
+			ui.FontSize(30),
 		),
 		NavButton: ui.NewStyle(
-			ui.Background(ui.RGB(30, 41, 59)),
-			ui.Foreground(ui.RGB(226, 232, 240)),
-			ui.Border(ui.RGBA(148, 163, 184, 100), 1),
-			ui.Radius(6),
-			ui.FontSize(16),
+			ui.Gradient(ui.RGBA(71, 86, 105, 225), ui.RGBA(14, 22, 34, 235)),
+			ui.Foreground(ui.RGB(217, 230, 241)),
+			ui.Border(ui.RGBA(160, 181, 201, 125), 1),
+			ui.Radius(10),
+			ui.Shadow(0, 4, 14, ui.RGBA(0, 0, 0, 170)),
+			ui.FontSize(32),
 		),
 		Weekday: ui.NewStyle(
-			ui.Foreground(ui.RGB(148, 163, 184)),
-			ui.FontSize(11),
-			ui.Bold,
+			ui.Foreground(ui.RGB(150, 166, 185)),
+			ui.FontSize(21),
+		),
+		Grid: ui.NewStyle(
+			ui.Background(ui.RGBA(45, 61, 82, 135)),
+			ui.Radius(8),
+			ui.Padding(8),
 		),
 		Day:      baseDay,
-		MutedDay: ui.Extend(baseDay, ui.Foreground(ui.RGBA(100, 116, 139, 180))),
+		MutedDay: ui.Extend(baseDay, ui.Foreground(ui.RGBA(99, 119, 140, 150))),
 		Today: ui.Extend(baseDay,
-			ui.Border(ui.RGB(45, 212, 191), 1),
-			ui.Foreground(ui.RGB(153, 246, 228)),
+			ui.Foreground(ui.RGB(185, 253, 242)),
+			ui.Border(ui.RGBA(94, 234, 212, 170), 1),
 		),
 		Selected: ui.Extend(baseDay,
-			ui.Background(ui.RGB(20, 184, 166)),
-			ui.Foreground(ui.RGB(2, 6, 23)),
-			ui.Border(ui.RGB(94, 234, 212), 1),
+			ui.Background(ui.RGBA(45, 212, 191, 70)),
+			ui.Foreground(ui.RGB(205, 255, 248)),
+			ui.Border(ui.RGB(94, 234, 212), 3),
+			ui.Shadow(0, 0, 22, ui.RGBA(45, 212, 191, 210)),
 		),
 		Focused: ui.Extend(baseDay,
-			ui.Border(ui.RGB(96, 165, 250), 2),
+			ui.Border(ui.RGBA(144, 205, 244, 150), 2),
 		),
 		Disabled: ui.Extend(baseDay,
-			ui.Background(ui.RGB(15, 23, 42)),
-			ui.Foreground(ui.RGBA(71, 85, 105, 180)),
-			ui.Border(ui.RGBA(51, 65, 85, 80), 1),
+			ui.Foreground(ui.RGBA(92, 112, 132, 130)),
 		),
 	}
 }

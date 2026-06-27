@@ -123,6 +123,62 @@ func TestDriverOutsideButtonPressEmitsClose(t *testing.T) {
 	}
 }
 
+func TestDriverButtonPressLocalizesRootCoordsInsideWindow(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+
+	t.Setenv("DISPLAY", xh.Display())
+
+	d := NewDriver()
+	d.SetPlacement(core.PlaceFloatingBottomRight)
+	if err := d.Init(core.WindowConfig{Width: 320, Height: 240, Title: "inside-click-test", CloseOnOutsideClick: true}); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer d.Close()
+
+	bounds, err := d.windowRootBounds()
+	if err != nil {
+		t.Fatalf("windowRootBounds: %v", err)
+	}
+	if !bounds.ok {
+		t.Fatal("windowRootBounds not available")
+	}
+	if bounds.x == 0 && bounds.y == 0 {
+		t.Skip("window is at root origin; root and local coordinates are indistinguishable")
+	}
+
+	rootX := int16(bounds.x + 37)
+	rootY := int16(bounds.y + 41)
+	d.mu.Lock()
+	d.processX11Event(xproto.ButtonPressEvent{
+		Event:  d.window.Screen().Root,
+		RootX:  rootX,
+		RootY:  rootY,
+		EventX: rootX,
+		EventY: rootY,
+		Detail: xproto.ButtonIndex1,
+	})
+	events := append([]core.Event(nil), d.events...)
+	d.mu.Unlock()
+
+	if len(events) != 1 || events[0].Type != core.EventClick {
+		t.Fatalf("events = %#v, want one click event", events)
+	}
+	pd, ok := events[0].Data.(core.PointerEventData)
+	if !ok {
+		t.Fatalf("event data = %T, want core.PointerEventData", events[0].Data)
+	}
+	if pd.X != 37 || pd.Y != 41 {
+		t.Fatalf("click coords = (%.0f, %.0f), want local (37, 41)", pd.X, pd.Y)
+	}
+}
+
 // TestDriverInitWithConfig verifies that Init with different configs works.
 func TestDriverInitWithConfig(t *testing.T) {
 	runWithXvfb := func(t *testing.T, fn func(*Driver)) {

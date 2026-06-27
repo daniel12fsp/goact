@@ -62,6 +62,42 @@ func TestDatePickerMinMaxAndCustomDisabled(t *testing.T) {
 	}
 }
 
+func TestDatePickerDefaultStylesMatchPopupReference(t *testing.T) {
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		Selected:    time.Date(2026, 6, 26, 0, 0, 0, 0, time.UTC),
+		ViewMonth:   time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+	})
+	fp := node.Props.(*ui.FlexProps)
+	if fp.Style.Padding != [4]float64{28, 28, 28, 28} {
+		t.Fatalf("container padding = %#v, want 28 on all sides", fp.Style.Padding)
+	}
+	if fp.Style.Gradient.IsZero() {
+		t.Fatal("container must use dark glass gradient")
+	}
+	if fp.Style.Shadow.Blur < 40 {
+		t.Fatalf("container shadow blur = %f, want soft popup shadow", fp.Style.Shadow.Blur)
+	}
+
+	grid := node.Children[2].(*ui.Node)
+	gp := grid.Props.(*ui.FlexProps)
+	if gp.Style.Background != ui.RGBA(45, 61, 82, 135) {
+		t.Fatalf("grid background = %v, want translucent blue panel", gp.Style.Background)
+	}
+	if gp.Style.Radius != 8 {
+		t.Fatalf("grid radius = %f, want 8", gp.Style.Radius)
+	}
+
+	day := findDatePickerDay(t, node, 26)
+	bp := day.Props.(*ui.ButtonProps)
+	if bp.Style.Border.Color != ui.RGB(94, 234, 212) || bp.Style.Border.Width != 3 {
+		t.Fatalf("selected border = %#v, want teal 3px ring", bp.Style.Border)
+	}
+	if bp.Style.Shadow.Blur != 22 {
+		t.Fatalf("selected shadow blur = %f, want 22", bp.Style.Shadow.Blur)
+	}
+}
+
 func TestDatePickerRendersAndSelectsEnabledDate(t *testing.T) {
 	selected := time.Time{}
 	node := DatePicker(DatePickerConfig{
@@ -175,6 +211,14 @@ func TestDatePickerNavButtonsUseVisibleASCIIAndChangeMonth(t *testing.T) {
 		t.Fatalf("prev month = %s, want May 2026", viewMonth)
 	}
 
+	viewMonth = time.Time{}
+	node = DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+		OnViewMonthChange: func(d time.Time) {
+			viewMonth = d
+		},
+	})
 	next := findDatePickerHeaderButton(t, node, 2)
 	if next.Label != ">" {
 		t.Fatalf("next label = %q, want >", next.Label)
@@ -185,25 +229,46 @@ func TestDatePickerNavButtonsUseVisibleASCIIAndChangeMonth(t *testing.T) {
 	}
 }
 
+func TestDatePickerNavButtonsHandleQueuedClicks(t *testing.T) {
+	viewMonth := time.Time{}
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+		OnViewMonthChange: func(d time.Time) {
+			viewMonth = d
+		},
+	})
+
+	next := findDatePickerHeaderButton(t, node, 2)
+	next.OnClick()
+	next.OnClick()
+	if !sameMonth(viewMonth, time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("queued next clicks month = %s, want August 2026", viewMonth)
+	}
+}
+
 func findDatePickerDay(t *testing.T, node *ui.Node, day int) *ui.Node {
 	t.Helper()
-	for i := 2; i < len(node.Children); i++ {
-		week, ok := node.Children[i].(*ui.Node)
+	if dayNode := findDatePickerDayInNode(node, strconv.Itoa(day)); dayNode != nil {
+		return dayNode
+	}
+	t.Fatalf("day %d not found", day)
+	return nil
+}
+
+func findDatePickerDayInNode(node *ui.Node, label string) *ui.Node {
+	if bp, ok := node.Props.(*ui.ButtonProps); ok && bp.Label == label {
+		return node
+	}
+	for _, child := range node.Children {
+		childNode, ok := child.(*ui.Node)
 		if !ok {
 			continue
 		}
-		for _, child := range week.Children {
-			dayNode, ok := child.(*ui.Node)
-			if !ok {
-				continue
-			}
-			bp, ok := dayNode.Props.(*ui.ButtonProps)
-			if ok && bp.Label == strconv.Itoa(day) {
-				return dayNode
-			}
+		if dayNode := findDatePickerDayInNode(childNode, label); dayNode != nil {
+			return dayNode
 		}
 	}
-	t.Fatalf("day %d not found", day)
 	return nil
 }
 
