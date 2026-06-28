@@ -29,18 +29,19 @@ const (
 
 // DatePickerStyles customizes datepicker visual states. Nil fields use defaults.
 type DatePickerStyles struct {
-	Container *Style
-	Header    *Style
-	Month     *Style
-	NavButton *Style
-	Weekday   *Style
-	Grid      *Style
-	Day       *Style
-	MutedDay  *Style
-	Today     *Style
-	Selected  *Style
-	Focused   *Style
-	Disabled  *Style
+	Container        *Style
+	ContainerFocused *Style
+	Header           *Style
+	Month            *Style
+	NavButton        *Style
+	Weekday          *Style
+	Grid             *Style
+	Day              *Style
+	MutedDay         *Style
+	Today            *Style
+	Selected         *Style
+	Focused          *Style
+	Disabled         *Style
 }
 
 // DatePickerConfig describes a reusable single-date calendar picker.
@@ -87,8 +88,8 @@ func DatePicker(cfg DatePickerConfig) *ui.Node {
 		ui.WithStyle(resolved.Container),
 		ui.Gap(datePickerSectionGap),
 		ui.AlignItems(flex.AlignItemsCenter),
-		ui.WithFocused(resolved.Focused),
-		ui.WithFocusVisible(resolved.Focused),
+		ui.WithFocused(resolved.ContainerFocused),
+		ui.WithFocusVisible(resolved.ContainerFocused),
 		ui.WithTabIndex(0),
 		ui.WithAutoFocus(),
 		ui.OnKeyDown(datePickerKeyHandler(cfg, model)),
@@ -396,36 +397,44 @@ func sameMonth(a, b time.Time) bool {
 }
 
 type resolvedDatePickerStyles struct {
-	Container styles.Descriptor
-	Header    styles.Descriptor
-	Month     styles.Descriptor
-	NavButton styles.Descriptor
-	Weekday   styles.Descriptor
-	Grid      styles.Descriptor
-	Day       styles.Descriptor
-	MutedDay  styles.Descriptor
-	Today     styles.Descriptor
-	Selected  styles.Descriptor
-	Focused   styles.Descriptor
-	Disabled  styles.Descriptor
+	Container        styles.Descriptor
+	ContainerFocused styles.Descriptor
+	Header           styles.Descriptor
+	Month            styles.Descriptor
+	NavButton        styles.Descriptor
+	Weekday          styles.Descriptor
+	Grid             styles.Descriptor
+	Day              styles.Descriptor
+	MutedDay         styles.Descriptor
+	Today            styles.Descriptor
+	Selected         styles.Descriptor
+	Focused          styles.Descriptor
+	Disabled         styles.Descriptor
 }
 
 func resolveDatePickerStyles(custom DatePickerStyles) resolvedDatePickerStyles {
 	defaults := defaultDatePickerStyles()
+	container := resolveStyle(defaults.Container, custom.Container)
+	containerFocused := resolveStyle(defaultDatePickerContainerFocused(container), custom.ContainerFocused)
 	return resolvedDatePickerStyles{
-		Container: resolveStyle(defaults.Container, custom.Container),
-		Header:    resolveStyle(defaults.Header, custom.Header),
-		Month:     resolveStyle(defaults.Month, custom.Month),
-		NavButton: resolveStyle(defaults.NavButton, custom.NavButton),
-		Weekday:   resolveStyle(defaults.Weekday, custom.Weekday),
-		Grid:      resolveStyle(defaults.Grid, custom.Grid),
-		Day:       resolveStyle(defaults.Day, custom.Day),
-		MutedDay:  resolveStyle(defaults.MutedDay, custom.MutedDay),
-		Today:     resolveStyle(defaults.Today, custom.Today),
-		Selected:  resolveStyle(defaults.Selected, custom.Selected),
-		Focused:   resolveStyle(defaults.Focused, custom.Focused),
-		Disabled:  resolveStyle(defaults.Disabled, custom.Disabled),
+		Container:        container,
+		ContainerFocused: containerFocused,
+		Header:           resolveStyle(defaults.Header, custom.Header),
+		Month:            resolveStyle(defaults.Month, custom.Month),
+		NavButton:        resolveStyle(defaults.NavButton, custom.NavButton),
+		Weekday:          resolveStyle(defaults.Weekday, custom.Weekday),
+		Grid:             resolveStyle(defaults.Grid, custom.Grid),
+		Day:              resolveStyle(defaults.Day, custom.Day),
+		MutedDay:         resolveStyle(defaults.MutedDay, custom.MutedDay),
+		Today:            resolveStyle(defaults.Today, custom.Today),
+		Selected:         resolveStyle(defaults.Selected, custom.Selected),
+		Focused:          resolveStyle(defaults.Focused, custom.Focused),
+		Disabled:         resolveStyle(defaults.Disabled, custom.Disabled),
 	}
+}
+
+func defaultDatePickerContainerFocused(container styles.Descriptor) styles.Descriptor {
+	return ui.Extend(container, ui.Border(ui.RGBA(144, 205, 244, 120), 1))
 }
 
 func defaultDatePickerStyles() resolvedDatePickerStyles {

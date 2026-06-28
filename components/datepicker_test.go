@@ -78,6 +78,12 @@ func TestDatePickerDefaultStylesMatchPopupReference(t *testing.T) {
 	if fp.Style.Shadow.Blur < 40 {
 		t.Fatalf("container shadow blur = %f, want soft popup shadow", fp.Style.Shadow.Blur)
 	}
+	if fp.Focused.Radius != 10 || fp.Focused.Border.Width != 1 {
+		t.Fatalf("container focus style = radius %f border %#v, want popup rectangle focus not day-cell oval", fp.Focused.Radius, fp.Focused.Border)
+	}
+	if fp.FocusVisible.Radius != 10 || fp.FocusVisible.Border.Width != 1 {
+		t.Fatalf("container focus-visible style = radius %f border %#v, want popup rectangle focus not day-cell oval", fp.FocusVisible.Radius, fp.FocusVisible.Border)
+	}
 
 	grid := node.Children[2].(*ui.Node)
 	gp := grid.Props.(*ui.FlexProps)
