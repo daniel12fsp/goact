@@ -3,7 +3,9 @@
 package tray
 
 import (
+	"bytes"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +45,7 @@ func TestHostDockAndRestartAdoptUnderXvfb(t *testing.T) {
 	item := createTrayTestItem(t, itemConn, &itemSetup.Roots[0], "fake-tray")
 
 	sendTrayDockRequest(t, itemConn, host1.ownerWindow, host1.atoms[AtomNetSystemTrayOpcode], item)
-	waitForTrayState(t, host1, core.TrayStateActive)
+	waitForTrayActive(t, host1)
 	icons1 := host1.Icons()
 	if got := len(icons1); got != 1 {
 		t.Fatalf("host1 icons = %d, want 1", got)
@@ -73,7 +75,7 @@ func TestHostDockAndRestartAdoptUnderXvfb(t *testing.T) {
 	}
 	defer host2.Stop()
 
-	waitForTrayState(t, host2, core.TrayStateActive)
+	waitForTrayActive(t, host2)
 	icons := host2.Icons()
 	if len(icons) != 1 {
 		t.Fatalf("host2 icons = %d, want 1", len(icons))
@@ -83,6 +85,150 @@ func TestHostDockAndRestartAdoptUnderXvfb(t *testing.T) {
 	}
 	if len(icons[0].Pixels) == 0 {
 		t.Fatal("adopted icon pixels are empty")
+	}
+	waitForWindowViewable(t, itemConn, item)
+}
+
+func TestHostStopReleasesSelectionUnderXvfb(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyXvfbOnly)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping tray release integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+	t.Setenv("DISPLAY", xh.Display())
+
+	barConn := connectTrayTestX11(t)
+	defer barConn.Close()
+	setup := xproto.Setup(barConn)
+	screen := &setup.Roots[0]
+	bar := createTrayTestWindow(t, barConn, screen, 300, 36)
+
+	var diagnostics bytes.Buffer
+	host := NewHost(16, 0, 36)
+	host.SetDiagnosticWriter(&diagnostics)
+	if err := host.Start(uintptr(bar)); err != nil {
+		t.Fatalf("host.Start: %v", err)
+	}
+	trayAtom := host.trayAtom
+	ownerWindow := host.ownerWindow
+	if owner := traySelectionOwner(t, barConn, trayAtom); owner != ownerWindow {
+		t.Fatalf("selection owner before Stop = %d, want %d", owner, ownerWindow)
+	}
+
+	if err := host.Stop(); err != nil {
+		t.Fatalf("host.Stop: %v", err)
+	}
+	if owner := traySelectionOwner(t, barConn, trayAtom); owner != 0 {
+		t.Fatalf("selection owner after Stop = %d, want 0", owner)
+	}
+	if !strings.Contains(diagnostics.String(), "operation=tray_stop_release_selection") {
+		t.Fatalf("missing release diagnostic; output=%q", diagnostics.String())
+	}
+}
+
+func TestHostRecoveryNoCandidatesScansAllAttemptsUnderXvfb(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyXvfbOnly)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping tray recovery integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+	t.Setenv("DISPLAY", xh.Display())
+
+	barConn := connectTrayTestX11(t)
+	defer barConn.Close()
+	setup := xproto.Setup(barConn)
+	screen := &setup.Roots[0]
+	bar := createTrayTestWindow(t, barConn, screen, 300, 36)
+
+	var diagnostics bytes.Buffer
+	host := NewHost(16, 0, 36)
+	host.SetDiagnosticWriter(&diagnostics)
+	if err := host.Start(uintptr(bar)); err != nil {
+		t.Fatalf("host.Start: %v", err)
+	}
+	defer host.Stop()
+
+	out := diagnostics.String()
+	if got := strings.Count(out, "operation=tray_recovery_scan"); got != core.DefaultTrayRecoveryAttempts {
+		t.Fatalf("recovery scan diagnostics = %d, want %d; output=%q", got, core.DefaultTrayRecoveryAttempts, out)
+	}
+	wantComplete := "operation=tray_recovery_complete severity=info result=no_candidates attempt=5"
+	if !strings.Contains(out, wantComplete) {
+		t.Fatalf("missing final no_candidates diagnostic %q; output=%q", wantComplete, out)
+	}
+}
+
+func TestHostRestartAdoptsItemThatAppearsDuringRecoveryUnderXvfb(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyXvfbOnly)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping delayed tray recovery integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+	t.Setenv("DISPLAY", xh.Display())
+
+	barConn := connectTrayTestX11(t)
+	defer barConn.Close()
+	itemConn := connectTrayTestX11(t)
+	defer itemConn.Close()
+	setup := xproto.Setup(barConn)
+	screen := &setup.Roots[0]
+
+	bar1 := createTrayTestWindow(t, barConn, screen, 300, 36)
+	host1 := NewHost(16, 0, 36)
+	if err := host1.Start(uintptr(bar1)); err != nil {
+		t.Fatalf("host1.Start: %v", err)
+	}
+	itemSetup := xproto.Setup(itemConn)
+	item := createTrayTestItem(t, itemConn, &itemSetup.Roots[0], "delayed-tray")
+	sendTrayDockRequest(t, itemConn, host1.ownerWindow, host1.atoms[AtomNetSystemTrayOpcode], item)
+	waitForTrayActive(t, host1)
+
+	if err := host1.Stop(); err != nil {
+		t.Fatalf("host1.Stop: %v", err)
+	}
+
+	bar2 := createTrayTestWindow(t, barConn, screen, 300, 36)
+	reparentDone := make(chan error, 1)
+	go func() {
+		time.Sleep(75 * time.Millisecond)
+		if err := xproto.ReparentWindowChecked(itemConn, item, screen.Root, 0, 0).Check(); err != nil {
+			reparentDone <- err
+			return
+		}
+		itemConn.Sync()
+		if err := xproto.DestroyWindowChecked(barConn, bar1).Check(); err != nil {
+			reparentDone <- err
+			return
+		}
+		barConn.Sync()
+		reparentDone <- nil
+	}()
+
+	host2 := NewHost(16, 0, 36)
+	if err := host2.Start(uintptr(bar2)); err != nil {
+		t.Fatalf("host2.Start: %v", err)
+	}
+	defer host2.Stop()
+
+	if err := <-reparentDone; err != nil {
+		t.Fatalf("delayed root reparent: %v", err)
+	}
+	waitForTrayActive(t, host2)
+	icons := host2.Icons()
+	if len(icons) != 1 {
+		t.Fatalf("host2 icons = %d, want 1", len(icons))
+	}
+	if icons[0].Name != "delayed-tray" {
+		t.Fatalf("adopted icon name = %q, want delayed-tray", icons[0].Name)
 	}
 	waitForWindowViewable(t, itemConn, item)
 }
@@ -179,17 +325,27 @@ func sendTrayDockRequest(t *testing.T, conn *xgb.Conn, owner xproto.Window, opco
 	conn.Sync()
 }
 
-func waitForTrayState(t *testing.T, host *Host, want core.TrayState) {
+func traySelectionOwner(t *testing.T, conn *xgb.Conn, trayAtom xproto.Atom) xproto.Window {
+	t.Helper()
+
+	reply, err := xproto.GetSelectionOwner(conn, trayAtom).Reply()
+	if err != nil {
+		t.Fatalf("GetSelectionOwner: %v", err)
+	}
+	return reply.Owner
+}
+
+func waitForTrayActive(t *testing.T, host *Host) {
 	t.Helper()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if got := host.State(); got == want {
+		if got := host.State(); got == core.TrayStateActive {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("tray state = %s, want %s", host.State(), want)
+	t.Fatalf("tray state = %s, want %s", host.State(), core.TrayStateActive)
 }
 
 func waitForRootChild(t *testing.T, conn *xgb.Conn, root, child xproto.Window) {

@@ -4,6 +4,8 @@
 // implement TrayService to provide tray icon state to the bar application.
 package core
 
+import "time"
+
 // TrayIcon represents a single icon in the system tray area.
 type TrayIcon struct {
 	// Name is the icon's identifier (window title or app name).
@@ -71,4 +73,95 @@ type TrayService interface {
 	// Count returns the number of visible tray icons without extracting
 	// pixel data. Must be safe to call concurrently.
 	Count() int
+}
+
+const (
+	// DefaultTrayRecoveryAttempts is the default number of scans a tray host
+	// should perform when trying to recover icons after startup/restart.
+	DefaultTrayRecoveryAttempts = 5
+
+	// DefaultTrayRecoveryInterval is the default pause between recovery scans.
+	DefaultTrayRecoveryInterval = 50 * time.Millisecond
+)
+
+// TrayRecoveryPolicy controls platform-neutral tray icon recovery retries.
+type TrayRecoveryPolicy struct {
+	Attempts int
+	Interval time.Duration
+}
+
+// DefaultTrayRecoveryPolicy returns the framework default recovery policy.
+func DefaultTrayRecoveryPolicy() TrayRecoveryPolicy {
+	return TrayRecoveryPolicy{
+		Attempts: DefaultTrayRecoveryAttempts,
+		Interval: DefaultTrayRecoveryInterval,
+	}
+}
+
+// Normalize returns a safe recovery policy. A zero interval is valid for tests
+// and platforms that can retry without waiting.
+func (p TrayRecoveryPolicy) Normalize() TrayRecoveryPolicy {
+	if p.Attempts <= 0 {
+		p.Attempts = DefaultTrayRecoveryAttempts
+	}
+	if p.Interval < 0 {
+		p.Interval = DefaultTrayRecoveryInterval
+	}
+	return p
+}
+
+// TrayRecoveryScanResult is the platform-neutral summary of one recovery scan.
+type TrayRecoveryScanResult struct {
+	Candidates int
+	Attached   int
+}
+
+// TrayRecoveryResult classifies the final recovery outcome.
+type TrayRecoveryResult string
+
+const (
+	TrayRecoveryResultAttached     TrayRecoveryResult = "attached"
+	TrayRecoveryResultNoCandidates TrayRecoveryResult = "no_candidates"
+	TrayRecoveryResultNoAttach     TrayRecoveryResult = "no_attach"
+)
+
+// TrayRecoveryOutcome describes how recovery ended.
+type TrayRecoveryOutcome struct {
+	Result   TrayRecoveryResult
+	Attempt  int
+	LastScan TrayRecoveryScanResult
+}
+
+// TrayRecoveryScanFunc performs one platform-specific recovery scan.
+type TrayRecoveryScanFunc func(attempt int) TrayRecoveryScanResult
+
+// TrayRecoverySleepFunc waits between recovery attempts.
+type TrayRecoverySleepFunc func(time.Duration)
+
+// RunTrayRecovery retries platform-specific tray recovery scans until an icon
+// attaches or the policy is exhausted. It keeps window/protocol details in the
+// adapter while sharing restart timing behavior across platforms.
+func RunTrayRecovery(policy TrayRecoveryPolicy, scan TrayRecoveryScanFunc, sleep TrayRecoverySleepFunc) TrayRecoveryOutcome {
+	policy = policy.Normalize()
+	var last TrayRecoveryScanResult
+	sawCandidates := false
+
+	for attempt := 1; attempt <= policy.Attempts; attempt++ {
+		last = scan(attempt)
+		if last.Candidates > 0 {
+			sawCandidates = true
+		}
+		if last.Attached > 0 {
+			return TrayRecoveryOutcome{Result: TrayRecoveryResultAttached, Attempt: attempt, LastScan: last}
+		}
+		if attempt < policy.Attempts && policy.Interval > 0 && sleep != nil {
+			sleep(policy.Interval)
+		}
+	}
+
+	result := TrayRecoveryResultNoCandidates
+	if sawCandidates {
+		result = TrayRecoveryResultNoAttach
+	}
+	return TrayRecoveryOutcome{Result: result, Attempt: policy.Attempts, LastScan: last}
 }

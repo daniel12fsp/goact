@@ -1146,6 +1146,21 @@ func TestTrayBar_RenderNoIconsHidden(t *testing.T) {
 	}
 }
 
+func TestAppCloseStopsTrayHostBeforeExit(t *testing.T) {
+	host := &fakeTrayHost{}
+	bar, err := barapp.New(barapp.Config{TrayHost: host})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	if err := bar.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if host.stopCount != 1 {
+		t.Fatalf("tray host Stop calls = %d, want 1", host.stopCount)
+	}
+}
+
 // ── Bar ──
 
 func TestBar_New(t *testing.T) {
@@ -1418,6 +1433,21 @@ type fakeTrayService struct {
 func (f *fakeTrayService) State() core.TrayState  { return f.state }
 func (f *fakeTrayService) Icons() []core.TrayIcon { return f.icons }
 func (f *fakeTrayService) Count() int             { return len(f.icons) }
+
+type fakeTrayHost struct {
+	startCount int
+	stopCount  int
+}
+
+func (f *fakeTrayHost) Start(uintptr) error {
+	f.startCount++
+	return nil
+}
+
+func (f *fakeTrayHost) Stop() error {
+	f.stopCount++
+	return nil
+}
 
 type fakeCPUService struct{ usage float64 }
 

@@ -30,11 +30,6 @@ var (
 	ErrInvalidWindowID = errors.New("invalid bar window ID")
 )
 
-const (
-	recoveryScanAttempts = 5
-	recoveryScanInterval = 50 * time.Millisecond
-)
-
 // Host implements core.TrayService using the freedesktop.org system tray
 // protocol over an independent X11 connection.
 type Host struct {
@@ -743,38 +738,32 @@ func (h *Host) handleSelectionClear(ev xproto.SelectionClearEvent) {
 // Icon docking / undocking
 // ---------------------------------------------------------------------------
 
-type recoveryScanResult struct {
-	candidates int
-	attached   int
-}
-
 func (h *Host) recoverExistingIconsLocked() {
 	if h.conn == nil || h.screen == nil || !h.started || !h.owning {
 		h.emitDiagnosticLocked("tray_recovery_skip", "reason=inactive")
 		return
 	}
 
-	h.emitDiagnosticLocked("tray_recovery_start", "attempts=%d interval_ms=%d", recoveryScanAttempts, recoveryScanInterval.Milliseconds())
-	for attempt := 1; attempt <= recoveryScanAttempts; attempt++ {
+	policy := core.DefaultTrayRecoveryPolicy()
+	h.emitDiagnosticLocked("tray_recovery_start", "attempts=%d interval_ms=%d", policy.Attempts, policy.Interval.Milliseconds())
+	outcome := core.RunTrayRecovery(policy, func(attempt int) core.TrayRecoveryScanResult {
 		result := h.adoptExistingIconsLocked(attempt)
-		h.emitDiagnosticLocked("tray_recovery_scan", "attempt=%d candidates=%d attached=%d icon_count=%d", attempt, result.candidates, result.attached, len(h.icons))
-		if result.attached > 0 {
-			h.emitDiagnosticLocked("tray_recovery_complete", "result=attached attempt=%d icon_count=%d", attempt, len(h.icons))
-			return
-		}
-		if result.candidates == 0 && len(h.icons) == 0 {
-			h.emitDiagnosticLocked("tray_recovery_complete", "result=no_candidates attempt=%d icon_count=%d", attempt, len(h.icons))
-			return
-		}
-		if attempt < recoveryScanAttempts {
-			time.Sleep(recoveryScanInterval)
-		}
+		h.emitDiagnosticLocked("tray_recovery_scan", "attempt=%d candidates=%d attached=%d icon_count=%d", attempt, result.Candidates, result.Attached, len(h.icons))
+		return result
+	}, time.Sleep)
+
+	switch outcome.Result {
+	case core.TrayRecoveryResultAttached:
+		h.emitDiagnosticLocked("tray_recovery_complete", "result=attached attempt=%d icon_count=%d", outcome.Attempt, len(h.icons))
+	case core.TrayRecoveryResultNoCandidates:
+		h.emitDiagnosticLocked("tray_recovery_complete", "result=no_candidates attempt=%d icon_count=%d", outcome.Attempt, len(h.icons))
+	case core.TrayRecoveryResultNoAttach:
+		h.emitDiagnosticLocked("tray_recovery_complete", "result=no_attach attempt=%d icon_count=%d", outcome.Attempt, len(h.icons))
 	}
-	h.emitDiagnosticLocked("tray_recovery_complete", "result=no_attach icon_count=%d", len(h.icons))
 }
 
-func (h *Host) adoptExistingIconsLocked(attempt int) recoveryScanResult {
-	var result recoveryScanResult
+func (h *Host) adoptExistingIconsLocked(attempt int) core.TrayRecoveryScanResult {
+	var result core.TrayRecoveryScanResult
 	if h.conn == nil || h.screen == nil {
 		return result
 	}
@@ -795,16 +784,16 @@ func (h *Host) adoptExistingIconsLocked(attempt int) recoveryScanResult {
 			rejectCounts[reason]++
 			continue
 		}
-		result.candidates++
+		result.Candidates++
 		before := len(h.icons)
 		h.emitDiagnosticLocked("tray_recovery_candidate", "attempt=%d window=%d", attempt, window)
 		h.dockIconLocked(window, "adopt")
 		if len(h.icons) > before {
-			result.attached++
+			result.Attached++
 		}
 	}
 	if len(rejectCounts) > 0 {
-		h.emitDiagnosticLocked("tray_recovery_candidate_reject_summary", "attempt=%d total_rejected=%d reasons=%v", attempt, len(tree.Children)-result.candidates, rejectCounts)
+		h.emitDiagnosticLocked("tray_recovery_candidate_reject_summary", "attempt=%d total_rejected=%d reasons=%v", attempt, len(tree.Children)-result.Candidates, rejectCounts)
 	}
 	return result
 }
