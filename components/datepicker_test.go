@@ -1,11 +1,16 @@
 package components
 
 import (
+	"context"
+	"math"
 	"strconv"
 	"testing"
 	"time"
 
 	"toolkit/core"
+	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -101,6 +106,25 @@ func TestDatePickerDefaultStylesMatchPopupReference(t *testing.T) {
 	}
 	if bp.Style.Shadow.Blur != 22 {
 		t.Fatalf("selected shadow blur = %f, want 22", bp.Style.Shadow.Blur)
+	}
+}
+
+func TestDatePickerHeaderCentersMonthYear(t *testing.T) {
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
+	})
+	tree, _, err := ui.ConvertWithMountScope(node, context.Background(), nil, nil, ui.NewMountScope())
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	pos, _ := layout.LayoutNode(&tree.Root, flex.Rect{Width: datePickerDefaultWidth, Height: datePickerDefaultHeight})
+	header := findPositionedNode(t, pos, "dp:header")
+	month := findPositionedNode(t, pos, "dp:month")
+	headerCenter := header.Rect.X + header.Rect.Width/2
+	monthCenter := month.Rect.X + month.Rect.Width/2
+	if math.Abs(monthCenter-headerCenter) > 0.5 {
+		t.Fatalf("month center = %.1f, want header center %.1f", monthCenter, headerCenter)
 	}
 }
 
@@ -276,6 +300,17 @@ func findDatePickerDayInNode(node *ui.Node, label string) *ui.Node {
 		}
 	}
 	return nil
+}
+
+func findPositionedNode(t *testing.T, nodes []layout.PositionedNode, key render.InstanceKey) layout.PositionedNode {
+	t.Helper()
+	for _, node := range nodes {
+		if node.Node.InstanceKey == key {
+			return node
+		}
+	}
+	t.Fatalf("positioned node %q not found", key)
+	return layout.PositionedNode{}
 }
 
 func findDatePickerHeaderButton(t *testing.T, node *ui.Node, index int) *ui.ButtonProps {

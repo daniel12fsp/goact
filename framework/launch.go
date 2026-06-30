@@ -433,13 +433,14 @@ func unmountSnapshotComponents(scope *ui.MountScope) {
 
 // surfaceWindow holds a driver+window for one surface.
 type surfaceWindow struct {
-	id       string
-	driver   core.Driver
-	width    int
-	height   int
-	pipeline *core.EventPipeline
-	lastW    int
-	lastH    int
+	id           string
+	driver       core.Driver
+	width        int
+	height       int
+	pipeline     *core.EventPipeline
+	lastW        int
+	lastH        int
+	rootIdentity render.InstanceKey
 }
 
 // sysClock implements core.Clock using the real system time.
@@ -658,7 +659,11 @@ func pollMultiSurfaceEvents(
 		if err != nil {
 			core.EmitError("driver poll", err)
 		}
-		if sw.pipeline.Process(events, appIdentity) {
+		identity := sw.rootIdentity
+		if identity == "" {
+			identity = appIdentity
+		}
+		if sw.pipeline.Process(events, identity) {
 			rt.MarkDirty()
 		}
 
@@ -706,6 +711,7 @@ func renderSurfaceFrame(
 		if node.InstanceKey == "" {
 			node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
 		}
+		sw.rootIdentity = render.InstanceKey(node.InstanceKey)
 		var err error
 		tree, _, err = ui.ConvertWithMountScope(node, context.Background(), imgLoader, measurer, mountScope)
 		if err != nil {
@@ -782,6 +788,9 @@ func createSurfaceWindow(app core.MultiSurfaceApp, cfg core.LaunchConfig, id str
 		MonitorY: my,
 		MonitorW: mw,
 		MonitorH: mh,
+	}
+	if occ, ok := app.(core.SurfaceOutsideClickCloser); ok {
+		wc.CloseOnOutsideClick = occ.SurfaceCloseOnOutsideClick(id)
 	}
 	if err := driver.Init(wc); err != nil {
 		return nil, err

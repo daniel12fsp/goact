@@ -1133,7 +1133,7 @@ func TestApp_DatepickerSurfaceLifecycle(t *testing.T) {
 	fp.OnClick()
 
 	// Datepicker surface is now exposed.
-	if !containsSurface(bar.SurfaceIDs(), "datepicker") {
+	if !containsDatepickerSurface(bar.SurfaceIDs()) {
 		t.Fatalf("SurfaceIDs after open = %v, want datepicker", bar.SurfaceIDs())
 	}
 	if bar.SurfacePlacement("datepicker") != core.PlaceFloatingBottomRight {
@@ -1151,14 +1151,36 @@ func TestApp_DatepickerSurfaceLifecycle(t *testing.T) {
 	}
 	rootFP.OnClick()
 
-	if containsSurface(bar.SurfaceIDs(), "datepicker") {
+	if containsDatepickerSurface(bar.SurfaceIDs()) {
 		t.Fatalf("SurfaceIDs after close = %v, want datepicker gone", bar.SurfaceIDs())
 	}
 }
 
-func containsSurface(ids []string, want string) bool {
+func TestApp_DatepickerSecondDateTimeClickCloses(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+	bar.DateTime.SetMonitorFilter("default")
+	bar.DateTime.Time.Set("4:20PM")
+	node := bar.DateTime.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected datetime row to have OnClick handler")
+	}
+
+	fp.OnClick()
+	if !containsDatepickerSurface(bar.SurfaceIDs()) {
+		t.Fatalf("SurfaceIDs after first click = %v, want datepicker", bar.SurfaceIDs())
+	}
+
+	fp.OnClick()
+	if containsDatepickerSurface(bar.SurfaceIDs()) {
+		t.Fatalf("SurfaceIDs after second click = %v, want datepicker gone", bar.SurfaceIDs())
+	}
+}
+
+func containsDatepickerSurface(ids []string) bool {
 	for _, id := range ids {
-		if id == want {
+		if id == "datepicker" {
 			return true
 		}
 	}
@@ -1718,6 +1740,17 @@ func TestApp_SurfaceGeometry_Unknown(t *testing.T) {
 	x, y, w, h := bar.SurfaceGeometry("unknown")
 	if w != 1920 || h != 1080 {
 		t.Errorf("SurfaceGeometry for unknown = (%d,%d,%d,%d), want fallback (0,0,1920,1080)", x, y, w, h)
+	}
+}
+
+func TestApp_SurfaceCloseOnOutsideClick(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+	if !bar.SurfaceCloseOnOutsideClick("datepicker") {
+		t.Fatal("datepicker surface must close on outside click")
+	}
+	if bar.SurfaceCloseOnOutsideClick("default") {
+		t.Fatal("bar surface must not close on outside click")
 	}
 }
 

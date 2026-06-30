@@ -13,18 +13,20 @@ import (
 )
 
 const (
-	datePickerDefaultWidth     = 558.0
-	datePickerDefaultHeight    = 560.0
-	datePickerContentWidth     = 502.0
-	datePickerGridWidth        = 500.0
-	datePickerGridContentWidth = 484.0
-	datePickerGridHeight       = 378.0
-	datePickerHeaderHeight     = 64.0
-	datePickerWeekdayHeight    = 34.0
-	datePickerDaySize          = 52.0
-	datePickerColumnGap        = 20.0
-	datePickerRowGap           = 10.0
-	datePickerSectionGap       = 8.0
+	datePickerDefaultWidth         = 558.0
+	datePickerDefaultHeight        = 560.0
+	datePickerContentWidth         = 502.0
+	datePickerGridWidth            = 500.0
+	datePickerGridContentWidth     = 484.0
+	datePickerGridHeight           = 378.0
+	datePickerHeaderHeight         = 64.0
+	datePickerHeaderNavButtonWidth = 54.0
+	datePickerHeaderTitleWidth     = datePickerContentWidth - datePickerHeaderNavButtonWidth*2
+	datePickerWeekdayHeight        = 34.0
+	datePickerDaySize              = 52.0
+	datePickerColumnGap            = 20.0
+	datePickerRowGap               = 10.0
+	datePickerSectionGap           = 8.0
 )
 
 // DatePickerStyles customizes datepicker visual states. Nil fields use defaults.
@@ -150,15 +152,22 @@ func renderDatePickerHeader(cfg DatePickerConfig, model datePickerModel, resolve
 		ui.ItemHeight(datePickerHeaderHeight),
 		ui.WithStyle(resolved.Header),
 		ui.AlignItems(flex.AlignItemsCenter),
-		ui.JustifyContent(flex.JustifySpaceBetween),
 	},
 		datePickerNavButton(cfg.InstanceKey, "prev", "<", func() {
 			changeMonth(-1)
 		}, resolved),
-		ui.Text(model.viewMonth.Format("January 2006"),
-			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:month", cfg.InstanceKey))),
-			ui.WithStyle(resolved.Month),
-			ui.ItemHeight(20),
+		ui.Row([]ui.Option{
+			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:month-wrap", cfg.InstanceKey))),
+			ui.ItemWidth(datePickerHeaderTitleWidth),
+			ui.ItemHeight(datePickerHeaderHeight),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.JustifyContent(flex.JustifyCenter),
+		},
+			ui.Text(model.viewMonth.Format("January 2006"),
+				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:month", cfg.InstanceKey))),
+				ui.WithStyle(resolved.Month),
+				ui.ItemHeight(20),
+			),
 		),
 		datePickerNavButton(cfg.InstanceKey, "next", ">", func() {
 			changeMonth(1)
@@ -169,7 +178,7 @@ func renderDatePickerHeader(cfg DatePickerConfig, model datePickerModel, resolve
 func datePickerNavButton(root ui.InstanceKey, suffix, label string, onClick func(), resolved resolvedDatePickerStyles) *ui.Node {
 	return ui.Button(label,
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:%s", root, suffix))),
-		ui.ItemWidth(54),
+		ui.ItemWidth(datePickerHeaderNavButtonWidth),
 		ui.ItemHeight(54),
 		ui.WithStyle(resolved.NavButton),
 		ui.WithHover(ui.Extend(resolved.NavButton,

@@ -470,6 +470,12 @@ func (b *App) SurfaceGeometry(id string) (x, y, w, h int) {
 	return m.X, m.Y, m.W, m.H
 }
 
+// SurfaceCloseOnOutsideClick enables outside-click close for the datepicker
+// popup surface only. Bar surfaces must stay open.
+func (b *App) SurfaceCloseOnOutsideClick(id string) bool {
+	return id == datepickerSurfaceID
+}
+
 // ── internal ──
 
 // renderBar builds the bar node tree for a specific monitor.
@@ -522,10 +528,14 @@ func (b *App) renderBar(monitorID string, isPrimary bool) *ui.Node {
 	)
 }
 
-// openDatePicker shows the in-process calendar popup anchored to the given
-// monitor. No-op while already open.
+// openDatePicker toggles the in-process calendar popup anchored to the given
+// monitor.
 func (b *App) openDatePicker(monitorID string) {
-	if b.datepickerOpen || b.datepicker == nil {
+	if b.datepickerOpen {
+		b.closeDatePicker()
+		return
+	}
+	if b.datepicker == nil {
 		return
 	}
 	x, y, w, h := 0, 0, 0, 0
