@@ -1,0 +1,130 @@
+package app
+
+import (
+	"context"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"toolkit/automation"
+	"toolkit/flex"
+	"toolkit/font"
+	toolkitimage "toolkit/image"
+	"toolkit/layout"
+	"toolkit/testkit"
+	"toolkit/ui"
+)
+
+func shortEditorGoldenPath(name string) string {
+	_, f, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(f), "testdata", "golden", name+".png")
+}
+
+func newShortEditorGoldenApp(t *testing.T) *App {
+	t.Helper()
+	actions := []shortAction{{
+		Name:        "timestamp",
+		Description: "Print a timestamp",
+		Options: []shortOption{
+			{Name: "format", Flag: "--format", Type: "string", Default: "%Y%m%d_%H%M%S"},
+			{Name: "utc", Flag: "--utc", Type: "bool", Default: "false"},
+			{Name: "when", Flag: "--when", Type: "string", Default: "now"},
+			{Name: "dry-run", Flag: "--dry-run", Type: "bool"},
+		},
+	}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "timestamp", Kind: kindShort})
+	return app
+}
+
+func TestShortEditorTwoColumnGolden(t *testing.T) {
+	h := testkit.NewHarness(640, 480)
+	app := newShortEditorGoldenApp(t)
+
+	if err := automation.Snapshot(h, app, automation.SnapshotOpts{
+		Golden: shortEditorGoldenPath("searchtower_short_editor_two_column"),
+	}); err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+}
+
+func TestShortEditorParametersUseTwoRenderedColumns(t *testing.T) {
+	app := newShortEditorGoldenApp(t)
+	ops := shortEditorDrawOps(t, app, flex.Rect{Width: 640, Height: 480})
+
+	cases := []struct {
+		name string
+		flag string
+	}{
+		{name: "format", flag: "--format"},
+		{name: "utc", flag: "--utc"},
+		{name: "when", flag: "--when"},
+		{name: "dry-run", flag: "--dry-run"},
+	}
+
+	var expectedInputX float64
+	for i, tc := range cases {
+		label, ok := findShortTextOp(ops, tc.name)
+		if !ok {
+			t.Fatalf("missing rendered parameter name %q", tc.name)
+		}
+		input, ok := findShortInputOp(ops, tc.flag)
+		if !ok {
+			t.Fatalf("missing rendered input with placeholder %q", tc.flag)
+		}
+		minInputX := label.Rect.X + shortFieldLabelWidth + shortFieldColumnGap
+		if input.Rect.X < minInputX {
+			t.Fatalf("input %q x=%.0f, want >= %.0f after name column; label rect=%+v input rect=%+v",
+				tc.flag, input.Rect.X, minInputX, label.Rect, input.Rect)
+		}
+		if i == 0 {
+			expectedInputX = input.Rect.X
+			continue
+		}
+		if input.Rect.X != expectedInputX {
+			t.Fatalf("input %q x=%.0f, want aligned x=%.0f", tc.flag, input.Rect.X, expectedInputX)
+		}
+	}
+}
+
+func shortEditorDrawOps(t *testing.T, app *App, vp flex.Rect) []layout.DrawOp {
+	t.Helper()
+	fontProvider := font.BitmapProvider()
+	measurer := layout.NewFontMeasurer(fontProvider)
+	tree, _ := ui.Convert(
+		app.Render(vp),
+		context.Background(),
+		toolkitimage.NewLoader(toolkitimage.DefaultProvider()),
+		measurer,
+	)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	return layout.BuildDrawOps(positioned)
+}
+
+func findShortTextOp(ops []layout.DrawOp, text string) (layout.DrawOp, bool) {
+	for _, op := range ops {
+		if op.Kind != layout.DrawOpText {
+			continue
+		}
+		if got, ok := op.Data.(string); ok && got == text {
+			return op, true
+		}
+	}
+	return layout.DrawOp{}, false
+}
+
+func findShortInputOp(ops []layout.DrawOp, placeholder string) (layout.DrawOp, bool) {
+	for _, op := range ops {
+		if op.Kind != layout.DrawOpText {
+			continue
+		}
+		data, ok := op.Data.(layout.InputFieldData)
+		if !ok {
+			continue
+		}
+		if data.Placeholder == placeholder {
+			return op, true
+		}
+	}
+	return layout.DrawOp{}, false
+}

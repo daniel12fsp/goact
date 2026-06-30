@@ -72,6 +72,16 @@ var (
 		ui.Shadow(0, 0, 16, cyanAmbient),
 	)
 
+	shortParamNameCell = ui.NewStyle(
+		ui.Background(ui.RGBA(8, 18, 34, 252)),
+		ui.Foreground(textPrimary),
+		ui.Border(ui.RGBA(103, 232, 249, 76), 1),
+		ui.Radius(6),
+		ui.PaddingTRBL(7, 10, 7, 10),
+		ui.FontName("sans"),
+		ui.FontSize(12),
+	)
+
 	rowIdle = ui.NewStyle(
 		ui.Background(bgRow),
 		ui.Foreground(textPrimary),

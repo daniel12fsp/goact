@@ -6,6 +6,7 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/input"
+	"toolkit/ui"
 )
 
 // newShortTower builds a tower with a ShortMode whose enumerate path is
@@ -88,6 +89,55 @@ func TestRenderShortEditorAndOutputNoPanic(t *testing.T) {
 	}
 	if node := app.renderShortOutput(flex.Rect{Width: 600, Height: 600}); node == nil {
 		t.Fatal("renderShortOutput nil")
+	}
+}
+
+func TestRenderShortFieldUsesTableLayout(t *testing.T) {
+	actions := []shortAction{{Name: "timestamp", Options: []shortOption{
+		{Name: "format", Flag: "--format", Description: "strftime output format", Type: "string"},
+	}}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "timestamp", Kind: kindShort})
+
+	row := app.renderShortField(0, actions[0].Options[0])
+	if row.Kind != ui.KindRow {
+		t.Fatalf("short field kind = %v, want row", row.Kind)
+	}
+	if len(row.Children) != 2 {
+		t.Fatalf("short field children = %d, want label cell + input cell", len(row.Children))
+	}
+
+	labelCell, ok := row.Children[0].(*ui.Node)
+	if !ok || labelCell.Kind != ui.KindView || len(labelCell.Children) != 1 {
+		t.Fatalf("label cell = %#v, want one-child view", row.Children[0])
+	}
+	if labelCell.Item == nil || labelCell.Item.Width != shortFieldLabelWidth {
+		t.Fatalf("label width = %#v, want %d", labelCell.Item, shortFieldLabelWidth)
+	}
+	label, ok := labelCell.Children[0].(*ui.Node)
+	if !ok || label.Kind != ui.KindText {
+		t.Fatalf("label = %#v, want text node", labelCell.Children[0])
+	}
+	labelProps, ok := label.Props.(*ui.TextProps)
+	if !ok || labelProps.Content != "format" {
+		t.Fatalf("label content = %#v, want format", label.Props)
+	}
+
+	inputWrapper, ok := row.Children[1].(*ui.Node)
+	if !ok || inputWrapper.Kind != ui.KindCol || len(inputWrapper.Children) != 1 {
+		t.Fatalf("input wrapper = %#v, want one-child col", row.Children[1])
+	}
+	inputFieldWrapper, ok := inputWrapper.Children[0].(*ui.Node)
+	if !ok || inputFieldWrapper.Kind != ui.KindCol || len(inputFieldWrapper.Children) != 1 {
+		t.Fatalf("input field wrapper = %#v, want one-child col", inputWrapper.Children[0])
+	}
+	inputNode, ok := inputFieldWrapper.Children[0].(*ui.Node)
+	if !ok || inputNode.Kind != ui.KindInputField {
+		t.Fatalf("input node = %#v, want input field", inputFieldWrapper.Children[0])
+	}
+	inputProps, ok := inputNode.Props.(*ui.InputProps)
+	if !ok || inputProps.Placeholder != "--format" {
+		t.Fatalf("input placeholder = %#v, want --format", inputNode.Props)
 	}
 }
 

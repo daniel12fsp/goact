@@ -15,9 +15,12 @@ const (
 	shortOutputKey      = "search-tower:short:output"
 	shortFieldKeyPrefix = "search-tower:short:field:"
 
-	shortFieldHeight = 48
-	shortTitleHeight = 56
-	shortRowGap      = 8
+	shortFieldHeight      = 40
+	shortFieldInputHeight = 32
+	shortFieldLabelWidth  = 150
+	shortFieldColumnGap   = 10
+	shortTitleHeight      = 56
+	shortRowGap           = 8
 )
 
 // shortFieldPrefill returns the initial editor value for an option: its
@@ -195,19 +198,19 @@ func (t *App) renderShortEditor(vp flex.Rect) *ui.Node {
 	)
 }
 
-// renderShortField renders one labeled InputField for an option.
+// renderShortField renders one parameter row: name column + input column.
 func (t *App) renderShortField(idx int, o shortOption) *ui.Node {
-	label := o.Flag
+	name := o.Name
+	if name == "" {
+		name = o.Flag
+	}
+	label := name
 	if o.Required {
 		label += " *"
 	}
-	desc := o.Description
-	if o.Type != "" {
-		if desc != "" {
-			desc = desc + " (" + o.Type + ")"
-		} else {
-			desc = "(" + o.Type + ")"
-		}
+	placeholder := o.Flag
+	if placeholder == "" {
+		placeholder = name
 	}
 
 	value := ""
@@ -217,7 +220,7 @@ func (t *App) renderShortField(idx int, o shortOption) *ui.Node {
 
 	cfg := components.InputFieldConfig{
 		InstanceKey: shortFieldKey(t.shortAction.ID, o.Name),
-		Placeholder: label,
+		Placeholder: placeholder,
 		Value:       value,
 		OnKeyDown:   func(evt render.Event) { t.handleKeyEvent(evt) },
 		AutoFocus:   idx == t.focusedOption,
@@ -226,23 +229,34 @@ func (t *App) renderShortField(idx int, o shortOption) *ui.Node {
 			Focused: components.StyleFromDescriptor(inputFocus),
 		},
 		ContainerOptions: []ui.Option{
-			ui.ItemHeight(shortFieldHeight),
+			ui.Grow(1),
+			ui.ItemHeight(shortFieldInputHeight),
 		},
 		FieldOptions: []ui.Option{
 			ui.Grow(1),
-			ui.ItemHeight(28),
+			ui.ItemHeight(shortFieldInputHeight),
 		},
 	}
 
-	nodes := []ui.NodeChild{
-		ui.Text(label, ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary), ui.FontSize(12)))),
-		ui.Spacer(ui.ItemHeight(2)),
-		components.InputField(cfg),
-	}
-	if desc != "" {
-		nodes = append(nodes, ui.Text(desc, ui.WithStyle(ui.NewStyle(ui.Foreground(cyanDim), ui.FontSize(10)))))
-	}
-	return ui.Col(nil, nodes...)
+	return ui.Row([]ui.Option{
+		ui.ItemHeight(shortFieldHeight),
+		ui.AlignItems(flex.AlignItemsStretch),
+		ui.Gap(shortFieldColumnGap),
+	},
+		ui.View([]ui.NodeChild{
+			ui.Text(label, ui.WithStyle(shortParamNameCell)),
+		},
+			ui.WithStyle(shortParamNameCell),
+			ui.ItemWidth(shortFieldLabelWidth),
+			ui.ItemHeight(shortFieldInputHeight),
+			ui.FlexShrink(0),
+		),
+		ui.Col([]ui.Option{
+			ui.Grow(1),
+			ui.FlexShrink(1),
+			ui.ItemHeight(shortFieldInputHeight),
+		}, components.InputField(cfg)),
+	)
 }
 
 // renderShortOutput returns the read-only dry-run output view.
