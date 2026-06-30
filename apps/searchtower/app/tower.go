@@ -23,11 +23,18 @@ type towerMode int
 const (
 	modeCommand towerMode = iota
 	modePath
+	modeShortActions
+	modeShortEditor
+	modeShortOutput
 )
 
 // Config configures the search tower app.
 type Config struct {
 	Modes []Mode
+
+	// AutoOpenShort opens the short action list on launch instead of the
+	// default command-mode search. No-op when no ShortMode is registered.
+	AutoOpenShort bool
 }
 
 // DefaultConfig returns the default search tower app configuration.
@@ -49,6 +56,18 @@ type App struct {
 	mode          towerMode
 	lockedCommand Entry
 	pathMode      *PathMode
+
+	// Short mode state.
+	shortMode     *ShortMode
+	shortAction   Entry
+	shortOptions  []shortOption
+	shortValues   map[string]string
+	focusedOption int
+	shortOutput   string
+	shortError    string
+
+	// autoOpenShort opens the short action list on launch.
+	autoOpenShort bool
 }
 
 // New creates a search tower app.
@@ -63,15 +82,24 @@ func New(cfg Config) (*App, error) {
 	}
 
 	t := &App{
-		Input:     NewSearchInput("Type to search..."),
-		List:      NewResultList(),
-		modes:     NewModeRegistry(cfg.Modes...),
-		query:     signal.New(""),
-		dirtyTick: signal.New(0),
-		mode:      modeCommand,
-		pathMode:  pm,
+		Input:         NewSearchInput("Type to search..."),
+		List:          NewResultList(),
+		modes:         NewModeRegistry(cfg.Modes...),
+		query:         signal.New(""),
+		dirtyTick:     signal.New(0),
+		mode:          modeCommand,
+		pathMode:      pm,
+		autoOpenShort: cfg.AutoOpenShort,
 	}
 
+	// Discover a ShortMode, if one was registered, so the tower can open
+	// the parameter editor for short entries.
+	for _, m := range cfg.Modes {
+		if sm, ok := m.(*ShortMode); ok && sm != nil {
+			t.shortMode = sm
+			break
+		}
+	}
 	// Wire input callbacks.
 	t.Input.onChanged = func(q string) {
 		t.query.Set(q)
@@ -91,6 +119,8 @@ func New(cfg Config) (*App, error) {
 			t.requestClose()
 		case modePath:
 			t.executePathSelection()
+		default:
+			// Short editor/output views have no list selection.
 		}
 	}
 	t.List.onDirty = func() {
@@ -101,6 +131,12 @@ func New(cfg Config) (*App, error) {
 
 	// Initial load.
 	t.rebuildFiltered()
+
+	// Optional launch-time shortcut: skip command mode and land directly
+	// on the short action list. Only when a ShortMode is registered.
+	if t.autoOpenShort && t.shortMode != nil {
+		t.switchToShortActions()
+	}
 
 	return t, nil
 }
@@ -133,6 +169,17 @@ func (t *App) requestClose() {
 // Render returns the UI tree for the current viewport.
 func (t *App) Render(vp flex.Rect) *ui.Node {
 	_ = t.dirtyTick.Get()
+
+	// Short editor and output views replace the search-bar + list layout.
+	switch t.mode {
+	case modeShortEditor:
+		return t.renderShortEditor(vp)
+	case modeShortOutput:
+		return t.renderShortOutput(vp)
+	default:
+		// command/path: render the search bar + list below.
+	}
+
 	listHeight := vp.Height - inputBarHeight
 	if listHeight < 0 {
 		listHeight = 0
@@ -179,9 +226,21 @@ func (t *App) handleKeyEvent(evt render.Event) {
 		return
 	}
 
+	// Short editor and output views have their own key grammar.
+	switch t.mode {
+	case modeShortEditor:
+		t.handleShortEditorKey(kd)
+		return
+	case modeShortOutput:
+		t.handleShortOutputKey(kd)
+		return
+	default:
+		// command/path: fall through to the shared key grammar below.
+	}
+
 	switch kd.Key {
 	case "Escape":
-		if t.mode == modePath {
+		if t.mode == modePath || t.mode == modeShortActions {
 			t.switchToCommandMode()
 		} else {
 			t.requestClose()
@@ -205,12 +264,43 @@ func (t *App) handleKeyEvent(evt render.Event) {
 	}
 }
 
+// handleShortEditorKey handles keys while editing short parameters.
+// Enter submits the form; Tab cycles between fields; Escape returns to
+// the short action list (the drill-in level above the editor).
+func (t *App) handleShortEditorKey(kd core.KeyEventData) {
+	switch kd.Key {
+	case "Escape":
+		t.switchToShortActions()
+	case "Tab":
+		if len(t.shortOptions) == 0 {
+			return
+		}
+		t.focusedOption = (t.focusedOption + 1) % len(t.shortOptions)
+		t.markDirty()
+	case "Return", "KP_Enter", "Enter":
+		t.submitShortForm()
+	}
+}
+
+// handleShortOutputKey handles keys while viewing dry-run output.
+// Enter runs for real; Escape returns to the editor.
+func (t *App) handleShortOutputKey(kd core.KeyEventData) {
+	switch kd.Key {
+	case "Escape":
+		t.backToShortEditor()
+	case "Return", "KP_Enter", "Enter":
+		t.runShortForReal()
+	}
+}
+
 func (t *App) handleTab() {
 	switch t.mode {
 	case modeCommand:
 		t.switchToPathMode()
 	case modePath:
 		t.handlePathCompletion()
+	default:
+		// Short editor handles Tab in handleShortEditorKey.
 	}
 }
 
@@ -264,6 +354,20 @@ func (t *App) switchToCommandMode() {
 	t.Input.SetPlaceholder("Type to search...")
 
 	t.rebuildFiltered()
+	t.markDirty()
+}
+
+// switchToShortActions opens the drill-in list of short actions.
+// Called when the user selects the short group entry.
+func (t *App) switchToShortActions() {
+	if t.shortMode == nil {
+		return
+	}
+	t.mode = modeShortActions
+	t.Input.SetReadOnly(false)
+	t.Input.SetPlaceholder("Filter short actions...")
+	t.Input.SetText("")
+	t.List.SetEntries(Filter("", t.shortMode.actionEntries()))
 	t.markDirty()
 }
 
@@ -376,6 +480,13 @@ func (t *App) rebuildFiltered() {
 		return
 	}
 
+	if t.mode == modeShortActions {
+		entries := t.shortMode.actionEntries()
+		query := t.Input.Text()
+		t.List.SetEntries(Filter(query, entries))
+		return
+	}
+
 	entries, err := t.modes.Entries()
 	if err != nil {
 		return
@@ -458,6 +569,18 @@ func (t *App) executeSelection() {
 	if !ok {
 		return
 	}
+
+	// Short group entry drills into the action list; short action entries
+	// open the parameter editor.
+	if entry.Kind == kindShortGroup {
+		t.switchToShortActions()
+		return
+	}
+	if entry.Kind == kindShort {
+		t.openShortEditor(entry)
+		return
+	}
+
 	//nolint:errcheck,gosec // non-critical: entry may not match any mode
 	t.modes.Execute(entry)
 	t.requestClose()

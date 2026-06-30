@@ -1,5 +1,16 @@
 package app
 
+// Entry kind identifies which mode produced an entry and how the tower
+// should route selection. Empty string is treated as "drun" (legacy).
+const (
+	kindDrun       = "drun"
+	kindShort      = "short"
+	kindShortGroup = "short-group"
+)
+
+// sourceName identifies the searchtower component in emitted diagnostics.
+const sourceName = "searchtower"
+
 // Mode is a pluggable data source for the search tower.
 // Each mode provides entries on demand and can execute a selected entry.
 type Mode interface {

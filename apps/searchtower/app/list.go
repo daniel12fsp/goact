@@ -403,7 +403,7 @@ func (l *ResultList) loadIcon(source string, ic *resultIcon) {
 			Cause:    err,
 			Input:    source,
 			Severity: ferror.SevWarn,
-			Source:   "searchtower",
+			Source:   sourceName,
 		})
 		return
 	}
@@ -415,7 +415,7 @@ func (l *ResultList) loadIcon(source string, ic *resultIcon) {
 			Cause:    fmt.Errorf("invalid pixel buffer: len=%d width=%d height=%d", len(pixels), width, height),
 			Input:    source,
 			Severity: ferror.SevWarn,
-			Source:   "searchtower",
+			Source:   sourceName,
 		})
 		return
 	}
