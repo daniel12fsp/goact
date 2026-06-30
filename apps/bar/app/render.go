@@ -49,6 +49,12 @@ type App struct {
 	monitorService services.MonitorService
 	cachedMonitors []services.MonitorInfo
 	diskMountPoint string
+
+	appCtx context.Context
+
+	// datepicker is the in-process calendar popup surface.
+	datepicker     *datepickerPopup
+	datepickerOpen bool
 }
 
 // TrayHost is the lifecycle interface for a system tray host.
@@ -87,7 +93,6 @@ type Config struct {
 	VolumeService       services.VolumeService
 	MicService          services.MicService
 	ClockService        services.ClockService
-	DatePickerService   services.DatePickerService
 	TrayService         services.TrayService
 	MonitorService      services.MonitorService
 
@@ -123,7 +128,7 @@ func New(cfg Config) (*App, error) {
 		Notifications:   NewNotifications(cfg.NotificationService),
 		Volume:          NewVolume(cfg.VolumeService),
 		Microphone:      NewMicrophone(cfg.MicService),
-		DateTime:        NewDateTime(cfg.DatePickerService, nil),
+		DateTime:        NewDateTime(),
 		TrayBar:         NewTrayBar(cfg.TrayService),
 		wmSvc:           cfg.WMService,
 		cpuSvc:          cfg.CPUService,
@@ -138,16 +143,11 @@ func New(cfg Config) (*App, error) {
 		trayHost:        cfg.TrayHost,
 		monitorService:  cfg.MonitorService,
 		diskMountPoint:  mp,
+		datepicker:      newDatepickerPopup(time.Time{}, nil),
 	}
 
-	// Wire DateTime monitor lookup after app is fully constructed.
-	app.DateTime.monitorLookup = func(monitorID string) (int, int, int, int) {
-		m := app.monitorByID(monitorID)
-		if m == nil {
-			return 0, 0, 0, 0
-		}
-		return m.X, m.Y, m.W, m.H
-	}
+	// Wire DateTime open callback after app is fully constructed.
+	app.DateTime.onOpen = func(monitorID string) { app.openDatePicker(monitorID) }
 
 	// Seed initial values.
 	app.seed()
@@ -160,6 +160,10 @@ func New(cfg Config) (*App, error) {
 		}
 		app.cachedMonitors = ms
 	}
+	// Wire the popup close handler after construction so it can clear the
+	// surface and stop the appear tween.
+	app.datepicker.onClose = func() { app.closeDatePicker() }
+
 	return app, nil
 }
 
@@ -244,6 +248,7 @@ func (b *App) seed() {
 
 // Mount starts all poll goroutines. Called by the framework on launch.
 func (b *App) Mount(ctx context.Context) error {
+	b.appCtx = ctx
 	b.runPollers(ctx)
 	return nil
 }
@@ -399,40 +404,65 @@ func (b *App) Render(_ flex.Rect) *ui.Node {
 
 // ── core.MultiSurfaceApp implementation ──
 
-// SurfaceIDs returns the IDs of connected monitors.
+// SurfaceIDs returns the IDs of connected monitors, plus the datepicker
+// popup id while it is open.
 func (b *App) SurfaceIDs() []string {
 	if b.monitorService == nil {
-		return []string{"default"}
+		ids := []string{"default"}
+		if b.datepickerOpen {
+			ids = append(ids, datepickerSurfaceID)
+		}
+		return ids
 	}
 	// Refresh cached monitors from onChange channel.
 	b.drainMonitorChanges()
 
-	ids := make([]string, len(b.cachedMonitors))
-	for i, m := range b.cachedMonitors {
-		ids[i] = m.ID
+	ids := make([]string, 0, len(b.cachedMonitors)+1)
+	for _, m := range b.cachedMonitors {
+		ids = append(ids, m.ID)
+	}
+	if b.datepickerOpen {
+		ids = append(ids, datepickerSurfaceID)
 	}
 	return ids
 }
 
-// RenderSurface returns the bar render tree for a single monitor.
+// RenderSurface returns the bar render tree for a single monitor, or the
+// datepicker popup tree for the datepicker surface.
 func (b *App) RenderSurface(id string, vp flex.Rect) *ui.Node {
+	if id == datepickerSurfaceID {
+		return b.datepicker.Render(vp)
+	}
 	m := b.monitorByID(id)
 	primary := m != nil && m.Primary
 	return b.renderBar(id, primary)
 }
 
-// SurfacePlacement always returns PlaceBarBottomLeft.
+// SurfacePlacement returns PlaceBarBottomLeft for bar surfaces and
+// PlaceFloatingBottomRight for the datepicker popup.
 func (b *App) SurfacePlacement(id string) core.WindowPlacement {
+	if id == datepickerSurfaceID {
+		return core.PlaceFloatingBottomRight
+	}
 	return core.PlaceBarBottomLeft
 }
 
-// SurfaceSize returns "100%" x "36px" for all surfaces.
+// SurfaceSize returns "100%" x "36px" for bar surfaces and the popup
+// dimensions for the datepicker surface. The popup height is
+// calendarHeight + slidePx so the appear animation never clips the calendar.
 func (b *App) SurfaceSize(id string) (string, string) {
+	if id == datepickerSurfaceID {
+		return "560px", "592px"
+	}
 	return "100%", "36px"
 }
 
-// SurfaceGeometry returns the monitor's position and dimensions.
+// SurfaceGeometry returns the monitor's position and dimensions, or the
+// popup's anchored monitor geometry for the datepicker surface.
 func (b *App) SurfaceGeometry(id string) (x, y, w, h int) {
+	if id == datepickerSurfaceID {
+		return b.datepicker.monitorX, b.datepicker.monitorY, b.datepicker.monitorW, b.datepicker.monitorH
+	}
 	m := b.monitorByID(id)
 	if m == nil {
 		return 0, 0, 1920, 1080
@@ -490,6 +520,33 @@ func (b *App) renderBar(monitorID string, isPrimary bool) *ui.Node {
 			ui.Gap(segmentGap),
 		}, rightChildren...),
 	)
+}
+
+// openDatePicker shows the in-process calendar popup anchored to the given
+// monitor. No-op while already open.
+func (b *App) openDatePicker(monitorID string) {
+	if b.datepickerOpen || b.datepicker == nil {
+		return
+	}
+	x, y, w, h := 0, 0, 0, 0
+	if m := b.monitorByID(monitorID); m != nil {
+		x, y, w, h = m.X, m.Y, m.W, m.H
+	}
+	b.datepicker.SetMonitor(x, y, w, h)
+	b.datepickerOpen = true
+	ctx := b.appCtx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	b.datepicker.Open(ctx)
+}
+
+// closeDatePicker hides the popup surface and stops the appear tween.
+func (b *App) closeDatePicker() {
+	if b.datepicker != nil {
+		b.datepicker.Stop()
+	}
+	b.datepickerOpen = false
 }
 
 // monitorByID returns the cached MonitorInfo for a given ID, or nil.

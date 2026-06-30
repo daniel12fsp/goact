@@ -1037,7 +1037,7 @@ func TestWorkspace_Render_MonitorFilter(t *testing.T) {
 
 func TestDateTime_New(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime(nil, nil)
+	d := barapp.NewDateTime()
 	if d == nil {
 		t.Fatal("NewDateTime returned nil")
 	}
@@ -1045,7 +1045,7 @@ func TestDateTime_New(t *testing.T) {
 
 func TestDateTime_TimeStr(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime(nil, nil)
+	d := barapp.NewDateTime()
 	d.Time.Set("3:45PM")
 	if got := d.Time.Get(); got != "3:45PM" {
 		t.Errorf("TimeStr = %q, want %q", got, "3:45PM")
@@ -1054,7 +1054,7 @@ func TestDateTime_TimeStr(t *testing.T) {
 
 func TestDateTime_Render(t *testing.T) {
 	t.Parallel()
-	d := barapp.NewDateTime(nil, nil)
+	d := barapp.NewDateTime()
 	d.Time.Set("4:20PM")
 
 	node := d.Render(nil)
@@ -1073,46 +1073,96 @@ func TestDateTime_Render(t *testing.T) {
 	}
 }
 
-func TestDateTime_ClickLaunchesDatePicker(t *testing.T) {
+func TestDateTime_ClickInvokesOnOpen(t *testing.T) {
 	t.Parallel()
-	svc := &fakeDatePickerService{}
-	d := barapp.NewDateTime(svc, nil)
-	d.Time.Set("4:20PM")
-
-	node := d.Render(nil)
-	fp, ok := node.Props.(*ui.FlexProps)
-	if !ok || fp.OnClick == nil {
-		t.Fatal("expected datetime row to have OnClick handler")
-	}
-	fp.OnClick()
-	if svc.launchCount != 1 {
-		t.Fatalf("LaunchDatePicker called %d times, want 1", svc.launchCount)
-	}
-}
-
-func TestDateTime_ClickLaunchesDatePickerWithMonitorCoords(t *testing.T) {
-	t.Parallel()
-	svc := &fakeDatePickerService{}
-	d := barapp.NewDateTime(svc, func(monitorID string) (int, int, int, int) {
-		return 100, 200, 1920, 1080
-	})
+	d := barapp.NewDateTime()
 	d.SetMonitorFilter("eDP-1")
 	d.Time.Set("4:20PM")
 
+	var gotMonitor string
+	barapp.SetDateTimeOnOpen(d, func(monitorID string) { gotMonitor = monitorID })
+
 	node := d.Render(nil)
 	fp, ok := node.Props.(*ui.FlexProps)
 	if !ok || fp.OnClick == nil {
 		t.Fatal("expected datetime row to have OnClick handler")
 	}
 	fp.OnClick()
-	if svc.launchCount != 1 {
-		t.Fatalf("LaunchDatePicker called %d times, want 1", svc.launchCount)
+	if gotMonitor != "eDP-1" {
+		t.Fatalf("onOpen monitor = %q, want %q", gotMonitor, "eDP-1")
 	}
-	if svc.lastMonitorX != 100 || svc.lastMonitorY != 200 ||
-		svc.lastMonitorW != 1920 || svc.lastMonitorH != 1080 {
-		t.Fatalf("LaunchDatePicker coords = (%d,%d,%d,%d), want (100,200,1920,1080)",
-			svc.lastMonitorX, svc.lastMonitorY, svc.lastMonitorW, svc.lastMonitorH)
+}
+
+func TestDateTime_ClickWithoutOnOpenNoOp(t *testing.T) {
+	t.Parallel()
+	d := barapp.NewDateTime()
+	d.Time.Set("4:20PM")
+
+	node := d.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected datetime row to have OnClick handler")
 	}
+	// Must not panic when onOpen is unset.
+	fp.OnClick()
+}
+
+func TestApp_DatepickerSurfaceLifecycle(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := bar.Mount(ctx); err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+
+	// Initially only the default bar surface exists.
+	if got := bar.SurfaceIDs(); len(got) != 1 || got[0] != "default" {
+		t.Fatalf("initial SurfaceIDs = %v, want [default]", got)
+	}
+
+	// Simulate a datetime click: App.New wires DateTime.onOpen -> openDatePicker.
+	bar.DateTime.SetMonitorFilter("default")
+	bar.DateTime.Time.Set("4:20PM")
+	node := bar.DateTime.Render(nil)
+	fp, ok := node.Props.(*ui.FlexProps)
+	if !ok || fp.OnClick == nil {
+		t.Fatal("expected datetime row to have OnClick handler")
+	}
+	fp.OnClick()
+
+	// Datepicker surface is now exposed.
+	if !containsSurface(bar.SurfaceIDs(), "datepicker") {
+		t.Fatalf("SurfaceIDs after open = %v, want datepicker", bar.SurfaceIDs())
+	}
+	if bar.SurfacePlacement("datepicker") != core.PlaceFloatingBottomRight {
+		t.Fatalf("datepicker placement = %v, want PlaceFloatingBottomRight", bar.SurfacePlacement("datepicker"))
+	}
+	if w, h := bar.SurfaceSize("datepicker"); w != "560px" || h != "592px" {
+		t.Fatalf("datepicker size = (%q,%q), want (560px,592px)", w, h)
+	}
+
+	// Backdrop click on the popup surface requests close.
+	root := bar.RenderSurface("datepicker", flex.Rect{Width: 560, Height: 562})
+	rootFP, ok := root.Props.(*ui.FlexProps)
+	if !ok || rootFP.OnClick == nil {
+		t.Fatal("expected popup backdrop OnClick handler")
+	}
+	rootFP.OnClick()
+
+	if containsSurface(bar.SurfaceIDs(), "datepicker") {
+		t.Fatalf("SurfaceIDs after close = %v, want datepicker gone", bar.SurfaceIDs())
+	}
+}
+
+func containsSurface(ids []string, want string) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
 }
 
 // ── Traybar ──
@@ -1471,20 +1521,6 @@ func (f *fakeVolumeService) AdjustVolume(delta float64) {
 type fakeClockService struct{ time string }
 
 func (f *fakeClockService) Now() string { return f.time }
-
-type fakeDatePickerService struct {
-	launchCount                                            int
-	lastMonitorX, lastMonitorY, lastMonitorW, lastMonitorH int
-}
-
-func (f *fakeDatePickerService) LaunchDatePicker(monitorX, monitorY, monitorW, monitorH int) error {
-	f.launchCount++
-	f.lastMonitorX = monitorX
-	f.lastMonitorY = monitorY
-	f.lastMonitorW = monitorW
-	f.lastMonitorH = monitorH
-	return nil
-}
 
 type fakeRAMService struct {
 	usedGB  float64

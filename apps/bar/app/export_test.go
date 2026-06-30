@@ -7,3 +7,6 @@ import "toolkit/apps/bar/app/services"
 func SetWorkspaces(w *Workspace, ws []services.WorkspaceInfo) {
 	w.workspaces = ws
 }
+
+// SetDateTimeOnOpen wires the datepicker open callback from external tests.
+func SetDateTimeOnOpen(d *DateTime, fn func(monitorID string)) { d.onOpen = fn }

@@ -43,7 +43,7 @@ func TestBarMetricComponentsDSLApplyPadding(t *testing.T) {
 	mic := barapp.NewMicrophone(nil)
 	mic.Level.Set(100)
 
-	datetime := barapp.NewDateTime(nil, nil)
+	datetime := barapp.NewDateTime()
 	datetime.Time.Set("2026-06-14 07:17:36")
 
 	cases := []struct {

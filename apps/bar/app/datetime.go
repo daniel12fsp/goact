@@ -1,8 +1,6 @@
 package app
 
 import (
-	"toolkit/apps/bar/app/services"
-	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/signal"
 	"toolkit/ui"
@@ -10,26 +8,18 @@ import (
 
 // DateTime renders the current time from a signal.
 type DateTime struct {
-	Time          *signal.Signal[string]
-	DatePickerSvc services.DatePickerService
+	Time   *signal.Signal[string]
+	onOpen func(monitorID string)
 
 	monitorFilter string
-	monitorLookup func(monitorID string) (x, y, w, h int)
-
-	lastTime int
-	cached   *ui.Node
+	lastTime      int
+	cached        *ui.Node
 }
 
-// MonitorGeomFunc returns the geometry for a given monitor ID.
-type MonitorGeomFunc func(monitorID string) (x, y, w, h int)
-
-// NewDateTime creates a DateTime component.
-func NewDateTime(datePickerSvc services.DatePickerService, monitorLookup MonitorGeomFunc) *DateTime {
-	return &DateTime{
-		Time:          signal.New("--:--"),
-		DatePickerSvc: datePickerSvc,
-		monitorLookup: monitorLookup,
-	}
+// NewDateTime creates a DateTime component. Wire onOpen to surface the
+// datepicker popup.
+func NewDateTime() *DateTime {
+	return &DateTime{Time: signal.New("--:--")}
 }
 
 // SetMonitorFilter restricts the datepicker launch to the given monitor.
@@ -52,15 +42,8 @@ func (d *DateTime) Render(_ interface{}) *ui.Node {
 		ui.ItemHeight(barSegmentHeight),
 		ui.WithInstanceKey("bar:datetime"),
 		ui.OnClick(func() {
-			if d.DatePickerSvc == nil {
-				return
-			}
-			mx, my, mw, mh := 0, 0, 0, 0
-			if d.monitorLookup != nil {
-				mx, my, mw, mh = d.monitorLookup(d.monitorFilter)
-			}
-			if err := d.DatePickerSvc.LaunchDatePicker(mx, my, mw, mh); err != nil {
-				core.EmitError("datepicker launch", err)
+			if d.onOpen != nil {
+				d.onOpen(d.monitorFilter)
 			}
 		}),
 	}

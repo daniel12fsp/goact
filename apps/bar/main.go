@@ -83,7 +83,6 @@ func main() {
 		VolumeService:       services.NewSysVolume(),
 		MicService:          services.NewSysMic(),
 		ClockService:        &sysClockService{clock: sysClock{}, layout: "Mon 01(Jan)/02 03:04:05 PM"},
-		DatePickerService:   services.NewSysDatePicker(),
 		TrayService:         trayBarSvc,
 		TrayHost:            traySvc,
 		MonitorService:      monitorSvc,
