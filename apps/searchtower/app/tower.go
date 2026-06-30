@@ -16,6 +16,9 @@ import (
 const (
 	towerKey       = "search-tower"
 	inputBarHeight = 50
+	headerHeight   = 24
+	footerHeight   = 22
+	dividerHeight  = 1
 )
 
 type towerMode int
@@ -176,16 +179,62 @@ func (t *App) requestClose() {
 func (t *App) Render(vp flex.Rect) *ui.Node {
 	_ = t.dirtyTick.Get()
 
-	// Short editor and output views replace the search-bar + list layout.
+	// Reserve the chrome (header + footer + dividers) and hand the
+	// remaining area to the mode-specific content builder.
+	contentHeight := vp.Height - headerHeight - footerHeight - 2*dividerHeight
+	if contentHeight < 0 {
+		contentHeight = 0
+	}
+	contentVp := flex.Rect{Width: vp.Width, Height: contentHeight}
+
+	var content *ui.Node
 	switch t.mode {
 	case modeShortEditor:
-		return t.renderShortEditor(vp)
+		content = t.renderShortEditor(contentVp)
 	case modeShortOutput:
-		return t.renderShortOutput(vp)
+		content = t.renderShortOutput(contentVp)
 	default:
-		// command/path: render the search bar + list below.
+		// command/path/short-actions share the search bar + list layout.
+		content = t.renderSearchContent(contentVp)
 	}
+	return t.renderChrome(content)
+}
 
+// renderChrome wraps mode content in a header breadcrumb + key-hint footer.
+// OnBlur lives here so every mode shares one close-on-blur contract.
+func (t *App) renderChrome(content *ui.Node) *ui.Node {
+	header := ui.Row([]ui.Option{
+		ui.WithStyle(headerBar),
+		ui.ItemHeight(headerHeight),
+		ui.AlignItems(flex.AlignItemsCenter),
+	},
+		ui.Text(t.modeLabel(), ui.WithStyle(headerLabel)),
+	)
+
+	footer := ui.Row([]ui.Option{
+		ui.WithStyle(footerBar),
+		ui.ItemHeight(footerHeight),
+		ui.AlignItems(flex.AlignItemsCenter),
+	},
+		ui.Text(t.keyHints(), ui.WithStyle(footerLabel)),
+	)
+
+	return ui.Col([]ui.Option{
+		ui.JustifyContent(flex.JustifyFlexStart),
+		ui.AlignItems(flex.AlignItemsStretch),
+		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
+	},
+		header,
+		ui.Separator(ui.WithStyle(dividerStyle), ui.ItemHeight(dividerHeight)),
+		content,
+		ui.Separator(ui.WithStyle(dividerStyle), ui.ItemHeight(dividerHeight)),
+		footer,
+	)
+}
+
+// renderSearchContent renders the search input + result list shared by
+// command, path, and short-actions modes.
+func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 	listHeight := vp.Height - inputBarHeight
 	if listHeight < 0 {
 		listHeight = 0
@@ -198,9 +247,9 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 	}
 
 	return ui.Col([]ui.Option{
+		ui.Grow(1),
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
-		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
 	},
 		// Input bar area
 		ui.Row([]ui.Option{
@@ -216,6 +265,44 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 			ui.Child(t.List),
 		}, ui.WithStyle(listContainer), ui.Grow(1)),
 	)
+}
+
+// modeLabel returns the header breadcrumb text for the current mode.
+func (t *App) modeLabel() string {
+	switch t.mode {
+	case modeCommand:
+		return "command"
+	case modePath:
+		name := t.lockedCommand.Label
+		if name == "" {
+			name = "command"
+		}
+		return "path > " + name
+	case modeShortActions:
+		return "short actions"
+	case modeShortEditor:
+		return "edit > " + t.shortAction.ID
+	case modeShortOutput:
+		return "output > " + t.shortAction.ID
+	}
+	return ""
+}
+
+// keyHints returns the footer hint text for the current mode's grammar.
+func (t *App) keyHints() string {
+	switch t.mode {
+	case modeCommand:
+		return "enter run   tab path   esc close"
+	case modePath:
+		return "enter run   tab complete   left parent   right into   esc back"
+	case modeShortActions:
+		return "enter select   esc back"
+	case modeShortEditor:
+		return "enter submit   up/down field   esc back"
+	case modeShortOutput:
+		return "enter run   up/down scroll   esc back"
+	}
+	return ""
 }
 
 func (t *App) markDirty() {

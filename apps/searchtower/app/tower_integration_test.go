@@ -191,6 +191,59 @@ func TestIntegration_TextInputFiltersEntries(t *testing.T) {
 	}
 }
 
+func TestIntegration_EmptyStateRendersMessage(t *testing.T) {
+	fm := &integrationFakeMode{
+		name: "fake",
+		entries: []searchtower.Entry{
+			{ID: "1", Label: "Alpha"},
+			{ID: "2", Label: "Beta"},
+			{ID: "3", Label: "Gamma"},
+		},
+	}
+	st := newTestApp(t, fm)
+	defer st.Input.SetText("")
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	// Type a query that matches no entry.
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "z", Rune: 'z'},
+	}}, render.InstanceKey("search-tower"))
+
+	// Re-render and look for the empty-state message.
+	node = st.Render(vp)
+	tree, _ = ui.Convert(node, context.Background(), nil, nil)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
+
+	found := false
+	for _, op := range ops {
+		if op.Kind == layout.DrawOpText && op.Data == "No matches" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("missing empty-state text op \"No matches\"")
+	}
+}
+
 func TestIntegration_KeyDownDispatch(t *testing.T) {
 	fm := &integrationFakeMode{
 		name: "fake",

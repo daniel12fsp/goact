@@ -13,34 +13,36 @@ var (
 	bgHover  = ui.RGBA(12, 54, 78, 244)
 	bgSelect = ui.RGBA(0, 92, 124, 248)
 
-	// Text
-	textPrimary = ui.RGB(238, 250, 252)
+	// Text — two tiers drive hierarchy. Primary is emphasized (selected row,
+	// matched spans, hover); Secondary recedes (idle rows, header/footer,
+	// empty state). Idle rows stay readable but yield focus to the selection.
+	textPrimary   = ui.RGB(238, 250, 252)
+	textSecondary = ui.RGBA(150, 190, 210, 220)
 
 	// Accent
-	accent      = ui.RGB(103, 232, 249)
-	cyanDim     = ui.RGBA(34, 211, 238, 74)
-	cyanGlow    = ui.RGBA(103, 232, 249, 214)
-	cyanAmbient = ui.RGBA(34, 211, 238, 42)
-	borderColor = ui.RGBA(103, 232, 249, 122)
+	accent       = ui.RGB(103, 232, 249)
+	cyanGlow     = ui.RGBA(103, 232, 249, 214)
+	cyanAmbient  = ui.RGBA(34, 211, 238, 42)
+	dividerColor = ui.RGBA(103, 232, 249, 36)
 )
 
 // ── Styles ──
+//
+// Hierarchy rule: only the selected row and the focused input carry glow.
+// Idle rows, the list container, and the input bar are flat so the eye
+// lands on the selection, not on every surface competing equally.
 
 var (
-	inputDim = ui.NewStyle(
-		ui.Background(ui.RGBA(9, 24, 43, 180)),
-		ui.Border(ui.RGBA(103, 232, 249, 60), 1),
-		ui.Radius(12),
-		ui.PaddingTRBL(8, 10, 8, 10),
-		ui.Shadow(0, 0, 8, ui.RGBA(34, 211, 238, 20)),
-	)
-
+	// inputBar wraps the search field. No border or shadow — the field's
+	// own focus border is the affordance, so the bar stays recessed.
 	inputBar = ui.NewStyle(
 		ui.Background(bgPanel),
-		ui.Border(borderColor, 1),
-		ui.Radius(12),
-		ui.PaddingTRBL(8, 10, 8, 10),
-		ui.Shadow(0, 0, 14, cyanAmbient),
+		ui.PaddingTRBL(4, 10, 4, 10),
+	)
+
+	inputDim = ui.NewStyle(
+		ui.Background(ui.RGBA(9, 24, 43, 180)),
+		ui.PaddingTRBL(4, 10, 4, 10),
 	)
 
 	inputIdle = ui.NewStyle(
@@ -64,12 +66,12 @@ var (
 		ui.FontSize(14),
 	)
 
+	// listContainer holds the result list. The popup is the card; this
+	// surface stays flat (no border, no glow) so rows are the only content.
 	listContainer = ui.NewStyle(
 		ui.Background(bgDark),
-		ui.Border(ui.RGBA(103, 232, 249, 76), 1),
 		ui.Radius(12),
 		ui.PaddingTRBL(8, 8, 8, 8),
-		ui.Shadow(0, 0, 16, cyanAmbient),
 	)
 
 	shortParamNameCell = ui.NewStyle(
@@ -82,16 +84,17 @@ var (
 		ui.FontSize(12),
 	)
 
+	// rowIdle — recessed tier: flat bg, secondary text, no border or glow.
 	rowIdle = ui.NewStyle(
 		ui.Background(bgRow),
-		ui.Foreground(textPrimary),
-		ui.Border(ui.RGBA(103, 232, 249, 28), 1),
+		ui.Foreground(textSecondary),
 		ui.Radius(8),
 		ui.PaddingTRBL(5, 10, 5, 10),
 		ui.FontName("sans"),
 		ui.FontSize(13),
 	)
 
+	// rowNavSelected — the single emphasized tier: accent bg + glow.
 	rowNavSelected = ui.NewStyle(
 		ui.Background(bgSelect),
 		ui.Foreground(accent),
@@ -103,12 +106,47 @@ var (
 		ui.FontSize(13),
 	)
 
+	// rowHover — subtle bg lift; text brightens to primary.
 	rowHover = ui.NewStyle(
 		ui.Background(bgHover),
 		ui.Foreground(textPrimary),
-		ui.Border(cyanDim, 1),
 		ui.Radius(8),
 		ui.PaddingTRBL(5, 10, 5, 10),
-		ui.Shadow(0, 0, 14, cyanAmbient),
+	)
+)
+
+// ── Shared chrome: header breadcrumb + key-hint footer ──
+
+var (
+	headerBar = ui.NewStyle(
+		ui.Background(bgPanel),
+		ui.PaddingTRBL(3, 12, 3, 12),
+	)
+
+	footerBar = ui.NewStyle(
+		ui.Background(bgPanel),
+		ui.PaddingTRBL(2, 12, 2, 12),
+	)
+
+	headerLabel = ui.NewStyle(
+		ui.Foreground(textSecondary),
+		ui.FontName("mono"),
+		ui.FontSize(10),
+	)
+
+	footerLabel = ui.NewStyle(
+		ui.Foreground(textSecondary),
+		ui.FontName("mono"),
+		ui.FontSize(9),
+	)
+
+	dividerStyle = ui.NewStyle(
+		ui.Background(dividerColor),
+	)
+
+	emptyState = ui.NewStyle(
+		ui.Foreground(textSecondary),
+		ui.FontName("sans"),
+		ui.FontSize(13),
 	)
 )

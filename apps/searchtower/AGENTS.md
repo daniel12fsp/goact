@@ -46,6 +46,15 @@ type Mode interface {
 
 **Built-in: `drun`** — scans XDG data directories (`/usr/share/applications`, `~/.local/share/applications`) for `.desktop` files. Parses `Name`, `Exec`, `Icon` keys. Entries cached after first load.
 
+### Shared Chrome
+
+Every mode renders inside the same chrome:
+
+- **Header breadcrumb** — current mode plus context (`command`, `path > <command>`, `short actions`, `edit > <action>`, `output > <action>`).
+- **Footer hints** — context-specific key grammar using ASCII text only for bitmap-font/headless parity.
+- **Empty state** — zero-result lists render `No matches` instead of a blank panel.
+- **Visual hierarchy** — idle rows are flat and muted; the selected row is the only glowing/accented result row.
+
 ### Command Mode
 
 Default mode on launch. Text input auto-focused with placeholder "Type to search...".
@@ -76,7 +85,7 @@ Activated by pressing Tab on a command entry. Locks the selected command and swi
 
 Non-matching entries are excluded. Results sorted by score descending. Zero-length query returns all entries.
 
-Matched ranges are returned per entry. The list renders matched segments in accent color (cyan) and unmatched in primary text.
+Matched ranges are returned per entry. The list renders matched segments in accent color (cyan). Unmatched text is muted on idle rows and primary on the selected row.
 
 ### Icon Loading
 

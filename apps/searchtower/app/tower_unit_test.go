@@ -257,18 +257,31 @@ func TestApp_Render(t *testing.T) {
 	if node == nil {
 		t.Fatal("Render returned nil")
 	}
-	if len(node.Children) != 2 {
-		t.Fatalf("expected 2 children (input bar + list), got %d", len(node.Children))
+	// Chrome layout: header, divider, content, divider, footer.
+	if len(node.Children) != 5 {
+		t.Fatalf("expected 5 chrome children (header, divider, content, divider, footer), got %d", len(node.Children))
 	}
-	// First child: input bar row
-	first := node.Children[0].(*ui.Node)
-	if first.Kind != ui.KindRow {
-		t.Errorf("first child kind = %v, want KindRow", first.Kind)
+	header := node.Children[0].(*ui.Node)
+	if header.Kind != ui.KindRow {
+		t.Errorf("header kind = %v, want KindRow", header.Kind)
 	}
-	// Second child: list view
-	second := node.Children[1].(*ui.Node)
-	if second.Kind != ui.KindView {
-		t.Errorf("second child kind = %v, want KindView", second.Kind)
+	content := node.Children[2].(*ui.Node)
+	if content.Kind != ui.KindCol {
+		t.Errorf("content kind = %v, want KindCol", content.Kind)
+	}
+	// Content holds the input bar + list shared by command/path/short-actions.
+	if len(content.Children) != 2 {
+		t.Fatalf("expected content to hold input bar + list (2 children), got %d", len(content.Children))
+	}
+	if c := content.Children[0].(*ui.Node); c.Kind != ui.KindRow {
+		t.Errorf("content[0] kind = %v, want KindRow (input bar)", c.Kind)
+	}
+	if c := content.Children[1].(*ui.Node); c.Kind != ui.KindView {
+		t.Errorf("content[1] kind = %v, want KindView (list)", c.Kind)
+	}
+	footer := node.Children[4].(*ui.Node)
+	if footer.Kind != ui.KindRow {
+		t.Errorf("footer kind = %v, want KindRow", footer.Kind)
 	}
 }
 

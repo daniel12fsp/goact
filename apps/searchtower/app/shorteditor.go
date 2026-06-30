@@ -19,7 +19,6 @@ const (
 	shortFieldInputHeight = 32
 	shortFieldLabelWidth  = 150
 	shortFieldColumnGap   = 10
-	shortTitleHeight      = 56
 	shortRowGap           = 8
 )
 
@@ -154,22 +153,10 @@ func firstMissingRequired(opts []shortOption, values map[string]string) string {
 	return ""
 }
 
-// renderShortEditor returns the parameter editor UI (no search input bar).
+// renderShortEditor returns the parameter editor body. The shared chrome
+// (header breadcrumb + footer + close-on-blur) is applied by renderChrome.
 func (t *App) renderShortEditor(vp flex.Rect) *ui.Node {
-	title := t.shortAction.ID
-
-	titleNode := ui.Row([]ui.Option{
-		ui.ItemHeight(shortTitleHeight),
-		ui.WithStyle(listContainer),
-		ui.AlignItems(flex.AlignItemsCenter),
-	},
-		ui.Text(title, ui.WithStyle(ui.NewStyle(
-			ui.Foreground(accent),
-			ui.FontSize(14),
-		))),
-	)
-
-	bodyHeight := vp.Height - shortTitleHeight
+	bodyHeight := vp.Height
 	if bodyHeight < 0 {
 		bodyHeight = 0
 	}
@@ -192,13 +179,8 @@ func (t *App) renderShortEditor(vp flex.Rect) *ui.Node {
 		ui.Grow(1),
 	}, children...)
 
-	return ui.Col([]ui.Option{
-		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
-	},
-		titleNode,
-		ui.View([]ui.NodeChild{listCol},
-			ui.WithStyle(listContainer), ui.Grow(1)),
-	)
+	return ui.View([]ui.NodeChild{listCol},
+		ui.WithStyle(listContainer), ui.Grow(1))
 }
 
 // renderShortField renders one parameter row: name column + input column.
@@ -262,24 +244,16 @@ func (t *App) renderShortField(idx int, o shortOption) *ui.Node {
 	)
 }
 
-// renderShortOutput returns the read-only dry-run output view.
+// renderShortOutput returns the read-only dry-run output body. The shared
+// chrome (header breadcrumb + footer + close-on-blur) is applied by renderChrome.
 func (t *App) renderShortOutput(vp flex.Rect) *ui.Node {
 	t.shortOutputVpH = vp.Height
 	lines := joinShortLines(t.shortOutput)
-	title := "dry-run: " + t.shortAction.ID
 
-	bodyHeight := vp.Height - shortTitleHeight
+	bodyHeight := vp.Height
 	if bodyHeight < 0 {
 		bodyHeight = 0
 	}
-
-	titleNode := ui.Row([]ui.Option{
-		ui.ItemHeight(shortTitleHeight),
-		ui.WithStyle(listContainer),
-		ui.AlignItems(flex.AlignItemsCenter),
-	},
-		ui.Text(title, ui.WithStyle(ui.NewStyle(ui.Foreground(accent), ui.FontSize(14)))),
-	)
 
 	lineNodes := make([]ui.NodeChild, 0, len(lines))
 	for _, line := range lines {
@@ -299,13 +273,8 @@ func (t *App) renderShortOutput(vp flex.Rect) *ui.Node {
 
 	content := t.renderShortOutputScroll(lines, bodyHeight, outputCol)
 
-	return ui.Col([]ui.Option{
-		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
-	},
-		titleNode,
-		ui.View([]ui.NodeChild{content},
-			ui.WithStyle(listContainer), ui.Grow(1)),
-	)
+	return ui.View([]ui.NodeChild{content},
+		ui.WithStyle(listContainer), ui.Grow(1))
 }
 
 // renderShortOutputScroll wraps the output lines in a scrollable container

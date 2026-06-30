@@ -232,6 +232,17 @@ func (l *ResultList) OnClickEntry(idx int) {
 func (l *ResultList) Render(_ interface{}) *ui.Node {
 	visible := l.visibleRows()
 	total := len(l.entries)
+
+	if total == 0 {
+		return ui.Col([]ui.Option{
+			ui.WithInstanceKey(listKey),
+			ui.ItemHeight(l.viewportHeight()),
+			ui.Grow(1),
+			ui.JustifyContent(flex.JustifyCenter),
+			ui.AlignItems(flex.AlignItemsCenter),
+		}, ui.Text("No matches", ui.WithStyle(emptyState)))
+	}
+
 	off := l.clampScrollOffset(l.scrollOff)
 	l.scrollOff = off
 
@@ -312,7 +323,7 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 	// Label with match highlighting. Use an explicit spacer after the icon and
 	// keep the row gap at zero; otherwise each text segment gets extra space.
 	children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
-	children = append(children, highlightLabel(e.Label, e.Ranges)...)
+	children = append(children, highlightLabel(e.Label, e.Ranges, selected)...)
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(rowStyle),
@@ -446,10 +457,17 @@ func scaleIconPixels(src []byte, srcW, srcH, dstW, dstH int) ([]byte, bool) {
 }
 
 // highlightLabel splits the label into matched and unmatched text nodes.
-func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
+// Unmatched spans use the tiered base color: secondary on idle rows (recessed),
+// primary on the selected row (emphasized). Matched spans always use accent.
+func highlightLabel(label string, ranges []MatchRange, selected bool) []ui.NodeChild {
+	base := textSecondary
+	if selected {
+		base = textPrimary
+	}
+
 	if len(ranges) == 0 {
 		return []ui.NodeChild{
-			ui.Text(label, ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary))), ui.ItemHeight(resultLabelHeight)),
+			ui.Text(label, ui.WithStyle(ui.NewStyle(ui.Foreground(base))), ui.ItemHeight(resultLabelHeight)),
 		}
 	}
 
@@ -462,7 +480,7 @@ func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
 		if mr.Start > pos {
 			// Unmatched segment before match.
 			seg := label[pos:mr.Start]
-			children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary))), ui.ItemHeight(resultLabelHeight)))
+			children = append(children, ui.Text(seg, ui.WithStyle(ui.NewStyle(ui.Foreground(base))), ui.ItemHeight(resultLabelHeight)))
 		}
 		// Matched segment.
 		seg := label[mr.Start:mr.End]
@@ -471,7 +489,7 @@ func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
 	}
 	if pos < len(label) {
 		// Unmatched segment after last match.
-		children = append(children, ui.Text(label[pos:], ui.WithStyle(ui.NewStyle(ui.Foreground(textPrimary))), ui.ItemHeight(resultLabelHeight)))
+		children = append(children, ui.Text(label[pos:], ui.WithStyle(ui.NewStyle(ui.Foreground(base))), ui.ItemHeight(resultLabelHeight)))
 	}
 
 	return children

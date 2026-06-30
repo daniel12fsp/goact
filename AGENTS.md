@@ -12,6 +12,7 @@
 
 ## Rules
 
+- Hard rule: primitive rendering must keep feature parity between X11 and headless. Any primitive added or changed in one backend must be added or changed and parity-tested in the other in the same change.
 - Prefer explicit, simple, flat, sparse, readable code.
 - Errors must not pass silently unless explicitly silenced.
 - One obvious way to do it. Refuse to guess when ambiguous.
