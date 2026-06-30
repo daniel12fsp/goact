@@ -1,11 +1,15 @@
 package app
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/input"
+	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -236,7 +240,7 @@ func TestHandleShortEditorKeyEscapeBack(t *testing.T) {
 	}
 }
 
-func TestHandleShortEditorKeyTabCycles(t *testing.T) {
+func TestHandleShortEditorKeyArrowsCycleFields(t *testing.T) {
 	actions := []shortAction{{Name: "x", Options: []shortOption{
 		{Name: "a", Flag: "--a"},
 		{Name: "b", Flag: "--b"},
@@ -247,14 +251,49 @@ func TestHandleShortEditorKeyTabCycles(t *testing.T) {
 	if app.focusedOption != 0 {
 		t.Fatalf("initial focus = %d", app.focusedOption)
 	}
-	app.handleShortEditorKey(core.KeyEventData{Key: "Tab"})
+
+	// ArrowDown moves focus forward and wraps back to 0.
+	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
 	if app.focusedOption != 1 {
-		t.Errorf("after Tab focus = %d, want 1", app.focusedOption)
+		t.Errorf("after ArrowDown focus = %d, want 1", app.focusedOption)
 	}
-	app.handleShortEditorKey(core.KeyEventData{Key: "Tab"})
+	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
+	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
+	if app.focusedOption != 0 {
+		t.Errorf("ArrowDown should wrap to 0, got %d", app.focusedOption)
+	}
+
+	// ArrowUp moves focus backward and wraps from 0 to last.
+	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowUp"})
+	if app.focusedOption != 2 {
+		t.Errorf("after ArrowUp from 0 focus = %d, want 2 (wrap)", app.focusedOption)
+	}
+}
+
+func TestHandleShortEditorKeyTabIsNoOp(t *testing.T) {
+	actions := []shortAction{{Name: "x", Options: []shortOption{
+		{Name: "a", Flag: "--a"},
+		{Name: "b", Flag: "--b"},
+	}}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
+
 	app.handleShortEditorKey(core.KeyEventData{Key: "Tab"})
 	if app.focusedOption != 0 {
-		t.Errorf("Tab should wrap, focus = %d, want 0", app.focusedOption)
+		t.Errorf("Tab must be a no-op in the editor; focus moved to %d", app.focusedOption)
+	}
+}
+
+func TestHandleShortEditorKeyArrowsNoOptions(t *testing.T) {
+	// Zero-option action: arrows must not panic and must leave focus at 0.
+	actions := []shortAction{{Name: "x", Options: nil}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
+
+	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
+	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowUp"})
+	if app.focusedOption != 0 {
+		t.Errorf("focus = %d, want 0 with no options", app.focusedOption)
 	}
 }
 
@@ -268,6 +307,115 @@ func TestHandleShortOutputKeyEscapeBackToEditor(t *testing.T) {
 	if app.mode != modeShortEditor {
 		t.Errorf("Escape from output -> modeShortEditor, got %v", app.mode)
 	}
+}
+
+func TestHandleShortOutputKeyArrowsScroll(t *testing.T) {
+	// 20 lines, viewport sized for 10 visible rows -> max offset 10.
+	actions := []shortAction{{Name: "x"}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
+
+	var sb strings.Builder
+	for i := 0; i < 20; i++ {
+		sb.WriteString("line\n")
+	}
+	app.switchToShortOutput(sb.String())
+	app.shortOutputVpH = 160 // 160 / 16 = 10 visible rows
+
+	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
+	if app.shortOutputScroll != 3 {
+		t.Errorf("after ArrowDown scroll = %d, want 3", app.shortOutputScroll)
+	}
+	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
+	if app.shortOutputScroll != 6 {
+		t.Errorf("after 2x ArrowDown scroll = %d, want 6", app.shortOutputScroll)
+	}
+	// Overscroll clamps to max (10).
+	for i := 0; i < 10; i++ {
+		app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
+	}
+	if app.shortOutputScroll != 10 {
+		t.Errorf("scroll should clamp at 10, got %d", app.shortOutputScroll)
+	}
+	// ArrowUp moves back, then clamps at 0.
+	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowUp"})
+	if app.shortOutputScroll != 7 {
+		t.Errorf("after ArrowUp scroll = %d, want 7", app.shortOutputScroll)
+	}
+	for i := 0; i < 20; i++ {
+		app.handleShortOutputKey(core.KeyEventData{Key: "ArrowUp"})
+	}
+	if app.shortOutputScroll != 0 {
+		t.Errorf("scroll should clamp at 0, got %d", app.shortOutputScroll)
+	}
+}
+
+func TestHandleShortOutputKeyArrowsShortContent(t *testing.T) {
+	// Fewer lines than visible: arrows are a no-op.
+	actions := []shortAction{{Name: "x"}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
+	app.switchToShortOutput("only one line\n")
+	app.shortOutputVpH = 160
+
+	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
+	if app.shortOutputScroll != 0 {
+		t.Errorf("scroll = %d, want 0 (content fits viewport)", app.shortOutputScroll)
+	}
+}
+
+func TestShortEditorBlurCloses(t *testing.T) {
+	actions := []shortAction{{Name: "x", Options: []shortOption{
+		{Name: "a", Flag: "--a"},
+	}}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
+
+	closed := false
+	app.SetRequestClose(func() { closed = true })
+
+	dispatchShortBlur(t, app)
+	if !closed {
+		t.Fatal("blur in short editor did not trigger requestClose")
+	}
+}
+
+func TestShortOutputBlurCloses(t *testing.T) {
+	actions := []shortAction{{Name: "x"}}
+	app, _ := newShortTower(t, actions)
+	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
+	app.switchToShortOutput("preview")
+
+	closed := false
+	app.SetRequestClose(func() { closed = true })
+
+	dispatchShortBlur(t, app)
+	if !closed {
+		t.Fatal("blur in short output did not trigger requestClose")
+	}
+}
+
+// dispatchShortBlur renders the app, wires the event pipeline, and fires an
+// EventBlur at the app's identity. Mirrors TestApp_BlurClosesApp (package
+// app_test); lives here so the internal short modes can exercise blur.
+func dispatchShortBlur(t *testing.T, app *App) {
+	t.Helper()
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := app.Render(vp)
+	node.InstanceKey = ui.InstanceKey(app.NodeIdentity())
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey(app.NodeIdentity()), Region: r}
+	}
+	pipeline := core.NewEventPipeline()
+	pipeline.SetHandlerMap(tree.HandlerMap)
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+	pipeline.Process([]core.Event{{Type: core.EventBlur}}, render.InstanceKey(app.NodeIdentity()))
 }
 
 func TestDrillInGroupToActionsToEditorAndBack(t *testing.T) {

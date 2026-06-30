@@ -57,6 +57,7 @@ func (t *App) openShortEditor(entry Entry) {
 // switchToShortOutput moves to the read-only dry-run output view.
 func (t *App) switchToShortOutput(output string) {
 	t.shortOutput = output
+	t.shortOutputScroll = 0
 	t.mode = modeShortOutput
 	t.markDirty()
 }
@@ -191,7 +192,9 @@ func (t *App) renderShortEditor(vp flex.Rect) *ui.Node {
 		ui.Grow(1),
 	}, children...)
 
-	return ui.Col(nil,
+	return ui.Col([]ui.Option{
+		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
+	},
 		titleNode,
 		ui.View([]ui.NodeChild{listCol},
 			ui.WithStyle(listContainer), ui.Grow(1)),
@@ -261,6 +264,7 @@ func (t *App) renderShortField(idx int, o shortOption) *ui.Node {
 
 // renderShortOutput returns the read-only dry-run output view.
 func (t *App) renderShortOutput(vp flex.Rect) *ui.Node {
+	t.shortOutputVpH = vp.Height
 	lines := joinShortLines(t.shortOutput)
 	title := "dry-run: " + t.shortAction.ID
 
@@ -293,9 +297,11 @@ func (t *App) renderShortOutput(vp flex.Rect) *ui.Node {
 		ui.OnKeyDown(func(evt render.Event) { t.handleKeyEvent(evt) }),
 	}, lineNodes...)
 
-	content := renderShortOutputScroll(lines, bodyHeight, outputCol)
+	content := t.renderShortOutputScroll(lines, bodyHeight, outputCol)
 
-	return ui.Col(nil,
+	return ui.Col([]ui.Option{
+		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
+	},
 		titleNode,
 		ui.View([]ui.NodeChild{content},
 			ui.WithStyle(listContainer), ui.Grow(1)),
@@ -303,23 +309,30 @@ func (t *App) renderShortOutput(vp flex.Rect) *ui.Node {
 }
 
 // renderShortOutputScroll wraps the output lines in a scrollable container
-// when they exceed the viewport.
-func renderShortOutputScroll(lines []string, height float64, content *ui.Node) *ui.Node {
-	visible := int(height / 16)
-	if visible < 1 {
-		visible = 1
-	}
+// when they exceed the viewport. The scrollbar both reflects and drives
+// t.shortOutputScroll so key and pointer scrolling share one offset.
+func (t *App) renderShortOutputScroll(lines []string, height float64, content *ui.Node) *ui.Node {
+	visible := shortOutputVisibleRows(height)
 	total := len(lines)
 	if total <= visible {
 		return content
 	}
+	offset := clampShortOutputOffset(t.shortOutputScroll, total, visible)
 	bar := components.VerticalScrollbar(components.VerticalScrollbarConfig{
 		InstanceKey: shortOutputKey + ":scroll",
 		Total:       total,
 		Visible:     visible,
-		Offset:      0,
+		Offset:      offset,
 		Height:      height,
-		LineStep:    3,
+		LineStep:    scrollWheelRows,
+		OnOffsetChange: func(next int) {
+			clamped := clampShortOutputOffset(next, total, visible)
+			if clamped == t.shortOutputScroll {
+				return
+			}
+			t.shortOutputScroll = clamped
+			t.markDirty()
+		},
 	})
 	if bar == nil {
 		return content
@@ -328,4 +341,36 @@ func renderShortOutputScroll(lines []string, height float64, content *ui.Node) *
 		content,
 		bar,
 	)
+}
+
+// shortOutputVisibleRows returns the number of mono (12px / 16px line) rows
+// that fit in the output viewport. Matches the row height of the line nodes
+// rendered in renderShortOutput.
+func shortOutputVisibleRows(vpHeight float64) int {
+	visible := int(vpHeight / 16)
+	if visible < 1 {
+		visible = 1
+	}
+	return visible
+}
+
+// maxShortOutputOffset returns the highest valid top-row index for the
+// output view (total - visible, clamped to >= 0).
+func maxShortOutputOffset(total, visible int) int {
+	if off := total - visible; off > 0 {
+		return off
+	}
+	return 0
+}
+
+// clampShortOutputOffset clamps a row offset to [0, maxShortOutputOffset].
+func clampShortOutputOffset(off, total, visible int) int {
+	if off < 0 {
+		return 0
+	}
+	hi := maxShortOutputOffset(total, visible)
+	if off > hi {
+		return hi
+	}
+	return off
 }

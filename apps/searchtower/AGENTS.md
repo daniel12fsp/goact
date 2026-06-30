@@ -21,6 +21,13 @@ Entry: `apps/searchtower/main.go` — `framework.Main(app.New(app.DefaultConfig(
 | ArrowRight   | —                      | Into selected directory           |
 | Blur         | Close                  | Close                             |
 
+Short modes (reached via the `short` group drill-in) keep these universal
+rows: **Blur always closes**; **ArrowUp/Down** move the selection — the
+highlighted action in the short action list, field focus in the parameter
+editor, and the scroll position in the dry-run output. **Escape** drills
+back out (editor → action list → command → close). **Tab** is unused in
+short modes so every screen shares one navigation grammar.
+
 ## Features
 
 ### Mode Plugin System

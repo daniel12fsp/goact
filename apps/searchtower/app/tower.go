@@ -66,6 +66,12 @@ type App struct {
 	shortOutput   string
 	shortError    string
 
+	// Short output view scroll state. shortOutputScroll is the top row
+	// index (clamped on read); shortOutputVpH holds the last rendered
+	// viewport height so the key handler can clamp without vp access.
+	shortOutputScroll int
+	shortOutputVpH    float64
+
 	// autoOpenShort opens the short action list on launch.
 	autoOpenShort bool
 }
@@ -265,13 +271,22 @@ func (t *App) handleKeyEvent(evt render.Event) {
 }
 
 // handleShortEditorKey handles keys while editing short parameters.
-// Enter submits the form; Tab cycles between fields; Escape returns to
-// the short action list (the drill-in level above the editor).
+// Enter submits the form; ArrowUp/Down move field focus (wrapping);
+// Escape returns to the short action list (the drill-in level above
+// the editor). Tab is intentionally unused so the keyboard grammar
+// matches the rest of the tower, where ArrowUp/Down always moves the
+// selection.
 func (t *App) handleShortEditorKey(kd core.KeyEventData) {
 	switch kd.Key {
 	case "Escape":
 		t.switchToShortActions()
-	case "Tab":
+	case "ArrowUp":
+		if len(t.shortOptions) == 0 {
+			return
+		}
+		t.focusedOption = (t.focusedOption - 1 + len(t.shortOptions)) % len(t.shortOptions)
+		t.markDirty()
+	case "ArrowDown":
 		if len(t.shortOptions) == 0 {
 			return
 		}
@@ -283,14 +298,32 @@ func (t *App) handleShortEditorKey(kd core.KeyEventData) {
 }
 
 // handleShortOutputKey handles keys while viewing dry-run output.
-// Enter runs for real; Escape returns to the editor.
+// Enter runs for real; ArrowUp/Down scroll the output; Escape returns
+// to the editor.
 func (t *App) handleShortOutputKey(kd core.KeyEventData) {
 	switch kd.Key {
 	case "Escape":
 		t.backToShortEditor()
+	case "ArrowUp":
+		t.scrollShortOutput(-scrollWheelRows)
+	case "ArrowDown":
+		t.scrollShortOutput(scrollWheelRows)
 	case "Return", "KP_Enter", "Enter":
 		t.runShortForReal()
 	}
+}
+
+// scrollShortOutput moves the dry-run output view by delta lines, clamped
+// to valid bounds. No-op at the bounds so markDirty is not fired needlessly.
+func (t *App) scrollShortOutput(delta int) {
+	total := len(joinShortLines(t.shortOutput))
+	visible := shortOutputVisibleRows(t.shortOutputVpH)
+	next := clampShortOutputOffset(t.shortOutputScroll+delta, total, visible)
+	if next == t.shortOutputScroll {
+		return
+	}
+	t.shortOutputScroll = next
+	t.markDirty()
 }
 
 func (t *App) handleTab() {
