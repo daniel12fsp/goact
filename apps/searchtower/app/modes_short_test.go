@@ -136,6 +136,9 @@ func TestShortModeEntriesCachesAndStubsEnumerate(t *testing.T) {
 	if len(first) != 1 || first[0].Kind != kindShortGroup || first[0].ID != "short" {
 		t.Errorf("group entry = %+v", first)
 	}
+	if len(first) == 1 && first[0].Badge != "miniapp" {
+		t.Errorf("group badge = %q, want miniapp", first[0].Badge)
+	}
 	if len(second) != len(first) {
 		t.Errorf("cache returned different length")
 	}

@@ -18,11 +18,11 @@ import (
 const (
 	listKey = "search-tower:list"
 
-	resultContentSize = 24
-	resultIconSize    = resultContentSize
-	resultLabelHeight = resultContentSize
-	resultRowHeight   = 36
-	resultRowGap      = 8
+	resultIconSize    = 24
+	resultLabelHeight = 28
+	resultBadgeHeight = 18
+	resultRowHeight   = 40
+	resultRowGap      = 10
 
 	scrollWheelRows       = 3
 	iconPreloadBufferRows = 6
@@ -306,7 +306,7 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		rowStyle = rowNavSelected
 	}
 
-	children := make([]ui.NodeChild, 0, 2)
+	children := make([]ui.NodeChild, 0, 5)
 
 	// Icon: load thumbnails asynchronously so selection navigation never blocks on disk/SVG decode.
 	if e.Icon != "" {
@@ -320,10 +320,19 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		children = append(children, iconPlaceholder())
 	}
 
-	// Label with match highlighting. Use an explicit spacer after the icon and
-	// keep the row gap at zero; otherwise each text segment gets extra space.
+	// Label with match highlighting. Keep title segments as direct row children;
+	// nested flex nodes emit visible boxes in the headless renderer.
 	children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
-	children = append(children, highlightLabel(e.Label, e.Ranges, selected)...)
+	children = append(children, highlightLabel(e.Label, e.Ranges)...)
+	if e.Badge != "" {
+		children = append(children,
+			ui.Spacer(ui.Grow(1), ui.ItemHeight(1)),
+			ui.Text(e.Badge,
+				ui.WithStyle(rowBadge),
+				ui.ItemHeight(resultBadgeHeight),
+			),
+		)
+	}
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(rowStyle),
@@ -457,17 +466,13 @@ func scaleIconPixels(src []byte, srcW, srcH, dstW, dstH int) ([]byte, bool) {
 }
 
 // highlightLabel splits the label into matched and unmatched text nodes.
-// Unmatched spans use the tiered base color: secondary on idle rows (recessed),
-// primary on the selected row (emphasized). Matched spans always use accent.
-func highlightLabel(label string, ranges []MatchRange, selected bool) []ui.NodeChild {
-	base := textSecondary
-	if selected {
-		base = textPrimary
-	}
+// Unmatched spans use the row title color. Matched spans use cyan accent.
+func highlightLabel(label string, ranges []MatchRange) []ui.NodeChild {
+	base := textPrimary
 
 	if len(ranges) == 0 {
 		return []ui.NodeChild{
-			ui.Text(label, ui.WithStyle(ui.NewStyle(ui.Foreground(base))), ui.ItemHeight(resultLabelHeight)),
+			ui.Text(label, ui.WithStyle(rowTitleText), ui.ItemHeight(resultLabelHeight)),
 		}
 	}
 

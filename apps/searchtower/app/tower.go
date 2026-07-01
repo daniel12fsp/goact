@@ -15,9 +15,9 @@ import (
 
 const (
 	towerKey       = "search-tower"
-	inputBarHeight = 50
-	headerHeight   = 24
-	footerHeight   = 22
+	inputBarHeight = 64
+	headerHeight   = 26
+	footerHeight   = 28
 	dividerHeight  = 1
 )
 
@@ -216,10 +216,11 @@ func (t *App) renderChrome(content *ui.Node) *ui.Node {
 		ui.ItemHeight(footerHeight),
 		ui.AlignItems(flex.AlignItemsCenter),
 	},
-		ui.Text(t.keyHints(), ui.WithStyle(footerLabel)),
+		t.keyHintNodes()...,
 	)
 
 	return ui.Col([]ui.Option{
+		ui.WithStyle(panelChrome),
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
 		ui.OnBlur(func(evt render.Event) { t.requestClose() }),
@@ -288,21 +289,48 @@ func (t *App) modeLabel() string {
 	return ""
 }
 
-// keyHints returns the footer hint text for the current mode's grammar.
-func (t *App) keyHints() string {
+const (
+	keyHintEnter      = "enter"
+	keyHintEsc        = "esc"
+	keyHintActionBack = "back"
+)
+
+type keyHint struct {
+	key    string
+	action string
+}
+
+// keyHintNodes returns colored footer hint segments for the current mode's grammar.
+func (t *App) keyHintNodes() []ui.NodeChild {
+	hints := []keyHint{}
 	switch t.mode {
 	case modeCommand:
-		return "enter run   tab path   esc close"
+		hints = []keyHint{{keyHintEnter, "run"}, {"tab", "path"}, {keyHintEsc, "close"}}
 	case modePath:
-		return "enter run   tab complete   left parent   right into   esc back"
+		hints = []keyHint{{keyHintEnter, "run"}, {"tab", "complete"}, {"left", "parent"}, {"right", "into"}, {keyHintEsc, keyHintActionBack}}
 	case modeShortActions:
-		return "enter select   esc back"
+		hints = []keyHint{{keyHintEnter, "select"}, {keyHintEsc, keyHintActionBack}}
 	case modeShortEditor:
-		return "enter submit   up/down field   esc back"
+		hints = []keyHint{{keyHintEnter, "submit"}, {"up/down", "field"}, {keyHintEsc, keyHintActionBack}}
 	case modeShortOutput:
-		return "enter run   up/down scroll   esc back"
+		hints = []keyHint{{keyHintEnter, "run"}, {"up/down", "scroll"}, {keyHintEsc, keyHintActionBack}}
 	}
-	return ""
+	return renderKeyHintNodes(hints)
+}
+
+func renderKeyHintNodes(hints []keyHint) []ui.NodeChild {
+	children := make([]ui.NodeChild, 0, len(hints)*4)
+	for i, hint := range hints {
+		if i > 0 {
+			children = append(children, ui.Text(" | ", ui.WithStyle(footerDividerLabel)))
+		}
+		children = append(children,
+			ui.Text(hint.key, ui.WithStyle(footerKeyLabel)),
+			ui.Text(" ", ui.WithStyle(footerDividerLabel)),
+			ui.Text(hint.action, ui.WithStyle(footerActionLabel)),
+		)
+	}
+	return children
 }
 
 func (t *App) markDirty() {
@@ -454,15 +482,10 @@ func (t *App) switchToPathMode() {
 	t.Input.SetPlaceholder("~/")
 	t.Input.SetText("~/")
 
-	// Load path entries from HOME.
-	entries, err := t.pathMode.LoadEntries(entry.ID, "~/")
-	if err != nil {
-		entries = nil
-	}
+	// Load path entries through the shared path filtering path so initial
+	// history rows get the same badges/ranking as rows after typing.
 	t.query.Set("")
-	ranked := entriesToRanked(entries)
-	t.List.SetEntries(ranked)
-
+	t.rebuildFiltered()
 	t.markDirty()
 }
 
@@ -578,6 +601,7 @@ func (t *App) rebuildFiltered() {
 				// History must be inside the typed path scope, not just inside
 				// the parent directory that was read for ordinary entries.
 				if historyEntryInScope(id, dir, historyScope) {
+					e.Badge = "history"
 					histEntries = append(histEntries, e)
 				}
 			} else {
@@ -614,15 +638,6 @@ func (t *App) rebuildFiltered() {
 	query := t.query.Get()
 	ranked := Filter(query, entries)
 	t.List.SetEntries(ranked)
-}
-
-// executeSelection runs the currently selected entry.
-func entriesToRanked(entries []Entry) []RankedEntry {
-	ranked := make([]RankedEntry, len(entries))
-	for i, e := range entries {
-		ranked[i] = RankedEntry{Entry: e}
-	}
-	return ranked
 }
 
 func historyEntryInScope(path, currentDir, scope string) bool {

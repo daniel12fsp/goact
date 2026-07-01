@@ -14,6 +14,7 @@ type Entry struct {
 	Meta  string
 	Icon  string
 	Kind  string
+	Badge string
 }
 
 // MatchRange is a half-open byte range [Start, End) in the Label field

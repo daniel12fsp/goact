@@ -1,10 +1,15 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/ui"
 )
 
 func TestIsUnderDir(t *testing.T) {
@@ -88,6 +93,95 @@ func TestNavigateInto_HistoryDirEntry(t *testing.T) {
 	if text != expected {
 		t.Errorf("Input text = %q, want %q", text, expected)
 	}
+}
+
+func TestRebuildFiltered_HistoryEntryGetsBadge(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	projectsDir := filepath.Join(home, "projects")
+	if err := os.Mkdir(projectsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := New(Config{Modes: []Mode{&fakeInternalMode{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { app.Input.SetText("") }()
+
+	app.pathMode.history.Add("cmd1", projectsDir)
+	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
+	app.mode = modePath
+	app.Input.SetText("~/")
+	app.rebuildFiltered()
+
+	e, ok := app.List.EntryAtForTest(0)
+	if !ok {
+		t.Fatal("missing first entry")
+	}
+	if e.Badge != "history" {
+		t.Fatalf("history entry badge = %q, want history (entry=%+v)", e.Badge, e)
+	}
+}
+
+func TestSwitchToPathModeHistoryBadgeOnInitialList(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	projectsDir := filepath.Join(home, "projects")
+	if err := os.Mkdir(projectsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := New(Config{Modes: []Mode{&fakeInternalMode{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { app.Input.SetText("") }()
+
+	app.pathMode.history.Add("cmd1", projectsDir)
+	app.switchToPathMode()
+	e, ok := app.List.EntryAtForTest(0)
+	if !ok {
+		t.Fatal("missing first path entry")
+	}
+	if e.Badge != "history" {
+		t.Fatalf("initial path history badge = %q, want history (entry=%+v)", e.Badge, e)
+	}
+}
+
+func TestRender_PathModeHistoryBadgeDrawn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	projectsDir := filepath.Join(home, "projects")
+	if err := os.Mkdir(projectsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	app, err := New(Config{Modes: []Mode{&fakeInternalMode{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { app.Input.SetText("") }()
+
+	app.pathMode.history.Add("cmd1", projectsDir)
+	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
+	app.mode = modePath
+	app.Input.SetText("~/")
+	app.rebuildFiltered()
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	tree, _ := ui.Convert(app.Render(vp), context.Background(), nil, nil)
+	positioned, _ := layout.LayoutNode(&tree.Root, vp)
+	ops := layout.BuildDrawOps(positioned)
+	for _, op := range ops {
+		if op.Kind == layout.DrawOpText && op.Data == "history" {
+			return
+		}
+	}
+	t.Fatal("path mode history badge text op not drawn")
 }
 
 func TestNavigateInto_DirEntryFromReadDir(t *testing.T) {

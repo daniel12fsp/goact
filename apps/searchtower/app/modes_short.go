@@ -95,6 +95,7 @@ func (m *ShortMode) Entries() ([]Entry, error) {
 		Label: "short",
 		Meta:  "TOML command runner",
 		Kind:  kindShortGroup,
+		Badge: "miniapp",
 	}}, nil
 }
 

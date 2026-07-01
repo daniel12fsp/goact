@@ -69,6 +69,39 @@ func TestResultListHighlightSegmentsDoNotInsertGap(t *testing.T) {
 	}
 }
 
+func TestResultListRendersBadgeOnRight(t *testing.T) {
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
+	rl.SetEntries([]RankedEntry{{Entry: Entry{ID: "1", Label: "~/projects", Badge: "history"}}})
+
+	ops := resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 400})
+	label, ok := findTextOp(ops, "~/projects")
+	if !ok {
+		t.Fatal("missing label text op")
+	}
+	badge, ok := findTextOp(ops, "history")
+	if !ok {
+		t.Fatal("missing badge text op")
+	}
+	if badge.Rect.X <= label.Rect.X+label.Rect.Width {
+		t.Fatalf("badge x = %.0f, want right of label ending at %.0f", badge.Rect.X, label.Rect.X+label.Rect.Width)
+	}
+}
+
+func TestResultListOmitsEmptyBadge(t *testing.T) {
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
+	rl.SetEntries([]RankedEntry{{Entry: Entry{ID: "1", Label: "App"}}})
+
+	ops := resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 400})
+	if _, ok := findTextOp(ops, "history"); ok {
+		t.Fatal("empty badge emitted history text op")
+	}
+	if _, ok := findTextOp(ops, "miniapp"); ok {
+		t.Fatal("empty badge emitted miniapp text op")
+	}
+}
+
 func TestResultListPreloadsOffscreenIcons(t *testing.T) {
 	provider := &listFakeImageProvider{loads: make(chan string, 4)}
 	toolkitimage.SetDefaultProvider(provider)
@@ -264,7 +297,7 @@ func TestResultListScrollbarUpdatesOnMove(t *testing.T) {
 	}
 }
 
-func TestResultListRowContentUsesSameHeight(t *testing.T) {
+func TestResultListRowContentSizing(t *testing.T) {
 	rl := NewResultList()
 	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
 	row := rl.renderRow(0, RankedEntry{Entry: Entry{ID: "1", Label: "App"}}, false)
@@ -276,11 +309,11 @@ func TestResultListRowContentUsesSameHeight(t *testing.T) {
 	if icon.Item == nil || label.Item == nil {
 		t.Fatal("row content missing flex item sizing")
 	}
-	if icon.Item.Height != label.Item.Height {
-		t.Fatalf("icon height = %.0f, label height = %.0f, want same", icon.Item.Height, label.Item.Height)
+	if icon.Item.Height != resultIconSize {
+		t.Fatalf("icon height = %.0f, want %.0f", icon.Item.Height, float64(resultIconSize))
 	}
-	if icon.Item.Height != resultContentSize {
-		t.Fatalf("content height = %.0f, want %.0f", icon.Item.Height, float64(resultContentSize))
+	if label.Item.Height != resultLabelHeight {
+		t.Fatalf("label height = %.0f, want %.0f", label.Item.Height, float64(resultLabelHeight))
 	}
 }
 

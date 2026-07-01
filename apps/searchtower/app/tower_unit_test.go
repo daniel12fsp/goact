@@ -436,6 +436,48 @@ func TestDesktopFileParsing_MissingIcon(t *testing.T) {
 	}
 }
 
+func TestDesktopFileParsing_ShortGetsMiniappBadge(t *testing.T) {
+	t.Parallel()
+	td := t.TempDir()
+	desktopPath := filepath.Join(td, "short.desktop")
+	content := "[Desktop Entry]\nName=Short\nExec=searchtower\n"
+	if err := os.WriteFile(desktopPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := searchtower.ParseDesktopFileForTest(desktopPath)
+	if err != nil {
+		t.Fatalf("ParseDesktopFileForTest: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(entries))
+	}
+	if entries[0].Badge != "miniapp" {
+		t.Fatalf("Badge = %q, want miniapp", entries[0].Badge)
+	}
+}
+
+func TestDesktopFileParsing_NonShortAutoOpenExecDoesNotGetMiniappBadge(t *testing.T) {
+	t.Parallel()
+	td := t.TempDir()
+	desktopPath := filepath.Join(td, "other.desktop")
+	content := "[Desktop Entry]\nName=Other\nExec=env SEARCHTOWER_AUTO_OPEN_SHORT=1 searchtower\n"
+	if err := os.WriteFile(desktopPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := searchtower.ParseDesktopFileForTest(desktopPath)
+	if err != nil {
+		t.Fatalf("ParseDesktopFileForTest: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(entries))
+	}
+	if entries[0].Badge != "" {
+		t.Fatalf("Badge = %q, want empty", entries[0].Badge)
+	}
+}
+
 func TestDrunModeResolvesIconsFromXDGDataDirs(t *testing.T) {
 	td := t.TempDir()
 	home := t.TempDir()

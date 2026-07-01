@@ -127,11 +127,16 @@ func parseDesktopFile(path string) (Entry, bool) {
 	}
 
 	resolved := resolveIconPath(icon)
+	badge := ""
+	if strings.EqualFold(name, "Short") {
+		badge = "miniapp"
+	}
 	return Entry{
 		ID:    path,
 		Label: name,
 		Meta:  execCmd,
 		Icon:  resolved,
+		Badge: badge,
 	}, true
 }
 

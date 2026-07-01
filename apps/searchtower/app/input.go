@@ -49,12 +49,12 @@ func (s *SearchInput) Render(_ interface{}) *ui.Node {
 		ContainerOptions: []ui.Option{
 			ui.JustifyContent(flex.JustifyCenter),
 			ui.AlignItems(flex.AlignItemsStretch),
-			ui.ItemHeight(48),
+			ui.ItemHeight(50),
 			ui.Grow(1),
 		},
 		FieldOptions: []ui.Option{
 			ui.Grow(1),
-			ui.ItemHeight(38),
+			ui.ItemHeight(48),
 		},
 	})
 }
