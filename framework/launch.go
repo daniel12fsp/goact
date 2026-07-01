@@ -524,24 +524,7 @@ func launchMultiSurface(
 			preCounters := rt.Counters()
 			uiWorkStart := time.Now()
 			handleMultiFrame(app, cfg, rast, measurer, imgLoader, rt, tracker, mountScope, windows, &firstFrame)
-			if diagWriter != nil {
-				post := rt.Counters()
-				rendered := post.TotalFrames > preCounters.TotalFrames
-				diag := core.FrameDiagnostics{
-					FrameIndex:         post.TotalFrames + post.IdleFrames - 1,
-					TotalFrameDuration: time.Since(tickStart),
-					Rendered:           rendered,
-				}
-				if rendered {
-					diag.UIWorkDuration = time.Since(uiWorkStart)
-				}
-				if !rendered {
-					diag.SkippedReason = "clean"
-				}
-				if err := diagWriter.WriteFrame(diag); err != nil {
-					fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
-				}
-			}
+			writeMultiSurfaceDiag(diagWriter, rt, tickStart, preCounters, uiWorkStart)
 		}
 	}
 
@@ -555,6 +538,37 @@ func launchMultiSurface(
 		core.EmitError("app close", err)
 	}
 	return nil
+}
+
+// writeMultiSurfaceDiag emits a per-tick diagnostic frame for a surface
+// loop tick when diagnostics are enabled. Package-level (not a closure)
+// so its branching does not count toward launchMultiSurface's complexity.
+func writeMultiSurfaceDiag(
+	diagWriter *core.DiagnosticsWriter,
+	rt *core.Runtime,
+	tickStart time.Time,
+	preCounters core.FrameCounters,
+	uiWorkStart time.Time,
+) {
+	if diagWriter == nil {
+		return
+	}
+	post := rt.Counters()
+	rendered := post.TotalFrames > preCounters.TotalFrames
+	diag := core.FrameDiagnostics{
+		FrameIndex:         post.TotalFrames + post.IdleFrames - 1,
+		TotalFrameDuration: time.Since(tickStart),
+		Rendered:           rendered,
+	}
+	if rendered {
+		diag.UIWorkDuration = time.Since(uiWorkStart)
+	}
+	if !rendered {
+		diag.SkippedReason = "clean"
+	}
+	if err := diagWriter.WriteFrame(diag); err != nil {
+		fmt.Fprintf(os.Stderr, "error: write diagnostics: %v\n", err)
+	}
 }
 
 func handleMultiFrame(

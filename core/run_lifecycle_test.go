@@ -127,3 +127,42 @@ type closeOrderImage struct{}
 
 func (closeOrderImage) Size() (int, int) { return 0, 0 }
 func (closeOrderImage) Release()         {}
+
+// closeEventDriver is a Driver stub whose Poll returns a fixed event
+// batch, used to verify the run loop's default close behaviour.
+type closeEventDriver struct {
+	events []Event
+}
+
+func (d *closeEventDriver) Init(WindowConfig) error                 { return nil }
+func (d *closeEventDriver) Poll() ([]Event, error)                  { return d.events, nil }
+func (d *closeEventDriver) Present() error                          { return nil }
+func (d *closeEventDriver) Size() (int, int)                        { return 20, 20 }
+func (d *closeEventDriver) SetCursor(CursorShape) error             { return nil }
+func (d *closeEventDriver) Clipboard() Clipboard                    { return nil }
+func (d *closeEventDriver) CreateImage(ImageData) (ImageRef, error) { return closeOrderImage{}, nil }
+func (d *closeEventDriver) Diagnostics() Metrics                    { return Metrics{} }
+func (d *closeEventDriver) Chan() <-chan Event                      { return nil }
+func (d *closeEventDriver) Close() error                            { return nil }
+
+// TestHandleTickExitsOnCloseEvent verifies that a platform close
+// request (WM close button / Alt+F4 / WM_DELETE_WINDOW) stops the run
+// loop without requiring the app to bind OnClose. This is the default
+// quit behaviour that lets every app exit like a normal X11 app.
+func TestHandleTickExitsOnCloseEvent(t *testing.T) {
+	clk := &fakeClock{}
+	rt := NewRuntime(clk, 0)
+	app := &runLifecycleApp{child: &runLifecycleChild{tick: signal.New(0)}}
+	driver := &closeEventDriver{events: []Event{{Type: EventClose}}}
+
+	state := &runState{
+		rt:       rt,
+		tracker:  signal.NewTracker(func() { rt.MarkDirty() }),
+		pipeline: NewEventPipeline(),
+		renderFn: func(int, int, []layout.DrawOp, bool) error { return nil },
+	}
+
+	if state.handleTick(driver, app, clk, context.Background()) {
+		t.Fatal("handleTick should stop the run loop on an EventClose")
+	}
+}

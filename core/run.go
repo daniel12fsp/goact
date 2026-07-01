@@ -156,6 +156,15 @@ func (s *runState) handleTick(driver Driver, app AppDefinition, clk Clock, ctx c
 		s.rt.MarkDirty()
 	}
 
+	// A window close request (WM close button, Alt+F4, or the equivalent
+	// headless/terminal signal) terminates the run loop after handlers
+	// have been dispatched. Apps need not bind OnClose for the default
+	// quit behaviour; AppCloseRequester remains available for programmatic
+	// close (blur, Esc, custom buttons).
+	if HasEventClose(events) {
+		return false
+	}
+
 	curW, curH := driver.Size()
 	if curW != s.lastW || curH != s.lastH {
 		s.lastW, s.lastH = curW, curH
@@ -303,6 +312,20 @@ func closeDriverAndApp(driver Driver, app AppDefinition) {
 	if err := driver.Close(); err != nil {
 		EmitError("driver close", err)
 	}
+}
+
+// HasEventClose reports whether an event batch contains a window close
+// request (EventClose), e.g. produced by X11 WM_DELETE_WINDOW or an
+// equivalent headless/terminal close signal. The run loops use it to
+// apply default quit behaviour so every app exits on a platform close
+// without each having to bind OnClose.
+func HasEventClose(events []Event) bool {
+	for i := range events {
+		if events[i].Type == EventClose {
+			return true
+		}
+	}
+	return false
 }
 
 // emitError writes a framework error to stderr and accumulates it for
