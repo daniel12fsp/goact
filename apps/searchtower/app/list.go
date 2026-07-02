@@ -24,6 +24,10 @@ const (
 	resultRowHeight   = 40
 	resultRowGap      = 10
 
+	// calcResultLabelHeight reserves vertical space for the two-line calc row
+	// (expression on line 1, result on line 2) so both fit inside the row.
+	calcResultLabelHeight = 40
+
 	scrollWheelRows       = 3
 	iconPreloadBufferRows = 6
 )
@@ -323,7 +327,13 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 	// Label with match highlighting. Keep title segments as direct row children;
 	// nested flex nodes emit visible boxes in the headless renderer.
 	children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
-	children = append(children, highlightLabel(e.Label, e.Ranges)...)
+	if e.Kind == kindCalc {
+		// Calculator rows show the typed expression above its result and use a
+		// single multi-line text leaf (no nested flex) for X11/headless parity.
+		children = append(children, ui.Text(e.Label+"\n"+e.Meta, ui.WithStyle(rowTitleText), ui.ItemHeight(calcResultLabelHeight)))
+	} else {
+		children = append(children, highlightLabel(e.Label, e.Ranges)...)
+	}
 	if e.Badge != "" {
 		children = append(children,
 			ui.Spacer(ui.Grow(1), ui.ItemHeight(1)),

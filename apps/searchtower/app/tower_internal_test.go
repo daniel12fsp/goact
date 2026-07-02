@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -535,4 +536,123 @@ func TestRebuildFiltered_DeduplicatesHistoryAndDirectoryByNormalizedPath(t *test
 	if count != 1 {
 		t.Fatalf("projects entry count = %d, want 1", count)
 	}
+}
+
+// fakeClipboard records the last value written so tests can assert calc copy.
+type fakeClipboard struct {
+	written string
+	called  bool
+	err     error
+}
+
+func (f *fakeClipboard) WriteText(s string) error {
+	f.called = true
+	f.written = s
+	return f.err
+}
+
+func TestRebuildFiltered_CalcResultIsFirstItem(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := newInternalTestApp(t, &fakeInternalMode{})
+
+	app.query.Set("1+1")
+	app.rebuildFiltered()
+
+	e, ok := app.List.EntryAtForTest(0)
+	if !ok {
+		t.Fatal("missing first entry")
+	}
+	if e.Kind != kindCalc {
+		t.Fatalf("first entry kind = %q, want %q", e.Kind, kindCalc)
+	}
+	if e.Label != "1+1" {
+		t.Fatalf("first entry label (expression) = %q, want %q", e.Label, "1+1")
+	}
+	if e.Meta != "2" {
+		t.Fatalf("first entry meta (result) = %q, want %q", e.Meta, "2")
+	}
+	if e.Badge != "result" {
+		t.Errorf("calc badge = %q, want result", e.Badge)
+	}
+}
+
+func TestRebuildFiltered_CalcAcceptsLocaleFormats(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := newInternalTestApp(t, &fakeInternalMode{})
+
+	cases := map[string]string{
+		"1+1":          "2",
+		"1.001+1.002":  "2.003",
+		"1,00 + 1.00":  "2.00",
+		"1.234,56":     "1234.56",
+		"1,000":        "1000",       // comma thousands disambiguation
+		"1.000.000,23": "1000000.23", // dot thousands + comma decimal
+	}
+	for query, want := range cases {
+		app.query.Set(query)
+		app.rebuildFiltered()
+		e, ok := app.List.EntryAtForTest(0)
+		if !ok || e.Kind != kindCalc {
+			t.Fatalf("query %q: missing calc first item", query)
+		}
+		if e.Label != query {
+			t.Errorf("query %q: calc label (expression) = %q, want %q", query, e.Label, query)
+		}
+		if e.Meta != want {
+			t.Errorf("query %q: calc meta (result) = %q, want %q", query, e.Meta, want)
+		}
+	}
+}
+
+func TestRebuildFiltered_NonExpressionHasNoCalcEntry(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := newInternalTestApp(t, &fakeInternalMode{})
+
+	app.query.Set("1/0")
+	app.rebuildFiltered()
+	for i := 0; ; i++ {
+		e, ok := app.List.EntryAtForTest(i)
+		if !ok {
+			break
+		}
+		if e.Kind == kindCalc {
+			t.Fatalf("calc entry leaked for invalid expression: %+v", e)
+		}
+	}
+}
+
+func TestExecuteSelection_CalcCopiesResultToClipboard(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := newInternalTestApp(t, &fakeInternalMode{})
+	cb := &fakeClipboard{}
+	app.clipboard = cb
+
+	app.query.Set("1+1")
+	app.rebuildFiltered()
+
+	app.executeSelection()
+
+	if !cb.called {
+		t.Fatal("clipboard not written")
+	}
+	if cb.written != "2" {
+		t.Fatalf("clipboard written = %q, want %q", cb.written, "2")
+	}
+}
+
+func TestCopyCalcResult_WriteErrorDoesNotPanic(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := newInternalTestApp(t, &fakeInternalMode{})
+	app.clipboard = &fakeClipboard{err: errors.New("boom")}
+
+	// Should not panic on a write failure.
+	app.copyCalcResult("2")
+}
+
+func TestCopyCalcResult_NilClipboardIsNoOp(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := newInternalTestApp(t, &fakeInternalMode{})
+	app.clipboard = nil
+
+	app.copyCalcResult("2") // must not panic
 }

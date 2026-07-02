@@ -333,6 +333,14 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	fg := fgOrDefault(r, resolvedStyle)
 
+	// Multi-line text (non-input only): stack lines separated by '\n',
+	// vertically centering the whole block. The input-field path never
+	// contains newlines and keeps its single-line behavior unchanged.
+	if !isInput && strings.Contains(text, "\n") {
+		r.rasterizeMultilineText(buf, cs, face, text, fg, rectX, rectY, rectW, rectH, lineHeight, int(padLeft), int(padRight))
+		return
+	}
+
 	glyphAdvances := computeGlyphAdvances(face, text)
 	totalTextW := sumAdvances(glyphAdvances, 0, len(glyphAdvances))
 
@@ -363,6 +371,33 @@ func (r *Rasterizer) computeTextScroll(inp layout.InputFieldData, isInput bool, 
 		}
 	}
 	return
+}
+
+// rasterizeMultilineText draws each '\n'-separated line of a non-input text
+// op, advancing the baseline by lineHeight per line and vertically centering
+// the whole block within the op rect. Each line is left-aligned, matching the
+// single-line non-input path.
+func (r *Rasterizer) rasterizeMultilineText(buf *adapter.PixelBuffer, cs *clipStack, face font.Face, text string, fg *styles.Color, rectX, rectY, rectW, rectH, lineHeight, padLeft, padRight int) {
+	lines := strings.Split(text, "\n")
+	blockH := len(lines) * lineHeight
+	startY := rectY
+	if rectH > blockH {
+		startY = rectY + (rectH-blockH)/2
+	}
+	originX := rectX + padLeft
+	viewportW := rectW - padLeft - padRight
+	if viewportW < 1 {
+		viewportW = 1
+	}
+	ascent := face.Metrics().Ascent
+	for i, line := range lines {
+		advances := computeGlyphAdvances(face, line)
+		lineW := sumAdvances(advances, 0, len(advances))
+		lineY := startY + i*lineHeight
+		baseline := lineY + ascent
+		r.renderTextContent(buf, cs, layout.InputFieldData{}, false, face, line, false,
+			fg, advances, lineW, viewportW, originX, lineY, baseline, lineHeight, 0)
+	}
 }
 
 func (r *Rasterizer) renderTextContent(buf *adapter.PixelBuffer, cs *clipStack, inp layout.InputFieldData, isInput bool, face font.Face, text string, isPlaceholder bool, fg *styles.Color, glyphAdvances []int, totalTextW, viewportW, drawOriginX, originY, baseline, lineHeight, scrollX int) {

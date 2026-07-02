@@ -6,6 +6,7 @@ const (
 	kindDrun       = "drun"
 	kindShort      = "short"
 	kindShortGroup = "short-group"
+	kindCalc       = "calc" // synthetic entry: arithmetic result, copies on execute
 )
 
 // sourceName identifies the searchtower component in emitted diagnostics.

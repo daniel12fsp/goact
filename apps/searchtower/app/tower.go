@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"toolkit/core"
+	"toolkit/ferror"
 	"toolkit/flex"
 	"toolkit/render"
 	"toolkit/signal"
@@ -77,6 +78,9 @@ type App struct {
 
 	// autoOpenShort opens the short action list on launch.
 	autoOpenShort bool
+
+	// clipboard copies calc results to the system clipboard on execute.
+	clipboard clipboardWriter
 }
 
 // New creates a search tower app.
@@ -99,6 +103,7 @@ func New(cfg Config) (*App, error) {
 		mode:          modeCommand,
 		pathMode:      pm,
 		autoOpenShort: cfg.AutoOpenShort,
+		clipboard:     newClipboardWriter(),
 	}
 
 	// Discover a ShortMode, if one was registered, so the tower can open
@@ -123,9 +128,7 @@ func New(cfg Config) (*App, error) {
 	t.List.onSelect = func(entry Entry) {
 		switch t.mode {
 		case modeCommand:
-			//nolint:errcheck,gosec // non-critical: entry may not match any mode
-			t.modes.Execute(entry)
-			t.requestClose()
+			t.executeCommandEntry(entry)
 		case modePath:
 			t.executePathSelection()
 		default:
@@ -637,6 +640,24 @@ func (t *App) rebuildFiltered() {
 	}
 	query := t.query.Get()
 	ranked := Filter(query, entries)
+
+	// Prepend an arithmetic result when the query is a valid expression so
+	// the answer is always the first list item.
+	if result, ok := tryEvaluate(query); ok {
+		expr := strings.TrimSpace(query)
+		calc := RankedEntry{
+			Entry: Entry{
+				ID:    "calc:" + expr,
+				Label: expr,
+				Meta:  result,
+				Kind:  kindCalc,
+				Badge: "result",
+			},
+			Score: math.MaxInt,
+		}
+		ranked = append([]RankedEntry{calc}, ranked...)
+	}
+
 	t.List.SetEntries(ranked)
 }
 
@@ -716,7 +737,43 @@ func (t *App) executeSelection() {
 		return
 	}
 
-	//nolint:errcheck,gosec // non-critical: entry may not match any mode
-	t.modes.Execute(entry)
+	t.executeCommandEntry(entry)
+}
+
+// executeCommandEntry runs the action for a command-mode entry. A calculator
+// result copies its value to the clipboard; every other entry delegates to
+// the registered modes. The tower closes afterwards either way.
+func (t *App) executeCommandEntry(entry Entry) {
+	if entry.Kind == kindCalc {
+		t.copyCalcResult(entry.Meta)
+		t.requestClose()
+		return
+	}
+	if err := t.modes.Execute(entry); err != nil {
+		core.EmitError("searchtower command execute", &ferror.FrameError{
+			Op:       "execute command entry",
+			Cause:    err,
+			Input:    entry.ID,
+			Severity: ferror.SevWarn,
+			Source:   sourceName,
+		})
+	}
 	t.requestClose()
+}
+
+// copyCalcResult writes result to the clipboard. A nil adapter or write error
+// emits a diagnostic but never panics; the tower still closes.
+func (t *App) copyCalcResult(result string) {
+	if t.clipboard == nil {
+		return
+	}
+	if err := t.clipboard.WriteText(result); err != nil {
+		core.EmitError("searchtower clipboard copy", &ferror.FrameError{
+			Op:       "write clipboard",
+			Cause:    err,
+			Input:    result,
+			Severity: ferror.SevWarn,
+			Source:   sourceName,
+		})
+	}
 }

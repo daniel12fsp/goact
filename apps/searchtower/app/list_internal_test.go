@@ -363,3 +363,28 @@ func TestAppRenderUpdatesListViewportHeight(t *testing.T) {
 		t.Fatalf("list view height = %.0f, want %.0f", st.List.Viewport.Get().Height, want)
 	}
 }
+
+func TestResultListCalcRowRendersTwoLineText(t *testing.T) {
+	rl := NewResultList()
+	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
+	rl.SetEntries([]RankedEntry{{
+		Entry: Entry{ID: "calc:1+1", Label: "1+1", Meta: "2", Kind: kindCalc},
+	}})
+
+	ops := resultListDrawOps(t, rl, flex.Rect{Width: 600, Height: 400})
+	// The calc row emits one text op carrying both lines, proving the row uses a
+	// single multi-line leaf rather than two separate single-line nodes.
+	if _, ok := findTextOp(ops, "1+1\n2"); !ok {
+		t.Fatalf("missing two-line calc text op; got %d text ops", countTextOps(ops))
+	}
+}
+
+func countTextOps(ops []layout.DrawOp) int {
+	n := 0
+	for _, op := range ops {
+		if op.Kind == layout.DrawOpText {
+			n++
+		}
+	}
+	return n
+}

@@ -73,6 +73,37 @@ func TestGolden_TextRendering(t *testing.T) {
 		})
 }
 
+func TestGolden_MultilineText(t *testing.T) {
+	// Two-line text "AA\nBB" in a 20px-tall rect. With lineHeight=10 the
+	// 20px block fills it exactly: line 0 occupies y~2-9, line 1 y~12-19,
+	// leaving an empty gap at y=10-11. Proves the renderer stacks '\n'-separated
+	// lines instead of drawing a single line.
+	registry := func() *styles.Registry {
+		reg := styles.NewRegistry()
+		reg.Register("white-text", styles.WithForeground(styles.NewColor(255, 255, 255, 255)))
+		return reg
+	}
+	runGolden(t,
+		goldenTest{
+			name:     "multiline_two_lines",
+			width:    40,
+			height:   24,
+			registry: registry,
+			fontProv: font.BitmapProvider(),
+			ops: []layout.DrawOp{
+				{Kind: layout.DrawOpText, Style: "white-text", Rect: rectF(2, 2, 36, 20), Z: 0, Data: "AA\nBB"},
+			},
+			checks: []pixelCheck{
+				// Line 0 'A' top row lights col3 -> screen x=5, y=2.
+				{5, 2, 255, 255, 255, 255},
+				// Line 1 'B' top row lights col2 -> screen x=4, y=12.
+				{4, 12, 255, 255, 255, 255},
+				// Gap between lines (y=10) stays transparent at a glyph column.
+				{5, 10, 0, 0, 0, 0},
+			},
+		})
+}
+
 func TestGolden_RectWithBorder(t *testing.T) {
 	runGolden(t,
 		goldenTest{
