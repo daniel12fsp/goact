@@ -38,6 +38,15 @@ func testPipelineForApp(t *testing.T, a *App) (*core.EventPipeline, render.Insta
 	}
 
 	pipeline := core.NewEventPipeline()
+	for _, h := range hits {
+		key := h.Region.InstanceKey
+		if key == "" {
+			key = h.Target
+		}
+		if key != "" && h.Region.AutoFocus {
+			pipeline.SetAutoFocusTarget(key, true)
+		}
+	}
 	pipeline.SetHandlerMap(tree.HandlerMap)
 	pipeline.UpdateTree(hits)
 	pipeline.PropagateStatus(&tree.Root)
@@ -86,6 +95,23 @@ func TestApp_EscapeCloses(t *testing.T) {
 
 	if !closed {
 		t.Fatal("Escape did not request close")
+	}
+}
+
+func TestApp_EscapeClosesThroughEventPipeline(t *testing.T) {
+	t.Parallel()
+	a := newTestApp()
+	closed := false
+	a.SetRequestClose(func() { closed = true })
+
+	pipeline, appID := testPipelineForApp(t, a)
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Escape"},
+	}}, appID)
+
+	if !closed {
+		t.Fatal("Escape key event did not request close through pipeline")
 	}
 }
 

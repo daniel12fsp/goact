@@ -124,6 +124,7 @@ func (a *App) Render(vp flex.Rect) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.JustifyContent(flex.JustifyFlexStart),
 		ui.AlignItems(flex.AlignItemsStretch),
+		ui.WithAutoFocus(),
 		ui.OnKeyDown(a.handleKeyDown),
 		ui.OnClose(func(evt render.Event) { a.requestClose() }),
 	},
