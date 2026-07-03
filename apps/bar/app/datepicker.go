@@ -37,8 +37,11 @@ const (
 	// space absorbs the slide so content is never clipped at any animation
 	// progress; the slack is transparent and sits below the calendar when settled.
 	datepickerSurfaceHeight = datepickerCalendarHeight + datepickerFooterHeight + datepickerSlidePx // 620
-	datepickerDuration      = 160 * time.Millisecond
-	datepickerInterval      = 16 * time.Millisecond // ~60fps cadence
+	// datepickerBodyWidth is detail panel (280) + body gap (16) + calendar (558).
+	datepickerBodyWidth = 854.0
+	datepickerBodyGap   = 16.0
+	datepickerDuration  = 160 * time.Millisecond
+	datepickerInterval  = 16 * time.Millisecond // ~60fps cadence
 )
 
 // datepickerPopup is the in-process datepicker surface. It renders the shared
@@ -63,10 +66,6 @@ type datepickerPopup struct {
 
 	clock   animation.Clock
 	onClose func()
-
-	// detailDate tracks the date whose events are shown in the detail panel.
-	// Zero value means no detail panel is visible.
-	detailDate time.Time
 
 	// openURL opens a URL in the system browser. Override in tests.
 	openURL func(url string)
@@ -108,12 +107,6 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 		MaxDate:     p.maxDate,
 		OnSelect: func(d time.Time) {
 			p.selected.Set(normalizeDate(d))
-			if p.hasEventsOnDate(d) {
-				p.detailDate = normalizeDate(d)
-			} else {
-				p.detailDate = time.Time{}
-				p.requestClose()
-			}
 		},
 		OnFocusedDateChange: func(d time.Time) {
 			p.focused.Set(normalizeDate(d))
@@ -145,19 +138,15 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 		ui.JustifyContent(flex.JustifyFlexStart),
 	}, children...)
 
-	var body ui.NodeChild
-	if !p.detailDate.IsZero() {
-		body = ui.Row([]ui.Option{
-			ui.WithInstanceKey(datepickerSurfaceID + ":body"),
-			ui.AlignItems(flex.AlignItemsFlexStart),
-			ui.Gap(16),
-		},
-			p.renderEventDetail(p.detailDate),
-			calendarCol,
-		)
-	} else {
-		body = calendarCol
-	}
+	body := ui.Row([]ui.Option{
+		ui.WithInstanceKey(datepickerSurfaceID + ":body"),
+		ui.ItemWidth(datepickerBodyWidth),
+		ui.AlignItems(flex.AlignItemsFlexStart),
+		ui.Gap(datepickerBodyGap),
+	},
+		p.renderEventDetail(p.selected.Get()),
+		calendarCol,
+	)
 
 	return ui.Col([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID),
@@ -183,7 +172,6 @@ func (p *datepickerPopup) Open(ctx context.Context) {
 	p.cancel = cancel
 	p.mu.Unlock()
 
-	p.detailDate = time.Time{}
 	p.progress.Set(0)
 	go animation.Run(tweenCtx, p.clockOrDefault(), datepickerDuration, datepickerInterval,
 		animation.EaseOutCubic, func(v float64) {
@@ -271,20 +259,6 @@ func (p *datepickerPopup) renderFooter() ui.NodeChild {
 	)
 }
 
-// hasEventsOnDate reports whether the given date has any occurrences.
-func (p *datepickerPopup) hasEventsOnDate(date time.Time) bool {
-	if p.occurrences == nil {
-		return false
-	}
-	norm := normalizeDate(date)
-	for _, o := range p.occurrences() {
-		if normalizeDate(o.Start).Equal(norm) {
-			return true
-		}
-	}
-	return false
-}
-
 // eventsOnDate returns all occurrences whose normalized start matches date.
 func (p *datepickerPopup) eventsOnDate(date time.Time) []calendar.Occurrence {
 	if p.occurrences == nil {
@@ -303,36 +277,34 @@ func (p *datepickerPopup) eventsOnDate(date time.Time) []calendar.Occurrence {
 // renderEventDetail renders the left-side event detail panel for the given date.
 func (p *datepickerPopup) renderEventDetail(date time.Time) *ui.Node {
 	occs := p.eventsOnDate(date)
-	if len(occs) == 0 {
-		return ui.Col([]ui.Option{
-			ui.WithInstanceKey(datepickerSurfaceID + ":detail:empty"),
-			ui.ItemWidth(datepickerDetailPanelWidth),
-		},
-			ui.Text("No events",
-				ui.WithStyle(datepickerDetailNoEventsStyle),
-			),
-		)
-	}
-
-	eventNodes := make([]ui.NodeChild, 0, len(occs)+1)
-	// Date header
+	eventNodes := make([]ui.NodeChild, 0, len(occs)+2)
 	eventNodes = append(eventNodes,
-		ui.Text(date.Format("Mon, Jan 2"),
+		ui.Text(date.Format("2006-Jan-02"),
 			ui.WithInstanceKey(datepickerSurfaceID+":detail:date"),
 			ui.WithStyle(datepickerDetailDateStyle),
 			ui.ItemHeight(24),
 		),
 	)
-
-	for i, o := range occs {
-		eventNodes = append(eventNodes, p.renderEventCard(i, o))
+	if len(occs) == 0 {
+		eventNodes = append(eventNodes,
+			ui.Text("No events",
+				ui.WithInstanceKey(datepickerSurfaceID+":detail:empty"),
+				ui.WithStyle(datepickerDetailNoEventsStyle),
+			),
+		)
+	} else {
+		for i, o := range occs {
+			eventNodes = append(eventNodes, p.renderEventCard(i, o))
+		}
 	}
 
 	return ui.Col([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID + ":detail"),
 		ui.ItemWidth(datepickerDetailPanelWidth),
+		ui.ItemHeight(datepickerCalendarHeight),
 		ui.WithStyle(datepickerDetailPanelStyle),
 		ui.Gap(8),
+		ui.OnClick(func() {}),
 	}, eventNodes...)
 }
 
@@ -351,7 +323,7 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence) *ui.No
 			ui.WithStyle(datepickerDetailTimeStyle),
 			ui.ItemHeight(16),
 		),
-		ui.Text(o.Event.Summary,
+		ui.Text(truncateEventPanelText(o.Event.Summary),
 			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:name", datepickerSurfaceID, idx))),
 			ui.WithStyle(datepickerDetailNameStyle),
 			ui.ItemHeight(18),
@@ -359,7 +331,7 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence) *ui.No
 	}
 	if o.Event.Location != "" {
 		children = append(children,
-			ui.Text(o.Event.Location,
+			ui.Text(truncateEventPanelText(o.Event.Location),
 				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:loc", datepickerSurfaceID, idx))),
 				ui.WithStyle(datepickerDetailLocationStyle),
 				ui.ItemHeight(16),
@@ -374,6 +346,15 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence) *ui.No
 		ui.WithStyle(datepickerDetailEventCardStyle),
 		ui.Gap(4),
 	}, children...)
+}
+
+func truncateEventPanelText(s string) string {
+	const maxRunes = 30
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes-1]) + "…"
 }
 
 // renderEventDescription renders the description text with clickable URL links.

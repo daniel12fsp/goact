@@ -95,7 +95,7 @@ func TestPopupAppear_ProgressMapsToPaddingTop(t *testing.T) {
 // guard for the half-cut bug caused by an earlier wrapper-based offset.
 func TestPopupAppear_NoClipAtAnyProgress(t *testing.T) {
 	t.Parallel()
-	vp := flex.Rect{Width: 560, Height: datepickerSurfaceHeight}
+	vp := flex.Rect{Width: 860, Height: datepickerSurfaceHeight}
 	for _, prog := range []float64{0, 0.25, 0.5, 0.75, 1} {
 		p := newTestPopup()
 		p.progress.Set(prog)
@@ -107,11 +107,42 @@ func TestPopupAppear_NoClipAtAnyProgress(t *testing.T) {
 		for i := range pos {
 			n := pos[i]
 			r := n.Rect
+			if r.X < -0.5 || r.X+r.Width > vp.Width+0.5 {
+				t.Errorf("progress=%v node %q rect x=%.0f right=%.0f outside surface [0,%.0f]",
+					prog, string(n.Node.InstanceKey), r.X, r.X+r.Width, vp.Width)
+			}
 			if r.Y < -0.5 || r.Y+r.Height > vp.Height+0.5 {
 				t.Errorf("progress=%v node %q rect y=%.0f bottom=%.0f outside surface [0,%.0f]",
 					prog, string(n.Node.InstanceKey), r.Y, r.Y+r.Height, vp.Height)
 			}
 		}
+	}
+}
+
+func TestPopupLayout_CalendarGridFitsWithLongEventTitle(t *testing.T) {
+	p := newTestPopup()
+	date := time.Date(2026, 7, 14, 0, 0, 0, 0, time.UTC)
+	p.selected.Set(date)
+	p.month.Set(firstOfMonth(date))
+	p.occurrences = func() []calendar.Occurrence {
+		return []calendar.Occurrence{{
+			Event: calendar.Event{Summary: "Copa 2026: Brasil (Possivel Semifinal)"},
+			Start: date.Add(12 * time.Hour),
+			End:   date.Add(13 * time.Hour),
+		}}
+	}
+	vp := flex.Rect{Width: 860, Height: datepickerSurfaceHeight}
+	tree, _, err := ui.ConvertWithMountScope(p.Render(vp), context.Background(), nil, nil, ui.NewMountScope())
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	pos, _ := layout.LayoutNode(&tree.Root, vp)
+	calendar := positionedNodeByKey(pos, "datepicker:calendar")
+	if calendar == nil {
+		t.Fatal("calendar node not found")
+	}
+	if calendar.Rect.X < 0 || calendar.Rect.X+calendar.Rect.Width > vp.Width {
+		t.Fatalf("calendar rect %+v outside viewport %+v", calendar.Rect, vp)
 	}
 }
 
@@ -177,10 +208,10 @@ func TestPopupAppear_ReopenReplacesTween(t *testing.T) {
 	p.Stop()
 }
 
-func TestPopupRender_SelectRequestsClose(t *testing.T) {
+func TestPopupRender_SelectNoEventDateShowsNoEvents(t *testing.T) {
 	p, closed := newTestPopupWithClose()
 
-	root := p.Render(flex.Rect{Width: 560, Height: 562})
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
 	day := findDayInUI(t, pickerNode(t, root), "25")
 	bp := day.Props.(*ui.ButtonProps)
 	if bp.OnClick == nil {
@@ -192,8 +223,15 @@ func TestPopupRender_SelectRequestsClose(t *testing.T) {
 	if !p.SelectedDate().Equal(want) {
 		t.Fatalf("SelectedDate = %s, want %s", p.SelectedDate(), want)
 	}
-	if !closed() {
-		t.Fatal("selection must request close")
+	if closed() {
+		t.Fatal("selection without events must keep popup open")
+	}
+	rendered := p.Render(flex.Rect{Width: 860, Height: 562})
+	if !hasText(rendered, "2026-Jun-25") {
+		t.Fatal("selected date title not shown")
+	}
+	if !hasText(rendered, "No events") {
+		t.Fatal("No events message not shown")
 	}
 }
 
@@ -247,12 +285,16 @@ func TestPopupRender_SelectDateWithEventsShowsDetail(t *testing.T) {
 	bp := day.Props.(*ui.ButtonProps)
 	bp.OnClick()
 
-	// Date has events → detail panel shown, not closed.
-	if p.detailDate.IsZero() {
-		t.Fatal("clicking date with events must set detailDate")
+	want := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	if !p.SelectedDate().Equal(want) {
+		t.Fatalf("SelectedDate = %s, want %s", p.SelectedDate(), want)
 	}
 	if closed() {
 		t.Fatal("clicking date with events must not close")
+	}
+	rendered := p.Render(flex.Rect{Width: 860, Height: 562})
+	if findNodeByKey(rendered, datepickerSurfaceID+":event:0") == nil {
+		t.Fatal("event card 0 not found after selecting event date")
 	}
 }
 
@@ -268,7 +310,7 @@ func TestPopupRender_EventDetailPanelRenders(t *testing.T) {
 	}}
 	p := newTestPopup()
 	p.occurrences = func() []calendar.Occurrence { return occs }
-	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	p.selected.Set(time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC))
 
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
 
@@ -296,26 +338,29 @@ func TestPopupRender_EventDetailPanelRenders(t *testing.T) {
 
 func TestPopupRender_EventDetailNoEvents(t *testing.T) {
 	p := newTestPopup()
-	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	p.selected.Set(time.Date(2026, 5, 21, 0, 0, 0, 0, time.UTC))
 
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
 
-	empty := findNodeByKey(root, datepickerSurfaceID+":detail:empty")
-	if empty == nil {
-		t.Fatal("empty detail message not shown")
+	if !hasText(root, "2026-May-21") {
+		t.Fatal("selected date title not shown")
+	}
+	if !hasText(root, "No events") {
+		t.Fatal("No events message not shown")
 	}
 }
 
-func TestPopupRender_OpenResetsDetailDate(t *testing.T) {
+func TestPopupRender_OpenPreservesSelectedDate(t *testing.T) {
 	p := newTestPopup()
-	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	want := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	p.selected.Set(want)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p.Open(ctx)
 
-	if !p.detailDate.IsZero() {
-		t.Fatal("Open must reset detailDate")
+	if !p.SelectedDate().Equal(want) {
+		t.Fatalf("SelectedDate after Open = %s, want %s", p.SelectedDate(), want)
 	}
 }
 
@@ -331,7 +376,7 @@ func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	}}
 	p := newTestPopup()
 	p.occurrences = func() []calendar.Occurrence { return occs }
-	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	p.selected.Set(time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC))
 	p.openURL = func(url string) { openedURL = url }
 
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
@@ -368,18 +413,23 @@ func findButtonByLabel(node *ui.Node, label string) *ui.Node {
 	return nil
 }
 
-func TestPopupSurfaceSize_WiderWhenDetailVisible(t *testing.T) {
-	app := &App{
-		datepicker: &datepickerPopup{detailDate: time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)},
+func hasText(node *ui.Node, want string) bool {
+	if tp, ok := node.Props.(*ui.TextProps); ok && tp.Content == want {
+		return true
 	}
+	for _, child := range node.Children {
+		if cn, ok := child.(*ui.Node); ok && hasText(cn, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPopupSurfaceSize_FitsEventPanelAndCalendar(t *testing.T) {
+	app := &App{datepicker: newTestPopup()}
 	w, _ := app.SurfaceSize(datepickerSurfaceID)
 	if w != "860px" {
-		t.Fatalf("surface width with detail = %s, want 860px", w)
-	}
-	app.datepicker.detailDate = time.Time{}
-	w, _ = app.SurfaceSize(datepickerSurfaceID)
-	if w != "560px" {
-		t.Fatalf("surface width without detail = %s, want 560px", w)
+		t.Fatalf("surface width = %s, want 860px", w)
 	}
 }
 
@@ -398,6 +448,15 @@ func findDayInUI(t *testing.T, root *ui.Node, label string) *ui.Node {
 		return day
 	}
 	t.Fatalf("day %s not found", label)
+	return nil
+}
+
+func positionedNodeByKey(nodes []layout.PositionedNode, key string) *layout.PositionedNode {
+	for i := range nodes {
+		if strings.Contains(string(nodes[i].Node.InstanceKey), key) {
+			return &nodes[i]
+		}
+	}
 	return nil
 }
 
