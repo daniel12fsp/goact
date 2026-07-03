@@ -1,7 +1,12 @@
 // Package services defines service interfaces for the bar application.
 package services
 
-import "toolkit/core"
+import (
+	"time"
+
+	"toolkit/apps/bar/calendar"
+	"toolkit/core"
+)
 
 // CPUService provides CPU utilisation readings.
 type CPUService interface {
@@ -97,4 +102,27 @@ type MonitorInfo struct {
 type MonitorService interface {
 	Monitors() ([]MonitorInfo, error)
 	OnChange() <-chan struct{}
+}
+
+// CalendarService drives iCal/ICS sync and exposes the current display state.
+// It is backed by the headless calendar engine; implementations are safe to
+// call Sync from a goroutine while the render loop reads snapshots.
+type CalendarService interface {
+	// Sync performs one full fetch→diff→consolidate pass.
+	Sync() error
+	// Occurrences returns the current display occurrences (expanded, colored).
+	Occurrences() []calendar.Occurrence
+	// Status returns the current sync health (drives the bar dot color).
+	Status() calendar.Status
+	// LastSync returns the time of the last fully-successful sync.
+	LastSync() time.Time
+	// LeadFor returns the reminder lead time for an occurrence, honoring
+	// per-calendar reminder overrides and falling back to the default.
+	LeadFor(o calendar.Occurrence) time.Duration
+}
+
+// Notifier pushes a user-visible notification (e.g. via the notification
+// daemon's D-Bus Notify). Implementations must be safe to call from a goroutine.
+type Notifier interface {
+	Notify(summary, body string) error
 }

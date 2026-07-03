@@ -1,0 +1,15 @@
+{
+  "calendars": [
+    {
+      "id": "work",
+      "url": "https://example.com/calendar.ics",
+      "color": "#3A86FF",
+      "reminders": [
+        {
+          "match": "standup",
+          "lead_minutes": 10
+        }
+      ]
+    }
+  ]
+}

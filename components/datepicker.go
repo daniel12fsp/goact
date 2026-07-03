@@ -27,6 +27,12 @@ const (
 	datePickerColumnGap            = 20.0
 	datePickerRowGap               = 10.0
 	datePickerSectionGap           = 8.0
+
+	// Event indicator (color dots) sizing on day cells.
+	datePickerDotSize        = 6.0
+	datePickerDotStripHeight = 8.0
+	datePickerDotGap         = 2.0
+	datePickerMaxDots        = 3
 )
 
 // DatePickerStyles customizes datepicker visual states. Nil fields use defaults.
@@ -57,6 +63,12 @@ type DatePickerConfig struct {
 	MaxDate     time.Time
 
 	DisabledDate func(time.Time) bool
+
+	// Events maps a normalized (midnight) date to the event colors rendered as
+	// small dots beneath that day's number. A date absent from the map (or with
+	// no colors) renders no indicator — the common no-event case keeps the
+	// plain day cell unchanged.
+	Events map[time.Time][]styles.Color
 
 	OnSelect            func(time.Time)
 	OnFocusedDateChange func(time.Time)
@@ -264,10 +276,16 @@ func renderDatePickerDay(cfg DatePickerConfig, cell datePickerCell, resolved res
 		style = resolved.Disabled
 	}
 
+	colors := dayColors(cfg.Events, cell.Date)
+	height := datePickerDaySize
+	if len(colors) > 0 {
+		height = datePickerDaySize - datePickerDotStripHeight - datePickerDotGap
+	}
+
 	opts := []ui.Option{
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:day:%s", cfg.InstanceKey, cell.Date.Format("2006-01-02")))),
 		ui.ItemWidth(datePickerDaySize),
-		ui.ItemHeight(datePickerDaySize),
+		ui.ItemHeight(height),
 		ui.WithStyle(style),
 		ui.TextAlign(int(core.InputAlignCenter)),
 	}
@@ -284,7 +302,80 @@ func renderDatePickerDay(cfg DatePickerConfig, cell datePickerCell, resolved res
 			}),
 		)
 	}
-	return ui.Button(fmt.Sprintf("%d", cell.Date.Day()), opts...)
+	button := ui.Button(fmt.Sprintf("%d", cell.Date.Day()), opts...)
+	if len(colors) == 0 {
+		return button
+	}
+	// Event days wrap the (unchanged) interactive button in a non-interactive
+	// column that appends a color-dot strip beneath the number.
+	return ui.Col([]ui.Option{
+		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:daywrap:%s", cfg.InstanceKey, cell.Date.Format("2006-01-02")))),
+		ui.ItemWidth(datePickerDaySize),
+		ui.ItemHeight(datePickerDaySize),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.Gap(datePickerDotGap),
+	}, button, renderDayDots(colors))
+}
+
+// dayColors returns the de-duplicated event colors for a date, or nil.
+func dayColors(events map[time.Time][]styles.Color, date time.Time) []styles.Color {
+	if len(events) == 0 {
+		return nil
+	}
+	raw := events[normalizeDate(date)]
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := make(map[styles.Color]struct{}, len(raw))
+	out := make([]styles.Color, 0, len(raw))
+	for _, c := range raw {
+		if _, ok := seen[c]; ok {
+			continue
+		}
+		seen[c] = struct{}{}
+		out = append(out, c)
+	}
+	return out
+}
+
+// renderDayDots builds the color-dot strip for a day cell. At most
+// datePickerMaxDots dots are shown; surplus events collapse into a "+N" label.
+func renderDayDots(colors []styles.Color) *ui.Node {
+	shown := colors
+	extra := 0
+	if len(colors) > datePickerMaxDots {
+		shown = colors[:datePickerMaxDots]
+		extra = len(colors) - datePickerMaxDots
+	}
+	children := make([]ui.NodeChild, 0, len(shown)+1)
+	for i, c := range shown {
+		dot := ui.Col([]ui.Option{
+			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("dot:%d", i))),
+			ui.ItemWidth(datePickerDotSize),
+			ui.ItemHeight(datePickerDotSize),
+			ui.WithStyle(ui.NewStyle(
+				ui.Background(c),
+				ui.Radius(datePickerDotSize),
+			)),
+		})
+		children = append(children, dot)
+	}
+	if extra > 0 {
+		children = append(children, ui.Text(fmt.Sprintf("+%d", extra),
+			ui.WithStyle(ui.NewStyle(
+				ui.Foreground(ui.RGBA(150, 166, 185, 255)),
+				ui.FontSize(9),
+			)),
+			ui.ItemHeight(datePickerDotStripHeight),
+		))
+	}
+	return ui.Row([]ui.Option{
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.Gap(3),
+		ui.ItemHeight(datePickerDotStripHeight),
+	}, children...)
 }
 
 func datePickerKeyHandler(cfg DatePickerConfig, model datePickerModel) ui.EventHandler {

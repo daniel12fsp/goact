@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"toolkit/animation"
+	"toolkit/apps/bar/calendar"
 	"toolkit/components"
+	"toolkit/cursor"
 	"toolkit/flex"
 	"toolkit/render"
 	"toolkit/signal"
@@ -21,12 +23,14 @@ const datepickerSurfaceID = "datepicker"
 const (
 	// datepickerCalendarHeight is the calendar component's intrinsic height.
 	datepickerCalendarHeight = 560.0
+	// datepickerFooterHeight is the sync-status / force-sync row beneath the calendar.
+	datepickerFooterHeight = 28.0
 	// datepickerSlidePx is the vertical slide distance for the appear animation.
 	datepickerSlidePx = 32.0
-	// datepickerSurfaceHeight = calendarHeight + slidePx. The extra space absorbs
-	// the slide so the calendar is never clipped at any animation progress; the
-	// slack is transparent and sits below the calendar when settled.
-	datepickerSurfaceHeight = datepickerCalendarHeight + datepickerSlidePx // 592
+	// datepickerSurfaceHeight = calendarHeight + footerHeight + slidePx. The extra
+	// space absorbs the slide so content is never clipped at any animation
+	// progress; the slack is transparent and sits below the calendar when settled.
+	datepickerSurfaceHeight = datepickerCalendarHeight + datepickerFooterHeight + datepickerSlidePx // 620
 	datepickerDuration      = 160 * time.Millisecond
 	datepickerInterval      = 16 * time.Millisecond // ~60fps cadence
 )
@@ -45,6 +49,11 @@ type datepickerPopup struct {
 	progress *signal.Signal[float64]
 
 	monitorX, monitorY, monitorW, monitorH int
+
+	// Calendar integration (optional; nil when no CalendarService is wired).
+	occurrences func() []calendar.Occurrence
+	lastSync    func() time.Time
+	forceSync   func()
 
 	clock   animation.Clock
 	onClose func()
@@ -96,6 +105,7 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 		OnClose: func() {
 			p.requestClose()
 		},
+		Events: p.eventsForView(),
 		// Absorb clicks on the calendar card so the backdrop close does not fire.
 		Options: []ui.Option{ui.OnClick(func() {})},
 	})
@@ -105,6 +115,11 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 	// is measured correctly; the surface is calendarHeight + slidePx tall so the
 	// calendar is never clipped at any progress.
 	offset := (1.0 - p.progress.Get()) * datepickerSlidePx
+
+	children := []ui.NodeChild{picker}
+	if footer := p.renderFooter(); footer != nil {
+		children = append(children, footer)
+	}
 
 	return ui.Col([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID),
@@ -116,7 +131,7 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 		)),
 		ui.OnClick(func() { p.requestClose() }),
 		ui.OnClose(func(_ render.Event) { p.requestClose() }),
-	}, picker)
+	}, children...)
 }
 
 // Open starts the appear animation. Cancels any in-flight tween first so rapid
@@ -171,6 +186,67 @@ func (p *datepickerPopup) requestClose() {
 	if p.onClose != nil {
 		p.onClose()
 	}
+}
+
+// eventsForView builds the per-date event-color map for the calendar component
+// from the current display occurrences. Only dates with events get entries.
+func (p *datepickerPopup) eventsForView() map[time.Time][]styles.Color {
+	if p.occurrences == nil {
+		return nil
+	}
+	return eventsForMonth(p.occurrences(), p.month.Get())
+}
+
+// renderFooter renders the last-sync label and force-sync button. Returns nil
+// when no CalendarService is wired, leaving the popup calendar-only.
+func (p *datepickerPopup) renderFooter() ui.NodeChild {
+	if p.forceSync == nil {
+		return nil
+	}
+	label := "last sync: never"
+	if p.lastSync != nil {
+		if last := p.lastSync(); !last.IsZero() {
+			label = "last sync: " + last.Format("2006-01-02 15:04:05")
+		}
+	}
+	return ui.Row([]ui.Option{
+		ui.WithInstanceKey(datepickerSurfaceID + ":footer"),
+		ui.ItemWidth(datepickerFooterWidth),
+		ui.ItemHeight(datepickerFooterHeight),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifySpaceBetween),
+	},
+		ui.Text(label, ui.WithStyle(datepickerFooterTextStyle), ui.ItemHeight(16)),
+		ui.Button("\u27f3 Sync now",
+			ui.WithInstanceKey(datepickerSurfaceID+":syncbtn"),
+			ui.WithStyle(datepickerSyncButtonStyle),
+			ui.WithHover(ui.Extend(datepickerSyncButtonStyle, ui.Background(ui.RGBA(50, 76, 99, 160)))),
+			ui.WithCursor(cursor.Hand),
+			ui.ItemHeight(22),
+			ui.OnClick(func() {
+				if p.forceSync != nil {
+					p.forceSync()
+				}
+			}),
+		),
+	)
+}
+
+// eventsForMonth maps occurrences to per-date color lists for the calendar grid.
+func eventsForMonth(occs []calendar.Occurrence, _ time.Time) map[time.Time][]styles.Color {
+	if len(occs) == 0 {
+		return nil
+	}
+	out := make(map[time.Time][]styles.Color)
+	for _, o := range occs {
+		d := normalizeDate(o.Start)
+		out[d] = append(out[d], calendarColorToStyles(o.Event.Color))
+	}
+	return out
+}
+
+func calendarColorToStyles(c calendar.Color) styles.Color {
+	return styles.NewColor(c.R, c.G, c.B, c.A)
 }
 
 // realAnimationClock is the wall-clock fallback for the appear tween.

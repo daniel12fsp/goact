@@ -1,15 +1,19 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	_ "net/http/pprof" // #nosec G108 -- pprof is behind BAR_PPROF_ADDR env var gate, only for local debugging
 	"os"
+	"path/filepath"
 	"time"
 
 	app "toolkit/apps/bar/app"
 	appservices "toolkit/apps/bar/app/services"
+	"toolkit/apps/bar/calendar"
+	"toolkit/apps/bar/config"
 	"toolkit/apps/bar/services"
 	"toolkit/framework"
 )
@@ -73,6 +77,8 @@ func main() {
 		}
 	}
 
+	calendarSvc := newCalendarService()
+
 	framework.Main(app.New(app.Config{
 		WMService:           services.NewSysWM(),
 		CPUService:          services.NewSysCPU(),
@@ -86,5 +92,52 @@ func main() {
 		TrayService:         trayBarSvc,
 		TrayHost:            traySvc,
 		MonitorService:      monitorSvc,
+		CalendarService:     calendarSvc,
+		Notifier:            services.NewDBusNotifier(),
 	}))
+}
+
+// newCalendarService loads the calendar config and builds the sync service.
+// On any setup error it logs to stderr and returns nil so the bar keeps running
+// without the calendar segment.
+func newCalendarService() appservices.CalendarService {
+	configPath, err := calendarConfigPath()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bar: calendar config path: %v\n", err)
+		return nil
+	}
+	sources, err := config.Load(configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bar: calendar config: %v\n", err)
+		return nil
+	}
+	cacheDir := os.Getenv("BAR_CALENDAR_CACHE")
+	if cacheDir == "" {
+		base, derr := os.UserCacheDir()
+		if derr != nil || base == "" {
+			fmt.Fprintf(os.Stderr, "bar: calendar cache dir unavailable: %v\n", derr)
+			return nil
+		}
+		cacheDir = filepath.Join(base, "toolkit", "bar", "calendars")
+	}
+	storage, err := calendar.NewFileStorage(cacheDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bar: calendar storage: %v\n", err)
+		return nil
+	}
+	return services.NewCalendar(sources, storage, time.Now)
+}
+
+func calendarConfigPath() (string, error) {
+	if path := os.Getenv("BAR_CALENDARS_CONFIG"); path != "" {
+		return path, nil
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user config dir for calendar config: %w", err)
+	}
+	if base == "" {
+		return "", errors.New("resolve user config dir for calendar config: empty path")
+	}
+	return filepath.Join(base, "bar", "calendars.json"), nil
 }

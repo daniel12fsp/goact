@@ -11,6 +11,7 @@ import (
 	"toolkit/ui"
 
 	"toolkit/apps/bar/app/services"
+	"toolkit/apps/bar/calendar"
 )
 
 // App is the signal-driven status bar application.
@@ -44,10 +45,15 @@ type App struct {
 	micSvc          services.MicService
 	clockSvc        services.ClockService
 	traySvc         services.TrayService
+	calendarSvc     services.CalendarService
+	notifier        services.Notifier
 
 	trayHost       TrayHost
 	monitorService services.MonitorService
 	cachedMonitors []services.MonitorInfo
+
+	// firedReminders dedups reminder notifications per occurrence identity.
+	firedReminders map[string]struct{}
 	diskMountPoint string
 
 	appCtx context.Context
@@ -96,6 +102,11 @@ type Config struct {
 	TrayService         services.TrayService
 	MonitorService      services.MonitorService
 
+	// CalendarService enables iCal/ICS sync and the status dot. Optional.
+	CalendarService services.CalendarService
+	// Notifier pushes event-reminder notifications (e.g. D-Bus). Optional.
+	Notifier services.Notifier
+
 	// TrayHost manages the system tray lifecycle (Start/Stop).
 	// When nil, no tray host is available.
 	TrayHost interface {
@@ -140,6 +151,8 @@ func New(cfg Config) (*App, error) {
 		micSvc:          cfg.MicService,
 		clockSvc:        cfg.ClockService,
 		traySvc:         cfg.TrayService,
+		calendarSvc:     cfg.CalendarService,
+		notifier:        cfg.Notifier,
 		trayHost:        cfg.TrayHost,
 		monitorService:  cfg.MonitorService,
 		diskMountPoint:  mp,
@@ -148,6 +161,15 @@ func New(cfg Config) (*App, error) {
 
 	// Wire DateTime open callback after app is fully constructed.
 	app.DateTime.onOpen = func(monitorID string) { app.openDatePicker(monitorID) }
+
+	// Wire calendar sync into the datetime segment + popup when a service is present.
+	if app.calendarSvc != nil {
+		app.DateTime.EnableCalendarStatus(app.calendarSvc.Status())
+		app.datepicker.occurrences = func() []calendar.Occurrence { return app.calendarSvc.Occurrences() }
+		app.datepicker.lastSync = func() time.Time { return app.calendarSvc.LastSync() }
+		app.datepicker.forceSync = func() { app.forceSyncCalendar() }
+		app.firedReminders = make(map[string]struct{})
+	}
 
 	// Seed initial values.
 	app.seed()
@@ -258,13 +280,23 @@ func (b *App) Unmount() error { return nil }
 
 // runPollers starts grouped poll goroutines.
 func (b *App) runPollers(ctx context.Context) {
-	// ── 1s: workspace + clock ──
+	// ── 1s: workspace + clock + calendar reminders ──
 	go pollEvery(ctx, 1*time.Second, func() {
 		b.pollWorkspace()
 		if b.clockSvc != nil {
 			b.DateTime.Time.Set(b.clockSvc.Now())
 		}
+		if b.calendarSvc != nil {
+			b.checkReminders(time.Now())
+		}
 	})
+
+	// ── calendar: initial sync, then every 5 minutes ──
+	if b.calendarSvc != nil {
+		go b.syncCalendars()
+		go pollEvery(ctx, calendarSyncInterval, func() { b.syncCalendars() })
+		go b.runCalendarAnimation(ctx)
+	}
 
 	// ── 2s: volume + mic + tray ──
 	go pollEvery(ctx, 2*time.Second, func() {
@@ -326,6 +358,94 @@ func (b *App) runPollers(ctx context.Context) {
 			b.Battery.Err.Set(err != nil)
 		}
 	})
+}
+
+// calendarSyncInterval is the background calendar refresh cadence.
+const calendarSyncInterval = 5 * time.Minute
+
+// calendarAnimInterval drives the imminent-event marquee/blink at ~60fps.
+const calendarAnimInterval = 16 * time.Millisecond
+
+// syncCalendars runs one sync pass and reflects the outcome into the datetime
+// segment's status dot. Safe to call from a goroutine.
+func (b *App) syncCalendars() {
+	if b.calendarSvc == nil {
+		return
+	}
+	if err := b.calendarSvc.Sync(); err != nil {
+		core.EmitError("calendar sync", err)
+	}
+	if b.DateTime.Status != nil {
+		b.DateTime.Status.Set(b.calendarSvc.Status())
+	}
+	b.checkReminders(time.Now())
+}
+
+// forceSyncCalendar triggers an out-of-band sync (popup button). Cancels
+// nothing: the engine is single-goroutine-safe via its internal mutex; an
+// in-flight sync and a forced one simply serialize.
+func (b *App) forceSyncCalendar() {
+	go b.syncCalendars()
+}
+
+// checkReminders evaluates upcoming events against the clock: it sets the
+// imminent list (for blink/marquee) and fires one notification per newly-due
+// occurrence. Pure reminder timing lives in the calendar package; this only
+// owns notification dedup.
+func (b *App) checkReminders(now time.Time) {
+	if b.calendarSvc == nil {
+		return
+	}
+	occs := b.calendarSvc.Occurrences()
+	due := calendar.DueReminders(occs, now, b.calendarSvc.LeadFor)
+
+	imminent := make([]calendar.Occurrence, 0, len(due))
+	for _, d := range due {
+		imminent = append(imminent, d.Occurrence)
+	}
+	b.DateTime.SetImminent(imminent)
+
+	if b.firedReminders == nil {
+		b.firedReminders = make(map[string]struct{})
+	}
+	for _, d := range due {
+		key := d.Occurrence.Event.UID + "|" + d.Occurrence.Start.UTC().Format(time.RFC3339)
+		if _, ok := b.firedReminders[key]; ok {
+			continue
+		}
+		b.firedReminders[key] = struct{}{}
+		b.fireReminder(d)
+	}
+}
+
+func (b *App) fireReminder(d calendar.DueReminder) {
+	if b.notifier == nil {
+		return
+	}
+	body := d.Occurrence.Event.Start.Format("15:04")
+	if loc := d.Occurrence.Event.Location; loc != "" {
+		body += " · " + loc
+	}
+	if err := b.notifier.Notify(d.Occurrence.Event.Summary, body); err != nil {
+		core.EmitError("calendar reminder notify", err)
+	}
+}
+
+// runCalendarAnimation advances the datetime animation counter at ~60fps, but
+// only while an event is imminent, so the idle bar pays no re-render cost.
+func (b *App) runCalendarAnimation(ctx context.Context) {
+	ticker := time.NewTicker(calendarAnimInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if b.DateTime.HasImminent() {
+				b.DateTime.Tick()
+			}
+		}
+	}
 }
 
 func (b *App) pollWorkspace() {

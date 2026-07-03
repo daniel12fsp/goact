@@ -201,6 +201,41 @@ var (
 		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 
+	// ── Calendar (datetime) ──
+
+	calDotSize      = 8.0
+	calDotPulseSize = 10.0
+	calBlinkPeriod  = 30 // animation ticks per blink half-cycle (~500ms at 16ms)
+
+	calDotGreen  = ui.RGBA(94, 234, 212, 255)
+	calDotYellow = ui.RGBA(244, 204, 96, 255)
+	calDotRed    = ui.RGBA(255, 180, 171, 255)
+	calDotGray   = ui.RGBA(150, 166, 185, 255)
+
+	calMarqueeStyle = ui.NewStyle(
+		ui.Foreground(calDotYellow),
+		ui.FontName("Inter"),
+		ui.FontSize(12),
+		ui.Bold,
+		ui.PaddingTRBL(0, 3, 0, 3),
+	)
+
+	// ── Datepicker popup footer (calendar sync) ──
+
+	datepickerFooterWidth     = 502.0
+	datepickerFooterTextStyle = ui.NewStyle(ui.Foreground(textMuted), ui.FontName("Inter"), ui.FontSize(12))
+	datepickerSyncButtonStyle = ui.NewStyle(
+		ui.Background(segmentBkg),
+		ui.LinearGradient(styles.GradientDown, segmentBkgTop, segmentBkg),
+		ui.Foreground(textPrimary),
+		ui.Border(segmentBorder, 1),
+		ui.Radius(segmentRadius),
+		ui.FontName("Inter"),
+		ui.FontSize(12),
+		ui.Bold,
+		ui.PaddingTRBL(0, 8, 0, 8),
+	)
+
 	// ── Workspace ──
 
 	workspaceSegmentStyle = ui.NewStyle(
