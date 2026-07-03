@@ -41,7 +41,10 @@ func TestParse_ExtractsEvents(t *testing.T) {
 	if len(evs) != 3 {
 		t.Fatalf("got %d events, want 3", len(evs))
 	}
-	byUID := indexByUID(evs)
+	byUID := make(map[string]Event, len(evs))
+	for _, ev := range evs {
+		byUID[ev.UID] = ev
+	}
 	m1 := byUID["meet-1@test"]
 	if m1.Summary != "Team sync" || m1.Location != "Room A" {
 		t.Errorf("meet-1 summary/loc = %q/%q", m1.Summary, m1.Location)

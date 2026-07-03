@@ -92,6 +92,9 @@ func TestSync_SecondSyncDetectsUpdate(t *testing.T) {
 	if len(out.Results[0].Updated) != 1 {
 		t.Fatalf("Updated = %+v, want 1", out.Results[0].Updated)
 	}
+	if len(out.Results[0].UpdateDiffs) != 1 || len(out.Results[0].UpdateDiffs[0].Fields) != 1 || out.Results[0].UpdateDiffs[0].Fields[0].Field != "summary" {
+		t.Fatalf("UpdateDiffs = %+v, want summary diff", out.Results[0].UpdateDiffs)
+	}
 	if !strings.Contains(out.Occurrences[0].Event.Summary, "renamed") {
 		t.Errorf("consolidated not refreshed: %q", out.Occurrences[0].Event.Summary)
 	}

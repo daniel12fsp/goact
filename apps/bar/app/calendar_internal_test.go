@@ -18,6 +18,7 @@ type fakeCalendarSvc struct {
 	occs      []calendar.Occurrence
 	status    calendar.Status
 	lastSync  time.Time
+	location  *time.Location
 	syncCount int
 	lead      time.Duration
 	out       calendar.SyncOutcome
@@ -52,6 +53,14 @@ func (f *fakeCalendarSvc) LastSync() time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.lastSync
+}
+func (f *fakeCalendarSvc) Location() *time.Location {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.location == nil {
+		return time.Local
+	}
+	return f.location
 }
 func (f *fakeCalendarSvc) LeadFor(calendar.Occurrence) time.Duration {
 	if f.lead > 0 {
@@ -244,6 +253,14 @@ func TestCalendarSyncLogIncludesChangeCountsAndSanitizedEvents(t *testing.T) {
 				Summary:    "Renamed",
 				Start:      now.Add(time.Hour),
 			}},
+			UpdateDiffs: []calendar.EventUpdateDiff{{
+				Event: calendar.Event{UID: "updated"},
+				Fields: []calendar.EventFieldDiff{{
+					Field:    "summary",
+					Previous: "Meet alice@example.com",
+					Current:  "Renamed",
+				}},
+			}},
 			Removed: []calendar.Event{{
 				UID:        "old",
 				CalendarID: "work",
@@ -266,7 +283,7 @@ func TestCalendarSyncLogIncludesChangeCountsAndSanitizedEvents(t *testing.T) {
 		t.Fatalf("read log: %v", err)
 	}
 	logText := string(data)
-	for _, want := range []string{"added=1", "changed=1", "deleted=0", "added:work:", "changed:work:", "Meet <redacted-email>"} {
+	for _, want := range []string{"added=1", "changed=1", "deleted=0", "added:work:", "changed:work:", "Meet <redacted-email>", "fields=summary[Meet <redacted-email>=>Renamed]"} {
 		if !strings.Contains(logText, want) {
 			t.Fatalf("calendar sync log missing %q in:\n%s", want, logText)
 		}

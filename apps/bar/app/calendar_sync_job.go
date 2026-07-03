@@ -147,6 +147,7 @@ func sanitizeCalendarSyncLogValue(value string) string {
 
 const maxCalendarSyncLoggedEvents = 12
 const maxCalendarSyncLoggedBody = 500
+const maxCalendarSyncLoggedFieldValue = 160
 
 func calendarSyncSourceHeaders(results []calendar.SyncResult) string {
 	parts := make([]string, 0, len(results))
@@ -188,7 +189,7 @@ func calendarSyncSourceResponses(results []calendar.SyncResult) string {
 
 func calendarSyncChangeDetails(results []calendar.SyncResult) string {
 	details := make([]string, 0)
-	appendEvents := func(kind string, events []calendar.Event) {
+	appendEvents := func(kind string, events []calendar.Event, updateDiffs map[string][]calendar.EventFieldDiff) {
 		for _, ev := range events {
 			if len(details) >= maxCalendarSyncLoggedEvents {
 				return
@@ -200,16 +201,57 @@ func calendarSyncChangeDetails(results []calendar.SyncResult) string {
 			if title == "" {
 				title = "<untitled>"
 			}
-			details = append(details, fmt.Sprintf("%s:%s:%s:%s", kind, sanitizeCalendarSyncLogValue(ev.CalendarID), calendar.EventPublicID(ev), title))
+			detail := fmt.Sprintf("%s:%s:%s:%s", kind, sanitizeCalendarSyncLogValue(ev.CalendarID), calendar.EventPublicID(ev), title)
+			if fields := updateDiffs[calendarSyncEventDiffKey(ev)]; len(fields) > 0 {
+				detail += ":fields=" + calendarSyncFieldDiffDetails(fields)
+			}
+			details = append(details, detail)
 		}
 	}
 	for _, res := range results {
-		appendEvents("added", res.Added)
-		appendEvents("changed", res.Updated)
-		appendEvents("deleted", res.Removed)
+		appendEvents("added", res.Added, nil)
+		appendEvents("changed", res.Updated, calendarSyncUpdateDiffsByEventKey(res.UpdateDiffs))
+		appendEvents("deleted", res.Removed, nil)
 	}
 	if len(details) == 0 {
 		return ""
 	}
 	return strings.Join(details, ";")
+}
+
+func calendarSyncUpdateDiffsByEventKey(diffs []calendar.EventUpdateDiff) map[string][]calendar.EventFieldDiff {
+	out := make(map[string][]calendar.EventFieldDiff, len(diffs))
+	for _, diff := range diffs {
+		out[calendarSyncEventDiffKey(diff.Event)] = diff.Fields
+	}
+	return out
+}
+
+func calendarSyncEventDiffKey(ev calendar.Event) string {
+	key := ev.UID
+	if !ev.RecurrenceID.IsZero() {
+		key += "\x00" + ev.RecurrenceID.UTC().Format(time.RFC3339Nano)
+	}
+	return key
+}
+
+func calendarSyncFieldDiffDetails(diffs []calendar.EventFieldDiff) string {
+	parts := make([]string, 0, len(diffs))
+	for _, diff := range diffs {
+		parts = append(parts, fmt.Sprintf("%s[%s=>%s]", sanitizeCalendarSyncLogValue(diff.Field), calendarSyncFieldValue(diff.Previous), calendarSyncFieldValue(diff.Current)))
+	}
+	return strings.Join(parts, ",")
+}
+
+func calendarSyncFieldValue(value string) string {
+	value = sanitizeCalendarSyncLogValue(value)
+	value = strings.ReplaceAll(value, ";", ",")
+	value = strings.ReplaceAll(value, "\t", " ")
+	if value == "" {
+		return "<empty>"
+	}
+	if len(value) > maxCalendarSyncLoggedFieldValue {
+		return value[:maxCalendarSyncLoggedFieldValue] + "..."
+	}
+	return value
 }

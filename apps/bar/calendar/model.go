@@ -78,19 +78,33 @@ const (
 	ChangeRemoved
 )
 
+// EventFieldDiff describes one mutable event field changed during sync.
+type EventFieldDiff struct {
+	Field    string
+	Previous string
+	Current  string
+}
+
+// EventUpdateDiff describes field-level changes for one updated event.
+type EventUpdateDiff struct {
+	Event  Event
+	Fields []EventFieldDiff
+}
+
 // SyncResult summarizes one calendar's diff between the previous baseline and
 // the newly fetched version.
 type SyncResult struct {
-	CalendarID string
-	FirstSync  bool
-	Added      []Event
-	Updated    []Event
-	Removed    []Event
-	Changed    bool
-	HTTPStatus int    // HTTP response status code (0 when not HTTP)
-	ETag       string // ETag from response (empty if not sent)
-	Headers    string // response headers in compact form (empty if not available)
-	RawBody    []byte // raw ICS or error response body for diagnostics; nil on success
+	CalendarID  string
+	FirstSync   bool
+	Added       []Event
+	Updated     []Event
+	UpdateDiffs []EventUpdateDiff
+	Removed     []Event
+	Changed     bool
+	HTTPStatus  int    // HTTP response status code (0 when not HTTP)
+	ETag        string // ETag from response (empty if not sent)
+	Headers     string // response headers in compact form (empty if not available)
+	RawBody     []byte // raw ICS or error response body for diagnostics; nil on success
 }
 
 // HasChanges reports whether the sync produced any add/update/remove.

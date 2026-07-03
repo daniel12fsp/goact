@@ -106,7 +106,7 @@ func newCalendarService() appservices.CalendarService {
 		fmt.Fprintf(os.Stderr, "bar: calendar config path: %v\n", err)
 		return nil
 	}
-	sources, err := config.Load(configPath)
+	loaded, err := config.Load(configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bar: calendar config: %v\n", err)
 		return nil
@@ -130,7 +130,7 @@ func newCalendarService() appservices.CalendarService {
 		fmt.Fprintf(os.Stderr, "bar: calendar full export path: %v\n", err)
 		return nil
 	}
-	return services.NewCalendar(sources, storage, time.Now, fullPath)
+	return services.NewCalendar(loaded.Sources, storage, time.Now, fullPath, loaded.Location)
 }
 
 func calendarConfigPath() (string, error) {

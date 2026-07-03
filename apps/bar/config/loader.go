@@ -17,7 +17,14 @@ import (
 
 // File is the JSON shape of the calendars config file.
 type File struct {
+	Timezone  string     `json:"timezone,omitempty"`
 	Calendars []Calendar `json:"calendars"`
+}
+
+// Loaded is the resolved calendar configuration used by the bar.
+type Loaded struct {
+	Sources  []calendar.Source
+	Location *time.Location
 }
 
 // Calendar describes one configured calendar source.
@@ -35,32 +42,37 @@ type Reminder struct {
 	LeadMinutes int    `json:"lead_minutes"` // fire this many minutes before start
 }
 
-// Load reads and validates the config file, returning engine Sources. A missing
-// file is not an error: it yields an empty source list so the bar still runs
-// (the calendar segment then shows red via the service's config-missing path).
-func Load(path string) ([]calendar.Source, error) {
+// Load reads and validates the config file, returning resolved engine sources
+// and the display timezone. A missing file is not an error: it yields an empty
+// source list so the bar still runs (the calendar segment then shows red via the
+// service's config-missing path).
+func Load(path string) (Loaded, error) {
 	data, err := readFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return Loaded{Location: time.Local}, nil
 		}
-		return nil, fmt.Errorf("read calendar config %q: %w", path, err)
+		return Loaded{}, fmt.Errorf("read calendar config %q: %w", path, err)
 	}
 	var f File
 	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("parse calendar config %q: %w", path, err)
+		return Loaded{}, fmt.Errorf("parse calendar config %q: %w", path, err)
+	}
+	loc, err := resolveTimezone(f.Timezone)
+	if err != nil {
+		return Loaded{}, err
 	}
 	srcs := make([]calendar.Source, 0, len(f.Calendars))
 	seen := make(map[string]struct{}, len(f.Calendars))
 	for i, c := range f.Calendars {
 		if c.ID == "" {
-			return nil, fmt.Errorf("calendar config entry %d: missing id", i)
+			return Loaded{}, fmt.Errorf("calendar config entry %d: missing id", i)
 		}
 		if c.URL == "" {
-			return nil, fmt.Errorf("calendar %q: missing url", c.ID)
+			return Loaded{}, fmt.Errorf("calendar %q: missing url", c.ID)
 		}
 		if _, dup := seen[c.ID]; dup {
-			return nil, fmt.Errorf("calendar %q: duplicate id", c.ID)
+			return Loaded{}, fmt.Errorf("calendar %q: duplicate id", c.ID)
 		}
 		seen[c.ID] = struct{}{}
 
@@ -68,7 +80,7 @@ func Load(path string) ([]calendar.Source, error) {
 		spec := calendar.CalendarSpec{ID: c.ID, Color: color}
 		for j, r := range c.Reminders {
 			if r.Match == "" || r.LeadMinutes <= 0 {
-				return nil, fmt.Errorf("calendar %q reminder %d: match and lead_minutes are required", c.ID, j)
+				return Loaded{}, fmt.Errorf("calendar %q reminder %d: match and lead_minutes are required", c.ID, j)
 			}
 			spec.Reminders = append(spec.Reminders, calendar.ReminderRule{
 				Pattern: r.Match,
@@ -78,7 +90,18 @@ func Load(path string) ([]calendar.Source, error) {
 		}
 		srcs = append(srcs, calendar.Source{ID: c.ID, URL: c.URL, Spec: spec})
 	}
-	return srcs, nil
+	return Loaded{Sources: srcs, Location: loc}, nil
+}
+
+func resolveTimezone(name string) (*time.Location, error) {
+	if name == "" {
+		return time.Local, nil
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("calendar config timezone %q: %w", name, err)
+	}
+	return loc, nil
 }
 
 func readFile(path string) ([]byte, error) {

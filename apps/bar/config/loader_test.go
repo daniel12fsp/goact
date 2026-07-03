@@ -27,14 +27,17 @@ func TestLoad_Valid(t *testing.T) {
 			 "reminders": [{"match": "standup", "lead_minutes": 10}]}
 		]
 	}`)
-	srcs, err := Load(path)
+	loaded, err := Load(path)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(srcs) != 1 {
-		t.Fatalf("got %d sources, want 1", len(srcs))
+	if len(loaded.Sources) != 1 {
+		t.Fatalf("got %d sources, want 1", len(loaded.Sources))
 	}
-	s := srcs[0]
+	if loaded.Location != time.Local {
+		t.Fatalf("location = %v, want time.Local", loaded.Location)
+	}
+	s := loaded.Sources[0]
 	if s.ID != "work" || s.URL != "https://x/work.ics" {
 		t.Errorf("source = %+v", s)
 	}
@@ -51,12 +54,35 @@ func TestLoad_Valid(t *testing.T) {
 
 func TestLoad_MissingFileReturnsEmpty(t *testing.T) {
 	t.Parallel()
-	srcs, err := Load(filepath.Join(t.TempDir(), "nope.json"))
+	loaded, err := Load(filepath.Join(t.TempDir(), "nope.json"))
 	if err != nil {
 		t.Fatalf("missing file should not error, got %v", err)
 	}
-	if srcs != nil {
-		t.Errorf("expected nil sources for missing file, got %v", srcs)
+	if loaded.Sources != nil {
+		t.Errorf("expected nil sources for missing file, got %v", loaded.Sources)
+	}
+	if loaded.Location != time.Local {
+		t.Fatalf("location = %v, want time.Local", loaded.Location)
+	}
+}
+
+func TestLoad_Timezone(t *testing.T) {
+	t.Parallel()
+	path := writeConfig(t, `{"timezone":"America/Manaus","calendars":[{"id":"a","url":"https://a"}]}`)
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Location.String() != "America/Manaus" {
+		t.Fatalf("location = %v, want America/Manaus", loaded.Location)
+	}
+}
+
+func TestLoad_BadTimezone(t *testing.T) {
+	t.Parallel()
+	path := writeConfig(t, `{"timezone":"Mars/Olympus","calendars":[{"id":"a","url":"https://a"}]}`)
+	if _, err := Load(path); err == nil {
+		t.Fatal("expected error for bad timezone")
 	}
 }
 

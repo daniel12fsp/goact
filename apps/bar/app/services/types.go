@@ -116,6 +116,8 @@ type CalendarService interface {
 	Status() calendar.Status
 	// LastSync returns the time of the last fully-successful sync.
 	LastSync() time.Time
+	// Location returns the configured calendar display timezone.
+	Location() *time.Location
 	// LeadFor returns the reminder lead time for an occurrence, honoring
 	// per-calendar reminder overrides and falling back to the default.
 	LeadFor(o calendar.Occurrence) time.Duration

@@ -299,6 +299,35 @@ func TestPopupRender_SelectDateWithEventsShowsDetail(t *testing.T) {
 	}
 }
 
+func TestPopupRender_UTCEventShowsOnLocalSelectedDate(t *testing.T) {
+	t.Parallel()
+	loc, err := time.LoadLocation("America/Manaus")
+	if err != nil {
+		t.Fatalf("load timezone: %v", err)
+	}
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{Summary: "Consulta Médica - Cora"},
+		Start: time.Date(2026, 7, 3, 19, 0, 0, 0, time.UTC),
+		End:   time.Date(2026, 7, 3, 20, 0, 0, 0, time.UTC),
+	}}
+	p := newDatepickerPopup(time.Date(2026, 7, 2, 0, 0, 0, 0, loc), nil)
+	p.location = loc
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.selected.Set(time.Date(2026, 7, 3, 0, 0, 0, 0, loc))
+	p.month.Set(time.Date(2026, 7, 1, 0, 0, 0, 0, loc))
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	if findNodeByKey(root, datepickerSurfaceID+":event:0") == nil {
+		t.Fatal("UTC event card not found for same local selected date")
+	}
+	if findNodeByKey(root, "datepicker:calendar:daywrap:2026-07-03") == nil {
+		t.Fatal("UTC event dot not found for same local calendar date")
+	}
+	if !hasText(root, "15:00 – 16:00") {
+		t.Fatal("UTC event time was not rendered in configured display timezone")
+	}
+}
+
 func TestPopupRender_EventDetailPanelRenders(t *testing.T) {
 	occs := []calendar.Occurrence{{
 		Event: calendar.Event{

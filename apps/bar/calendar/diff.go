@@ -7,72 +7,99 @@ import (
 	"time"
 )
 
-// Diff compares two event sets for one calendar, keyed by UID. prev is the
-// baseline (last synced), next is the freshly parsed version. The returned
-// SyncResult reports added, updated, and removed events. FirstSync should be
-// set by the caller when prev is empty (cold populate).
+// Diff compares two event sets for one calendar, keyed by VEVENT identity
+// (UID + RECURRENCE-ID). prev is the baseline (last synced), next is the
+// freshly parsed version. The returned SyncResult reports added, updated, and
+// removed events. FirstSync should be set by the caller when prev is empty
+// (cold populate).
 func Diff(prev, next []Event) SyncResult {
-	prevByUID := indexByUID(prev)
-	nextByUID := indexByUID(next)
+	prevByKey := indexByEventKey(prev)
+	nextByKey := indexByEventKey(next)
 
 	res := SyncResult{}
-	for uid, ne := range nextByUID {
-		pe, ok := prevByUID[uid]
+	for key, ne := range nextByKey {
+		pe, ok := prevByKey[key]
 		if !ok {
 			res.Added = append(res.Added, ne)
 			continue
 		}
-		if signature(pe) != signature(ne) {
+		diffs := eventFieldDiffs(pe, ne)
+		if len(diffs) > 0 {
 			res.Updated = append(res.Updated, ne)
+			res.UpdateDiffs = append(res.UpdateDiffs, EventUpdateDiff{Event: ne, Fields: diffs})
 		}
 	}
-	for uid, pe := range prevByUID {
-		if _, ok := nextByUID[uid]; !ok {
+	for key, pe := range prevByKey {
+		if _, ok := nextByKey[key]; !ok {
 			res.Removed = append(res.Removed, pe)
 		}
 	}
 
-	sortByUID(res.Added)
-	sortByUID(res.Updated)
-	sortByUID(res.Removed)
+	sortByEventKey(res.Added)
+	sortByEventKey(res.Updated)
+	sortUpdateDiffs(res.UpdateDiffs)
+	sortByEventKey(res.Removed)
 	res.Changed = res.HasChanges()
 	return res
 }
 
-func indexByUID(events []Event) map[string]Event {
+func indexByEventKey(events []Event) map[string]Event {
 	m := make(map[string]Event, len(events))
 	for _, e := range events {
-		m[e.UID] = e
+		m[eventKey(e)] = e
 	}
 	return m
 }
 
-// signature returns a deterministic fingerprint of the mutable fields that, if
-// changed, should refresh the event's occurrences and reminders.
-func signature(e Event) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "s=%q|loc=%q|st=%s|en=%s|ad=%t|rid=%s",
-		e.Summary, e.Location, e.Start.UTC().Format(time.RFC3339Nano),
-		e.End.UTC().Format(time.RFC3339Nano), e.AllDay, e.RecurrenceID.UTC().Format(time.RFC3339Nano))
-	rr := append([]string(nil), e.RRules...)
-	sort.Strings(rr)
-	b.WriteString("|rr=")
-	b.WriteString(strings.Join(rr, ";"))
-	ex := instants(e.ExDates)
-	rd := instants(e.RDates)
-	fmt.Fprintf(&b, "|ex=%s|rd=%s", ex, rd)
-	return b.String()
+func eventKey(e Event) string {
+	return e.UID + "\x00" + formatDiffTime(e.RecurrenceID)
+}
+
+func eventFieldDiffs(prev, next Event) []EventFieldDiff {
+	diffs := make([]EventFieldDiff, 0, 9)
+	appendStringDiff := func(field, previous, current string) {
+		if previous != current {
+			diffs = append(diffs, EventFieldDiff{Field: field, Previous: previous, Current: current})
+		}
+	}
+	appendStringDiff("summary", prev.Summary, next.Summary)
+	appendStringDiff("location", prev.Location, next.Location)
+	appendStringDiff("start", formatDiffTime(prev.Start), formatDiffTime(next.Start))
+	appendStringDiff("end", formatDiffTime(prev.End), formatDiffTime(next.End))
+	appendStringDiff("all_day", fmt.Sprintf("%t", prev.AllDay), fmt.Sprintf("%t", next.AllDay))
+	appendStringDiff("recurrence_id", formatDiffTime(prev.RecurrenceID), formatDiffTime(next.RecurrenceID))
+	appendStringDiff("rrules", sortedStrings(prev.RRules), sortedStrings(next.RRules))
+	appendStringDiff("exdates", instants(prev.ExDates), instants(next.ExDates))
+	appendStringDiff("rdates", instants(prev.RDates), instants(next.RDates))
+	return diffs
+}
+
+func formatDiffTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+func sortedStrings(values []string) string {
+	out := append([]string(nil), values...)
+	sort.Strings(out)
+	return strings.Join(out, ";")
 }
 
 func instants(ts []time.Time) string {
 	out := make([]string, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, t.UTC().Format(time.RFC3339Nano))
+		out = append(out, formatDiffTime(t))
 	}
 	sort.Strings(out)
 	return strings.Join(out, ";")
 }
 
-func sortByUID(events []Event) {
-	sort.Slice(events, func(i, j int) bool { return events[i].UID < events[j].UID })
+func sortByEventKey(events []Event) {
+	sort.Slice(events, func(i, j int) bool { return eventKey(events[i]) < eventKey(events[j]) })
+}
+
+func sortUpdateDiffs(diffs []EventUpdateDiff) {
+	sort.Slice(diffs, func(i, j int) bool { return eventKey(diffs[i].Event) < eventKey(diffs[j].Event) })
 }

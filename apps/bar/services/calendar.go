@@ -147,6 +147,7 @@ type CalendarSvc struct {
 	specs             map[string]calendar.CalendarSpec // by calendar id
 	sources           []calendar.Source
 	fullCalendarsPath string
+	location          *time.Location
 
 	mu       sync.Mutex
 	occs     []calendar.Occurrence
@@ -156,14 +157,17 @@ type CalendarSvc struct {
 }
 
 // NewCalendar builds a CalendarService from resolved engine sources and storage.
-// clock may be nil (wall clock).
-func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func() time.Time, fullCalendarsPath string) *CalendarSvc {
+// clock may be nil (wall clock). location may be nil (time.Local).
+func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func() time.Time, fullCalendarsPath string, location *time.Location) *CalendarSvc {
 	specs := make(map[string]calendar.CalendarSpec, len(sources))
 	for _, s := range sources {
 		specs[s.ID] = s.Spec
 	}
 	if clock == nil {
 		clock = time.Now
+	}
+	if location == nil {
+		location = time.Local
 	}
 	fetcher := newHTTPFetcher()
 	engine := calendar.NewEngine(fetcher, storage, sources, calendar.DefaultChronicThreshold)
@@ -175,6 +179,7 @@ func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func
 		specs:             specs,
 		sources:           append([]calendar.Source(nil), sources...),
 		fullCalendarsPath: fullCalendarsPath,
+		location:          location,
 		clock:             clock,
 		occs:              engine.LoadOccurrences(), // hydrate from consolidated file before first sync
 	}
@@ -265,6 +270,14 @@ func (s *CalendarSvc) LastSync() time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.lastSync
+}
+
+// Location returns the configured calendar display timezone.
+func (s *CalendarSvc) Location() *time.Location {
+	if s.location == nil {
+		return time.Local
+	}
+	return s.location
 }
 
 // LeadFor resolves the reminder lead for an occurrence using its calendar's

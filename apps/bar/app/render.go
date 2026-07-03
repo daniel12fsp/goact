@@ -184,6 +184,7 @@ func New(cfg Config) (*App, error) {
 		app.datepicker.occurrences = func() []calendar.Occurrence { return app.calendarSvc.Occurrences() }
 		app.datepicker.lastSync = func() time.Time { return app.calendarSvc.LastSync() }
 		app.datepicker.forceSync = func() { app.forceSyncCalendar() }
+		app.datepicker.setLocation(app.calendarSvc.Location())
 		app.firedReminders = make(map[string]struct{})
 	}
 

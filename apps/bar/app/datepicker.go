@@ -76,6 +76,7 @@ type datepickerPopup struct {
 	occurrences func() []calendar.Occurrence
 	lastSync    func() time.Time
 	forceSync   func()
+	location    *time.Location
 
 	clock   animation.Clock
 	onClose func()
@@ -104,6 +105,7 @@ func newDatepickerPopup(today time.Time, clock animation.Clock) *datepickerPopup
 		month:        signal.New(firstOfMonth(today)),
 		detailScroll: signal.New(0),
 		progress:     signal.New(1.0), // settled by default; animated on Open
+		location:     today.Location(),
 		clock:        clock,
 		openURL:      openURLWithXDG,
 	}
@@ -217,6 +219,18 @@ func (p *datepickerPopup) SetMonitor(x, y, w, h int) {
 	p.monitorX, p.monitorY, p.monitorW, p.monitorH = x, y, w, h
 }
 
+func (p *datepickerPopup) setLocation(loc *time.Location) {
+	if loc == nil {
+		loc = time.Local
+	}
+	p.location = loc
+	today := normalizeDate(time.Now().In(loc))
+	p.today = today
+	p.selected.Set(today)
+	p.focused.Set(today)
+	p.month.Set(firstOfMonth(today))
+}
+
 // SelectedDate returns the chosen date.
 func (p *datepickerPopup) SelectedDate() time.Time { return p.selected.Get() }
 
@@ -283,9 +297,10 @@ func (p *datepickerPopup) eventsOnDate(date time.Time) []calendar.Occurrence {
 		return nil
 	}
 	norm := normalizeDate(date)
+	loc := p.displayLocation()
 	var out []calendar.Occurrence
 	for _, o := range p.occurrences() {
-		if normalizeDate(o.Start).Equal(norm) {
+		if occurrenceDisplayDate(o, loc).Equal(norm) {
 			out = append(out, o)
 		}
 	}
@@ -399,9 +414,11 @@ func (p *datepickerPopup) setDetailScroll(next int) {
 }
 
 func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width float64) *ui.Node {
-	timeStr := o.Start.Format("15:04")
+	start := o.Start.In(p.displayLocation())
+	end := o.End.In(p.displayLocation())
+	timeStr := start.Format("15:04")
 	if !o.End.IsZero() && !o.End.Equal(o.Start) {
-		timeStr += " \u2013 " + o.End.Format("15:04")
+		timeStr += " \u2013 " + end.Format("15:04")
 	}
 	if o.AllDay {
 		timeStr = "All day"
@@ -637,16 +654,35 @@ func openURLWithXDG(url string) {
 }
 
 // eventsForMonth maps occurrences to per-date color lists for the calendar grid.
-func eventsForMonth(occs []calendar.Occurrence, _ time.Time) map[time.Time][]styles.Color {
+func (p *datepickerPopup) displayLocation() *time.Location {
+	if p.location == nil {
+		return time.Local
+	}
+	return p.location
+}
+
+func eventsForMonth(occs []calendar.Occurrence, month time.Time) map[time.Time][]styles.Color {
 	if len(occs) == 0 {
 		return nil
 	}
+	loc := month.Location()
 	out := make(map[time.Time][]styles.Color)
 	for _, o := range occs {
-		d := normalizeDate(o.Start)
+		d := occurrenceDisplayDate(o, loc)
 		out[d] = append(out[d], calendarColorToStyles(o.Event.Color))
 	}
 	return out
+}
+
+func occurrenceDisplayDate(o calendar.Occurrence, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = time.Local
+	}
+	start := o.Start
+	if !o.AllDay {
+		start = start.In(loc)
+	}
+	return time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, loc)
 }
 
 func calendarColorToStyles(c calendar.Color) styles.Color {
