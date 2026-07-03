@@ -84,6 +84,16 @@ func TestStyleBuilderDefaults(t *testing.T) {
 	if d.Opacity != 1.0 {
 		t.Errorf("default Opacity = %v, want 1.0", d.Opacity)
 	}
+	if d.TextWrap != TextWrapInherit {
+		t.Errorf("default TextWrap = %v, want TextWrapInherit", d.TextWrap)
+	}
+}
+
+func TestStyleBuilderTextWrap(t *testing.T) {
+	d := New(WithTextWrap(TextWrapWrap))
+	if d.TextWrap != TextWrapWrap {
+		t.Fatalf("TextWrap = %v, want TextWrapWrap", d.TextWrap)
+	}
 }
 
 func TestWithLinearGradientBuildsDirectionalStops(t *testing.T) {
@@ -113,6 +123,7 @@ func TestRegistryResolveInheritsVisualFields(t *testing.T) {
 		WithRadius(8),
 		WithVerticalGradient(NewColor(30, 40, 50, 255), NewColor(20, 30, 40, 255)),
 		WithShadow(0, 5, 10, NewColor(0, 0, 0, 80)),
+		WithTextWrap(TextWrapWrap),
 	)
 	r.Register("child", WithParent("parent"), WithForeground(NewColor(255, 255, 255, 255)))
 
@@ -122,5 +133,8 @@ func TestRegistryResolveInheritsVisualFields(t *testing.T) {
 	}
 	if rs.Border.Width != 2 || rs.Radius != 8 || !rs.Gradient.Enabled || rs.Shadow.Blur != 10 {
 		t.Fatalf("visual fields not inherited: %+v", rs.Descriptor)
+	}
+	if rs.TextWrap != TextWrapWrap {
+		t.Fatalf("TextWrap = %v, want TextWrapWrap", rs.TextWrap)
 	}
 }

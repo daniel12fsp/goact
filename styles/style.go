@@ -21,6 +21,16 @@ const (
 	FontStyleItalic
 )
 
+// TextWrap is a text wrapping mode.
+// Zero means "inherit from parent"; TextWrapNoWrap is the default renderer behavior.
+type TextWrap uint8
+
+const (
+	TextWrapInherit TextWrap = iota
+	TextWrapNoWrap
+	TextWrapWrap
+)
+
 // ResolvedStyle is a fully computed style ready for rendering.
 // Renderers consume resolved styles; they do not build them.
 // Resolved fields are filled from the Descriptor and its parent chain.
@@ -112,6 +122,9 @@ type Descriptor struct {
 	FontWeight FontWeight
 	FontStyle  FontStyle
 
+	// Text layout properties. Zero values inherit from parent.
+	TextWrap TextWrap
+
 	// Parent is the ID of another style to inherit from.
 	// Zero-value fields in this descriptor are filled from the parent
 	// (recursively) during Registry.Resolve.
@@ -129,16 +142,13 @@ func (d Descriptor) IsZero() bool {
 		d.Margin == [4]float64{} &&
 		d.Border == (Border{}) &&
 		d.Radius == 0 &&
-		d.Gradient.From == (Color{}) &&
-		d.Gradient.To == (Color{}) &&
-		d.Gradient.Direction == 0 &&
-		len(d.Gradient.Stops) == 0 &&
-		!d.Gradient.Enabled &&
+		d.Gradient.IsZero() &&
 		d.Shadow == (Shadow{}) &&
 		d.FontFamily == "" &&
 		d.FontSize == 0 &&
 		d.FontWeight == 0 &&
 		d.FontStyle == 0 &&
+		d.TextWrap == 0 &&
 		d.Parent == ""
 }
 
@@ -269,6 +279,11 @@ func WithFontWeight(w FontWeight) Option {
 // WithFontStyle sets the font style.
 func WithFontStyle(s FontStyle) Option {
 	return func(d *Descriptor) { d.FontStyle = s }
+}
+
+// WithTextWrap sets the text wrapping mode.
+func WithTextWrap(w TextWrap) Option {
+	return func(d *Descriptor) { d.TextWrap = w }
 }
 
 // WithParent sets the parent style ID for inheritance.

@@ -92,22 +92,29 @@ func (r *Registry) resolveLocked(id ID, depth int) (ResolvedStyle, bool) {
 			if resolved.Shadow.IsZero() {
 				resolved.Shadow = parent.Shadow
 			}
-			if resolved.FontFamily == "" {
-				resolved.FontFamily = parent.FontFamily
-			}
-			if resolved.FontSize == 0 {
-				resolved.FontSize = parent.FontSize
-			}
-			if resolved.FontWeight == 0 {
-				resolved.FontWeight = parent.FontWeight
-			}
-			if resolved.FontStyle == 0 {
-				resolved.FontStyle = parent.FontStyle
-			}
+			inheritTextFields(&resolved, parent)
 		}
 	}
 
 	return ResolvedStyle{Descriptor: resolved}, true
+}
+
+func inheritTextFields(resolved *Descriptor, parent Descriptor) {
+	if resolved.FontFamily == "" {
+		resolved.FontFamily = parent.FontFamily
+	}
+	if resolved.FontSize == 0 {
+		resolved.FontSize = parent.FontSize
+	}
+	if resolved.FontWeight == 0 {
+		resolved.FontWeight = parent.FontWeight
+	}
+	if resolved.FontStyle == 0 {
+		resolved.FontStyle = parent.FontStyle
+	}
+	if resolved.TextWrap == 0 {
+		resolved.TextWrap = parent.TextWrap
+	}
 }
 
 // MustResolve resolves the ID, panicking if not found.

@@ -263,14 +263,17 @@ var (
 		ui.Foreground(ui.RGB(219, 230, 241)),
 		ui.FontSize(15),
 		ui.Bold,
+		ui.TextWrap(styles.TextWrapWrap),
 	)
 	datepickerDetailLocationStyle = ui.NewStyle(
 		ui.Foreground(ui.RGB(94, 234, 212)),
 		ui.FontSize(12),
+		ui.TextWrap(styles.TextWrapWrap),
 	)
 	datepickerDetailDescStyle = ui.NewStyle(
 		ui.Foreground(ui.RGB(184, 196, 202)),
 		ui.FontSize(12),
+		ui.TextWrap(styles.TextWrapWrap),
 	)
 	datepickerDetailLinkStyle = ui.NewStyle(
 		ui.Background(ui.RGBA(0, 0, 0, 0)),

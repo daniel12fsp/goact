@@ -77,6 +77,11 @@ func FontSize(size float64) styles.Option {
 	return styles.FontSize(size)
 }
 
+// TextWrap sets the text wrapping mode.
+func TextWrap(w styles.TextWrap) styles.Option {
+	return styles.WithTextWrap(w)
+}
+
 // Bold is a FontWeight option for bold text.
 func Bold(desc *styles.Descriptor) {
 	desc.FontWeight = styles.FontWeightBold

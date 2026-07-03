@@ -333,6 +333,14 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	fg := fgOrDefault(r, resolvedStyle)
 
+	// Wrapped text is opt-in through style. Default plain text remains a single
+	// line except for explicit newlines, preserving existing behavior.
+	if !isInput && r.textWrapEnabled(resolvedStyle) {
+		lines := wrapTextLines(face, text, rectW-int(padLeft)-int(padRight))
+		r.rasterizeTextLines(buf, cs, face, lines, fg, rectX, rectY, rectW, rectH, lineHeight, int(padLeft), int(padRight))
+		return
+	}
+
 	// Multi-line text (non-input only): stack lines separated by '\n',
 	// vertically centering the whole block. The input-field path never
 	// contains newlines and keeps its single-line behavior unchanged.
@@ -352,6 +360,11 @@ func (r *Rasterizer) rasterizeText(buf *adapter.PixelBuffer, op *layout.DrawOp, 
 
 	r.renderTextContent(buf, cs, inp, isInput, face, text, isPlaceholder,
 		fg, glyphAdvances, totalTextW, viewportW, drawOriginX, originY, baseline, lineHeight, scrollX)
+}
+
+func (r *Rasterizer) textWrapEnabled(sid styles.ID) bool {
+	rs, ok := r.resolveStyle(sid)
+	return ok && rs.TextWrap == styles.TextWrapWrap
 }
 
 func (r *Rasterizer) computeTextScroll(inp layout.InputFieldData, isInput bool, viewportW, originX int, glyphAdvances []int, totalTextW int) (scrollX, drawOriginX int) {
@@ -379,6 +392,10 @@ func (r *Rasterizer) computeTextScroll(inp layout.InputFieldData, isInput bool, 
 // single-line non-input path.
 func (r *Rasterizer) rasterizeMultilineText(buf *adapter.PixelBuffer, cs *clipStack, face font.Face, text string, fg *styles.Color, rectX, rectY, rectW, rectH, lineHeight, padLeft, padRight int) {
 	lines := strings.Split(text, "\n")
+	r.rasterizeTextLines(buf, cs, face, lines, fg, rectX, rectY, rectW, rectH, lineHeight, padLeft, padRight)
+}
+
+func (r *Rasterizer) rasterizeTextLines(buf *adapter.PixelBuffer, cs *clipStack, face font.Face, lines []string, fg *styles.Color, rectX, rectY, rectW, rectH, lineHeight, padLeft, padRight int) {
 	blockH := len(lines) * lineHeight
 	startY := rectY
 	if rectH > blockH {
@@ -398,6 +415,82 @@ func (r *Rasterizer) rasterizeMultilineText(buf *adapter.PixelBuffer, cs *clipSt
 		r.renderTextContent(buf, cs, layout.InputFieldData{}, false, face, line, false,
 			fg, advances, lineW, viewportW, originX, lineY, baseline, lineHeight, 0)
 	}
+}
+
+func wrapTextLines(face font.Face, text string, maxWidth int) []string {
+	if maxWidth < 1 {
+		maxWidth = 1
+	}
+	paragraphs := strings.Split(text, "\n")
+	lines := make([]string, 0, len(paragraphs))
+	for _, paragraph := range paragraphs {
+		lines = append(lines, wrapParagraph(face, paragraph, maxWidth)...)
+	}
+	if len(lines) == 0 {
+		return []string{""}
+	}
+	return lines
+}
+
+func wrapParagraph(face font.Face, paragraph string, maxWidth int) []string {
+	words := strings.Fields(paragraph)
+	if len(words) == 0 {
+		return []string{""}
+	}
+	lines := make([]string, 0, len(words))
+	current := ""
+	for _, word := range words {
+		parts := splitLongWord(face, word, maxWidth)
+		for _, part := range parts {
+			if current == "" {
+				current = part
+				continue
+			}
+			candidate := current + " " + part
+			if textPixelWidth(face, candidate) <= maxWidth {
+				current = candidate
+				continue
+			}
+			lines = append(lines, current)
+			current = part
+		}
+	}
+	if current != "" {
+		lines = append(lines, current)
+	}
+	return lines
+}
+
+func splitLongWord(face font.Face, word string, maxWidth int) []string {
+	if textPixelWidth(face, word) <= maxWidth {
+		return []string{word}
+	}
+	runes := []rune(word)
+	parts := make([]string, 0, len(runes))
+	start := 0
+	for start < len(runes) {
+		end := start + 1
+		lastFit := end
+		for end <= len(runes) {
+			candidate := string(runes[start:end])
+			if textPixelWidth(face, candidate) > maxWidth {
+				break
+			}
+			lastFit = end
+			end++
+		}
+		if lastFit == start {
+			lastFit = start + 1
+		}
+		parts = append(parts, string(runes[start:lastFit]))
+		start = lastFit
+	}
+	return parts
+}
+
+func textPixelWidth(face font.Face, text string) int {
+	advances := computeGlyphAdvances(face, text)
+	return sumAdvances(advances, 0, len(advances))
 }
 
 func (r *Rasterizer) renderTextContent(buf *adapter.PixelBuffer, cs *clipStack, inp layout.InputFieldData, isInput bool, face font.Face, text string, isPlaceholder bool, fg *styles.Color, glyphAdvances []int, totalTextW, viewportW, drawOriginX, originY, baseline, lineHeight, scrollX int) {

@@ -11,6 +11,7 @@ import (
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
+	"toolkit/styles"
 	"toolkit/ui"
 )
 
@@ -329,10 +330,115 @@ func TestPopupRender_EventDetailPanelRenders(t *testing.T) {
 	if name == nil {
 		t.Fatal("event name node not found")
 	}
-	// Description should be present.
+	// Description should be present and opt into style-driven wrapping.
 	desc := findNodeByKey(root, datepickerSurfaceID+":event:0:desc")
 	if desc == nil {
 		t.Fatal("event description node not found")
+	}
+	props, ok := desc.Props.(*ui.TextProps)
+	if !ok {
+		t.Fatalf("description props = %T, want *ui.TextProps", desc.Props)
+	}
+	if props.Style.TextWrap != styles.TextWrapWrap {
+		t.Fatalf("description TextWrap = %v, want TextWrapWrap", props.Style.TextWrap)
+	}
+}
+
+func TestPopupRender_LongEventDetailUsesMultilineHeights(t *testing.T) {
+	longDescription := "This is a long description that should occupy multiple visible lines inside the event panel instead of being rendered as one clipped line."
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{
+			Summary:     "A long event title that should also be allowed to wrap inside the detail card",
+			Description: longDescription,
+		},
+		Start: time.Date(2026, 6, 25, 9, 0, 0, 0, time.UTC),
+		End:   time.Date(2026, 6, 25, 9, 30, 0, 0, time.UTC),
+	}}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.selected.Set(time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC))
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	desc := findNodeByKey(root, datepickerSurfaceID+":event:0:desc")
+	if desc == nil || desc.Item == nil {
+		t.Fatal("event description node or item not found")
+	}
+	if desc.Item.Height <= datepickerDetailTextLineH {
+		t.Fatalf("description height = %.1f, want multiline height > %.1f", desc.Item.Height, datepickerDetailTextLineH)
+	}
+	name := findNodeByKey(root, datepickerSurfaceID+":event:0:name")
+	if name == nil || name.Item == nil {
+		t.Fatal("event name node or item not found")
+	}
+	if name.Item.Height <= datepickerDetailNameLineH {
+		t.Fatalf("name height = %.1f, want multiline height > %.1f", name.Item.Height, datepickerDetailNameLineH)
+	}
+}
+
+func TestPopupRender_EventDetailScrollbarOnOverflow(t *testing.T) {
+	date := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	occs := make([]calendar.Occurrence, 0, 20)
+	for i := 0; i < 20; i++ {
+		occs = append(occs, calendar.Occurrence{
+			Event: calendar.Event{Summary: "Event " + string(rune('A'+i))},
+			Start: date.Add(time.Duration(i) * time.Hour),
+			End:   date.Add(time.Duration(i+1) * time.Hour),
+		})
+	}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.selected.Set(date)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	if findNodeByKey(root, datepickerSurfaceID+":detail:scrollbar") == nil {
+		t.Fatal("overflowing event detail panel must render a scrollbar")
+	}
+	row := findNodeByKey(root, datepickerSurfaceID+":detail:events-row")
+	if row == nil {
+		t.Fatal("scrollable events row not found")
+	}
+	fp, ok := row.Props.(*ui.FlexProps)
+	if !ok || fp.OnScrollDown == nil {
+		t.Fatalf("events row props = %T, want scroll-down handler", row.Props)
+	}
+	fp.OnScrollDown()
+	if p.detailScroll.Get() != 1 {
+		t.Fatalf("detailScroll after scroll down = %d, want 1", p.detailScroll.Get())
+	}
+}
+
+func TestPopupRender_EventDetailNoScrollbarWithoutOverflow(t *testing.T) {
+	date := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{Summary: "Only event"},
+		Start: date.Add(9 * time.Hour),
+		End:   date.Add(10 * time.Hour),
+	}}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.selected.Set(date)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	if findNodeByKey(root, datepickerSurfaceID+":detail:scrollbar") != nil {
+		t.Fatal("non-overflowing event detail panel must not render a scrollbar")
+	}
+}
+
+func TestPopupRender_SelectDateResetsEventDetailScroll(t *testing.T) {
+	date := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	p := newTestPopup()
+	p.selected.Set(date)
+	p.detailScroll.Set(3)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	day := findDayInUI(t, root, "26")
+	bp := day.Props.(*ui.ButtonProps)
+	if bp.OnClick == nil {
+		t.Fatal("expected enabled day click handler")
+	}
+	bp.OnClick()
+	if p.detailScroll.Get() != 0 {
+		t.Fatalf("detailScroll after date change = %d, want 0", p.detailScroll.Get())
 	}
 }
 

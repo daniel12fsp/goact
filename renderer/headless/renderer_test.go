@@ -610,6 +610,59 @@ func TestRasterize_TextKeepsTopOriginWhenRectMatchesLineHeight(t *testing.T) {
 	}
 }
 
+func TestRasterize_TextDefaultDoesNotWrap(t *testing.T) {
+	r := NewRasterizer(nil, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(20, 24)
+	r.Rasterize(buf, []layout.DrawOp{{
+		Kind: layout.DrawOpText,
+		Rect: rectF(0, 0, 4, 10),
+		Z:    0,
+		Data: "AB",
+	}})
+
+	if hasAlphaInYRange(buf, 10, 20) {
+		t.Fatal("default text rendered a second line; nowrap must remain default")
+	}
+}
+
+func TestRasterize_TextWrapStyleWrapsWithinWidth(t *testing.T) {
+	reg := styles.NewRegistry()
+	reg.Register("wrap",
+		styles.WithForeground(styles.NewColor(255, 255, 255, 255)),
+		styles.WithTextWrap(styles.TextWrapWrap),
+	)
+	r := NewRasterizer(reg, font.BitmapProvider())
+	buf := adapter.NewPixelBuffer(20, 24)
+	r.Rasterize(buf, []layout.DrawOp{{
+		Kind:  layout.DrawOpText,
+		Style: "wrap",
+		Rect:  rectF(0, 0, 4, 20),
+		Z:     0,
+		Data:  "AB",
+	}})
+
+	if !hasAlphaInYRange(buf, 10, 20) {
+		t.Fatal("wrapped text did not render a second line")
+	}
+}
+
+func TestWrapTextLinesBreaksLongWordsAndPreservesParagraphs(t *testing.T) {
+	face, err := font.BitmapProvider().Face("bitmap", 12)
+	if err != nil {
+		t.Fatalf("bitmap face: %v", err)
+	}
+	lines := wrapTextLines(face, "AB\nCD", 4)
+	want := []string{"A", "B", "C", "D"}
+	if len(lines) != len(want) {
+		t.Fatalf("lines = %#v, want %#v", lines, want)
+	}
+	for i := range want {
+		if lines[i] != want[i] {
+			t.Fatalf("lines = %#v, want %#v", lines, want)
+		}
+	}
+}
+
 func TestRasterize_TextDefaultFG(t *testing.T) {
 	// No style registry — text should use default white foreground.
 	r := NewRasterizer(nil, font.BitmapProvider())
@@ -2136,6 +2189,20 @@ func pixelAlpha(buf *adapter.PixelBuffer, x, y int) uint8 {
 		return 0
 	}
 	return buf.Pixels[(y*buf.Width+x)*4+3]
+}
+
+func hasAlphaInYRange(buf *adapter.PixelBuffer, minY, maxY int) bool {
+	if buf == nil {
+		return false
+	}
+	for y := max(0, minY); y < min(buf.Height, maxY); y++ {
+		for x := 0; x < buf.Width; x++ {
+			if pixelAlpha(buf, x, y) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hasPartialAlpha(buf *adapter.PixelBuffer, rr image.Rectangle) bool {
