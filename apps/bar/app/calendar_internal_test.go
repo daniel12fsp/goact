@@ -20,13 +20,21 @@ type fakeCalendarSvc struct {
 	lastSync  time.Time
 	syncCount int
 	lead      time.Duration
+	out       calendar.SyncOutcome
 }
 
-func (f *fakeCalendarSvc) Sync() error {
+func (f *fakeCalendarSvc) Sync() calendar.SyncOutcome {
 	f.mu.Lock()
 	f.syncCount++
+	out := f.out
+	if out.Status == calendar.StatusIdle {
+		out.Status = f.status
+	}
+	if out.Occurrences == nil {
+		out.Occurrences = append([]calendar.Occurrence(nil), f.occs...)
+	}
 	f.mu.Unlock()
-	return nil
+	return out
 }
 func (f *fakeCalendarSvc) Occurrences() []calendar.Occurrence {
 	f.mu.Lock()
@@ -59,6 +67,11 @@ func (f *fakeCalendarSvc) setOccs(occs []calendar.Occurrence) {
 func (f *fakeCalendarSvc) setStatus(s calendar.Status) {
 	f.mu.Lock()
 	f.status = s
+	f.mu.Unlock()
+}
+func (f *fakeCalendarSvc) setSyncOutcome(out calendar.SyncOutcome) {
+	f.mu.Lock()
+	f.out = out
 	f.mu.Unlock()
 }
 func (f *fakeCalendarSvc) count() int {
@@ -207,6 +220,59 @@ func TestCalendarSyncLogRedactsURLs(t *testing.T) {
 	got := sanitizeCalendarSyncLogValue("fetch private: Get \"https://example.invalid/cal.ics?token=secret\": boom")
 	if strings.Contains(got, "token=secret") || !strings.Contains(got, "<redacted-url>") {
 		t.Fatalf("sanitized value = %q", got)
+	}
+}
+
+func TestCalendarSyncLogIncludesChangeCountsAndSanitizedEvents(t *testing.T) {
+	t.Parallel()
+	fake := &fakeCalendarSvc{status: calendar.StatusOK}
+	now := time.Date(2026, 7, 2, 9, 0, 0, 0, time.UTC)
+	fake.setSyncOutcome(calendar.SyncOutcome{
+		Status: calendar.StatusOK,
+		At:     now,
+		Results: []calendar.SyncResult{{
+			CalendarID: "work",
+			Added: []calendar.Event{{
+				UID:        "added@example.com",
+				CalendarID: "work",
+				Summary:    "Meet alice@example.com",
+				Start:      now,
+			}},
+			Updated: []calendar.Event{{
+				UID:        "updated",
+				CalendarID: "work",
+				Summary:    "Renamed",
+				Start:      now.Add(time.Hour),
+			}},
+			Removed: []calendar.Event{{
+				UID:        "old",
+				CalendarID: "work",
+				Summary:    "Ancient",
+				Start:      time.Date(2023, 12, 31, 23, 0, 0, 0, time.UTC),
+			}},
+		}},
+	})
+	app := newCalendarWorkerTestApp(t, fake)
+	logFile, err := os.OpenFile(app.calendarSyncLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatalf("open log: %v", err)
+	}
+	app.runLoggedCalendarSync(logFile, "force")
+	if err := logFile.Close(); err != nil {
+		t.Fatalf("close log: %v", err)
+	}
+	data, err := os.ReadFile(app.calendarSyncLogPath)
+	if err != nil {
+		t.Fatalf("read log: %v", err)
+	}
+	logText := string(data)
+	for _, want := range []string{"added=1", "changed=1", "deleted=0", "added:work:", "changed:work:", "Meet <redacted-email>"} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("calendar sync log missing %q in:\n%s", want, logText)
+		}
+	}
+	if strings.Contains(logText, "alice@example.com") || strings.Contains(logText, "added@example.com") || strings.Contains(logText, "Ancient") {
+		t.Fatalf("calendar sync log leaked excluded or email data:\n%s", logText)
 	}
 }
 

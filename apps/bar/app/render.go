@@ -387,19 +387,19 @@ const calendarAnimInterval = 16 * time.Millisecond
 
 // syncCalendars runs one sync pass and reflects the outcome into the datetime
 // segment's status dot. Safe to call from a goroutine.
-func (b *App) syncCalendars() error {
+func (b *App) syncCalendars() calendar.SyncOutcome {
 	if b.calendarSvc == nil {
-		return nil
+		return calendar.SyncOutcome{}
 	}
-	err := b.calendarSvc.Sync()
-	if err != nil {
-		core.EmitError("calendar sync", err)
+	out := b.calendarSvc.Sync()
+	if out.Err != nil {
+		core.EmitError("calendar sync", out.Err)
 	}
 	if b.DateTime.Status != nil {
 		b.DateTime.Status.Set(b.calendarSvc.Status())
 	}
 	b.checkReminders(time.Now())
-	return err
+	return out
 }
 
 // forceSyncCalendar requests an out-of-band sync (popup button). The calendar
@@ -601,9 +601,14 @@ func (b *App) SurfacePlacement(id string) core.WindowPlacement {
 // SurfaceSize returns "100%" x "36px" for bar surfaces and the popup
 // dimensions for the datepicker surface. The popup height is
 // calendarHeight + slidePx so the appear animation never clips the calendar.
+// When the event detail panel is visible the width is extended.
 func (b *App) SurfaceSize(id string) (string, string) {
 	if id == datepickerSurfaceID {
-		return "560px", "592px"
+		w := "560px"
+		if b.datepicker != nil && !b.datepicker.detailDate.IsZero() {
+			w = "860px"
+		}
+		return w, "592px"
 	}
 	return "100%", "36px"
 }

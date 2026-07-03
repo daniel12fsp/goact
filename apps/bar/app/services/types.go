@@ -109,7 +109,7 @@ type MonitorService interface {
 // call Sync from a goroutine while the render loop reads snapshots.
 type CalendarService interface {
 	// Sync performs one full fetch→diff→consolidate pass.
-	Sync() error
+	Sync() calendar.SyncOutcome
 	// Occurrences returns the current display occurrences (expanded, colored).
 	Occurrences() []calendar.Occurrence
 	// Status returns the current sync health (drives the bar dot color).

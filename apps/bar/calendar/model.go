@@ -37,6 +37,7 @@ type Event struct {
 	CalendarID   string
 	Summary      string
 	Location     string
+	Description  string
 	Start        time.Time
 	End          time.Time
 	AllDay       bool

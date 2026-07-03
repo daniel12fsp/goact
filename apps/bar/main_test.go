@@ -32,3 +32,17 @@ func TestCalendarConfigPath_UsesUserConfigDir(t *testing.T) {
 		t.Fatalf("calendarConfigPath = %q, want %q", got, want)
 	}
 }
+
+func TestCalendarFullExportPath_UsesUserConfigDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "xdg")
+	t.Setenv("XDG_CONFIG_HOME", dir)
+
+	got, err := calendarFullExportPath()
+	if err != nil {
+		t.Fatalf("calendarFullExportPath: %v", err)
+	}
+	want := filepath.Join(dir, "bar", "full_calendars.json")
+	if got != want {
+		t.Fatalf("calendarFullExportPath = %q, want %q", got, want)
+	}
+}

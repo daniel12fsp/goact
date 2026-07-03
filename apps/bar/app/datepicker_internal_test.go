@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"toolkit/apps/bar/calendar"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
@@ -42,17 +44,29 @@ func surfacePaddingTop(t *testing.T, root *ui.Node) float64 {
 	return fp.Style.Padding[0] // top
 }
 
-// pickerNode returns the calendar card node, a direct child of the surface.
+// pickerNode returns the calendar card node by recursively searching instance keys.
 func pickerNode(t *testing.T, root *ui.Node) *ui.Node {
 	t.Helper()
-	if len(root.Children) != 1 {
-		t.Fatalf("root children = %d, want 1 (calendar)", len(root.Children))
-	}
-	picker, ok := root.Children[0].(*ui.Node)
-	if !ok {
-		t.Fatal("picker is not *ui.Node")
+	picker := findNodeByKey(root, "datepicker:calendar")
+	if picker == nil {
+		t.Fatal("calendar picker node not found")
 	}
 	return picker
+}
+
+// findNodeByKey recursively searches for a node whose InstanceKey contains key.
+func findNodeByKey(node *ui.Node, key string) *ui.Node {
+	if strings.Contains(string(node.InstanceKey), key) {
+		return node
+	}
+	for _, child := range node.Children {
+		if cn, ok := child.(*ui.Node); ok {
+			if found := findNodeByKey(cn, key); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
 }
 
 func TestPopupAppear_ProgressMapsToPaddingTop(t *testing.T) {
@@ -216,6 +230,156 @@ func TestPopupRender_CalendarCardClickDoesNotClose(t *testing.T) {
 	fp.OnClick()
 	if closed() {
 		t.Fatal("calendar card click must not request close")
+	}
+}
+
+func TestPopupRender_SelectDateWithEventsShowsDetail(t *testing.T) {
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{Summary: "Standup", Description: "Daily sync"},
+		Start: time.Date(2026, 6, 25, 9, 0, 0, 0, time.UTC),
+		End:   time.Date(2026, 6, 25, 9, 30, 0, 0, time.UTC),
+	}}
+	p, closed := newTestPopupWithClose()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	day := findDayInUI(t, root, "25")
+	bp := day.Props.(*ui.ButtonProps)
+	bp.OnClick()
+
+	// Date has events → detail panel shown, not closed.
+	if p.detailDate.IsZero() {
+		t.Fatal("clicking date with events must set detailDate")
+	}
+	if closed() {
+		t.Fatal("clicking date with events must not close")
+	}
+}
+
+func TestPopupRender_EventDetailPanelRenders(t *testing.T) {
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{
+			Summary:     "Standup",
+			Description: "Daily sync",
+			Location:    "Room 3",
+		},
+		Start: time.Date(2026, 6, 25, 9, 0, 0, 0, time.UTC),
+		End:   time.Date(2026, 6, 25, 9, 30, 0, 0, time.UTC),
+	}}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+
+	// Detail panel should be present.
+	detail := findNodeByKey(root, datepickerSurfaceID+":detail")
+	if detail == nil {
+		t.Fatal("detail panel not found")
+	}
+	// Event cards inside detail panel.
+	event0 := findNodeByKey(root, datepickerSurfaceID+":event:0")
+	if event0 == nil {
+		t.Fatal("event card 0 not found")
+	}
+	// Event name should be present.
+	name := findNodeByKey(root, datepickerSurfaceID+":event:0:name")
+	if name == nil {
+		t.Fatal("event name node not found")
+	}
+	// Description should be present.
+	desc := findNodeByKey(root, datepickerSurfaceID+":event:0:desc")
+	if desc == nil {
+		t.Fatal("event description node not found")
+	}
+}
+
+func TestPopupRender_EventDetailNoEvents(t *testing.T) {
+	p := newTestPopup()
+	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+
+	empty := findNodeByKey(root, datepickerSurfaceID+":detail:empty")
+	if empty == nil {
+		t.Fatal("empty detail message not shown")
+	}
+}
+
+func TestPopupRender_OpenResetsDetailDate(t *testing.T) {
+	p := newTestPopup()
+	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.Open(ctx)
+
+	if !p.detailDate.IsZero() {
+		t.Fatal("Open must reset detailDate")
+	}
+}
+
+func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
+	var openedURL string
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{
+			Summary:     "Release",
+			Description: "Check https://example.com/release for details",
+		},
+		Start: time.Date(2026, 6, 25, 14, 0, 0, 0, time.UTC),
+		End:   time.Date(2026, 6, 25, 15, 0, 0, 0, time.UTC),
+	}}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.detailDate = time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	p.openURL = func(url string) { openedURL = url }
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+
+	// Find the link button by searching for a button with matching label.
+	link := findButtonByLabel(root, "https://example.com/release")
+	if link == nil {
+		t.Fatal("link button not found")
+	}
+	bp, ok := link.Props.(*ui.ButtonProps)
+	if !ok {
+		t.Fatalf("link props = %T, want *ui.ButtonProps", link.Props)
+	}
+	if bp.OnClick == nil {
+		t.Fatal("link must have OnClick handler")
+	}
+	bp.OnClick()
+	if openedURL != "https://example.com/release" {
+		t.Fatalf("openURL called with %q, want %q", openedURL, "https://example.com/release")
+	}
+}
+
+func findButtonByLabel(node *ui.Node, label string) *ui.Node {
+	if bp, ok := node.Props.(*ui.ButtonProps); ok && bp.Label == label {
+		return node
+	}
+	for _, child := range node.Children {
+		if cn, ok := child.(*ui.Node); ok {
+			if found := findButtonByLabel(cn, label); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+func TestPopupSurfaceSize_WiderWhenDetailVisible(t *testing.T) {
+	app := &App{
+		datepicker: &datepickerPopup{detailDate: time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)},
+	}
+	w, _ := app.SurfaceSize(datepickerSurfaceID)
+	if w != "860px" {
+		t.Fatalf("surface width with detail = %s, want 860px", w)
+	}
+	app.datepicker.detailDate = time.Time{}
+	w, _ = app.SurfaceSize(datepickerSurfaceID)
+	if w != "560px" {
+		t.Fatalf("surface width without detail = %s, want 560px", w)
 	}
 }
 

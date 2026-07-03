@@ -1,10 +1,12 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -87,8 +89,10 @@ func (f *httpFetcher) Fetch(url string) ([]byte, error) {
 // CalendarSvc is the production CalendarService. It wraps the headless engine
 // and memoizes the last sync's display snapshot for cheap render reads.
 type CalendarSvc struct {
-	engine *calendar.Engine
-	specs  map[string]calendar.CalendarSpec // by calendar id
+	engine            *calendar.Engine
+	specs             map[string]calendar.CalendarSpec // by calendar id
+	sources           []calendar.Source
+	fullCalendarsPath string
 
 	mu       sync.Mutex
 	occs     []calendar.Occurrence
@@ -99,7 +103,7 @@ type CalendarSvc struct {
 
 // NewCalendar builds a CalendarService from resolved engine sources and storage.
 // clock may be nil (wall clock).
-func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func() time.Time) *CalendarSvc {
+func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func() time.Time, fullCalendarsPath string) *CalendarSvc {
 	specs := make(map[string]calendar.CalendarSpec, len(sources))
 	for _, s := range sources {
 		specs[s.ID] = s.Spec
@@ -110,10 +114,12 @@ func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func
 	engine := calendar.NewEngine(newHTTPFetcher(), storage, sources, calendar.DefaultChronicThreshold)
 	engine.SetClock(clock)
 	svc := &CalendarSvc{
-		engine: engine,
-		specs:  specs,
-		clock:  clock,
-		occs:   engine.LoadOccurrences(), // hydrate from consolidated file before first sync
+		engine:            engine,
+		specs:             specs,
+		sources:           append([]calendar.Source(nil), sources...),
+		fullCalendarsPath: fullCalendarsPath,
+		clock:             clock,
+		occs:              engine.LoadOccurrences(), // hydrate from consolidated file before first sync
 	}
 	return svc
 }
@@ -121,13 +127,22 @@ func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func
 // Sync runs one engine pass and caches the outcome. The returned error is nil
 // only when every calendar synced cleanly; otherwise it carries the joined
 // causes so callers can emit a diagnostic (status still reflects health).
-func (s *CalendarSvc) Sync() error {
+func (s *CalendarSvc) Sync() calendar.SyncOutcome {
 	out := s.engine.Sync()
+	lastOK := s.engine.LastOK()
 	s.mu.Lock()
 	s.occs = out.Occurrences
-	s.lastSync = s.engine.LastOK()
+	s.lastSync = lastOK
 	s.mu.Unlock()
-	return out.Err
+	if s.fullCalendarsPath != "" {
+		data, err := calendar.BuildFullCalendarsJSON(out, s.sources, lastOK)
+		if err != nil {
+			out.Err = errors.Join(out.Err, fmt.Errorf("build full calendars export: %w", err))
+		} else if err := writeFullCalendarsJSON(s.fullCalendarsPath, data); err != nil {
+			out.Err = errors.Join(out.Err, fmt.Errorf("write full calendars export: %w", err))
+		}
+	}
+	return out
 }
 
 // Occurrences returns the current display snapshot (a copy).
@@ -157,4 +172,42 @@ func (s *CalendarSvc) LeadFor(o calendar.Occurrence) time.Duration {
 		return calendar.DefaultReminderLead
 	}
 	return calendar.ResolveLead(spec, o.Event, calendar.DefaultReminderLead)
+}
+
+func writeFullCalendarsJSON(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create export dir %q: %w", dir, err)
+	}
+	tmp, err := os.CreateTemp(dir, ".full_calendars-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temp export in %q: %w", dir, err)
+	}
+	tmpName := tmp.Name()
+	closed := false
+	defer func() {
+		if !closed {
+			if err := tmp.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "bar: close temp full calendar export %q: %v\n", tmpName, err)
+			}
+		}
+		if err := os.Remove(tmpName); err != nil && !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "bar: remove temp full calendar export %q: %v\n", tmpName, err)
+		}
+	}()
+	if err := tmp.Chmod(0o600); err != nil {
+		return fmt.Errorf("chmod temp export %q: %w", tmpName, err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return fmt.Errorf("write temp export %q: %w", tmpName, err)
+	}
+	if err := tmp.Close(); err != nil {
+		closed = true
+		return fmt.Errorf("close temp export %q: %w", tmpName, err)
+	}
+	closed = true
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("rename temp export %q to %q: %w", tmpName, path, err)
+	}
+	return nil
 }

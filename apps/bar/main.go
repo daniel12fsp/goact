@@ -125,19 +125,40 @@ func newCalendarService() appservices.CalendarService {
 		fmt.Fprintf(os.Stderr, "bar: calendar storage: %v\n", err)
 		return nil
 	}
-	return services.NewCalendar(sources, storage, time.Now)
+	fullPath, err := calendarFullExportPath()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bar: calendar full export path: %v\n", err)
+		return nil
+	}
+	return services.NewCalendar(sources, storage, time.Now, fullPath)
 }
 
 func calendarConfigPath() (string, error) {
 	if path := os.Getenv("BAR_CALENDARS_CONFIG"); path != "" {
 		return path, nil
 	}
-	base, err := os.UserConfigDir()
+	base, err := calendarUserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve user config dir for calendar config: %w", err)
 	}
-	if base == "" {
-		return "", errors.New("resolve user config dir for calendar config: empty path")
-	}
 	return filepath.Join(base, "bar", "calendars.json"), nil
+}
+
+func calendarFullExportPath() (string, error) {
+	base, err := calendarUserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user config dir for full calendar export: %w", err)
+	}
+	return filepath.Join(base, "bar", "full_calendars.json"), nil
+}
+
+func calendarUserConfigDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	if base == "" {
+		return "", errors.New("empty path")
+	}
+	return base, nil
 }

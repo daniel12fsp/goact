@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"toolkit/apps/bar/calendar"
 	"toolkit/core"
 )
 
@@ -89,16 +90,23 @@ func (b *App) runCalendarSyncWorker(ctx context.Context, forceCh <-chan struct{}
 func (b *App) runLoggedCalendarSync(logFile *os.File, trigger string) {
 	started := time.Now()
 	b.writeCalendarSyncLog(logFile, "sync_start", fmt.Sprintf("trigger=%s", trigger))
-	err := b.syncCalendars()
+	out := b.syncCalendars()
 	durationMs := time.Since(started).Milliseconds()
 	status := "ok"
-	fields := fmt.Sprintf("trigger=%s status=%s duration_ms=%d", trigger, status, durationMs)
+	counts := calendar.CountRelevantChanges(out.Results)
+	fields := fmt.Sprintf("trigger=%s status=%s duration_ms=%d added=%d changed=%d deleted=%d", trigger, status, durationMs, counts.Added, counts.Changed, counts.Deleted)
+	if details := calendarSyncChangeDetails(out.Results); details != "" {
+		fields += fmt.Sprintf(" events=%q", details)
+	}
 	if b.calendarSvc != nil {
 		fields += fmt.Sprintf(" calendar_status=%v occurrences=%d", b.calendarSvc.Status(), len(b.calendarSvc.Occurrences()))
 	}
-	if err != nil {
+	if out.Err != nil {
 		status = "error"
-		fields = fmt.Sprintf("trigger=%s status=%s duration_ms=%d error=%q", trigger, status, durationMs, sanitizeCalendarSyncLogValue(err.Error()))
+		fields = fmt.Sprintf("trigger=%s status=%s duration_ms=%d added=%d changed=%d deleted=%d error=%q", trigger, status, durationMs, counts.Added, counts.Changed, counts.Deleted, sanitizeCalendarSyncLogValue(out.Err.Error()))
+		if details := calendarSyncChangeDetails(out.Results); details != "" {
+			fields += fmt.Sprintf(" events=%q", details)
+		}
 		if b.calendarSvc != nil {
 			fields += fmt.Sprintf(" calendar_status=%v occurrences=%d", b.calendarSvc.Status(), len(b.calendarSvc.Occurrences()))
 		}
@@ -118,5 +126,36 @@ func (b *App) writeCalendarSyncLog(logFile *os.File, operation, fields string) {
 
 func sanitizeCalendarSyncLogValue(value string) string {
 	value = calendarSyncURLPattern.ReplaceAllString(value, "<redacted-url>")
+	value = calendar.RedactEmails(value)
 	return strings.ReplaceAll(value, "\n", " ")
+}
+
+const maxCalendarSyncLoggedEvents = 12
+
+func calendarSyncChangeDetails(results []calendar.SyncResult) string {
+	details := make([]string, 0)
+	appendEvents := func(kind string, events []calendar.Event) {
+		for _, ev := range events {
+			if len(details) >= maxCalendarSyncLoggedEvents {
+				return
+			}
+			if !calendar.RelevantEvent(ev) {
+				continue
+			}
+			title := sanitizeCalendarSyncLogValue(ev.Summary)
+			if title == "" {
+				title = "<untitled>"
+			}
+			details = append(details, fmt.Sprintf("%s:%s:%s:%s", kind, sanitizeCalendarSyncLogValue(ev.CalendarID), calendar.EventPublicID(ev), title))
+		}
+	}
+	for _, res := range results {
+		appendEvents("added", res.Added)
+		appendEvents("changed", res.Updated)
+		appendEvents("deleted", res.Removed)
+	}
+	if len(details) == 0 {
+		return ""
+	}
+	return strings.Join(details, ";")
 }

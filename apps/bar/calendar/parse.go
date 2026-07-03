@@ -29,6 +29,7 @@ func parseEvent(calendarID string, ev *ical.VEvent) Event {
 	uid := propValue(ev, ical.ComponentPropertyUniqueId)
 	summary := propValue(ev, ical.ComponentPropertySummary)
 	location := propValue(ev, ical.ComponentPropertyLocation)
+	description := propValue(ev, ical.ComponentPropertyDescription)
 
 	start, allDay, ok := readStart(ev)
 	if !ok {
@@ -45,13 +46,14 @@ func parseEvent(calendarID string, ev *ical.VEvent) Event {
 	}
 
 	e := Event{
-		UID:        stableUID(uid, start, summary),
-		CalendarID: calendarID,
-		Summary:    summary,
-		Location:   location,
-		Start:      start,
-		End:        end,
-		AllDay:     allDay,
+		UID:         stableUID(uid, start, summary),
+		CalendarID:  calendarID,
+		Summary:     summary,
+		Location:    location,
+		Description: description,
+		Start:       start,
+		End:         end,
+		AllDay:      allDay,
 	}
 
 	if rr, err := ev.GetRRules(); err == nil && len(rr) > 0 {

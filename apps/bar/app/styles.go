@@ -236,6 +236,55 @@ var (
 		ui.PaddingTRBL(0, 8, 0, 8),
 	)
 
+	// ── Datepicker popup event detail panel ──
+
+	datepickerDetailPanelWidth = 280.0
+	datepickerDetailPanelStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(32, 47, 65, 235)),
+		ui.Border(ui.RGBA(105, 129, 154, 125), 1),
+		ui.Radius(10),
+		ui.Padding(16),
+	)
+	datepickerDetailDateStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(224, 234, 244)),
+		ui.FontSize(20),
+		ui.Bold,
+	)
+	datepickerDetailEventCardStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(45, 61, 82, 135)),
+		ui.Radius(8),
+		ui.Padding(10),
+	)
+	datepickerDetailTimeStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(150, 166, 185)),
+		ui.FontSize(13),
+	)
+	datepickerDetailNameStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(219, 230, 241)),
+		ui.FontSize(15),
+		ui.Bold,
+	)
+	datepickerDetailLocationStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(94, 234, 212)),
+		ui.FontSize(12),
+	)
+	datepickerDetailDescStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(184, 196, 202)),
+		ui.FontSize(12),
+	)
+	datepickerDetailLinkStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(0, 0, 0, 0)),
+		ui.Foreground(ui.RGB(94, 234, 212)),
+		ui.FontSize(12),
+	)
+	datepickerDetailLinkHoverStyle = ui.Extend(datepickerDetailLinkStyle,
+		ui.Foreground(ui.RGB(144, 205, 244)),
+	)
+	datepickerDetailNoEventsStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(150, 166, 185)),
+		ui.FontSize(14),
+	)
+
 	// ── Workspace ──
 
 	workspaceSegmentStyle = ui.NewStyle(
