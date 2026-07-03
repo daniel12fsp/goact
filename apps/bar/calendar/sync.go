@@ -7,10 +7,19 @@ import (
 	"time"
 )
 
+// FetchResponse carries the raw ICS bytes and HTTP response metadata from a
+// single calendar fetch. Status is 0 when the transport has no HTTP analogue.
+type FetchResponse struct {
+	Body    []byte
+	Status  int    // HTTP status code (0 if not available)
+	ETag    string // ETag header value (empty if not sent)
+	Headers string // response headers in compact key=val;key=val form
+}
+
 // Fetcher retrieves raw ICS bytes for a URL. The real service implements it with
 // net/http; tests inject a fake.
 type Fetcher interface {
-	Fetch(url string) ([]byte, error)
+	Fetch(url string) (FetchResponse, error)
 }
 
 // Source pairs a calendar's network identity (URL) with its display config.
@@ -118,11 +127,14 @@ func (e *Engine) Sync() SyncOutcome {
 	var errs []error
 
 	for _, src := range e.sources {
-		raw, err := e.fetcher.Fetch(src.URL)
+		fr, err := e.fetcher.Fetch(src.URL)
+		raw := fr.Body
+		res := SyncResult{CalendarID: src.ID, HTTPStatus: fr.Status, ETag: fr.ETag, Headers: fr.Headers}
 		if err != nil {
+			res.RawBody = raw
 			transient++
 			errs = append(errs, fmt.Errorf("fetch %s: %w", src.ID, err))
-			results = append(results, SyncResult{CalendarID: src.ID})
+			results = append(results, res)
 			continue
 		}
 		next, err := Parse(src.ID, bytes.NewReader(raw))
@@ -130,7 +142,7 @@ func (e *Engine) Sync() SyncOutcome {
 			// A fetched-but-unparseable document is a data fault: blocking.
 			fatal = true
 			errs = append(errs, fmt.Errorf("parse %s: %w", src.ID, err))
-			results = append(results, SyncResult{CalendarID: src.ID})
+			results = append(results, res)
 			continue
 		}
 		stamp(next, src.Spec)
@@ -155,9 +167,11 @@ func (e *Engine) Sync() SyncOutcome {
 			continue
 		}
 
-		res := Diff(prev, next)
+		res = Diff(prev, next)
 		res.CalendarID = src.ID
 		res.FirstSync = first
+		res.HTTPStatus = fr.Status
+		res.ETag = fr.ETag
 		results = append(results, res)
 
 		if werr := e.storage.WriteRaw(src.ID, raw); werr != nil {

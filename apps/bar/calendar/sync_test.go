@@ -16,17 +16,17 @@ type fakeFetcher struct {
 	calls     int
 }
 
-func (f *fakeFetcher) Fetch(url string) ([]byte, error) {
+func (f *fakeFetcher) Fetch(url string) (FetchResponse, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if err, ok := f.errors[url]; ok {
-		return nil, err
+		return FetchResponse{}, err
 	}
 	if body, ok := f.responses[url]; ok {
-		return []byte(body), nil
+		return FetchResponse{Body: []byte(body), Status: 200}, nil
 	}
-	return nil, errors.New("not found")
+	return FetchResponse{}, errors.New("not found")
 }
 
 func ics(summary string) string {

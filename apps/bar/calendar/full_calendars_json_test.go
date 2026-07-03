@@ -47,7 +47,7 @@ func TestBuildFullCalendarsJSON_RedactsEmailsAndIgnoresBefore2024(t *testing.T) 
 			Color:     Color{R: 1, G: 2, B: 3, A: 255},
 			Reminders: []ReminderRule{{Pattern: "planning", Lead: time.Minute}},
 		},
-	}}, now)
+	}}, now, nil)
 	if err != nil {
 		t.Fatalf("BuildFullCalendarsJSON: %v", err)
 	}
@@ -72,5 +72,31 @@ func TestBuildFullCalendarsJSON_RedactsEmailsAndIgnoresBefore2024(t *testing.T) 
 	}
 	if len(export.Calendars) != 1 || export.Calendars[0].ID != "<redacted-email>" || export.Calendars[0].ReminderRules != 1 {
 		t.Fatalf("calendar source metadata = %+v", export.Calendars)
+	}
+}
+
+func TestBuildFullCalendarsJSON_PersistsSourceETags(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 7, 2, 9, 0, 0, 0, time.UTC)
+	out := SyncOutcome{At: now, Status: StatusOK}
+	data, err := BuildFullCalendarsJSON(out, []Source{{
+		ID:  "work",
+		URL: "https://example.com/work.ics",
+		Spec: CalendarSpec{
+			ID: "work",
+		},
+	}}, now, map[string]string{"work": `"abc123"`})
+	if err != nil {
+		t.Fatalf("BuildFullCalendarsJSON: %v", err)
+	}
+	var export FullCalendarsExport
+	if err := json.Unmarshal(data, &export); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if export.Metadata.SourceETags == nil {
+		t.Fatal("source_etags is nil in output")
+	}
+	if got := export.Metadata.SourceETags["work"]; got != `"abc123"` {
+		t.Fatalf("source_etags[\"work\"] = %q, want %q", got, `"abc123"`)
 	}
 }

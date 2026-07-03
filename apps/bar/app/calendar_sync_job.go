@@ -98,6 +98,12 @@ func (b *App) runLoggedCalendarSync(logFile *os.File, trigger string) {
 	if details := calendarSyncChangeDetails(out.Results); details != "" {
 		fields += fmt.Sprintf(" events=%q", details)
 	}
+	if resp := calendarSyncSourceResponses(out.Results); resp != "" {
+		fields += fmt.Sprintf(" source_responses=%s", resp)
+	}
+	if hdrs := calendarSyncSourceHeaders(out.Results); hdrs != "" {
+		fields += fmt.Sprintf(" source_headers=%s", hdrs)
+	}
 	if b.calendarSvc != nil {
 		fields += fmt.Sprintf(" calendar_status=%v occurrences=%d", b.calendarSvc.Status(), len(b.calendarSvc.Occurrences()))
 	}
@@ -106,6 +112,15 @@ func (b *App) runLoggedCalendarSync(logFile *os.File, trigger string) {
 		fields = fmt.Sprintf("trigger=%s status=%s duration_ms=%d added=%d changed=%d deleted=%d error=%q", trigger, status, durationMs, counts.Added, counts.Changed, counts.Deleted, sanitizeCalendarSyncLogValue(out.Err.Error()))
 		if details := calendarSyncChangeDetails(out.Results); details != "" {
 			fields += fmt.Sprintf(" events=%q", details)
+		}
+		if resp := calendarSyncSourceResponses(out.Results); resp != "" {
+			fields += fmt.Sprintf(" source_responses=%s", resp)
+		}
+		if hdrs := calendarSyncSourceHeaders(out.Results); hdrs != "" {
+			fields += fmt.Sprintf(" source_headers=%s", hdrs)
+		}
+		if body := calendarSyncSourceBodies(out.Results); body != "" {
+			fields += fmt.Sprintf(" source_body=%s", body)
 		}
 		if b.calendarSvc != nil {
 			fields += fmt.Sprintf(" calendar_status=%v occurrences=%d", b.calendarSvc.Status(), len(b.calendarSvc.Occurrences()))
@@ -131,6 +146,45 @@ func sanitizeCalendarSyncLogValue(value string) string {
 }
 
 const maxCalendarSyncLoggedEvents = 12
+const maxCalendarSyncLoggedBody = 500
+
+func calendarSyncSourceHeaders(results []calendar.SyncResult) string {
+	parts := make([]string, 0, len(results))
+	for _, res := range results {
+		if res.Headers == "" {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s:%s", sanitizeCalendarSyncLogValue(res.CalendarID), sanitizeCalendarSyncLogValue(res.Headers)))
+	}
+	return strings.Join(parts, ";")
+}
+
+func calendarSyncSourceBodies(results []calendar.SyncResult) string {
+	parts := make([]string, 0, len(results))
+	for _, res := range results {
+		if len(res.RawBody) == 0 {
+			continue
+		}
+		body := sanitizeCalendarSyncLogValue(string(res.RawBody))
+		if len(body) > maxCalendarSyncLoggedBody {
+			body = body[:maxCalendarSyncLoggedBody] + "..."
+		}
+		parts = append(parts, fmt.Sprintf("%s:%s", sanitizeCalendarSyncLogValue(res.CalendarID), body))
+	}
+	return strings.Join(parts, ";")
+}
+
+func calendarSyncSourceResponses(results []calendar.SyncResult) string {
+	parts := make([]string, 0, len(results))
+	for _, res := range results {
+		etag := res.ETag
+		if etag == "" {
+			etag = "-"
+		}
+		parts = append(parts, fmt.Sprintf("%s:%d:%s", sanitizeCalendarSyncLogValue(res.CalendarID), res.HTTPStatus, sanitizeCalendarSyncLogValue(etag)))
+	}
+	return strings.Join(parts, ";")
+}
 
 func calendarSyncChangeDetails(results []calendar.SyncResult) string {
 	details := make([]string, 0)

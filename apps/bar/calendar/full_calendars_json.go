@@ -33,6 +33,7 @@ type FullCalendarsMetadata struct {
 	MinimumEventStart time.Time                  `json:"minimum_event_start"`
 	Changes           FullCalendarChangeSummary  `json:"changes"`
 	CalendarChanges   []FullCalendarSourceChange `json:"calendar_changes"`
+	SourceETags       map[string]string          `json:"source_etags,omitempty"`
 }
 
 // FullCalendarChangeSummary is an aggregate sync diff count.
@@ -73,7 +74,12 @@ type FullCalendarEvent struct {
 }
 
 // BuildFullCalendarsJSON serializes the sanitized combined calendar export.
-func BuildFullCalendarsJSON(out SyncOutcome, sources []Source, lastSync time.Time) ([]byte, error) {
+// sourceETags maps calendar source ID → ETag for conditional fetch after restart.
+func BuildFullCalendarsJSON(out SyncOutcome, sources []Source, lastSync time.Time, sourceETags map[string]string) ([]byte, error) {
+	etags := sourceETags
+	if len(etags) == 0 {
+		etags = nil // omitempty
+	}
 	export := FullCalendarsExport{
 		Metadata: FullCalendarsMetadata{
 			GeneratedAt:       out.At,
@@ -82,6 +88,7 @@ func BuildFullCalendarsJSON(out SyncOutcome, sources []Source, lastSync time.Tim
 			MinimumEventStart: FullCalendarsMinTime,
 			Changes:           CountRelevantChanges(out.Results),
 			CalendarChanges:   CountRelevantChangesByCalendar(out.Results),
+			SourceETags:       etags,
 		},
 		Calendars: make([]FullCalendarSource, 0, len(sources)),
 		Events:    make([]FullCalendarEvent, 0, len(out.Occurrences)),
@@ -218,4 +225,13 @@ func statusName(status Status) string {
 	default:
 		return "unknown"
 	}
+}
+
+// ParseFullCalendarsExport unmarshals the JSON export without file I/O.
+func ParseFullCalendarsExport(data []byte) (*FullCalendarsExport, error) {
+	var export FullCalendarsExport
+	if err := json.Unmarshal(data, &export); err != nil {
+		return nil, fmt.Errorf("parse full calendars export: %w", err)
+	}
+	return &export, nil
 }

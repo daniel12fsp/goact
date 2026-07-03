@@ -87,6 +87,10 @@ type SyncResult struct {
 	Updated    []Event
 	Removed    []Event
 	Changed    bool
+	HTTPStatus int    // HTTP response status code (0 when not HTTP)
+	ETag       string // ETag from response (empty if not sent)
+	Headers    string // response headers in compact form (empty if not available)
+	RawBody    []byte // raw ICS or error response body for diagnostics; nil on success
 }
 
 // HasChanges reports whether the sync produced any add/update/remove.

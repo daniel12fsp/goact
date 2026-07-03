@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,10 +39,56 @@ func newHTTPFetcher() *httpFetcher {
 	}
 }
 
-func (f *httpFetcher) Fetch(url string) ([]byte, error) {
+// SeedCache pre-populates the cache entry for url so that a subsequent 304
+// returns the given body. Used after restart to restore persisted ETags.
+func (f *httpFetcher) SeedCache(url, etag string, body []byte) {
+	if etag == "" {
+		return
+	}
+	f.mu.Lock()
+	f.cache[url] = fetchCache{etag: etag, body: body}
+	f.mu.Unlock()
+}
+
+// ETags returns the current ETag for every cached URL, keyed by URL.
+func (f *httpFetcher) ETags() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]string, len(f.cache))
+	for url, c := range f.cache {
+		if c.etag != "" {
+			out[url] = c.etag
+		}
+	}
+	return out
+}
+
+func serializeResponseHeaders(h http.Header) string {
+	if len(h) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for key, vals := range h {
+		for _, v := range vals {
+			if b.Len() > 0 {
+				b.WriteByte(';')
+			}
+			b.WriteString(key)
+			b.WriteByte('=')
+			// sanitize: newlines and semicolons in values would break log format
+			v = strings.ReplaceAll(v, "\n", " ")
+			v = strings.ReplaceAll(v, "\r", " ")
+			v = strings.ReplaceAll(v, ";", ",")
+			b.WriteString(v)
+		}
+	}
+	return b.String()
+}
+
+func (f *httpFetcher) Fetch(url string) (calendar.FetchResponse, error) {
 	req, err := http.NewRequest(http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
+		return calendar.FetchResponse{}, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Accept", "text/calendar, application/calendar, */*")
 
@@ -57,7 +104,7 @@ func (f *httpFetcher) Fetch(url string) ([]byte, error) {
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("http get: %w", err)
+		return calendar.FetchResponse{}, fmt.Errorf("http get: %w", err)
 	}
 	defer func() {
 		if cerr := resp.Body.Close(); cerr != nil {
@@ -65,31 +112,38 @@ func (f *httpFetcher) Fetch(url string) ([]byte, error) {
 		}
 	}()
 
+	headers := serializeResponseHeaders(resp.Header)
+	etag := resp.Header.Get("ETag")
 	if resp.StatusCode == http.StatusNotModified {
-		return c.body, nil
+		return calendar.FetchResponse{Body: c.body, Status: resp.StatusCode, ETag: etag, Headers: headers}, nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("http status %d for %s", resp.StatusCode, url)
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if rerr != nil {
+			body = nil
+		}
+		return calendar.FetchResponse{Body: body, Status: resp.StatusCode, ETag: etag, Headers: headers}, fmt.Errorf("http status %d for %s", resp.StatusCode, url)
 	}
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read body: %w", err)
+		return calendar.FetchResponse{Status: resp.StatusCode, ETag: etag, Headers: headers}, fmt.Errorf("read body: %w", err)
 	}
-	etag := resp.Header.Get("ETag")
 	lm := resp.Header.Get("Last-Modified")
 	if etag != "" || lm != "" {
 		f.mu.Lock()
 		f.cache[url] = fetchCache{etag: etag, lastModified: lm, body: body}
 		f.mu.Unlock()
 	}
-	return body, nil
+	return calendar.FetchResponse{Body: body, Status: resp.StatusCode, ETag: etag, Headers: headers}, nil
 }
 
 // CalendarSvc is the production CalendarService. It wraps the headless engine
 // and memoizes the last sync's display snapshot for cheap render reads.
 type CalendarSvc struct {
 	engine            *calendar.Engine
+	fetcher           *httpFetcher
+	storage           calendar.Storage
 	specs             map[string]calendar.CalendarSpec // by calendar id
 	sources           []calendar.Source
 	fullCalendarsPath string
@@ -111,17 +165,49 @@ func NewCalendar(sources []calendar.Source, storage calendar.Storage, clock func
 	if clock == nil {
 		clock = time.Now
 	}
-	engine := calendar.NewEngine(newHTTPFetcher(), storage, sources, calendar.DefaultChronicThreshold)
+	fetcher := newHTTPFetcher()
+	engine := calendar.NewEngine(fetcher, storage, sources, calendar.DefaultChronicThreshold)
 	engine.SetClock(clock)
 	svc := &CalendarSvc{
 		engine:            engine,
+		fetcher:           fetcher,
+		storage:           storage,
 		specs:             specs,
 		sources:           append([]calendar.Source(nil), sources...),
 		fullCalendarsPath: fullCalendarsPath,
 		clock:             clock,
 		occs:              engine.LoadOccurrences(), // hydrate from consolidated file before first sync
 	}
+	svc.seedFetcherFromStoredETags()
 	return svc
+}
+
+// seedFetcherFromStoredETags restores persisted ETags from full_calendars.json
+// so that the first sync after restart sends If-None-Match and gets a 304 when
+// content hasn't changed.
+func (s *CalendarSvc) seedFetcherFromStoredETags() {
+	if s.fullCalendarsPath == "" {
+		return
+	}
+	data, err := os.ReadFile(s.fullCalendarsPath)
+	if err != nil {
+		return
+	}
+	export, err := calendar.ParseFullCalendarsExport(data)
+	if err != nil || export.Metadata.SourceETags == nil {
+		return
+	}
+	for _, src := range s.sources {
+		etag, ok := export.Metadata.SourceETags[src.ID]
+		if !ok || etag == "" {
+			continue
+		}
+		body, err := s.storage.ReadRaw(src.ID)
+		if err != nil {
+			continue
+		}
+		s.fetcher.SeedCache(src.URL, etag, body)
+	}
 }
 
 // Sync runs one engine pass and caches the outcome. The returned error is nil
@@ -135,11 +221,28 @@ func (s *CalendarSvc) Sync() calendar.SyncOutcome {
 	s.lastSync = lastOK
 	s.mu.Unlock()
 	if s.fullCalendarsPath != "" {
-		data, err := calendar.BuildFullCalendarsJSON(out, s.sources, lastOK)
+		data, err := calendar.BuildFullCalendarsJSON(out, s.sources, lastOK, s.collectSourceETags())
 		if err != nil {
 			out.Err = errors.Join(out.Err, fmt.Errorf("build full calendars export: %w", err))
 		} else if err := writeFullCalendarsJSON(s.fullCalendarsPath, data); err != nil {
 			out.Err = errors.Join(out.Err, fmt.Errorf("write full calendars export: %w", err))
+		}
+	}
+	return out
+}
+
+// collectSourceETags reads the current ETags from httpFetcher and maps them
+// from URL → source ID so they can be stored in full_calendars.json.
+func (s *CalendarSvc) collectSourceETags() map[string]string {
+	urlToID := make(map[string]string, len(s.sources))
+	for _, src := range s.sources {
+		urlToID[src.URL] = src.ID
+	}
+	fetched := s.fetcher.ETags()
+	out := make(map[string]string, len(fetched))
+	for url, etag := range fetched {
+		if id, ok := urlToID[url]; ok {
+			out[id] = etag
 		}
 	}
 	return out
