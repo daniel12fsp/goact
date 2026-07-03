@@ -1,6 +1,10 @@
 package app
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,7 +40,11 @@ func (f *fakeCalendarSvc) Status() calendar.Status {
 	defer f.mu.Unlock()
 	return f.status
 }
-func (f *fakeCalendarSvc) LastSync() time.Time { return f.lastSync }
+func (f *fakeCalendarSvc) LastSync() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastSync
+}
 func (f *fakeCalendarSvc) LeadFor(calendar.Occurrence) time.Duration {
 	if f.lead > 0 {
 		return f.lead
@@ -150,14 +158,77 @@ func TestApp_CalendarReminderFiresOnce(t *testing.T) {
 func TestApp_ForceSyncTriggersSync(t *testing.T) {
 	t.Parallel()
 	fake := &fakeCalendarSvc{status: calendar.StatusOK}
-	app := newCalendarTestApp(t, fake, nil)
+	app := newCalendarWorkerTestApp(t, fake)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := app.Mount(ctx); err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+	defer func() { _ = app.Close() }()
+
+	waitForCalendarSyncCount(t, fake, 1)
 	before := fake.count()
 	app.forceSyncCalendar()
+	waitForCalendarSyncCount(t, fake, before+1)
+}
+
+func TestApp_CalendarWorkerStartsOnMountAndStopsOnClose(t *testing.T) {
+	t.Parallel()
+	fake := &fakeCalendarSvc{status: calendar.StatusOK}
+	app := newCalendarWorkerTestApp(t, fake)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	if fake.count() != 0 {
+		t.Fatalf("sync count before Mount = %d, want 0", fake.count())
+	}
+	if err := app.Mount(ctx); err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+	waitForCalendarSyncCount(t, fake, 1)
+	if err := app.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	data, err := os.ReadFile(app.calendarSyncLogPath)
+	if err != nil {
+		t.Fatalf("read calendar sync log: %v", err)
+	}
+	logText := string(data)
+	for _, want := range []string{"operation=worker_start", "operation=sync_start trigger=initial", "operation=sync_complete trigger=initial status=ok", "operation=worker_stop"} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("calendar sync log missing %q in:\n%s", want, logText)
+		}
+	}
+}
+
+func TestCalendarSyncLogRedactsURLs(t *testing.T) {
+	t.Parallel()
+	got := sanitizeCalendarSyncLogValue("fetch private: Get \"https://example.invalid/cal.ics?token=secret\": boom")
+	if strings.Contains(got, "token=secret") || !strings.Contains(got, "<redacted-url>") {
+		t.Fatalf("sanitized value = %q", got)
+	}
+}
+
+func newCalendarWorkerTestApp(t *testing.T, svc services.CalendarService) *App {
+	t.Helper()
+	app, err := New(Config{
+		CalendarService:     svc,
+		CalendarSyncLogPath: filepath.Join(t.TempDir(), "calendar_sync.log"),
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return app
+}
+
+func waitForCalendarSyncCount(t *testing.T, fake *fakeCalendarSvc, want int) {
+	t.Helper()
 	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) && fake.count() == before {
+	for time.Now().Before(deadline) && fake.count() < want {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if fake.count() == before {
-		t.Fatal("forceSyncCalendar did not trigger a sync")
+	if got := fake.count(); got < want {
+		t.Fatalf("calendar sync count = %d, want at least %d", got, want)
 	}
 }

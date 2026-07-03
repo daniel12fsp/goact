@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"sync"
 	"time"
 
 	"toolkit/core"
@@ -58,6 +59,12 @@ type App struct {
 
 	appCtx context.Context
 
+	calendarSyncMu      sync.Mutex
+	calendarSyncCancel  context.CancelFunc
+	calendarSyncDone    chan struct{}
+	calendarForceSyncCh chan struct{}
+	calendarSyncLogPath string
+
 	// datepicker is the in-process calendar popup surface.
 	datepicker     *datepickerPopup
 	datepickerOpen bool
@@ -107,6 +114,10 @@ type Config struct {
 	// Notifier pushes event-reminder notifications (e.g. D-Bus). Optional.
 	Notifier services.Notifier
 
+	// CalendarSyncLogPath receives append-only calendar sync audit logs.
+	// Empty uses /tmp/calendar_sync.log.
+	CalendarSyncLogPath string
+
 	// TrayHost manages the system tray lifecycle (Start/Stop).
 	// When nil, no tray host is available.
 	TrayHost interface {
@@ -130,33 +141,38 @@ func New(cfg Config) (*App, error) {
 	if mp == "" {
 		mp = DefaultDiskMountPoint
 	}
+	calendarLogPath := cfg.CalendarSyncLogPath
+	if calendarLogPath == "" {
+		calendarLogPath = defaultCalendarSyncLogPath
+	}
 	app := &App{
-		Workspace:       NewWorkspace(cfg.WMService),
-		CPU:             NewCPU(),
-		RAM:             NewRAM(),
-		Disk:            NewDisk(),
-		Battery:         NewBattery(),
-		Notifications:   NewNotifications(cfg.NotificationService),
-		Volume:          NewVolume(cfg.VolumeService),
-		Microphone:      NewMicrophone(cfg.MicService),
-		DateTime:        NewDateTime(),
-		TrayBar:         NewTrayBar(cfg.TrayService),
-		wmSvc:           cfg.WMService,
-		cpuSvc:          cfg.CPUService,
-		ramSvc:          cfg.RAMService,
-		diskSvc:         cfg.DiskService,
-		batterySvc:      cfg.BatteryService,
-		notificationSvc: cfg.NotificationService,
-		volumeSvc:       cfg.VolumeService,
-		micSvc:          cfg.MicService,
-		clockSvc:        cfg.ClockService,
-		traySvc:         cfg.TrayService,
-		calendarSvc:     cfg.CalendarService,
-		notifier:        cfg.Notifier,
-		trayHost:        cfg.TrayHost,
-		monitorService:  cfg.MonitorService,
-		diskMountPoint:  mp,
-		datepicker:      newDatepickerPopup(time.Time{}, nil),
+		Workspace:           NewWorkspace(cfg.WMService),
+		CPU:                 NewCPU(),
+		RAM:                 NewRAM(),
+		Disk:                NewDisk(),
+		Battery:             NewBattery(),
+		Notifications:       NewNotifications(cfg.NotificationService),
+		Volume:              NewVolume(cfg.VolumeService),
+		Microphone:          NewMicrophone(cfg.MicService),
+		DateTime:            NewDateTime(),
+		TrayBar:             NewTrayBar(cfg.TrayService),
+		wmSvc:               cfg.WMService,
+		cpuSvc:              cfg.CPUService,
+		ramSvc:              cfg.RAMService,
+		diskSvc:             cfg.DiskService,
+		batterySvc:          cfg.BatteryService,
+		notificationSvc:     cfg.NotificationService,
+		volumeSvc:           cfg.VolumeService,
+		micSvc:              cfg.MicService,
+		clockSvc:            cfg.ClockService,
+		traySvc:             cfg.TrayService,
+		calendarSvc:         cfg.CalendarService,
+		notifier:            cfg.Notifier,
+		trayHost:            cfg.TrayHost,
+		monitorService:      cfg.MonitorService,
+		diskMountPoint:      mp,
+		calendarSyncLogPath: calendarLogPath,
+		datepicker:          newDatepickerPopup(time.Time{}, nil),
 	}
 
 	// Wire DateTime open callback after app is fully constructed.
@@ -275,8 +291,12 @@ func (b *App) Mount(ctx context.Context) error {
 	return nil
 }
 
-// Unmount is a no-op; poll goroutines exit via ctx cancellation from the framework.
-func (b *App) Unmount() error { return nil }
+// Unmount stops app-owned background jobs. Framework cancellation also stops
+// poll goroutines, but Close may run before that cancellation in launch paths.
+func (b *App) Unmount() error {
+	b.stopCalendarSyncWorker()
+	return nil
+}
 
 // runPollers starts grouped poll goroutines.
 func (b *App) runPollers(ctx context.Context) {
@@ -291,10 +311,9 @@ func (b *App) runPollers(ctx context.Context) {
 		}
 	})
 
-	// ── calendar: initial sync, then every 5 minutes ──
+	// ── calendar: one serial background worker; initial sync, then every 5 minutes ──
 	if b.calendarSvc != nil {
-		go b.syncCalendars()
-		go pollEvery(ctx, calendarSyncInterval, func() { b.syncCalendars() })
+		b.startCalendarSyncWorker(ctx)
 		go b.runCalendarAnimation(ctx)
 	}
 
@@ -368,24 +387,35 @@ const calendarAnimInterval = 16 * time.Millisecond
 
 // syncCalendars runs one sync pass and reflects the outcome into the datetime
 // segment's status dot. Safe to call from a goroutine.
-func (b *App) syncCalendars() {
+func (b *App) syncCalendars() error {
 	if b.calendarSvc == nil {
-		return
+		return nil
 	}
-	if err := b.calendarSvc.Sync(); err != nil {
+	err := b.calendarSvc.Sync()
+	if err != nil {
 		core.EmitError("calendar sync", err)
 	}
 	if b.DateTime.Status != nil {
 		b.DateTime.Status.Set(b.calendarSvc.Status())
 	}
 	b.checkReminders(time.Now())
+	return err
 }
 
-// forceSyncCalendar triggers an out-of-band sync (popup button). Cancels
-// nothing: the engine is single-goroutine-safe via its internal mutex; an
-// in-flight sync and a forced one simply serialize.
+// forceSyncCalendar requests an out-of-band sync (popup button). The calendar
+// worker serializes forced and periodic syncs so CalendarService.Sync has one
+// caller at a time.
 func (b *App) forceSyncCalendar() {
-	go b.syncCalendars()
+	b.calendarSyncMu.Lock()
+	ch := b.calendarForceSyncCh
+	b.calendarSyncMu.Unlock()
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 // checkReminders evaluates upcoming events against the clock: it sets the
@@ -506,8 +536,9 @@ func (b *App) WindowPlacement() core.WindowPlacement { return core.PlaceBarBotto
 // NodeIdentity returns the instance key for event routing.
 func (b *App) NodeIdentity() string { return "bar" }
 
-// Close releases resources including the tray host.
+// Close releases resources including calendar background sync and the tray host.
 func (b *App) Close() error {
+	b.stopCalendarSyncWorker()
 	if b.trayHost != nil {
 		if err := b.trayHost.Stop(); err != nil {
 			core.EmitError("tray stop", err)
