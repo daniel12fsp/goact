@@ -279,6 +279,7 @@ var (
 		ui.Background(ui.RGBA(0, 0, 0, 0)),
 		ui.Foreground(ui.RGB(94, 234, 212)),
 		ui.FontSize(12),
+		ui.TextWrap(styles.TextWrapWrap),
 	)
 	datepickerDetailLinkHoverStyle = ui.Extend(datepickerDetailLinkStyle,
 		ui.Foreground(ui.RGB(144, 205, 244)),

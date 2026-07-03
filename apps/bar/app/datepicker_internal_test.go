@@ -328,6 +328,53 @@ func TestPopupRender_UTCEventShowsOnLocalSelectedDate(t *testing.T) {
 	}
 }
 
+func TestPopupRender_EventDetailEventsSortedByStartTime(t *testing.T) {
+	date := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
+	occs := []calendar.Occurrence{
+		{
+			Event: calendar.Event{Summary: "Late"},
+			Start: date.Add(16 * time.Hour),
+			End:   date.Add(17 * time.Hour),
+		},
+		{
+			Event: calendar.Event{Summary: "Early"},
+			Start: date.Add(9 * time.Hour),
+			End:   date.Add(10 * time.Hour),
+		},
+		{
+			Event: calendar.Event{Summary: "Noon"},
+			Start: date.Add(12 * time.Hour),
+			End:   date.Add(13 * time.Hour),
+		},
+	}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.selected.Set(date)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	cases := []struct {
+		key  string
+		want string
+	}{
+		{datepickerSurfaceID + ":event:0:name", "Early"},
+		{datepickerSurfaceID + ":event:1:name", "Noon"},
+		{datepickerSurfaceID + ":event:2:name", "Late"},
+	}
+	for idx, tc := range cases {
+		name := findNodeByKey(root, tc.key)
+		if name == nil {
+			t.Fatalf("event name %d not found", idx)
+		}
+		props, ok := name.Props.(*ui.TextProps)
+		if !ok {
+			t.Fatalf("event name %d props = %T, want *ui.TextProps", idx, name.Props)
+		}
+		if props.Content != tc.want {
+			t.Fatalf("event name %d = %q, want %q", idx, props.Content, tc.want)
+		}
+	}
+}
+
 func TestPopupRender_EventDetailPanelRenders(t *testing.T) {
 	occs := []calendar.Occurrence{{
 		Event: calendar.Event{
@@ -501,10 +548,11 @@ func TestPopupRender_OpenPreservesSelectedDate(t *testing.T) {
 
 func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	var openedURL string
+	url := "https://example.com/release/notes/with/a/very/long/path/that/must/wrap"
 	occs := []calendar.Occurrence{{
 		Event: calendar.Event{
 			Summary:     "Release",
-			Description: "Check https://example.com/release for details",
+			Description: "Check " + url + " for details",
 		},
 		Start: time.Date(2026, 6, 25, 14, 0, 0, 0, time.UTC),
 		End:   time.Date(2026, 6, 25, 15, 0, 0, 0, time.UTC),
@@ -517,7 +565,7 @@ func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
 
 	// Find the link button by searching for a button with matching label.
-	link := findButtonByLabel(root, "https://example.com/release")
+	link := findButtonByLabel(root, url)
 	if link == nil {
 		t.Fatal("link button not found")
 	}
@@ -525,12 +573,21 @@ func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	if !ok {
 		t.Fatalf("link props = %T, want *ui.ButtonProps", link.Props)
 	}
+	if bp.Style.TextWrap != styles.TextWrapWrap {
+		t.Fatalf("link TextWrap = %v, want TextWrapWrap", bp.Style.TextWrap)
+	}
+	if link.Item == nil {
+		t.Fatal("link item not found")
+	}
+	if link.Item.Height <= datepickerDetailTextLineH {
+		t.Fatalf("link height = %.1f, want multiline height > %.1f", link.Item.Height, datepickerDetailTextLineH)
+	}
 	if bp.OnClick == nil {
 		t.Fatal("link must have OnClick handler")
 	}
 	bp.OnClick()
-	if openedURL != "https://example.com/release" {
-		t.Fatalf("openURL called with %q, want %q", openedURL, "https://example.com/release")
+	if openedURL != url {
+		t.Fatalf("openURL called with %q, want %q", openedURL, url)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -304,6 +305,27 @@ func (p *datepickerPopup) eventsOnDate(date time.Time) []calendar.Occurrence {
 			out = append(out, o)
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		left := out[i]
+		right := out[j]
+		if left.AllDay != right.AllDay {
+			return left.AllDay
+		}
+		leftStart := left.Start.In(loc)
+		rightStart := right.Start.In(loc)
+		if !leftStart.Equal(rightStart) {
+			return leftStart.Before(rightStart)
+		}
+		leftEnd := left.End.In(loc)
+		rightEnd := right.End.In(loc)
+		if !leftEnd.Equal(rightEnd) {
+			return leftEnd.Before(rightEnd)
+		}
+		if left.Event.Summary != right.Event.Summary {
+			return left.Event.Summary < right.Event.Summary
+		}
+		return left.Event.UID < right.Event.UID
+	})
 	return out
 }
 
@@ -516,7 +538,7 @@ func (p *datepickerPopup) renderLink(url string, width float64) *ui.Node {
 		ui.WithHover(datepickerDetailLinkHoverStyle),
 		ui.WithCursor(cursor.Hand),
 		ui.ItemWidth(width),
-		ui.ItemHeight(datepickerDetailTextLineH),
+		ui.ItemHeight(wrappedTextHeight(url, width, datepickerDetailTextLineH)),
 		ui.OnClick(func() {
 			if p.openURL != nil {
 				p.openURL(url)
@@ -583,7 +605,7 @@ func descriptionHeight(desc string, width float64) float64 {
 			height += wrappedTextHeight(desc[pos:m[0]], width, datepickerDetailTextLineH)
 			parts++
 		}
-		height += datepickerDetailTextLineH
+		height += wrappedTextHeight(desc[m[0]:m[1]], width, datepickerDetailTextLineH)
 		parts++
 		pos = m[1]
 	}
