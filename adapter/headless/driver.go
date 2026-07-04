@@ -49,6 +49,18 @@ type Driver struct {
 	width  int
 	height int
 
+	// Window placement state. Headless does not invent monitor geometry;
+	// position is valid only after Init receives explicit MonitorW/MonitorH.
+	placement     core.WindowPlacement
+	windowX       int
+	windowY       int
+	positionValid bool
+	monitorX      int
+	monitorY      int
+	monitorW      int
+	monitorH      int
+	monitorValid  bool
+
 	// DPI configuration.
 	dpi DPI
 
@@ -117,7 +129,45 @@ func (d *Driver) Init(config core.WindowConfig) error {
 	d.frontBuf = NewPixelBuffer(d.width, d.height)
 	d.backBuf = NewPixelBuffer(d.width, d.height)
 
+	d.monitorX = config.MonitorX
+	d.monitorY = config.MonitorY
+	d.monitorW = config.MonitorW
+	d.monitorH = config.MonitorH
+	d.monitorValid = config.MonitorW > 0 && config.MonitorH > 0
+	d.positionValid = d.monitorValid
+	if d.positionValid {
+		pos := core.ComputeWindowPosition(config.MonitorW, config.MonitorH, config.Width, config.Height, d.placement)
+		d.windowX = config.MonitorX + pos.X
+		d.windowY = config.MonitorY + pos.Y
+	} else {
+		d.windowX = 0
+		d.windowY = 0
+	}
+
 	return nil
+}
+
+// SetPlacement sets the window placement strategy used during Init.
+func (d *Driver) SetPlacement(p core.WindowPlacement) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.placement = p
+}
+
+// Position returns the computed window origin. ok is false until Init receives
+// explicit valid monitor geometry.
+func (d *Driver) Position() (x, y int, ok bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.windowX, d.windowY, d.positionValid
+}
+
+// MonitorGeometry returns the explicit monitor geometry passed to Init. ok is
+// false when no valid monitor dimensions were provided.
+func (d *Driver) MonitorGeometry() (x, y, w, h int, ok bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.monitorX, d.monitorY, d.monitorW, d.monitorH, d.monitorValid
 }
 
 // Poll drains the event queue and returns all queued events.
@@ -368,6 +418,15 @@ func (d *Driver) Reset() {
 
 	d.width = core.DefaultWindowWidth
 	d.height = core.DefaultWindowHeight
+	d.placement = core.PlaceCentered
+	d.windowX = 0
+	d.windowY = 0
+	d.positionValid = false
+	d.monitorX = 0
+	d.monitorY = 0
+	d.monitorW = 0
+	d.monitorH = 0
+	d.monitorValid = false
 	d.dpi = DPI{X: defaultDPI, Y: defaultDPI}
 	d.frontBuf = NewPixelBuffer(d.width, d.height)
 	d.backBuf = NewPixelBuffer(d.width, d.height)

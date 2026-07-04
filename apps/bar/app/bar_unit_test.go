@@ -10,6 +10,7 @@ import (
 	"toolkit/flex"
 	toolkitimage "toolkit/image"
 	"toolkit/layout"
+	"toolkit/render"
 	"toolkit/ui"
 )
 
@@ -1156,6 +1157,80 @@ func TestApp_DatepickerSurfaceLifecycle(t *testing.T) {
 	}
 }
 
+func TestApp_DatepickerClickUsesClickedMonitorAfterOtherSurfaceRender(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{
+		MonitorService: newFakeMonitorService(
+			appservices.MonitorInfo{ID: "eDP-1", X: 0, Y: 0, W: 1920, H: 1080, Primary: true},
+			appservices.MonitorInfo{ID: "HDMI-1", X: 1920, Y: 0, W: 2560, H: 1440, Primary: false},
+		),
+	})
+
+	hdmiTree, _, err := ui.ConvertWithMountScope(
+		bar.RenderSurface("HDMI-1", flex.Rect{Width: 2560, Height: 36}),
+		context.Background(),
+		nil,
+		nil,
+		ui.NewMountScope(),
+	)
+	if err != nil {
+		t.Fatalf("convert HDMI-1 surface: %v", err)
+	}
+	_ = bar.RenderSurface("eDP-1", flex.Rect{Width: 1920, Height: 36})
+
+	clickDateTimeInTree(t, hdmiTree)
+
+	if !containsDatepickerSurface(bar.SurfaceIDs()) {
+		t.Fatalf("SurfaceIDs after HDMI-1 click = %v, want datepicker", bar.SurfaceIDs())
+	}
+	x, y, w, h := bar.SurfaceGeometry("datepicker")
+	if x != 1920 || y != 0 || w != 2560 || h != 1440 {
+		t.Fatalf("datepicker geometry after HDMI-1 click = (%d,%d,%d,%d), want (1920,0,2560,1440)", x, y, w, h)
+	}
+}
+
+func TestApp_DatepickerClickUsesFreshDateTimeCacheForEachMonitor(t *testing.T) {
+	t.Parallel()
+	bar := newTestBar(t, barapp.Config{
+		MonitorService: newFakeMonitorService(
+			appservices.MonitorInfo{ID: "eDP-1", X: 0, Y: 0, W: 1920, H: 1080, Primary: true},
+			appservices.MonitorInfo{ID: "HDMI-1", X: 1920, Y: 0, W: 2560, H: 1440, Primary: false},
+		),
+	})
+	scope := ui.NewMountScope()
+
+	_, _, err := ui.ConvertWithMountScope(
+		bar.RenderSurface("HDMI-1", flex.Rect{Width: 2560, Height: 36}),
+		context.Background(),
+		nil,
+		nil,
+		scope,
+	)
+	if err != nil {
+		t.Fatalf("convert HDMI-1 surface: %v", err)
+	}
+	edpTree, _, err := ui.ConvertWithMountScope(
+		bar.RenderSurface("eDP-1", flex.Rect{Width: 1920, Height: 36}),
+		context.Background(),
+		nil,
+		nil,
+		scope,
+	)
+	if err != nil {
+		t.Fatalf("convert eDP-1 surface: %v", err)
+	}
+
+	clickDateTimeInTree(t, edpTree)
+
+	if !containsDatepickerSurface(bar.SurfaceIDs()) {
+		t.Fatalf("SurfaceIDs after eDP-1 click = %v, want datepicker", bar.SurfaceIDs())
+	}
+	x, y, w, h := bar.SurfaceGeometry("datepicker")
+	if x != 0 || y != 0 || w != 1920 || h != 1080 {
+		t.Fatalf("datepicker geometry after eDP-1 click = (%d,%d,%d,%d), want (0,0,1920,1080)", x, y, w, h)
+	}
+}
+
 func TestApp_DatepickerSecondDateTimeClickCloses(t *testing.T) {
 	t.Parallel()
 	bar := newTestBar(t, barapp.Config{})
@@ -1176,6 +1251,23 @@ func TestApp_DatepickerSecondDateTimeClickCloses(t *testing.T) {
 	if containsDatepickerSurface(bar.SurfaceIDs()) {
 		t.Fatalf("SurfaceIDs after second click = %v, want datepicker gone", bar.SurfaceIDs())
 	}
+}
+
+func clickDateTimeInTree(t *testing.T, tree render.RenderTree) {
+	t.Helper()
+	dt := findRenderNode(&tree.Root, render.InstanceKey("bar:datetime"))
+	if dt == nil {
+		t.Fatal("datetime node not found")
+	}
+	clickID, ok := dt.EventActions["click"]
+	if !ok {
+		t.Fatal("expected datetime row to have click action")
+	}
+	click, ok := tree.HandlerMap[clickID]
+	if !ok {
+		t.Fatalf("click handler %q not found", clickID)
+	}
+	click(nil)
 }
 
 func containsDatepickerSurface(ids []string) bool {

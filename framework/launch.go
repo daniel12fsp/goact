@@ -295,7 +295,9 @@ func bootstrap(cfg core.LaunchConfig, app core.AppDefinition) (core.Driver, int,
 	var driver core.Driver
 	switch cfg.Mode {
 	case core.ModeHeadless:
-		driver = headlessdriver.NewDriver(wPx, hPx)
+		d := headlessdriver.NewDriver(wPx, hPx)
+		d.SetPlacement(placement)
+		driver = d
 	default:
 		d := x11driver.NewDriver()
 		d.SetPlacement(placement)
@@ -788,7 +790,9 @@ func createSurfaceWindow(app core.MultiSurfaceApp, cfg core.LaunchConfig, id str
 	var driver core.Driver
 	switch cfg.Mode {
 	case core.ModeHeadless:
-		driver = headlessdriver.NewDriver(wPx, hPx)
+		d := headlessdriver.NewDriver(wPx, hPx)
+		d.SetPlacement(placement)
+		driver = d
 	default:
 		d := x11driver.NewDriver()
 		d.SetPlacement(placement)

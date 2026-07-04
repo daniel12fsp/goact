@@ -266,11 +266,14 @@ func (w *X11Window) SetCloseProtocol() {
 	}
 }
 
-// SetFloating sets _NET_WM_WINDOW_TYPE to _NET_WM_WINDOW_TYPE_SPLASH
-// to hint the WM to treat this window as an undecorated floating popup.
-// Must be called before Map for the WM to respect it.
+// SetFloating hints the WM to treat this window as an undecorated utility
+// popup. Avoid _NET_WM_WINDOW_TYPE_SPLASH: several WMs re-center splash
+// windows themselves, often against the full virtual desktop instead of the
+// selected monitor. Must be called before Map for the WM to respect it.
 func (w *X11Window) SetFloating() {
-	w.setWindowType("_NET_WM_WINDOW_TYPE_SPLASH")
+	w.setWindowType("_NET_WM_WINDOW_TYPE_UTILITY")
+	w.setNoDecorations()
+	w.setWindowState("_NET_WM_STATE_ABOVE")
 }
 
 // SetDockType sets _NET_WM_WINDOW_TYPE to _NET_WM_WINDOW_TYPE_DOCK.
@@ -286,24 +289,21 @@ func (w *X11Window) setWindowType(typeAtomName string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	netWMWindowType, err := xproto.InternAtom(w.conn, false, 19, "_NET_WM_WINDOW_TYPE").Reply()
-	if err != nil || netWMWindowType == nil {
-		return
-	}
-	typeAtom, err := xproto.InternAtom(w.conn, false, uint16(len(typeAtomName)), typeAtomName).Reply()
-	if err != nil || typeAtom == nil {
+	netWMWindowType := internAtom(w.conn, "_NET_WM_WINDOW_TYPE")
+	typeAtom := internAtom(w.conn, typeAtomName)
+	if netWMWindowType == 0 || typeAtom == 0 {
 		return
 	}
 
 	// Atom data: 32-bit, single atom value.
 	propData := make([]byte, 4)
-	binary.LittleEndian.PutUint32(propData, uint32(typeAtom.Atom))
+	binary.LittleEndian.PutUint32(propData, uint32(typeAtom))
 
-	err = xproto.ChangePropertyChecked(
+	err := xproto.ChangePropertyChecked(
 		w.conn,
 		xproto.PropModeReplace,
 		w.window,
-		netWMWindowType.Atom,
+		netWMWindowType,
 		xproto.AtomAtom,
 		32,
 		1,
@@ -311,6 +311,69 @@ func (w *X11Window) setWindowType(typeAtomName string) {
 	).Check()
 	// Non-critical: WM may not support _NET_WM_WINDOW_TYPE.
 	_ = err
+}
+
+func (w *X11Window) setWindowState(stateAtomName string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	netWMState := internAtom(w.conn, "_NET_WM_STATE")
+	stateAtom := internAtom(w.conn, stateAtomName)
+	if netWMState == 0 || stateAtom == 0 {
+		return
+	}
+
+	propData := make([]byte, 4)
+	binary.LittleEndian.PutUint32(propData, uint32(stateAtom))
+	err := xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		netWMState,
+		xproto.AtomAtom,
+		32,
+		1,
+		propData,
+	).Check()
+	// Non-critical: WM may not support _NET_WM_STATE.
+	_ = err
+}
+
+func (w *X11Window) setNoDecorations() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	motifHints := internAtom(w.conn, "_MOTIF_WM_HINTS")
+	if motifHints == 0 {
+		return
+	}
+
+	// _MOTIF_WM_HINTS: flags, functions, decorations, input_mode, status.
+	// flags=MWM_HINTS_DECORATIONS (1<<1), decorations=0 disables WM chrome
+	// without asking the WM to reposition the window like splash/dialog types do.
+	propData := make([]byte, 20)
+	binary.LittleEndian.PutUint32(propData[0:4], 1<<1)
+	binary.LittleEndian.PutUint32(propData[8:12], 0)
+	err := xproto.ChangePropertyChecked(
+		w.conn,
+		xproto.PropModeReplace,
+		w.window,
+		motifHints,
+		motifHints,
+		32,
+		5,
+		propData,
+	).Check()
+	// Non-critical: WM may ignore Motif decoration hints.
+	_ = err
+}
+
+func internAtom(conn *xgb.Conn, name string) xproto.Atom {
+	reply, err := xproto.InternAtom(conn, false, uint16(len(name)), name).Reply()
+	if err != nil || reply == nil {
+		return 0
+	}
+	return reply.Atom
 }
 
 // SetStrutBottom sets _NET_WM_STRUT_PARTIAL to reserve screen space

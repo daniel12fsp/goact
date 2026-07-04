@@ -53,6 +53,46 @@ func TestInitAppliesWindowConfig(t *testing.T) {
 	}
 }
 
+func TestInitComputesPositionFromExplicitMonitor(t *testing.T) {
+	d := NewDriver(0, 0)
+	d.SetPlacement(core.PlaceFloatingCentered)
+	err := d.Init(core.WindowConfig{Width: 600, Height: 600, MonitorX: 10, MonitorY: 20, MonitorW: 1024, MonitorH: 768})
+	if err != nil {
+		t.Fatalf("Init returned error: %v", err)
+	}
+
+	x, y, ok := d.Position()
+	if !ok {
+		t.Fatal("Position ok = false, want true")
+	}
+	if x != 222 || y != 104 {
+		t.Fatalf("Position = (%d,%d), want (222,104)", x, y)
+	}
+
+	mx, my, mw, mh, ok := d.MonitorGeometry()
+	if !ok {
+		t.Fatal("MonitorGeometry ok = false, want true")
+	}
+	if mx != 10 || my != 20 || mw != 1024 || mh != 768 {
+		t.Fatalf("MonitorGeometry = (%d,%d,%d,%d), want (10,20,1024,768)", mx, my, mw, mh)
+	}
+}
+
+func TestInitWithoutExplicitMonitorHasNoPosition(t *testing.T) {
+	d := NewDriver(0, 0)
+	d.SetPlacement(core.PlaceFloatingCentered)
+	if err := d.Init(core.WindowConfig{Width: 600, Height: 600}); err != nil {
+		t.Fatalf("Init returned error: %v", err)
+	}
+
+	if x, y, ok := d.Position(); ok {
+		t.Fatalf("Position = (%d,%d,true), want ok=false", x, y)
+	}
+	if mx, my, mw, mh, ok := d.MonitorGeometry(); ok {
+		t.Fatalf("MonitorGeometry = (%d,%d,%d,%d,true), want ok=false", mx, my, mw, mh)
+	}
+}
+
 func TestInitError(t *testing.T) {
 	d := NewDriver(0, 0)
 	sentinel := errors.New("init failed")

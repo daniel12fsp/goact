@@ -28,6 +28,7 @@ type DateTime struct {
 	monitorFilter string
 
 	lastTime, lastStatus, lastAnim, lastImminent int
+	lastMonitorFilter                            string
 	cached                                       *ui.Node
 }
 
@@ -72,6 +73,7 @@ func (d *DateTime) Render(_ interface{}) *ui.Node {
 		return d.cached
 	}
 	d.snapshot()
+	monitorID := d.monitorFilter
 
 	children := make([]ui.NodeChild, 0, 2)
 	if d.Status != nil {
@@ -87,7 +89,7 @@ func (d *DateTime) Render(_ interface{}) *ui.Node {
 		ui.WithInstanceKey("bar:datetime"),
 		ui.OnClick(func() {
 			if d.onOpen != nil {
-				d.onOpen(d.monitorFilter)
+				d.onOpen(monitorID)
 			}
 		}),
 	}, children...)
@@ -128,7 +130,8 @@ func (d *DateTime) changed() bool {
 	return d.Time.Generation() != d.lastTime ||
 		statusGen != d.lastStatus ||
 		d.anim.Generation() != d.lastAnim ||
-		d.imminentGen != d.lastImminent
+		d.imminentGen != d.lastImminent ||
+		d.monitorFilter != d.lastMonitorFilter
 }
 
 func (d *DateTime) snapshot() {
@@ -138,6 +141,7 @@ func (d *DateTime) snapshot() {
 	}
 	d.lastAnim = d.anim.Generation()
 	d.lastImminent = d.imminentGen
+	d.lastMonitorFilter = d.monitorFilter
 }
 
 // blinkOn toggles ~2Hz using the animation counter (Tick cadence is ~16ms).

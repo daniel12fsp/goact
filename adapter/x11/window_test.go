@@ -3,8 +3,11 @@
 package x11
 
 import (
+	"encoding/binary"
 	"errors"
 	"testing"
+
+	"github.com/BurntSushi/xgb/xproto"
 
 	"toolkit/testkit"
 )
@@ -86,6 +89,63 @@ func TestNewWindowUnderXvfb(t *testing.T) {
 
 	if err := w.Unmap(); err != nil {
 		t.Fatalf("Unmap: %v", err)
+	}
+}
+
+func TestSetFloatingUsesUtilityTypeAndNoDecorations(t *testing.T) {
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	if err := xh.Start(); err != nil {
+		if errors.Is(err, testkit.ErrXvfbUnavailable) {
+			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
+		}
+		t.Fatalf("XvfbHarness.Start: %v", err)
+	}
+	defer xh.Close()
+	t.Setenv("DISPLAY", xh.Display())
+
+	conn, screen, err := OpenX11Display("")
+	if err != nil {
+		t.Fatalf("OpenX11Display: %v", err)
+	}
+	defer conn.Close()
+
+	w, err := NewX11Window(conn, screen, 212, 84, 600, 600, "floating-test", false)
+	if err != nil {
+		t.Fatalf("NewX11Window: %v", err)
+	}
+	defer w.Destroy()
+	w.SetFloating()
+
+	windowType := internAtom(conn, "_NET_WM_WINDOW_TYPE")
+	utilityType := internAtom(conn, "_NET_WM_WINDOW_TYPE_UTILITY")
+	splashType := internAtom(conn, "_NET_WM_WINDOW_TYPE_SPLASH")
+	prop, err := xproto.GetProperty(conn, false, w.Window(), windowType, xproto.AtomAtom, 0, 1).Reply()
+	if err != nil {
+		t.Fatalf("GetProperty _NET_WM_WINDOW_TYPE: %v", err)
+	}
+	if prop == nil || len(prop.Value) < 4 {
+		t.Fatal("missing _NET_WM_WINDOW_TYPE property")
+	}
+	gotType := xproto.Atom(binary.LittleEndian.Uint32(prop.Value[:4]))
+	if gotType != utilityType {
+		t.Fatalf("window type atom = %d, want utility atom %d", gotType, utilityType)
+	}
+	if gotType == splashType {
+		t.Fatal("window type is splash; WMs may recenter splash windows across the virtual desktop")
+	}
+
+	motif := internAtom(conn, "_MOTIF_WM_HINTS")
+	prop, err = xproto.GetProperty(conn, false, w.Window(), motif, motif, 0, 5).Reply()
+	if err != nil {
+		t.Fatalf("GetProperty _MOTIF_WM_HINTS: %v", err)
+	}
+	if prop == nil || len(prop.Value) < 12 {
+		t.Fatal("missing _MOTIF_WM_HINTS property")
+	}
+	flags := binary.LittleEndian.Uint32(prop.Value[0:4])
+	decorations := binary.LittleEndian.Uint32(prop.Value[8:12])
+	if flags&(1<<1) == 0 || decorations != 0 {
+		t.Fatalf("motif hints flags=%d decorations=%d, want decorations disabled", flags, decorations)
 	}
 }
 

@@ -18,10 +18,7 @@ type ScreenGeometry struct {
 }
 
 // WindowPosition describes where to place a window on screen.
-type WindowPosition struct {
-	X int
-	Y int
-}
+type WindowPosition = core.WindowPosition
 
 // ComputePosition computes the on-screen (X, Y) position for a window
 // of the given dimensions and placement strategy.
@@ -36,40 +33,7 @@ type WindowPosition struct {
 // When the window is larger than the screen area, the position clamps
 // to (0, 0) to keep the origin visible.
 func ComputePosition(screenW, screenH, winW, winH int, placement core.WindowPlacement) WindowPosition {
-	const bottomRightMargin = 8
-	const bottomRightBarGap = 44 // bar height (36px) + margin (8px)
-
-	switch placement {
-	case core.PlaceBarBottomLeft:
-		x := 0
-		y := screenH - winH
-		if y < 0 {
-			y = 0
-		}
-		return WindowPosition{X: x, Y: y}
-
-	case core.PlaceFloatingBottomRight:
-		x := screenW - winW - bottomRightMargin
-		y := screenH - winH - bottomRightBarGap
-		if x < 0 {
-			x = 0
-		}
-		if y < 0 {
-			y = 0
-		}
-		return WindowPosition{X: x, Y: y}
-
-	default: // PlaceCentered, PlaceFloatingCentered
-		x := (screenW - winW) / 2
-		y := (screenH - winH) / 2
-		if x < 0 {
-			x = 0
-		}
-		if y < 0 {
-			y = 0
-		}
-		return WindowPosition{X: x, Y: y}
-	}
+	return core.ComputeWindowPosition(screenW, screenH, winW, winH, placement)
 }
 
 // DefaultScreenSize returns a sensible fallback screen geometry when

@@ -9,6 +9,8 @@ import (
 	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
+	"github.com/BurntSushi/xgb/randr"
+	"github.com/BurntSushi/xgb/xinerama"
 	"github.com/BurntSushi/xgb/xproto"
 
 	adapter "toolkit/adapter/headless"
@@ -135,28 +137,26 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		return ferror.Errorf("x11", "Init", "atom_lookup", err)
 	}
 
-	// Determine screen geometry and window position.
-	screenW, screenH := resolveScreenGeometry(conn, screen, config)
+	// Determine monitor geometry and window position. Floating popups must be
+	// centered in one monitor, not in the full virtual desktop spanning all
+	// monitors.
+	monitor := resolveMonitorGeometry(conn, screen, config)
 
 	placement := d.placement
-	// Bar windows span the full screen width regardless of the
-	// resolved percentage base (which defaults to 1920 and may
-	// not match the actual display).
+	// Bar windows span the monitor width regardless of the resolved percentage
+	// base (which defaults to 1920 and may not match the actual display).
 	if placement == core.PlaceBarBottomLeft {
-		config.Width = screenW
-		d.cfg.Width = screenW
+		config.Width = monitor.w
+		d.cfg.Width = monitor.w
 	}
 	// Floating windows request ARGB visual for compositor transparency.
 	if isFloatingPlacement(placement) {
 		config.ARGBVisual = true
 		d.cfg.ARGBVisual = true
 	}
-	pos := ComputePosition(screenW, screenH, config.Width, config.Height, placement)
-	// Offset by monitor position within virtual screen.
-	if config.MonitorW > 0 {
-		pos.X += config.MonitorX
-		pos.Y += config.MonitorY
-	}
+	pos := ComputePosition(monitor.w, monitor.h, config.Width, config.Height, placement)
+	pos.X += monitor.x
+	pos.Y += monitor.y
 
 	w, err := NewX11Window(conn, screen, pos.X, pos.Y, config.Width, config.Height, config.Title, config.ARGBVisual)
 	if err != nil {
@@ -1113,13 +1113,39 @@ func xgbEventToX11Event(ev xgb.Event) *X11Event {
 	}
 }
 
-// resolveScreenGeometry returns the effective screen dimensions for window
-// positioning. When config.MonitorW > 0, the per-monitor geometry is used.
-// Otherwise the primary screen is queried via X11.
-func resolveScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo, config core.WindowConfig) (int, int) {
-	if config.MonitorW > 0 {
-		return config.MonitorW, config.MonitorH
+type monitorGeometry struct {
+	x int
+	y int
+	w int
+	h int
+}
+
+// resolveMonitorGeometry returns the monitor area used for window positioning.
+// Explicit WindowConfig monitor geometry wins. Otherwise RandR/Xinerama monitor
+// geometry is used so popups center inside one physical monitor instead of the
+// full virtual desktop. The screen/workarea query is only a last fallback.
+func resolveMonitorGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo, config core.WindowConfig) monitorGeometry {
+	if config.MonitorW > 0 && config.MonitorH > 0 {
+		return monitorGeometry{x: config.MonitorX, y: config.MonitorY, w: config.MonitorW, h: config.MonitorH}
 	}
+
+	fallback := fallbackMonitorGeometry(conn, screen)
+	randrMonitors, primaryIdx := randrMonitorGeometries(conn, screen)
+	xineramaMonitors := xineramaMonitorGeometries(conn)
+	monitors := randrMonitors
+	if len(xineramaMonitors) > 1 && len(randrMonitors) <= 1 {
+		monitors = xineramaMonitors
+		primaryIdx = -1
+	}
+	if len(monitors) == 0 {
+		return fallback
+	}
+	activeX, activeY, activeOK := queryActiveWindowCenter(conn, screen)
+	px, py, pointerOK := queryRootPointer(conn, screen)
+	return chooseMonitorGeometry(monitors, activeX, activeY, activeOK, px, py, pointerOK, primaryIdx, fallback)
+}
+
+func fallbackMonitorGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo) monitorGeometry {
 	sw, sh, err := GetPrimaryScreenGeometry(conn, screen)
 	if err != nil || sw <= 0 {
 		sw = 1920
@@ -1127,5 +1153,137 @@ func resolveScreenGeometry(conn *xgb.Conn, screen *xproto.ScreenInfo, config cor
 	if err != nil || sh <= 0 {
 		sh = 1080
 	}
-	return sw, sh
+	return monitorGeometry{w: sw, h: sh}
+}
+
+func randrMonitorGeometries(conn *xgb.Conn, screen *xproto.ScreenInfo) ([]monitorGeometry, int) {
+	if conn == nil || screen == nil {
+		return nil, -1
+	}
+	if err := randr.Init(conn); err != nil {
+		return nil, -1
+	}
+	resources, err := randr.GetScreenResources(conn, screen.Root).Reply()
+	if err != nil {
+		return nil, -1
+	}
+	primaryOutput := randr.Output(0)
+	if primary, err := randr.GetOutputPrimary(conn, screen.Root).Reply(); err == nil && primary != nil {
+		primaryOutput = primary.Output
+	}
+
+	monitors := make([]monitorGeometry, 0, len(resources.Outputs))
+	primaryIdx := -1
+	for _, output := range resources.Outputs {
+		info, err := randr.GetOutputInfo(conn, output, 0).Reply()
+		if err != nil || info == nil || info.Connection != randr.ConnectionConnected || info.Crtc == 0 {
+			continue
+		}
+		crtcInfo, err := randr.GetCrtcInfo(conn, info.Crtc, 0).Reply()
+		if err != nil || crtcInfo == nil || crtcInfo.Width == 0 || crtcInfo.Height == 0 {
+			continue
+		}
+		if output == primaryOutput {
+			primaryIdx = len(monitors)
+		}
+		monitors = append(monitors, monitorGeometry{
+			x: int(crtcInfo.X),
+			y: int(crtcInfo.Y),
+			w: int(crtcInfo.Width),
+			h: int(crtcInfo.Height),
+		})
+	}
+	return monitors, primaryIdx
+}
+
+func xineramaMonitorGeometries(conn *xgb.Conn) []monitorGeometry {
+	if conn == nil {
+		return nil
+	}
+	if err := xinerama.Init(conn); err != nil {
+		return nil
+	}
+	reply, err := xinerama.QueryScreens(conn).Reply()
+	if err != nil || reply == nil {
+		return nil
+	}
+	monitors := make([]monitorGeometry, 0, len(reply.ScreenInfo))
+	for _, info := range reply.ScreenInfo {
+		if info.Width == 0 || info.Height == 0 {
+			continue
+		}
+		monitors = append(monitors, monitorGeometry{
+			x: int(info.XOrg),
+			y: int(info.YOrg),
+			w: int(info.Width),
+			h: int(info.Height),
+		})
+	}
+	return monitors
+}
+
+func queryActiveWindowCenter(conn *xgb.Conn, screen *xproto.ScreenInfo) (int, int, bool) {
+	if conn == nil || screen == nil {
+		return 0, 0, false
+	}
+	activeAtom, err := xproto.InternAtom(conn, false, 18, "_NET_ACTIVE_WINDOW").Reply()
+	if err != nil || activeAtom == nil {
+		return 0, 0, false
+	}
+	prop, err := xproto.GetProperty(conn, false, screen.Root, activeAtom.Atom, xproto.AtomWindow, 0, 1).Reply()
+	if err != nil || prop == nil || prop.Format != 32 || len(prop.Value) < 4 {
+		return 0, 0, false
+	}
+	win := xproto.Window(xgb.Get32(prop.Value[:4]))
+	if win == 0 {
+		return 0, 0, false
+	}
+	geo, err := xproto.GetGeometry(conn, xproto.Drawable(win)).Reply()
+	if err != nil || geo == nil || geo.Width == 0 || geo.Height == 0 {
+		return 0, 0, false
+	}
+	origin, err := xproto.TranslateCoordinates(conn, win, screen.Root, 0, 0).Reply()
+	if err != nil || origin == nil {
+		return 0, 0, false
+	}
+	return int(origin.DstX) + int(geo.Width)/2, int(origin.DstY) + int(geo.Height)/2, true
+}
+
+func queryRootPointer(conn *xgb.Conn, screen *xproto.ScreenInfo) (int, int, bool) {
+	if conn == nil || screen == nil {
+		return 0, 0, false
+	}
+	reply, err := xproto.QueryPointer(conn, screen.Root).Reply()
+	if err != nil || reply == nil {
+		return 0, 0, false
+	}
+	return int(reply.RootX), int(reply.RootY), true
+}
+
+func chooseMonitorGeometry(monitors []monitorGeometry, activeX, activeY int, activeOK bool, pointerX, pointerY int, pointerOK bool, primaryIdx int, fallback monitorGeometry) monitorGeometry {
+	if len(monitors) == 0 {
+		return fallback
+	}
+	if activeOK {
+		for _, mon := range monitors {
+			if pointInMonitor(activeX, activeY, mon) {
+				return mon
+			}
+		}
+	}
+	if pointerOK {
+		for _, mon := range monitors {
+			if pointInMonitor(pointerX, pointerY, mon) {
+				return mon
+			}
+		}
+	}
+	if primaryIdx >= 0 && primaryIdx < len(monitors) {
+		return monitors[primaryIdx]
+	}
+	return monitors[0]
+}
+
+func pointInMonitor(x, y int, mon monitorGeometry) bool {
+	return x >= mon.x && y >= mon.y && x < mon.x+mon.w && y < mon.y+mon.h
 }
