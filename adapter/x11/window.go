@@ -285,6 +285,75 @@ func (w *X11Window) SetDockType() {
 	w.setWindowType("_NET_WM_WINDOW_TYPE_DOCK")
 }
 
+// SetOverrideRedirect sets override-redirect on the window so the window
+// manager never manages, decorates, or repositions it. Must be called before
+// Map for the WM to treat the window as unmanaged from the start.
+//
+// Used for popups that must appear at an exact pixel position (e.g. the bar
+// datepicker under tiling WMs like i3 that otherwise reposition floating
+// windows and ignore the requested geometry).
+func (w *X11Window) SetOverrideRedirect() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.closed {
+		return ferror.Errorf("x11", "SetOverrideRedirect", "window_closed", nil)
+	}
+	return xproto.ChangeWindowAttributesChecked(
+		w.conn,
+		w.window,
+		xproto.CwOverrideRedirect,
+		[]uint32{1},
+	).Check()
+}
+
+// TakeInputFocus records the current input-focus window and revert mode, then
+// transfers keyboard focus to this window. Required for override-redirect
+// popups (which the WM never focuses) so keyboard navigation works. The
+// returned values are restored with RestoreInputFocus.
+func (w *X11Window) TakeInputFocus() (prev xproto.Window, revertTo byte, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.closed {
+		return 0, 0, ferror.Errorf("x11", "TakeInputFocus", "window_closed", nil)
+	}
+	rep, err := xproto.GetInputFocus(w.conn).Reply()
+	if err != nil {
+		return 0, 0, ferror.Errorf("x11", "TakeInputFocus", "get", err)
+	}
+	prev, revertTo = rep.Focus, rep.RevertTo
+	if err := xproto.SetInputFocusChecked(
+		w.conn,
+		xproto.InputFocusPointerRoot,
+		w.window,
+		xproto.TimeCurrentTime,
+	).Check(); err != nil {
+		return 0, 0, ferror.Errorf("x11", "TakeInputFocus", "set", err)
+	}
+	return prev, revertTo, nil
+}
+
+// RestoreInputFocus returns keyboard focus to the window captured by
+// TakeInputFocus. Must be called before Close, while the connection is live.
+func (w *X11Window) RestoreInputFocus(prev xproto.Window, revertTo byte) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.closed {
+		return nil
+	}
+	if err := xproto.SetInputFocusChecked(
+		w.conn,
+		revertTo,
+		prev,
+		xproto.TimeCurrentTime,
+	).Check(); err != nil {
+		return ferror.Errorf("x11", "RestoreInputFocus", "set", err)
+	}
+	return nil
+}
+
 func (w *X11Window) setWindowType(typeAtomName string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

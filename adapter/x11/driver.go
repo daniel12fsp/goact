@@ -68,6 +68,13 @@ type Driver struct {
 	stopCh  chan struct{}
 	pollWg  sync.WaitGroup
 
+	// Override-redirect popup focus state. Captured in Init so Close can
+	// restore keyboard focus to the previously focused window. hasPrevFocus is
+	// only set for override-redirect popups that successfully stole focus.
+	prevFocus    xproto.Window
+	prevRevertTo byte
+	hasPrevFocus bool
+
 	// Diagnostics counters.
 	presentCount  int
 	lastFrameTime time.Time
@@ -108,6 +115,56 @@ func (d *Driver) SetPlacement(p core.WindowPlacement) {
 
 func isFloatingPlacement(p core.WindowPlacement) bool {
 	return p == core.PlaceFloatingCentered || p == core.PlaceFloatingBottomRight
+}
+
+// isOverrideRedirectPlacement reports whether the placement must create an
+// override-redirect (WM-unmanaged) window pinned to its exact pixel position.
+// Applies to all floating popups (datepicker bottom-right; notification list
+// and searchtower launcher centered). Tiling WMs (i3, sway) reposition managed
+// floating windows and ignore the requested geometry; override-redirect
+// guarantees the position from ComputePosition is honored exactly. It does
+// NOT change any popup's coordinates.
+func isOverrideRedirectPlacement(p core.WindowPlacement) bool {
+	return p == core.PlaceFloatingBottomRight || p == core.PlaceFloatingCentered
+}
+
+// applyFloatingAttributes sets the pre-Map window attributes for floating
+// placements. Managed floating windows advertise their window type to the WM;
+// override-redirect popups set override-redirect instead so the WM never
+// manages or repositions them (required under tiling WMs like i3). On
+// override-redirect failure the window is closed and a wrapped error returned.
+func applyFloatingAttributes(w *X11Window, placement core.WindowPlacement) error {
+	if isOverrideRedirectPlacement(placement) {
+		if err := w.SetOverrideRedirect(); err != nil {
+			if cerr := w.Close(); cerr != nil {
+				return ferror.Errorf("x11", "Init", "override_redirect, close_also_failed", err)
+			}
+			return ferror.Errorf("x11", "Init", "override_redirect", err)
+		}
+		return nil
+	}
+	if isFloatingPlacement(placement) {
+		w.SetFloating()
+	}
+	return nil
+}
+
+// capturePopupFocus steals keyboard focus to an override-redirect popup and
+// records the previous focus for Close to restore. Override-redirect windows
+// are never focused by the WM, so this is required for keyboard nav (arrows,
+// Escape) in the datepicker. No-op for non-popup placements.
+func (d *Driver) capturePopupFocus(w *X11Window, placement core.WindowPlacement) {
+	if !isOverrideRedirectPlacement(placement) {
+		return
+	}
+	prev, revert, err := w.TakeInputFocus()
+	if err != nil {
+		core.EmitError("x11 popup focus", err)
+		return
+	}
+	d.prevFocus = prev
+	d.prevRevertTo = revert
+	d.hasPrevFocus = true
 }
 
 // Init implements core.Driver.Init.
@@ -172,9 +229,11 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		w.SetStrutBottom(int32(config.Height))
 	}
 
-	// If this is a floating placement, set floating window type before mapping.
-	if isFloatingPlacement(placement) {
-		w.SetFloating()
+	// Managed floating windows advertise their type to the WM; override-redirect
+	// popups bypass WM management so the computed position is honored exactly
+	// (required under tiling WMs like i3). Both must be set before Map.
+	if err := applyFloatingAttributes(w, placement); err != nil {
+		return err
 	}
 
 	// Map (show) the window.
@@ -197,6 +256,10 @@ func (d *Driver) Init(config core.WindowConfig) error {
 		}
 		return ferror.Errorf("x11", "Init", "sync", err)
 	}
+
+	// Override-redirect popups must steal keyboard focus (the WM never focuses
+	// them) so the datepicker's Escape/arrow nav works; focus is restored on Close.
+	d.capturePopupFocus(w, placement)
 
 	if config.CloseOnOutsideClick {
 		d.enableOutsideClickClose()
@@ -395,14 +458,25 @@ func (d *Driver) Close() error {
 	close(d.stopCh)
 	w := d.window
 	d.window = nil
+	restoreFocus := d.hasPrevFocus
+	prevFocus := d.prevFocus
+	prevRevertTo := d.prevRevertTo
 	d.mu.Unlock()
 
-	// Close the window first: this closes the X connection, which
-	// unblocks any pending WaitForEvent call in the polling
-	// goroutine. The goroutine captures the connection at start
-	// (not via d.window), so there is no race on d.window here.
+	// Restore keyboard focus to the previously focused window. Override-redirect
+	// popups stole focus on open; the WM does not track them, so we must hand it
+	// back. Must run before w.Close() closes the X connection.
+	//
+	// Closing the window closes the X connection, which unblocks any pending
+	// WaitForEvent call in the polling goroutine. The goroutine captures the
+	// connection at start (not via d.window), so there is no race on d.window.
 	var err error
 	if w != nil {
+		if restoreFocus {
+			if ferr := w.RestoreInputFocus(prevFocus, prevRevertTo); ferr != nil {
+				core.EmitError("x11 popup focus restore", ferr)
+			}
+		}
 		err = w.Close()
 	}
 	d.pollWg.Wait()

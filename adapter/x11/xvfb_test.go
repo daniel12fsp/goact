@@ -44,12 +44,15 @@ func TestX11DriverInitUnderXvfb(t *testing.T) {
 		t.Fatal("XvfbHarness.Display() is empty after successful Start")
 	}
 
-	// Verify the driver stub works with the harness display.
+	// Verify the driver works with the harness display. Under a real display
+	// (or Xvfb) Init succeeds and starts the polling goroutine, so Close must
+	// run to avoid leaking a live X11 connection that races on xgb's global
+	// extension maps when other X11 test packages run in parallel.
 	d := NewDriver()
+	defer d.Close()
 	err := d.Init(core.WindowConfig{Width: 800, Height: 600, Title: "xvfb-test"})
-	// The stub always returns ErrX11Unavailable because we haven't
-	// wired a real X11 backend yet. This test just verifies the
-	// harness plumbing is correct.
+	// When no display is reachable Init fails with ErrX11Unavailable; this
+	// test primarily verifies the harness plumbing either way.
 	if err == nil || !errors.Is(err, ErrX11Unavailable) {
 		t.Logf("Driver.Init returned %v (expected %v)", err, ErrX11Unavailable)
 	}
