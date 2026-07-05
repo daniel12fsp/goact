@@ -220,64 +220,87 @@ var (
 		ui.PaddingTRBL(0, 3, 0, 3),
 	)
 
-	// ── Datepicker popup footer (calendar sync) ──
+	// ── Datepicker popup shell + footer (calendar sync) ──
 
-	datepickerFooterWidth     = 502.0
-	datepickerFooterTextStyle = ui.NewStyle(ui.Foreground(textMuted), ui.FontName("Inter"), ui.FontSize(12))
+	datepickerPopupShellStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(21, 17, 61, 250)),
+		ui.LinearGradient(styles.GradientDown, ui.RGBA(21, 32, 58, 250), ui.RGBA(25, 19, 77, 250)),
+		ui.Radius(18),
+		ui.Padding(24),
+		ui.Shadow(0, 18, 54, ui.RGBA(0, 0, 0, 210)),
+	)
+	datepickerCalendarPanelStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(31, 44, 64, 235)),
+		ui.Border(ui.RGBA(73, 106, 105, 120), 1),
+		ui.Radius(12),
+		ui.Padding(20),
+	)
+	datepickerFooterWidth     = 330.0
+	datepickerFooterTextStyle = ui.NewStyle(ui.Foreground(ui.RGB(105, 128, 156)), ui.FontName("Inter"), ui.FontSize(12))
 	datepickerSyncButtonStyle = ui.NewStyle(
-		ui.Background(segmentBkg),
-		ui.LinearGradient(styles.GradientDown, segmentBkgTop, segmentBkg),
-		ui.Foreground(textPrimary),
-		ui.Border(segmentBorder, 1),
-		ui.Radius(segmentRadius),
+		ui.Background(ui.RGBA(56, 76, 100, 170)),
+		ui.Foreground(ui.RGB(84, 202, 255)),
+		ui.Radius(999),
 		ui.FontName("Inter"),
 		ui.FontSize(12),
 		ui.Bold,
-		ui.PaddingTRBL(0, 8, 0, 8),
+		ui.PaddingTRBL(0, 10, 0, 10),
 	)
 
 	// ── Datepicker popup event detail panel ──
 
 	datepickerDetailPanelWidth = 280.0
 	datepickerDetailPanelStyle = ui.NewStyle(
-		ui.Background(ui.RGBA(32, 47, 65, 235)),
-		ui.Border(ui.RGBA(105, 129, 154, 125), 1),
-		ui.Radius(10),
-		ui.Padding(16),
+		ui.Background(ui.RGBA(21, 17, 61, 255)),
 	)
-	datepickerDetailDateStyle = ui.NewStyle(
-		ui.Foreground(ui.RGB(224, 234, 244)),
-		ui.FontSize(20),
+	datepickerHeroStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(75, 179, 234, 255)),
+		ui.LinearGradient(styles.GradientRight, ui.RGBA(75, 179, 234, 255), ui.RGBA(128, 139, 245, 255)),
+		ui.Radius(9),
+		ui.Padding(20),
+	)
+	datepickerHeroWeekdayStyle = ui.NewStyle(
+		ui.Foreground(ui.RGBA(255, 255, 255, 220)),
+		ui.FontSize(13),
+	)
+	datepickerHeroDateStyle = ui.NewStyle(
+		ui.Foreground(ui.RGB(255, 255, 255)),
+		ui.FontSize(29),
 		ui.Bold,
 	)
 	datepickerDetailEventCardStyle = ui.NewStyle(
-		ui.Background(ui.RGBA(45, 61, 82, 135)),
-		ui.Radius(8),
+		ui.Background(ui.RGBA(33, 47, 68, 235)),
+		ui.Border(ui.RGBA(92, 119, 147, 70), 1),
+		ui.Radius(7),
 		ui.Padding(10),
 	)
 	datepickerDetailTimeStyle = ui.NewStyle(
-		ui.Foreground(ui.RGB(150, 166, 185)),
+		ui.Foreground(ui.RGB(47, 213, 245)),
 		ui.FontSize(13),
+		ui.Bold,
 	)
 	datepickerDetailNameStyle = ui.NewStyle(
-		ui.Foreground(ui.RGB(219, 230, 241)),
-		ui.FontSize(15),
+		ui.Foreground(ui.RGB(255, 255, 255)),
+		ui.FontSize(16),
 		ui.Bold,
 		ui.TextWrap(styles.TextWrapWrap),
 	)
 	datepickerDetailLocationStyle = ui.NewStyle(
-		ui.Foreground(ui.RGB(94, 234, 212)),
+		ui.Foreground(ui.RGB(165, 184, 207)),
 		ui.FontSize(12),
 		ui.TextWrap(styles.TextWrapWrap),
 	)
+	datepickerDetailSeparatorStyle = ui.NewStyle(
+		ui.Background(ui.RGBA(92, 119, 147, 55)),
+	)
 	datepickerDetailDescStyle = ui.NewStyle(
-		ui.Foreground(ui.RGB(184, 196, 202)),
+		ui.Foreground(ui.RGB(128, 151, 181)),
 		ui.FontSize(12),
 		ui.TextWrap(styles.TextWrapWrap),
 	)
 	datepickerDetailLinkStyle = ui.NewStyle(
 		ui.Background(ui.RGBA(0, 0, 0, 0)),
-		ui.Foreground(ui.RGB(94, 234, 212)),
+		ui.Foreground(ui.RGB(84, 202, 255)),
 		ui.FontSize(12),
 		ui.TextWrap(styles.TextWrapWrap),
 	)

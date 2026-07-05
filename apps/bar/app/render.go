@@ -600,12 +600,11 @@ func (b *App) SurfacePlacement(id string) core.WindowPlacement {
 }
 
 // SurfaceSize returns "100%" x "36px" for bar surfaces and the popup
-// dimensions for the datepicker surface. The popup height is
-// calendarHeight + slidePx so the appear animation never clips the calendar.
-// The popup width fits the event detail panel and calendar grid.
+// dimensions for the datepicker surface. The popup height includes slide slack
+// so the appear animation never clips the rounded shell.
 func (b *App) SurfaceSize(id string) (string, string) {
 	if id == datepickerSurfaceID {
-		return "860px", "592px"
+		return "728px", "548px"
 	}
 	return "100%", "36px"
 }

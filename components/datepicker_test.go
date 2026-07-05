@@ -67,6 +67,31 @@ func TestDatePickerMinMaxAndCustomDisabled(t *testing.T) {
 	}
 }
 
+func TestDatePickerUsesFiveWeeksWhenMonthFits(t *testing.T) {
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
+	})
+	grid := node.Children[2].(*ui.Node)
+	if len(grid.Children) != 5 {
+		t.Fatalf("July 2026 rendered weeks = %d, want 5", len(grid.Children))
+	}
+	if findDatePickerDayInNode(grid, "3") == nil {
+		t.Fatal("current-month day must remain rendered in compact grid")
+	}
+}
+
+func TestDatePickerUsesSixWeeksWhenMonthNeedsIt(t *testing.T) {
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
+	})
+	grid := node.Children[2].(*ui.Node)
+	if len(grid.Children) != 6 {
+		t.Fatalf("March 2026 rendered weeks = %d, want 6", len(grid.Children))
+	}
+}
+
 func TestDatePickerDefaultStylesMatchPopupReference(t *testing.T) {
 	node := DatePicker(DatePickerConfig{
 		InstanceKey: "dp",
@@ -74,38 +99,29 @@ func TestDatePickerDefaultStylesMatchPopupReference(t *testing.T) {
 		ViewMonth:   time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
 	})
 	fp := node.Props.(*ui.FlexProps)
-	if fp.Style.Padding != [4]float64{28, 28, 28, 28} {
-		t.Fatalf("container padding = %#v, want 28 on all sides", fp.Style.Padding)
+	if fp.Style.Padding != [4]float64{} {
+		t.Fatalf("container padding = %#v, want no inner chrome padding", fp.Style.Padding)
 	}
-	if fp.Style.Gradient.IsZero() {
-		t.Fatal("container must use dark glass gradient")
+	if !fp.Style.Gradient.IsZero() || !fp.Style.Shadow.IsZero() {
+		t.Fatal("compact container chrome must be supplied by the popup shell")
 	}
-	if fp.Style.Shadow.Blur < 40 {
-		t.Fatalf("container shadow blur = %f, want soft popup shadow", fp.Style.Shadow.Blur)
-	}
-	if fp.Focused.Radius != 10 || fp.Focused.Border.Width != 1 {
-		t.Fatalf("container focus style = radius %f border %#v, want popup rectangle focus not day-cell oval", fp.Focused.Radius, fp.Focused.Border)
-	}
-	if fp.FocusVisible.Radius != 10 || fp.FocusVisible.Border.Width != 1 {
-		t.Fatalf("container focus-visible style = radius %f border %#v, want popup rectangle focus not day-cell oval", fp.FocusVisible.Radius, fp.FocusVisible.Border)
+	if fp.Style.Background != ui.RGBA(31, 44, 64, 255) {
+		t.Fatalf("container background = %v, want calendar panel fill", fp.Style.Background)
 	}
 
 	grid := node.Children[2].(*ui.Node)
 	gp := grid.Props.(*ui.FlexProps)
-	if gp.Style.Background != ui.RGBA(45, 61, 82, 135) {
-		t.Fatalf("grid background = %v, want translucent blue panel", gp.Style.Background)
-	}
-	if gp.Style.Radius != 8 {
-		t.Fatalf("grid radius = %f, want 8", gp.Style.Radius)
+	if gp.Style.Background != ui.RGBA(31, 44, 64, 255) {
+		t.Fatalf("grid background = %v, want calendar panel fill", gp.Style.Background)
 	}
 
 	day := findDatePickerDay(t, node, 26)
 	bp := day.Props.(*ui.ButtonProps)
-	if bp.Style.Border.Color != ui.RGB(94, 234, 212) || bp.Style.Border.Width != 3 {
-		t.Fatalf("selected border = %#v, want teal 3px ring", bp.Style.Border)
+	if bp.Style.Gradient.IsZero() {
+		t.Fatal("selected day must use blue gradient fill")
 	}
-	if bp.Style.Shadow.Blur != 22 {
-		t.Fatalf("selected shadow blur = %f, want 22", bp.Style.Shadow.Blur)
+	if bp.Style.Foreground != ui.RGB(255, 255, 255) {
+		t.Fatalf("selected foreground = %v, want white", bp.Style.Foreground)
 	}
 }
 

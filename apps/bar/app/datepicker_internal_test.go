@@ -76,9 +76,9 @@ func TestPopupAppear_ProgressMapsToPaddingTop(t *testing.T) {
 		progress float64
 		wantPad  float64
 	}{
-		{0, 32},   // just opened: full slide offset, calendar pushed down
-		{0.5, 16}, // mid: half offset
-		{1, 0},    // settled: no offset, calendar at top
+		{0, 9},     // just opened: full slide offset, calendar pushed down
+		{0.5, 4.5}, // mid: half offset
+		{1, 0},     // settled: no offset, calendar at top
 	}
 	vp := flex.Rect{Width: 560, Height: datepickerSurfaceHeight}
 	for _, c := range cases {
@@ -96,7 +96,7 @@ func TestPopupAppear_ProgressMapsToPaddingTop(t *testing.T) {
 // guard for the half-cut bug caused by an earlier wrapper-based offset.
 func TestPopupAppear_NoClipAtAnyProgress(t *testing.T) {
 	t.Parallel()
-	vp := flex.Rect{Width: 860, Height: datepickerSurfaceHeight}
+	vp := flex.Rect{Width: 728, Height: datepickerSurfaceHeight}
 	for _, prog := range []float64{0, 0.25, 0.5, 0.75, 1} {
 		p := newTestPopup()
 		p.progress.Set(prog)
@@ -132,7 +132,7 @@ func TestPopupLayout_CalendarGridFitsWithLongEventTitle(t *testing.T) {
 			End:   date.Add(13 * time.Hour),
 		}}
 	}
-	vp := flex.Rect{Width: 860, Height: datepickerSurfaceHeight}
+	vp := flex.Rect{Width: 728, Height: datepickerSurfaceHeight}
 	tree, _, err := ui.ConvertWithMountScope(p.Render(vp), context.Background(), nil, nil, ui.NewMountScope())
 	if err != nil {
 		t.Fatalf("convert: %v", err)
@@ -227,8 +227,8 @@ func TestPopupRender_SelectNoEventDateShowsNoEvents(t *testing.T) {
 	if closed() {
 		t.Fatal("selection without events must keep popup open")
 	}
-	rendered := p.Render(flex.Rect{Width: 860, Height: 562})
-	if !hasText(rendered, "2026-Jun-25") {
+	rendered := p.Render(flex.Rect{Width: 728, Height: datepickerSurfaceHeight})
+	if !hasText(rendered, "June 25, 2026") {
 		t.Fatal("selected date title not shown")
 	}
 	if !hasText(rendered, "No events") {
@@ -323,7 +323,7 @@ func TestPopupRender_UTCEventShowsOnLocalSelectedDate(t *testing.T) {
 	if findNodeByKey(root, "datepicker:calendar:daywrap:2026-07-03") == nil {
 		t.Fatal("UTC event dot not found for same local calendar date")
 	}
-	if !hasText(root, "15:00 – 16:00") {
+	if !hasText(root, "• 15:00 – 16:00") {
 		t.Fatal("UTC event time was not rendered in configured display timezone")
 	}
 }
@@ -524,7 +524,7 @@ func TestPopupRender_EventDetailNoEvents(t *testing.T) {
 
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
 
-	if !hasText(root, "2026-May-21") {
+	if !hasText(root, "May 21, 2026") {
 		t.Fatal("selected date title not shown")
 	}
 	if !hasText(root, "No events") {
@@ -546,6 +546,16 @@ func TestPopupRender_OpenPreservesSelectedDate(t *testing.T) {
 	}
 }
 
+func TestCompactEventDescription_UsesShortGoogleMeetLink(t *testing.T) {
+	lines, links := compactEventDescription("Notificação de 1h30 min antes\nGoogle Meet: https://meet.google.com/abc-defg-hij")
+	if len(lines) != 1 || lines[0] != "Notificação de 1h30 min antes" {
+		t.Fatalf("lines = %#v, want reminder text only", lines)
+	}
+	if len(links) != 1 || links[0].Label != "Google Meet →" || links[0].URL != "https://meet.google.com/abc-defg-hij" {
+		t.Fatalf("links = %#v, want compact Google Meet link", links)
+	}
+}
+
 func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	var openedURL string
 	url := "https://example.com/release/notes/with/a/very/long/path/that/must/wrap"
@@ -564,8 +574,8 @@ func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
 
-	// Find the link button by searching for a button with matching label.
-	link := findButtonByLabel(root, url)
+	// Find the compact link button by searching for its display label.
+	link := findButtonByLabel(root, "example.com →")
 	if link == nil {
 		t.Fatal("link button not found")
 	}
@@ -579,8 +589,8 @@ func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	if link.Item == nil {
 		t.Fatal("link item not found")
 	}
-	if link.Item.Height <= datepickerDetailTextLineH {
-		t.Fatalf("link height = %.1f, want multiline height > %.1f", link.Item.Height, datepickerDetailTextLineH)
+	if link.Item.Height != datepickerDetailTextLineH {
+		t.Fatalf("link height = %.1f, want compact one-line height %.1f", link.Item.Height, datepickerDetailTextLineH)
 	}
 	if bp.OnClick == nil {
 		t.Fatal("link must have OnClick handler")
@@ -619,9 +629,9 @@ func hasText(node *ui.Node, want string) bool {
 
 func TestPopupSurfaceSize_FitsEventPanelAndCalendar(t *testing.T) {
 	app := &App{datepicker: newTestPopup()}
-	w, _ := app.SurfaceSize(datepickerSurfaceID)
-	if w != "860px" {
-		t.Fatalf("surface width = %s, want 860px", w)
+	w, h := app.SurfaceSize(datepickerSurfaceID)
+	if w != "728px" || h != "548px" {
+		t.Fatalf("surface size = (%s,%s), want (728px,548px)", w, h)
 	}
 }
 

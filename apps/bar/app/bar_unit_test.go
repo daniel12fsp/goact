@@ -1140,12 +1140,12 @@ func TestApp_DatepickerSurfaceLifecycle(t *testing.T) {
 	if bar.SurfacePlacement("datepicker") != core.PlaceFloatingBottomRight {
 		t.Fatalf("datepicker placement = %v, want PlaceFloatingBottomRight", bar.SurfacePlacement("datepicker"))
 	}
-	if w, h := bar.SurfaceSize("datepicker"); w != "860px" || h != "592px" {
-		t.Fatalf("datepicker size = (%q,%q), want (860px,592px)", w, h)
+	if w, h := bar.SurfaceSize("datepicker"); w != "728px" || h != "548px" {
+		t.Fatalf("datepicker size = (%q,%q), want (728px,548px)", w, h)
 	}
 
 	// Backdrop click on the popup surface requests close.
-	root := bar.RenderSurface("datepicker", flex.Rect{Width: 860, Height: 562})
+	root := bar.RenderSurface("datepicker", flex.Rect{Width: 728, Height: 548})
 	rootFP, ok := root.Props.(*ui.FlexProps)
 	if !ok || rootFP.OnClick == nil {
 		t.Fatal("expected popup backdrop OnClick handler")

@@ -29,31 +29,35 @@ const datepickerSurfaceID = "datepicker"
 
 // Animation parameters for the popup appear transition.
 const (
-	// datepickerCalendarHeight is the calendar component's intrinsic height.
-	datepickerCalendarHeight = 560.0
+	// datepickerPanelHeight is the visible left/right card height.
+	datepickerPanelHeight = 491.0
+	// datepickerCalendarPanelWidth is the right calendar card width.
+	datepickerCalendarPanelWidth = 372.0
+	// datepickerBodyPadding is the shell inset around the detail and calendar panels.
+	datepickerBodyPadding = 24.0
 	// datepickerFooterHeight is the sync-status / force-sync row beneath the calendar.
-	datepickerFooterHeight = 28.0
+	datepickerFooterHeight = 45.0
 	// datepickerSlidePx is the vertical slide distance for the appear animation.
-	datepickerSlidePx = 32.0
-	// datepickerSurfaceHeight = calendarHeight + footerHeight + slidePx. The extra
-	// space absorbs the slide so content is never clipped at any animation
-	// progress; the slack is transparent and sits below the calendar when settled.
-	datepickerSurfaceHeight = datepickerCalendarHeight + datepickerFooterHeight + datepickerSlidePx // 620
-	// datepickerBodyWidth is detail panel (280) + body gap (16) + calendar (558).
-	datepickerBodyWidth = 854.0
-	datepickerBodyGap   = 16.0
-	datepickerDuration  = 160 * time.Millisecond
-	datepickerInterval  = 16 * time.Millisecond // ~60fps cadence
+	datepickerSlidePx = 9.0
+	// datepickerSurfaceHeight includes transparent slack so the appear animation
+	// never clips the popup while top padding animates down to zero.
+	datepickerSurfaceHeight = datepickerPanelHeight + datepickerBodyPadding*2 + datepickerSlidePx
+	datepickerBodyGap       = 20.0
+	// datepickerBodyWidth is shell padding + detail panel + gap + calendar panel.
+	datepickerBodyWidth  = datepickerBodyPadding*2 + 280.0 + datepickerBodyGap + datepickerCalendarPanelWidth
+	datepickerBodyHeight = datepickerPanelHeight + datepickerBodyPadding*2
+	datepickerDuration   = 160 * time.Millisecond
+	datepickerInterval   = 16 * time.Millisecond // ~60fps cadence
 
-	datepickerDetailPadding       = 16.0
-	datepickerDetailGap           = 8.0
+	datepickerHeroHeight          = 113.0
+	datepickerDetailGap           = 18.0
 	datepickerDetailScrollbarW    = 10.0
 	datepickerDetailTextLineH     = 16.0
-	datepickerDetailNameLineH     = 18.0
+	datepickerDetailNameLineH     = 19.0
 	datepickerDetailEventCardPad  = 10.0
-	datepickerDetailEventCardGap  = 4.0
-	datepickerDetailInnerWidth    = 248.0 // detail panel width (280) minus 16px horizontal padding
-	datepickerDetailViewportH     = datepickerCalendarHeight - datepickerDetailPadding*2 - 24.0 - datepickerDetailGap
+	datepickerDetailEventCardGap  = 5.0
+	datepickerDetailInnerWidth    = 280.0
+	datepickerDetailViewportH     = datepickerPanelHeight - datepickerHeroHeight - datepickerDetailGap
 	datepickerDetailWrapRuneWidth = 7.0
 )
 
@@ -155,15 +159,23 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 	}
 	calendarCol := ui.Col([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID + ":calcol"),
+		ui.ItemWidth(datepickerCalendarPanelWidth),
+		ui.ItemHeight(datepickerPanelHeight),
+		ui.WithStyle(datepickerCalendarPanelStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyFlexStart),
+		ui.Gap(28),
+		ui.OnClick(func() {}),
 	}, children...)
 
 	body := ui.Row([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID + ":body"),
 		ui.ItemWidth(datepickerBodyWidth),
+		ui.ItemHeight(datepickerBodyHeight),
+		ui.WithStyle(datepickerPopupShellStyle),
 		ui.AlignItems(flex.AlignItemsFlexStart),
 		ui.Gap(datepickerBodyGap),
+		ui.OnClick(func() {}),
 	},
 		p.renderEventDetail(p.selected.Get()),
 		calendarCol,
@@ -273,16 +285,20 @@ func (p *datepickerPopup) renderFooter() ui.NodeChild {
 		ui.WithInstanceKey(datepickerSurfaceID + ":footer"),
 		ui.ItemWidth(datepickerFooterWidth),
 		ui.ItemHeight(datepickerFooterHeight),
+		ui.WithStyle(ui.NewStyle(
+			ui.Background(ui.RGBA(31, 44, 64, 255)),
+			ui.Border(ui.RGBA(92, 119, 147, 55), 1),
+		)),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifySpaceBetween),
 	},
 		ui.Text(label, ui.WithStyle(datepickerFooterTextStyle), ui.ItemHeight(16)),
-		ui.Button("\u27f3 Sync now",
+		ui.Button("⟳ Sync",
 			ui.WithInstanceKey(datepickerSurfaceID+":syncbtn"),
 			ui.WithStyle(datepickerSyncButtonStyle),
-			ui.WithHover(ui.Extend(datepickerSyncButtonStyle, ui.Background(ui.RGBA(50, 76, 99, 160)))),
+			ui.WithHover(ui.Extend(datepickerSyncButtonStyle, ui.Background(ui.RGBA(70, 92, 121, 190)))),
 			ui.WithCursor(cursor.Hand),
-			ui.ItemHeight(22),
+			ui.ItemHeight(28),
 			ui.OnClick(func() {
 				if p.forceSync != nil {
 					p.forceSync()
@@ -332,13 +348,7 @@ func (p *datepickerPopup) eventsOnDate(date time.Time) []calendar.Occurrence {
 // renderEventDetail renders the left-side event detail panel for the given date.
 func (p *datepickerPopup) renderEventDetail(date time.Time) *ui.Node {
 	occs := p.eventsOnDate(date)
-	eventNodes := []ui.NodeChild{
-		ui.Text(date.Format("2006-Jan-02"),
-			ui.WithInstanceKey(datepickerSurfaceID+":detail:date"),
-			ui.WithStyle(datepickerDetailDateStyle),
-			ui.ItemHeight(24),
-		),
-	}
+	eventNodes := []ui.NodeChild{p.renderDateHero(date)}
 	if len(occs) == 0 {
 		eventNodes = append(eventNodes,
 			ui.Text("No events",
@@ -353,11 +363,33 @@ func (p *datepickerPopup) renderEventDetail(date time.Time) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID + ":detail"),
 		ui.ItemWidth(datepickerDetailPanelWidth),
-		ui.ItemHeight(datepickerCalendarHeight),
+		ui.ItemHeight(datepickerPanelHeight),
 		ui.WithStyle(datepickerDetailPanelStyle),
 		ui.Gap(datepickerDetailGap),
 		ui.OnClick(func() {}),
 	}, eventNodes...)
+}
+
+func (p *datepickerPopup) renderDateHero(date time.Time) *ui.Node {
+	return ui.Col([]ui.Option{
+		ui.WithInstanceKey(datepickerSurfaceID + ":detail:date"),
+		ui.ItemWidth(datepickerDetailPanelWidth),
+		ui.ItemHeight(datepickerHeroHeight),
+		ui.WithStyle(datepickerHeroStyle),
+		ui.JustifyContent(flex.JustifyCenter),
+		ui.Gap(10),
+	},
+		ui.Text(strings.ToUpper(date.Format("Monday")),
+			ui.WithInstanceKey(datepickerSurfaceID+":detail:weekday"),
+			ui.WithStyle(datepickerHeroWeekdayStyle),
+			ui.ItemHeight(16),
+		),
+		ui.Text(date.Format("January 2, 2006"),
+			ui.WithInstanceKey(datepickerSurfaceID+":detail:date-text"),
+			ui.WithStyle(datepickerHeroDateStyle),
+			ui.ItemHeight(36),
+		),
+	)
 }
 
 func (p *datepickerPopup) renderScrollableEvents(occs []calendar.Occurrence) *ui.Node {
@@ -399,6 +431,7 @@ func (p *datepickerPopup) renderScrollableEvents(occs []calendar.Occurrence) *ui
 		ui.WithInstanceKey(datepickerSurfaceID + ":detail:events"),
 		ui.ItemWidth(contentWidth),
 		ui.ItemHeight(datepickerDetailViewportH),
+		ui.WithStyle(datepickerDetailPanelStyle),
 		ui.Gap(datepickerDetailGap),
 		ui.OnScrollUp(scrollUp),
 		ui.OnScrollDown(scrollDown),
@@ -422,6 +455,7 @@ func (p *datepickerPopup) renderScrollableEvents(occs []calendar.Occurrence) *ui
 		ui.WithInstanceKey(datepickerSurfaceID + ":detail:events-row"),
 		ui.ItemWidth(datepickerDetailInnerWidth),
 		ui.ItemHeight(datepickerDetailViewportH),
+		ui.WithStyle(datepickerDetailPanelStyle),
 		ui.Gap(datepickerDetailGap),
 		ui.OnScrollUp(scrollUp),
 		ui.OnScrollDown(scrollDown),
@@ -447,8 +481,13 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width 
 	}
 
 	textWidth := width - datepickerDetailEventCardPad*2
+	descNodes := []ui.NodeChild(nil)
+	if o.Event.Description != "" {
+		descNodes = p.renderEventDescription(idx, o.Event.Description, textWidth)
+	}
+
 	children := []ui.NodeChild{
-		ui.Text(timeStr,
+		ui.Text("• "+timeStr,
 			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:time", datepickerSurfaceID, idx))),
 			ui.WithStyle(datepickerDetailTimeStyle),
 			ui.ItemWidth(textWidth),
@@ -463,7 +502,7 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width 
 	}
 	if o.Event.Location != "" {
 		children = append(children,
-			ui.Text(o.Event.Location,
+			ui.Text("📍 "+o.Event.Location,
 				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:loc", datepickerSurfaceID, idx))),
 				ui.WithStyle(datepickerDetailLocationStyle),
 				ui.ItemWidth(textWidth),
@@ -471,8 +510,16 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width 
 			),
 		)
 	}
-	if o.Event.Description != "" {
-		children = append(children, p.renderEventDescription(idx, o.Event.Description, textWidth)...)
+	if len(descNodes) > 0 {
+		if o.Event.Location != "" {
+			children = append(children, ui.Separator(
+				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:sep", datepickerSurfaceID, idx))),
+				ui.WithStyle(datepickerDetailSeparatorStyle),
+				ui.ItemWidth(textWidth),
+				ui.ItemHeight(1),
+			))
+		}
+		children = append(children, descNodes...)
 	}
 	return ui.Col([]ui.Option{
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d", datepickerSurfaceID, idx))),
@@ -483,65 +530,88 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width 
 	}, children...)
 }
 
-// renderEventDescription renders the description text with clickable URL links.
-func (p *datepickerPopup) renderEventDescription(idx int, desc string, width float64) []ui.NodeChild {
-	matches := urlRegexp.FindAllStringIndex(desc, -1)
-	if len(matches) == 0 {
-		return []ui.NodeChild{
-			ui.Text(desc,
-				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:desc", datepickerSurfaceID, idx))),
-				ui.WithStyle(datepickerDetailDescStyle),
-				ui.ItemWidth(width),
-				ui.ItemHeight(wrappedTextHeight(desc, width, datepickerDetailTextLineH)),
-			),
-		}
-	}
+type eventDescriptionLink struct {
+	URL   string
+	Label string
+}
 
-	var children []ui.NodeChild
-	pos := 0
-	for _, m := range matches {
-		// Text before the URL
-		if m[0] > pos {
-			text := desc[pos:m[0]]
-			children = append(children,
-				ui.Text(text,
-					ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:desc:%d", datepickerSurfaceID, idx, pos))),
-					ui.WithStyle(datepickerDetailDescStyle),
-					ui.ItemWidth(width),
-					ui.ItemHeight(wrappedTextHeight(text, width, datepickerDetailTextLineH)),
-				),
-			)
-		}
-		url := desc[m[0]:m[1]]
-		children = append(children, p.renderLink(url, width))
-		pos = m[1]
-	}
-	// Remaining text after last URL
-	if pos < len(desc) {
-		text := desc[pos:]
+// renderEventDescription renders compact description text with clickable URL links.
+func (p *datepickerPopup) renderEventDescription(idx int, desc string, width float64) []ui.NodeChild {
+	lines, links := compactEventDescription(desc)
+	children := make([]ui.NodeChild, 0, len(lines)+len(links))
+	for i, line := range lines {
 		children = append(children,
-			ui.Text(text,
-				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:desc:%d", datepickerSurfaceID, idx, pos))),
+			ui.Text(line,
+				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:desc:%d", datepickerSurfaceID, idx, i))),
 				ui.WithStyle(datepickerDetailDescStyle),
 				ui.ItemWidth(width),
-				ui.ItemHeight(wrappedTextHeight(text, width, datepickerDetailTextLineH)),
+				ui.ItemHeight(wrappedTextHeight(line, width, datepickerDetailTextLineH)),
 			),
 		)
+	}
+	for i, link := range links {
+		children = append(children, p.renderLink(idx, i, link, width))
 	}
 	return children
 }
 
-func (p *datepickerPopup) renderLink(url string, width float64) *ui.Node {
-	return ui.Button(url,
-		ui.WithInstanceKey(ui.InstanceKey(datepickerSurfaceID+":link:"+url)),
+func compactEventDescription(desc string) ([]string, []eventDescriptionLink) {
+	desc = strings.ReplaceAll(desc, "\r\n", "\n")
+	desc = strings.ReplaceAll(desc, "\r", "\n")
+	var lines []string
+	var links []eventDescriptionLink
+	seenLinks := map[string]struct{}{}
+	for _, raw := range strings.Split(desc, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		matches := urlRegexp.FindAllString(line, -1)
+		for _, url := range matches {
+			if _, ok := seenLinks[url]; ok {
+				continue
+			}
+			seenLinks[url] = struct{}{}
+			links = append(links, eventDescriptionLink{URL: url, Label: eventLinkLabel(line, url)})
+		}
+		text := strings.TrimSpace(urlRegexp.ReplaceAllString(line, ""))
+		text = strings.Join(strings.Fields(text), " ")
+		text = strings.Trim(text, " -–—:|•")
+		if text == "" || strings.EqualFold(text, "Google Meet") || (len(matches) > 0 && strings.Contains(strings.ToLower(text), "google meet")) {
+			continue
+		}
+		lines = append(lines, text)
+	}
+	return lines, links
+}
+
+func eventLinkLabel(contextLine, url string) string {
+	lower := strings.ToLower(contextLine + " " + url)
+	if strings.Contains(lower, "meet.google") || strings.Contains(lower, "google meet") {
+		return "Google Meet →"
+	}
+	clean := strings.TrimPrefix(url, "https://")
+	clean = strings.TrimPrefix(clean, "http://")
+	if slash := strings.Index(clean, "/"); slash >= 0 {
+		clean = clean[:slash]
+	}
+	if clean == "" {
+		return "Open link →"
+	}
+	return clean + " →"
+}
+
+func (p *datepickerPopup) renderLink(eventIdx, linkIdx int, link eventDescriptionLink, width float64) *ui.Node {
+	return ui.Button(link.Label,
+		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:link:%d", datepickerSurfaceID, eventIdx, linkIdx))),
 		ui.WithStyle(datepickerDetailLinkStyle),
 		ui.WithHover(datepickerDetailLinkHoverStyle),
 		ui.WithCursor(cursor.Hand),
 		ui.ItemWidth(width),
-		ui.ItemHeight(wrappedTextHeight(url, width, datepickerDetailTextLineH)),
+		ui.ItemHeight(wrappedTextHeight(link.Label, width, datepickerDetailTextLineH)),
 		ui.OnClick(func() {
 			if p.openURL != nil {
-				p.openURL(url)
+				p.openURL(link.URL)
 			}
 		}),
 	)
@@ -580,7 +650,13 @@ func eventCardHeight(o calendar.Occurrence, width float64) float64 {
 		parts = append(parts, wrappedTextHeight(o.Event.Location, textWidth, datepickerDetailTextLineH))
 	}
 	if o.Event.Description != "" {
-		parts = append(parts, descriptionHeight(o.Event.Description, textWidth))
+		descH := descriptionHeight(o.Event.Description, textWidth)
+		if descH > 0 {
+			if o.Event.Location != "" {
+				parts = append(parts, 1)
+			}
+			parts = append(parts, descH)
+		}
 	}
 	height := datepickerDetailEventCardPad * 2
 	for i, part := range parts {
@@ -589,28 +665,22 @@ func eventCardHeight(o calendar.Occurrence, width float64) float64 {
 			height += datepickerDetailEventCardGap
 		}
 	}
+	if height < 90 {
+		return 90
+	}
 	return height
 }
 
 func descriptionHeight(desc string, width float64) float64 {
-	matches := urlRegexp.FindAllStringIndex(desc, -1)
-	if len(matches) == 0 {
-		return wrappedTextHeight(desc, width, datepickerDetailTextLineH)
-	}
-	height := 0.0
-	pos := 0
+	lines, links := compactEventDescription(desc)
 	parts := 0
-	for _, m := range matches {
-		if m[0] > pos {
-			height += wrappedTextHeight(desc[pos:m[0]], width, datepickerDetailTextLineH)
-			parts++
-		}
-		height += wrappedTextHeight(desc[m[0]:m[1]], width, datepickerDetailTextLineH)
+	height := 0.0
+	for _, line := range lines {
+		height += wrappedTextHeight(line, width, datepickerDetailTextLineH)
 		parts++
-		pos = m[1]
 	}
-	if pos < len(desc) {
-		height += wrappedTextHeight(desc[pos:], width, datepickerDetailTextLineH)
+	for _, link := range links {
+		height += wrappedTextHeight(link.Label, width, datepickerDetailTextLineH)
 		parts++
 	}
 	if parts > 1 {
@@ -708,6 +778,9 @@ func occurrenceDisplayDate(o calendar.Occurrence, loc *time.Location) time.Time 
 }
 
 func calendarColorToStyles(c calendar.Color) styles.Color {
+	if c.A == 0 {
+		return ui.RGB(47, 213, 245)
+	}
 	return styles.NewColor(c.R, c.G, c.B, c.A)
 }
 
