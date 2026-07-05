@@ -22,6 +22,11 @@ func newTestPopup() *datepickerPopup {
 	return newDatepickerPopup(time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC), nil)
 }
 
+type fixedAnimationClock struct{ now time.Time }
+
+func (f fixedAnimationClock) Now() time.Time                  { return f.now }
+func (f fixedAnimationClock) Since(t time.Time) time.Duration { return f.now.Sub(t) }
+
 // newTestPopupWithClose wires onClose to a flag the test can read. Returns the
 // popup and a reporter of whether close was requested.
 func newTestPopupWithClose() (*datepickerPopup, func() bool) {
@@ -228,7 +233,7 @@ func TestPopupRender_SelectNoEventDateShowsNoEvents(t *testing.T) {
 		t.Fatal("selection without events must keep popup open")
 	}
 	rendered := p.Render(flex.Rect{Width: 728, Height: datepickerSurfaceHeight})
-	if !hasText(rendered, "June 25, 2026") {
+	if !hasText(rendered, "THURSDAY") || !hasText(rendered, "Jun. 25, 2026") {
 		t.Fatal("selected date title not shown")
 	}
 	if !hasText(rendered, "No events") {
@@ -325,6 +330,23 @@ func TestPopupRender_UTCEventShowsOnLocalSelectedDate(t *testing.T) {
 	}
 	if !hasText(root, "• 15:00 – 16:00") {
 		t.Fatal("UTC event time was not rendered in configured display timezone")
+	}
+}
+
+func TestPopupRender_EventDetailTitleShowsEventCount(t *testing.T) {
+	date := time.Date(2026, 7, 5, 0, 0, 0, 0, time.UTC)
+	occs := []calendar.Occurrence{{
+		Event: calendar.Event{Summary: "One"},
+		Start: date.Add(9 * time.Hour),
+		End:   date.Add(10 * time.Hour),
+	}}
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence { return occs }
+	p.selected.Set(date)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	if !hasText(root, "SUNDAY(1)") || !hasText(root, "Jul. 5, 2026") {
+		t.Fatal("event count title not shown")
 	}
 }
 
@@ -451,6 +473,37 @@ func TestPopupRender_LongEventDetailUsesMultilineHeights(t *testing.T) {
 	}
 }
 
+func TestPopupRender_EventCardBackgroundContainsWrappedTitle(t *testing.T) {
+	summary := "Copa 2026: Brasil - Oitavas de final (vs Noruega ou Costa do Marfim)"
+	date := time.Date(2026, 7, 5, 0, 0, 0, 0, time.UTC)
+	p := newTestPopup()
+	p.occurrences = func() []calendar.Occurrence {
+		return []calendar.Occurrence{{
+			Event: calendar.Event{Summary: summary},
+			Start: date.Add(16 * time.Hour),
+			End:   date.Add(18 * time.Hour),
+		}}
+	}
+	p.selected.Set(date)
+
+	root := p.Render(flex.Rect{Width: 860, Height: 562})
+	name := findNodeByKey(root, datepickerSurfaceID+":event:0:name")
+	if name == nil || name.Item == nil {
+		t.Fatal("event name node or item not found")
+	}
+	if name.Item.Height < datepickerDetailNameLineH*4 {
+		t.Fatalf("event name height = %.1f, want at least four wrapped lines", name.Item.Height)
+	}
+	card := findNodeByKey(root, datepickerSurfaceID+":event:0")
+	if card == nil || card.Item == nil {
+		t.Fatal("event card node or item not found")
+	}
+	wantMinHeight := datepickerDetailEventCardPad*2 + datepickerDetailTextLineH + datepickerDetailEventCardGap + name.Item.Height
+	if card.Item.Height < wantMinHeight {
+		t.Fatalf("event card height = %.1f, want at least %.1f to contain wrapped title", card.Item.Height, wantMinHeight)
+	}
+}
+
 func TestPopupRender_EventDetailScrollbarOnOverflow(t *testing.T) {
 	date := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
 	occs := make([]calendar.Occurrence, 0, 20)
@@ -524,7 +577,7 @@ func TestPopupRender_EventDetailNoEvents(t *testing.T) {
 
 	root := p.Render(flex.Rect{Width: 860, Height: 562})
 
-	if !hasText(root, "May 21, 2026") {
+	if !hasText(root, "THURSDAY") || !hasText(root, "May. 21, 2026") {
 		t.Fatal("selected date title not shown")
 	}
 	if !hasText(root, "No events") {
@@ -532,17 +585,30 @@ func TestPopupRender_EventDetailNoEvents(t *testing.T) {
 	}
 }
 
-func TestPopupRender_OpenPreservesSelectedDate(t *testing.T) {
-	p := newTestPopup()
-	want := time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC)
-	p.selected.Set(want)
+func TestPopupRender_OpenResetsSelectedDateToToday(t *testing.T) {
+	want := time.Date(2026, 7, 5, 0, 0, 0, 0, time.UTC)
+	p := newDatepickerPopup(time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC), fixedAnimationClock{now: want})
+	p.selected.Set(time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC))
+	p.focused.Set(time.Date(2026, 6, 25, 0, 0, 0, 0, time.UTC))
+	p.month.Set(time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+	p.detailScroll.Set(3)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p.Open(ctx)
+	p.Stop()
 
 	if !p.SelectedDate().Equal(want) {
 		t.Fatalf("SelectedDate after Open = %s, want %s", p.SelectedDate(), want)
+	}
+	if !p.focused.Get().Equal(want) {
+		t.Fatalf("focused after Open = %s, want %s", p.focused.Get(), want)
+	}
+	if !p.month.Get().Equal(firstOfMonth(want)) {
+		t.Fatalf("month after Open = %s, want %s", p.month.Get(), firstOfMonth(want))
+	}
+	if p.detailScroll.Get() != 0 {
+		t.Fatalf("detailScroll after Open = %d, want 0", p.detailScroll.Get())
 	}
 }
 
@@ -585,6 +651,9 @@ func TestPopupRender_URLsInDescriptionAreClickable(t *testing.T) {
 	}
 	if bp.Style.TextWrap != styles.TextWrapWrap {
 		t.Fatalf("link TextWrap = %v, want TextWrapWrap", bp.Style.TextWrap)
+	}
+	if bp.Hover.IsZero() || bp.Pressed.IsZero() {
+		t.Fatal("link button must expose hover and pressed styles")
 	}
 	if link.Item == nil {
 		t.Fatal("link item not found")
@@ -632,6 +701,38 @@ func TestPopupSurfaceSize_FitsEventPanelAndCalendar(t *testing.T) {
 	w, h := app.SurfaceSize(datepickerSurfaceID)
 	if w != "728px" || h != "548px" {
 		t.Fatalf("surface size = (%s,%s), want (728px,548px)", w, h)
+	}
+}
+
+func TestPopupRender_SyncButtonFitsFooter(t *testing.T) {
+	p := newTestPopup()
+	p.forceSync = func() {}
+	p.lastSync = func() time.Time { return time.Date(2026, 7, 5, 5, 32, 25, 0, time.UTC) }
+	root := p.Render(flex.Rect{Width: 728, Height: datepickerSurfaceHeight})
+	syncButton := findNodeByKey(root, datepickerSurfaceID+":syncbtn")
+	if syncButton == nil {
+		t.Fatal("sync button not found")
+	}
+	bp, ok := syncButton.Props.(*ui.ButtonProps)
+	if !ok {
+		t.Fatalf("sync button props = %T, want *ui.ButtonProps", syncButton.Props)
+	}
+	if bp.Hover.IsZero() || bp.Pressed.IsZero() {
+		t.Fatal("sync button must expose hover and pressed styles")
+	}
+	vp := flex.Rect{Width: 728, Height: datepickerSurfaceHeight}
+	tree, _, err := ui.ConvertWithMountScope(p.Render(vp), context.Background(), nil, nil, ui.NewMountScope())
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	pos, _ := layout.LayoutNode(&tree.Root, vp)
+	footer := positionedNodeByKey(pos, datepickerSurfaceID+":footer")
+	button := positionedNodeByKey(pos, datepickerSurfaceID+":syncbtn")
+	if footer == nil || button == nil {
+		t.Fatalf("footer=%v button=%v, want both positioned", footer, button)
+	}
+	if button.Rect.X+button.Rect.Width > footer.Rect.X+footer.Rect.Width+0.5 {
+		t.Fatalf("sync button rect %+v overflows footer rect %+v", button.Rect, footer.Rect)
 	}
 }
 

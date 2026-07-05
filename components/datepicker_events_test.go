@@ -69,6 +69,36 @@ func TestDatePickerDayCellRendersEventDots(t *testing.T) {
 	}
 }
 
+func TestDatePickerSelectedEventDotSitsOnSelectedBackground(t *testing.T) {
+	t.Parallel()
+	events := map[time.Time][]styles.Color{
+		normalizeDate(time.Date(2026, 7, 3, 0, 0, 0, 0, time.UTC)): {styles.NewColor(47, 213, 245, 255)},
+	}
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "datepicker",
+		Selected:    time.Date(2026, 7, 3, 0, 0, 0, 0, time.UTC),
+		ViewMonth:   time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
+		Events:      events,
+	})
+	wrap := findNodeByKey(node, "daywrap:2026-07-03")
+	if wrap == nil {
+		t.Fatal("selected event day missing daywrap container")
+	}
+	fp, ok := wrap.Props.(*ui.FlexProps)
+	if !ok {
+		t.Fatalf("selected event wrapper props = %T, want *ui.FlexProps", wrap.Props)
+	}
+	if fp.Style.Background != ui.RGBA(82, 174, 245, 255) || !fp.Style.Gradient.IsZero() || fp.Style.Border.Width != 0 {
+		t.Fatalf("selected event wrapper style = %#v, want solid blue with no border", fp.Style)
+	}
+	if wrap.Item == nil || wrap.Item.Width != 42 || wrap.Item.Height != 42 {
+		t.Fatalf("selected event wrapper size = %#v, want 42x42", wrap.Item)
+	}
+	if got := countDots(wrap); got != 1 {
+		t.Fatalf("selected event dots = %d, want 1", got)
+	}
+}
+
 func TestDatePickerNoEventDayIsPlainButton(t *testing.T) {
 	t.Parallel()
 	node := DatePicker(DatePickerConfig{

@@ -14,18 +14,18 @@ import (
 
 const (
 	datePickerDefaultWidth         = 332.0
-	datePickerDefaultHeight        = 370.0
+	datePickerDefaultHeight        = 398.0
 	datePickerContentWidth         = 330.0
 	datePickerGridWidth            = 330.0
 	datePickerGridContentWidth     = 330.0
-	datePickerGridHeight           = 262.0
+	datePickerGridHeight           = 292.0
 	datePickerHeaderHeight         = 56.0
 	datePickerHeaderNavButtonWidth = 36.0
 	datePickerHeaderTitleWidth     = datePickerContentWidth - datePickerHeaderNavButtonWidth*2
 	datePickerWeekdayHeight        = 30.0
-	datePickerDaySize              = 32.0
-	datePickerColumnGap            = 17.0
-	datePickerRowGap               = 14.0
+	datePickerDaySize              = 42.0
+	datePickerColumnGap            = 6.0
+	datePickerRowGap               = 8.0
 	datePickerSectionGap           = 10.0
 
 	// Event indicator (color dots) sizing on day cells.
@@ -311,9 +311,13 @@ func renderDatePickerDay(cfg DatePickerConfig, cell datePickerCell, resolved res
 	}
 
 	colors := dayColors(cfg.Events, cell.Date)
+	eventSelected := len(colors) > 0 && cell.Selected
 	height := datePickerDaySize
 	if len(colors) > 0 {
 		height = datePickerDaySize - datePickerDotStripHeight - datePickerDotGap
+	}
+	if eventSelected {
+		style = selectedEventDayLabelStyle(resolved.Selected)
 	}
 
 	opts := []ui.Option{
@@ -325,14 +329,13 @@ func renderDatePickerDay(cfg DatePickerConfig, cell datePickerCell, resolved res
 	}
 	if !cell.Disabled {
 		date := cell.Date
+		inCurrentMonth := cell.InCurrentMonth
 		opts = append(opts,
 			ui.WithHover(ui.Extend(style, ui.Background(ui.RGBA(50, 76, 99, 115)))),
 			ui.WithPressed(ui.Extend(style, ui.Background(ui.RGBA(18, 27, 39, 180)))),
 			ui.WithCursor(cursor.Hand),
 			ui.OnClick(func() {
-				if cfg.OnSelect != nil {
-					cfg.OnSelect(date)
-				}
+				selectDatePickerDate(cfg, date, inCurrentMonth)
 			}),
 		)
 	}
@@ -340,17 +343,63 @@ func renderDatePickerDay(cfg DatePickerConfig, cell datePickerCell, resolved res
 	if len(colors) == 0 {
 		return button
 	}
-	// Event days wrap the (unchanged) interactive button in a non-interactive
-	// column that appends a color-dot strip beneath the number.
-	return ui.Col([]ui.Option{
+	// Event days wrap the interactive button in a column that appends a color-dot
+	// strip. For selected event days the selected background lives on the wrapper
+	// so it encloses both the day number and its dot.
+	wrapStyle := resolved.Grid
+	dotColors := colors
+	if eventSelected {
+		wrapStyle = resolved.Selected
+		dotColors = selectedEventDotColors(colors)
+	}
+	wrapOpts := []ui.Option{
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:daywrap:%s", cfg.InstanceKey, cell.Date.Format("2006-01-02")))),
 		ui.ItemWidth(datePickerDaySize),
 		ui.ItemHeight(datePickerDaySize),
-		ui.WithStyle(resolved.Grid),
+		ui.WithStyle(wrapStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(datePickerDotGap),
-	}, button, renderDayDots(colors, resolved.Grid))
+	}
+	if !cell.Disabled {
+		date := cell.Date
+		inCurrentMonth := cell.InCurrentMonth
+		wrapOpts = append(wrapOpts,
+			ui.WithHover(ui.Extend(wrapStyle, ui.Background(ui.RGBA(50, 76, 99, 115)))),
+			ui.WithPressed(ui.Extend(wrapStyle, ui.Background(ui.RGBA(18, 27, 39, 180)))),
+			ui.WithCursor(cursor.Hand),
+			ui.OnClick(func() {
+				selectDatePickerDate(cfg, date, inCurrentMonth)
+			}),
+		)
+	}
+	return ui.Col(wrapOpts, button, renderDayDots(dotColors, wrapStyle))
+}
+
+func selectDatePickerDate(cfg DatePickerConfig, date time.Time, inCurrentMonth bool) {
+	if cfg.OnSelect != nil {
+		cfg.OnSelect(date)
+	}
+	if !inCurrentMonth {
+		changeDatePickerMonth(cfg, firstOfMonth(date))
+	}
+}
+
+func selectedEventDayLabelStyle(selected styles.Descriptor) styles.Descriptor {
+	return ui.NewStyle(
+		ui.Background(ui.RGBA(0, 0, 0, 0)),
+		ui.Foreground(selected.Foreground),
+		ui.FontSize(selected.FontSize),
+		ui.Bold,
+	)
+}
+
+func selectedEventDotColors(colors []styles.Color) []styles.Color {
+	out := make([]styles.Color, len(colors))
+	for i := range out {
+		out[i] = ui.RGBA(255, 255, 255, 230)
+	}
+	return out
 }
 
 // dayColors returns the de-duplicated event colors for a date, or nil.
@@ -483,11 +532,8 @@ func datePickerCells(cfg DatePickerConfig, model datePickerModel) []datePickerCe
 	return cells
 }
 
-func datePickerDateDisabled(cfg DatePickerConfig, date, viewMonth time.Time) bool {
+func datePickerDateDisabled(cfg DatePickerConfig, date, _ time.Time) bool {
 	date = normalizeDate(date)
-	if !sameMonth(date, viewMonth) {
-		return true
-	}
 	if minDate := normalizeDate(cfg.MinDate); !minDate.IsZero() && date.Before(minDate) {
 		return true
 	}
@@ -612,7 +658,7 @@ func defaultDatePickerStyles() resolvedDatePickerStyles {
 			ui.Foreground(ui.RGB(185, 230, 255)),
 		),
 		Selected: ui.Extend(baseDay,
-			ui.LinearGradient(styles.GradientDown, ui.RGBA(80, 191, 244, 255), ui.RGBA(116, 124, 244, 255)),
+			ui.Background(ui.RGBA(82, 174, 245, 255)),
 			ui.Foreground(ui.RGB(255, 255, 255)),
 			ui.Bold,
 		),

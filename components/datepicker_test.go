@@ -117,8 +117,8 @@ func TestDatePickerDefaultStylesMatchPopupReference(t *testing.T) {
 
 	day := findDatePickerDay(t, node, 26)
 	bp := day.Props.(*ui.ButtonProps)
-	if bp.Style.Gradient.IsZero() {
-		t.Fatal("selected day must use blue gradient fill")
+	if bp.Style.Background != ui.RGBA(82, 174, 245, 255) || !bp.Style.Gradient.IsZero() || bp.Style.Border.Width != 0 {
+		t.Fatalf("selected day style = %#v, want solid blue with no border", bp.Style)
 	}
 	if bp.Style.Foreground != ui.RGB(255, 255, 255) {
 		t.Fatalf("selected foreground = %v, want white", bp.Style.Foreground)
@@ -187,6 +187,65 @@ func TestDatePickerDoesNotSelectDisabledDate(t *testing.T) {
 	}
 	if bp.OnClick != nil {
 		t.Fatal("disabled day must not have click handler")
+	}
+}
+
+func TestDatePickerSelectsAdjacentMonthDateAndChangesViewMonth(t *testing.T) {
+	selected := time.Time{}
+	viewMonth := time.Time{}
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
+		OnSelect: func(d time.Time) {
+			selected = d
+		},
+		OnViewMonthChange: func(d time.Time) {
+			viewMonth = d
+		},
+	})
+
+	day := findNodeByInstanceKey(t, node, "dp:day:2026-06-30")
+	if day == nil {
+		t.Fatal("adjacent-month day node not found")
+	}
+	bp, ok := day.Props.(*ui.ButtonProps)
+	if !ok {
+		t.Fatalf("adjacent-month day props = %T, want ButtonProps", day.Props)
+	}
+	if bp.OnClick == nil {
+		t.Fatal("adjacent-month day must have click handler")
+	}
+	bp.OnClick()
+
+	wantSelected := time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)
+	if !sameDate(selected, wantSelected) {
+		t.Fatalf("selected adjacent date = %s, want %s", selected, wantSelected)
+	}
+	if !sameMonth(viewMonth, wantSelected) {
+		t.Fatalf("adjacent previous date view month = %s, want June 2026", viewMonth)
+	}
+
+	selected = time.Time{}
+	viewMonth = time.Time{}
+	day = findNodeByInstanceKey(t, node, "dp:day:2026-08-01")
+	if day == nil {
+		t.Fatal("next-month day node not found")
+	}
+	bp, ok = day.Props.(*ui.ButtonProps)
+	if !ok {
+		t.Fatalf("next-month day props = %T, want ButtonProps", day.Props)
+	}
+	if bp.OnClick == nil {
+		t.Fatal("next-month day must have click handler")
+	}
+	bp.OnClick()
+
+	wantSelected = time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	if !sameDate(selected, wantSelected) {
+		t.Fatalf("selected next date = %s, want %s", selected, wantSelected)
+	}
+	if !sameMonth(viewMonth, wantSelected) {
+		t.Fatalf("adjacent next date view month = %s, want August 2026", viewMonth)
 	}
 }
 
@@ -293,6 +352,27 @@ func TestDatePickerNavButtonsHandleQueuedClicks(t *testing.T) {
 	}
 }
 
+func TestDatePickerButtonsHaveHoverAndPressedStates(t *testing.T) {
+	node := DatePicker(DatePickerConfig{
+		InstanceKey: "dp",
+		ViewMonth:   time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+	})
+
+	prev := findDatePickerHeaderButton(t, node, 0)
+	if prev.Hover.IsZero() || prev.Pressed.IsZero() {
+		t.Fatal("nav button must expose hover and pressed styles")
+	}
+
+	day := findDatePickerDay(t, node, 23)
+	bp, ok := day.Props.(*ui.ButtonProps)
+	if !ok {
+		t.Fatalf("day props = %T, want ButtonProps", day.Props)
+	}
+	if bp.Hover.IsZero() || bp.Pressed.IsZero() {
+		t.Fatal("day button must expose hover and pressed styles")
+	}
+}
+
 func findDatePickerDay(t *testing.T, node *ui.Node, day int) *ui.Node {
 	t.Helper()
 	if dayNode := findDatePickerDayInNode(node, strconv.Itoa(day)); dayNode != nil {
@@ -313,6 +393,23 @@ func findDatePickerDayInNode(node *ui.Node, label string) *ui.Node {
 		}
 		if dayNode := findDatePickerDayInNode(childNode, label); dayNode != nil {
 			return dayNode
+		}
+	}
+	return nil
+}
+
+func findNodeByInstanceKey(t *testing.T, node *ui.Node, key ui.InstanceKey) *ui.Node {
+	t.Helper()
+	if node.InstanceKey == key {
+		return node
+	}
+	for _, child := range node.Children {
+		childNode, ok := child.(*ui.Node)
+		if !ok {
+			continue
+		}
+		if found := findNodeByInstanceKey(t, childNode, key); found != nil {
+			return found
 		}
 	}
 	return nil

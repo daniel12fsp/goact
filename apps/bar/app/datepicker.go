@@ -49,16 +49,17 @@ const (
 	datepickerDuration   = 160 * time.Millisecond
 	datepickerInterval   = 16 * time.Millisecond // ~60fps cadence
 
-	datepickerHeroHeight          = 113.0
-	datepickerDetailGap           = 18.0
-	datepickerDetailScrollbarW    = 10.0
-	datepickerDetailTextLineH     = 16.0
-	datepickerDetailNameLineH     = 19.0
-	datepickerDetailEventCardPad  = 10.0
-	datepickerDetailEventCardGap  = 5.0
-	datepickerDetailInnerWidth    = 280.0
-	datepickerDetailViewportH     = datepickerPanelHeight - datepickerHeroHeight - datepickerDetailGap
-	datepickerDetailWrapRuneWidth = 7.0
+	datepickerHeroHeight              = 113.0
+	datepickerDetailGap               = 18.0
+	datepickerDetailScrollbarW        = 10.0
+	datepickerDetailTextLineH         = 16.0
+	datepickerDetailNameLineH         = 19.0
+	datepickerDetailEventCardPad      = 10.0
+	datepickerDetailEventCardGap      = 5.0
+	datepickerDetailInnerWidth        = 280.0
+	datepickerDetailViewportH         = datepickerPanelHeight - datepickerHeroHeight - datepickerDetailGap
+	datepickerDetailWrapRuneWidth     = 7.0
+	datepickerDetailNameWrapRuneWidth = 12.0
 )
 
 // datepickerPopup is the in-process datepicker surface. It renders the shared
@@ -197,6 +198,8 @@ func (p *datepickerPopup) Render(_ flex.Rect) *ui.Node {
 // Open starts the appear animation. Cancels any in-flight tween first so rapid
 // reopens replace rather than stack.
 func (p *datepickerPopup) Open(ctx context.Context) {
+	p.resetToToday()
+
 	p.mu.Lock()
 	if p.cancel != nil {
 		p.cancel()
@@ -237,11 +240,24 @@ func (p *datepickerPopup) setLocation(loc *time.Location) {
 		loc = time.Local
 	}
 	p.location = loc
-	today := normalizeDate(time.Now().In(loc))
+	p.resetToToday()
+}
+
+func (p *datepickerPopup) resetToToday() {
+	loc := p.displayLocation()
+	now := time.Now()
+	if p.clock != nil {
+		now = p.clock.Now()
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	today := normalizeDate(now.In(loc))
 	p.today = today
 	p.selected.Set(today)
 	p.focused.Set(today)
 	p.month.Set(firstOfMonth(today))
+	p.detailScroll.Set(0)
 }
 
 // SelectedDate returns the chosen date.
@@ -292,12 +308,18 @@ func (p *datepickerPopup) renderFooter() ui.NodeChild {
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifySpaceBetween),
 	},
-		ui.Text(label, ui.WithStyle(datepickerFooterTextStyle), ui.ItemHeight(16)),
+		ui.Text(label,
+			ui.WithStyle(datepickerFooterTextStyle),
+			ui.ItemWidth(238),
+			ui.ItemHeight(16),
+		),
 		ui.Button("⟳ Sync",
 			ui.WithInstanceKey(datepickerSurfaceID+":syncbtn"),
 			ui.WithStyle(datepickerSyncButtonStyle),
 			ui.WithHover(ui.Extend(datepickerSyncButtonStyle, ui.Background(ui.RGBA(70, 92, 121, 190)))),
+			ui.WithPressed(ui.Extend(datepickerSyncButtonStyle, ui.Background(ui.RGBA(18, 27, 39, 210)))),
 			ui.WithCursor(cursor.Hand),
+			ui.ItemWidth(64),
 			ui.ItemHeight(28),
 			ui.OnClick(func() {
 				if p.forceSync != nil {
@@ -348,7 +370,7 @@ func (p *datepickerPopup) eventsOnDate(date time.Time) []calendar.Occurrence {
 // renderEventDetail renders the left-side event detail panel for the given date.
 func (p *datepickerPopup) renderEventDetail(date time.Time) *ui.Node {
 	occs := p.eventsOnDate(date)
-	eventNodes := []ui.NodeChild{p.renderDateHero(date)}
+	eventNodes := []ui.NodeChild{p.renderDateHero(date, len(occs))}
 	if len(occs) == 0 {
 		eventNodes = append(eventNodes,
 			ui.Text("No events",
@@ -370,7 +392,7 @@ func (p *datepickerPopup) renderEventDetail(date time.Time) *ui.Node {
 	}, eventNodes...)
 }
 
-func (p *datepickerPopup) renderDateHero(date time.Time) *ui.Node {
+func (p *datepickerPopup) renderDateHero(date time.Time, eventCount int) *ui.Node {
 	return ui.Col([]ui.Option{
 		ui.WithInstanceKey(datepickerSurfaceID + ":detail:date"),
 		ui.ItemWidth(datepickerDetailPanelWidth),
@@ -379,17 +401,29 @@ func (p *datepickerPopup) renderDateHero(date time.Time) *ui.Node {
 		ui.JustifyContent(flex.JustifyCenter),
 		ui.Gap(10),
 	},
-		ui.Text(strings.ToUpper(date.Format("Monday")),
+		ui.Text(dateHeroWeekdayTitle(date, eventCount),
 			ui.WithInstanceKey(datepickerSurfaceID+":detail:weekday"),
 			ui.WithStyle(datepickerHeroWeekdayStyle),
 			ui.ItemHeight(16),
 		),
-		ui.Text(date.Format("January 2, 2006"),
+		ui.Text(dateHeroDateSubtitle(date),
 			ui.WithInstanceKey(datepickerSurfaceID+":detail:date-text"),
 			ui.WithStyle(datepickerHeroDateStyle),
 			ui.ItemHeight(36),
 		),
 	)
+}
+
+func dateHeroWeekdayTitle(date time.Time, eventCount int) string {
+	title := strings.ToUpper(date.Format("Monday"))
+	if eventCount > 0 {
+		return fmt.Sprintf("%s(%d)", title, eventCount)
+	}
+	return title
+}
+
+func dateHeroDateSubtitle(date time.Time) string {
+	return date.Format("Jan. 2, 2006")
 }
 
 func (p *datepickerPopup) renderScrollableEvents(occs []calendar.Occurrence) *ui.Node {
@@ -497,7 +531,7 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width 
 			ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:name", datepickerSurfaceID, idx))),
 			ui.WithStyle(datepickerDetailNameStyle),
 			ui.ItemWidth(textWidth),
-			ui.ItemHeight(wrappedTextHeight(o.Event.Summary, textWidth, datepickerDetailNameLineH)),
+			ui.ItemHeight(wrappedEventNameHeight(o.Event.Summary, textWidth)),
 		),
 	}
 	if o.Event.Location != "" {
@@ -506,7 +540,7 @@ func (p *datepickerPopup) renderEventCard(idx int, o calendar.Occurrence, width 
 				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:loc", datepickerSurfaceID, idx))),
 				ui.WithStyle(datepickerDetailLocationStyle),
 				ui.ItemWidth(textWidth),
-				ui.ItemHeight(wrappedTextHeight(o.Event.Location, textWidth, datepickerDetailTextLineH)),
+				ui.ItemHeight(wrappedDetailTextHeight(o.Event.Location, textWidth)),
 			),
 		)
 	}
@@ -545,7 +579,7 @@ func (p *datepickerPopup) renderEventDescription(idx int, desc string, width flo
 				ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:desc:%d", datepickerSurfaceID, idx, i))),
 				ui.WithStyle(datepickerDetailDescStyle),
 				ui.ItemWidth(width),
-				ui.ItemHeight(wrappedTextHeight(line, width, datepickerDetailTextLineH)),
+				ui.ItemHeight(wrappedDetailTextHeight(line, width)),
 			),
 		)
 	}
@@ -606,9 +640,10 @@ func (p *datepickerPopup) renderLink(eventIdx, linkIdx int, link eventDescriptio
 		ui.WithInstanceKey(ui.InstanceKey(fmt.Sprintf("%s:event:%d:link:%d", datepickerSurfaceID, eventIdx, linkIdx))),
 		ui.WithStyle(datepickerDetailLinkStyle),
 		ui.WithHover(datepickerDetailLinkHoverStyle),
+		ui.WithPressed(ui.Extend(datepickerDetailLinkStyle, ui.Foreground(ui.RGB(47, 213, 245)))),
 		ui.WithCursor(cursor.Hand),
 		ui.ItemWidth(width),
-		ui.ItemHeight(wrappedTextHeight(link.Label, width, datepickerDetailTextLineH)),
+		ui.ItemHeight(wrappedDetailTextHeight(link.Label, width)),
 		ui.OnClick(func() {
 			if p.openURL != nil {
 				p.openURL(link.URL)
@@ -644,10 +679,10 @@ func eventCardHeight(o calendar.Occurrence, width float64) float64 {
 	textWidth := width - datepickerDetailEventCardPad*2
 	parts := []float64{
 		datepickerDetailTextLineH,
-		wrappedTextHeight(o.Event.Summary, textWidth, datepickerDetailNameLineH),
+		wrappedEventNameHeight(o.Event.Summary, textWidth),
 	}
 	if o.Event.Location != "" {
-		parts = append(parts, wrappedTextHeight(o.Event.Location, textWidth, datepickerDetailTextLineH))
+		parts = append(parts, wrappedDetailTextHeight(o.Event.Location, textWidth))
 	}
 	if o.Event.Description != "" {
 		descH := descriptionHeight(o.Event.Description, textWidth)
@@ -676,11 +711,11 @@ func descriptionHeight(desc string, width float64) float64 {
 	parts := 0
 	height := 0.0
 	for _, line := range lines {
-		height += wrappedTextHeight(line, width, datepickerDetailTextLineH)
+		height += wrappedDetailTextHeight(line, width)
 		parts++
 	}
 	for _, link := range links {
-		height += wrappedTextHeight(link.Label, width, datepickerDetailTextLineH)
+		height += wrappedDetailTextHeight(link.Label, width)
 		parts++
 	}
 	if parts > 1 {
@@ -689,12 +724,20 @@ func descriptionHeight(desc string, width float64) float64 {
 	return height
 }
 
-func wrappedTextHeight(text string, width, lineHeight float64) float64 {
-	return float64(wrappedTextLineCount(text, width)) * lineHeight
+func wrappedEventNameHeight(text string, width float64) float64 {
+	return float64(wrappedTextLineCountForRuneWidth(text, width, datepickerDetailNameWrapRuneWidth)) * datepickerDetailNameLineH
+}
+
+func wrappedDetailTextHeight(text string, width float64) float64 {
+	return float64(wrappedTextLineCount(text, width)) * datepickerDetailTextLineH
 }
 
 func wrappedTextLineCount(text string, width float64) int {
-	charsPerLine := int(width / datepickerDetailWrapRuneWidth)
+	return wrappedTextLineCountForRuneWidth(text, width, datepickerDetailWrapRuneWidth)
+}
+
+func wrappedTextLineCountForRuneWidth(text string, width, runeWidth float64) int {
+	charsPerLine := int(width / runeWidth)
 	if charsPerLine < 1 {
 		charsPerLine = 1
 	}
