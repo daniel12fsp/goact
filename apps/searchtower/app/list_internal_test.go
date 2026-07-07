@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -317,6 +319,22 @@ func TestResultListRowContentSizing(t *testing.T) {
 	}
 }
 
+func TestResultListHideIconsOmitsIconColumn(t *testing.T) {
+	rl := NewResultList()
+	rl.SetShowIcons(false)
+	row := rl.renderRow(0, RankedEntry{Entry: Entry{ID: "1", Label: "~/projects", Description: "path"}}, false)
+
+	for _, child := range row.Children {
+		node, ok := child.(*ui.Node)
+		if !ok || node.Item == nil {
+			continue
+		}
+		if node.Item.Width == resultIconFrameSize && node.Item.Height == resultIconFrameSize {
+			t.Fatal("hidden-icons row rendered an icon frame")
+		}
+	}
+}
+
 func TestResultListWheelScrollsBrowserStepAndClamps(t *testing.T) {
 	rl := NewResultList()
 	rl.Viewport.Set(flex.Rect{Width: 0, Height: 72})
@@ -361,6 +379,25 @@ func TestAppRenderUpdatesListViewportHeight(t *testing.T) {
 	want := float64(600 - headerHeight - footerHeight - 2*dividerHeight - inputBarHeight - resultSectionHeight)
 	if st.List.Viewport.Get().Height != want {
 		t.Fatalf("list view height = %.0f, want %.0f", st.List.Viewport.Get().Height, want)
+	}
+}
+
+func TestAppRenderHidesListIconsInPathMode(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "note.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st := newInternalTestApp(t, &listFakeMode{entries: []Entry{{ID: "cmd", Label: "Run"}}})
+	st.lockedCommand = Entry{ID: "cmd", Label: "Run"}
+	st.mode = modePath
+	st.Input.SetText("~/")
+	st.rebuildFiltered()
+	st.Render(flex.Rect{Width: 600, Height: 600})
+
+	if st.List.showIcons {
+		t.Fatal("path mode rendered with list icons enabled")
 	}
 }
 

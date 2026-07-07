@@ -263,6 +263,7 @@ func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 		resultViewportHeight = 0
 	}
 	t.List.Viewport.Set(flex.Rect{Width: vp.Width, Height: resultViewportHeight})
+	t.List.SetShowIcons(t.mode != modePath)
 
 	barStyle := inputBar
 	if t.mode == modePath {

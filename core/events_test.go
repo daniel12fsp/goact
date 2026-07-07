@@ -2,6 +2,10 @@ package core
 
 import (
 	"testing"
+
+	"toolkit/flex"
+	"toolkit/layout"
+	"toolkit/render"
 )
 
 func TestEventTypeConstants_AreDistinct(t *testing.T) {
@@ -77,5 +81,47 @@ func TestCompositionEventData(t *testing.T) {
 	c := CompositionEventData{ComposingText: "你好", CommittedText: ""}
 	if c.ComposingText != "你好" {
 		t.Errorf("CompositionEventData.ComposingText not set: %+v", c)
+	}
+}
+
+func TestTabWithDuplicateFocusedIdentityDispatchesKeyDown(t *testing.T) {
+	pipeline := NewEventPipeline()
+	focused := render.InstanceKey("input")
+	action := render.ActionID("input-keydown")
+	dispatched := false
+
+	pipeline.SetHandlerMap(render.HandlerMap{
+		action: func(event render.Event) {
+			dispatched = true
+		},
+	})
+	pipeline.UpdateTree([]HitResult{
+		{
+			Target: focused,
+			Region: layout.HitRegion{
+				Rect:         flex.Rect{Width: 100, Height: 20},
+				InstanceKey:  focused,
+				EventActions: map[string]render.ActionID{"keydown": action},
+				Focusable:    true,
+			},
+		},
+		{
+			Target: focused,
+			Region: layout.HitRegion{
+				Rect:        flex.Rect{Width: 100, Height: 20},
+				InstanceKey: focused,
+				Focusable:   true,
+			},
+		},
+	})
+	pipeline.FocusManager().Focus(focused)
+
+	pipeline.Process([]Event{{
+		Type: EventKeyDown,
+		Data: KeyEventData{Key: "Tab"},
+	}}, focused)
+
+	if !dispatched {
+		t.Fatal("Tab keydown was not dispatched to focused target")
 	}
 }

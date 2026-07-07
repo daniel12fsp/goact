@@ -11,7 +11,6 @@ var (
 	bgPanel      = ui.RGB(7, 13, 29)
 	bgInput      = ui.RGB(30, 42, 61)
 	bgInputFocus = ui.RGB(32, 46, 68)
-	bgRow        = ui.RGB(7, 13, 29)
 	bgRowHover   = ui.RGBA(22, 38, 62, 180)
 	bgSelected   = ui.RGBA(18, 50, 80, 235)
 	bgIcon       = ui.RGBA(28, 42, 66, 235)
@@ -104,9 +103,8 @@ var (
 	)
 
 	rowIdle = ui.NewStyle(
-		ui.Background(bgRow),
+		ui.Background(bgPanel),
 		ui.Foreground(textPrimary),
-		ui.Radius(7),
 		ui.PaddingTRBL(6, 10, 6, 0),
 		ui.FontName("sans"),
 		ui.FontSize(15),
@@ -154,6 +152,14 @@ var (
 		ui.Foreground(textSecondary),
 		ui.FontName("sans"),
 		ui.FontSize(13),
+	)
+
+	rowTextBlockIdle = ui.NewStyle(
+		ui.Background(bgPanel),
+	)
+
+	rowTextBlockSelected = ui.NewStyle(
+		ui.Background(bgSelected),
 	)
 
 	rowBadge = ui.NewStyle(

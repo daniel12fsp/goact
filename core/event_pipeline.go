@@ -585,16 +585,18 @@ func (ep *EventPipeline) handleTabNavigation() bool {
 		tabIdx   int
 	}
 	var inputs []focusableRegion
+	seen := make(map[render.InstanceKey]bool, len(ep.regions))
 	for _, r := range ep.regions {
 		key := r.Region.InstanceKey
 		if key == "" {
 			key = r.Target
 		}
-		if key == "" {
+		if key == "" || seen[key] {
 			continue
 		}
 		if (r.Region.Focusable || r.Region.InputBinding != nil) && !ep.disabledTargets[key] {
 			inputs = append(inputs, focusableRegion{key, r.Region.TabIndex})
+			seen[key] = true
 		}
 	}
 	if len(inputs) == 0 {

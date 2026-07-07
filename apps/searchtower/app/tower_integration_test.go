@@ -306,6 +306,42 @@ func TestIntegration_KeyDownDispatch(t *testing.T) {
 	}
 }
 
+func TestIntegration_TabEntersPathMode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	fm := &integrationFakeMode{
+		name:    "fake",
+		entries: []searchtower.Entry{{ID: "cmd", Label: "Runner"}},
+	}
+	st := newTestApp(t, fm)
+	defer st.Input.SetText("")
+
+	vp := flex.Rect{Width: 640, Height: 480}
+	node := st.Render(vp)
+	tree, _ := ui.Convert(node, context.Background(), nil, nil)
+
+	pipeline := core.NewEventPipeline()
+	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
+	pipeline.SetHandlerMap(tree.HandlerMap)
+
+	_, regions := layout.LayoutNode(&tree.Root, vp)
+	hits := make([]core.HitResult, len(regions))
+	for i, r := range regions {
+		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	}
+	pipeline.UpdateTree(hits)
+	pipeline.PropagateStatus(&tree.Root)
+	pipeline.PropagateFocus(&tree.Root)
+
+	pipeline.Process([]core.Event{{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "Tab"},
+	}}, render.InstanceKey("search-tower"))
+
+	if got := st.Input.Text(); got != "~/" {
+		t.Fatalf("input after Tab = %q, want path-mode prompt ~/", got)
+	}
+}
+
 func TestIntegration_ResultRowsEmitVisibleTextAndImageOps(t *testing.T) {
 	iconPath, err := filepath.Abs(filepath.Join("..", "..", "..", "image", "testdata", "icon.svg"))
 	if err != nil {

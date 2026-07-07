@@ -45,6 +45,7 @@ type ResultList struct {
 
 	// Icon cache loads and thumbnails icons off the render path.
 	iconCache map[string]*resultIcon
+	showIcons bool
 
 	// Callbacks
 	onSelect       func(entry Entry)
@@ -96,6 +97,7 @@ func NewResultList() *ResultList {
 		Viewport:  signal.New(flex.Rect{}),
 		rowHeight: resultRowHeight,
 		iconCache: make(map[string]*resultIcon),
+		showIcons: true,
 	}
 }
 
@@ -109,6 +111,11 @@ func (l *ResultList) SetEntries(entries []RankedEntry) {
 	}
 	l.scrollOff = 0
 	l.preloadVisibleIcons()
+}
+
+// SetShowIcons toggles result-row icon and icon-placeholder rendering.
+func (l *ResultList) SetShowIcons(show bool) {
+	l.showIcons = show
 }
 
 // Selected returns the currently selected entry, or zero value if none.
@@ -334,18 +341,20 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 	children = append(children, ui.Spacer(ui.ItemWidth(11), ui.ItemHeight(1)))
 
 	// Icon: load thumbnails asynchronously so selection navigation never blocks on disk/SVG decode.
-	if e.Icon != "" {
-		ic := l.iconFor(e.Icon)
-		if pixels, w, h, ok := ic.snapshot(); ok {
-			children = append(children, iconNode(e.Icon, pixels, w, h))
+	if l.showIcons {
+		if e.Icon != "" {
+			ic := l.iconFor(e.Icon)
+			if pixels, w, h, ok := ic.snapshot(); ok {
+				children = append(children, iconNode(e.Icon, pixels, w, h))
+			} else {
+				children = append(children, iconPlaceholder())
+			}
 		} else {
 			children = append(children, iconPlaceholder())
 		}
-	} else {
-		children = append(children, iconPlaceholder())
-	}
 
-	children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
+		children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
+	}
 	children = append(children, resultTextNodes(e, selected)...)
 	if e.Badge != "" {
 		children = append(children,
@@ -406,8 +415,12 @@ func resultTextNodes(e RankedEntry, selected bool) []ui.NodeChild {
 
 	description := displayDescription(e)
 	if description != "" && len(e.Ranges) == 0 {
+		blockStyle := rowTextBlockIdle
+		if selected {
+			blockStyle = rowTextBlockSelected
+		}
 		return []ui.NodeChild{
-			ui.Col([]ui.Option{ui.Grow(1), ui.ItemHeight(resultTextBlockH), ui.JustifyContent(flex.JustifyCenter)},
+			ui.Col([]ui.Option{ui.WithStyle(blockStyle), ui.Grow(1), ui.ItemHeight(resultTextBlockH), ui.JustifyContent(flex.JustifyCenter)},
 				ui.Text(e.Label, ui.WithStyle(titleStyle), ui.ItemHeight(resultLabelHeight)),
 				ui.Text(description, ui.WithStyle(rowDescriptionText), ui.ItemHeight(resultLabelHeight)),
 			),
