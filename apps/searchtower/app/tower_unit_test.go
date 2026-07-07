@@ -110,6 +110,21 @@ func TestFilter_MetaSearch(t *testing.T) {
 	}
 }
 
+func TestFilter_DescriptionSearch(t *testing.T) {
+	t.Parallel()
+	entries := []searchtower.Entry{
+		{ID: "1", Label: "Zen Browser", Description: "Privacy-focused web browser"},
+		{ID: "2", Label: "DBeaver CE", Description: "Universal database tool"},
+	}
+	result := searchtower.Filter("privacy", entries)
+	if len(result) != 1 {
+		t.Fatalf("got %d results, want 1", len(result))
+	}
+	if result[0].Label != "Zen Browser" {
+		t.Errorf("got %q, want Zen Browser", result[0].Label)
+	}
+}
+
 // ── SearchInput tests ──
 
 func TestSearchInput_New(t *testing.T) {
@@ -232,8 +247,8 @@ func TestApp_DefaultSize(t *testing.T) {
 		searchtower.NewDrunMode(),
 	)
 	w, h := st.DefaultSize()
-	if w != "600px" || h != "600px" {
-		t.Errorf("DefaultSize = (%q, %q), want (600px, 600px)", w, h)
+	if w != "640px" || h != "590px" {
+		t.Errorf("DefaultSize = (%q, %q), want (640px, 590px)", w, h)
 	}
 }
 
@@ -269,15 +284,18 @@ func TestApp_Render(t *testing.T) {
 	if content.Kind != ui.KindCol {
 		t.Errorf("content kind = %v, want KindCol", content.Kind)
 	}
-	// Content holds the input bar + list shared by command/path/short-actions.
-	if len(content.Children) != 2 {
-		t.Fatalf("expected content to hold input bar + list (2 children), got %d", len(content.Children))
+	// Content holds the input bar + section header + list shared by command/path/short-actions.
+	if len(content.Children) != 3 {
+		t.Fatalf("expected content to hold input bar + section + list (3 children), got %d", len(content.Children))
 	}
 	if c := content.Children[0].(*ui.Node); c.Kind != ui.KindRow {
 		t.Errorf("content[0] kind = %v, want KindRow (input bar)", c.Kind)
 	}
-	if c := content.Children[1].(*ui.Node); c.Kind != ui.KindView {
-		t.Errorf("content[1] kind = %v, want KindView (list)", c.Kind)
+	if c := content.Children[1].(*ui.Node); c.Kind != ui.KindRow {
+		t.Errorf("content[1] kind = %v, want KindRow (section header)", c.Kind)
+	}
+	if c := content.Children[2].(*ui.Node); c.Kind != ui.KindView {
+		t.Errorf("content[2] kind = %v, want KindView (list)", c.Kind)
 	}
 	footer := node.Children[4].(*ui.Node)
 	if footer.Kind != ui.KindRow {
@@ -391,7 +409,7 @@ func TestDesktopFileParsing(t *testing.T) {
 	}
 
 	desktopPath := filepath.Join(td, "test-app.desktop")
-	content := fmt.Sprintf("[Desktop Entry]\nName=TestApp\nExec=testapp %%F\nIcon=%s\n", iconPath)
+	content := fmt.Sprintf("[Desktop Entry]\nName=TestApp\nExec=testapp %%F\nIcon=%s\nComment=Helpful test app\n", iconPath)
 	if err := os.WriteFile(desktopPath, []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -412,6 +430,9 @@ func TestDesktopFileParsing(t *testing.T) {
 	}
 	if e.Icon != iconPath {
 		t.Errorf("Icon = %q, want %q", e.Icon, iconPath)
+	}
+	if e.Description != "Helpful test app" {
+		t.Errorf("Description = %q, want Helpful test app", e.Description)
 	}
 }
 

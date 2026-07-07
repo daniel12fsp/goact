@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"os/exec"
 	"path/filepath"
@@ -15,11 +16,12 @@ import (
 )
 
 const (
-	towerKey       = "search-tower"
-	inputBarHeight = 64
-	headerHeight   = 26
-	footerHeight   = 28
-	dividerHeight  = 1
+	towerKey            = "search-tower"
+	inputBarHeight      = 76
+	headerHeight        = 50
+	footerHeight        = 46
+	dividerHeight       = 1
+	resultSectionHeight = 30
 )
 
 type towerMode int
@@ -95,7 +97,7 @@ func New(cfg Config) (*App, error) {
 	}
 
 	t := &App{
-		Input:         NewSearchInput("Type to search..."),
+		Input:         NewSearchInput("Type to search applications, files, or commands..."),
 		List:          NewResultList(),
 		modes:         NewModeRegistry(cfg.Modes...),
 		query:         signal.New(""),
@@ -154,7 +156,7 @@ func New(cfg Config) (*App, error) {
 }
 
 // DefaultSize returns default window dimensions.
-func (t *App) DefaultSize() (string, string) { return "600px", "600px" }
+func (t *App) DefaultSize() (string, string) { return "640px", "590px" }
 
 // WindowPlacement returns PlaceFloatingCentered for an undecorated floating popup.
 func (t *App) WindowPlacement() core.WindowPlacement { return core.PlaceFloatingCentered }
@@ -210,16 +212,29 @@ func (t *App) renderChrome(content *ui.Node) *ui.Node {
 		ui.WithStyle(headerBar),
 		ui.ItemHeight(headerHeight),
 		ui.AlignItems(flex.AlignItemsCenter),
+		ui.Gap(10),
 	},
+		ui.Row([]ui.Option{
+			ui.WithStyle(headerKeycap),
+			ui.ItemWidth(20),
+			ui.ItemHeight(20),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.JustifyContent(flex.JustifyCenter),
+		}, commandKeycapIcon()),
 		ui.Text(t.modeLabel(), ui.WithStyle(headerLabel)),
 	)
 
+	footerChildren := t.keyHintNodes()
+	footerChildren = append(footerChildren,
+		ui.Spacer(ui.Grow(1), ui.ItemHeight(1)),
+		ui.Text(t.resultCountLabel(), ui.WithStyle(footerCountLabel)),
+	)
 	footer := ui.Row([]ui.Option{
 		ui.WithStyle(footerBar),
 		ui.ItemHeight(footerHeight),
 		ui.AlignItems(flex.AlignItemsCenter),
 	},
-		t.keyHintNodes()...,
+		footerChildren...,
 	)
 
 	return ui.Col([]ui.Option{
@@ -243,7 +258,11 @@ func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 	if listHeight < 0 {
 		listHeight = 0
 	}
-	t.List.Viewport.Set(flex.Rect{Width: vp.Width, Height: listHeight})
+	resultViewportHeight := listHeight - resultSectionHeight
+	if resultViewportHeight < 0 {
+		resultViewportHeight = 0
+	}
+	t.List.Viewport.Set(flex.Rect{Width: vp.Width, Height: resultViewportHeight})
 
 	barStyle := inputBar
 	if t.mode == modePath {
@@ -264,7 +283,18 @@ func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 			ui.Child(t.Input),
 		),
 
-		// Results list
+		// Results section heading.
+		ui.Row([]ui.Option{
+			ui.WithStyle(listContainer),
+			ui.ItemHeight(resultSectionHeight),
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.Gap(10),
+		},
+			ui.Text(t.sectionLabel(), ui.WithStyle(sectionLabelStyle)),
+			ui.Separator(ui.WithStyle(sectionDivider), ui.Grow(1), ui.ItemHeight(1)),
+		),
+
+		// Results list.
 		ui.View([]ui.NodeChild{
 			ui.Child(t.List),
 		}, ui.WithStyle(listContainer), ui.Grow(1)),
@@ -275,21 +305,43 @@ func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 func (t *App) modeLabel() string {
 	switch t.mode {
 	case modeCommand:
-		return "command"
+		return "COMMAND PALETTE"
 	case modePath:
 		name := t.lockedCommand.Label
 		if name == "" {
 			name = "command"
 		}
-		return "path > " + name
+		return "PATH > " + name
 	case modeShortActions:
-		return "short actions"
+		return "SHORT ACTIONS"
 	case modeShortEditor:
-		return "edit > " + t.shortAction.ID
+		return "EDIT > " + t.shortAction.ID
 	case modeShortOutput:
-		return "output > " + t.shortAction.ID
+		return "OUTPUT > " + t.shortAction.ID
 	}
 	return ""
+}
+
+func (t *App) sectionLabel() string {
+	switch t.mode {
+	case modePath:
+		return "PATHS"
+	case modeShortActions:
+		return "SHORTCUTS"
+	default:
+		return "APPLICATIONS"
+	}
+}
+
+func (t *App) resultCountLabel() string {
+	if t.mode == modeShortEditor || t.mode == modeShortOutput {
+		return ""
+	}
+	count := len(t.List.entries)
+	if count == 1 {
+		return "1 result"
+	}
+	return fmt.Sprintf("%d results", count)
 }
 
 const (
@@ -325,11 +377,11 @@ func renderKeyHintNodes(hints []keyHint) []ui.NodeChild {
 	children := make([]ui.NodeChild, 0, len(hints)*4)
 	for i, hint := range hints {
 		if i > 0 {
-			children = append(children, ui.Text(" | ", ui.WithStyle(footerDividerLabel)))
+			children = append(children, ui.Spacer(ui.ItemWidth(12), ui.ItemHeight(1)))
 		}
 		children = append(children,
-			ui.Text(hint.key, ui.WithStyle(footerKeyLabel)),
-			ui.Text(" ", ui.WithStyle(footerDividerLabel)),
+			ui.Text(hint.key, ui.WithStyle(footerKeyLabel), ui.ItemHeight(20)),
+			ui.Spacer(ui.ItemWidth(6), ui.ItemHeight(1)),
 			ui.Text(hint.action, ui.WithStyle(footerActionLabel)),
 		)
 	}

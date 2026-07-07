@@ -300,20 +300,20 @@ func TestResultListScrollbarUpdatesOnMove(t *testing.T) {
 func TestResultListRowContentSizing(t *testing.T) {
 	rl := NewResultList()
 	rl.Viewport.Set(flex.Rect{Width: 0, Height: 400})
-	row := rl.renderRow(0, RankedEntry{Entry: Entry{ID: "1", Label: "App"}}, false)
-	if len(row.Children) < 3 {
-		t.Fatalf("row children = %d, want icon spacer + gap + label", len(row.Children))
+	row := rl.renderRow(0, RankedEntry{Entry: Entry{ID: "1", Label: "App", Description: "Useful app"}}, false)
+	if len(row.Children) < 5 {
+		t.Fatalf("row children = %d, want accent + icon + text block", len(row.Children))
 	}
-	icon := row.Children[0].(*ui.Node)
-	label := row.Children[2].(*ui.Node)
-	if icon.Item == nil || label.Item == nil {
+	icon := row.Children[2].(*ui.Node)
+	textBlock := row.Children[4].(*ui.Node)
+	if icon.Item == nil || textBlock.Item == nil {
 		t.Fatal("row content missing flex item sizing")
 	}
-	if icon.Item.Height != resultIconSize {
-		t.Fatalf("icon height = %.0f, want %.0f", icon.Item.Height, float64(resultIconSize))
+	if icon.Item.Height != resultIconFrameSize {
+		t.Fatalf("icon frame height = %.0f, want %.0f", icon.Item.Height, float64(resultIconFrameSize))
 	}
-	if label.Item.Height != resultLabelHeight {
-		t.Fatalf("label height = %.0f, want %.0f", label.Item.Height, float64(resultLabelHeight))
+	if textBlock.Item.Height != resultTextBlockH {
+		t.Fatalf("text block height = %.0f, want %.0f", textBlock.Item.Height, float64(resultTextBlockH))
 	}
 }
 
@@ -357,8 +357,8 @@ func TestResultListWheelScrollsBrowserStepAndClamps(t *testing.T) {
 func TestAppRenderUpdatesListViewportHeight(t *testing.T) {
 	st := newInternalTestApp(t, &listFakeMode{entries: []Entry{{ID: "1", Label: "App"}}})
 	st.Render(flex.Rect{Width: 600, Height: 600})
-	// List height = total - chrome (header + footer + 2 dividers) - input bar.
-	want := float64(600 - headerHeight - footerHeight - 2*dividerHeight - inputBarHeight)
+	// List height = total - chrome - input bar - section heading.
+	want := float64(600 - headerHeight - footerHeight - 2*dividerHeight - inputBarHeight - resultSectionHeight)
 	if st.List.Viewport.Get().Height != want {
 		t.Fatalf("list view height = %.0f, want %.0f", st.List.Viewport.Get().Height, want)
 	}

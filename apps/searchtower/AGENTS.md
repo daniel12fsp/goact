@@ -1,6 +1,6 @@
 # Searchtower
 
-Keyboard-driven app launcher + file runner. Floating 600×600 popup. Fuzzy-filter → select → execute → close.
+Keyboard-driven app launcher + file runner. Floating 640×590 popup. Fuzzy-filter → select → execute → close.
 
 Two modes share one UI:
 

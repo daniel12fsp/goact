@@ -59,7 +59,7 @@ func TestSearchTowerStartupDefaultSizeIsSmallWindow(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	w, h := st.DefaultSize()
-	if w != "600px" || h != "600px" {
-		t.Fatalf("DefaultSize = (%q,%q), want (600px,600px)", w, h)
+	if w != "640px" || h != "590px" {
+		t.Fatalf("DefaultSize = (%q,%q), want (640px,590px)", w, h)
 	}
 }

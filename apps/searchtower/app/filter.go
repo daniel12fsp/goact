@@ -9,12 +9,13 @@ import (
 
 // Entry represents a single matchable item in any mode.
 type Entry struct {
-	ID    string
-	Label string
-	Meta  string
-	Icon  string
-	Kind  string
-	Badge string
+	ID          string
+	Label       string
+	Meta        string
+	Description string
+	Icon        string
+	Kind        string
+	Badge       string
 }
 
 // MatchRange is a half-open byte range [Start, End) in the Label field
@@ -76,9 +77,13 @@ func tokenize(q string) []string {
 func matchScore(tokens []string, e Entry) (int, []MatchRange) {
 	label := strings.ToLower(e.Label)
 	meta := strings.ToLower(e.Meta)
+	description := strings.ToLower(e.Description)
 	searchable := label
 	if meta != "" {
-		searchable = label + " " + meta
+		searchable += " " + meta
+	}
+	if description != "" {
+		searchable += " " + description
 	}
 
 	totalScore := 0

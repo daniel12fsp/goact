@@ -18,11 +18,14 @@ import (
 const (
 	listKey = "search-tower:list"
 
-	resultIconSize    = 24
-	resultLabelHeight = 28
-	resultBadgeHeight = 18
-	resultRowHeight   = 40
-	resultRowGap      = 10
+	resultIconSize       = 24
+	resultIconFrameSize  = 36
+	resultAccentBarWidth = 3
+	resultLabelHeight    = 21
+	resultTextBlockH     = 42
+	resultBadgeHeight    = 18
+	resultRowHeight      = 62
+	resultRowGap         = 14
 
 	// calcResultLabelHeight reserves vertical space for the two-line calc row
 	// (expression on line 1, result on line 2) so both fit inside the row.
@@ -268,6 +271,7 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 
 	listCol := ui.Col([]ui.Option{
 		ui.WithInstanceKey(listKey),
+		ui.WithStyle(listSurface),
 		ui.ItemHeight(l.viewportHeight()),
 		ui.Grow(1),
 		ui.OnScrollUp(scrollUp),
@@ -284,7 +288,13 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 		Visible:     visible,
 		Offset:      off,
 		Height:      l.viewportHeight(),
+		TrackWidth:  7,
+		ThumbWidth:  4,
 		LineStep:    scrollWheelRows,
+		Style: components.VerticalScrollbarStyles{
+			Track: components.StyleFromDescriptor(listScrollbarTrack),
+			Thumb: components.StyleFromDescriptor(listScrollbarThumb),
+		},
 		OnOffsetChange: func(next int) {
 			if next == l.scrollOff {
 				return
@@ -299,6 +309,7 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 		return listCol
 	}
 	return ui.Row([]ui.Option{
+		ui.WithStyle(listSurface),
 		ui.ItemHeight(l.viewportHeight()),
 		ui.Grow(1),
 	}, listCol, bar)
@@ -310,7 +321,17 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		rowStyle = rowNavSelected
 	}
 
-	children := make([]ui.NodeChild, 0, 5)
+	children := make([]ui.NodeChild, 0, 8)
+	if selected {
+		children = append(children, ui.Spacer(
+			ui.WithStyle(rowSelectedBar),
+			ui.ItemWidth(resultAccentBarWidth),
+			ui.ItemHeight(resultRowHeight-12),
+		))
+	} else {
+		children = append(children, ui.Spacer(ui.ItemWidth(resultAccentBarWidth), ui.ItemHeight(1)))
+	}
+	children = append(children, ui.Spacer(ui.ItemWidth(11), ui.ItemHeight(1)))
 
 	// Icon: load thumbnails asynchronously so selection navigation never blocks on disk/SVG decode.
 	if e.Icon != "" {
@@ -324,19 +345,12 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 		children = append(children, iconPlaceholder())
 	}
 
-	// Label with match highlighting. Keep title segments as direct row children;
-	// nested flex nodes emit visible boxes in the headless renderer.
 	children = append(children, ui.Spacer(ui.ItemWidth(resultRowGap), ui.ItemHeight(1)))
-	if e.Kind == kindCalc {
-		// Calculator rows show the typed expression above its result and use a
-		// single multi-line text leaf (no nested flex) for X11/headless parity.
-		children = append(children, ui.Text(e.Label+"\n"+e.Meta, ui.WithStyle(rowTitleText), ui.ItemHeight(calcResultLabelHeight)))
-	} else {
-		children = append(children, highlightLabel(e.Label, e.Ranges)...)
-	}
+	children = append(children, resultTextNodes(e, selected)...)
 	if e.Badge != "" {
 		children = append(children,
 			ui.Spacer(ui.Grow(1), ui.ItemHeight(1)),
+			ui.Spacer(ui.ItemWidth(10), ui.ItemHeight(1)),
 			ui.Text(e.Badge,
 				ui.WithStyle(rowBadge),
 				ui.ItemHeight(resultBadgeHeight),
@@ -376,12 +390,51 @@ func (l *ResultList) renderRow(idx int, e RankedEntry, selected bool) *ui.Node {
 	}, children...)
 }
 
+func resultTextNodes(e RankedEntry, selected bool) []ui.NodeChild {
+	titleStyle := rowTitleText
+	if selected {
+		titleStyle = rowTitleSelectedText
+	}
+
+	if e.Kind == kindCalc {
+		// Calculator rows show the typed expression above its result and use a
+		// single multi-line text leaf (no nested flex) for X11/headless parity.
+		return []ui.NodeChild{
+			ui.Text(e.Label+"\n"+e.Meta, ui.WithStyle(titleStyle), ui.Grow(1), ui.ItemHeight(calcResultLabelHeight)),
+		}
+	}
+
+	description := displayDescription(e)
+	if description != "" && len(e.Ranges) == 0 {
+		return []ui.NodeChild{
+			ui.Col([]ui.Option{ui.Grow(1), ui.ItemHeight(resultTextBlockH), ui.JustifyContent(flex.JustifyCenter)},
+				ui.Text(e.Label, ui.WithStyle(titleStyle), ui.ItemHeight(resultLabelHeight)),
+				ui.Text(description, ui.WithStyle(rowDescriptionText), ui.ItemHeight(resultLabelHeight)),
+			),
+		}
+	}
+	return highlightLabel(e.Label, e.Ranges)
+}
+
+func displayDescription(e RankedEntry) string {
+	description := e.Description
+	if description == "" && e.Kind != "" && e.Kind != kindDrun {
+		description = e.Meta
+	}
+	const maxRunes = 44
+	runes := []rune(description)
+	if len(runes) <= maxRunes {
+		return description
+	}
+	return string(runes[:maxRunes-3]) + "..."
+}
+
 func iconPlaceholder() *ui.Node {
-	return ui.Spacer(ui.ItemWidth(resultIconSize), ui.ItemHeight(resultIconSize))
+	return iconFrame(ui.Spacer(ui.ItemWidth(resultIconSize), ui.ItemHeight(resultIconSize)))
 }
 
 func iconNode(source string, pixels []byte, width, height int) *ui.Node {
-	return &ui.Node{
+	return iconFrame(&ui.Node{
 		Kind: ui.KindImage,
 		Props: &ui.ImageProps{
 			Source:    source,
@@ -390,7 +443,17 @@ func iconNode(source string, pixels []byte, width, height int) *ui.Node {
 			ImgHeight: height,
 		},
 		Item: &flex.Item{Width: resultIconSize, Height: resultIconSize},
-	}
+	})
+}
+
+func iconFrame(child ui.NodeChild) *ui.Node {
+	return ui.Row([]ui.Option{
+		ui.WithStyle(rowIconFrame),
+		ui.ItemWidth(resultIconFrameSize),
+		ui.ItemHeight(resultIconFrameSize),
+		ui.AlignItems(flex.AlignItemsCenter),
+		ui.JustifyContent(flex.JustifyCenter),
+	}, child)
 }
 
 func (l *ResultList) preloadVisibleIcons() {

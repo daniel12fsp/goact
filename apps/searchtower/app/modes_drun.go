@@ -91,7 +91,7 @@ func parseDesktopFile(path string) (Entry, bool) {
 	}
 	defer f.Close()
 
-	var name, execCmd, icon string
+	var name, execCmd, icon, description, genericName string
 	inDesktop := false
 
 	sc := bufio.NewScanner(f)
@@ -119,6 +119,10 @@ func parseDesktopFile(path string) (Entry, bool) {
 			execCmd = stripExecFlags(execCmd)
 		case strings.HasPrefix(line, "Icon="):
 			icon = strings.TrimPrefix(line, "Icon=")
+		case strings.HasPrefix(line, "Comment="):
+			description = strings.TrimPrefix(line, "Comment=")
+		case strings.HasPrefix(line, "GenericName="):
+			genericName = strings.TrimPrefix(line, "GenericName=")
 		}
 	}
 
@@ -131,12 +135,16 @@ func parseDesktopFile(path string) (Entry, bool) {
 	if strings.EqualFold(name, "Short") {
 		badge = "miniapp"
 	}
+	if genericName != "" {
+		description = genericName
+	}
 	return Entry{
-		ID:    path,
-		Label: name,
-		Meta:  execCmd,
-		Icon:  resolved,
-		Badge: badge,
+		ID:          path,
+		Label:       name,
+		Meta:        execCmd,
+		Description: description,
+		Icon:        resolved,
+		Badge:       badge,
 	}, true
 }
 
