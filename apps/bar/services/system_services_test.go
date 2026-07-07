@@ -134,7 +134,7 @@ func TestParseMeminfoFallback(t *testing.T) {
 func TestParseDisk(t *testing.T) {
 	t.Parallel()
 	out := []byte("Filesystem     1B-blocks      Used Available Use% Mounted on\n/dev/sda1     536870912000 128849018880 408021893120  25% /\n")
-	used, total, pct, err := parseDisk(out, "/")
+	used, total, pct, err := parseDisk(out)
 	if err != nil {
 		t.Fatalf("parseDisk returned error: %v", err)
 	}

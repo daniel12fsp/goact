@@ -14,9 +14,12 @@ type batteryResult struct {
 	status   string
 }
 
-// SysBattery provides battery state from /sys/class/power_supply.
+// SysBattery provides battery state from /sys/class/power_supply. The read
+// function is injectable so logic can be tested without /sys; production wires
+// readBattery against the discovered battery path.
 type SysBattery struct {
 	batteryPath string
+	read        func() (batteryResult, error)
 	memo        *core.Memo[batteryResult]
 }
 
@@ -24,25 +27,29 @@ type SysBattery struct {
 // and creates a memo with 15s TTL.
 func NewSysBattery() *SysBattery {
 	s := &SysBattery{batteryPath: findBatteryPath()}
+	s.read = s.readBatteryFiles
 	if s.batteryPath != "" {
-		s.memo = core.NewMemo(func() (batteryResult, error) {
-			capRaw, err := os.ReadFile(s.batteryPath + "/capacity")
-			if err != nil {
-				return batteryResult{}, err
-			}
-			capacity, err := strconv.Atoi(strings.TrimSpace(string(capRaw)))
-			if err != nil {
-				return batteryResult{}, err
-			}
-			statusRaw, err := os.ReadFile(s.batteryPath + "/status")
-			if err != nil {
-				return batteryResult{}, err
-			}
-			status := strings.TrimSpace(string(statusRaw))
-			return batteryResult{capacity: capacity, status: status}, nil
-		}, 15*time.Second)
+		s.memo = core.NewMemo(func() (batteryResult, error) { return s.read() }, 15*time.Second)
 	}
 	return s
+}
+
+// readBatteryFiles reads capacity and status for the discovered battery path.
+func (s *SysBattery) readBatteryFiles() (batteryResult, error) {
+	capRaw, err := os.ReadFile(s.batteryPath + "/capacity")
+	if err != nil {
+		return batteryResult{}, err
+	}
+	capacity, err := strconv.Atoi(strings.TrimSpace(string(capRaw)))
+	if err != nil {
+		return batteryResult{}, err
+	}
+	statusRaw, err := os.ReadFile(s.batteryPath + "/status")
+	if err != nil {
+		return batteryResult{}, err
+	}
+	status := strings.TrimSpace(string(statusRaw))
+	return batteryResult{capacity: capacity, status: status}, nil
 }
 
 func findBatteryPath() string {

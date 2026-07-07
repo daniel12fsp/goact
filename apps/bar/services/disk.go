@@ -2,7 +2,6 @@ package services
 
 import (
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -10,8 +9,10 @@ import (
 	"toolkit/core"
 )
 
-// SysDisk provides disk usage via df.
+// SysDisk provides disk usage via df. The run function is injectable so logic
+// can be tested without shelling out; production wires runCommand.
 type SysDisk struct {
+	run  commandRunner
 	memo *core.Memo[diskResult]
 }
 
@@ -23,13 +24,13 @@ type diskResult struct {
 
 // NewSysDisk creates a disk service with a 15s memo TTL.
 func NewSysDisk() *SysDisk {
-	s := &SysDisk{}
+	s := &SysDisk{run: runCommand}
 	s.memo = core.NewMemo(func() (diskResult, error) {
-		out, err := exec.Command("df", "-B1", "/").CombinedOutput()
+		out, err := s.run("df", "-B1", "/")
 		if err != nil {
 			return diskResult{}, fmt.Errorf("disk: df failed: %w", err)
 		}
-		usedGB, totalGB, pct, err := parseDisk(out, "/")
+		usedGB, totalGB, pct, err := parseDisk(out)
 		return diskResult{usedGB: usedGB, totalGB: totalGB, pct: pct}, err
 	}, 15*time.Second)
 	return s
@@ -43,14 +44,14 @@ func (s *SysDisk) Disk(mountPoint string) (float64, float64, int, error) {
 	return r.usedGB, r.totalGB, r.pct, nil
 }
 
-func parseDisk(out []byte, mountPoint string) (float64, float64, int, error) {
+func parseDisk(out []byte) (float64, float64, int, error) {
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if len(lines) < 2 {
-		return 0, 0, 0, fmt.Errorf("disk: unexpected df output for %s: %q", mountPoint, strings.TrimSpace(string(out)))
+		return 0, 0, 0, fmt.Errorf("disk: unexpected df output: %q", strings.TrimSpace(string(out)))
 	}
 	fields := strings.Fields(lines[1])
 	if len(fields) < 4 {
-		return 0, 0, 0, fmt.Errorf("disk: cannot parse df output for %s", mountPoint)
+		return 0, 0, 0, fmt.Errorf("disk: cannot parse df output")
 	}
 	totalBytes, err := strconv.ParseUint(fields[1], 10, 64)
 	if err != nil {

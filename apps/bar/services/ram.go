@@ -16,23 +16,28 @@ type ramResult struct {
 	pct     int
 }
 
-// SysRAM provides memory usage from /proc/meminfo.
+// SysRAM provides memory usage from /proc/meminfo. The read function is
+// injectable so logic can be tested without /proc; production wires readMeminfo.
 type SysRAM struct {
+	read func() (ramResult, error)
 	memo *core.Memo[ramResult]
 }
 
 // NewSysRAM creates a RAM service reading from /proc/meminfo with a 15s memo TTL.
 func NewSysRAM() *SysRAM {
-	s := &SysRAM{}
-	s.memo = core.NewMemo(func() (ramResult, error) {
-		data, err := os.ReadFile("/proc/meminfo")
-		if err != nil {
-			return ramResult{}, err
-		}
-		usedGB, totalGB, pct, err := parseMeminfo(data)
-		return ramResult{usedGB: usedGB, totalGB: totalGB, pct: pct}, err
-	}, 15*time.Second)
+	s := &SysRAM{read: readMeminfo}
+	s.memo = core.NewMemo(func() (ramResult, error) { return s.read() }, 15*time.Second)
 	return s
+}
+
+// readMeminfo reads and parses /proc/meminfo into a RAM sample.
+func readMeminfo() (ramResult, error) {
+	data, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return ramResult{}, err
+	}
+	usedGB, totalGB, pct, err := parseMeminfo(data)
+	return ramResult{usedGB: usedGB, totalGB: totalGB, pct: pct}, err
 }
 
 func (s *SysRAM) RAM() (float64, float64, int, error) {
