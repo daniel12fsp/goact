@@ -84,8 +84,7 @@ func xdgDataDirs() []string {
 
 // parseDesktopFile reads a .desktop file and extracts Name and Exec.
 func parseDesktopFile(path string) (Entry, bool) {
-	//nolint:gosec // path comes from XDG data dirs, not user input
-	f, err := os.Open(path)
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return Entry{}, false
 	}

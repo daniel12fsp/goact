@@ -2,7 +2,6 @@ package framework
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -114,10 +113,10 @@ func splitOptionString(s string) ([]string, error) {
 		}
 	}
 	if escaped {
-		return nil, fmt.Errorf("%w: trailing escape in %s", errInvalidGOACTOptions, goactOptionsEnv)
+		return nil, ferror.ErrorfWith("framework", "launch config", errInvalidGOACTOptions, "trailing escape in %s", goactOptionsEnv)
 	}
 	if quote != 0 {
-		return nil, fmt.Errorf("%w: unterminated quote in %s", errInvalidGOACTOptions, goactOptionsEnv)
+		return nil, ferror.ErrorfWith("framework", "launch config", errInvalidGOACTOptions, "unterminated quote in %s", goactOptionsEnv)
 	}
 	flush()
 	return tokens, nil

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -430,8 +431,7 @@ func readDirEntries(dir string) ([]string, error) {
 }
 
 func readLines(path string) ([]string, error) {
-	//nolint:gosec // path comes from user file picker — intended use
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, err
 	}

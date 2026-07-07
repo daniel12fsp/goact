@@ -214,88 +214,83 @@ func (ep *EventPipeline) dispatchHandler(identity render.InstanceKey, eventType 
 // Process drains platform events through the pipeline.
 //
 // Returns true if at least one event caused a state change (dirty).
-//
-//nolint:cyclop // event routing switch requires per-type handling
 func (ep *EventPipeline) Process(events []Event, appIdentity render.InstanceKey) bool {
 	handled := false
-
 	for _, evt := range events {
-		switch evt.Type {
-		case EventClick:
-			if ep.handleClick(evt, appIdentity) {
-				handled = true
-			}
-
-		case EventKeyDown:
-			if ep.handleKeyDown(evt, appIdentity) {
-				handled = true
-			}
-
-		case EventKeyUp:
-			ep.handleKeyUp(evt, appIdentity)
-
-		case EventScroll:
-			if ep.handleScroll(evt, appIdentity) {
-				handled = true
-			}
-
-		case EventFocus:
-			ep.tracef("[pipeline] Process EventFocus platform_focus")
-			ep.fm.PlatformFocus()
-
-		case EventBlur:
-			ep.tracef("[pipeline] Process EventBlur platform_blur")
-			ep.fm.PlatformBlur()
-			ep.dispatchHandler(appIdentity, "blur", evt)
-
-		case EventClose:
-			ep.dispatchHandler(appIdentity, "close", evt)
+		if ep.dispatchEvent(evt, appIdentity) {
 			handled = true
-
-		case EventAppQuit:
-			ep.dispatchHandler(appIdentity, "appquit", evt)
-			handled = true
-
-		case EventPointer:
-			if ep.handlePointer(evt) {
-				handled = true
-			}
-
-		case EventCompositionStart, EventCompositionUpdate, EventCompositionEnd:
-			focused := ep.fm.Focused()
-			if focused != "" {
-				var compType string
-				switch evt.Type {
-				case EventCompositionStart:
-					compType = "compositionstart"
-				case EventCompositionUpdate:
-					compType = "compositionupdate"
-				case EventCompositionEnd:
-					compType = "compositionend"
-				default:
-					// unknown composition event type; skip
-				}
-				ep.dispatchHandler(focused, compType, evt)
-			}
-
-		case EventResize:
-			ep.dispatchHandler(appIdentity, "resize", evt)
-
-		case EventContextMenu:
-			ep.dispatchHandler(appIdentity, "contextmenu", evt)
-
-		default:
 		}
 	}
-
 	if handled && ep.onRenderDirty != nil {
 		ep.onRenderDirty()
 	}
-
 	return handled
 }
 
-//nolint:cyclop // click hit-testing flow requires per-branch handling
+// dispatchEvent routes a single platform event and reports whether it caused
+// a state change that should mark the pipeline dirty.
+func (ep *EventPipeline) dispatchEvent(evt Event, appIdentity render.InstanceKey) bool {
+	switch evt.Type {
+	case EventClick:
+		return ep.handleClick(evt, appIdentity)
+	case EventKeyDown:
+		return ep.handleKeyDown(evt, appIdentity)
+	case EventKeyUp:
+		ep.handleKeyUp(evt, appIdentity)
+		return false
+	case EventScroll:
+		return ep.handleScroll(evt, appIdentity)
+	case EventFocus:
+		ep.tracef("[pipeline] Process EventFocus platform_focus")
+		ep.fm.PlatformFocus()
+		return false
+	case EventBlur:
+		ep.tracef("[pipeline] Process EventBlur platform_blur")
+		ep.fm.PlatformBlur()
+		ep.dispatchHandler(appIdentity, "blur", evt)
+		return false
+	case EventClose:
+		ep.dispatchHandler(appIdentity, "close", evt)
+		return true
+	case EventAppQuit:
+		ep.dispatchHandler(appIdentity, "appquit", evt)
+		return true
+	case EventPointer:
+		return ep.handlePointer(evt)
+	case EventCompositionStart, EventCompositionUpdate, EventCompositionEnd:
+		ep.dispatchComposition(evt)
+		return false
+	case EventResize:
+		ep.dispatchHandler(appIdentity, "resize", evt)
+		return false
+	case EventContextMenu:
+		ep.dispatchHandler(appIdentity, "contextmenu", evt)
+		return false
+	default:
+		return false
+	}
+}
+
+// dispatchComposition forwards a text composition event to the focused input.
+func (ep *EventPipeline) dispatchComposition(evt Event) {
+	focused := ep.fm.Focused()
+	if focused == "" {
+		return
+	}
+	var compType string
+	switch evt.Type {
+	case EventCompositionStart:
+		compType = "compositionstart"
+	case EventCompositionUpdate:
+		compType = "compositionupdate"
+	case EventCompositionEnd:
+		compType = "compositionend"
+	default:
+		// unknown composition event type; compType stays empty
+	}
+	ep.dispatchHandler(focused, compType, evt)
+}
+
 func (ep *EventPipeline) handleClick(evt Event, appIdentity render.InstanceKey) bool {
 	// Extract pointer coordinates.
 	pd, ok := evt.Data.(PointerEventData)
@@ -327,16 +322,7 @@ func (ep *EventPipeline) handleClick(evt Event, appIdentity render.InstanceKey) 
 
 	// Button 3 (right-click): dispatch EventContextMenu, no drag/focus routing.
 	if pd.Button == 3 {
-		// Dispatch contextmenu on the hit target.
-		if hit.Region.EventActions != nil {
-			if actionID, ok := hit.Region.EventActions["contextmenu"]; ok {
-				if handler, ok := ep.handlerMap[actionID]; ok {
-					handler(Event{Type: EventContextMenu, Data: pd})
-				}
-			}
-		}
-		// Also forward to the app.
-		ep.dispatchHandler(appIdentity, "contextmenu", Event{Type: EventContextMenu, Data: StringPayload(hit.Region.Action)})
+		ep.dispatchContextClick(pd, hit, appIdentity)
 		return true
 	}
 
@@ -347,63 +333,104 @@ func (ep *EventPipeline) handleClick(evt Event, appIdentity render.InstanceKey) 
 
 	// Double/triple-click tracking (button 1 only).
 	if pd.Button == 1 {
-		now := time.Now()
-		dist := abs(pd.X-ep.mouse.lastClickX) + abs(pd.Y-ep.mouse.lastClickY)
-		if ep.mouse.lastClickTarget == hitKey &&
-			now.Sub(ep.mouse.lastClickTime) <= doubleClickWindow &&
-			dist <= doubleClickDist {
-			ep.mouse.clickCount++
-		} else {
-			ep.mouse.clickCount = 1
-		}
-		ep.mouse.lastClickTarget = hitKey
-		ep.mouse.lastClickTime = now
-		ep.mouse.lastClickX = pd.X
-		ep.mouse.lastClickY = pd.Y
+		ep.trackMultiClick(pd, hitKey)
 	}
 
 	// Drag capture: on button press, set drag state and buttons bitmask.
 	if pd.Button >= 1 {
-		if ep.mouse.buttons == 0 {
-			ep.mouse.dragTarget = hitKey
-			ep.mouse.pressedTarget = hitKey
-			ep.mouse.pressedInstanceKey = hit.Region.InstanceKey
-			ep.mouse.dragStartX = pd.X
-			ep.mouse.dragStartY = pd.Y
-			ep.mouse.dragLastX = pd.X
-			ep.mouse.dragLastY = pd.Y
-			ep.mouse.dragActive = false
-		}
-		ep.mouse.buttons |= 1 << (pd.Button - 1)
+		ep.captureDrag(pd, hit, hitKey)
 	}
 
 	// Input field routing: if the hit region has an input binding,
 	// place cursor at click position and handle double/triple-click.
 	if hit.Region.InputBinding != nil {
-		if ib, ok := hit.Region.InputBinding.(InputBinding); ok {
-			ep.fm.FocusVisibleTarget(hitKey, hit.Region.FocusVisibleOnPointer)
-			before := snapshotInputPosition(ib)
-			ep.handleInputClick(ib, hit, pd)
-			after := snapshotInputPosition(ib)
-			if inputPositionChanged(before, after) {
-				ep.notifyInputActivity()
-			}
-		}
+		ep.routeInputClick(hit, pd, hitKey)
 	}
 
 	// Dispatch the click action on the hit target.
+	ep.dispatchClickAction(hit)
+
+	return true
+}
+
+// dispatchContextClick forwards a right-click to the hit target's contextmenu
+// action and to the app-level contextmenu handler.
+func (ep *EventPipeline) dispatchContextClick(pd PointerEventData, hit *HitResult, appIdentity render.InstanceKey) {
 	if hit.Region.EventActions != nil {
-		if actionID, ok := hit.Region.EventActions["click"]; ok {
+		if actionID, ok := hit.Region.EventActions["contextmenu"]; ok {
 			if handler, ok := ep.handlerMap[actionID]; ok {
-				handler(Event{
-					Type: EventClick,
-					Data: StringPayload(hit.Region.Action),
-				})
+				handler(Event{Type: EventContextMenu, Data: pd})
 			}
 		}
 	}
+	ep.dispatchHandler(appIdentity, "contextmenu", Event{Type: EventContextMenu, Data: StringPayload(hit.Region.Action)})
+}
 
-	return true
+// trackMultiClick updates multi-click (double/triple) state for button 1.
+func (ep *EventPipeline) trackMultiClick(pd PointerEventData, hitKey render.InstanceKey) {
+	now := time.Now()
+	dist := abs(pd.X-ep.mouse.lastClickX) + abs(pd.Y-ep.mouse.lastClickY)
+	if ep.mouse.lastClickTarget == hitKey &&
+		now.Sub(ep.mouse.lastClickTime) <= doubleClickWindow &&
+		dist <= doubleClickDist {
+		ep.mouse.clickCount++
+	} else {
+		ep.mouse.clickCount = 1
+	}
+	ep.mouse.lastClickTarget = hitKey
+	ep.mouse.lastClickTime = now
+	ep.mouse.lastClickX = pd.X
+	ep.mouse.lastClickY = pd.Y
+}
+
+// captureDrag seeds drag state on button press and updates the button bitmask.
+func (ep *EventPipeline) captureDrag(pd PointerEventData, hit *HitResult, hitKey render.InstanceKey) {
+	if ep.mouse.buttons == 0 {
+		ep.mouse.dragTarget = hitKey
+		ep.mouse.pressedTarget = hitKey
+		ep.mouse.pressedInstanceKey = hit.Region.InstanceKey
+		ep.mouse.dragStartX = pd.X
+		ep.mouse.dragStartY = pd.Y
+		ep.mouse.dragLastX = pd.X
+		ep.mouse.dragLastY = pd.Y
+		ep.mouse.dragActive = false
+	}
+	ep.mouse.buttons |= 1 << (pd.Button - 1)
+}
+
+// routeInputClick focuses an input hit (if any) and places the cursor at the
+// click position, notifying input activity on cursor movement.
+func (ep *EventPipeline) routeInputClick(hit *HitResult, pd PointerEventData, hitKey render.InstanceKey) {
+	ib, ok := hit.Region.InputBinding.(InputBinding)
+	if !ok {
+		return
+	}
+	ep.fm.FocusVisibleTarget(hitKey, hit.Region.FocusVisibleOnPointer)
+	before := snapshotInputPosition(ib)
+	ep.handleInputClick(ib, hit, pd)
+	after := snapshotInputPosition(ib)
+	if inputPositionChanged(before, after) {
+		ep.notifyInputActivity()
+	}
+}
+
+// dispatchClickAction fires the click action bound to the hit target, if any.
+func (ep *EventPipeline) dispatchClickAction(hit *HitResult) {
+	if hit.Region.EventActions == nil {
+		return
+	}
+	actionID, ok := hit.Region.EventActions["click"]
+	if !ok {
+		return
+	}
+	handler, ok := ep.handlerMap[actionID]
+	if !ok {
+		return
+	}
+	handler(Event{
+		Type: EventClick,
+		Data: StringPayload(hit.Region.Action),
+	})
 }
 
 func (ep *EventPipeline) updateFocusForClick(hit *HitResult) {

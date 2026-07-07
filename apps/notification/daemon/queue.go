@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"toolkit/apps/notification/internal"
+	"toolkit/persist"
 )
 
 // NotificationQueue is an in-memory notification store protected by a read-write mutex.
@@ -68,7 +68,7 @@ func LoadQueue(path string) *NotificationQueue {
 	return q
 }
 
-// Save writes the notification queue to a JSON file.
+// Save writes the notification queue to a JSON file atomically.
 func (q *NotificationQueue) Save(path string) error {
 	q.mu.RLock()
 	defer q.mu.RUnlock()
@@ -78,12 +78,8 @@ func (q *NotificationQueue) Save(path string) error {
 		list = append(list, *n)
 	}
 
-	data, err := json.Marshal(list)
-	if err != nil {
-		return fmt.Errorf("marshal queue: %w", err)
-	}
-	if err := os.WriteFile(filepath.Clean(path), data, 0o600); err != nil {
-		return fmt.Errorf("write queue file: %w", err)
+	if err := persist.WriteJSON(filepath.Clean(path), list, 0o600); err != nil {
+		return err
 	}
 	slog.Info("Saved notification queue", "count", len(list))
 	return nil

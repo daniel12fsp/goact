@@ -166,8 +166,9 @@ func (t *App) NodeIdentity() string { return towerKey }
 
 // Close releases resources and persists state.
 func (t *App) Close() error {
-	//nolint:errcheck,gosec // best-effort history save on exit
-	t.pathMode.history.Save()
+	if err := t.pathMode.history.Save(); err != nil {
+		core.EmitError("path history save", err)
+	}
 	return nil
 }
 
@@ -620,8 +621,9 @@ func (t *App) executePathSelection() {
 	}
 
 	cmd := exec.Command("sh", "-c", execStr)
-	//nolint:errcheck // non-critical: Start is fire-and-forget
-	_ = cmd.Start()
+	if err := cmd.Start(); err != nil {
+		core.EmitError("command start", err)
+	}
 	t.requestClose()
 }
 
@@ -640,7 +642,14 @@ func (t *App) rebuildFiltered() {
 		if err != nil {
 			return
 		}
-		dir, prefix, _ := parseInput(input) //nolint:errcheck // input already validated
+		dir, prefix, err := parseInput(input)
+		if err != nil {
+			// parseInput only fails on malformed input; path-mode input is
+			// validated upstream before rebuild, so this is unreachable in
+			// practice. Emit rather than swallow.
+			core.EmitError("path parseInput", err)
+			return
+		}
 		historyScope := pathHistoryScope(dir, prefix)
 
 		// Split raw entries into history and directory entries.

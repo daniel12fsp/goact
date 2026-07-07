@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"toolkit/core"
 )
 
 // PathMode holds the path-browsing state for the tower's path mode.
@@ -76,8 +78,9 @@ func (pm *PathMode) LoadEntries(commandID, input string) ([]Entry, error) {
 // SaveHistory records the path selection and persists.
 func (pm *PathMode) SaveHistory(commandID, path string) {
 	pm.history.Add(commandID, path)
-	//nolint:errcheck,gosec // best-effort persistence
-	pm.history.Save()
+	if err := pm.history.Save(); err != nil {
+		core.EmitError("path history save", err)
+	}
 }
 
 // CurrentDir returns the directory being browsed for the given input.

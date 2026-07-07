@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -32,8 +33,7 @@ func (c *Client) List() ([]Notification, error) {
 	if err != nil {
 		return nil, err
 	}
-	//nolint:errcheck // best-effort close on return
-	defer conn.Close()
+	defer closeConn(conn)
 
 	if _, err := fmt.Fprintf(conn, CmdList+"\n"); err != nil {
 		return nil, fmt.Errorf("list send: %w", err)
@@ -52,8 +52,7 @@ func (c *Client) Count() (total, critical int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	//nolint:errcheck // best-effort close on return
-	defer conn.Close()
+	defer closeConn(conn)
 
 	if _, err := fmt.Fprintf(conn, CmdNum+"\n"); err != nil {
 		return 0, 0, fmt.Errorf("count send: %w", err)
@@ -128,13 +127,21 @@ func (c *Client) dial() (net.Conn, error) {
 	return net.DialTimeout("unix", c.SocketPath, dialTimeout)
 }
 
+// closeConn closes c and reports a non-fatal teardown error to stderr.
+// Connection close errors after a completed request are expected, so they
+// are surfaced as diagnostics rather than returned to callers.
+func closeConn(c io.Closer) {
+	if err := c.Close(); err != nil {
+		fmt.Fprintf(os.Stderr, "notification: close connection: %v\n", err)
+	}
+}
+
 func (c *Client) send(cmd, arg string) error {
 	conn, err := c.dial()
 	if err != nil {
 		return err
 	}
-	//nolint:errcheck // best-effort close on return
-	defer conn.Close()
+	defer closeConn(conn)
 
 	if arg == "" {
 		_, err = fmt.Fprintf(conn, "%s\n", cmd)

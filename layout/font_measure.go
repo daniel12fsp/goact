@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"toolkit/ferror"
 	"toolkit/font"
 )
 
@@ -73,12 +74,12 @@ func (m *FontMeasurer) MeasureText(text string) IntrinsicMeasurement {
 
 // MeasureImage returns an error; FontMeasurer does not measure images.
 func (m *FontMeasurer) MeasureImage(source string) (IntrinsicMeasurement, error) {
-	return IntrinsicMeasurement{}, fmt.Errorf("layout: font measurer does not measure images (source: %q)", source)
+	return IntrinsicMeasurement{}, ferror.ErrorfWith("layout", "MeasureImage", nil, "source=%q", source)
 }
 
 // MeasureCustom returns an error; FontMeasurer does not measure custom payloads.
 func (m *FontMeasurer) MeasureCustom(payload interface{}) (IntrinsicMeasurement, error) {
-	return IntrinsicMeasurement{}, fmt.Errorf("layout: font measurer does not measure custom payloads (type: %T)", payload)
+	return IntrinsicMeasurement{}, ferror.ErrorfWith("layout", "MeasureCustom", nil, "type=%T", payload)
 }
 
 // GlyphAdvances returns per-rune pixel advance widths for text.

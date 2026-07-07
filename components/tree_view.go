@@ -174,9 +174,12 @@ func (tv *TreeViewState[T]) visibleRows() int {
 
 // Mount starts the TreeView context. Implements ui.MountedComponent.
 func (tv *TreeViewState[T]) Mount(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx) //nolint:gosec // cancel stored in tv.cancel, called in Unmount
-	tv.ctx = ctx
+	mountCtx, cancel := context.WithCancel(ctx)
+	tv.ctx = mountCtx
 	tv.cancel = cancel
+	// Propagate parent cancellation so the tree context is canceled when the
+	// mount scope ends, even if Unmount is never called. cancel is idempotent.
+	context.AfterFunc(ctx, cancel)
 	return nil
 }
 

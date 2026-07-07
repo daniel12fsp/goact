@@ -228,7 +228,7 @@ func ensureAssetDir(path string) error {
 		return err
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("%w: %q", errAssetDirNotDirectory, path)
+		return ferror.ErrorfWith("framework", "ensureAssetDir", errAssetDirNotDirectory, "path=%q", path)
 	}
 	return nil
 }

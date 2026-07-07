@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"toolkit/persist"
 )
 
 const (
@@ -65,40 +67,15 @@ func (h *PathHistory) Get(commandID string) []string {
 	return h.data[commandID]
 }
 
-// Save persists the history to disk.
+// Save persists the history to disk atomically.
 func (h *PathHistory) Save() error {
-	if err := os.MkdirAll(h.dir, 0o700); err != nil {
-		return fmt.Errorf("create cache dir: %w", err)
-	}
 	path := filepath.Join(h.dir, historyFileName)
-	tmp := path + ".tmp"
-
-	//nolint:gosec // path comes from our own logic
-	f, err := os.Create(tmp)
-	if err != nil {
-		return fmt.Errorf("create temp file: %w", err)
-	}
-	enc := json.NewEncoder(f)
-	if err := enc.Encode(h.data); err != nil {
-		f.Close()      //nolint:gosec // best-effort cleanup
-		os.Remove(tmp) //nolint:errcheck,gosec // best-effort cleanup
-		return fmt.Errorf("encode history: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp) //nolint:errcheck,gosec // best-effort cleanup
-		return fmt.Errorf("close temp file: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp) //nolint:errcheck,gosec // best-effort cleanup
-		return fmt.Errorf("rename history: %w", err)
-	}
-	return nil
+	return persist.WriteJSON(path, h.data, 0o600)
 }
 
 func (h *PathHistory) load() error {
 	path := filepath.Join(h.dir, historyFileName)
-	//nolint:gosec // path comes from our own logic
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return err
 	}

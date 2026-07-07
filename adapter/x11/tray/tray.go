@@ -17,6 +17,7 @@ import (
 	"github.com/BurntSushi/xgb/xproto"
 
 	"toolkit/core"
+	"toolkit/ferror"
 )
 
 // Sentinel errors for tray operations.
@@ -126,7 +127,7 @@ func (h *Host) Start(windowID uintptr) error {
 
 	conn, err := xgb.NewConnDisplay("")
 	if err != nil {
-		return fmt.Errorf("tray: X11 connect: %w", err)
+		return ferror.Errorf("tray", "X11 connect", "", err)
 	}
 
 	setup := xproto.Setup(conn)
@@ -309,7 +310,7 @@ func (h *Host) createOwnerWindow() (xproto.Window, error) {
 
 	ownerWindow, err := xproto.NewWindowId(conn)
 	if err != nil {
-		return 0, fmt.Errorf("tray: NewWindowId for owner: %w", err)
+		return 0, ferror.ErrorfWith("tray", "NewWindowId", err, "target=owner")
 	}
 
 	err = xproto.CreateWindowChecked(
@@ -326,7 +327,7 @@ func (h *Host) createOwnerWindow() (xproto.Window, error) {
 		[]uint32{1},
 	).Check()
 	if err != nil {
-		return 0, fmt.Errorf("tray: CreateWindow for owner: %w", err)
+		return 0, ferror.ErrorfWith("tray", "CreateWindow", err, "target=owner")
 	}
 
 	err = xproto.ChangeWindowAttributesChecked(
@@ -343,7 +344,7 @@ func (h *Host) createOwnerWindow() (xproto.Window, error) {
 		if dErr := xproto.DestroyWindowChecked(conn, ownerWindow).Check(); dErr != nil {
 			h.emitDiagnosticErrorLocked("tray_owner_destroy_after_create_failure", dErr, "owner_window=%d", ownerWindow)
 		}
-		return 0, fmt.Errorf("tray: ChangeWindowAttributes for owner: %w", err)
+		return 0, ferror.ErrorfWith("tray", "ChangeWindowAttributes", err, "target=owner")
 	}
 
 	return ownerWindow, nil
@@ -402,11 +403,11 @@ func (h *Host) initAtoms() error {
 
 func (h *Host) internAtom(name string) (xproto.Atom, error) {
 	if h.conn == nil {
-		return 0, fmt.Errorf("tray: InternAtom(%q): %w", name, ErrNoX11Connection)
+		return 0, ferror.ErrorfWith("tray", "InternAtom", ErrNoX11Connection, "name=%q", name)
 	}
 	reply, err := xproto.InternAtom(h.conn, false, uint16(len(name)), name).Reply()
 	if err != nil {
-		return 0, fmt.Errorf("tray: InternAtom(%q): %w", name, err)
+		return 0, ferror.ErrorfWith("tray", "InternAtom", err, "name=%q", name)
 	}
 	return reply.Atom, nil
 }
@@ -416,7 +417,7 @@ func (h *Host) getTrayAtom() (xproto.Atom, error) {
 		return h.trayAtom, nil
 	}
 	if h.conn == nil {
-		return 0, fmt.Errorf("tray: getTrayAtom: %w", ErrNoX11Connection)
+		return 0, ferror.Errorf("tray", "getTrayAtom", "", ErrNoX11Connection)
 	}
 	name := fmt.Sprintf(SystemTraySelectionFormat, h.screenNum)
 	atom, err := h.internAtom(name)
@@ -516,7 +517,7 @@ func (h *Host) windowPropertyBytes(window xproto.Window, propertyName string, le
 func (h *Host) acquireSelection() error {
 	trayAtom, err := h.getTrayAtom()
 	if err != nil {
-		return fmt.Errorf("tray: getTrayAtom: %w", err)
+		return ferror.Errorf("tray", "getTrayAtom", "", err)
 	}
 
 	managerAtom := h.atoms[AtomManager]
@@ -530,7 +531,7 @@ func (h *Host) acquireSelection() error {
 
 	currentOwner, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
 	if err != nil {
-		return fmt.Errorf("tray: GetSelectionOwner: %w", err)
+		return ferror.Errorf("tray", "GetSelectionOwner", "", err)
 	}
 
 	if currentOwner.Owner != 0 && currentOwner.Owner != h.ownerWindow {
@@ -542,13 +543,13 @@ func (h *Host) acquireSelection() error {
 
 	err = xproto.SetSelectionOwnerChecked(h.conn, h.ownerWindow, trayAtom, xproto.TimeCurrentTime).Check()
 	if err != nil {
-		return fmt.Errorf("tray: SetSelectionOwner: %w", err)
+		return ferror.Errorf("tray", "SetSelectionOwner", "", err)
 	}
 	h.conn.Sync()
 
 	verify, err := xproto.GetSelectionOwner(h.conn, trayAtom).Reply()
 	if err != nil {
-		return fmt.Errorf("tray: verify GetSelectionOwner: %w", err)
+		return ferror.ErrorfWith("tray", "GetSelectionOwner", err, "stage=verify")
 	}
 	if verify.Owner != h.ownerWindow {
 		return ErrSelectionOwned

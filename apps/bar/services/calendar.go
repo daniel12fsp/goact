@@ -6,12 +6,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"toolkit/apps/bar/calendar"
+	"toolkit/persist"
 )
 
 // httpRequestTimeout caps a single ICS fetch. Calendars can be large over slow
@@ -291,39 +291,5 @@ func (s *CalendarSvc) LeadFor(o calendar.Occurrence) time.Duration {
 }
 
 func writeFullCalendarsJSON(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create export dir %q: %w", dir, err)
-	}
-	tmp, err := os.CreateTemp(dir, ".full_calendars-*.tmp")
-	if err != nil {
-		return fmt.Errorf("create temp export in %q: %w", dir, err)
-	}
-	tmpName := tmp.Name()
-	closed := false
-	defer func() {
-		if !closed {
-			if err := tmp.Close(); err != nil {
-				fmt.Fprintf(os.Stderr, "bar: close temp full calendar export %q: %v\n", tmpName, err)
-			}
-		}
-		if err := os.Remove(tmpName); err != nil && !errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(os.Stderr, "bar: remove temp full calendar export %q: %v\n", tmpName, err)
-		}
-	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		return fmt.Errorf("chmod temp export %q: %w", tmpName, err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return fmt.Errorf("write temp export %q: %w", tmpName, err)
-	}
-	if err := tmp.Close(); err != nil {
-		closed = true
-		return fmt.Errorf("close temp export %q: %w", tmpName, err)
-	}
-	closed = true
-	if err := os.Rename(tmpName, path); err != nil {
-		return fmt.Errorf("rename temp export %q to %q: %w", tmpName, path, err)
-	}
-	return nil
+	return persist.WriteFile(path, data, 0o600)
 }

@@ -63,8 +63,9 @@ func (s *Server) Start() error {
 // Shutdown gracefully stops the server and removes the socket file.
 func (s *Server) Shutdown() {
 	if s.listener != nil {
-		//nolint:errcheck,gosec // close on shutdown, best-effort
-		s.listener.Close()
+		if err := s.listener.Close(); err != nil {
+			slog.Warn("Failed to close listener", "error", err)
+		}
 	}
 	s.wg.Wait()
 	if err := os.Remove(s.socketPath); err != nil && !os.IsNotExist(err) {
@@ -85,8 +86,11 @@ func (s *Server) acceptLoop() {
 }
 
 func (s *Server) handleConn(conn net.Conn) {
-	//nolint:errcheck // best-effort close on handler exit
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			slog.Debug("Close handler connection", "error", err)
+		}
+	}()
 
 	// Cleanup expired notifications before handling command (matches Python semantics).
 	s.queue.Cleanup()
@@ -141,8 +145,9 @@ func (s *Server) saveQueueAfterClear() {
 
 func (s *Server) handleCount(conn net.Conn) {
 	total, critical := s.queue.Count()
-	//nolint:errcheck // best-effort socket write, no recovery needed
-	fmt.Fprintf(conn, "%d,%d", total, critical)
+	if _, err := fmt.Fprintf(conn, "%d,%d", total, critical); err != nil {
+		slog.Debug("Write count response", "error", err)
+	}
 }
 
 func (s *Server) handleList(conn net.Conn) {

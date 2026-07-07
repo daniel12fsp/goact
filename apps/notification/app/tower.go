@@ -59,13 +59,15 @@ func New(cfg Config) (*App, error) {
 	// Wire list callbacks.
 	list.onDirty = func() { a.markDirty() }
 	list.onActivate = func(n internal.Notification) {
-		//nolint:errcheck // best-effort
-		_ = client.See(n.ID)
+		if err := client.See(n.ID); err != nil {
+			core.EmitError("notification see", err)
+		}
 		a.requestClose()
 	}
 	list.onDismiss = func(n internal.Notification) {
-		//nolint:errcheck // best-effort
-		_ = client.Delete(n.ID)
+		if err := client.Delete(n.ID); err != nil {
+			core.EmitError("notification dismiss", err)
+		}
 		a.refresh()
 	}
 
@@ -191,14 +193,16 @@ func (a *App) handleKeyDown(evt render.Event) {
 		a.list.MoveSelection(1)
 	case "Return", "KP_Enter", "Enter":
 		if n, ok := a.list.Selected(); ok {
-			//nolint:errcheck // best-effort
-			_ = a.client.See(n.ID)
+			if err := a.client.See(n.ID); err != nil {
+				core.EmitError("notification see", err)
+			}
 			a.requestClose()
 		}
 	case "Delete", "BackSpace":
 		if n, ok := a.list.Selected(); ok {
-			//nolint:errcheck // best-effort
-			_ = a.client.Delete(n.ID)
+			if err := a.client.Delete(n.ID); err != nil {
+				core.EmitError("notification dismiss", err)
+			}
 			a.refresh()
 		}
 	case "r":
