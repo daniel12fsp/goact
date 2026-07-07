@@ -2,8 +2,8 @@ package core
 
 import "toolkit/cursor"
 
-// CursorShape is a type alias for cursor.Shape.
-// Re-exported for backward compatibility.
+// CursorShape is a type alias for cursor.Shape, re-exported so consumers
+// depend on the core contract layer rather than the cursor package directly.
 type CursorShape = cursor.Shape
 
 // CursorShape constants re-exported from the cursor package.

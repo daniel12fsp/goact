@@ -75,7 +75,8 @@ func TestParsePactlVolumeAndMute(t *testing.T) {
 
 func TestSysVolumeServiceFallsBackToPactl(t *testing.T) {
 	t.Parallel()
-	svc := &SysVolume{run: func(name string, args ...string) ([]byte, error) {
+	svc := NewSysVolume()
+	svc.run = func(name string, args ...string) ([]byte, error) {
 		switch name + " " + args[0] {
 		case "wpctl get-volume":
 			return nil, errors.New("missing wpctl")
@@ -86,7 +87,8 @@ func TestSysVolumeServiceFallsBackToPactl(t *testing.T) {
 		default:
 			return nil, errors.New("unexpected command")
 		}
-	}}
+	}
+	svc.memo = nil
 	level, muted, err := svc.Volume()
 	if err != nil {
 		t.Fatalf("Volume returned error: %v", err)
@@ -149,7 +151,8 @@ func TestParseDisk(t *testing.T) {
 
 func TestSysMicServiceFallbackToPactl(t *testing.T) {
 	t.Parallel()
-	svc := &SysMic{run: func(name string, args ...string) ([]byte, error) {
+	svc := NewSysMic()
+	svc.run = func(name string, args ...string) ([]byte, error) {
 		switch name + " " + args[0] {
 		case "wpctl get-volume":
 			return nil, errors.New("missing wpctl")
@@ -160,7 +163,8 @@ func TestSysMicServiceFallbackToPactl(t *testing.T) {
 		default:
 			return nil, errors.New("unexpected command")
 		}
-	}}
+	}
+	svc.memo = nil
 	level, muted, err := svc.Mic()
 	if err != nil {
 		t.Fatalf("Mic returned error: %v", err)

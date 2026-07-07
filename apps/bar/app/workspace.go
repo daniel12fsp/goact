@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"os"
 	"strings"
 
 	"toolkit/apps/bar/app/services"
@@ -192,8 +194,9 @@ func (w *Workspace) renderWS() *ui.Node {
 			ui.WithInstanceKey(ui.InstanceKey("bar:ws-"+key)),
 			ui.OnClick(func() {
 				if w.svc != nil {
-					switchErr := w.svc.SwitchWorkspace(wsID)
-					_ = switchErr
+					if err := w.svc.SwitchWorkspace(wsID); err != nil {
+						fmt.Fprintf(os.Stderr, "bar: switch workspace %q: %v\n", wsID, err)
+					}
 					w.refresh()
 				}
 			}),

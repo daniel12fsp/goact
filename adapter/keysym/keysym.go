@@ -548,11 +548,9 @@ var deadComposeTable = map[xproto.Keysym]map[rune]rune{
 // ---------------------------------------------------------------------------
 
 // Lookup returns the rune and key name for the given X11 keycode and
-// modifier bitmask using a static US‑QWERTY mapping.
-//
-// Deprecated: New code should use Keymap.Lookup for proper keyboard‑layout
-// support. This function remains for tests and contexts where a Keymap is
-// not available.
+// modifier bitmask using a static US‑QWERTY mapping. It is the fallback
+// used when no Keymap is available (e.g. before keyboard‑layout detection);
+// prefer Keymap.Lookup where a Keymap is known.
 func Lookup(keycode uint, modifiers uint16) (rune, string) {
 	return staticLookup(keycode, modifiers)
 }

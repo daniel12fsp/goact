@@ -150,7 +150,6 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 	// Default border width = 1px for view nodes.
 	if n.Kind == render.KindView || n.Kind == flex.KindRow || n.Kind == flex.KindCol {
 		borderWidth := 1.0
-		_ = b.borderFor(n) // reserved for future per-border extraction
 		if pn.Rect.Width > 0 && pn.Rect.Height > 0 && borderWidth > 0 {
 			r := pn.Rect
 			borderOps := []DrawOp{
@@ -344,12 +343,6 @@ func (b *DrawOpBuilder) emit(pn *PositionedNode) {
 			Z:    popZ,
 		})
 	}
-}
-
-// borderFor reports whether the node has a border action.
-func (b *DrawOpBuilder) borderFor(n *render.RenderNode) bool {
-	_, ok := n.Actions["border"]
-	return ok
 }
 
 // BuildDrawOps is a convenience wrapper for NewDrawOpBuilder().Build(nodes).
