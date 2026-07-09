@@ -74,6 +74,23 @@ func makeScrollbarDiffLines(n int) []DiffLine {
 	return lines
 }
 
+// TestMeldScrollActionCallbacks verifies the scrollDown/scrollUp action entry
+// points (wired as the diff view's onScrollDown/onScrollUp callbacks) move the
+// offset by exactly one line in each direction.
+func TestMeldScrollActionCallbacks(t *testing.T) {
+	m := newTestAppWithResult(t, &DiffResult{Lines: makeScrollbarDiffLines(100)})
+	renderMeldForScrollbarTest(t, m)
+
+	m.scrollDown()
+	if m.Offset().Get() != 1 {
+		t.Fatalf("scrollDown: offset = %d, want 1", m.Offset().Get())
+	}
+	m.scrollUp()
+	if m.Offset().Get() != 0 {
+		t.Fatalf("scrollUp: offset = %d, want 0", m.Offset().Get())
+	}
+}
+
 func findRegionByKey(regions []layout.HitRegion, key render.InstanceKey) *layout.HitRegion {
 	for i := range regions {
 		if regions[i].InstanceKey == key {
