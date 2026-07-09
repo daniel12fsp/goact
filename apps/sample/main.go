@@ -129,6 +129,10 @@ func (s *App) Render(vp flex.Rect) *ui.Node {
 // Close releases resources.
 func (s *App) Close() error { return nil }
 
+// main is the process entry point and the only function excluded from the
+// unit coverage target: the usage branch calls os.Exit and the success
+// branch calls framework.Main, whose Launch blocks on a platform display.
+// All other sample-app logic is covered to 100%.
 func main() {
 	if len(os.Args) != 1 {
 		fmt.Fprintln(os.Stderr, "usage: sample")
