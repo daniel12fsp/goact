@@ -16,8 +16,8 @@ type FetchResponse struct {
 	Headers string // response headers in compact key=val;key=val form
 }
 
-// Fetcher retrieves raw ICS bytes for a URL. The real service implements it with
-// net/http; tests inject a fake.
+// Fetcher retrieves raw ICS bytes for a URL. The production implementation is
+// HTTPFetcher (net/http); tests inject a fake.
 type Fetcher interface {
 	Fetch(url string) (FetchResponse, error)
 }

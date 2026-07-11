@@ -1,7 +1,8 @@
 // Package calendar provides the headless calendar sync core: ICS parsing,
-// recurrence expansion, diffing, reminder matching, and a sync status state
-// machine. It is rendering- and network-free; I/O happens through the injected
-// Storage interface so logic stays deterministic and fake-testable.
+// recurrence expansion, diffing, reminder matching, a sync status state
+// machine, the production HTTP Fetcher, and the bar-facing Service. Rendering
+// stays out of this package; network is confined to HTTPFetcher so logic stays
+// deterministic and fake-testable through the Fetcher interface.
 package calendar
 
 import "time"

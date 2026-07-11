@@ -1,4 +1,4 @@
-package services
+package calendar
 
 import (
 	"net/http"
@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"toolkit/apps/bar/calendar"
 )
 
 func icsBody(summary string) string {
@@ -20,9 +18,9 @@ func icsBody(summary string) string {
 // fixedClock anchors the engine at a date inside the event window.
 func fixedClock() time.Time { return time.Date(2026, 7, 6, 9, 0, 0, 0, time.UTC) }
 
-// TestCalendarSvc_SyncOverHTTP covers the production fetch+engine+persist path
+// TestService_SyncOverHTTP covers the production fetch+engine+persist path
 // using a local HTTP server as a fake upstream.
-func TestCalendarSvc_SyncOverHTTP(t *testing.T) {
+func TestService_SyncOverHTTP(t *testing.T) {
 	t.Parallel()
 	const etag = "v1"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -36,23 +34,23 @@ func TestCalendarSvc_SyncOverHTTP(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	storage, err := calendar.NewFileStorage(dir)
+	storage, err := NewFileStorage(dir)
 	if err != nil {
 		t.Fatalf("storage: %v", err)
 	}
 	fullPath := filepath.Join(dir, "full_calendars.json")
-	src := calendar.Source{ID: "work", URL: srv.URL, Spec: calendar.CalendarSpec{ID: "work"}}
+	src := Source{ID: "work", URL: srv.URL, Spec: CalendarSpec{ID: "work"}}
 
-	svc := NewCalendar([]calendar.Source{src}, storage, fixedClock, fullPath, time.UTC)
+	svc := NewService([]Source{src}, storage, fixedClock, fullPath, time.UTC)
 
 	out := svc.Sync()
-	if out.Status != calendar.StatusOK {
+	if out.Status != StatusOK {
 		t.Fatalf("first sync status = %v, want OK: %+v", out.Status, out)
 	}
 	if occs := svc.Occurrences(); len(occs) != 1 || occs[0].Event.Summary != "Standup" {
 		t.Fatalf("occurrences = %+v, want one Standup", svc.Occurrences())
 	}
-	if svc.Status() != calendar.StatusOK {
+	if svc.Status() != StatusOK {
 		t.Fatalf("Status = %v, want OK", svc.Status())
 	}
 	if svc.LastSync().IsZero() {
@@ -63,24 +61,24 @@ func TestCalendarSvc_SyncOverHTTP(t *testing.T) {
 	}
 
 	// LeadFor falls back to the default lead for events without a rule match.
-	if lead := svc.LeadFor(svc.Occurrences()[0]); lead != calendar.DefaultReminderLead {
-		t.Errorf("LeadFor = %v, want %v", lead, calendar.DefaultReminderLead)
+	if lead := svc.LeadFor(svc.Occurrences()[0]); lead != DefaultReminderLead {
+		t.Errorf("LeadFor = %v, want %v", lead, DefaultReminderLead)
 	}
 
 	// The full calendars export (with ETag) was written to disk.
-	if _, err := calendar.ParseFullCalendarsExport(readFile(t, fullPath)); err != nil {
+	if _, err := ParseFullCalendarsExport(readFile(t, fullPath)); err != nil {
 		t.Fatalf("export not parseable: %v", err)
 	}
 
 	// Second sync hits the 304 path via the cached ETag and stays healthy.
-	if out2 := svc.Sync(); out2.Status != calendar.StatusOK {
+	if out2 := svc.Sync(); out2.Status != StatusOK {
 		t.Fatalf("second sync status = %v, want OK (304)", out2.Status)
 	}
 }
 
-// TestCalendarSvc_SeedETagsFromExport verifies a fresh service restores ETags
+// TestService_SeedETagsFromExport verifies a fresh service restores ETags
 // from full_calendars.json so the next sync sends If-None-Match.
-func TestCalendarSvc_SeedETagsFromExport(t *testing.T) {
+func TestService_SeedETagsFromExport(t *testing.T) {
 	t.Parallel()
 	const etag = "v1"
 	gotIfNoneMatch := ""
@@ -96,22 +94,22 @@ func TestCalendarSvc_SeedETagsFromExport(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	storage, err := calendar.NewFileStorage(dir)
+	storage, err := NewFileStorage(dir)
 	if err != nil {
 		t.Fatalf("storage: %v", err)
 	}
 	fullPath := filepath.Join(dir, "full_calendars.json")
-	src := calendar.Source{ID: "work", URL: srv.URL, Spec: calendar.CalendarSpec{ID: "work"}}
+	src := Source{ID: "work", URL: srv.URL, Spec: CalendarSpec{ID: "work"}}
 
 	// First service syncs and persists the ETag in full_calendars.json.
-	first := NewCalendar([]calendar.Source{src}, storage, fixedClock, fullPath, time.UTC)
-	if out := first.Sync(); out.Status != calendar.StatusOK {
+	first := NewService([]Source{src}, storage, fixedClock, fullPath, time.UTC)
+	if out := first.Sync(); out.Status != StatusOK {
 		t.Fatalf("first sync: %v", out.Status)
 	}
 
 	// A brand-new service hydrates the fetcher cache from the persisted export.
-	second := NewCalendar([]calendar.Source{src}, storage, fixedClock, fullPath, time.UTC)
-	if out := second.Sync(); out.Status != calendar.StatusOK {
+	second := NewService([]Source{src}, storage, fixedClock, fullPath, time.UTC)
+	if out := second.Sync(); out.Status != StatusOK {
 		t.Fatalf("seeded sync: %v", out.Status)
 	}
 	if gotIfNoneMatch != etag {
@@ -119,9 +117,9 @@ func TestCalendarSvc_SeedETagsFromExport(t *testing.T) {
 	}
 }
 
-// TestCalendarSvc_FetchErrorOnClosedServer covers the transport-error branch
-// of httpFetcher.Fetch.
-func TestCalendarSvc_FetchErrorOnClosedServer(t *testing.T) {
+// TestService_FetchErrorOnClosedServer covers the transport-error branch
+// of HTTPFetcher.Fetch.
+func TestService_FetchErrorOnClosedServer(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(icsBody("X")))
@@ -129,21 +127,21 @@ func TestCalendarSvc_FetchErrorOnClosedServer(t *testing.T) {
 	url := srv.URL
 	srv.Close() // close before use → connection refused
 
-	f := newHTTPFetcher()
+	f := NewHTTPFetcher()
 	if _, err := f.Fetch(url); err == nil {
 		t.Fatal("Fetch on closed server = nil error, want transport error")
 	}
 }
 
-// TestCalendarSvc_FetchNon2xx covers the HTTP error-status branch.
-func TestCalendarSvc_FetchNon2xx(t *testing.T) {
+// TestService_FetchNon2xx covers the HTTP error-status branch.
+func TestService_FetchNon2xx(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer srv.Close()
 
-	f := newHTTPFetcher()
+	f := NewHTTPFetcher()
 	resp, err := f.Fetch(srv.URL)
 	if err == nil {
 		t.Fatal("Fetch 500 = nil error, want error")
@@ -156,7 +154,7 @@ func TestCalendarSvc_FetchNon2xx(t *testing.T) {
 // TestHTTPFetcher_ETagsAndSeedCache covers cache seeding and reporting.
 func TestHTTPFetcher_ETagsAndSeedCache(t *testing.T) {
 	t.Parallel()
-	f := newHTTPFetcher()
+	f := NewHTTPFetcher()
 	// Empty etag is ignored.
 	f.SeedCache("https://example/cal", "", []byte("body"))
 	if got := f.ETags(); len(got) != 0 {
@@ -190,17 +188,17 @@ func TestSerializeResponseHeaders(t *testing.T) {
 	}
 }
 
-// TestCalendarSvc_LocationNilDefaultsToLocal covers the nil-location branch.
-func TestCalendarSvc_LocationNilDefaultsToLocal(t *testing.T) {
+// TestService_LocationNilDefaultsToLocal covers the nil-location branch.
+func TestService_LocationNilDefaultsToLocal(t *testing.T) {
 	t.Parallel()
-	svc := &CalendarSvc{}
+	svc := &Service{}
 	if got := svc.Location(); got == nil {
 		t.Fatal("Location = nil, want time.Local")
 	}
 }
 
-// TestCalendarSvc_LeadForUnknownCalendar covers the spec-not-found branch.
-func TestCalendarSvc_LeadForUnknownCalendar(t *testing.T) {
+// TestService_LeadForUnknownCalendar covers the spec-not-found branch.
+func TestService_LeadForUnknownCalendar(t *testing.T) {
 	t.Parallel()
 	const etag = "v1"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -214,16 +212,16 @@ func TestCalendarSvc_LeadForUnknownCalendar(t *testing.T) {
 	defer srv.Close()
 
 	dir := t.TempDir()
-	storage, err := calendar.NewFileStorage(dir)
+	storage, err := NewFileStorage(dir)
 	if err != nil {
 		t.Fatalf("storage: %v", err)
 	}
-	src := calendar.Source{ID: "work", URL: srv.URL, Spec: calendar.CalendarSpec{ID: "work"}}
-	svc := NewCalendar([]calendar.Source{src}, storage, fixedClock, filepath.Join(dir, "full.json"), time.UTC)
+	src := Source{ID: "work", URL: srv.URL, Spec: CalendarSpec{ID: "work"}}
+	svc := NewService([]Source{src}, storage, fixedClock, filepath.Join(dir, "full.json"), time.UTC)
 
-	unknown := calendar.Occurrence{Event: calendar.Event{CalendarID: "does-not-exist"}}
-	if lead := svc.LeadFor(unknown); lead != calendar.DefaultReminderLead {
-		t.Errorf("LeadFor unknown calendar = %v, want %v", lead, calendar.DefaultReminderLead)
+	unknown := Occurrence{Event: Event{CalendarID: "does-not-exist"}}
+	if lead := svc.LeadFor(unknown); lead != DefaultReminderLead {
+		t.Errorf("LeadFor unknown calendar = %v, want %v", lead, DefaultReminderLead)
 	}
 }
 

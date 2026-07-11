@@ -1,72 +1,84 @@
 package services
 
 import (
-	"encoding/json"
-	"fmt"
-	"os/exec"
-	"strconv"
+	"errors"
 
 	barapp "toolkit/apps/bar/app/services"
 )
 
-// SysWM provides i3 workspace management via i3-msg.
+// errNoWMBackend is returned when no WM backend is registered. SysWM is
+// constructed via NewSysWM, which always registers i3, so this only arises
+// from direct misuse of a zero-value SysWM.
+var errNoWMBackend = errors.New("no window manager backend available")
+
+// wmBackend implements workspace management for a single window manager.
+// SysWM is WM-agnostic: it selects the active backend and delegates to it.
+// Concrete backends (e.g. i3) live in sibling files.
+type wmBackend interface {
+	// detect reports whether this WM is reachable on the host.
+	detect() bool
+	// workspaces returns the current workspace list.
+	workspaces() ([]barapp.WorkspaceInfo, error)
+	// switchTo focuses the workspace identified by id.
+	switchTo(id string) error
+}
+
+// SysWM provides workspace management by delegating to the first detected WM
+// backend. It is WM-agnostic; concrete support lives in backends.
+//
+// The shared command runner lets command-based backends be faked in tests by
+// assigning SysWM.run after construction.
 type SysWM struct {
-	run commandRunner
+	run      commandRunner
+	backends []wmBackend
 }
 
-// NewSysWM creates a WM service using i3-msg.
+// NewSysWM creates a WM service with the registered backends.
 func NewSysWM() *SysWM {
-	return &SysWM{run: runCommand}
+	s := &SysWM{run: runCommand}
+	s.backends = []wmBackend{newI3Backend(&s.run)}
+	return s
 }
 
-// Detect returns true when i3-msg is found on PATH.
+// Detect reports whether any registered backend's WM is reachable.
 func (s *SysWM) Detect() bool {
-	_, err := exec.LookPath("i3-msg")
-	return err == nil
+	for _, b := range s.backends {
+		if b.detect() {
+			return true
+		}
+	}
+	return false
 }
 
-type i3Workspace struct {
-	ID      int    `json:"id"`
-	Num     int    `json:"num"`
-	Name    string `json:"name"`
-	Visible bool   `json:"visible"`
-	Focused bool   `json:"focused"`
-	Urgent  bool   `json:"urgent"`
-	Output  string `json:"output"`
+// active returns the first detected backend, falling back to the first
+// registered backend so a single-backend setup still functions when the WM
+// binary is temporarily absent.
+func (s *SysWM) active() wmBackend {
+	for _, b := range s.backends {
+		if b.detect() {
+			return b
+		}
+	}
+	if len(s.backends) == 0 {
+		return nil
+	}
+	return s.backends[0]
 }
 
-// GetWorkspaces returns the current i3 workspace list.
+// GetWorkspaces returns the current workspace list from the active backend.
 func (s *SysWM) GetWorkspaces() ([]barapp.WorkspaceInfo, error) {
-	out, err := s.run("i3-msg", "-t", "get_workspaces")
-	if err != nil {
-		return nil, fmt.Errorf("i3 get_workspaces: %w", err)
+	b := s.active()
+	if b == nil {
+		return nil, errNoWMBackend
 	}
-	var raw []i3Workspace
-	if err := json.Unmarshal(out, &raw); err != nil {
-		return nil, fmt.Errorf("i3 get_workspaces parse: %w", err)
-	}
-	result := make([]barapp.WorkspaceInfo, len(raw))
-	for i, w := range raw {
-		id := w.Name
-		if id == "" {
-			id = strconv.Itoa(w.Num)
-		}
-		result[i] = barapp.WorkspaceInfo{
-			ID:      id,
-			Name:    w.Name,
-			Focused: w.Focused,
-			Urgent:  w.Urgent,
-			Output:  w.Output,
-		}
-	}
-	return result, nil
+	return b.workspaces()
 }
 
 // SwitchWorkspace switches to the workspace identified by id.
 func (s *SysWM) SwitchWorkspace(id string) error {
-	_, err := s.run("i3-msg", "workspace", id)
-	if err != nil {
-		return fmt.Errorf("i3 switch workspace %q: %w", id, err)
+	b := s.active()
+	if b == nil {
+		return errNoWMBackend
 	}
-	return nil
+	return b.switchTo(id)
 }

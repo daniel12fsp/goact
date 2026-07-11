@@ -1,6 +1,6 @@
 //go:build !nox11
 
-package main
+package services
 
 import (
 	"sync"
@@ -23,8 +23,9 @@ type x11MonitorService struct {
 	pollWg sync.WaitGroup
 }
 
-// newMonitorService returns an X11 RandR-based monitor service.
-func newMonitorService() appservices.MonitorService {
+// NewSysMonitor returns the platform monitor service (X11 RandR with a single
+// default monitor fallback when RandR is unavailable).
+func NewSysMonitor() appservices.MonitorService {
 	s := newX11MonitorService()
 	if s == nil {
 		return &fallbackMonitor{}
