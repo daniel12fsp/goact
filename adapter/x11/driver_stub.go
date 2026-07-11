@@ -46,6 +46,12 @@ func (d *Driver) Size() (width, height int) {
 	return 0, 0
 }
 
+// SetPlacement is a no-op. The stub never creates a window (Init always
+// returns ErrX11Unavailable), so the requested placement is not applied.
+// Defined for surface parity with the real x11 driver so framework code that
+// calls SetPlacement on the concrete *Driver type compiles under nox11.
+func (d *Driver) SetPlacement(_ core.WindowPlacement) {}
+
 // Close returns ErrX11Unavailable.
 func (d *Driver) Close() error {
 	return ErrX11Unavailable

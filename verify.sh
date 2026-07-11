@@ -150,7 +150,20 @@ launch_parallel_step() {
   step_cmd_by_name["$name"]="$cmd"
 }
 
+# run_parallel_group runs vet/build/test_race concurrently for one build tag.
+# Args: <suffix> [go_tag_args...]
+#   suffix       - "" for the default (X11) tag, "_nox11" for the headless tag.
+#   go_tag_args  - extra args forwarded to each go command (e.g. -tags nox11).
+# Emits STEP lines: vet<suffix>, build<suffix>, test_race<suffix>, parallel<suffix>.
 run_parallel_group() {
+  local suffix="$1"; shift
+  local -a go_args=("$@")
+
+  local vet_name="vet${suffix}"
+  local build_name="build${suffix}"
+  local test_name="test_race${suffix}"
+  local group_name="parallel${suffix}"
+
   local group_start
   local group_end
   local group_duration
@@ -171,9 +184,9 @@ run_parallel_group() {
 
   group_start="$(now_ms)"
 
-  launch_parallel_step vet go vet -p "$VERIFY_GO_P" ./...
-  launch_parallel_step build go build -p "$VERIFY_GO_P" ./...
-  launch_parallel_step test_race go test -race -p "$VERIFY_GO_P" -timeout "$TIMEOUT" ./...
+  launch_parallel_step "$vet_name" go vet "${go_args[@]}" -p "$VERIFY_GO_P" ./...
+  launch_parallel_step "$build_name" go build "${go_args[@]}" -p "$VERIFY_GO_P" ./...
+  launch_parallel_step "$test_name" go test -race "${go_args[@]}" -p "$VERIFY_GO_P" -timeout "$TIMEOUT" ./...
 
   while ((${#active_pids[@]} > 0)); do
     finished_pid=""
@@ -209,10 +222,10 @@ run_parallel_group() {
   group_end="$(now_ms)"
   group_duration=$((group_end - group_start))
 
-  for name in vet build test_race; do
+  for name in "$vet_name" "$build_name" "$test_name"; do
     print_step_summary "$name" "${step_cmd_by_name[$name]}" "${step_duration_by_name[$name]}" "${step_status_by_name[$name]}" "${step_log_by_name[$name]}"
   done
-  print_step_summary parallel "vet build test_race" "$group_duration" 0
+  print_step_summary "$group_name" "$vet_name $build_name $test_name" "$group_duration" 0
 }
 
 declare -A STEP_HINT_GREP=(
@@ -220,6 +233,9 @@ declare -A STEP_HINT_GREP=(
   [vet]="grep -E '(^#|\.go:[0-9]+)'"
   [build]="grep -E '(^#|\.go:[0-9]+)'"
   [test_race]="grep -E '(--- FAIL|panic|\.go:[0-9]+|^FAIL\b)'"
+  [vet_nox11]="grep -E '(^#|\.go:[0-9]+)'"
+  [build_nox11]="grep -E '(^#|\.go:[0-9]+)'"
+  [test_race_nox11]="grep -E '(--- FAIL|panic|\.go:[0-9]+|^FAIL\b)'"
 )
 
 emit_hint() {
@@ -244,4 +260,5 @@ echo "logs_dir: ${VERIFY_LOG_DIR}"
 
 run_step fmt golangci-lint fmt ./...
 run_step lint golangci-lint run --fix ./...
-run_parallel_group
+run_parallel_group ""                    # default (X11) tag
+run_parallel_group "_nox11" -tags nox11  # headless tag — X11/headless parity guard

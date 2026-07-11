@@ -27,7 +27,7 @@ func TestNewDriver(t *testing.T) {
 // expected sentinel error.
 func TestInitReturnsErrX11Unavailable(t *testing.T) {
 	d := NewDriver()
-	_, err := d.Init(core.WindowConfig{Width: 800, Height: 600, Title: "test"})
+	err := d.Init(core.WindowConfig{Width: 800, Height: 600, Title: "test"})
 	if err != ErrX11Unavailable {
 		t.Errorf("Init error = %v, want %v", err, ErrX11Unavailable)
 	}
@@ -37,7 +37,7 @@ func TestInitReturnsErrX11Unavailable(t *testing.T) {
 // Size() returns the configured dimensions even though Init fails.
 func TestInitUpdatesSize(t *testing.T) {
 	d := NewDriver()
-	_, _ = d.Init(core.WindowConfig{Width: 1024, Height: 768})
+	_ = d.Init(core.WindowConfig{Width: 1024, Height: 768})
 	w, h := d.Size()
 	if w != 1024 {
 		t.Errorf("width = %d, want 1024", w)
@@ -50,7 +50,7 @@ func TestInitUpdatesSize(t *testing.T) {
 // TestInitAppliesDefaults verifies that Init normalizes zero values.
 func TestInitAppliesDefaults(t *testing.T) {
 	d := NewDriver()
-	_, _ = d.Init(core.WindowConfig{})
+	_ = d.Init(core.WindowConfig{})
 	w, h := d.Size()
 	if w != core.DefaultWindowWidth {
 		t.Errorf("width = %d, want %d", w, core.DefaultWindowWidth)
@@ -60,10 +60,17 @@ func TestInitAppliesDefaults(t *testing.T) {
 	}
 }
 
+// TestSetPlacementIsNoOp verifies SetPlacement is accepted as a no-op for
+// surface parity with the real x11 driver (the stub never creates a window).
+func TestSetPlacementIsNoOp(t *testing.T) {
+	d := NewDriver()
+	d.SetPlacement(core.PlaceCentered) // must not panic
+}
+
 // TestPollReturnsErrX11Unavailable verifies Poll returns the sentinel error.
 func TestPollReturnsErrX11Unavailable(t *testing.T) {
 	d := NewDriver()
-	if err := d.Poll(); err != ErrX11Unavailable {
+	if _, err := d.Poll(); err != ErrX11Unavailable {
 		t.Errorf("Poll error = %v, want %v", err, ErrX11Unavailable)
 	}
 }
