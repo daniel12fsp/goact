@@ -43,28 +43,25 @@ func (t *App) openShortEditor(entry Entry) {
 	for _, o := range opts {
 		t.shortValues[o.Name] = shortFieldPrefill(o)
 	}
-	t.focusedOption = 0
-	t.shortError = ""
+	t.focusedOption.Set(0)
+	t.shortError.Set("")
 	t.shortOutput = ""
-	t.mode = modeShortEditor
+	t.mode.Set(modeShortEditor)
 
 	// Clear the search query so the command-mode filter is not carried over.
 	t.Input.SetText("")
-	t.markDirty()
 }
 
 // switchToShortOutput moves to the read-only dry-run output view.
 func (t *App) switchToShortOutput(output string) {
 	t.shortOutput = output
-	t.shortOutputScroll = 0
-	t.mode = modeShortOutput
-	t.markDirty()
+	t.shortOutputScroll.Set(0)
+	t.mode.Set(modeShortOutput)
 }
 
 // backToShortEditor returns from the output view to the editor.
 func (t *App) backToShortEditor() {
-	t.mode = modeShortEditor
-	t.markDirty()
+	t.mode.Set(modeShortEditor)
 }
 
 // submitShortForm validates required options then either runs dry-run
@@ -76,16 +73,14 @@ func (t *App) submitShortForm() {
 	values := t.collectShortFieldValues()
 
 	if missing := firstMissingRequired(t.shortOptions, values); missing != "" {
-		t.shortError = "required option missing: --" + missing
-		t.markDirty()
+		t.shortError.Set("required option missing: --" + missing)
 		return
 	}
 
 	dryRun := isTruthyBool(values[shortDryRunFlag])
 	out, err := t.shortMode.RunShort(t.shortAction.ID, t.shortOptions, values, dryRun)
 	if err != nil {
-		t.shortError = err.Error()
-		t.markDirty()
+		t.shortError.Set(err.Error())
 		return
 	}
 
@@ -166,8 +161,9 @@ func (t *App) renderShortEditor(vp flex.Rect) *ui.Node {
 		children = append(children, t.renderShortField(i, o), ui.Spacer(ui.ItemHeight(shortRowGap)))
 	}
 
-	if t.shortError != "" {
-		children = append(children, ui.Text("error: "+t.shortError, ui.WithStyle(ui.NewStyle(
+	shortErr := t.shortError.Get()
+	if shortErr != "" {
+		children = append(children, ui.Text("error: "+shortErr, ui.WithStyle(ui.NewStyle(
 			ui.Foreground(ui.RGB(239, 68, 68)),
 			ui.FontSize(12),
 		))))
@@ -208,7 +204,7 @@ func (t *App) renderShortField(idx int, o shortOption) *ui.Node {
 		Placeholder: placeholder,
 		Value:       value,
 		OnKeyDown:   func(evt render.Event) { t.handleKeyEvent(evt) },
-		AutoFocus:   idx == t.focusedOption,
+		AutoFocus:   idx == t.focusedOption.Get(),
 		Style: components.InputFieldStyles{
 			Style:   components.StyleFromDescriptor(inputIdle),
 			Focused: components.StyleFromDescriptor(inputFocus),
@@ -286,7 +282,7 @@ func (t *App) renderShortOutputScroll(lines []string, height float64, content *u
 	if total <= visible {
 		return content
 	}
-	offset := clampShortOutputOffset(t.shortOutputScroll, total, visible)
+	offset := clampShortOutputOffset(t.shortOutputScroll.Get(), total, visible)
 	bar := components.VerticalScrollbar(components.VerticalScrollbarConfig{
 		InstanceKey: shortOutputKey + ":scroll",
 		Total:       total,
@@ -296,11 +292,10 @@ func (t *App) renderShortOutputScroll(lines []string, height float64, content *u
 		LineStep:    scrollWheelRows,
 		OnOffsetChange: func(next int) {
 			clamped := clampShortOutputOffset(next, total, visible)
-			if clamped == t.shortOutputScroll {
+			if clamped == t.shortOutputScroll.Get() {
 				return
 			}
-			t.shortOutputScroll = clamped
-			t.markDirty()
+			t.shortOutputScroll.Set(clamped)
 		},
 	})
 	if bar == nil {

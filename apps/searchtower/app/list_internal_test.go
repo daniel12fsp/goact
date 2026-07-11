@@ -391,7 +391,7 @@ func TestAppRenderHidesListIconsInPathMode(t *testing.T) {
 
 	st := newInternalTestApp(t, &listFakeMode{entries: []Entry{{ID: "cmd", Label: "Run"}}})
 	st.lockedCommand = Entry{ID: "cmd", Label: "Run"}
-	st.mode = modePath
+	st.mode.Set(modePath)
 	st.Input.SetText("~/")
 	st.rebuildFiltered()
 	st.Render(flex.Rect{Width: 600, Height: 600})

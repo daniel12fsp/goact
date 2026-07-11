@@ -192,23 +192,31 @@ func (ep *EventPipeline) UpdateTree(regions []HitResult) {
 
 // dispatchHandler looks up a handler for the given identity and event type
 // and calls it. Returns true if a handler was found and called.
-func (ep *EventPipeline) dispatchHandler(identity render.InstanceKey, eventType string, evt Event) {
+func (ep *EventPipeline) dispatchHandler(identity render.InstanceKey, eventType string, evt Event) bool {
 	if ep.handlerMap == nil || identity == "" {
-		return
+		return false
 	}
-	ri, ok := ep.regionIndex[identity]
-	if !ok || ri == nil || ri.Region.EventActions == nil {
-		return
+	for i := range ep.regions {
+		r := &ep.regions[i]
+		rKey := r.Region.InstanceKey
+		if rKey == "" {
+			rKey = r.Target
+		}
+		if rKey != identity || r.Region.EventActions == nil {
+			continue
+		}
+		actionID, ok := r.Region.EventActions[eventType]
+		if !ok {
+			continue
+		}
+		handler, ok := ep.handlerMap[actionID]
+		if !ok {
+			return false
+		}
+		handler(evt)
+		return true
 	}
-	actionID, ok := ri.Region.EventActions[eventType]
-	if !ok {
-		return
-	}
-	handler, ok := ep.handlerMap[actionID]
-	if !ok {
-		return
-	}
-	handler(evt)
+	return false
 }
 
 // Process drains platform events through the pipeline.
@@ -553,9 +561,9 @@ func (ep *EventPipeline) handleKeyDown(evt Event, _ render.InstanceKey) bool {
 	}
 
 	// Dispatch the key event to focused target.
-	ep.dispatchHandler(focused, "keydown", evt)
+	keyHandled := ep.dispatchHandler(focused, "keydown", evt)
 
-	return inputHandled
+	return inputHandled || keyHandled
 }
 
 type inputPositionSnapshot struct {

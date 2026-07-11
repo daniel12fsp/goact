@@ -50,8 +50,8 @@ func TestOpenShortEditorSetsState(t *testing.T) {
 	entry := Entry{ID: "transcription/txt", Label: "transcription/txt - Transcribe WAV", Kind: kindShort}
 	app.openShortEditor(entry)
 
-	if app.mode != modeShortEditor {
-		t.Errorf("mode = %v, want modeShortEditor", app.mode)
+	if app.mode.Get() != modeShortEditor {
+		t.Errorf("mode = %v, want modeShortEditor", app.mode.Get())
 	}
 	if app.shortAction.ID != "transcription/txt" {
 		t.Errorf("shortAction = %+v", app.shortAction)
@@ -66,8 +66,8 @@ func TestOpenShortEditorSetsState(t *testing.T) {
 	if app.shortValues["language"] != "en" {
 		t.Errorf("language should prefill 'en', got %q", app.shortValues["language"])
 	}
-	if app.focusedOption != 0 {
-		t.Errorf("focusedOption = %d, want 0", app.focusedOption)
+	if app.focusedOption.Get() != 0 {
+		t.Errorf("focusedOption = %d, want 0", app.focusedOption.Get())
 	}
 
 	// Render must not panic and must switch layout (no input bar).
@@ -88,7 +88,7 @@ func TestRenderShortEditorAndOutputNoPanic(t *testing.T) {
 	}
 
 	app.switchToShortOutput("workdir: .\ncommand: date\nargv: [\"date\"]")
-	if app.mode != modeShortOutput {
+	if app.mode.Get() != modeShortOutput {
 		t.Fatal("expected modeShortOutput")
 	}
 	if node := app.renderShortOutput(flex.Rect{Width: 600, Height: 600}); node == nil {
@@ -158,11 +158,11 @@ func TestSubmitShortFormRequiredMissingSetsErrorStays(t *testing.T) {
 
 	// "file" required and unfilled (empty) -> must error and stay open.
 	app.submitShortForm()
-	if app.shortError == "" {
+	if app.shortError.Get() == "" {
 		t.Fatal("expected required-missing error, got empty")
 	}
-	if app.mode != modeShortEditor {
-		t.Errorf("mode = %v, want to stay in modeShortEditor", app.mode)
+	if app.mode.Get() != modeShortEditor {
+		t.Errorf("mode = %v, want to stay in modeShortEditor", app.mode.Get())
 	}
 }
 
@@ -197,8 +197,8 @@ func TestSubmitShortFormDryRunTransitionsToOutput(t *testing.T) {
 	if !called {
 		t.Fatal("runCommand not called")
 	}
-	if app.mode != modeShortOutput {
-		t.Errorf("mode = %v, want modeShortOutput", app.mode)
+	if app.mode.Get() != modeShortOutput {
+		t.Errorf("mode = %v, want modeShortOutput", app.mode.Get())
 	}
 	if app.shortOutput == "" {
 		t.Error("shortOutput empty")
@@ -235,8 +235,8 @@ func TestHandleShortEditorKeyEscapeBack(t *testing.T) {
 	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
 
 	app.handleShortEditorKey(core.KeyEventData{Key: "Escape"})
-	if app.mode != modeShortActions {
-		t.Errorf("Escape from editor should return to modeShortActions, got %v", app.mode)
+	if app.mode.Get() != modeShortActions {
+		t.Errorf("Escape from editor should return to modeShortActions, got %v", app.mode.Get())
 	}
 }
 
@@ -248,25 +248,25 @@ func TestHandleShortEditorKeyArrowsCycleFields(t *testing.T) {
 	}}}
 	app, _ := newShortTower(t, actions)
 	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
-	if app.focusedOption != 0 {
-		t.Fatalf("initial focus = %d", app.focusedOption)
+	if app.focusedOption.Get() != 0 {
+		t.Fatalf("initial focus = %d", app.focusedOption.Get())
 	}
 
 	// ArrowDown moves focus forward and wraps back to 0.
 	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
-	if app.focusedOption != 1 {
-		t.Errorf("after ArrowDown focus = %d, want 1", app.focusedOption)
+	if app.focusedOption.Get() != 1 {
+		t.Errorf("after ArrowDown focus = %d, want 1", app.focusedOption.Get())
 	}
 	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
 	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
-	if app.focusedOption != 0 {
-		t.Errorf("ArrowDown should wrap to 0, got %d", app.focusedOption)
+	if app.focusedOption.Get() != 0 {
+		t.Errorf("ArrowDown should wrap to 0, got %d", app.focusedOption.Get())
 	}
 
 	// ArrowUp moves focus backward and wraps from 0 to last.
 	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowUp"})
-	if app.focusedOption != 2 {
-		t.Errorf("after ArrowUp from 0 focus = %d, want 2 (wrap)", app.focusedOption)
+	if app.focusedOption.Get() != 2 {
+		t.Errorf("after ArrowUp from 0 focus = %d, want 2 (wrap)", app.focusedOption.Get())
 	}
 }
 
@@ -279,8 +279,8 @@ func TestHandleShortEditorKeyTabIsNoOp(t *testing.T) {
 	app.openShortEditor(Entry{ID: "x", Kind: kindShort})
 
 	app.handleShortEditorKey(core.KeyEventData{Key: "Tab"})
-	if app.focusedOption != 0 {
-		t.Errorf("Tab must be a no-op in the editor; focus moved to %d", app.focusedOption)
+	if app.focusedOption.Get() != 0 {
+		t.Errorf("Tab must be a no-op in the editor; focus moved to %d", app.focusedOption.Get())
 	}
 }
 
@@ -292,8 +292,8 @@ func TestHandleShortEditorKeyArrowsNoOptions(t *testing.T) {
 
 	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowDown"})
 	app.handleShortEditorKey(core.KeyEventData{Key: "ArrowUp"})
-	if app.focusedOption != 0 {
-		t.Errorf("focus = %d, want 0 with no options", app.focusedOption)
+	if app.focusedOption.Get() != 0 {
+		t.Errorf("focus = %d, want 0 with no options", app.focusedOption.Get())
 	}
 }
 
@@ -304,8 +304,8 @@ func TestHandleShortOutputKeyEscapeBackToEditor(t *testing.T) {
 	app.switchToShortOutput("preview")
 
 	app.handleShortOutputKey(core.KeyEventData{Key: "Escape"})
-	if app.mode != modeShortEditor {
-		t.Errorf("Escape from output -> modeShortEditor, got %v", app.mode)
+	if app.mode.Get() != modeShortEditor {
+		t.Errorf("Escape from output -> modeShortEditor, got %v", app.mode.Get())
 	}
 }
 
@@ -323,30 +323,30 @@ func TestHandleShortOutputKeyArrowsScroll(t *testing.T) {
 	app.shortOutputVpH = 160 // 160 / 16 = 10 visible rows
 
 	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
-	if app.shortOutputScroll != 3 {
-		t.Errorf("after ArrowDown scroll = %d, want 3", app.shortOutputScroll)
+	if app.shortOutputScroll.Get() != 3 {
+		t.Errorf("after ArrowDown scroll = %d, want 3", app.shortOutputScroll.Get())
 	}
 	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
-	if app.shortOutputScroll != 6 {
-		t.Errorf("after 2x ArrowDown scroll = %d, want 6", app.shortOutputScroll)
+	if app.shortOutputScroll.Get() != 6 {
+		t.Errorf("after 2x ArrowDown scroll = %d, want 6", app.shortOutputScroll.Get())
 	}
 	// Overscroll clamps to max (10).
 	for i := 0; i < 10; i++ {
 		app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
 	}
-	if app.shortOutputScroll != 10 {
-		t.Errorf("scroll should clamp at 10, got %d", app.shortOutputScroll)
+	if app.shortOutputScroll.Get() != 10 {
+		t.Errorf("scroll should clamp at 10, got %d", app.shortOutputScroll.Get())
 	}
 	// ArrowUp moves back, then clamps at 0.
 	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowUp"})
-	if app.shortOutputScroll != 7 {
-		t.Errorf("after ArrowUp scroll = %d, want 7", app.shortOutputScroll)
+	if app.shortOutputScroll.Get() != 7 {
+		t.Errorf("after ArrowUp scroll = %d, want 7", app.shortOutputScroll.Get())
 	}
 	for i := 0; i < 20; i++ {
 		app.handleShortOutputKey(core.KeyEventData{Key: "ArrowUp"})
 	}
-	if app.shortOutputScroll != 0 {
-		t.Errorf("scroll should clamp at 0, got %d", app.shortOutputScroll)
+	if app.shortOutputScroll.Get() != 0 {
+		t.Errorf("scroll should clamp at 0, got %d", app.shortOutputScroll.Get())
 	}
 }
 
@@ -359,8 +359,8 @@ func TestHandleShortOutputKeyArrowsShortContent(t *testing.T) {
 	app.shortOutputVpH = 160
 
 	app.handleShortOutputKey(core.KeyEventData{Key: "ArrowDown"})
-	if app.shortOutputScroll != 0 {
-		t.Errorf("scroll = %d, want 0 (content fits viewport)", app.shortOutputScroll)
+	if app.shortOutputScroll.Get() != 0 {
+		t.Errorf("scroll = %d, want 0 (content fits viewport)", app.shortOutputScroll.Get())
 	}
 }
 
@@ -427,8 +427,8 @@ func TestDrillInGroupToActionsToEditorAndBack(t *testing.T) {
 
 	// Step 1: selecting the group entry opens the action list.
 	app.switchToShortActions()
-	if app.mode != modeShortActions {
-		t.Fatalf("step1 mode = %v, want modeShortActions", app.mode)
+	if app.mode.Get() != modeShortActions {
+		t.Fatalf("step1 mode = %v, want modeShortActions", app.mode.Get())
 	}
 	sel, ok := app.List.Selected()
 	if !ok {
@@ -440,14 +440,14 @@ func TestDrillInGroupToActionsToEditorAndBack(t *testing.T) {
 
 	// Step 2: selecting an action opens the editor.
 	app.openShortEditor(Entry{ID: "timestamp", Kind: kindShort})
-	if app.mode != modeShortEditor {
-		t.Fatalf("step2 mode = %v, want modeShortEditor", app.mode)
+	if app.mode.Get() != modeShortEditor {
+		t.Fatalf("step2 mode = %v, want modeShortEditor", app.mode.Get())
 	}
 
 	// Step 3: Escape from editor returns to the action list (not command).
 	app.handleShortEditorKey(core.KeyEventData{Key: "Escape"})
-	if app.mode != modeShortActions {
-		t.Errorf("step3 mode = %v, want modeShortActions", app.mode)
+	if app.mode.Get() != modeShortActions {
+		t.Errorf("step3 mode = %v, want modeShortActions", app.mode.Get())
 	}
 
 	// Step 4: Escape from the action list returns to command mode.
@@ -455,8 +455,8 @@ func TestDrillInGroupToActionsToEditorAndBack(t *testing.T) {
 		Type: core.EventKeyDown,
 		Data: core.KeyEventData{Key: "Escape"},
 	})
-	if app.mode != modeCommand {
-		t.Errorf("step4 mode = %v, want modeCommand", app.mode)
+	if app.mode.Get() != modeCommand {
+		t.Errorf("step4 mode = %v, want modeCommand", app.mode.Get())
 	}
 }
 
@@ -501,8 +501,8 @@ func TestAutoOpenShortLandsOnActionList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error: %v", err)
 	}
-	if app.mode != modeShortActions {
-		t.Errorf("mode = %v, want modeShortActions", app.mode)
+	if app.mode.Get() != modeShortActions {
+		t.Errorf("mode = %v, want modeShortActions", app.mode.Get())
 	}
 	if _, ok := app.List.Selected(); !ok {
 		t.Error("expected an entry selected in the action list")
@@ -516,7 +516,7 @@ func TestAutoOpenShortNoShortModeStaysInCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error: %v", err)
 	}
-	if app.mode != modeCommand {
-		t.Errorf("mode = %v, want modeCommand", app.mode)
+	if app.mode.Get() != modeCommand {
+		t.Errorf("mode = %v, want modeCommand", app.mode.Get())
 	}
 }

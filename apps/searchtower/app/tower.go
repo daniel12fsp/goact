@@ -49,34 +49,38 @@ func DefaultConfig() Config {
 }
 
 // App is the main app component implementing AppDefinition.
+//
+// Render-affecting state is held in signals so the framework's tracker drives
+// re-rendering: any signal read during Render registers a dependency, and a
+// later Set re-renders the app. Non-comparable collection state (shortOptions,
+// shortValues, shortOutput) stays plain because it is always mutated together
+// with a signal change (e.g. entering a mode) that already triggers a render.
 type App struct {
 	Input       *SearchInput
 	List        *ResultList
 	modes       *ModeRegistry
 	query       *signal.Signal[string]
-	dirtyTick   *signal.Signal[int]
 	rebuilding  bool // re-entrancy guard for rebuildFiltered
 	requestStop func()
 
 	// Path mode state.
-	mode          towerMode
+	mode          *signal.Signal[towerMode]
 	lockedCommand Entry
 	pathMode      *PathMode
 
 	// Short mode state.
-	shortMode     *ShortMode
-	shortAction   Entry
-	shortOptions  []shortOption
-	shortValues   map[string]string
-	focusedOption int
-	shortOutput   string
-	shortError    string
+	shortMode         *ShortMode
+	shortAction       Entry
+	shortOptions      []shortOption
+	shortValues       map[string]string
+	focusedOption     *signal.Signal[int]
+	shortOutput       string
+	shortError        *signal.Signal[string]
+	shortOutputScroll *signal.Signal[int]
 
-	// Short output view scroll state. shortOutputScroll is the top row
-	// index (clamped on read); shortOutputVpH holds the last rendered
-	// viewport height so the key handler can clamp without vp access.
-	shortOutputScroll int
-	shortOutputVpH    float64
+	// shortOutputVpH holds the last rendered viewport height so the key
+	// handler can clamp scrolling without viewport access.
+	shortOutputVpH float64
 
 	// autoOpenShort opens the short action list on launch.
 	autoOpenShort bool
@@ -97,15 +101,17 @@ func New(cfg Config) (*App, error) {
 	}
 
 	t := &App{
-		Input:         NewSearchInput("Type to search applications, files, or commands..."),
-		List:          NewResultList(),
-		modes:         NewModeRegistry(cfg.Modes...),
-		query:         signal.New(""),
-		dirtyTick:     signal.New(0),
-		mode:          modeCommand,
-		pathMode:      pm,
-		autoOpenShort: cfg.AutoOpenShort,
-		clipboard:     newClipboardWriter(),
+		Input:             NewSearchInput("Type to search applications, files, or commands..."),
+		List:              NewResultList(),
+		modes:             NewModeRegistry(cfg.Modes...),
+		query:             signal.New(""),
+		mode:              signal.New(modeCommand),
+		focusedOption:     signal.New(0),
+		shortError:        signal.New(""),
+		shortOutputScroll: signal.New(0),
+		pathMode:          pm,
+		autoOpenShort:     cfg.AutoOpenShort,
+		clipboard:         newClipboardWriter(),
 	}
 
 	// Discover a ShortMode, if one was registered, so the tower can open
@@ -120,7 +126,6 @@ func New(cfg Config) (*App, error) {
 	t.Input.onChanged = func(q string) {
 		t.query.Set(q)
 		t.rebuildFiltered()
-		t.markDirty()
 	}
 	t.Input.onKeyEvent = func(evt render.Event) {
 		t.handleKeyEvent(evt)
@@ -128,7 +133,7 @@ func New(cfg Config) (*App, error) {
 
 	// Wire list callbacks.
 	t.List.onSelect = func(entry Entry) {
-		switch t.mode {
+		switch t.mode.Get() {
 		case modeCommand:
 			t.executeCommandEntry(entry)
 		case modePath:
@@ -136,9 +141,6 @@ func New(cfg Config) (*App, error) {
 		default:
 			// Short editor/output views have no list selection.
 		}
-	}
-	t.List.onDirty = func() {
-		t.markDirty()
 	}
 	t.List.onNavigateUp = func() { t.navigateUp() }
 	t.List.onNavigateInto = func() { t.navigateInto() }
@@ -183,7 +185,7 @@ func (t *App) requestClose() {
 
 // Render returns the UI tree for the current viewport.
 func (t *App) Render(vp flex.Rect) *ui.Node {
-	_ = t.dirtyTick.Get()
+	mode := t.mode.Get()
 
 	// Reserve the chrome (header + footer + dividers) and hand the
 	// remaining area to the mode-specific content builder.
@@ -194,7 +196,7 @@ func (t *App) Render(vp flex.Rect) *ui.Node {
 	contentVp := flex.Rect{Width: vp.Width, Height: contentHeight}
 
 	var content *ui.Node
-	switch t.mode {
+	switch mode {
 	case modeShortEditor:
 		content = t.renderShortEditor(contentVp)
 	case modeShortOutput:
@@ -264,10 +266,10 @@ func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 		resultViewportHeight = 0
 	}
 	t.List.Viewport.Set(flex.Rect{Width: vp.Width, Height: resultViewportHeight})
-	t.List.SetShowIcons(t.mode != modePath)
+	t.List.SetShowIcons(t.mode.Get() != modePath)
 
 	barStyle := inputBar
-	if t.mode == modePath {
+	if t.mode.Get() == modePath {
 		barStyle = inputDim
 	}
 
@@ -305,7 +307,7 @@ func (t *App) renderSearchContent(vp flex.Rect) *ui.Node {
 
 // modeLabel returns the header breadcrumb text for the current mode.
 func (t *App) modeLabel() string {
-	switch t.mode {
+	switch t.mode.Get() {
 	case modeCommand:
 		return "COMMAND PALETTE"
 	case modePath:
@@ -325,7 +327,7 @@ func (t *App) modeLabel() string {
 }
 
 func (t *App) sectionLabel() string {
-	switch t.mode {
+	switch t.mode.Get() {
 	case modePath:
 		return "PATHS"
 	case modeShortActions:
@@ -336,7 +338,7 @@ func (t *App) sectionLabel() string {
 }
 
 func (t *App) resultCountLabel() string {
-	if t.mode == modeShortEditor || t.mode == modeShortOutput {
+	if t.mode.Get() == modeShortEditor || t.mode.Get() == modeShortOutput {
 		return ""
 	}
 	count := len(t.List.entries)
@@ -360,7 +362,7 @@ type keyHint struct {
 // keyHintNodes returns colored footer hint segments for the current mode's grammar.
 func (t *App) keyHintNodes() []ui.NodeChild {
 	hints := []keyHint{}
-	switch t.mode {
+	switch t.mode.Get() {
 	case modeCommand:
 		hints = []keyHint{{keyHintEnter, "run"}, {"tab", "path"}, {keyHintEsc, "close"}}
 	case modePath:
@@ -390,10 +392,6 @@ func renderKeyHintNodes(hints []keyHint) []ui.NodeChild {
 	return children
 }
 
-func (t *App) markDirty() {
-	t.dirtyTick.Set(t.dirtyTick.Get() + 1)
-}
-
 func (t *App) handleKeyEvent(evt render.Event) {
 	ce, ok := evt.(core.Event)
 	if !ok || ce.Type != core.EventKeyDown {
@@ -403,9 +401,10 @@ func (t *App) handleKeyEvent(evt render.Event) {
 	if !ok {
 		return
 	}
+	mode := t.mode.Get()
 
 	// Short editor and output views have their own key grammar.
-	switch t.mode {
+	switch mode {
 	case modeShortEditor:
 		t.handleShortEditorKey(kd)
 		return
@@ -418,7 +417,7 @@ func (t *App) handleKeyEvent(evt render.Event) {
 
 	switch kd.Key {
 	case "Escape":
-		if t.mode == modePath || t.mode == modeShortActions {
+		if mode == modePath || mode == modeShortActions {
 			t.switchToCommandMode()
 		} else {
 			t.requestClose()
@@ -432,12 +431,17 @@ func (t *App) handleKeyEvent(evt render.Event) {
 	case "ArrowDown":
 		t.List.MoveSelection(1)
 	case "ArrowLeft":
-		if t.mode == modePath {
+		if mode == modePath {
 			t.navigateUp()
 		}
 	case "ArrowRight":
-		if t.mode == modePath {
+		switch mode {
+		case modeCommand:
+			t.switchToPathMode()
+		case modePath:
 			t.navigateInto()
+		case modeShortActions, modeShortEditor, modeShortOutput:
+			return
 		}
 	}
 }
@@ -456,14 +460,14 @@ func (t *App) handleShortEditorKey(kd core.KeyEventData) {
 		if len(t.shortOptions) == 0 {
 			return
 		}
-		t.focusedOption = (t.focusedOption - 1 + len(t.shortOptions)) % len(t.shortOptions)
-		t.markDirty()
+		cur := t.focusedOption.Get()
+		t.focusedOption.Set((cur - 1 + len(t.shortOptions)) % len(t.shortOptions))
 	case "ArrowDown":
 		if len(t.shortOptions) == 0 {
 			return
 		}
-		t.focusedOption = (t.focusedOption + 1) % len(t.shortOptions)
-		t.markDirty()
+		cur := t.focusedOption.Get()
+		t.focusedOption.Set((cur + 1) % len(t.shortOptions))
 	case "Return", "KP_Enter", "Enter":
 		t.submitShortForm()
 	}
@@ -486,20 +490,20 @@ func (t *App) handleShortOutputKey(kd core.KeyEventData) {
 }
 
 // scrollShortOutput moves the dry-run output view by delta lines, clamped
-// to valid bounds. No-op at the bounds so markDirty is not fired needlessly.
+// to valid bounds. No-op at the bounds so the scroll signal is not set needlessly.
 func (t *App) scrollShortOutput(delta int) {
 	total := len(joinShortLines(t.shortOutput))
 	visible := shortOutputVisibleRows(t.shortOutputVpH)
-	next := clampShortOutputOffset(t.shortOutputScroll+delta, total, visible)
-	if next == t.shortOutputScroll {
+	cur := t.shortOutputScroll.Get()
+	next := clampShortOutputOffset(cur+delta, total, visible)
+	if next == cur {
 		return
 	}
-	t.shortOutputScroll = next
-	t.markDirty()
+	t.shortOutputScroll.Set(next)
 }
 
 func (t *App) handleTab() {
-	switch t.mode {
+	switch t.mode.Get() {
 	case modeCommand:
 		t.switchToPathMode()
 	case modePath:
@@ -523,7 +527,6 @@ func (t *App) handlePathCompletion() {
 	}
 	// Rebuild the filtered list so the user sees the matches.
 	t.rebuildFiltered()
-	t.markDirty()
 }
 
 func (t *App) switchToPathMode() {
@@ -532,7 +535,7 @@ func (t *App) switchToPathMode() {
 		return
 	}
 	t.lockedCommand = entry
-	t.mode = modePath
+	t.mode.Set(modePath)
 
 	// Allow typing in path mode.
 	t.Input.SetReadOnly(false)
@@ -543,18 +546,16 @@ func (t *App) switchToPathMode() {
 	// history rows get the same badges/ranking as rows after typing.
 	t.query.Set("")
 	t.rebuildFiltered()
-	t.markDirty()
 }
 
 func (t *App) switchToCommandMode() {
-	t.mode = modeCommand
+	t.mode.Set(modeCommand)
 	t.lockedCommand = Entry{}
 
 	t.Input.SetReadOnly(false)
 	t.Input.SetPlaceholder("Type to search...")
 
 	t.rebuildFiltered()
-	t.markDirty()
 }
 
 // switchToShortActions opens the drill-in list of short actions.
@@ -563,17 +564,16 @@ func (t *App) switchToShortActions() {
 	if t.shortMode == nil {
 		return
 	}
-	t.mode = modeShortActions
+	t.mode.Set(modeShortActions)
 	t.Input.SetReadOnly(false)
 	t.Input.SetPlaceholder("Filter short actions...")
 	t.Input.SetText("")
 	t.List.SetEntries(Filter("", t.shortMode.actionEntries()))
-	t.markDirty()
 }
 
 // navigateInto enters the selected folder in path mode.
 func (t *App) navigateInto() {
-	if t.mode != modePath {
+	if t.mode.Get() != modePath {
 		return
 	}
 	entry, ok := t.List.Selected()
@@ -589,18 +589,16 @@ func (t *App) navigateInto() {
 	d := strings.TrimSuffix(entry.ID, "/")
 	t.Input.SetText(shorten(d + "/"))
 	t.rebuildFiltered()
-	t.markDirty()
 }
 
 // navigateUp goes to the parent directory in path mode.
 func (t *App) navigateUp() {
-	if t.mode != modePath {
+	if t.mode.Get() != modePath {
 		return
 	}
 	parent := filepath.Dir(t.pathMode.CurrentDir(t.Input.Text()))
 	t.Input.SetText(shorten(parent))
 	t.rebuildFiltered()
-	t.markDirty()
 }
 
 // executePathSelection runs the locked command with the selected path.
@@ -635,7 +633,7 @@ func (t *App) rebuildFiltered() {
 	t.rebuilding = true
 	defer func() { t.rebuilding = false }()
 
-	if t.mode == modePath {
+	if t.mode.Get() == modePath {
 		// In path mode, resolve directory from input text, apply fuzzy filter.
 		input := t.Input.Text()
 		entries, err := t.pathMode.LoadEntries(t.lockedCommand.ID, input)
@@ -689,7 +687,7 @@ func (t *App) rebuildFiltered() {
 		return
 	}
 
-	if t.mode == modeShortActions {
+	if t.mode.Get() == modeShortActions {
 		entries := t.shortMode.actionEntries()
 		query := t.Input.Text()
 		t.List.SetEntries(Filter(query, entries))
@@ -778,7 +776,7 @@ func isUnderDir(path, dir string) bool {
 }
 
 func (t *App) executeSelection() {
-	if t.mode == modePath {
+	if t.mode.Get() == modePath {
 		t.executePathSelection()
 		return
 	}

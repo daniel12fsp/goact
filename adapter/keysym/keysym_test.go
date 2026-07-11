@@ -168,6 +168,44 @@ func TestLookup_FunctionalKeys(t *testing.T) {
 	}
 }
 
+func TestKeymap_KeypadNavigationKeysNormalizeToToolkitNames(t *testing.T) {
+	t.Parallel()
+
+	km := &Keymap{
+		keysyms: []xproto.Keysym{
+			0xFF96, 0xFF96, // KP_Left
+			0xFF97, 0xFF97, // KP_Up
+			0xFF98, 0xFF98, // KP_Right
+			0xFF99, 0xFF99, // KP_Down
+			0xFF8D, 0xFF8D, // KP_Enter
+		},
+		keysymsPerKeycode: 2,
+		minKeycode:        90,
+		maxKeycode:        94,
+	}
+
+	tests := []struct {
+		keycode uint
+		wantKey string
+	}{
+		{90, KeyArrowLeft},
+		{91, KeyArrowUp},
+		{92, KeyArrowRight},
+		{93, KeyArrowDown},
+		{94, KeyEnter},
+	}
+
+	for _, tt := range tests {
+		r, key := km.Lookup(tt.keycode, Mod2Mask)
+		if r != 0 {
+			t.Errorf("Lookup(%d,Mod2Mask) rune = %q, want 0", tt.keycode, r)
+		}
+		if key != tt.wantKey {
+			t.Errorf("Lookup(%d,Mod2Mask) key = %q, want %q", tt.keycode, key, tt.wantKey)
+		}
+	}
+}
+
 func TestLookup_ModifierKeys(t *testing.T) {
 	t.Parallel()
 

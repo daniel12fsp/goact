@@ -79,7 +79,7 @@ func TestNavigateInto_HistoryDirEntry(t *testing.T) {
 
 	// Manually set path mode state (simulating switchToPathMode).
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -113,7 +113,7 @@ func TestRebuildFiltered_HistoryEntryGetsBadge(t *testing.T) {
 
 	app.pathMode.history.Add("cmd1", projectsDir)
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -169,7 +169,7 @@ func TestRender_PathModeHistoryBadgeDrawn(t *testing.T) {
 
 	app.pathMode.history.Add("cmd1", projectsDir)
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -200,7 +200,7 @@ func TestNavigateInto_DirEntryFromReadDir(t *testing.T) {
 	defer func() { app.Input.SetText("") }()
 
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -230,7 +230,7 @@ func TestNavigateInto_FileEntrySkipped(t *testing.T) {
 	defer func() { app.Input.SetText("") }()
 
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -264,7 +264,7 @@ func TestNavigateInto_HistoryFileEntrySkipped(t *testing.T) {
 	app.pathMode.history.Add("cmd1", filePath)
 
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -301,7 +301,7 @@ func TestRebuildFiltered_HistoryNotUnderCurrentDirExcluded(t *testing.T) {
 
 	// Browse code/ dir.
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/code/")
 	app.rebuildFiltered()
 
@@ -346,7 +346,7 @@ func TestRebuildFiltered_NoDuplicateEntries(t *testing.T) {
 
 	// Browse home.
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 
@@ -450,7 +450,7 @@ func TestRebuildFiltered_HistoryExcludesSiblingMatchedByTypedLeaf(t *testing.T) 
 
 	app.pathMode.history.Add("cmd1", wrongPath)
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/path/new")
 	app.rebuildFiltered()
 
@@ -486,7 +486,7 @@ func TestRebuildFiltered_HistoryIncludesDescendantInsideTypedPath(t *testing.T) 
 
 	app.pathMode.history.Add("cmd1", insidePath)
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/path/new/")
 	app.rebuildFiltered()
 
@@ -519,7 +519,7 @@ func TestRebuildFiltered_DeduplicatesHistoryAndDirectoryByNormalizedPath(t *test
 
 	app.pathMode.history.Add("cmd1", projectsDir+string(filepath.Separator))
 	app.lockedCommand = Entry{ID: "cmd1", Label: "fake", Meta: "fake"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 

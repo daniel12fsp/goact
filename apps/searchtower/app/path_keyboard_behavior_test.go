@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"toolkit/core"
 )
 
 func TestPathModeTabCompletionUpdatesVisibleInputAndResults(t *testing.T) {
@@ -35,6 +37,36 @@ func TestPathModeTabCompletionUpdatesVisibleInputAndResults(t *testing.T) {
 	}
 	if entry.Label != "README.md" {
 		t.Fatalf("selected result after completion = %q, want README.md", entry.Label)
+	}
+}
+
+func TestCommandModeArrowRightOnHighlightedEntryEntersPathMode(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	app, err := New(Config{Modes: []Mode{&fakeInternalMode{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Input.SetText("")
+	selected, ok := app.List.Selected()
+	if !ok || selected.ID != "cmd1" {
+		t.Fatalf("precondition selected = %+v, ok = %v; want cmd1", selected, ok)
+	}
+
+	app.handleKeyEvent(core.Event{
+		Type: core.EventKeyDown,
+		Data: core.KeyEventData{Key: "ArrowRight"},
+	})
+
+	if app.mode.Get() != modePath {
+		t.Fatalf("mode after ArrowRight = %v, want modePath", app.mode.Get())
+	}
+	if got := app.Input.Text(); got != "~/" {
+		t.Fatalf("input after ArrowRight = %q, want ~/", got)
+	}
+	if app.lockedCommand.ID != "cmd1" {
+		t.Fatalf("lockedCommand = %+v, want cmd1", app.lockedCommand)
 	}
 }
 
@@ -82,7 +114,7 @@ func TestPathModeEnterExecutesSelectedPathSavesHistoryAndCloses(t *testing.T) {
 	closed := false
 	app.SetRequestClose(func() { closed = true })
 	app.lockedCommand = Entry{ID: "cmd1", Label: "Runner", Meta: ":"}
-	app.mode = modePath
+	app.mode.Set(modePath)
 	app.Input.SetText("~/")
 	app.rebuildFiltered()
 	app.List.SelectByLabel("picked.txt")

@@ -38,10 +38,11 @@ const (
 // ResultList renders the filtered entry list with selection and scroll support.
 type ResultList struct {
 	entries   []RankedEntry
-	selected  int // index into entries, -1 = none
+	selected  *signal.Signal[int] // index into entries, -1 = none
 	scrollOff int
 	Viewport  *signal.Signal[flex.Rect]
 	rowHeight float64
+	gen       *signal.Signal[int] // bumped when entries change or an async icon loads
 
 	// Icon cache loads and thumbnails icons off the render path.
 	iconCache map[string]*resultIcon
@@ -49,7 +50,6 @@ type ResultList struct {
 
 	// Callbacks
 	onSelect       func(entry Entry)
-	onDirty        func()
 	onNavigateUp   func()
 	onNavigateInto func()
 
@@ -93,8 +93,9 @@ func (i *resultIcon) fail() {
 // NewResultList creates a result list with the given viewport height.
 func NewResultList() *ResultList {
 	return &ResultList{
-		selected:  -1,
+		selected:  signal.New(-1),
 		Viewport:  signal.New(flex.Rect{}),
+		gen:       signal.New(0),
 		rowHeight: resultRowHeight,
 		iconCache: make(map[string]*resultIcon),
 		showIcons: true,
@@ -105,12 +106,13 @@ func NewResultList() *ResultList {
 func (l *ResultList) SetEntries(entries []RankedEntry) {
 	l.entries = entries
 	if len(entries) > 0 {
-		l.selected = 0
+		l.selected.Set(0)
 	} else {
-		l.selected = -1
+		l.selected.Set(-1)
 	}
 	l.scrollOff = 0
 	l.preloadVisibleIcons()
+	l.bumpGen()
 }
 
 // SetShowIcons toggles result-row icon and icon-placeholder rendering.
@@ -118,12 +120,20 @@ func (l *ResultList) SetShowIcons(show bool) {
 	l.showIcons = show
 }
 
+// bumpGen signals that the entries slice or an asynchronously loaded icon
+// changed. entries is a non-comparable slice and cannot live in a signal
+// directly, so a generation counter drives re-rendering instead.
+func (l *ResultList) bumpGen() {
+	l.gen.Set(l.gen.Get() + 1)
+}
+
 // Selected returns the currently selected entry, or zero value if none.
 func (l *ResultList) Selected() (Entry, bool) {
-	if l.selected < 0 || l.selected >= len(l.entries) {
+	sel := l.selected.Get()
+	if sel < 0 || sel >= len(l.entries) {
 		return Entry{}, false
 	}
-	return l.entries[l.selected].Entry, true
+	return l.entries[sel].Entry, true
 }
 
 // MoveSelection moves the highlight by delta rows, wrapping around.
@@ -131,28 +141,27 @@ func (l *ResultList) MoveSelection(delta int) {
 	if len(l.entries) == 0 {
 		return
 	}
-	newIdx := (l.selected + delta) % len(l.entries)
+	cur := l.selected.Get()
+	newIdx := (cur + delta) % len(l.entries)
 	if newIdx < 0 {
 		newIdx += len(l.entries)
 	}
-	if newIdx != l.selected {
-		l.selected = newIdx
+	if newIdx != cur {
+		l.selected.Set(newIdx)
 		l.scrollToSelected()
-		if l.onDirty != nil {
-			l.onDirty()
-		}
 	}
 }
 
 func (l *ResultList) scrollToSelected() {
-	if l.selected < 0 {
+	sel := l.selected.Get()
+	if sel < 0 {
 		return
 	}
 	visible := l.visibleRows()
-	if l.selected < l.scrollOff {
-		l.scrollOff = l.selected
-	} else if l.selected >= l.scrollOff+visible {
-		l.scrollOff = l.selected - visible + 1
+	if sel < l.scrollOff {
+		l.scrollOff = sel
+	} else if sel >= l.scrollOff+visible {
+		l.scrollOff = sel - visible + 1
 	}
 }
 
@@ -199,25 +208,22 @@ func (l *ResultList) scrollByRows(delta int) {
 		return
 	}
 	l.scrollOff = next
-	if l.onDirty != nil {
-		l.onDirty()
-	}
 }
 
 // SelectByLabel finds and selects the entry matching label, or first if empty.
 func (l *ResultList) SelectByLabel(label string) {
 	if label == "" || len(l.entries) == 0 {
-		l.selected = 0
+		l.selected.Set(0)
 		return
 	}
 	for i, e := range l.entries {
 		if e.Label == label {
-			l.selected = i
+			l.selected.Set(i)
 			l.scrollToSelected()
 			return
 		}
 	}
-	l.selected = 0
+	l.selected.Set(0)
 }
 
 // EntryAtForTest returns the entry at index i. For testing only.
@@ -233,10 +239,7 @@ func (l *ResultList) OnClickEntry(idx int) {
 	if idx < 0 || idx >= len(l.entries) {
 		return
 	}
-	l.selected = idx
-	if l.onDirty != nil {
-		l.onDirty()
-	}
+	l.selected.Set(idx)
 	if l.onSelect != nil {
 		l.onSelect(l.entries[idx].Entry)
 	}
@@ -244,6 +247,8 @@ func (l *ResultList) OnClickEntry(idx int) {
 
 // Render returns the virtualized scrollable list UI node.
 func (l *ResultList) Render(_ interface{}) *ui.Node {
+	_ = l.gen.Get() // re-render when entries change or async icons load
+	selected := l.selected.Get()
 	visible := l.visibleRows()
 	total := len(l.entries)
 
@@ -269,7 +274,7 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 	children := make([]ui.NodeChild, 0, end-off)
 	for i := off; i < end; i++ {
 		e := l.entries[i]
-		isSel := i == l.selected
+		isSel := i == selected
 		children = append(children, l.renderRow(i, e, isSel))
 	}
 
@@ -307,9 +312,6 @@ func (l *ResultList) Render(_ interface{}) *ui.Node {
 				return
 			}
 			l.scrollOff = next
-			if l.onDirty != nil {
-				l.onDirty()
-			}
 		},
 	})
 	if bar == nil {
@@ -526,9 +528,7 @@ func (l *ResultList) loadIcon(source string, ic *resultIcon) {
 		return
 	}
 	ic.set(thumb, resultIconSize, resultIconSize)
-	if l.onDirty != nil {
-		l.onDirty()
-	}
+	l.bumpGen()
 }
 
 func scaleIconPixels(src []byte, srcW, srcH, dstW, dstH int) ([]byte, bool) {

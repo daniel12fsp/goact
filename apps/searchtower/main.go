@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	app "toolkit/apps/searchtower/app"
+	"toolkit/apps/searchtower/app"
 	"toolkit/framework"
 )
 

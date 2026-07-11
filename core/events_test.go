@@ -125,3 +125,97 @@ func TestTabWithDuplicateFocusedIdentityDispatchesKeyDown(t *testing.T) {
 		t.Fatal("Tab keydown was not dispatched to focused target")
 	}
 }
+
+func TestArrowHorizontalKeyDownHandlerMarksProcessDirty(t *testing.T) {
+	keys := []string{"ArrowLeft", "ArrowRight"}
+
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			pipeline := NewEventPipeline()
+			focused := render.InstanceKey("input")
+			action := render.ActionID("input-keydown")
+			dispatched := false
+			dirtyCallback := false
+
+			pipeline.SetDirtyCallback(func() { dirtyCallback = true })
+			pipeline.SetHandlerMap(render.HandlerMap{
+				action: func(event render.Event) {
+					dispatched = true
+				},
+			})
+			pipeline.UpdateTree([]HitResult{{
+				Target: focused,
+				Region: layout.HitRegion{
+					Rect:         flex.Rect{Width: 100, Height: 20},
+					InstanceKey:  focused,
+					EventActions: map[string]render.ActionID{"keydown": action},
+					Focusable:    true,
+				},
+			}})
+			pipeline.FocusManager().Focus(focused)
+
+			dirty := pipeline.Process([]Event{{
+				Type: EventKeyDown,
+				Data: KeyEventData{Key: key},
+			}}, focused)
+
+			if !dispatched {
+				t.Fatalf("%s keydown was not dispatched", key)
+			}
+			if !dirty {
+				t.Fatalf("%s keydown handler did not mark Process dirty", key)
+			}
+			if !dirtyCallback {
+				t.Fatalf("%s keydown handler did not invoke dirty callback", key)
+			}
+		})
+	}
+}
+
+func TestFocusedKeyDownDispatchesWhenFirstDuplicateRegionHasNoHandler(t *testing.T) {
+	keys := []string{"ArrowDown", "ArrowLeft", "ArrowUp", "ArrowRight", "Enter", "Escape"}
+
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			pipeline := NewEventPipeline()
+			focused := render.InstanceKey("input")
+			action := render.ActionID("input-keydown")
+			dispatched := false
+
+			pipeline.SetHandlerMap(render.HandlerMap{
+				action: func(event render.Event) {
+					dispatched = true
+				},
+			})
+			pipeline.UpdateTree([]HitResult{
+				{
+					Target: focused,
+					Region: layout.HitRegion{
+						Rect:        flex.Rect{Width: 100, Height: 20},
+						InstanceKey: focused,
+						Focusable:   true,
+					},
+				},
+				{
+					Target: focused,
+					Region: layout.HitRegion{
+						Rect:         flex.Rect{Width: 100, Height: 20},
+						InstanceKey:  focused,
+						EventActions: map[string]render.ActionID{"keydown": action},
+						Focusable:    true,
+					},
+				},
+			})
+			pipeline.FocusManager().Focus(focused)
+
+			pipeline.Process([]Event{{
+				Type: EventKeyDown,
+				Data: KeyEventData{Key: key},
+			}}, focused)
+
+			if !dispatched {
+				t.Fatalf("%s keydown was not dispatched to later duplicate focused target", key)
+			}
+		})
+	}
+}
