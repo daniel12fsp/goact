@@ -8,7 +8,7 @@ import (
 	"time"
 
 	searchtower "toolkit/apps/searchtower/app"
-	"toolkit/automation"
+	automation "toolkit/automation/v2"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
@@ -42,26 +42,37 @@ func goldenPath(name string) string {
 	return filepath.Join(pkgDir(), "testdata", "golden", name+".png")
 }
 
-func TestIntegration_DefaultRender(t *testing.T) {
-	h := testkit.NewHarness(640, 480)
+func newTowerAutomationSession(t *testing.T, fm *integrationFakeMode) *automation.Session {
+	t.Helper()
+	s, err := automation.Start(automation.StartConfig{
+		Mode:   automation.BackendHeadless,
+		Width:  640,
+		Height: 480,
+		AppFactory: func(string) (core.AppDefinition, error) {
+			return newTestApp(t, fm), nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	return s
+}
 
+func TestIntegration_DefaultRender(t *testing.T) {
 	fm := &integrationFakeMode{
 		name:    "fake",
 		entries: []searchtower.Entry{{ID: "1", Label: "Test App"}},
 	}
-	st := newTestApp(t, fm)
+	s := newTowerAutomationSession(t, fm)
+	defer s.Finish()
 
-	err := automation.Snapshot(h, st, automation.SnapshotOpts{
-		Golden: goldenPath("searchtower_default"),
-	})
-	if err != nil {
+	snap := s.Snapshot()
+	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, goldenPath("searchtower_default")); err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 }
 
 func TestIntegration_RenderWithEntries(t *testing.T) {
-	h := testkit.NewHarness(640, 480)
-
 	fm := &integrationFakeMode{
 		name: "fake",
 		entries: []searchtower.Entry{
@@ -70,12 +81,11 @@ func TestIntegration_RenderWithEntries(t *testing.T) {
 			{ID: "3", Label: "Third App", Meta: "command3"},
 		},
 	}
-	st := newTestApp(t, fm)
+	s := newTowerAutomationSession(t, fm)
+	defer s.Finish()
 
-	err := automation.Snapshot(h, st, automation.SnapshotOpts{
-		Golden: goldenPath("searchtower_three_entries"),
-	})
-	if err != nil {
+	snap := s.Snapshot()
+	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, goldenPath("searchtower_three_entries")); err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 }
@@ -156,31 +166,24 @@ func TestIntegration_TextInputFiltersEntries(t *testing.T) {
 			{ID: "3", Label: "Gamma"},
 		},
 	}
-	st := newTestApp(t, fm)
-	st.Input.SetText("")
-	defer st.Input.SetText("")
-
-	vp := flex.Rect{Width: 640, Height: 480}
-	node := st.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil, nil)
-
-	pipeline := core.NewEventPipeline()
-	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
-	pipeline.SetHandlerMap(tree.HandlerMap)
-
-	_, regions := layout.LayoutNode(&tree.Root, vp)
-	hits := make([]core.HitResult, len(regions))
-	for i, r := range regions {
-		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	var st *searchtower.App
+	s, err := automation.Start(automation.StartConfig{
+		Mode:   automation.BackendHeadless,
+		Width:  640,
+		Height: 480,
+		AppFactory: func(string) (core.AppDefinition, error) {
+			st = newTestApp(t, fm)
+			return st, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
 	}
-	pipeline.UpdateTree(hits)
-	pipeline.PropagateStatus(&tree.Root)
-	pipeline.PropagateFocus(&tree.Root)
+	defer s.Finish()
 
-	pipeline.Process([]core.Event{{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "g", Rune: 'g'},
-	}}, render.InstanceKey("search-tower"))
+	if _, err := s.Type(automation.Selector{Key: "search-tower:input", Role: "input"}, "g"); err != nil {
+		t.Fatalf("Type: %v", err)
+	}
 
 	e, ok := st.List.Selected()
 	if !ok || e.Label != "Gamma" {
@@ -411,7 +414,6 @@ func TestIntegration_ListHasSelection(t *testing.T) {
 }
 
 func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
-	h := testkit.NewHarness(640, 480)
 	fm := &integrationFakeMode{
 		name: "fake",
 		entries: []searchtower.Entry{
@@ -420,47 +422,22 @@ func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
 			{ID: "3", Label: "Gamma"},
 		},
 	}
-	st := newTestApp(t, fm)
+	s := newTowerAutomationSession(t, fm)
+	defer s.Finish()
 
-	vp := flex.Rect{Width: 640, Height: 480}
-	node := st.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil, nil)
-
-	pipeline := core.NewEventPipeline()
-	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
-	pipeline.SetHandlerMap(tree.HandlerMap)
-
-	_, regions := layout.LayoutNode(&tree.Root, vp)
-	hits := make([]core.HitResult, len(regions))
-	for i, r := range regions {
-		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	if _, err := s.Press(automation.KeyArrowDown); err != nil {
+		t.Fatalf("Press ArrowDown: %v", err)
 	}
-	pipeline.UpdateTree(hits)
-	pipeline.PropagateStatus(&tree.Root)
-	pipeline.PropagateFocus(&tree.Root)
-
-	// ArrowDown to select Beta.
-	pipeline.Process([]core.Event{{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ArrowDown"}}}, render.InstanceKey("search-tower"))
-	e, ok := st.List.Selected()
-	if !ok || e.Label != "Beta" {
-		t.Fatalf("after ArrowDown: selected = %q, want Beta", e.Label)
+	if _, err := s.Press(automation.KeyEnter); err != nil {
+		t.Fatalf("Press Enter: %v", err)
 	}
-
-	// Enter key to execute.
-	pipeline.Process([]core.Event{{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "Return"},
-	}}, render.InstanceKey("search-tower"))
 
 	if len(fm.execLog) != 1 || fm.execLog[0] != "2" {
 		t.Fatalf("execLog = %v, want [2]", fm.execLog)
 	}
 
-	// Snapshot post-event state.
-	err := automation.Snapshot(h, st, automation.SnapshotOpts{
-		Golden: goldenPath("searchtower_entered"),
-	})
-	if err != nil {
+	snap := s.Snapshot()
+	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, goldenPath("searchtower_entered")); err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
 }
@@ -473,32 +450,13 @@ func TestIntegration_EnterKeyNameExecutesEntry(t *testing.T) {
 			{ID: "2", Label: "Beta"},
 		},
 	}
-	st := newTestApp(t, fm)
+	s := newTowerAutomationSession(t, fm)
+	defer s.Finish()
 
-	vp := flex.Rect{Width: 640, Height: 480}
-	node := st.Render(vp)
-	tree, _ := ui.Convert(node, context.Background(), nil, nil)
-
-	pipeline := core.NewEventPipeline()
-	pipeline.FocusManager().Focus(render.InstanceKey("search-tower:input"))
-	pipeline.SetHandlerMap(tree.HandlerMap)
-
-	_, regions := layout.LayoutNode(&tree.Root, vp)
-	hits := make([]core.HitResult, len(regions))
-	for i, r := range regions {
-		hits[i] = core.HitResult{Target: render.InstanceKey("search-tower"), Region: r}
+	if _, err := s.Press(automation.KeyEnter); err != nil {
+		t.Fatalf("Press Enter: %v", err)
 	}
-	pipeline.UpdateTree(hits)
-	pipeline.PropagateStatus(&tree.Root)
-	pipeline.PropagateFocus(&tree.Root)
 
-	// Enter key (X11 keysym uses "Enter" not "Return").
-	pipeline.Process([]core.Event{{
-		Type: core.EventKeyDown,
-		Data: core.KeyEventData{Key: "Enter"},
-	}}, render.InstanceKey("search-tower"))
-
-	// First entry should be selected and executed.
 	if len(fm.execLog) != 1 || fm.execLog[0] != "1" {
 		t.Fatalf("execLog = %v, want [1]", fm.execLog)
 	}

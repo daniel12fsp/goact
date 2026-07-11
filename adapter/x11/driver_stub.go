@@ -32,6 +32,10 @@ func (d *Driver) Poll() ([]core.Event, error) {
 	return nil, ErrX11Unavailable
 }
 
+// QueueEvent accepts automation/test events. The stub cannot dispatch them
+// because Init/Poll fail without X11, so this is a no-op.
+func (d *Driver) QueueEvent(_ core.Event) {}
+
 // Present returns ErrX11Unavailable.
 func (d *Driver) Present() error {
 	return ErrX11Unavailable

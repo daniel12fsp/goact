@@ -6,7 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"toolkit/automation"
+	automation "toolkit/automation/v2"
+	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/font"
 	toolkitimage "toolkit/image"
@@ -38,14 +39,57 @@ func newShortEditorGoldenApp(t *testing.T) *App {
 }
 
 func TestShortEditorTwoColumnGolden(t *testing.T) {
-	h := testkit.NewHarness(640, 480)
-	app := newShortEditorGoldenApp(t)
+	s := newShortEditorAutomationSession(t, automation.BackendHeadless)
+	defer s.Finish()
 
-	if err := automation.Snapshot(h, app, automation.SnapshotOpts{
-		Golden: shortEditorGoldenPath("searchtower_short_editor_two_column"),
-	}); err != nil {
+	snap := s.Snapshot()
+	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, shortEditorGoldenPath("searchtower_short_editor_two_column")); err != nil {
 		t.Fatalf("Snapshot: %v", err)
 	}
+}
+
+func TestShortEditorSemanticObservation(t *testing.T) {
+	s := newShortEditorAutomationSession(t, automation.BackendHeadless)
+	defer s.Finish()
+
+	obs, err := s.Observe(automation.ObserveRequest{})
+	if err != nil {
+		t.Fatalf("Observe: %v", err)
+	}
+	for _, want := range []string{"format", "utc", "when", "dry-run", "--format", "--utc", "--when", "--dry-run"} {
+		if !shortEditorObservationContains(obs.Root, want) {
+			t.Fatalf("semantic observation missing %q", want)
+		}
+	}
+}
+
+func newShortEditorAutomationSession(t *testing.T, mode automation.BackendMode) *automation.Session {
+	t.Helper()
+	s, err := automation.Start(automation.StartConfig{
+		Mode:    mode,
+		Width:   640,
+		Height:  480,
+		Fixture: "short-editor",
+		AppFactory: func(string) (core.AppDefinition, error) {
+			return newShortEditorGoldenApp(t), nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	return s
+}
+
+func shortEditorObservationContains(n automation.CompactNode, want string) bool {
+	if n.Name == want || n.Text == want || n.Value == want {
+		return true
+	}
+	for _, child := range n.Children {
+		if shortEditorObservationContains(child, want) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestShortEditorParametersUseTwoRenderedColumns(t *testing.T) {

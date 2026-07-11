@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	x11driver "toolkit/adapter/x11"
-	"toolkit/automation"
+	automation "toolkit/automation/v2"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/testkit"
@@ -25,11 +25,9 @@ func TestShortEditorTwoColumnSurvivesX11Framebuffer(t *testing.T) {
 	t.Setenv("DISPLAY", xh.Display())
 
 	app := newShortEditorGoldenApp(t)
-	h := testkit.NewHarness(640, 480)
-	want, err := automation.Capture(h, app)
-	if err != nil {
-		t.Fatalf("headless capture: %v", err)
-	}
+	s := newShortEditorAutomationSession(t, automation.BackendHeadless)
+	defer s.Finish()
+	want := s.Snapshot()
 
 	d := x11driver.NewDriver()
 	if err := d.Init(core.WindowConfig{Width: 640, Height: 480, Title: "short-editor-x11-visibility"}); err != nil {

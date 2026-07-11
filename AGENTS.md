@@ -19,6 +19,15 @@
 - Hard to explain = bad idea. Easy to explain = good idea.
 - Missing context blocks action. State missing input, risk, smallest next step.
 
+## Validation Harness
+
+- AI agents may use `automation/v2` as a validation capability when work is UI-observable: reproducing a UI bug, validating a UI behavior change, checking keyboard/pointer flows, comparing styles/rendering, or collecting compact evidence before reporting results.
+- Prefer `automation/v2` sessions over ad hoc pipeline/layout setup for UI behavior validation; use ordinary unit tests for pure logic with no UI-observable outcome.
+- Keep validation token-efficient: use semantic `Observe`, focused selectors, compact checkpoints, and targeted assertions before screenshots or full tree dumps.
+- Use screenshot/pixel captures only when visual/golden output is the behavior under test.
+- When behavior, styles, or rendering must match across backends, validate the same scenario through headless and X11; skip X11 only via explicit availability checks.
+- Do not delete or bypass existing automation APIs unless a task explicitly requires migration or cleanup.
+
 ## Agent Discipline
 
 - Session audit: read `~/.pi/agent/sessions/**/<project>/**/*.jsonl` before claiming prior-session facts.

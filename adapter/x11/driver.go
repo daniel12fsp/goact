@@ -996,6 +996,13 @@ func (d *Driver) processX11Event(xev xgb.Event) {
 // normalizeToTyped converts a NormalizedEvent into a typed core event
 // payload (PointerEventData or KeyEventData). Non-pointer/non-key events
 // return the NormalizedEvent as-is for backwards consumption.
+// QueueEvent enqueues an automation/test event for the next Poll cycle.
+func (d *Driver) QueueEvent(evt core.Event) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.events = append(d.events, evt)
+}
+
 func (d *Driver) normalizeToTyped(ne NormalizedEvent) core.EventPayload {
 	switch ne.EventType {
 	case core.EventClick, core.EventPointer, core.EventScroll:
