@@ -20,7 +20,7 @@ func TestSignalGetSet(t *testing.T) {
 func TestIdenticalWriteNoop(t *testing.T) {
 	s := New(10)
 	var calls int
-	s.notifyOnChange(func() { calls++ })
+	s.notifyOnChange("test", func() { calls++ })
 
 	s.Set(10) // identical, must not trigger
 	if calls != 0 {
@@ -140,6 +140,93 @@ func TestIsTracking(t *testing.T) {
 	})
 	if IsTracking() {
 		t.Fatal("IsTracking() = true after Track returns")
+	}
+}
+
+func TestBatchCoalescesNotifications(t *testing.T) {
+	var calls int
+	a := New(0)
+	b := New(0)
+	tr := NewTracker(func() { calls++ })
+
+	tr.Track(func() {
+		_ = a.Get()
+		_ = b.Get()
+	})
+
+	Batch(func() {
+		a.Set(1)
+		b.Set(1)
+		a.Set(2)
+	})
+
+	if calls != 1 {
+		t.Fatalf("batched sets called onDirty %d times, want 1", calls)
+	}
+	if !tr.Dirty() {
+		t.Fatal("batched sets did not mark tracker dirty")
+	}
+}
+
+func TestNestedBatchCoalescesNotifications(t *testing.T) {
+	var calls int
+	s := New(0)
+	tr := NewTracker(func() { calls++ })
+	tr.Track(func() { _ = s.Get() })
+
+	Batch(func() {
+		s.Set(1)
+		Batch(func() {
+			s.Set(2)
+		})
+		s.Set(3)
+	})
+
+	if calls != 1 {
+		t.Fatalf("nested batch called onDirty %d times, want 1", calls)
+	}
+}
+
+func TestBatchFlushesOnPanic(t *testing.T) {
+	var calls int
+	s := New(0)
+	tr := NewTracker(func() { calls++ })
+	tr.Track(func() { _ = s.Get() })
+
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("expected panic")
+			}
+		}()
+		Batch(func() {
+			s.Set(1)
+			panic("boom")
+		})
+	}()
+
+	if calls != 1 {
+		t.Fatalf("panic batch called onDirty %d times, want 1", calls)
+	}
+
+	s.Set(2)
+	if calls != 2 {
+		t.Fatalf("batch state stuck after panic: calls=%d, want 2", calls)
+	}
+}
+
+func TestRepeatedTrackDoesNotDuplicateSubscriptions(t *testing.T) {
+	var calls int
+	s := New(0)
+	tr := NewTracker(func() { calls++ })
+
+	tr.Track(func() { _ = s.Get() })
+	tr.Reset()
+	tr.Track(func() { _ = s.Get() })
+
+	s.Set(1)
+	if calls != 1 {
+		t.Fatalf("repeated Track called onDirty %d times, want 1", calls)
 	}
 }
 

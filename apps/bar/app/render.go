@@ -9,6 +9,7 @@ import (
 
 	"toolkit/core"
 	"toolkit/flex"
+	"toolkit/signal"
 	"toolkit/ui"
 
 	"toolkit/apps/bar/app/services"
@@ -322,19 +323,25 @@ func (b *App) runPollers(ctx context.Context) {
 	go pollEvery(ctx, 2*time.Second, func() {
 		if b.volumeSvc != nil {
 			level, muted, err := b.volumeSvc.Volume()
-			b.Volume.Level.Set(level)
-			b.Volume.Muted.Set(muted)
-			b.Volume.Err.Set(err != nil)
+			signal.Batch(func() {
+				b.Volume.Level.Set(level)
+				b.Volume.Muted.Set(muted)
+				b.Volume.Err.Set(err != nil)
+			})
 		}
 		if b.micSvc != nil {
 			level, muted, err := b.micSvc.Mic()
-			b.Microphone.Level.Set(level)
-			b.Microphone.Muted.Set(muted)
-			b.Microphone.Err.Set(err != nil)
+			signal.Batch(func() {
+				b.Microphone.Level.Set(level)
+				b.Microphone.Muted.Set(muted)
+				b.Microphone.Err.Set(err != nil)
+			})
 		}
 		if b.traySvc != nil {
-			b.TrayBar.State.Set(b.traySvc.State())
-			b.TrayBar.Count.Set(b.traySvc.Count())
+			signal.Batch(func() {
+				b.TrayBar.State.Set(b.traySvc.State())
+				b.TrayBar.Count.Set(b.traySvc.Count())
+			})
 		}
 		if b.notificationSvc != nil {
 			total, critical, err := b.notificationSvc.Count()
@@ -350,32 +357,38 @@ func (b *App) runPollers(ctx context.Context) {
 		}
 		if b.ramSvc != nil {
 			used, total, pct, err := b.ramSvc.RAM()
-			if err == nil {
-				b.RAM.UsedGB.Set(used)
-				b.RAM.TotalGB.Set(total)
-				b.RAM.Percentage.Set(pct)
-				b.RAM.HasMetrics.Set(true)
-			}
-			b.RAM.Err.Set(err != nil)
+			signal.Batch(func() {
+				if err == nil {
+					b.RAM.UsedGB.Set(used)
+					b.RAM.TotalGB.Set(total)
+					b.RAM.Percentage.Set(pct)
+					b.RAM.HasMetrics.Set(true)
+				}
+				b.RAM.Err.Set(err != nil)
+			})
 		}
 		if b.diskSvc != nil {
 			used, total, pct, err := b.diskSvc.Disk(b.diskMountPoint)
-			if err == nil {
-				b.Disk.UsedGB.Set(used)
-				b.Disk.TotalGB.Set(total)
-				b.Disk.Percentage.Set(pct)
-				b.Disk.HasMetrics.Set(true)
-			}
-			b.Disk.Err.Set(err != nil)
+			signal.Batch(func() {
+				if err == nil {
+					b.Disk.UsedGB.Set(used)
+					b.Disk.TotalGB.Set(total)
+					b.Disk.Percentage.Set(pct)
+					b.Disk.HasMetrics.Set(true)
+				}
+				b.Disk.Err.Set(err != nil)
+			})
 		}
 		if b.batterySvc != nil {
 			capacity, status, err := b.batterySvc.Battery()
-			if err == nil {
-				b.Battery.Capacity.Set(capacity)
-				b.Battery.Status.Set(status)
-				b.Battery.HasInfo.Set(status != "")
-			}
-			b.Battery.Err.Set(err != nil)
+			signal.Batch(func() {
+				if err == nil {
+					b.Battery.Capacity.Set(capacity)
+					b.Battery.Status.Set(status)
+					b.Battery.HasInfo.Set(status != "")
+				}
+				b.Battery.Err.Set(err != nil)
+			})
 		}
 	})
 }
@@ -485,17 +498,21 @@ func (b *App) pollWorkspace() {
 	}
 	ws, err := b.wmSvc.GetWorkspaces()
 	if err != nil {
-		b.Workspace.Err.Set(true)
-		b.Workspace.ErrTransient.Set(isTransientWMError(err))
+		signal.Batch(func() {
+			b.Workspace.Err.Set(true)
+			b.Workspace.ErrTransient.Set(isTransientWMError(err))
+		})
 		return
 	}
-	b.Workspace.Err.Set(false)
-	b.Workspace.ErrTransient.Set(false)
-	if sameWorkspaceInfos(b.Workspace.workspaces, ws) {
-		return
-	}
-	b.Workspace.workspaces = ws
-	b.Workspace.Dirty.Set(b.Workspace.Dirty.Get() + 1)
+	signal.Batch(func() {
+		b.Workspace.Err.Set(false)
+		b.Workspace.ErrTransient.Set(false)
+		if sameWorkspaceInfos(b.Workspace.workspaces, ws) {
+			return
+		}
+		b.Workspace.workspaces = ws
+		b.Workspace.Dirty.Set(b.Workspace.Dirty.Get() + 1)
+	})
 }
 
 func sameWorkspaceInfos(a, b []services.WorkspaceInfo) bool {

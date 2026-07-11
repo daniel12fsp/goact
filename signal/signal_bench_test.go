@@ -45,3 +45,45 @@ func BenchmarkSignalWithTracker(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkSignalSetManyTrackedUnbatched(b *testing.B) {
+	signals := make([]*Signal[int], 8)
+	for i := range signals {
+		signals[i] = New(0)
+	}
+	tr := NewTracker(nil)
+	tr.Track(func() {
+		for _, s := range signals {
+			_ = s.Get()
+		}
+	})
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for _, s := range signals {
+			s.Set(i)
+		}
+	}
+}
+
+func BenchmarkSignalSetManyTrackedBatched(b *testing.B) {
+	signals := make([]*Signal[int], 8)
+	for i := range signals {
+		signals[i] = New(0)
+	}
+	tr := NewTracker(nil)
+	tr.Track(func() {
+		for _, s := range signals {
+			_ = s.Get()
+		}
+	})
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		Batch(func() {
+			for _, s := range signals {
+				s.Set(i)
+			}
+		})
+	}
+}

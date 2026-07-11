@@ -17,9 +17,6 @@ type Notifications struct {
 	Critical *signal.Signal[int]
 	Err      *signal.Signal[bool]
 	svc      services.NotificationService
-
-	lastTotal, lastCritical, lastErr int
-	cached                           *ui.Node
 }
 
 // NewNotifications creates a notification count component.
@@ -34,42 +31,37 @@ func NewNotifications(svc services.NotificationService) *Notifications {
 
 // Update applies a daemon count result. Errors render an ERR notification segment.
 func (n *Notifications) Update(total, critical int, err bool) {
-	if err {
-		n.Err.Set(true)
-		return
-	}
-	if total < 0 {
-		total = 0
-	}
-	if critical < 0 {
-		critical = 0
-	}
-	n.Total.Set(total)
-	n.Critical.Set(critical)
-	n.Err.Set(false)
+	signal.Batch(func() {
+		if err {
+			n.Err.Set(true)
+			return
+		}
+		if total < 0 {
+			total = 0
+		}
+		if critical < 0 {
+			critical = 0
+		}
+		n.Total.Set(total)
+		n.Critical.Set(critical)
+		n.Err.Set(false)
+	})
 }
 
 // Render returns the notification count segment, or nil when no notifications exist.
 func (n *Notifications) Render(_ interface{}) *ui.Node {
-	if n.Total.Generation() == n.lastTotal && n.Critical.Generation() == n.lastCritical && n.Err.Generation() == n.lastErr && n.cached != nil {
-		return n.cached
-	}
-	n.lastTotal = n.Total.Generation()
-	n.lastCritical = n.Critical.Generation()
-	n.lastErr = n.Err.Generation()
-
-	if n.Err.Get() {
-		n.cached = n.notificationRow("ERR", ui.Extend(notificationIconStyle, ui.Foreground(dangerRed)), errTextStyle)
-		return n.cached
-	}
-
+	hasErr := n.Err.Get()
 	total := n.Total.Get()
+	critical := n.Critical.Get()
+
+	if hasErr {
+		return n.notificationRow("ERR", ui.Extend(notificationIconStyle, ui.Foreground(dangerRed)), errTextStyle)
+	}
+
 	if total <= 0 {
-		n.cached = nil
 		return nil
 	}
 
-	critical := n.Critical.Get()
 	iconStyle := notificationIconStyle
 	textStyle := notificationTextStyle
 	if critical > 0 {
@@ -77,8 +69,7 @@ func (n *Notifications) Render(_ interface{}) *ui.Node {
 		textStyle = criticalNotificationTextStyle
 	}
 
-	n.cached = n.notificationRow(fmt.Sprintf("%d", total), iconStyle, textStyle)
-	return n.cached
+	return n.notificationRow(fmt.Sprintf("%d", total), iconStyle, textStyle)
 }
 
 func (n *Notifications) notificationRow(label string, iconStyle, textStyle styles.Descriptor) *ui.Node {

@@ -16,9 +16,6 @@ type Microphone struct {
 	Muted *signal.Signal[bool]
 	Err   *signal.Signal[bool]
 	svc   services.MicService
-
-	lastLevel, lastMuted, lastErr int
-	cached                        *ui.Node
 }
 
 // NewMicrophone creates a Microphone component.
@@ -33,20 +30,12 @@ func NewMicrophone(svc services.MicService) *Microphone {
 
 // Render returns the Microphone render tree per state machine.
 func (m *Microphone) Render(_ interface{}) *ui.Node {
-	if m.Level.Generation() == m.lastLevel && m.Muted.Generation() == m.lastMuted && m.Err.Generation() == m.lastErr && m.cached != nil {
-		return m.cached
-	}
-	m.lastLevel = m.Level.Generation()
-	m.lastMuted = m.Muted.Generation()
-	m.lastErr = m.Err.Generation()
-
 	level := m.Level.Get()
 	muted := m.Muted.Get()
 	hasErr := m.Err.Get()
 
 	if hasErr {
-		m.cached = errorRow("microphone-active.svg")
-		return m.cached
+		return errorRow("microphone-active.svg")
 	}
 
 	iconSource := "microphone-active.svg"
@@ -61,7 +50,7 @@ func (m *Microphone) Render(_ interface{}) *ui.Node {
 	label := fmt.Sprintf("%d%%", int(level))
 	textNode := ui.Text(label, ui.WithStyle(textStyle), ui.ItemHeight(16))
 
-	m.cached = ui.Row([]ui.Option{
+	return ui.Row([]ui.Option{
 		ui.WithStyle(micSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -94,7 +83,6 @@ func (m *Microphone) Render(_ interface{}) *ui.Node {
 		ui.Image(iconSource, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize), ui.WithInstanceKey("bar:mic-icon")),
 		textNode,
 	)
-	return m.cached
 }
 
 // refresh immediately re-reads the current mic state from the service
@@ -104,9 +92,11 @@ func (m *Microphone) refresh() {
 		return
 	}
 	level, muted, err := m.svc.Mic()
-	if err == nil {
-		m.Level.Set(level)
-		m.Muted.Set(muted)
-	}
-	m.Err.Set(err != nil)
+	signal.Batch(func() {
+		if err == nil {
+			m.Level.Set(level)
+			m.Muted.Set(muted)
+		}
+		m.Err.Set(err != nil)
+	})
 }

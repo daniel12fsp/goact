@@ -18,10 +18,6 @@ type TrayBar struct {
 	svc      services.TrayService
 	iconSize int
 	spacing  int
-
-	lastState, lastCount, lastTrayErr int
-	cachedErr                         *ui.Node
-	cachedIcons                       *ui.Node
 }
 
 const trayBarIconSize = 16
@@ -45,39 +41,15 @@ func (t *TrayBar) Render(_ interface{}) *ui.Node {
 		return nil
 	}
 
-	state := t.State.Get()
-	same := t.State.Generation() == t.lastState && t.Count.Generation() == t.lastCount && t.Err.Generation() == t.lastTrayErr
-
-	switch state {
+	switch t.State.Get() {
 	case core.TrayStateUnavailable:
-		if same && t.cachedErr != nil {
-			return t.cachedErr
-		}
-		t.lastState = t.State.Generation()
-		t.lastCount = t.Count.Generation()
-		t.lastTrayErr = t.Err.Generation()
-		t.cachedErr = t.renderError("No Tray")
-		return t.cachedErr
+		return t.renderError("No Tray")
 	case core.TrayStateBusy:
-		if same && t.cachedErr != nil {
-			return t.cachedErr
-		}
-		t.lastState = t.State.Generation()
-		t.lastCount = t.Count.Generation()
-		t.lastTrayErr = t.Err.Generation()
-		t.cachedErr = t.renderError("Tray Busy")
-		return t.cachedErr
+		return t.renderError("Tray Busy")
 	case core.TrayStateNoIcons:
 		return nil
 	case core.TrayStateActive:
-		if same && t.cachedIcons != nil {
-			return t.cachedIcons
-		}
-		t.lastState = t.State.Generation()
-		t.lastCount = t.Count.Generation()
-		t.lastTrayErr = t.Err.Generation()
-		t.cachedIcons = t.renderIcons()
-		return t.cachedIcons
+		return t.renderIcons()
 	default:
 		return nil
 	}

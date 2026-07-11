@@ -20,9 +20,6 @@ type Battery struct {
 
 	lastBlink time.Time
 	blinkOn   bool
-
-	lastCap, lastStatus, lastInfo, lastBattErr int
-	cached                                     *ui.Node
 }
 
 // NewBattery creates a Battery component.
@@ -35,53 +32,17 @@ func NewBattery() *Battery {
 	}
 }
 
-func (b *Battery) sameGeneration() bool {
-	return b.Capacity.Generation() == b.lastCap && b.Status.Generation() == b.lastStatus && b.HasInfo.Generation() == b.lastInfo && b.Err.Generation() == b.lastBattErr
-}
-
-func (b *Battery) saveGeneration() {
-	b.lastCap = b.Capacity.Generation()
-	b.lastStatus = b.Status.Generation()
-	b.lastInfo = b.HasInfo.Generation()
-	b.lastBattErr = b.Err.Generation()
-}
-
 // Render returns the Battery render tree per state machine.
 func (b *Battery) Render(_ interface{}) *ui.Node {
-	if b.tryReturnCached() {
-		return b.cached
-	}
-	return b.renderUncached()
-}
-
-func (b *Battery) tryReturnCached() bool {
-	hasInfo := b.HasInfo.Get()
-	status := b.Status.Get()
-	capacity := b.Capacity.Get()
-	blinking := hasInfo && status != "" && capacity < 15 && status != batteryStatusCharging
-	if blinking {
-		b.saveGeneration()
-		return false
-	}
-	if !b.sameGeneration() || b.cached == nil {
-		b.saveGeneration()
-		return false
-	}
-	return true
-}
-
-func (b *Battery) renderUncached() *ui.Node {
 	hasInfo := b.HasInfo.Get()
 	status := b.Status.Get()
 	capacity := b.Capacity.Get()
 
 	if !hasInfo || status == "" {
-		label := "N/A"
-		b.cached = batteryRow(
+		return batteryRow(
 			ui.Image("", ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
-			ui.Text(label, ui.WithStyle(unavailableTextStyle), ui.ItemHeight(16)),
+			ui.Text("N/A", ui.WithStyle(unavailableTextStyle), ui.ItemHeight(16)),
 		)
-		return b.cached
 	}
 
 	icon := "battery-discharging.svg"
@@ -94,22 +55,20 @@ func (b *Battery) renderUncached() *ui.Node {
 		icon = "battery-low.svg"
 	}
 
+	label := fmt.Sprintf("%d%%", capacity)
+
 	if capacity >= 100 || status == "Full" {
-		label := fmt.Sprintf("%d%%", capacity)
-		b.cached = batteryRow(
+		return batteryRow(
 			ui.Image(icon, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemHeight(16)),
 		)
-		return b.cached
 	}
 
 	if status == batteryStatusCharging && capacity < 100 {
-		label := fmt.Sprintf("%d%%", capacity)
-		b.cached = batteryRow(
+		return batteryRow(
 			ui.Image(icon, ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemHeight(16)),
 		)
-		return b.cached
 	}
 
 	if capacity < 15 && status != batteryStatusCharging {
@@ -122,38 +81,30 @@ func (b *Battery) renderUncached() *ui.Node {
 		if b.blinkOn {
 			iconStyle = ui.NewStyle(ui.Foreground(whiteDim))
 		}
-		label := fmt.Sprintf("%d%%", capacity)
-		b.cached = batteryRow(
+		return batteryRow(
 			ui.Image(icon, ui.WithStyle(iconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemHeight(16)),
 		)
-		return b.cached
 	}
 
 	if capacity < 15 {
-		label := fmt.Sprintf("%d%%", capacity)
-		b.cached = batteryRow(
+		return batteryRow(
 			ui.Image(icon, ui.WithStyle(ui.NewStyle(ui.Foreground(dangerDark))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemHeight(16)),
 		)
-		return b.cached
 	}
 
 	if capacity < 30 {
-		label := fmt.Sprintf("%d%%", capacity)
-		b.cached = batteryRow(
+		return batteryRow(
 			ui.Image("battery-discharging.svg", ui.WithStyle(ui.NewStyle(ui.Foreground(warningAmber))), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 			ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemHeight(16)),
 		)
-		return b.cached
 	}
 
-	label := fmt.Sprintf("%d%%", capacity)
-	b.cached = batteryRow(
+	return batteryRow(
 		ui.Image("battery-discharging.svg", ui.WithStyle(batteryIconStyle), ui.ItemWidth(barIconSize), ui.ItemHeight(barIconSize)),
 		ui.Text(label, ui.WithStyle(batteryTextStyle), ui.ItemHeight(16)),
 	)
-	return b.cached
 }
 
 func batteryRow(children ...ui.NodeChild) *ui.Node {

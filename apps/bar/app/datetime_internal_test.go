@@ -93,9 +93,9 @@ func TestDateTimeRender_CalendarStatusRendersDot(t *testing.T) {
 func TestDateTimeTick_AdvancesAnimation(t *testing.T) {
 	t.Parallel()
 	d := NewDateTime()
-	before := d.anim.Generation()
+	before := d.anim.Get()
 	d.Tick()
-	if after := d.anim.Generation(); after != before+1 {
+	if after := d.anim.Get(); after != before+1 {
 		t.Fatalf("Tick advanced gen %d -> %d, want +1", before, after)
 	}
 }

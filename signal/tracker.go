@@ -9,7 +9,7 @@ var (
 
 // dep is the interface signals satisfy for dependency tracking.
 type dep interface {
-	notifyOnChange(func())
+	notifyOnChange(any, func())
 }
 
 // trackDep registers a signal dependency with the active tracker, if any.
@@ -31,7 +31,7 @@ func trackDep(d dep) {
 	t.deps[d] = struct{}{}
 	t.mu.Unlock()
 
-	d.notifyOnChange(func() {
+	d.notifyOnChange(t, func() {
 		t.mu.Lock()
 		t.dirty = true
 		t.mu.Unlock()

@@ -26,10 +26,6 @@ type DateTime struct {
 
 	onOpen        func(monitorID string)
 	monitorFilter string
-
-	lastTime, lastStatus, lastAnim, lastImminent int
-	lastMonitorFilter                            string
-	cached                                       *ui.Node
 }
 
 // NewDateTime creates a DateTime component. Wire onOpen to surface the
@@ -69,10 +65,6 @@ func (d *DateTime) Tick() { d.anim.Set(d.anim.Get() + 1) }
 
 // Render returns the datetime render tree.
 func (d *DateTime) Render(_ interface{}) *ui.Node {
-	if !d.changed() && d.cached != nil {
-		return d.cached
-	}
-	d.snapshot()
 	monitorID := d.monitorFilter
 
 	children := make([]ui.NodeChild, 0, 2)
@@ -81,7 +73,7 @@ func (d *DateTime) Render(_ interface{}) *ui.Node {
 	}
 	children = append(children, d.content())
 
-	d.cached = ui.Row([]ui.Option{
+	return ui.Row([]ui.Option{
 		ui.WithStyle(dtSegmentStyle),
 		ui.AlignItems(flex.AlignItemsCenter),
 		ui.JustifyContent(flex.JustifyCenter),
@@ -93,7 +85,6 @@ func (d *DateTime) Render(_ interface{}) *ui.Node {
 			}
 		}),
 	}, children...)
-	return d.cached
 }
 
 func (d *DateTime) renderDot(color styles.Color, pulse bool) ui.NodeChild {
@@ -116,32 +107,9 @@ func (d *DateTime) renderDot(color styles.Color, pulse bool) ui.NodeChild {
 func (d *DateTime) content() ui.NodeChild {
 	if len(d.imminent) > 0 {
 		name := nearestImminent(d.imminent).Event.Summary
-		return ui.Text(marquee(name, d.anim.Generation()), ui.WithStyle(calMarqueeStyle), ui.ItemHeight(16))
+		return ui.Text(marquee(name, d.anim.Get()), ui.WithStyle(calMarqueeStyle), ui.ItemHeight(16))
 	}
 	return ui.Text(d.Time.Get(), ui.WithStyle(dtTextStyle), ui.ItemHeight(16))
-}
-
-// changed reports whether any tracked input advanced since the last snapshot.
-func (d *DateTime) changed() bool {
-	statusGen := 0
-	if d.Status != nil {
-		statusGen = d.Status.Generation()
-	}
-	return d.Time.Generation() != d.lastTime ||
-		statusGen != d.lastStatus ||
-		d.anim.Generation() != d.lastAnim ||
-		d.imminentGen != d.lastImminent ||
-		d.monitorFilter != d.lastMonitorFilter
-}
-
-func (d *DateTime) snapshot() {
-	d.lastTime = d.Time.Generation()
-	if d.Status != nil {
-		d.lastStatus = d.Status.Generation()
-	}
-	d.lastAnim = d.anim.Generation()
-	d.lastImminent = d.imminentGen
-	d.lastMonitorFilter = d.monitorFilter
 }
 
 // blinkOn toggles ~2Hz using the animation counter (Tick cadence is ~16ms).
@@ -149,7 +117,7 @@ func (d *DateTime) blinkOn() bool {
 	if len(d.imminent) == 0 {
 		return false
 	}
-	return (d.anim.Generation()/calBlinkPeriod)%2 == 0
+	return (d.anim.Get()/calBlinkPeriod)%2 == 0
 }
 
 func statusDotColor(s calendar.Status) styles.Color {
