@@ -76,31 +76,6 @@ func Start(cfg StartConfig) (*Session, error) {
 	return s, nil
 }
 
-func (s *Session) Reset(fixture string) error {
-	if s == nil {
-		return autoErr("Reset", ErrStartFailed, "session=nil", nil)
-	}
-	if s.app != nil {
-		if err := s.app.Close(); err != nil {
-			return autoErr("Reset", ErrStartFailed, "close previous app", err)
-		}
-	}
-	app, err := s.cfg.AppFactory(fixture)
-	if err != nil {
-		return autoErr("Reset", ErrStartFailed, "fixture="+fixture, err)
-	}
-	s.app = app
-	s.cfg.Fixture = fixture
-	s.pipeline = core.NewEventPipeline()
-	s.pipeline.SetDirtyCallback(func() { s.runtime.MarkDirty() })
-	s.pipeline.SetInputActivityCallback(func() { s.runtime.ResetCursorBlink() })
-	s.pipeline.SetClipboard(s.driver.Clipboard())
-	s.pipeline.SetDriver(s.driver)
-	s.mount = ui.NewMountScope()
-	s.runtime.MarkDirty()
-	return s.step(true)
-}
-
 func (s *Session) Finish() Result {
 	if s == nil {
 		return Result{Passed: true}

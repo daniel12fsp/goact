@@ -20,15 +20,3 @@ type RenderInfo struct {
 	// MouseEnabled indicates whether mouse event rendering is active.
 	MouseEnabled bool
 }
-
-// FromProfile converts a terminal capability profile into renderer
-// configuration. This is the boundary between adapter capability
-// descriptions and renderer behavior.
-func FromProfile(p terminal.Profile) RenderInfo {
-	return RenderInfo{
-		CellWidth:    p.Grid.Cols,
-		CellHeight:   p.Grid.Rows,
-		ColorDepth:   p.Color,
-		MouseEnabled: p.Input.Mouse,
-	}
-}

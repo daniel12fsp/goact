@@ -81,9 +81,6 @@ func (h *XvfbHarness) Display() string { return h.display }
 // to reusing an existing DISPLAY).
 func (h *XvfbHarness) Started() bool { return h.started }
 
-// Policy returns the policy the harness was created with.
-func (h *XvfbHarness) Policy() XvfbPolicy { return h.policy }
-
 // Start prepares the display according to the configured policy.
 //
 // For XvfbPolicyAuto: reuses DISPLAY if set; otherwise starts Xvfb.

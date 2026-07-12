@@ -118,14 +118,6 @@ type CompositionEventData struct {
 
 func (CompositionEventData) EventPayloadMarker() {}
 
-// ActionEventData wraps a render action ID produced by hit-test dispatch.
-type ActionEventData struct {
-	Action   render.ActionID
-	Original Event
-}
-
-func (ActionEventData) EventPayloadMarker() {}
-
 // ---------------------------------------------------------------------------
 // Modifier key name constants (placeholder until keysym package — TASK-007)
 // ---------------------------------------------------------------------------

@@ -501,11 +501,11 @@ func TestAsyncImageStateConstants(t *testing.T) {
 
 // fakeAsyncImageLoader implements AsyncImageLoader for deterministic testing.
 type fakeAsyncImageLoader struct {
-	loads             []loadRequest
-	cancels           []LoadRequestID
-	pending, inFlight int
-	maxConcurrency    int
-	callbackOnLoad    AsyncImageCallback
+	loads          []loadRequest
+	cancels        []LoadRequestID
+	pending        int
+	maxConcurrency int
+	callbackOnLoad AsyncImageCallback
 }
 
 type loadRequest struct {
@@ -532,10 +532,6 @@ func (l *fakeAsyncImageLoader) Cancel(id LoadRequestID) {
 
 func (l *fakeAsyncImageLoader) PendingCount() int {
 	return l.pending
-}
-
-func (l *fakeAsyncImageLoader) InFlightCount() int {
-	return l.inFlight
 }
 
 func (l *fakeAsyncImageLoader) SetMaxConcurrency(n int) {

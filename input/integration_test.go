@@ -33,11 +33,6 @@ func (fc *simpleClipboard) Write(mime, data string) error {
 
 // recorder records events in integration tests.
 type recorder struct {
-	events []core.Event
-}
-
-func (r *recorder) HandleEvent(e core.Event) {
-	r.events = append(r.events, e)
 }
 
 func TestIntegration_RealBindingCopy(t *testing.T) {

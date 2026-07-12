@@ -38,10 +38,6 @@ const (
 	CapabilityCheckpoint Capability = "checkpoint"
 )
 
-func Capabilities() []Capability {
-	return []Capability{CapabilityObserve, CapabilityClick, CapabilityKeyboard, CapabilityScroll, CapabilityCheckpoint}
-}
-
 type Rect struct{ X, Y, Width, Height float64 }
 
 type CompactNode struct {
@@ -99,12 +95,8 @@ type Selector struct {
 	Ref   Ref
 }
 
-func ByKey(key string) Selector     { return Selector{Key: key} }
-func ByRole(role string) Selector   { return Selector{Role: role} }
-func ByName(name string) Selector   { return Selector{Name: name} }
-func ByText(text string) Selector   { return Selector{Text: text} }
-func ByValue(value string) Selector { return Selector{Value: value} }
-func ByRef(ref Ref) Selector        { return Selector{Ref: ref} }
+func ByKey(key string) Selector   { return Selector{Key: key} }
+func ByRole(role string) Selector { return Selector{Role: role} }
 
 type Key string
 
@@ -129,12 +121,7 @@ type ActResult struct {
 }
 
 type Condition func(Observation) (bool, string)
-type Assertion func(Observation) error
 
-type LogFilter struct {
-	Severity string
-	Contains string
-}
 type LogEntry struct {
 	Time     time.Time
 	Severity string

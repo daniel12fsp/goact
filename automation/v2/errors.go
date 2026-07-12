@@ -14,7 +14,6 @@ var (
 	ErrStartFailed        = errors.New("START_FAILED")
 	ErrObserveFailed      = errors.New("OBSERVE_FAILED")
 	ErrActionFailed       = errors.New("ACTION_FAILED")
-	ErrAssertFailed       = errors.New("ASSERT_FAILED")
 )
 
 func autoErr(op string, code error, input string, cause error) error {

@@ -1114,8 +1114,7 @@ func (s *noopScheduler) CancelFrame(fn func(now time.Time))  {}
 func (s *noopScheduler) Run() error                          { return nil }
 func (s *noopScheduler) Stop()                               {}
 
-func (ti *trackedImage) Size() (int, int) { return 1, 1 }
-func (ti *trackedImage) Release()         { ti.releaseFn() }
+func (ti *trackedImage) Release() { ti.releaseFn() }
 
 // ErrTest is used in tests that verify error injection.
 // Defined here to avoid importing a shared test-only package.

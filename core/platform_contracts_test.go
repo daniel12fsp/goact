@@ -393,7 +393,6 @@ func (d *contractFakeDriver) CreateImage(data ImageData) (ImageRef, error) {
 	d.lastImage = data
 	return &fakeImageRef{width: data.Width, height: data.Height}, nil
 }
-func (d *contractFakeDriver) Chan() <-chan Event   { return nil }
 func (d *contractFakeDriver) Diagnostics() Metrics { return d.metrics }
 
 func TestFakeDriverContractInit(t *testing.T) {

@@ -31,47 +31,11 @@ func (d *Diagnostics) Format() string {
 	return b.String()
 }
 
-// FormatMetrics returns a human-readable metrics string.
-func FormatMetrics(m core.Metrics) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Frames: %d\n", len(m.Frames))
-	fmt.Fprintf(&b, "Min: %s, Max: %s, Avg: %s\n",
-		m.MinFrameTime, m.MaxFrameTime, m.AvgFrameTime)
-	fmt.Fprintf(&b, "Dropped: %d\n", m.DroppedFrames)
-	return b.String()
-}
-
-// RecordFrameMetrics appends a FrameInfo to the metrics accumulator and
-// recomputes aggregate values. Returns the updated Metrics.
-// This is useful for tests that simulate frame timings.
-func RecordFrameMetrics(m core.Metrics, info core.FrameInfo) core.Metrics {
-	m.Frames = append(m.Frames, info)
-	return core.MetricsFromFrames(m.Frames)
-}
-
 // AssertFrameCount asserts the total frame count.
 func AssertFrameCount(rt *core.Runtime, want int64) error {
 	got := rt.Counters().TotalFrames
 	if got != want {
 		return fmt.Errorf("frame count: want %d, got %d", want, got)
-	}
-	return nil
-}
-
-// AssertIdleCount asserts the idle frame count.
-func AssertIdleCount(rt *core.Runtime, want int64) error {
-	got := rt.Counters().IdleFrames
-	if got != want {
-		return fmt.Errorf("idle frame count: want %d, got %d", want, got)
-	}
-	return nil
-}
-
-// AssertDroppedCount asserts the dropped frame count.
-func AssertDroppedCount(rt *core.Runtime, want int64) error {
-	got := rt.Counters().DroppedFrames
-	if got != want {
-		return fmt.Errorf("dropped frame count: want %d, got %d", want, got)
 	}
 	return nil
 }

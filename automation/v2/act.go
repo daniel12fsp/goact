@@ -33,42 +33,6 @@ func (s *Session) Click(sel Selector) (ActResult, error) {
 
 func (s *Session) Focus(sel Selector) (ActResult, error) { return s.Click(sel) }
 
-func (s *Session) Blur() (ActResult, error) {
-	before, err := s.Observe(ObserveRequest{})
-	if err != nil {
-		return ActResult{}, err
-	}
-	if err := s.queue(core.Event{Type: core.EventBlur}); err != nil {
-		return ActResult{}, err
-	}
-	if err := s.settle(); err != nil {
-		return ActResult{}, err
-	}
-	after, err := s.Observe(ObserveRequest{})
-	if err != nil {
-		return ActResult{}, err
-	}
-	return ActResult{Before: before, After: after, Changes: diffObs("", before, after), Events: []string{string(core.EventBlur)}}, nil
-}
-
-func (s *Session) Scroll(sel Selector, dx, dy int) (ActResult, error) {
-	return s.pointerAction("Scroll", sel, func(n CompactNode) []core.Event {
-		x := n.Position.X + n.Size.Width/2
-		y := n.Position.Y + n.Size.Height/2
-		button := 5
-		if dy < 0 {
-			button = 4
-		}
-		if dx < 0 {
-			button = 6
-		}
-		if dx > 0 {
-			button = 7
-		}
-		return []core.Event{{Type: core.EventScroll, Data: core.PointerEventData{X: x, Y: y, Button: button, Source: eventSource}}}
-	})
-}
-
 func (s *Session) pointerAction(op string, sel Selector, build func(CompactNode) []core.Event) (ActResult, error) {
 	before, err := s.Observe(ObserveRequest{})
 	if err != nil {
@@ -117,40 +81,6 @@ func (s *Session) Type(sel Selector, text string) (ActResult, error) {
 	ar.After = after
 	ar.Before = before
 	ar.Events = append(ar.Events, "type:"+text)
-	ar.Changes = diffObs("", before, after)
-	return ar, nil
-}
-
-func (s *Session) ReplaceText(sel Selector, text string) (ActResult, error) {
-	ar, err := s.Focus(sel)
-	if err != nil {
-		return ar, err
-	}
-	before := ar.Before
-	if err := s.queue(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "ControlLeft", Modifiers: core.CtrlMask, Source: eventSource}}); err != nil {
-		return ar, err
-	}
-	if err := s.queue(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Key: "a", Modifiers: core.CtrlMask, Source: eventSource}}); err != nil {
-		return ar, err
-	}
-	if err := s.queue(core.Event{Type: core.EventKeyUp, Data: core.KeyEventData{Key: "ControlLeft", Source: eventSource}}); err != nil {
-		return ar, err
-	}
-	for _, r := range text {
-		if err := s.queue(core.Event{Type: core.EventKeyDown, Data: core.KeyEventData{Rune: r, Key: string(r), Source: eventSource}}); err != nil {
-			return ar, err
-		}
-	}
-	if err := s.settle(); err != nil {
-		return ar, err
-	}
-	after, err := s.Observe(ObserveRequest{})
-	if err != nil {
-		return ar, err
-	}
-	ar.Before = before
-	ar.After = after
-	ar.Events = append(ar.Events, "replace:"+text)
 	ar.Changes = diffObs("", before, after)
 	return ar, nil
 }

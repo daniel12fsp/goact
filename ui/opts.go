@@ -7,11 +7,6 @@ import (
 	"toolkit/styles"
 )
 
-// WithAlt sets the alt text for an image element.
-func WithAlt(text string) Option {
-	return func(c *nodeConfig) { c.alt = text }
-}
-
 // --- Style options ---
 
 // WithStyle sets the primary style for an element.
@@ -61,11 +56,6 @@ func OnScrollDown(fn func()) Option {
 	return func(c *nodeConfig) { c.onScrollDown = fn }
 }
 
-// OnChange sets the text change handler for input fields.
-func OnChange(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onChange = fn }
-}
-
 // WithInputBinding sets the core-compatible input binding for input fields.
 func WithInputBinding(binding render.InputBindingRef) Option {
 	return func(c *nodeConfig) { c.inputBinding = binding }
@@ -108,11 +98,6 @@ func AlignItems(a flex.AlignItems) Option {
 	return func(c *nodeConfig) { c.alignItems = a }
 }
 
-// AlignContent sets cross-axis alignment for wrapped lines.
-func AlignContent(a flex.AlignContent) Option {
-	return func(c *nodeConfig) { c.alignContent = a }
-}
-
 // FlexWrap sets wrapping behavior.
 func FlexWrap(w flex.Wrap) Option {
 	return func(c *nodeConfig) { c.wrap = w }
@@ -121,11 +106,6 @@ func FlexWrap(w flex.Wrap) Option {
 // Gap sets the main-axis gap between children.
 func Gap(g float64) Option {
 	return func(c *nodeConfig) { c.gap = g }
-}
-
-// CrossGap sets the cross-axis gap between wrapped lines.
-func CrossGap(g float64) Option {
-	return func(c *nodeConfig) { c.crossGap = g }
 }
 
 // --- Flex item options ---
@@ -150,29 +130,9 @@ func ItemMinWidth(w float64) Option {
 	return func(c *nodeConfig) { c.minWidth = w }
 }
 
-// ItemMaxWidth sets the maximum width of a flex child.
-func ItemMaxWidth(w float64) Option {
-	return func(c *nodeConfig) { c.maxWidth = w }
-}
-
-// ItemMinHeight sets the minimum height of a flex child.
-func ItemMinHeight(h float64) Option {
-	return func(c *nodeConfig) { c.minHeight = h }
-}
-
-// ItemMaxHeight sets the maximum height of a flex child.
-func ItemMaxHeight(h float64) Option {
-	return func(c *nodeConfig) { c.maxHeight = h }
-}
-
 // FlexShrink sets the flex-shrink factor of a flex child.
 func FlexShrink(s float64) Option {
 	return func(c *nodeConfig) { c.shrink = s }
-}
-
-// ItemOrder sets the CSS order of a flex child.
-func ItemOrder(n int) Option {
-	return func(c *nodeConfig) { c.order = n }
 }
 
 // AlignSelf sets the cross-axis alignment override for a flex child.
@@ -199,29 +159,9 @@ func OnKeyDown(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onKeyDown = fn }
 }
 
-// OnKeyUp sets the key-up handler.
-func OnKeyUp(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onKeyUp = fn }
-}
-
-// OnFocus sets the focus handler.
-func OnFocus(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onFocus = fn }
-}
-
 // OnBlur sets the blur handler.
 func OnBlur(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onBlur = fn }
-}
-
-// OnPointerEnter sets the pointer-enter handler.
-func OnPointerEnter(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onPointerEnter = fn }
-}
-
-// OnPointerLeave sets the pointer-leave handler.
-func OnPointerLeave(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onPointerLeave = fn }
 }
 
 // OnDrag sets the drag handler.
@@ -229,37 +169,7 @@ func OnDrag(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onDrag = fn }
 }
 
-// OnDragEnd sets the drag-end handler.
-func OnDragEnd(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onDragEnd = fn }
-}
-
 // OnClose sets the close handler (WM_DELETE_WINDOW).
 func OnClose(fn EventHandler) Option {
 	return func(c *nodeConfig) { c.onClose = fn }
-}
-
-// OnResize sets the resize handler (ConfigureNotify).
-func OnResize(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onResize = fn }
-}
-
-// OnContextMenu sets the right-click context menu handler.
-func OnContextMenu(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onContextMenu = fn }
-}
-
-// OnCompositionStart sets the IME composition-start handler.
-func OnCompositionStart(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onCompositionStart = fn }
-}
-
-// OnCompositionUpdate sets the IME composition-update handler.
-func OnCompositionUpdate(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onCompositionUpdate = fn }
-}
-
-// OnCompositionEnd sets the IME composition-end handler.
-func OnCompositionEnd(fn EventHandler) Option {
-	return func(c *nodeConfig) { c.onCompositionEnd = fn }
 }

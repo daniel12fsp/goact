@@ -17,16 +17,6 @@ func Foreground(c styles.Color) styles.Option {
 	return styles.WithForeground(c)
 }
 
-// Opacity sets the opacity (0.0–1.0).
-func Opacity(o float64) styles.Option {
-	return styles.WithOpacity(o)
-}
-
-// Size sets width and height.
-func Size(w, h float64) styles.Option {
-	return styles.WithSize(w, h)
-}
-
 // Padding sets uniform padding.
 func Padding(p float64) styles.Option {
 	return styles.WithPadding(p)

@@ -12,26 +12,13 @@ import (
 type FocusManager struct {
 	focused       render.InstanceKey
 	focusVisible  bool
-	stack         []focusSnapshot
 	platformSaved render.InstanceKey // saved when platform window loses focus, restored on regain
 	diagTrace     func(string)       // nil == diagnostics off
-}
-
-type focusSnapshot struct {
-	target       render.InstanceKey
-	focusVisible bool
 }
 
 // NewFocusManager creates a FocusManager with no active focus.
 func NewFocusManager() *FocusManager {
 	return &FocusManager{}
-}
-
-// SetDiagnosticsTrace registers a callback for diagnostic trace lines.
-// Pass nil to disable. When set, [focus] trace lines are sent to the
-// callback instead of stderr.
-func (fm *FocusManager) SetDiagnosticsTrace(fn func(string)) {
-	fm.diagTrace = fn
 }
 
 func (fm *FocusManager) tracef(format string, args ...interface{}) {
@@ -72,23 +59,6 @@ func (fm *FocusManager) FocusVisible() bool {
 func (fm *FocusManager) Blur() {
 	fm.focused = ""
 	fm.focusVisible = false
-}
-
-// Push saves the currently focused target on a LIFO stack and then blurs it,
-// allowing a modal or overlay to take focus temporarily.
-func (fm *FocusManager) Push() {
-	fm.stack = append(fm.stack, focusSnapshot{target: fm.focused, focusVisible: fm.focusVisible})
-	fm.Blur()
-}
-
-// Pop restores the most recently saved target from the LIFO stack.
-func (fm *FocusManager) Pop() {
-	if len(fm.stack) == 0 {
-		return
-	}
-	saved := fm.stack[len(fm.stack)-1]
-	fm.stack = fm.stack[:len(fm.stack)-1]
-	fm.FocusVisibleTarget(saved.target, saved.focusVisible)
 }
 
 // HandleDisappearance checks whether the focused target still exists in the

@@ -60,12 +60,6 @@ type LaunchConfig struct {
 	DiagnosticsEnabled bool
 }
 
-// ValidateSnapshot validates snapshot mode preconditions.
-// --snapshot is valid in both headless and X11 modes.
-func (c LaunchConfig) ValidateSnapshot() error {
-	return nil
-}
-
 // Validate checks that required fields are present and valid.
 // Returns ErrInvalidConfig when width or height is missing or invalid.
 func (c LaunchConfig) Validate() error {

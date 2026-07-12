@@ -46,33 +46,11 @@ func WithSize(w, h float64) ContainerOption {
 	}
 }
 
-// WithPadding sets uniform padding.
-func WithPadding(p float64) ContainerOption {
-	return WithPaddingTRBL(p, p, p, p)
-}
-
 // WithPaddingTRBL sets padding per side in top, right, bottom, left order.
 func WithPaddingTRBL(top, right, bottom, left float64) ContainerOption {
 	return func(c *Container) {
 		c.Padding = [4]float64{top, right, bottom, left}
 	}
-}
-
-// WithMargin sets uniform margin metadata on a container.
-func WithMargin(m float64) ContainerOption {
-	return WithMarginTRBL(m, m, m, m)
-}
-
-// WithMarginTRBL sets margin metadata per side in top, right, bottom, left order.
-func WithMarginTRBL(top, right, bottom, left float64) ContainerOption {
-	return func(c *Container) {
-		c.Margin = [4]float64{top, right, bottom, left}
-	}
-}
-
-// WithItemPadding sets uniform padding on a flex item (content-box padding).
-func WithItemPadding(p float64) ItemOption {
-	return WithItemPaddingTRBL(p, p, p, p)
 }
 
 // WithItemPaddingTRBL sets item padding per side in top, right, bottom, left order.
@@ -82,21 +60,11 @@ func WithItemPaddingTRBL(top, right, bottom, left float64) ItemOption {
 	}
 }
 
-// WithItemBorder sets uniform border width on a flex item.
-func WithItemBorder(b float64) ItemOption {
-	return WithItemBorderTRBL(b, b, b, b)
-}
-
 // WithItemBorderTRBL sets item border widths per side in top, right, bottom, left order.
 func WithItemBorderTRBL(top, right, bottom, left float64) ItemOption {
 	return func(it *Item) {
 		it.Border = [4]float64{top, right, bottom, left}
 	}
-}
-
-// WithItemMargin sets uniform margin on a flex item.
-func WithItemMargin(m float64) ItemOption {
-	return WithItemMarginTRBL(m, m, m, m)
 }
 
 // WithItemMarginTRBL sets item margin per side in top, right, bottom, left order.

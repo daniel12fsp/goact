@@ -246,12 +246,6 @@ func (b *SnapshotBuilder) WithDiagnostics(rt *Runtime) *SnapshotBuilder {
 	return b
 }
 
-// WithMetrics sets the metrics in diagnostics.
-func (b *SnapshotBuilder) WithMetrics(m Metrics) *SnapshotBuilder {
-	b.snap.Diagnostics.Metrics = m
-	return b
-}
-
 // WithImage sets the presented pixel data directly on the snapshot.
 // Useful for tests that build snapshots without a live RasterTarget.
 func (b *SnapshotBuilder) WithImage(width, height int, pixels []byte) *SnapshotBuilder {

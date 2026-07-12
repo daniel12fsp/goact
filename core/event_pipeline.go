@@ -948,11 +948,6 @@ func (ep *EventPipeline) HasFocusedInput() bool {
 	return false
 }
 
-// Regions returns the current hit regions.
-func (ep *EventPipeline) Regions() []HitResult {
-	return ep.regions
-}
-
 // SetAutoFocusTarget marks a target to receive focus automatically on its
 // first appearance in UpdateTree. Pass false to clear the request.
 func (ep *EventPipeline) SetAutoFocusTarget(identity render.InstanceKey, autoFocus bool) {
@@ -960,16 +955,6 @@ func (ep *EventPipeline) SetAutoFocusTarget(identity render.InstanceKey, autoFoc
 		ep.autoFocusReqs[identity] = true
 	} else {
 		delete(ep.autoFocusReqs, identity)
-	}
-}
-
-// SetDisabledTarget marks a target as disabled. Disabled targets cannot
-// receive auto-focus. Pass false to clear the disabled state.
-func (ep *EventPipeline) SetDisabledTarget(identity render.InstanceKey, disabled bool) {
-	if disabled {
-		ep.disabledTargets[identity] = true
-	} else {
-		delete(ep.disabledTargets, identity)
 	}
 }
 

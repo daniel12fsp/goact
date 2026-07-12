@@ -248,9 +248,6 @@ func resolveChildWithMount(child NodeChild, ctx context.Context, tracker *mountT
 		}
 		return nil
 
-	case Func:
-		return resolveWithMount(v(), ctx, tracker)
-
 	default:
 		return nil
 	}

@@ -19,16 +19,6 @@ func (sm *SelectionModel) Selected() []string {
 	return sm.selected
 }
 
-// IsSelected reports whether id is in the selection.
-func (sm *SelectionModel) IsSelected(id string) bool {
-	for _, s := range sm.selected {
-		if s == id {
-			return true
-		}
-	}
-	return false
-}
-
 // OnClick processes a click on an item ID.
 // Returns true if the selection changed.
 func (sm *SelectionModel) OnClick(id string, ctrlHeld, shiftHeld bool) bool {

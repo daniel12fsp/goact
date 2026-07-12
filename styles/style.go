@@ -276,11 +276,6 @@ func WithFontWeight(w FontWeight) Option {
 	return func(d *Descriptor) { d.FontWeight = w }
 }
 
-// WithFontStyle sets the font style.
-func WithFontStyle(s FontStyle) Option {
-	return func(d *Descriptor) { d.FontStyle = s }
-}
-
 // WithTextWrap sets the text wrapping mode.
 func WithTextWrap(w TextWrap) Option {
 	return func(d *Descriptor) { d.TextWrap = w }

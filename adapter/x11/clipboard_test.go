@@ -101,14 +101,6 @@ func (f *fakeSelectionSource) SetWriteError(err error) {
 	f.writeError = err
 }
 
-// ClearOwnership removes the owner for a selection, simulating no available
-// selection data.
-func (f *fakeSelectionSource) ClearOwnership(sel SelectionAtom) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.owner[sel] = false
-}
-
 // ReadCallCount returns how many times the read seam was invoked.
 func (f *fakeSelectionSource) ReadCallCount() int {
 	f.mu.Lock()

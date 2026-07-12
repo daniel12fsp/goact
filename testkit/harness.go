@@ -22,10 +22,6 @@ type Harness struct {
 	// FrameLoop is created lazily when NewHarnessWithFrameLoop is used.
 	FrameLoop *core.FrameLoop
 
-	// Xvfb is created when NewHarnessWithXvfb is used.
-	// Call Start/Close on the harness lifecycle methods.
-	Xvfb *XvfbHarness
-
 	width  int
 	height int
 }
@@ -104,70 +100,8 @@ func (h *Harness) BuildSnapshot() core.RuntimeSnapshot {
 		Build()
 }
 
-// TestRunConfig returns a core.RunConfig wired to this harness's clock.
-func (h *Harness) TestRunConfig() core.RunConfig {
-	return core.RunConfig{
-		Clock: h.Clock,
-	}
-}
-
-// NewHarnessWithXvfb creates a Harness and an XvfbHarness with the
-// given policy. The returned Harness has its Xvfb field set so that
-// lifecycle helpers (Start, Close) handle Xvfb automatically.
-//
-// The caller must call h.Start() to initialise the Xvfb display and
-// h.Close() after the test completes to clean up.
-func NewHarnessWithXvfb(width, height int, policy XvfbPolicy) *Harness {
-	h := NewHarness(width, height)
-	h.Xvfb = NewXvfbHarness(policy)
-	return h
-}
-
-// StartXvfb initialises the Xvfb display according to the harness
-// policy. It is safe to call even when Xvfb is nil (no-op).
-// Returns an error if the XvfbHarness was not created or Start fails.
-func (h *Harness) StartXvfb() error {
-	if h.Xvfb == nil {
-		return nil
-	}
-	return h.Xvfb.Start()
-}
-
-// CloseXvfb stops the Xvfb process if one was started by the harness.
-// Safe to call multiple times or when Xvfb is nil.
-func (h *Harness) CloseXvfb() error {
-	if h.Xvfb == nil {
-		return nil
-	}
-	return h.Xvfb.Close()
-}
-
 // Width returns the configured surface width.
 func (h *Harness) Width() int { return h.width }
 
 // Height returns the configured surface height.
 func (h *Harness) Height() int { return h.height }
-
-// AssertRequiredDependency checks that dep is non-nil. If nil, it
-// returns ErrMissingDependency with the given name.
-// This is used by harness validation to fail before side effects.
-func AssertRequiredDependency(name string, dep interface{}) error {
-	if dep == nil {
-		return ErrMissingDependency(name)
-	}
-	return nil
-}
-
-// ErrMissingDependency is returned by AssertRequiredDependency when
-// a required dependency is nil.
-func ErrMissingDependency(name string) error {
-	return &missingDependencyError{name: name}
-}
-
-type missingDependencyError struct {
-	name string
-}
-
-func (e *missingDependencyError) Error() string {
-	return "testkit: missing required dependency " + e.name
-}

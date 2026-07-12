@@ -45,7 +45,6 @@ func DetectKind(src string) Kind {
 type Component struct {
 	mu       sync.Mutex
 	src      string
-	kind     Kind
 	provider PixelProvider
 
 	pixels []byte
@@ -70,20 +69,6 @@ func WithHeight(h float64) Option {
 	return func(c *Component) { c.height = h }
 }
 
-// New creates a Component for the given source and format kind.
-// The provider is selected automatically from the kind.
-func New(src string, kind Kind, opts ...Option) *Component {
-	c := &Component{
-		src:  src,
-		kind: kind,
-	}
-	for _, o := range opts {
-		o(c)
-	}
-	c.provider = defaultProvider(kind)
-	return c
-}
-
 // NewWithProvider creates a Component with an explicit provider.
 // Use in tests to inject a fake provider.
 func NewWithProvider(src string, provider PixelProvider, opts ...Option) *Component {
@@ -96,31 +81,6 @@ func NewWithProvider(src string, provider PixelProvider, opts ...Option) *Compon
 	}
 	return c
 }
-
-// SetProvider replaces the provider and invalidates the cache.
-// Use in tests to swap in a fake provider on an already-constructed segment.
-func (c *Component) SetProvider(p PixelProvider) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.provider = p
-	c.loaded = false
-	c.pixels = nil
-}
-
-// SetSource changes the image source and invalidates the cache.
-// The next render will re-load from the new source.
-func (c *Component) SetSource(src string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.src != src {
-		c.src = src
-		c.loaded = false
-		c.pixels = nil
-	}
-}
-
-// Source returns the current image source path.
-func (c *Component) Source() string { return c.src }
 
 // Render returns a *ui.Node for the image.
 // Implements ui.Component. The props parameter is unused (Component interface requirement).
@@ -159,16 +119,6 @@ func (c *Component) Render(props ui.ComponentProps) *ui.Node {
 	}
 	n.Props = ip
 	return n
-}
-
-// defaultProvider returns a real provider for the given kind.
-func defaultProvider(k Kind) PixelProvider {
-	switch k {
-	case KindSVG:
-		return &svgAdapter{svg: NewSVGProvider()}
-	default:
-		return &bitmapAdapter{p: NewProvider()}
-	}
 }
 
 var (
@@ -258,9 +208,6 @@ func NewLoader(provider PixelProvider) func(src string) ([]byte, int, int, error
 type svgAdapter struct {
 	svg *SVGProvider
 }
-
-// NewSVGAdapter creates a PixelProvider backed by an SVGProvider.
-func NewSVGAdapter() PixelProvider { return &svgAdapter{svg: NewSVGProvider()} }
 
 func (a *svgAdapter) Load(src string) ([]byte, int, int, error) {
 	if err := a.svg.Warm(src); err != nil {

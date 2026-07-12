@@ -2,9 +2,6 @@ package core
 
 import (
 	"testing"
-
-	"toolkit/flex"
-	"toolkit/ui"
 )
 
 // compile-time check: ensure AppDefinition interface compiles.
@@ -13,16 +10,7 @@ type testApp struct {
 	defaultHeight string
 }
 
-func (a *testApp) DefaultSize() (string, string)      { return a.defaultWidth, a.defaultHeight }
-func (a *testApp) NodeIdentity() string               { return "test" }
-func (a *testApp) HandleEvent(Event)                  {}
-func (a *testApp) Render(viewport flex.Rect) *ui.Node { return &ui.Node{} }
-func (a *testApp) Close() error                       { return nil }
-
-func TestAppDefinitionCompiles(t *testing.T) {
-	t.Parallel()
-	var _ AppDefinition = &testApp{defaultWidth: "640px", defaultHeight: "480px"}
-}
+func (a *testApp) DefaultSize() (string, string) { return a.defaultWidth, a.defaultHeight }
 
 func TestAppDefinitionDefaultSize(t *testing.T) {
 	t.Parallel()

@@ -34,13 +34,6 @@ func NewFrameLoop(sched Scheduler, rt *Runtime, driver Driver) *FrameLoop {
 	}
 }
 
-// Run begins the event loop. It returns when Stop is called or the
-// scheduler's Run method returns an error.
-func (fl *FrameLoop) Run() error {
-	fl.stopped = false
-	return fl.scheduler.Run()
-}
-
 // Stop signals the loop to exit.
 func (fl *FrameLoop) Stop() {
 	fl.stopped = true

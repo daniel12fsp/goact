@@ -99,13 +99,6 @@ func NewDriver() *Driver {
 	}
 }
 
-// NewDriverWithSeams creates a driver with injectable seams for testing.
-func NewDriverWithSeams(s Seams) *Driver {
-	d := NewDriver()
-	d.seams = s
-	return d
-}
-
 // SetPlacement sets the window placement strategy before Init.
 func (d *Driver) SetPlacement(p core.WindowPlacement) {
 	d.mu.Lock()

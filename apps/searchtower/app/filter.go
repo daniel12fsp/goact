@@ -228,18 +228,3 @@ func maxInt(a, b int) int {
 	}
 	return b
 }
-
-// PrefixFilter returns entries whose Label starts with prefix (case-sensitive).
-// Empty prefix returns all entries. Used by path mode for directory browsing.
-func PrefixFilter(prefix string, entries []Entry) []Entry {
-	if prefix == "" {
-		return entries
-	}
-	result := make([]Entry, 0, len(entries))
-	for _, e := range entries {
-		if strings.HasPrefix(e.Label, prefix) {
-			result = append(result, e)
-		}
-	}
-	return result
-}

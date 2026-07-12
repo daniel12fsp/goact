@@ -226,13 +226,6 @@ func (r *Rasterizer) rasterizeBorder(buf *adapter.PixelBuffer, op *layout.DrawOp
 	fillRect(buf, rr, *fill)
 }
 
-// SetTarget sets a pre-allocated PixelBuffer that Snapshot reuses across
-// frames. When nil (default), Snapshot allocates a new buffer each call.
-// The buffer is resized if dimensions change.
-func (r *Rasterizer) SetTarget(buf *adapter.PixelBuffer) {
-	r.target = buf
-}
-
 // Snapshot renders ops into a PixelBuffer. When a target buffer is set via
 // SetTarget, it is reused (resized if needed). Otherwise a new buffer is
 // allocated.

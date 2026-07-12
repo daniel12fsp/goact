@@ -32,7 +32,7 @@ const (
 type InstanceKey string
 
 // NodeChild is the interface for valid node children.
-// Implemented by *Node, Component, and Func.
+// Implemented by *Node and Component.
 type NodeChild interface {
 	IsNodeChild()
 }
@@ -50,7 +50,7 @@ type EventHandler func(event render.Event)
 
 // Node is a single element in the render tree.
 // Props carries the kind-specific typed props struct (TextProps, FlexProps, etc.).
-// Children may contain *Node, Component, or Func references.
+// Children may contain *Node or Component references.
 // Item carries flex item configuration when this node is a child of a flex container.
 type Node struct {
 	Kind        Kind
@@ -65,12 +65,7 @@ type Component interface {
 	Render(props ComponentProps) *Node
 }
 
-// Func is a functional component: a zero-argument function returning a *Node.
-// Func components are called eagerly during parent rendering.
-type Func func() *Node
-
 func (*Node) IsNodeChild() {}
-func (Func) IsNodeChild()  {}
 
 // componentChild wraps a Component as NodeChild.
 type componentChild struct{ comp Component }
