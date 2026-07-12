@@ -230,6 +230,7 @@ run_parallel_group() {
 
 declare -A STEP_HINT_GREP=(
   [lint]="grep -E '\.go:[0-9]+:'"
+  [deadcode]="grep -E '(^deadcode:|\.go:[0-9]+| is unused$)'"
   [vet]="grep -E '(^#|\.go:[0-9]+)'"
   [build]="grep -E '(^#|\.go:[0-9]+)'"
   [test_race]="grep -E '(--- FAIL|panic|\.go:[0-9]+|^FAIL\b)'"
@@ -260,5 +261,6 @@ echo "logs_dir: ${VERIFY_LOG_DIR}"
 
 run_step fmt golangci-lint fmt ./...
 run_step lint golangci-lint run --fix ./...
+run_step deadcode deadcode -test ./...
 run_parallel_group ""                    # default (X11) tag
 run_parallel_group "_nox11" -tags nox11  # headless tag — X11/headless parity guard
