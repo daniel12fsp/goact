@@ -7,12 +7,10 @@ import (
 	"testing"
 
 	automation "toolkit/automation/v2"
-	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/font"
 	toolkitimage "toolkit/image"
 	"toolkit/layout"
-	"toolkit/testkit"
 	"toolkit/ui"
 )
 
@@ -40,17 +38,14 @@ func newShortEditorGoldenApp(t *testing.T) *App {
 
 func TestShortEditorTwoColumnGolden(t *testing.T) {
 	s := newShortEditorAutomationSession(t, automation.BackendHeadless)
-	defer s.Finish()
+	defer finishShortEditorAutomationV2(t, s)
 
-	snap := s.Snapshot()
-	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, shortEditorGoldenPath("searchtower_short_editor_two_column")); err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertShortEditorGoldenV2(t, s, "searchtower_short_editor_two_column")
 }
 
 func TestShortEditorSemanticObservation(t *testing.T) {
 	s := newShortEditorAutomationSession(t, automation.BackendHeadless)
-	defer s.Finish()
+	defer finishShortEditorAutomationV2(t, s)
 
 	obs, err := s.Observe(automation.ObserveRequest{})
 	if err != nil {
@@ -61,23 +56,6 @@ func TestShortEditorSemanticObservation(t *testing.T) {
 			t.Fatalf("semantic observation missing %q", want)
 		}
 	}
-}
-
-func newShortEditorAutomationSession(t *testing.T, mode automation.BackendMode) *automation.Session {
-	t.Helper()
-	s, err := automation.Start(automation.StartConfig{
-		Mode:    mode,
-		Width:   640,
-		Height:  480,
-		Fixture: "short-editor",
-		AppFactory: func(string) (core.AppDefinition, error) {
-			return newShortEditorGoldenApp(t), nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	return s
 }
 
 func shortEditorObservationContains(n automation.CompactNode, want string) bool {

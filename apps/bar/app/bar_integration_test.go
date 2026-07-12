@@ -7,10 +7,8 @@ import (
 
 	barapp "toolkit/apps/bar/app"
 	appservices "toolkit/apps/bar/app/services"
-	"toolkit/automation"
 	"toolkit/core"
 	"toolkit/flex"
-	"toolkit/testkit"
 	"toolkit/ui"
 )
 
@@ -24,7 +22,6 @@ func goldenPath(name string) string {
 }
 
 func TestBarIntegration_DefaultRender(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -70,16 +67,10 @@ func TestBarIntegration_DefaultRender(t *testing.T) {
 	bar.Microphone.Muted.Set(false)
 	bar.Microphone.Err.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_default"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_default")
 }
 
 func TestBarIntegration_CPUError(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 0},
@@ -123,16 +114,10 @@ func TestBarIntegration_CPUError(t *testing.T) {
 	bar.Microphone.Muted.Set(false)
 	bar.Microphone.Err.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_cpu_err"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_cpu_err")
 }
 
 func TestBarIntegration_VolumeMuted(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -177,16 +162,10 @@ func TestBarIntegration_VolumeMuted(t *testing.T) {
 	bar.Microphone.Muted.Set(false)
 	bar.Microphone.Err.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_vol_muted"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_vol_muted")
 }
 
 func TestBarIntegration_VolumeError(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -229,16 +208,10 @@ func TestBarIntegration_VolumeError(t *testing.T) {
 	bar.Microphone.Muted.Set(false)
 	bar.Microphone.Err.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_vol_err"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_vol_err")
 }
 
 func TestBarIntegration_RAMBlink(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -255,16 +228,10 @@ func TestBarIntegration_RAMBlink(t *testing.T) {
 	bar.RAM.TotalGB.Set(15.6)
 	bar.RAM.Percentage.Set(85)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_ram_blink"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_ram_blink")
 }
 
 func TestBarIntegration_BatteryLow(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -280,16 +247,10 @@ func TestBarIntegration_BatteryLow(t *testing.T) {
 	bar.Battery.Capacity.Set(10)
 	bar.Battery.Status.Set("Discharging")
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_battery_low"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_battery_low")
 }
 
 func TestBarIntegration_MicMuted(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -304,12 +265,7 @@ func TestBarIntegration_MicMuted(t *testing.T) {
 	setupAllSignals(bar)
 	bar.Microphone.Muted.Set(true)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_mic_muted"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_mic_muted")
 }
 
 func TestBarIntegration_Lifecycle_StartStop(t *testing.T) {
@@ -345,7 +301,6 @@ func TestBarIntegration_Lifecycle_DoubleStart(t *testing.T) {
 // --- missing signal-branch golden baselines ---
 
 func TestBarIntegration_VolumeLow(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -360,14 +315,10 @@ func TestBarIntegration_VolumeLow(t *testing.T) {
 	setupAllSignals(bar)
 	bar.Volume.Level.Set(15)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_vol_low")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_vol_low")
 }
 
 func TestBarIntegration_VolumeHigh(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -382,14 +333,10 @@ func TestBarIntegration_VolumeHigh(t *testing.T) {
 	setupAllSignals(bar)
 	bar.Volume.Level.Set(85)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_vol_high")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_vol_high")
 }
 
 func TestBarIntegration_CPUNoUsage(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 0},
@@ -405,14 +352,10 @@ func TestBarIntegration_CPUNoUsage(t *testing.T) {
 	bar.CPU.HasUsage.Set(false)
 	bar.CPU.Err.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_cpu_nousage")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_cpu_nousage")
 }
 
 func TestBarIntegration_DiskError(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -428,14 +371,10 @@ func TestBarIntegration_DiskError(t *testing.T) {
 	bar.Disk.Err.Set(true)
 	bar.Disk.HasMetrics.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_disk_err")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_disk_err")
 }
 
 func TestBarIntegration_DiskZeroTotal(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -452,14 +391,10 @@ func TestBarIntegration_DiskZeroTotal(t *testing.T) {
 	bar.Disk.TotalGB.Set(0)
 	bar.Disk.Percentage.Set(0)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_disk_zerototal")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_disk_zerototal")
 }
 
 func TestBarIntegration_BatteryFull(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -475,14 +410,10 @@ func TestBarIntegration_BatteryFull(t *testing.T) {
 	bar.Battery.Capacity.Set(100)
 	bar.Battery.Status.Set("Full")
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_battery_full")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_battery_full")
 }
 
 func TestBarIntegration_BatteryCharging(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -498,14 +429,10 @@ func TestBarIntegration_BatteryCharging(t *testing.T) {
 	bar.Battery.Capacity.Set(75)
 	bar.Battery.Status.Set("Charging")
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_battery_charging")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_battery_charging")
 }
 
 func TestBarIntegration_BatteryUnavailable(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -521,14 +448,10 @@ func TestBarIntegration_BatteryUnavailable(t *testing.T) {
 	bar.Battery.HasInfo.Set(false)
 	bar.Battery.Status.Set("")
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_battery_na")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_battery_na")
 }
 
 func TestBarIntegration_MicError(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -543,14 +466,10 @@ func TestBarIntegration_MicError(t *testing.T) {
 	setupAllSignals(bar)
 	bar.Microphone.Err.Set(true)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_mic_err")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_mic_err")
 }
 
 func TestBarIntegration_WorkspaceNoWM(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -565,14 +484,10 @@ func TestBarIntegration_WorkspaceNoWM(t *testing.T) {
 	setupAllSignals(bar)
 	bar.Workspace.WMDetected.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_ws_nowm")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_ws_nowm")
 }
 
 func TestBarIntegration_WorkspaceError(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -588,14 +503,10 @@ func TestBarIntegration_WorkspaceError(t *testing.T) {
 	bar.Workspace.Err.Set(true)
 	bar.Workspace.ErrTransient.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_ws_err")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_ws_err")
 }
 
 func TestBarIntegration_RAMError(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 	bar := newTestBar(t, barapp.Config{
 		CPUService:     &fakeCPUService{usage: 25},
@@ -611,10 +522,7 @@ func TestBarIntegration_RAMError(t *testing.T) {
 	bar.RAM.Err.Set(true)
 	bar.RAM.HasMetrics.Set(false)
 
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{Golden: goldenPath("bar_ram_err")})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_ram_err")
 }
 
 // --- event simulation: volume mute toggle on click ---
@@ -716,7 +624,6 @@ func setupAllSignals(bar *barapp.App) {
 // ── Multi-monitor integration tests ──
 
 func TestBarIntegration_MultiMonitor_TrayBarOnlyOnPrimary(t *testing.T) {
-	h := testkit.NewHarness(1200, 32)
 	testImgProvider()
 
 	monitorSvc := &fakeMonitorService{
@@ -786,10 +693,5 @@ func TestBarIntegration_MultiMonitor_TrayBarOnlyOnPrimary(t *testing.T) {
 	}
 
 	// Snapshot the primary bar for golden file.
-	err := automation.Snapshot(h, bar, automation.SnapshotOpts{
-		Golden: goldenPath("bar_multi_primary"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot primary: %v", err)
-	}
+	assertBarGoldenV2(t, bar, "bar_multi_primary")
 }

@@ -42,34 +42,15 @@ func goldenPath(name string) string {
 	return filepath.Join(pkgDir(), "testdata", "golden", name+".png")
 }
 
-func newTowerAutomationSession(t *testing.T, fm *integrationFakeMode) *automation.Session {
-	t.Helper()
-	s, err := automation.Start(automation.StartConfig{
-		Mode:   automation.BackendHeadless,
-		Width:  640,
-		Height: 480,
-		AppFactory: func(string) (core.AppDefinition, error) {
-			return newTestApp(t, fm), nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	return s
-}
-
 func TestIntegration_DefaultRender(t *testing.T) {
 	fm := &integrationFakeMode{
 		name:    "fake",
 		entries: []searchtower.Entry{{ID: "1", Label: "Test App"}},
 	}
 	s := newTowerAutomationSession(t, fm)
-	defer s.Finish()
+	defer finishTowerAutomationV2(t, s)
 
-	snap := s.Snapshot()
-	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, goldenPath("searchtower_default")); err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertTowerGoldenV2(t, s, "searchtower_default")
 }
 
 func TestIntegration_RenderWithEntries(t *testing.T) {
@@ -82,12 +63,9 @@ func TestIntegration_RenderWithEntries(t *testing.T) {
 		},
 	}
 	s := newTowerAutomationSession(t, fm)
-	defer s.Finish()
+	defer finishTowerAutomationV2(t, s)
 
-	snap := s.Snapshot()
-	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, goldenPath("searchtower_three_entries")); err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertTowerGoldenV2(t, s, "searchtower_three_entries")
 }
 
 func TestIntegration_FilteredEntriesCount(t *testing.T) {
@@ -167,19 +145,11 @@ func TestIntegration_TextInputFiltersEntries(t *testing.T) {
 		},
 	}
 	var st *searchtower.App
-	s, err := automation.Start(automation.StartConfig{
-		Mode:   automation.BackendHeadless,
-		Width:  640,
-		Height: 480,
-		AppFactory: func(string) (core.AppDefinition, error) {
-			st = newTestApp(t, fm)
-			return st, nil
-		},
+	s := startTowerAutomationV2(t, func() *searchtower.App {
+		st = newTestApp(t, fm)
+		return st
 	})
-	if err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	defer s.Finish()
+	defer finishTowerAutomationV2(t, s)
 
 	if _, err := s.Type(automation.Selector{Key: "search-tower:input", Role: "input"}, "g"); err != nil {
 		t.Fatalf("Type: %v", err)
@@ -423,7 +393,7 @@ func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
 		},
 	}
 	s := newTowerAutomationSession(t, fm)
-	defer s.Finish()
+	defer finishTowerAutomationV2(t, s)
 
 	if _, err := s.Press(automation.KeyArrowDown); err != nil {
 		t.Fatalf("Press ArrowDown: %v", err)
@@ -436,10 +406,7 @@ func TestIntegration_ArrowDownThenEnterExecutesEntry(t *testing.T) {
 		t.Fatalf("execLog = %v, want [2]", fm.execLog)
 	}
 
-	snap := s.Snapshot()
-	if err := testkit.AssertPNGGolden(snap.Pixels, snap.Width, snap.Height, goldenPath("searchtower_entered")); err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertTowerGoldenV2(t, s, "searchtower_entered")
 }
 
 func TestIntegration_EnterKeyNameExecutesEntry(t *testing.T) {
@@ -451,7 +418,7 @@ func TestIntegration_EnterKeyNameExecutesEntry(t *testing.T) {
 		},
 	}
 	s := newTowerAutomationSession(t, fm)
-	defer s.Finish()
+	defer finishTowerAutomationV2(t, s)
 
 	if _, err := s.Press(automation.KeyEnter); err != nil {
 		t.Fatalf("Press Enter: %v", err)

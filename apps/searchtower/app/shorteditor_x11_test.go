@@ -26,7 +26,7 @@ func TestShortEditorTwoColumnSurvivesX11Framebuffer(t *testing.T) {
 
 	app := newShortEditorGoldenApp(t)
 	s := newShortEditorAutomationSession(t, automation.BackendHeadless)
-	defer s.Finish()
+	defer finishShortEditorAutomationV2(t, s)
 	want := s.Snapshot()
 
 	d := x11driver.NewDriver()

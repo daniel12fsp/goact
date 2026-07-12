@@ -6,12 +6,10 @@ import (
 	"runtime"
 	"testing"
 
-	"toolkit/automation"
 	"toolkit/core"
 	"toolkit/flex"
 	"toolkit/layout"
 	"toolkit/render"
-	"toolkit/testkit"
 	"toolkit/ui"
 )
 
@@ -25,31 +23,19 @@ func goldenPath(name string) string {
 }
 
 func TestIntegration_DiffViewSnapshot(t *testing.T) {
-	h := testkit.NewHarness(1280, 720)
 	m, err := New(Config{LeftPath: "testdata/file_a.txt", RightPath: "testdata/file_b.txt"})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	err = automation.Snapshot(h, m, automation.SnapshotOpts{
-		Golden: goldenPath("difftool_diffview"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertDifftoolGoldenV2(t, m, "difftool_diffview")
 }
 
 func TestIntegration_PickerViewSnapshot(t *testing.T) {
-	h := testkit.NewHarness(1280, 720)
 	m, err := New(Config{RootPath: "testdata"})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	err = automation.Snapshot(h, m, automation.SnapshotOpts{
-		Golden: goldenPath("difftool_picker"),
-	})
-	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
+	assertDifftoolGoldenV2(t, m, "difftool_picker")
 }
 
 // TestCtrlZAfterArrowClickIntegration verifies that clicking a gutter arrow
