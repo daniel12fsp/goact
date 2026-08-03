@@ -217,10 +217,17 @@ func TestAppWindowPlacement(t *testing.T) {
 
 func TestAppRenderHeaderAndZeroHeightSafe(t *testing.T) {
 	a := newTestApp()
-	// Normal render surfaces the header title.
+	a.list.SetNotifications([]internal.Notification{{ID: 1}, {ID: 2}})
+	// Normal render surfaces the header title and unread count.
 	root := a.Render(flex.Rect{Width: 480, Height: 600})
 	if hdr := findTextExact(root, "Notifications"); hdr == "" {
 		t.Error("header title 'Notifications' not visible")
+	}
+	if count := findTextExact(root, "2 unread"); count == "" {
+		t.Error("header unread count '2 unread' not visible")
+	}
+	if btn := findButtonByInstanceKey(root, "notification:mark-all-read"); btn == nil {
+		t.Error("mark-all-read button not visible")
 	}
 	// Zero viewport must not panic (listHeight clamped to >=0).
 	defer func() {
@@ -231,6 +238,27 @@ func TestAppRenderHeaderAndZeroHeightSafe(t *testing.T) {
 	_ = a.Render(flex.Rect{Width: 480, Height: 0})
 }
 
+func TestAppMarkAllReadButtonClearsDaemonAndList(t *testing.T) {
+	a, q := newAppWithDaemon(t)
+	q.Put(&internal.Notification{Summary: "one"})
+	q.Put(&internal.Notification{Summary: "two"})
+	a.refresh()
+
+	root := a.Render(flex.Rect{Width: 480, Height: 600})
+	btn := findButtonByInstanceKey(root, "notification:mark-all-read")
+	if btn == nil || btn.OnClick == nil {
+		t.Fatal("mark-all-read button missing click handler")
+	}
+	btn.OnClick()
+
+	if total, _ := q.Count(); total != 0 {
+		t.Fatalf("queue count after mark all read = %d, want 0", total)
+	}
+	if got := a.list.UnreadCount(); got != 0 {
+		t.Fatalf("list unread count after mark all read = %d, want 0", got)
+	}
+}
+
 func findTextExact(n *ui.Node, want string) string {
 	for _, t := range collectText(n) {
 		if t == want {
@@ -238,6 +266,19 @@ func findTextExact(n *ui.Node, want string) string {
 		}
 	}
 	return ""
+}
+
+func findButtonByInstanceKey(n *ui.Node, key string) *ui.ButtonProps {
+	var found *ui.ButtonProps
+	walkNodes(n, func(x *ui.Node) {
+		if found != nil || x.InstanceKey != ui.InstanceKey(key) {
+			return
+		}
+		if bp, ok := x.Props.(*ui.ButtonProps); ok {
+			found = bp
+		}
+	})
+	return found
 }
 
 // --- New / poll integration ---

@@ -20,10 +20,11 @@ const (
 	listKey = "notification:list"
 
 	iconSize      = 28
-	rowHeight     = 88
+	rowHeight     = 128
 	rowSpacing    = 10
 	iconGap       = 10
 	dotSize       = 7
+	rightDotSize  = 9
 	scrollRows    = 3
 	iconBuffer    = 6
 	maxSummaryLen = 60
@@ -111,6 +112,14 @@ func (l *NotificationList) SetDaemonDown() {
 	l.selected = -1
 	l.scrollOff = 0
 	l.daemonDown = true
+}
+
+// UnreadCount returns the number of notifications currently shown.
+func (l *NotificationList) UnreadCount() int {
+	if l.daemonDown {
+		return 0
+	}
+	return len(l.notifications)
 }
 
 // Selected returns the currently highlighted notification.
@@ -303,12 +312,13 @@ func (l *NotificationList) renderRow(idx int, n internal.Notification, selected 
 		rowStyle = rowSelected
 	}
 
-	children := make([]ui.NodeChild, 0, 6)
+	children := make([]ui.NodeChild, 0, 5)
+	if selected {
+		children = append(children, ui.Rect(ui.WithStyle(rowAccentSelected), ui.ItemWidth(4), ui.ItemHeight(rowHeight-24), ui.AlignSelf(flex.AlignSelfCenter)))
+	}
 
-	// Urgency dot + spacer.
-	children = append(children, l.urgencyDot(n.Urgency), ui.Spacer(ui.ItemWidth(6), ui.ItemHeight(1)))
-
-	// Icon.
+	// Icon. Rows without an icon do not reserve icon space; the reference design
+	// starts text near the left accent rail.
 	if n.Icon != "" {
 		ic := l.iconFor(n.Icon)
 		if pixels, w, h, ok := ic.snapshot(); ok {
@@ -316,49 +326,51 @@ func (l *NotificationList) renderRow(idx int, n internal.Notification, selected 
 		} else {
 			children = append(children, iconPlaceholder())
 		}
-	} else {
-		children = append(children, iconPlaceholder())
 	}
-
-	// Spacer after icon.
-	children = append(children, ui.Spacer(ui.ItemWidth(iconGap), ui.ItemHeight(1)))
 
 	// Text column: metadata, summary, and body.
 	textChildren := make([]ui.NodeChild, 0, 3)
-
-	meta := ""
+	metaChildren := make([]ui.NodeChild, 0, 3)
 	if n.Timestamp > 0 {
 		t := time.Unix(int64(n.Timestamp), 0)
-		meta = t.Format("15:04")
+		metaChildren = append(metaChildren, ui.Text(t.Format("15:04"), ui.WithStyle(tsStyle), ui.ItemHeight(16)))
 	}
 	if n.Application != "" {
-		if meta != "" {
-			meta += "  •  "
+		if len(metaChildren) > 0 {
+			metaChildren = append(metaChildren, ui.Text("·", ui.WithStyle(tsStyle), ui.ItemHeight(16)))
 		}
-		meta += truncate(n.Application, 30)
+		metaChildren = append(metaChildren, ui.Text(truncate(n.Application, 30), ui.WithStyle(appPillStyle), ui.ItemHeight(22)))
 	}
-	if meta != "" {
-		textChildren = append(textChildren, ui.Text(meta, ui.WithStyle(tsStyle), ui.ItemHeight(14)))
+	if len(metaChildren) > 0 {
+		textChildren = append(textChildren, ui.Row([]ui.Option{
+			ui.AlignItems(flex.AlignItemsCenter),
+			ui.Gap(2),
+			ui.ItemHeight(22),
+		}, metaChildren...))
 	}
 
-	textChildren = append(textChildren, ui.Text(truncate(n.Summary, maxSummaryLen), ui.WithStyle(summaryStyle), ui.ItemHeight(18)))
+	textChildren = append(textChildren, ui.Text(truncate(n.Summary, maxSummaryLen), ui.WithStyle(summaryStyle), ui.ItemHeight(22)))
 
 	if n.Body != "" {
-		textChildren = append(textChildren, ui.Text(truncate(n.Body, maxBodyLen), ui.WithStyle(bodyStyle), ui.ItemHeight(16)))
+		textChildren = append(textChildren, ui.Text(truncate(n.Body, maxBodyLen), ui.WithStyle(bodyStyle), ui.ItemHeight(18)))
 	}
 
 	textCol := ui.Col([]ui.Option{
 		ui.AlignItems(flex.AlignItemsFlexStart),
-		ui.Gap(4),
+		ui.Gap(6),
 		ui.Grow(1),
 	}, textChildren...)
-	children = append(children, textCol)
+	children = append(children,
+		textCol,
+		ui.Spacer(ui.Grow(1), ui.ItemHeight(1)),
+		l.statusDot(n.Urgency),
+	)
 
 	return ui.Row([]ui.Option{
 		ui.WithStyle(rowStyle),
 		ui.WithHover(rowHover),
 		ui.AlignItems(flex.AlignItemsFlexStart),
-		ui.Gap(0),
+		ui.Gap(20),
 		ui.ItemHeight(rowHeight),
 		ui.OnClick(func() { l.OnClickEntry(idx) }),
 		ui.OnScrollUp(func() { l.scrollByRows(-scrollRows) }),
@@ -366,25 +378,13 @@ func (l *NotificationList) renderRow(idx int, n internal.Notification, selected 
 	}, children...)
 }
 
-func (l *NotificationList) urgencyDot(urgency internal.Urgency) *ui.Node {
-	switch urgency {
-	case internal.UrgencyCritical:
-		return ui.Rect(
-			ui.WithStyle(criticalDot),
-			ui.ItemWidth(dotSize),
-			ui.ItemHeight(dotSize),
-			ui.AlignSelf(flex.AlignSelfCenter),
-		)
-	case internal.UrgencyLow:
-		return ui.Rect(
-			ui.WithStyle(lowDot),
-			ui.ItemWidth(dotSize),
-			ui.ItemHeight(dotSize),
-			ui.AlignSelf(flex.AlignSelfCenter),
-		)
-	default:
-		return ui.Spacer(ui.ItemWidth(dotSize), ui.ItemHeight(dotSize), ui.AlignSelf(flex.AlignSelfCenter))
-	}
+func (l *NotificationList) statusDot(_ internal.Urgency) *ui.Node {
+	return ui.Rect(
+		ui.WithStyle(statusDot),
+		ui.ItemWidth(rightDotSize),
+		ui.ItemHeight(rightDotSize),
+		ui.AlignSelf(flex.AlignSelfFlexStart),
+	)
 }
 
 func iconPlaceholder() *ui.Node {

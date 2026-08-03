@@ -535,32 +535,34 @@ func TestListUrgencyDotReflectsLevel(t *testing.T) {
 		t.Fatalf("rows = %d, want 3", len(rows))
 	}
 
-	// Critical → a colored rect with urgentCritical background.
-	critRect := firstRect(rows[0])
+	// All rows use the cyan status dot from the reference design.
+	critRect := lastRect(rows[0])
 	if critRect == nil {
-		t.Fatal("critical urgency: no rect dot rendered")
+		t.Fatal("critical urgency: no status dot rendered")
 	}
-	if nodeStyle(critRect).Background != urgentCritical {
+	if nodeStyle(critRect).Background != accent {
 		t.Errorf("critical dot background mismatch")
 	}
-	// Low → a colored rect with urgentLow background.
-	lowRect := firstRect(rows[1])
+	lowRect := lastRect(rows[1])
 	if lowRect == nil {
-		t.Fatal("low urgency: no rect dot rendered")
+		t.Fatal("low urgency: no status dot rendered")
 	}
-	if nodeStyle(lowRect).Background != urgentLow {
+	if nodeStyle(lowRect).Background != accent {
 		t.Errorf("low dot background mismatch")
 	}
-	// Normal → no colored rect (it is a spacer).
-	if firstRect(rows[2]) != nil {
-		t.Error("normal urgency rendered a rect, want no colored dot")
+	normalRect := lastRect(rows[2])
+	if normalRect == nil {
+		t.Fatal("normal urgency: no status dot rendered")
+	}
+	if nodeStyle(normalRect).Background != accent {
+		t.Errorf("normal dot background mismatch")
 	}
 }
 
-func firstRect(row *ui.Node) *ui.Node {
+func lastRect(row *ui.Node) *ui.Node {
 	var found *ui.Node
 	walkNodes(row, func(x *ui.Node) {
-		if found == nil && x.Kind == ui.KindRect {
+		if x.Kind == ui.KindRect {
 			found = x
 		}
 	})

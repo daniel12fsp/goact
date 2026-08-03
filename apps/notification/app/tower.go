@@ -16,7 +16,7 @@ import (
 
 const (
 	appKey       = "notification-gui"
-	headerHeight = 56
+	headerHeight = 54
 )
 
 // Config configures the notification GUI.
@@ -134,10 +134,23 @@ func (a *App) Render(vp flex.Rect) *ui.Node {
 		ui.Row([]ui.Option{
 			ui.WithStyle(headerBar),
 			ui.AlignItems(flex.AlignItemsCenter),
-			ui.ItemHeight(headerHeight),
+			ui.ItemHeight(headerHeight - 1),
+			ui.Gap(10),
 		},
-			ui.Text("Notifications", ui.WithStyle(headerTitle)),
+			ui.Rect(ui.WithStyle(headerDot), ui.ItemWidth(11), ui.ItemHeight(11)),
+			ui.Text("Notifications", ui.WithStyle(headerTitle), ui.ItemHeight(24), ui.ItemWidth(202)),
+			ui.Spacer(ui.Grow(1), ui.ItemHeight(1)),
+			ui.Text(fmt.Sprintf("%d unread", a.list.UnreadCount()), ui.WithStyle(headerUnreadPill), ui.ItemHeight(28), ui.ItemWidth(72)),
+			ui.Button("Mark all read",
+				ui.WithInstanceKey("notification:mark-all-read"),
+				ui.WithStyle(headerActionButton),
+				ui.WithHover(headerActionButtonHover),
+				ui.ItemHeight(28),
+				ui.ItemWidth(100),
+				ui.OnClick(a.markAllRead),
+			),
 		),
+		ui.Separator(ui.WithStyle(headerDivider), ui.ItemHeight(1)),
 
 		// Notification list.
 		ui.View([]ui.NodeChild{
@@ -158,6 +171,17 @@ func (a *App) refresh() {
 		return
 	}
 	a.list.SetNotifications(notifications)
+	a.markDirty()
+}
+
+func (a *App) markAllRead() {
+	if a.client != nil {
+		if err := a.client.Clear(); err != nil {
+			core.EmitError("notification clear", err)
+			return
+		}
+	}
+	a.list.SetNotifications(nil)
 	a.markDirty()
 }
 

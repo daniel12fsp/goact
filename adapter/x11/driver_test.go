@@ -96,7 +96,7 @@ func TestDriverConfigureNotifyUpdatesWindowSize(t *testing.T) {
 }
 
 func TestDriverOutsideButtonPressEmitsClose(t *testing.T) {
-	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyAuto)
+	xh := testkit.NewXvfbHarness(testkit.XvfbPolicyXvfbOnly)
 	if err := xh.Start(); err != nil {
 		if errors.Is(err, testkit.ErrXvfbUnavailable) {
 			t.Skip("Xvfb not available on PATH; skipping X11 integration test")
