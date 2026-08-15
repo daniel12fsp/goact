@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // Scheduler implements core.Scheduler for deterministic testing.

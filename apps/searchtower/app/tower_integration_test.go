@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	searchtower "toolkit/apps/searchtower/app"
-	automation "toolkit/automation/v2"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/testkit"
-	"toolkit/ui"
+	searchtower "goact/apps/searchtower/app"
+	automation "goact/automation/v2"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/testkit"
+	"goact/ui"
 )
 
 // ── Fake mode for integration tests ──

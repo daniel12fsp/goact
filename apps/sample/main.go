@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"os"
 
-	"toolkit/apps/sample/app"
-	"toolkit/components"
-	"toolkit/flex"
-	"toolkit/framework"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/apps/sample/app"
+	"goact/components"
+	"goact/flex"
+	"goact/framework"
+	"goact/signal"
+	"goact/ui"
 )
 
 // ── Styles ──

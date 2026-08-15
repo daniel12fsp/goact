@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
-	"toolkit/flex"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/ui"
 )
 
 // PixelProvider loads pixel data from a source.

@@ -8,9 +8,9 @@ import (
 
 	"github.com/BurntSushi/xgb/xproto"
 
-	x11driver "toolkit/adapter/x11"
-	"toolkit/core"
-	"toolkit/testkit"
+	x11driver "goact/adapter/x11"
+	"goact/core"
+	"goact/testkit"
 )
 
 func TestSearchTowerStartupX11CentersInMonitor(t *testing.T) {

@@ -8,12 +8,12 @@ import (
 	"syscall"
 	"time"
 
-	"toolkit/ferror"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/ferror"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 // systemClock implements Clock using the real system time.

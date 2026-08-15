@@ -1,4 +1,4 @@
-module toolkit
+module goact
 
 go 1.26.2
 

@@ -3,8 +3,8 @@ package layout
 import (
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/render"
+	"goact/flex"
+	"goact/render"
 )
 
 type testInputMarker struct{}

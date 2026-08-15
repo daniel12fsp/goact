@@ -3,12 +3,12 @@ package framework
 import (
 	"testing"
 
-	headlessdriver "toolkit/adapter/headless"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	headlessdriver "goact/adapter/headless"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 type multiSurfaceCloseTestApp struct{}

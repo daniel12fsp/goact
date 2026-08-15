@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	app "toolkit/apps/notification/app"
-	"toolkit/framework"
+	app "goact/apps/notification/app"
+	"goact/framework"
 )
 
 const notificationSocketPathEnv = "NOTIFICATION_SOCKET_PATH"

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"toolkit/core"
-	"toolkit/ferror"
+	"goact/core"
+	"goact/ferror"
 )
 
 // ErrNotCached is returned by Provider.Load when the requested image path

@@ -1,7 +1,7 @@
 package font
 
 import (
-	"toolkit/ferror"
+	"goact/ferror"
 	"unicode"
 )
 

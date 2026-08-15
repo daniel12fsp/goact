@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"toolkit/testkit"
+	"goact/testkit"
 )
 
 // TestAssertPNGGolden_OutsideUpdateMode verifies that golden validation

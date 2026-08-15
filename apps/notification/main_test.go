@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	app "toolkit/apps/notification/app"
-	"toolkit/apps/notification/internal"
+	app "goact/apps/notification/app"
+	"goact/apps/notification/internal"
 )
 
 func TestResolveConfigDefault(t *testing.T) {

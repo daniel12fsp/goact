@@ -5,12 +5,12 @@ import (
 	"image"
 	"testing"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/flex"
-	"toolkit/font"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/styles"
+	adapter "goact/adapter/headless"
+	"goact/flex"
+	"goact/font"
+	"goact/layout"
+	"goact/render"
+	"goact/styles"
 )
 
 // ---------------------------------------------------------------------------

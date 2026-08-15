@@ -2,8 +2,8 @@ package testkit
 
 import (
 	"fmt"
+	"goact/core"
 	"strings"
-	"toolkit/core"
 )
 
 // Diagnostics captures runtime diagnostics for test assertions.

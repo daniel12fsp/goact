@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"time"
 
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 // RAM renders memory usage with a blink state machine at >=80%.

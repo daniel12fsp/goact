@@ -3,7 +3,7 @@ package services
 import (
 	"errors"
 
-	barapp "toolkit/apps/bar/app/services"
+	barapp "goact/apps/bar/app/services"
 )
 
 // errNoWMBackend is returned when no WM backend is registered. SysWM is

@@ -3,8 +3,8 @@ package main
 import (
 	"flag"
 
-	"toolkit/apps/notification/daemon"
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/daemon"
+	"goact/apps/notification/internal"
 )
 
 func main() {

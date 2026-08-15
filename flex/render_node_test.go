@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"toolkit/render"
+	"goact/render"
 )
 
 func TestRow_Kind(t *testing.T) {

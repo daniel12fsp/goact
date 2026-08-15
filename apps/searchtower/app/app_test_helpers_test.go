@@ -3,7 +3,7 @@ package app_test
 import (
 	"testing"
 
-	searchtower "toolkit/apps/searchtower/app"
+	searchtower "goact/apps/searchtower/app"
 )
 
 func newTestApp(t *testing.T, modes ...searchtower.Mode) *searchtower.App {

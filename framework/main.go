@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"toolkit/core"
-	"toolkit/ferror"
+	"goact/core"
+	"goact/ferror"
 )
 
 // Main is the standard command-package entry point. It handles constructor

@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	barapp "toolkit/apps/bar/app"
-	appservices "toolkit/apps/bar/app/services"
-	"toolkit/core"
-	"toolkit/flex"
-	toolkitimage "toolkit/image"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	barapp "goact/apps/bar/app"
+	appservices "goact/apps/bar/app/services"
+	"goact/core"
+	"goact/flex"
+	toolkitimage "goact/image"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 func testImgProvider() {

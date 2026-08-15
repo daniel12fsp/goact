@@ -2,14 +2,14 @@ package x11
 
 import (
 	"encoding/binary"
+	"goact/ferror"
 	"sync"
 	"time"
-	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // SelectionAtom represents an X11 selection atom.

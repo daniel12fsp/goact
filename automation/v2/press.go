@@ -1,6 +1,6 @@
 package v2
 
-import "toolkit/core"
+import "goact/core"
 
 func (s *Session) Press(keys ...Key) (ActResult, error) {
 	before, err := s.Observe(ObserveRequest{})

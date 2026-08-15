@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	barapp "toolkit/apps/bar/app/services"
-	"toolkit/apps/bar/calendar"
-	"toolkit/apps/bar/config"
+	barapp "goact/apps/bar/app/services"
+	"goact/apps/bar/calendar"
+	"goact/apps/bar/config"
 )
 
 // NewBarCalendarService wires the calendar domain service from user config and

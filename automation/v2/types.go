@@ -3,12 +3,12 @@ package v2
 import (
 	"time"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/testkit"
+	adapter "goact/adapter/headless"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/testkit"
 )
 
 type BackendMode string

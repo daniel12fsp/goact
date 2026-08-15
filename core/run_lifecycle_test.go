@@ -5,10 +5,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/layout"
+	"goact/signal"
+	"goact/ui"
 )
 
 type runLifecycleApp struct {

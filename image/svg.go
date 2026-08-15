@@ -12,8 +12,8 @@ import (
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 
-	"toolkit/core"
-	"toolkit/ferror"
+	"goact/core"
+	"goact/ferror"
 )
 
 // ErrSVGNotCached is returned by SVGProvider.Load when the requested SVG path

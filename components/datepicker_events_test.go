@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/styles"
+	"goact/ui"
 )
 
 func findNodeByKey(n *ui.Node, key string) *ui.Node {

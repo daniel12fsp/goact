@@ -1,6 +1,6 @@
 package layout
 
-import "toolkit/arena"
+import "goact/arena"
 
 var frameArena *arena.Arena
 

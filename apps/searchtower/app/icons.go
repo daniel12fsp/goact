@@ -1,8 +1,8 @@
 package app
 
 import (
-	"toolkit/flex"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/ui"
 )
 
 const commandKeycapIconSize = 12

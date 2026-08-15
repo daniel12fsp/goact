@@ -3,7 +3,7 @@
 package x11
 
 import (
-	"toolkit/core"
+	"goact/core"
 )
 
 // Driver is a stub implementation of core.Driver that returns

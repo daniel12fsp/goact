@@ -8,13 +8,13 @@ import (
 	"os"
 	"os/exec"
 
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/renderer/headless"
-	"toolkit/styles"
-	"toolkit/testkit"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/renderer/headless"
+	"goact/styles"
+	"goact/testkit"
+	"goact/ui"
 )
 
 // FlexTreeNode is a single node in the JSON tree DSL for compatibility fixtures.

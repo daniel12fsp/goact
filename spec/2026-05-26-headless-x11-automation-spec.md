@@ -114,7 +114,7 @@ type Clipboard interface {
 
 ### `font.Provider` — Separate Package
 
-New package: `toolkit/font`. No platform dependencies.
+New package: `goact/font`. No platform dependencies.
 
 ```go
 package font
@@ -587,7 +587,7 @@ These are explicitly deferred to follow-up specs or implementation discovery:
 | Glyph atlas for X11 text | Section 2 | Atlas LRU test: render text with many unique glyphs, verify atlas usage |
 | X11 clipboard via XCB selections | Section 2 | Fake XCB selection source: Read/Write roundtrip |
 | Image loading: synchronous for cached, ErrNotCached for miss | Section 1, 2 | Test: Load() of pre-warmed image returns immediately; unknown src returns ErrNotCached |
-| Font provider via `toolkit/font` | Preamble | `font.Provider` has no platform imports; Go font and freetype both implement it |
+| Font provider via `goact/font` | Preamble | `font.Provider` has no platform imports; Go font and freetype both implement it |
 | Unified `core.Capabilities` | Preamble | `core.Capabilities` is the only capabilities type; grep confirms no `platform.Capabilities` |
 | Automation snapshot includes Image() | Section 3 | Test: headless driver → tick → Snapshot().Image() is non-nil, correct dimensions |
 | Automation snapshot excludes Image() on X11 | Section 3 | Test: X11 driver stub → Snapshot().HasImage() returns false |

@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/notification/daemon"
-	"toolkit/apps/notification/internal"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/apps/notification/daemon"
+	"goact/apps/notification/internal"
+	"goact/core"
+	"goact/flex"
+	"goact/render"
+	"goact/ui"
 )
 
 // startDaemonServer starts a real in-process notification daemon on a temp socket.

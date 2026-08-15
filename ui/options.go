@@ -1,10 +1,10 @@
 package ui
 
 import (
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/styles"
+	"goact/cursor"
+	"goact/flex"
+	"goact/render"
+	"goact/styles"
 )
 
 // Option is a functional option for element constructors.

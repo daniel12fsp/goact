@@ -3,10 +3,10 @@
 package ui
 
 import (
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/styles"
+	"goact/cursor"
+	"goact/flex"
+	"goact/render"
+	"goact/styles"
 )
 
 // Kind classifies a node's role in the render tree.

@@ -2,7 +2,7 @@ package flex_test
 
 import (
 	"fmt"
-	"toolkit/flex"
+	"goact/flex"
 )
 
 // ExampleCompute demonstrates flexbox layout computation.

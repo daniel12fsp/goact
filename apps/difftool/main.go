@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	app "toolkit/apps/difftool/app"
-	"toolkit/framework"
+	app "goact/apps/difftool/app"
+	"goact/framework"
 )
 
 func main() {

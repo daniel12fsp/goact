@@ -1,6 +1,6 @@
 package app
 
-import "toolkit/ui"
+import "goact/ui"
 
 // ── Color palette ──
 

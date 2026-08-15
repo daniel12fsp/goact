@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/layout"
+	"goact/ui"
 )
 
 func TestIsUnderDir(t *testing.T) {

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"toolkit/arena"
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/render"
+	"goact/arena"
+	"goact/cursor"
+	"goact/flex"
+	"goact/render"
 )
 
 // PositionedNode is a render node with its computed absolute layout rect.

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"toolkit/apps/searchtower/app"
-	"toolkit/framework"
+	"goact/apps/searchtower/app"
+	"goact/framework"
 )
 
 // shortDirEnv names the env var pointing at the short project root.

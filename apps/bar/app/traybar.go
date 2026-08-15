@@ -1,12 +1,12 @@
 package app
 
 import (
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 
-	"toolkit/apps/bar/app/services"
+	"goact/apps/bar/app/services"
 )
 
 // TrayBar renders the system tray icon area.

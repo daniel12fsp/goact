@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/input"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 func TestIntegration_KeyDownDispatchesWhenDuplicateFocusedNodeHandlerIsNotFirstRegion(t *testing.T) {

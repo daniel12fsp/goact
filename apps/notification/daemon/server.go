@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 )
 
 // Server listens on a Unix socket and dispatches commands to the queue.

@@ -3,11 +3,11 @@ package adapter_test
 import (
 	"testing"
 
-	"toolkit/adapter/mobile"
-	"toolkit/adapter/terminal"
-	"toolkit/adapter/web"
-	"toolkit/core"
-	"toolkit/platform"
+	"goact/adapter/mobile"
+	"goact/adapter/terminal"
+	"goact/adapter/web"
+	"goact/core"
+	"goact/platform"
 )
 
 // TestTerminalDefaultProfileValues verifies that the default terminal profile

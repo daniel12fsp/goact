@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 func TestSnapshotReadsSignal(t *testing.T) {

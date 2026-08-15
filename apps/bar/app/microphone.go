@@ -3,10 +3,10 @@ package app
 import (
 	"fmt"
 
-	"toolkit/apps/bar/app/services"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/apps/bar/app/services"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 )
 
 // Microphone renders mic volume level and mute state.

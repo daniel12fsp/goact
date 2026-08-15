@@ -3,12 +3,12 @@ package app
 import (
 	"fmt"
 
-	"toolkit/apps/bar/app/services"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/apps/bar/app/services"
+	"goact/core"
+	"goact/flex"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 // Notifications renders the unread notification count from notification-daemon.

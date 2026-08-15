@@ -3,9 +3,9 @@ package core
 import (
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
 )
 
 func TestEventTypeConstants_AreDistinct(t *testing.T) {

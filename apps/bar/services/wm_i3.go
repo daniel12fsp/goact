@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 
-	barapp "toolkit/apps/bar/app/services"
+	barapp "goact/apps/bar/app/services"
 )
 
 // i3Backend manages workspaces via i3-msg. It reads its runner through a

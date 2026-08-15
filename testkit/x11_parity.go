@@ -29,8 +29,8 @@ import (
 	"os"
 	"path/filepath"
 
-	adapter "toolkit/adapter/headless"
-	headless "toolkit/renderer/headless"
+	adapter "goact/adapter/headless"
+	headless "goact/renderer/headless"
 )
 
 // parityArtifactDir returns the directory for X11 parity failure

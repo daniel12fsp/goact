@@ -1,9 +1,9 @@
 package core
 
 import (
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/layout"
+	"goact/ui"
 )
 
 // AppDefinition is the interface a reusable application implements.

@@ -3,11 +3,11 @@ package app
 import (
 	"unicode/utf8"
 
-	"toolkit/apps/bar/calendar"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/apps/bar/calendar"
+	"goact/flex"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 // DateTime renders the current time from a signal, and — when calendar sync is

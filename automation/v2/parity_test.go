@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/render"
-	"toolkit/testkit"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/input"
+	"goact/render"
+	"goact/testkit"
+	"goact/ui"
 )
 
 type parityApp struct {

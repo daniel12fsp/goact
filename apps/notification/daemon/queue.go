@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/apps/notification/internal"
-	"toolkit/persist"
+	"goact/apps/notification/internal"
+	"goact/persist"
 )
 
 // NotificationQueue is an in-memory notification store protected by a read-write mutex.

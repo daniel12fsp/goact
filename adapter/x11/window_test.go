@@ -9,7 +9,7 @@ import (
 
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/testkit"
+	"goact/testkit"
 )
 
 // TestOpenX11DisplayUnderXvfb verifies that an X11 display connection

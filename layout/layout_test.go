@@ -4,9 +4,9 @@ import (
 	"math"
 	"testing"
 
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/render"
+	"goact/cursor"
+	"goact/flex"
+	"goact/render"
 )
 
 func almostEqual(a, b float64) bool {

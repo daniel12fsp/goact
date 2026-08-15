@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 const keyboardTestVPWidth = 640.0

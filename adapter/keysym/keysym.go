@@ -8,7 +8,7 @@
 package keysym
 
 import (
-	"toolkit/ferror"
+	"goact/ferror"
 
 	"github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
@@ -57,7 +57,7 @@ const (
 	Button3Mask uint16 = 1 << 10
 )
 
-// Legacy aliases for toolkit/core compatibility.
+// Legacy aliases for goact/core compatibility.
 const (
 	AltMask  = Mod1Mask
 	MetaMask = Mod4Mask

@@ -3,10 +3,10 @@ package framework
 import (
 	"testing"
 
-	"toolkit/core"
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/ui"
+	"goact/core"
+	"goact/cursor"
+	"goact/flex"
+	"goact/ui"
 )
 
 type launchConfigTestApp struct {

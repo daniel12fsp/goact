@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"toolkit/core"
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/core"
+	"goact/cursor"
+	"goact/flex"
+	"goact/render"
+	"goact/styles"
+	"goact/ui"
 )
 
 const (

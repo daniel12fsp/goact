@@ -1,11 +1,11 @@
 package components
 
 import (
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/render"
+	"goact/styles"
+	"goact/ui"
 )
 
 // ModalStyles customizes modal visual regions. Nil fields use defaults.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	adapter "toolkit/adapter/headless"
-	headless "toolkit/renderer/headless"
+	adapter "goact/adapter/headless"
+	headless "goact/renderer/headless"
 )
 
 // ---------------------------------------------------------------------------

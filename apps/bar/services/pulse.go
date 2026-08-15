@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // volumeResult is the parsed volume level and mute state for a PipeWire/

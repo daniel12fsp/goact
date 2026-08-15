@@ -10,16 +10,16 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/animation"
-	"toolkit/apps/bar/calendar"
-	"toolkit/components"
-	"toolkit/core"
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/animation"
+	"goact/apps/bar/calendar"
+	"goact/components"
+	"goact/core"
+	"goact/cursor"
+	"goact/flex"
+	"goact/render"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 var urlRegexp = regexp.MustCompile(`https?://[^\s<>"']+`)

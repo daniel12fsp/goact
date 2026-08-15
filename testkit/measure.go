@@ -5,8 +5,8 @@ import (
 	"math"
 	"strings"
 
-	"toolkit/font"
-	"toolkit/layout"
+	"goact/font"
+	"goact/layout"
 )
 
 // BitmapTextMeasurer computes deterministic intrinsic measurements for text

@@ -12,8 +12,8 @@ import (
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/core"
-	"toolkit/testkit"
+	"goact/core"
+	"goact/testkit"
 )
 
 func TestHostDockAndRestartAdoptUnderXvfb(t *testing.T) {

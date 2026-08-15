@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	searchtower "toolkit/apps/searchtower/app"
+	searchtower "goact/apps/searchtower/app"
 )
 
 func TestPathMode_LoadEntries_EmptyHome(t *testing.T) {

@@ -1,9 +1,9 @@
 package ui
 
 import (
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/styles"
+	"goact/cursor"
+	"goact/flex"
+	"goact/styles"
 )
 
 // Text creates a text leaf node.

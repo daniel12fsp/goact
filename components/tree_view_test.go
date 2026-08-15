@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/ui"
 )
 
 func TestTreeViewRenderScrolledWindowStartsAtOffset(t *testing.T) {

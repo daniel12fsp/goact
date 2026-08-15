@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 )
 
 func TestServerCount(t *testing.T) {

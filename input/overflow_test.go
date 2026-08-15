@@ -3,7 +3,7 @@ package input
 import (
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 func TestScrollOffsetStateAndEnsureCursorVisible(t *testing.T) {

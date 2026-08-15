@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // PathMode holds the path-browsing state for the tower's path mode.

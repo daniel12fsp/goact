@@ -3,8 +3,8 @@
 package services
 
 import (
-	trayx11 "toolkit/adapter/x11/tray"
-	appservices "toolkit/apps/bar/app/services"
+	trayx11 "goact/adapter/x11/tray"
+	appservices "goact/apps/bar/app/services"
 )
 
 // NewSysTray creates the X11 system tray host and returns it as the bar's tray

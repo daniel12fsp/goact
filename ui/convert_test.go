@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
 )
 
 type sizedComponent struct{}

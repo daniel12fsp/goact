@@ -1,6 +1,6 @@
 package x11
 
-import "toolkit/ferror"
+import "goact/ferror"
 
 // ErrX11Unavailable is returned by X11 adapter methods to indicate that
 // the X11 platform driver is not available in this build.

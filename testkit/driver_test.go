@@ -1,8 +1,8 @@
 package testkit
 
 import (
+	"goact/core"
 	"testing"
-	"toolkit/core"
 )
 
 func TestInjectPointer(t *testing.T) {

@@ -4,15 +4,15 @@ import (
 	"context"
 	"time"
 
-	"toolkit/core"
-	"toolkit/font"
-	toolkitimage "toolkit/image"
-	"toolkit/layout"
-	headlessrender "toolkit/renderer/headless"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/testkit"
-	"toolkit/ui"
+	"goact/core"
+	"goact/font"
+	toolkitimage "goact/image"
+	"goact/layout"
+	headlessrender "goact/renderer/headless"
+	"goact/signal"
+	"goact/styles"
+	"goact/testkit"
+	"goact/ui"
 )
 
 type Session struct {

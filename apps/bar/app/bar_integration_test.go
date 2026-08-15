@@ -5,13 +5,13 @@ import (
 	"runtime"
 	"testing"
 
-	barapp "toolkit/apps/bar/app"
-	appservices "toolkit/apps/bar/app/services"
-	automation "toolkit/automation/v2"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/testkit"
-	"toolkit/ui"
+	barapp "goact/apps/bar/app"
+	appservices "goact/apps/bar/app/services"
+	automation "goact/automation/v2"
+	"goact/core"
+	"goact/flex"
+	"goact/testkit"
+	"goact/ui"
 )
 
 func pkgDir() string {

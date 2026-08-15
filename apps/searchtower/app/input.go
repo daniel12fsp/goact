@@ -3,11 +3,11 @@ package app
 import (
 	"math"
 
-	"toolkit/cursor"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/cursor"
+	"goact/flex"
+	"goact/input"
+	"goact/render"
+	"goact/ui"
 )
 
 const inputKey = "search-tower:input"

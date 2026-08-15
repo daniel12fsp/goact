@@ -3,9 +3,9 @@ package layout
 import (
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/styles"
+	"goact/flex"
+	"goact/render"
+	"goact/styles"
 )
 
 func TestHitRegionFocusAutoFromFocusedStyle(t *testing.T) {

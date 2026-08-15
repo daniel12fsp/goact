@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	searchtower "toolkit/apps/searchtower/app"
+	searchtower "goact/apps/searchtower/app"
 )
 
 func newHistoryTestEnv(t *testing.T) {

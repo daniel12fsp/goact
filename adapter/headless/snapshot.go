@@ -3,7 +3,7 @@ package headless
 import (
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // PixelBuffer represents an offscreen RGBA pixel surface.

@@ -8,7 +8,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 )
 
 // --- Queue edges ---

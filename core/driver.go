@@ -1,6 +1,6 @@
 package core
 
-import "toolkit/cursor"
+import "goact/cursor"
 
 // Driver is the platform adapter interface.
 // Implementations bridge the toolkit to a specific platform

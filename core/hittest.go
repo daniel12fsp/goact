@@ -1,8 +1,8 @@
 package core
 
 import (
-	"toolkit/layout"
-	"toolkit/render"
+	"goact/layout"
+	"goact/render"
 )
 
 // HitResult represents a resolved hit target at a given point.

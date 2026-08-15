@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"toolkit/render"
+	"goact/render"
 )
 
 // FocusManager tracks the currently focused target and handles focus/blur

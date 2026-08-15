@@ -1,11 +1,11 @@
 package components
 
 import (
-	"toolkit/cursor"
-	"toolkit/input"
-	"toolkit/render"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/cursor"
+	"goact/input"
+	"goact/render"
+	"goact/styles"
+	"goact/ui"
 )
 
 // InputFieldStyles customizes input visual states. Nil fields use defaults.

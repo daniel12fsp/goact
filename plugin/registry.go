@@ -1,7 +1,7 @@
 // Package plugin defines typed plugin metadata and a dependency-resolving registry.
 package plugin
 
-import "toolkit/ferror"
+import "goact/ferror"
 
 // ID uniquely identifies a plugin.
 type ID string

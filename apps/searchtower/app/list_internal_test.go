@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/core"
-	"toolkit/flex"
-	toolkitimage "toolkit/image"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	toolkitimage "goact/image"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 type listFakeImageProvider struct {

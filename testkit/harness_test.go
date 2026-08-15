@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/render"
+	"goact/render"
 )
 
 // ──────────────────────────────────────────────

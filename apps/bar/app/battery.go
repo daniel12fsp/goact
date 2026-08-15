@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 )
 
 // Battery renders battery state with blink at low capacity (<15%).

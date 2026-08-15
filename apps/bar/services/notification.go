@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	notificationclient "toolkit/apps/notification/client"
+	notificationclient "goact/apps/notification/client"
 )
 
 // SysNotification reads notification counts from notification-daemon.

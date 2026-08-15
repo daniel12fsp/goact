@@ -6,9 +6,9 @@ import (
 	"sort"
 	"time"
 
-	"toolkit/cursor"
-	"toolkit/layout"
-	"toolkit/render"
+	"goact/cursor"
+	"goact/layout"
+	"goact/render"
 )
 
 // EventPipeline centralizes click/focus/key/input/change routing.

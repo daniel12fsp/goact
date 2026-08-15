@@ -2,7 +2,7 @@
 // Platform-specific behavior is injected through adapters.
 package platform
 
-import "toolkit/core"
+import "goact/core"
 
 // Profile describes the full capability set of a platform target.
 type Profile struct {

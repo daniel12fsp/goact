@@ -5,7 +5,7 @@ package x11
 import (
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // TestDriverImplementsCoreDriver ensures the stub satisfies the

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // SysDisk provides disk usage via df. The run function is injectable so logic

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/ferror"
+	"goact/ferror"
 )
 
 // FrameBudget is the target time per frame at 60 FPS (≈16.67 ms).

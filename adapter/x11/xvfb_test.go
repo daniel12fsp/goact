@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"toolkit/core"
-	"toolkit/testkit"
+	"goact/core"
+	"goact/testkit"
 )
 
 // ---------------------------------------------------------------------------

@@ -3,9 +3,9 @@ package layout
 import (
 	"sort"
 
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/styles"
+	"goact/flex"
+	"goact/render"
+	"goact/styles"
 )
 
 // DrawOpKind categorises the type of draw operation.

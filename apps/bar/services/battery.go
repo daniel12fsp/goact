@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 type batteryResult struct {

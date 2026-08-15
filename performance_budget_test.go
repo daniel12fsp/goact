@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 var errPerfMockNotImpl = errors.New("mock: not implemented")

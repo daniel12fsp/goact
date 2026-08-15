@@ -2,8 +2,8 @@ package v2
 
 import (
 	"fmt"
-	"toolkit/layout"
-	"toolkit/render"
+	"goact/layout"
+	"goact/render"
 )
 
 func (s *Session) Observe(req ObserveRequest) (Observation, error) {

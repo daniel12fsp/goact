@@ -6,8 +6,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"toolkit/core"
-	"toolkit/ferror"
+	"goact/core"
+	"goact/ferror"
 )
 
 // shortAction mirrors one entry of short's --enumerate-actions-json output.

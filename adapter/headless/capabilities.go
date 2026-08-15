@@ -2,9 +2,9 @@ package headless
 
 import (
 	"errors"
-	"toolkit/ferror"
+	"goact/ferror"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // sentinel errors for capability and lifecycle failure modes.

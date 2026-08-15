@@ -1,13 +1,13 @@
 package app
 
 import (
-	"toolkit/components"
-	"toolkit/core"
-	"toolkit/ferror"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/components"
+	"goact/core"
+	"goact/ferror"
+	"goact/flex"
+	"goact/input"
+	"goact/render"
+	"goact/ui"
 )
 
 const (

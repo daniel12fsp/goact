@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 func TestPathModeTabCompletionUpdatesVisibleInputAndResults(t *testing.T) {

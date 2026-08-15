@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	adapter "toolkit/adapter/headless"
+	adapter "goact/adapter/headless"
 )
 
 // Digest computes a deterministic hex digest of a PixelBuffer. The digest

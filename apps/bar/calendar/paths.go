@@ -35,7 +35,7 @@ func FullExportPath() (string, error) {
 // consolidated occurrence store.
 //
 // BAR_CALENDAR_CACHE overrides the default; otherwise it lives under the user
-// cache dir at toolkit/bar/calendars.
+// cache dir at goact/bar/calendars.
 func CacheDir() (string, error) {
 	if dir := os.Getenv("BAR_CALENDAR_CACHE"); dir != "" {
 		return dir, nil

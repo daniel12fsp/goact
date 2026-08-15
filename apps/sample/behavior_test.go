@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/input"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 var sampleViewport = flex.Rect{Width: 640, Height: 480}

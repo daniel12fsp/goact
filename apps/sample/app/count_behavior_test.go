@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"testing"
 
-	sampleapp "toolkit/apps/sample/app"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	sampleapp "goact/apps/sample/app"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 // These tests verify user-visible counter behavior by driving the real event

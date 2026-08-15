@@ -3,20 +3,20 @@
 package x11
 
 import (
+	"goact/ferror"
 	"math"
 	"sync"
 	"time"
-	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/randr"
 	"github.com/BurntSushi/xgb/xinerama"
 	"github.com/BurntSushi/xgb/xproto"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/adapter/keysym"
-	"toolkit/core"
-	"toolkit/layout"
+	adapter "goact/adapter/headless"
+	"goact/adapter/keysym"
+	"goact/core"
+	"goact/layout"
 )
 
 // driverEventBufferSize is the maximum number of queued events in the

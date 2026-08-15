@@ -8,7 +8,7 @@
 // enabling deterministic testing in any environment.
 package x11
 
-import "toolkit/core"
+import "goact/core"
 
 // ScreenGeometry describes the usable area of the primary X11 screen
 // in physical pixels.

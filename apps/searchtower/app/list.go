@@ -5,14 +5,14 @@ import (
 	"sort"
 	"sync"
 
-	"toolkit/components"
-	"toolkit/core"
-	"toolkit/ferror"
-	"toolkit/flex"
-	toolkitimage "toolkit/image"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/components"
+	"goact/core"
+	"goact/ferror"
+	"goact/flex"
+	toolkitimage "goact/image"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 const (

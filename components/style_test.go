@@ -3,8 +3,8 @@ package components
 import (
 	"testing"
 
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/styles"
+	"goact/ui"
 )
 
 func TestResolveStyleKeepsDefaultsForNilFields(t *testing.T) {

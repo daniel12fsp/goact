@@ -16,8 +16,8 @@ import (
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/core"
-	"toolkit/ferror"
+	"goact/core"
+	"goact/ferror"
 )
 
 // Sentinel errors for tray operations.

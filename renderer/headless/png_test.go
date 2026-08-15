@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/flex"
-	"toolkit/font"
-	"toolkit/layout"
-	"toolkit/styles"
+	adapter "goact/adapter/headless"
+	"goact/flex"
+	"goact/font"
+	"goact/layout"
+	"goact/styles"
 )
 
 // ---------------------------------------------------------------------------

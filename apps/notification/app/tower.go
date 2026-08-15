@@ -5,13 +5,13 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 const (

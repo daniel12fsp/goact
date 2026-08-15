@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"toolkit/apps/notification/client"
-	"toolkit/apps/notification/daemon"
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/client"
+	"goact/apps/notification/daemon"
+	"goact/apps/notification/internal"
 )
 
 func TestClientCountDelegatesToDaemon(t *testing.T) {

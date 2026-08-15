@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	app "toolkit/apps/bar/app"
-	"toolkit/apps/bar/services"
-	"toolkit/framework"
+	app "goact/apps/bar/app"
+	"goact/apps/bar/services"
+	"goact/framework"
 )
 
 func main() {

@@ -11,7 +11,7 @@ Implementation DAG derived from `./spec/2026-05-31-gui-input-features-spec.md` a
 | D001 | Cursor position: rune offset everywhere                     |
 | D002 | input.State: hard break, remove old signal-based state      |
 | D003 | Conditional style priority: error > focused > hover > base  |
-| D004 | CursorShape: shared `toolkit/cursor/` package               |
+| D004 | CursorShape: shared `goact/cursor/` package               |
 | D005 | No separate EventDragStart event type                       |
 | D006 | HitRegion: typed fields (TabIndex, ScrollAxis, CursorShape) |
 | D007 | Keysym mapping in X11 adapter, not core                     |
@@ -24,7 +24,7 @@ Implementation DAG derived from `./spec/2026-05-31-gui-input-features-spec.md` a
 ```mermaid
 graph TD
   %% Phase 1: Foundation - no deps
-  TASK-001["TASK-001<br/>Move CursorShape to toolkit/cursor/"]
+  TASK-001["TASK-001<br/>Move CursorShape to goact/cursor/"]
   TASK-002["TASK-002<br/>Add core event types"]
   TASK-003["TASK-003<br/>Controlled input.State migration"]
 

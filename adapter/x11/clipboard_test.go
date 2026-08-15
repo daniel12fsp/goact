@@ -10,7 +10,7 @@ import (
 
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // ---------------------------------------------------------------------------

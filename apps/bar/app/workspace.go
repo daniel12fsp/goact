@@ -5,11 +5,11 @@ import (
 	"os"
 	"strings"
 
-	"toolkit/apps/bar/app/services"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/apps/bar/app/services"
+	"goact/core"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 )
 
 // Workspace renders workspace buttons with WM integration.

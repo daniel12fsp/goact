@@ -4,8 +4,8 @@ package services
 import (
 	"time"
 
-	"toolkit/apps/bar/calendar"
-	"toolkit/core"
+	"goact/apps/bar/calendar"
+	"goact/core"
 )
 
 // CPUService provides CPU utilisation readings.

@@ -1,6 +1,6 @@
 package x11
 
-import "toolkit/core"
+import "goact/core"
 
 // X11 event type constants. These mirror the values defined in
 // <X11/X.h>.

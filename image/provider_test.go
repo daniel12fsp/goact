@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // encodeTestPNG creates a temporary PNG file of the given size filled with

@@ -3,11 +3,11 @@ package input_test
 import (
 	"testing"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/layout"
-	"toolkit/render"
+	"goact/core"
+	"goact/flex"
+	"goact/input"
+	"goact/layout"
+	"goact/render"
 )
 
 // simpleClipboard implements core.Clipboard with a single string value.

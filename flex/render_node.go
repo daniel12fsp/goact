@@ -3,7 +3,7 @@ package flex
 import (
 	"sync"
 
-	"toolkit/render"
+	"goact/render"
 )
 
 // Flex container/item kind constants. These extend render.Kind with flex-specific

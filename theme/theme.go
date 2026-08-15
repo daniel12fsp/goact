@@ -1,6 +1,6 @@
 package theme
 
-import "toolkit/styles"
+import "goact/styles"
 
 // ID is a theme identifier.
 type ID string

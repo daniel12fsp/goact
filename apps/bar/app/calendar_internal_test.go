@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/bar/app/services"
-	"toolkit/apps/bar/calendar"
+	"goact/apps/bar/app/services"
+	"goact/apps/bar/calendar"
 )
 
 type fakeCalendarSvc struct {

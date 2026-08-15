@@ -4,8 +4,8 @@ package x11
 
 import (
 	"encoding/binary"
+	"goact/ferror"
 	"sync"
-	"toolkit/ferror"
 
 	xgb "github.com/BurntSushi/xgb"
 	"github.com/BurntSushi/xgb/xproto"

@@ -46,7 +46,7 @@ func TestBootPathContractRejectsFrameworkLaunch(t *testing.T) {
 
 import (
 	app "example/apps/bad/app"
-	"toolkit/framework"
+	"goact/framework"
 )
 
 func main() {
@@ -76,7 +76,7 @@ func TestFrameworkImportContractRejectsAppPackageFrameworkImport(t *testing.T) {
 
 import (
 	app "example/apps/bad/app"
-	"toolkit/framework"
+	"goact/framework"
 )
 
 func main() {
@@ -85,7 +85,7 @@ func main() {
 `)
 	writeTestFile(t, root, "bad/app/app.go", `package app
 
-import "toolkit/framework"
+import "goact/framework"
 
 func New(Config) (*App, error) { return &App{}, nil }
 func DefaultConfig() Config { return Config{} }
@@ -95,7 +95,7 @@ var _ = framework.Launch
 `)
 
 	err := validateNoAlternateFrameworkUsage(root)
-	if err == nil || !strings.Contains(err.Error(), "import toolkit/framework") {
+	if err == nil || !strings.Contains(err.Error(), "import goact/framework") {
 		t.Fatalf("validateNoAlternateFrameworkUsage error = %v, want framework import rejection", err)
 	}
 }
@@ -106,7 +106,7 @@ func TestFrameworkContractIgnoresTestFiles(t *testing.T) {
 
 import (
 	app "example/apps/ok/app"
-	"toolkit/framework"
+	"goact/framework"
 )
 
 func main() {
@@ -122,7 +122,7 @@ type App struct{}
 `)
 	writeTestFile(t, root, "ok/app/app_test.go", `package app
 
-import "toolkit/framework"
+import "goact/framework"
 
 func testOnly() { _ = framework.Launch }
 `)
@@ -161,10 +161,10 @@ func validateMainBootPath(path string) error {
 	}
 
 	imports := importAliases(file)
-	frameworkNames := namesForImport(imports, "toolkit/framework")
+	frameworkNames := namesForImport(imports, "goact/framework")
 	appNames := namesForImportSuffix(imports, "/app")
 	if len(frameworkNames) == 0 {
-		return contractError(path, "main.go must import toolkit/framework")
+		return contractError(path, "main.go must import goact/framework")
 	}
 	if len(appNames) == 0 {
 		return contractError(path, "main.go must import its app package")
@@ -196,11 +196,11 @@ func validateNoAlternateFrameworkUsage(root string) error {
 			return err
 		}
 		imports := importAliases(file)
-		frameworkNames := namesForImport(imports, "toolkit/framework")
-		coreNames := namesForImport(imports, "toolkit/core")
+		frameworkNames := namesForImport(imports, "goact/framework")
+		coreNames := namesForImport(imports, "goact/core")
 
 		if len(frameworkNames) > 0 && !isAppMain(path, root) {
-			return contractError(path, "only apps/<name>/main.go may import toolkit/framework")
+			return contractError(path, "only apps/<name>/main.go may import goact/framework")
 		}
 		if bad := forbiddenSelectorRef(file, frameworkNames, "Launch", "LaunchWithOptions"); bad != "" {
 			return contractError(path, bad)

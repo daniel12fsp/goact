@@ -5,7 +5,7 @@ package x11
 import (
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 func TestChooseMonitorGeometryUsesActiveWindowMonitor(t *testing.T) {

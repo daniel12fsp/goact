@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	barapp "toolkit/apps/bar/app"
-	toolkitimage "toolkit/image"
+	barapp "goact/apps/bar/app"
+	toolkitimage "goact/image"
 )
 
 func TestMain(m *testing.M) {

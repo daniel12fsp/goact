@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/bar/calendar"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/apps/bar/calendar"
+	"goact/styles"
+	"goact/ui"
 )
 
 // statusDotColor maps each sync health status to its UI color.

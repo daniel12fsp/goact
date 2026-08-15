@@ -1,10 +1,10 @@
 package components
 
 import (
-	"toolkit/core"
-	"toolkit/cursor"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/core"
+	"goact/cursor"
+	"goact/styles"
+	"goact/ui"
 )
 
 // ButtonStyles customizes button visual states. Nil fields use defaults.

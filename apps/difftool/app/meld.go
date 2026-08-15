@@ -5,13 +5,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"toolkit/components"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/components"
+	"goact/core"
+	"goact/flex"
+	"goact/render"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 // bufferSnapshot captures the mutable diff state for undo/redo.

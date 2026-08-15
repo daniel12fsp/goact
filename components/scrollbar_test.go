@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 func TestVerticalScrollbarHiddenWhenContentFits(t *testing.T) {

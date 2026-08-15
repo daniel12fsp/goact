@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	headlessadapter "toolkit/adapter/headless"
-	"toolkit/flex"
-	"toolkit/font"
-	"toolkit/layout"
-	"toolkit/render"
-	headlessrenderer "toolkit/renderer/headless"
-	"toolkit/styles"
-	"toolkit/ui"
+	headlessadapter "goact/adapter/headless"
+	"goact/flex"
+	"goact/font"
+	"goact/layout"
+	"goact/render"
+	headlessrenderer "goact/renderer/headless"
+	"goact/styles"
+	"goact/ui"
 )
 
 type spacingPixel struct {

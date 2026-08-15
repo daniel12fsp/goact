@@ -1,8 +1,8 @@
 package app
 
 import (
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/styles"
+	"goact/ui"
 )
 
 const (

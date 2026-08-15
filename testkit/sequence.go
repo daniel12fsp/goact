@@ -3,7 +3,7 @@ package testkit
 import (
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // seqOpKind enumerates the supported input operation types.

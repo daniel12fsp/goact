@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"toolkit/core"
-	imgprovider "toolkit/image"
+	"goact/core"
+	imgprovider "goact/image"
 )
 
 func TestHandleString(t *testing.T) {

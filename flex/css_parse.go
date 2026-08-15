@@ -1,9 +1,9 @@
 package flex
 
 import (
+	"goact/ferror"
 	"strconv"
 	"strings"
-	"toolkit/ferror"
 )
 
 // ParseNumber parses a CSS number string. Accepts integers and floats, may be negative.

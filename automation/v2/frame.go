@@ -1,12 +1,12 @@
 package v2
 
 import (
-	"toolkit/adapter/headless"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/adapter/headless"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 func (s *Session) step(force bool) error {

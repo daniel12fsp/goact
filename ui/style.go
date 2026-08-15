@@ -1,6 +1,6 @@
 package ui
 
-import "toolkit/styles"
+import "goact/styles"
 
 // NewStyle creates a style descriptor with the given options.
 func NewStyle(opts ...styles.Option) styles.Descriptor {

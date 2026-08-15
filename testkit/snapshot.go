@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"time"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/core"
-	headless "toolkit/renderer/headless"
+	adapter "goact/adapter/headless"
+	"goact/core"
+	headless "goact/renderer/headless"
 )
 
 // updateModeEnabled reports whether UPDATE_GOLDEN=1 is set,

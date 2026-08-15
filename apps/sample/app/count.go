@@ -3,10 +3,10 @@ package app
 import (
 	"strconv"
 
-	"toolkit/components"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/components"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 )
 
 // ── Shared styles ──

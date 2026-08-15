@@ -2,7 +2,7 @@
 
 package services
 
-import appservices "toolkit/apps/bar/app/services"
+import appservices "goact/apps/bar/app/services"
 
 // NewSysTray returns nil when no X11 support is available; the bar renders the
 // "No Tray" state.

@@ -1,7 +1,7 @@
 // Package client provides public access to the notification daemon socket API.
 package client
 
-import "toolkit/apps/notification/internal"
+import "goact/apps/notification/internal"
 
 // DefaultSocketPath is the default Unix socket used by notification-daemon.
 const DefaultSocketPath = internal.DefaultSocketPath

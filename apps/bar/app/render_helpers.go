@@ -1,9 +1,9 @@
 package app
 
 import (
-	"toolkit/flex"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/styles"
+	"goact/ui"
 )
 
 // errorRow returns a shared error display: red icon + "ERR" label.

@@ -36,16 +36,16 @@ This section records the selected option-1 decisions and supersedes conflicting 
 
 ### Package Map
 
-- `toolkit/core`: contracts, lifecycle state, event routing, focus/capture, scheduler interfaces, layout contracts, render command contracts, semantic tree contracts, diagnostics, and capability types.
-- `toolkit/component`: component base, lifecycle hooks, props boxing, instance identity, signal ownership, children resolution.
-- `toolkit/signal`: reactive signals, dependency tracking, dirty marking, batching.
-- `toolkit/layout`: headless measurement/layout implementation over core contracts.
-- `toolkit/render`: pure render command/draw-op types and resource handles only.
-- `toolkit/renderer/*`: backend command consumers. Examples: `terminal`, `canvas`, `opengl`, `webgl`, `fake`.
-- `toolkit/adapter/*`: platform service providers. Examples: `terminal`, `x11`, `wayland`, `web`, `mobile`, `fake`.
-- `toolkit/plugin`: typed plugin registry and deterministic plugin graph resolver.
-- `toolkit/headless/*`: reusable domain/model/reducer/service packages with no UI or platform imports.
-- `toolkit/testkit`: fake clock, scheduler, text metrics, resource loader, clipboard, input source, renderer recorder, accessibility sink, diagnostics sink, and capability profiles.
+- `goact/core`: contracts, lifecycle state, event routing, focus/capture, scheduler interfaces, layout contracts, render command contracts, semantic tree contracts, diagnostics, and capability types.
+- `goact/component`: component base, lifecycle hooks, props boxing, instance identity, signal ownership, children resolution.
+- `goact/signal`: reactive signals, dependency tracking, dirty marking, batching.
+- `goact/layout`: headless measurement/layout implementation over core contracts.
+- `goact/render`: pure render command/draw-op types and resource handles only.
+- `goact/renderer/*`: backend command consumers. Examples: `terminal`, `canvas`, `opengl`, `webgl`, `fake`.
+- `goact/adapter/*`: platform service providers. Examples: `terminal`, `x11`, `wayland`, `web`, `mobile`, `fake`.
+- `goact/plugin`: typed plugin registry and deterministic plugin graph resolver.
+- `goact/headless/*`: reusable domain/model/reducer/service packages with no UI or platform imports.
+- `goact/testkit`: fake clock, scheduler, text metrics, resource loader, clipboard, input source, renderer recorder, accessibility sink, diagnostics sink, and capability profiles.
 
 ### Frame Pipeline and Performance
 
@@ -392,7 +392,7 @@ func (b *Binding) OnChange(func(State))    // registers a component-local listen
 
 ### Data Contract: image.Props
 
-**Purpose:** Image props stored in `RenderNode.Props` when `Kind == KindImage`. Owned by `toolkit/image` package.
+**Purpose:** Image props stored in `RenderNode.Props` when `Kind == KindImage`. Owned by `goact/image` package.
 
 | Field | Type   | Description           |
 | ----- | ------ | --------------------- |
@@ -812,7 +812,7 @@ type ChildRender struct { Key string; Tree *RenderTree }
 
 ### Interface Contract: DSL Component / Element
 
-**Purpose:** Author-facing element tree construction. Element constructors live in `toolkit/dsl` alongside render node constructors, but names MUST be distinct because Go does not support function overloading. `Element` itself is defined in `toolkit/render` (the leaf package) to avoid circular imports between `dsl` and `component`.
+**Purpose:** Author-facing element tree construction. Element constructors live in `goact/dsl` alongside render node constructors, but names MUST be distinct because Go does not support function overloading. `Element` itself is defined in `goact/render` (the leaf package) to avoid circular imports between `dsl` and `component`.
 
 ```go
 // New returns an Element for a component instance. Key defaults to type name if empty.
@@ -1393,12 +1393,12 @@ func (c *CardComponent) Render(ctx context.Context, ch Children) ([]*RenderNode,
 
 ## DSL Syntax Sugar
 
-**Purpose:** Terse, type-safe constructor functions for building `*RenderNode` trees inside `Render()`. Separated from `render.RenderNode` (pure data) via `toolkit/dsl` package.
+**Purpose:** Terse, type-safe constructor functions for building `*RenderNode` trees inside `Render()`. Separated from `render.RenderNode` (pure data) via `goact/dsl` package.
 
-### Package: `toolkit/dsl`
+### Package: `goact/dsl`
 
 ```
-toolkit/dsl/
+goact/dsl/
     node.go          // Text, Button, Image, InputField, Rect (render leaf nodes)
     element.go       // New, MountCol, MountRow (element tree — layout lives here)
     options.go       // Option type, WithStyle, OnClick, etc.
@@ -1532,14 +1532,14 @@ A typical component `Render()` file imports:
 
 ```go
 import (
-    "toolkit/dsl"
-    "toolkit/render"    // ActionID
-    "toolkit/styles"    // Color, Style
-    "toolkit/component" // Children (passed to Render)
+    "goact/dsl"
+    "goact/render"    // ActionID
+    "goact/styles"    // Color, Style
+    "goact/component" // Children (passed to Render)
 )
 ```
 
-Additional imports per component needs: `toolkit/input` (for `State`, `Binding`, `NewBinding`, `Props`), `toolkit/hooks` (for lifecycle marker interfaces).
+Additional imports per component needs: `goact/input` (for `State`, `Binding`, `NewBinding`, `Props`), `goact/hooks` (for lifecycle marker interfaces).
 
 ### Lint Enforcement
 
@@ -1550,11 +1550,11 @@ Additional imports per component needs: `toolkit/input` (for `State`, `Binding`,
 ### Package Dependency Graph
 
 ```
-toolkit/dsl → render, styles, input, component
-toolkit/theme → core, render, styles
-toolkit/component → core, render, signal, hooks, children
-toolkit/hooks → core, render (for Event, RenderNode)
-toolkit/children → render
+goact/dsl → render, styles, input, component
+goact/theme → core, render, styles
+goact/component → core, render, signal, hooks, children
+goact/hooks → core, render (for Event, RenderNode)
+goact/children → render
 
 No circular dependencies. render remains pure data and does not import adapters/renderers/platform packages.
 ```
@@ -1691,7 +1691,7 @@ No circular dependencies. render remains pure data and does not import adapters/
 - [ ] `Render(ctx, Children)` is pure and deterministic; returns `[]*RenderNode` leaf nodes; framework wraps into `*RenderTree`
 - [ ] Layout structure (Row/Col) is element-tree-only via `MountRow`/`MountCol`
 - [ ] Render tree contains no closures; all actions are `ActionID` strings
-- [ ] DSL package (`toolkit/dsl`) provides type-safe constructors for leaf render nodes AND element tree (`MountCol`, `MountRow`)
+- [ ] DSL package (`goact/dsl`) provides type-safe constructors for leaf render nodes AND element tree (`MountCol`, `MountRow`)
 - [ ] Theme resolution uses injected resolver; no global mutable active theme; DSL constructors do not read theme
 - [ ] Nil children filtered automatically in element tree constructors
 - [ ] Inapplicable options logged (dev) / silently skipped (prod)
@@ -1702,7 +1702,7 @@ No circular dependencies. render remains pure data and does not import adapters/
 - [ ] Click events bubble; Input/Submit/Paste/Key events direct only
 - [ ] Framework owns focus; click-to-focus before click dispatch
 - [ ] Auto-blur when focused target disappears
-- [ ] Input controlled via signals; mutations through `toolkit/input` pure functions
+- [ ] Input controlled via signals; mutations through `goact/input` pure functions
 - [ ] Disabled input: no focus, no mutation. ReadOnly: caret ok, mutation blocked.
 - [ ] Number input filters to 0-9, -, .
 - [ ] `Event.PreventDefault()` blocks built-in shortcuts for KeyDown

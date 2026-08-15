@@ -4,12 +4,12 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"toolkit/components"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/components"
+	"goact/flex"
+	"goact/render"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 // paneSide identifies which side of the diff a pane renders.

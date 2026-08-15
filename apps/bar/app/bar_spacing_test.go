@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	barapp "toolkit/apps/bar/app"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/ui"
+	barapp "goact/apps/bar/app"
+	"goact/flex"
+	"goact/render"
+	"goact/ui"
 )
 
 func TestBarMetricComponentsDSLApplyPadding(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"github.com/BurntSushi/xgb/randr"
 	"github.com/BurntSushi/xgb/xproto"
 
-	appservices "toolkit/apps/bar/app/services"
+	appservices "goact/apps/bar/app/services"
 )
 
 // x11MonitorService queries connected displays via RandR and delivers

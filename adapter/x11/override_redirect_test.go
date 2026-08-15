@@ -8,8 +8,8 @@ import (
 
 	"github.com/BurntSushi/xgb/xproto"
 
-	"toolkit/core"
-	"toolkit/testkit"
+	"goact/core"
+	"goact/testkit"
 )
 
 // startPopupHarnessOrSkip starts an Xvfb harness for override-redirect

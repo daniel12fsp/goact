@@ -2,13 +2,13 @@ package headless
 
 import (
 	"bytes"
+	"goact/ferror"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
-	"toolkit/ferror"
 
-	adapter "toolkit/adapter/headless"
+	adapter "goact/adapter/headless"
 )
 
 var errInvalidImageDimensions = ferror.Sentinel("headless", "EncodePNG", "invalid_dims")

@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	headlessdriver "toolkit/adapter/headless"
-	searchtower "toolkit/apps/searchtower/app"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/ui"
+	headlessdriver "goact/adapter/headless"
+	searchtower "goact/apps/searchtower/app"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/ui"
 )
 
 func TestSearchTowerStartupHeadlessCentersInExplicitMonitor(t *testing.T) {

@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/notification/daemon"
-	"toolkit/apps/notification/internal"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/apps/notification/daemon"
+	"goact/apps/notification/internal"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 func newTestApp() *App {

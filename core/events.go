@@ -1,6 +1,6 @@
 package core
 
-import "toolkit/render"
+import "goact/render"
 
 // EventPayload is the sealed interface for all event data payloads.
 type EventPayload interface {

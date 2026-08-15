@@ -1,6 +1,6 @@
 package components
 
-import "toolkit/styles"
+import "goact/styles"
 
 // Style is a sparse style override. Nil fields inherit the component default;
 // non-nil fields replace the default, including explicit zero values.

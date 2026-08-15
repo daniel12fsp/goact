@@ -6,13 +6,13 @@ import (
 	"runtime"
 	"testing"
 
-	automation "toolkit/automation/v2"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/testkit"
-	"toolkit/ui"
+	automation "goact/automation/v2"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/testkit"
+	"goact/ui"
 )
 
 func pkgDir() string {

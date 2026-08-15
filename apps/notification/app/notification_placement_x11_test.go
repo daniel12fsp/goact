@@ -10,10 +10,10 @@ import (
 
 	"github.com/BurntSushi/xgb/xproto"
 
-	x11driver "toolkit/adapter/x11"
-	notif "toolkit/apps/notification/app"
-	"toolkit/core"
-	"toolkit/testkit"
+	x11driver "goact/adapter/x11"
+	notif "goact/apps/notification/app"
+	"goact/core"
+	"goact/testkit"
 )
 
 // TestNotificationStartupX11IsCenteredAndPinned verifies the notification GUI

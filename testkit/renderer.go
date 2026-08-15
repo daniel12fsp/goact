@@ -2,7 +2,7 @@ package testkit
 
 import (
 	"fmt"
-	"toolkit/render"
+	"goact/render"
 )
 
 // Renderer records frames for deterministic testing.

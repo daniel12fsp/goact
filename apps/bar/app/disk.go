@@ -3,9 +3,9 @@ package app
 import (
 	"fmt"
 
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 )
 
 // Disk renders disk usage for a configured mount point.

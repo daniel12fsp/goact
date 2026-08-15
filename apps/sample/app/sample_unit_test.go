@@ -3,8 +3,8 @@ package app_test
 import (
 	"testing"
 
-	sampleapp "toolkit/apps/sample/app"
-	"toolkit/ui"
+	sampleapp "goact/apps/sample/app"
+	"goact/ui"
 )
 
 // ── SampleCount ──

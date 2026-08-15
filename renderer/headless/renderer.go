@@ -9,13 +9,13 @@ import (
 	"strings"
 	"sync"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/font"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/styles"
+	adapter "goact/adapter/headless"
+	"goact/core"
+	"goact/flex"
+	"goact/font"
+	"goact/layout"
+	"goact/render"
+	"goact/styles"
 )
 
 // SelectionHighlightColor is the colour used for selected text background.

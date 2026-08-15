@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	renderhless "toolkit/renderer/headless"
-	"toolkit/testkit"
+	renderhless "goact/renderer/headless"
+	"goact/testkit"
 )
 
 type notificationFixture struct {

@@ -1,6 +1,6 @@
 package core
 
-import "toolkit/cursor"
+import "goact/cursor"
 
 // CursorShape is a type alias for cursor.Shape, re-exported so consumers
 // depend on the core contract layer rather than the cursor package directly.

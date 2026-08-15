@@ -3,7 +3,7 @@ package v2
 import (
 	"fmt"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 const eventSource = "automation/v2"

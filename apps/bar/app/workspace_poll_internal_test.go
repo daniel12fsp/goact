@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"toolkit/apps/bar/app/services"
+	"goact/apps/bar/app/services"
 )
 
 type workspacePollService struct {

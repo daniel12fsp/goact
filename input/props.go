@@ -1,8 +1,8 @@
 package input
 
 import (
-	"toolkit/core"
-	"toolkit/styles"
+	"goact/core"
+	"goact/styles"
 )
 
 // Alignment controls horizontal text anchoring when input content fits.

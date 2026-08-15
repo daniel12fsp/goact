@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/bar/calendar"
+	"goact/apps/bar/calendar"
 )
 
 func writeConfig(t *testing.T, body string) string {

@@ -3,7 +3,7 @@ package image
 import (
 	"testing"
 
-	"toolkit/ui"
+	"goact/ui"
 )
 
 type componentFakeProvider struct {

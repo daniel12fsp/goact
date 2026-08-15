@@ -1,11 +1,11 @@
 package headless
 
 import (
+	"goact/ferror"
 	"sync"
 	"time"
-	"toolkit/ferror"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // defaultDPI is the standard monitor DPI used when no explicit DPI is set.

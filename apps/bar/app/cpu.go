@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/signal"
+	"goact/ui"
 )
 
 // CPU renders CPU usage from signals.

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode"
 
-	"toolkit/ferror"
-	"toolkit/font"
+	"goact/ferror"
+	"goact/font"
 )
 
 const (

@@ -6,11 +6,11 @@ import (
 	"errors"
 	"testing"
 
-	x11driver "toolkit/adapter/x11"
-	automation "toolkit/automation/v2"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/testkit"
+	x11driver "goact/adapter/x11"
+	automation "goact/automation/v2"
+	"goact/core"
+	"goact/flex"
+	"goact/testkit"
 )
 
 func TestShortEditorTwoColumnSurvivesX11Framebuffer(t *testing.T) {

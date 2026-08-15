@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	headlessdriver "toolkit/adapter/headless"
-	"toolkit/core"
-	"toolkit/flex"
-	renderhless "toolkit/renderer/headless"
-	"toolkit/signal"
-	"toolkit/styles"
-	"toolkit/ui"
+	headlessdriver "goact/adapter/headless"
+	"goact/core"
+	"goact/flex"
+	renderhless "goact/renderer/headless"
+	"goact/signal"
+	"goact/styles"
+	"goact/ui"
 )
 
 type asyncSnapshotApp struct {

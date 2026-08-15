@@ -1,10 +1,10 @@
 package x11
 
 import (
+	"goact/ferror"
 	"time"
-	"toolkit/ferror"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // Sentinel errors for the X11 extension seam layer.

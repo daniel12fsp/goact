@@ -3,7 +3,7 @@ package flex
 import (
 	"testing"
 
-	"toolkit/render"
+	"goact/render"
 )
 
 func TestRowCopiesChildItemMetadataToStoredChildren(t *testing.T) {

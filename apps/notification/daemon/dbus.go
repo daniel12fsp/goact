@@ -7,7 +7,7 @@ import (
 	"syscall"
 	"time"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 
 	"github.com/godbus/dbus/v5"
 )

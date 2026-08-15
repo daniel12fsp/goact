@@ -3,8 +3,8 @@ package components
 import (
 	"testing"
 
-	"toolkit/flex"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/ui"
 )
 
 func TestModalRenderWithDefaults(t *testing.T) {

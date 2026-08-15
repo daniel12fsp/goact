@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	barapp "toolkit/apps/bar/app"
-	"toolkit/ui"
+	barapp "goact/apps/bar/app"
+	"goact/ui"
 )
 
 func TestAppImplementsMountedLifecycle(t *testing.T) {

@@ -6,14 +6,14 @@ import (
 	"runtime"
 	"testing"
 
-	automation "toolkit/automation/v2"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/font"
-	toolkitimage "toolkit/image"
-	"toolkit/layout"
-	"toolkit/testkit"
-	"toolkit/ui"
+	automation "goact/automation/v2"
+	"goact/core"
+	"goact/flex"
+	"goact/font"
+	toolkitimage "goact/image"
+	"goact/layout"
+	"goact/testkit"
+	"goact/ui"
 )
 
 func shortEditorGoldenPath(name string) string {

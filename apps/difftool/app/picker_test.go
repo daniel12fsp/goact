@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"toolkit/components"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/ui"
+	"goact/components"
+	"goact/core"
+	"goact/flex"
+	"goact/ui"
 )
 
 // pickerTestTree builds a deterministic file tree used to drive picker

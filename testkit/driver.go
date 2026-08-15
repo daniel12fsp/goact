@@ -3,11 +3,11 @@
 //
 // Use testkit.Driver for fake platform behavior and testkit.Renderer for
 // fake frame recording. For offscreen headless rasterization use
-// toolkit/adapter/headless and toolkit/renderer/headless.
+// goact/adapter/headless and goact/renderer/headless.
 package testkit
 
 import (
-	"toolkit/core"
+	"goact/core"
 )
 
 const evtSourceTestkit = "testkit"

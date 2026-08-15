@@ -3,10 +3,10 @@ package headless
 import (
 	"testing"
 
-	adapter "toolkit/adapter/headless"
-	"toolkit/font"
-	"toolkit/layout"
-	"toolkit/styles"
+	adapter "goact/adapter/headless"
+	"goact/font"
+	"goact/layout"
+	"goact/styles"
 )
 
 // ---------------------------------------------------------------------------

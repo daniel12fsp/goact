@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/bar/calendar"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/apps/bar/calendar"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/styles"
+	"goact/ui"
 )
 
 // newTestPopup constructs a popup fixed at a known date. The clock is nil so

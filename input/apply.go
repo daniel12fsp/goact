@@ -1,10 +1,10 @@
 package input
 
 import (
-	"toolkit/ferror"
+	"goact/ferror"
 	"unicode"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 const (

@@ -5,7 +5,7 @@
 package terminal
 
 import (
-	"toolkit/adapter/terminal"
+	"goact/adapter/terminal"
 )
 
 // RenderInfo describes the rendering configuration derived from a terminal

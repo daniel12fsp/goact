@@ -1,6 +1,6 @@
 package x11
 
-import "toolkit/core"
+import "goact/core"
 
 // DefaultDPI is the standard dots-per-inch assumed when the X11 display
 // server does not report physical dimensions.

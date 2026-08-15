@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"toolkit/ferror"
+	"goact/ferror"
 )
 
 // TestWriteFile_Success round-trips bytes and verifies mode and no temp leftover.

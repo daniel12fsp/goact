@@ -7,6 +7,7 @@
 package system
 
 import (
+	"goact/ferror"
 	"image"
 	"math"
 	"os"
@@ -15,14 +16,13 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"toolkit/ferror"
 
 	gofont "golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 
-	tkfont "toolkit/font"
+	tkfont "goact/font"
 )
 
 // fontDirs returns the standard font directories for the current OS.

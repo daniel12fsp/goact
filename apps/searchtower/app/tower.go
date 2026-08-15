@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"toolkit/core"
-	"toolkit/ferror"
-	"toolkit/flex"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/core"
+	"goact/ferror"
+	"goact/flex"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 const (

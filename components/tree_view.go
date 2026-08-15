@@ -4,9 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"toolkit/flex"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/flex"
+	"goact/styles"
+	"goact/ui"
 )
 
 // TreeNode is a single node in the tree data structure.

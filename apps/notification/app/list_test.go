@@ -10,11 +10,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"toolkit/apps/notification/internal"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/styles"
-	"toolkit/ui"
+	"goact/apps/notification/internal"
+	"goact/core"
+	"goact/flex"
+	"goact/styles"
+	"goact/ui"
 )
 
 // --- node-tree walk helpers (assert on user-visible structure, not internals) ---

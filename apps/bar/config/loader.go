@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"toolkit/apps/bar/calendar"
+	"goact/apps/bar/calendar"
 )
 
 // File is the JSON shape of the calendars config file.

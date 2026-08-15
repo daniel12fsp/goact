@@ -4,16 +4,16 @@ import (
 	"context"
 	"testing"
 
-	adapter "toolkit/adapter/headless"
-	barapp "toolkit/apps/bar/app"
-	barappservices "toolkit/apps/bar/app/services"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/font"
-	toolkitimage "toolkit/image"
-	"toolkit/layout"
-	"toolkit/styles"
-	"toolkit/ui"
+	adapter "goact/adapter/headless"
+	barapp "goact/apps/bar/app"
+	barappservices "goact/apps/bar/app/services"
+	"goact/core"
+	"goact/flex"
+	"goact/font"
+	toolkitimage "goact/image"
+	"goact/layout"
+	"goact/styles"
+	"goact/ui"
 )
 
 // ──────────────────────────────────────────────────────────────────────────────

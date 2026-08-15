@@ -1,6 +1,6 @@
 package core
 
-import "toolkit/ferror"
+import "goact/ferror"
 
 // ResolveLaunchSizes resolves both width and height of a LaunchConfig.
 func (c LaunchConfig) ResolveLaunchSizes(baseWidth, baseHeight int) (widthPx, heightPx int, err error) {

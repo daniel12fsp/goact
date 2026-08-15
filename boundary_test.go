@@ -19,7 +19,7 @@ import (
 // are forbidden in that package. This enforces architectural layering.
 var forbiddenInPackage = map[string][]string{
 	// core must never import adapters, renderers, platform, or apps
-	"core": {"toolkit/adapter", "toolkit/renderer", "toolkit/platform", "toolkit/apps"},
+	"core": {"goact/adapter", "goact/renderer", "goact/platform", "goact/apps"},
 
 	// command directories must import only their wiring dependencies.
 	// They must NOT import renderer/x11 or adapter/x11 directly as
@@ -29,53 +29,53 @@ var forbiddenInPackage = map[string][]string{
 	"apps/sample": {},
 
 	// app subpackages must not import command packages or platform code
-	"apps/bar/app":    {"toolkit/apps/bar/main", "toolkit/adapter", "toolkit/renderer"},
-	"apps/sample/app": {"toolkit/apps/sample/main", "toolkit/adapter", "toolkit/renderer"},
+	"apps/bar/app":    {"goact/apps/bar/main", "goact/adapter", "goact/renderer"},
+	"apps/sample/app": {"goact/apps/sample/main", "goact/adapter", "goact/renderer"},
 
 	// component must not import adapters, renderers, or apps
-	"components": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"components": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// flex must not import adapters, renderers, or apps
-	"flex": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"flex": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// render (core render contracts) must not import adapter, renderer, apps
-	"render": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"render": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// signal must not import adapters, renderers, or apps
-	"signal": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"signal": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// styles must not import adapters, renderers, or apps
-	"styles": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"styles": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// layout must not import adapters, renderers, or apps
-	"layout": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"layout": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// font must not import adapters, renderers, or apps
-	"font": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"font": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 
 	// accessibility must not import renderer, adapter, or apps
-	"accessibility": {"toolkit/renderer", "toolkit/adapter", "toolkit/apps", "toolkit/platform"},
+	"accessibility": {"goact/renderer", "goact/adapter", "goact/apps", "goact/platform"},
 
 	// plugin must not import renderer, adapter, or apps
-	"plugin": {"toolkit/renderer", "toolkit/adapter/", "toolkit/apps", "toolkit/platform"},
+	"plugin": {"goact/renderer", "goact/adapter/", "goact/apps", "goact/platform"},
 
 	// input must not import renderer, adapter, or apps
-	"input": {"toolkit/renderer", "toolkit/adapter", "toolkit/apps", "toolkit/platform"},
+	"input": {"goact/renderer", "goact/adapter", "goact/apps", "goact/platform"},
 
 	// image must not import renderer, adapter, or apps
-	"image": {"toolkit/renderer", "toolkit/adapter", "toolkit/apps", "toolkit/platform"},
+	"image": {"goact/renderer", "goact/adapter", "goact/apps", "goact/platform"},
 
 	// theme must not import renderer, adapter, or apps
-	"theme": {"toolkit/renderer", "toolkit/adapter", "toolkit/apps", "toolkit/platform"},
+	"theme": {"goact/renderer", "goact/adapter", "goact/apps", "goact/platform"},
 
 	// testkit must not import renderer or adapter packages (it provides fakes)
-	"testkit": {"toolkit/adapter/", "toolkit/renderer/"},
+	"testkit": {"goact/adapter/", "goact/renderer/"},
 
 	// headless/bar must not import command directories
-	"headless/bar": {"toolkit/apps/bar/main", "toolkit/apps/sample", "toolkit/adapter/x11", "toolkit/renderer/x11"},
+	"headless/bar": {"goact/apps/bar/main", "goact/apps/sample", "goact/adapter/x11", "goact/renderer/x11"},
 
 	// dsl must not import adapters, renderers, or apps
-	"dsl": {"toolkit/adapter", "toolkit/renderer", "toolkit/apps", "toolkit/platform"},
+	"dsl": {"goact/adapter", "goact/renderer", "goact/apps", "goact/platform"},
 }
 
 // allowedCrossImports lists specific cross-package imports that are explicitly
@@ -83,8 +83,8 @@ var forbiddenInPackage = map[string][]string{
 // Format: "pkg:rawImport"
 var allowedCrossImports = map[string]bool{
 	// testkit uses headless adapter and renderer for snapshot operations
-	"testkit:toolkit/adapter/headless":  true,
-	"testkit:toolkit/renderer/headless": true,
+	"testkit:goact/adapter/headless":  true,
+	"testkit:goact/renderer/headless": true,
 }
 
 // repoRootBoundary caches the project root for boundary tests.
@@ -199,7 +199,7 @@ func TestImportBoundaries_AdapterPackagesAreIsolated(t *testing.T) {
 					if other == a {
 						continue
 					}
-					otherPath := "toolkit/adapter/" + other
+					otherPath := "goact/adapter/" + other
 					if strings.HasPrefix(raw, otherPath) {
 						// X11 adapter is allowed to import headless for PixelBuffer.
 						if a == "x11" && other == "headless" {
@@ -228,7 +228,7 @@ func TestImportBoundaries_RendererDoesNotImportOtherAdapter(t *testing.T) {
 		}
 
 		// Renderer/X is allowed to import adapter/X and adapter/headless.
-		allowOwn := "toolkit/adapter/" + r
+		allowOwn := "goact/adapter/" + r
 
 		fset := token.NewFileSet()
 		for _, fpath := range matches {
@@ -244,14 +244,14 @@ func TestImportBoundaries_RendererDoesNotImportOtherAdapter(t *testing.T) {
 					continue
 				}
 				// Allow shared headless PixelBuffer.
-				if raw == "toolkit/adapter/headless" {
+				if raw == "goact/adapter/headless" {
 					continue
 				}
 				for _, other := range renderers {
 					if other == r {
 						continue
 					}
-					otherPath := "toolkit/adapter/" + other
+					otherPath := "goact/adapter/" + other
 					if strings.HasPrefix(raw, otherPath) {
 						t.Errorf("renderer/%s imports adapter %q", r, raw)
 					}

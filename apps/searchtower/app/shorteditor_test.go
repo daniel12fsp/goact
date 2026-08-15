@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/input"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/input"
+	"goact/layout"
+	"goact/render"
+	"goact/ui"
 )
 
 // newShortTower builds a tower with a ShortMode whose enumerate path is

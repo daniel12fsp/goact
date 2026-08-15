@@ -2,10 +2,10 @@ package core_test
 
 import (
 	"fmt"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
 	"time"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
 )
 
 // emptyClock returns a fixed time for deterministic examples.

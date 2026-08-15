@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 func TestInputSequenceEmpty(t *testing.T) {

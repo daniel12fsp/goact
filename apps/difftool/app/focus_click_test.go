@@ -3,8 +3,8 @@ package app
 import (
 	"testing"
 
-	"toolkit/core"
-	"toolkit/render"
+	"goact/core"
+	"goact/render"
 )
 
 // TestClickPanelSetsFocus verifies click-to-focus for the diff panes.

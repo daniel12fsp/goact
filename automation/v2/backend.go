@@ -3,10 +3,10 @@ package v2
 import (
 	"os"
 
-	headlessdriver "toolkit/adapter/headless"
-	"toolkit/adapter/x11"
-	"toolkit/core"
-	"toolkit/testkit"
+	headlessdriver "goact/adapter/headless"
+	"goact/adapter/x11"
+	"goact/core"
+	"goact/testkit"
 )
 
 type ownedBackend struct {

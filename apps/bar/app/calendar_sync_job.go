@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"toolkit/apps/bar/calendar"
-	"toolkit/core"
+	"goact/apps/bar/calendar"
+	"goact/core"
 )
 
 const defaultCalendarSyncLogPath = "/tmp/calendar_sync.log"

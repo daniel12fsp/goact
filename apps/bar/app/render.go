@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/core"
+	"goact/flex"
+	"goact/signal"
+	"goact/ui"
 
-	"toolkit/apps/bar/app/services"
-	"toolkit/apps/bar/calendar"
+	"goact/apps/bar/app/services"
+	"goact/apps/bar/calendar"
 )
 
 // App is the signal-driven status bar application.

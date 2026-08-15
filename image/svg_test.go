@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"toolkit/core"
+	"goact/core"
 )
 
 // testSVG returns a minimal valid SVG string.

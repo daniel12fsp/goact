@@ -1,8 +1,8 @@
 // Package core — error.go provides core-specific error constructors
-// that delegate to the framework error types in toolkit/ferror.
+// that delegate to the framework error types in goact/ferror.
 package core
 
-import "toolkit/ferror"
+import "goact/ferror"
 
 // ErrInvalidConfig returns a FrameError for invalid configuration.
 func ErrInvalidConfig(msg string) error {

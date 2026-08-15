@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 )
 
 // Run starts the notification daemon: D-Bus service + Unix socket server.

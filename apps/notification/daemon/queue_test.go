@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 )
 
 func TestQueueNew(t *testing.T) {

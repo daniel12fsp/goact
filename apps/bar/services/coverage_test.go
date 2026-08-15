@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	barapp "toolkit/apps/bar/app/services"
-	"toolkit/core"
+	barapp "goact/apps/bar/app/services"
+	"goact/core"
 )
 
 // fakeRunner routes commands by "name args[0]" to canned output or error.

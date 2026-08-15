@@ -13,17 +13,17 @@ import (
 // forbiddenPrefixes lists import paths that core must never depend on.
 // These represent architectural layers that must sit below or beside core.
 var forbiddenPrefixes = []string{
-	"toolkit/adapter",
-	"toolkit/renderer",
-	"toolkit/renderer/x11",
-	"toolkit/platform",
-	"toolkit/apps",
+	"goact/adapter",
+	"goact/renderer",
+	"goact/renderer/x11",
+	"goact/platform",
+	"goact/apps",
 }
 
 // allowedCoreImports lists the only packages core may import (directly or
 // transitively) besides stdlib. Any import outside this set triggers a failure.
 var allowedCoreImports = []string{
-	"toolkit/layout",
+	"goact/layout",
 }
 
 // repoRoot returns the module root directory by walking up from the test
@@ -259,7 +259,7 @@ func TestAdapterPackagesDontImportEachOther(t *testing.T) {
 					if other == a {
 						continue
 					}
-					otherPath := "toolkit/adapter/" + other
+					otherPath := "goact/adapter/" + other
 					if strings.HasPrefix(raw, otherPath) {
 						t.Errorf("adapter/%s imports %q", a, raw)
 					}
@@ -279,7 +279,7 @@ func TestRendererDoesNotImportAdapter(t *testing.T) {
 	root := repoRoot()
 	// Each renderer may import its own matching adapter package.
 	allowSelf := map[string]string{
-		"terminal": "toolkit/adapter/terminal",
+		"terminal": "goact/adapter/terminal",
 	}
 
 	rendererDirs := []string{"headless", "terminal", "x11"}
@@ -310,8 +310,8 @@ func TestRendererDoesNotImportAdapter(t *testing.T) {
 				}
 				// Only forbid adapter/ packages, not adapter/headless
 				// (headless PixelBuffer is shared).
-				if strings.HasPrefix(raw, "toolkit/adapter/") &&
-					!strings.HasPrefix(raw, "toolkit/adapter/headless") {
+				if strings.HasPrefix(raw, "goact/adapter/") &&
+					!strings.HasPrefix(raw, "goact/adapter/headless") {
 					t.Errorf("renderer/%s imports adapter package %q", r, raw)
 				}
 			}

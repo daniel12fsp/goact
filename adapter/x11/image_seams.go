@@ -1,8 +1,8 @@
 package x11
 
 import (
-	"toolkit/core"
-	"toolkit/ferror"
+	"goact/core"
+	"goact/ferror"
 )
 
 // Sentinel errors for the X11 image seam layer.

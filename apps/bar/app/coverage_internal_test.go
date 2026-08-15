@@ -5,10 +5,10 @@ import (
 	"io"
 	"testing"
 
-	"toolkit/apps/bar/app/services"
-	"toolkit/apps/bar/calendar"
-	"toolkit/core"
-	"toolkit/ui"
+	"goact/apps/bar/app/services"
+	"goact/apps/bar/calendar"
+	"goact/core"
+	"goact/ui"
 )
 
 // recordingWMService records workspace interactions for click-driven tests.

@@ -3,7 +3,7 @@ package headless
 import (
 	"testing"
 
-	adapter "toolkit/adapter/headless"
+	adapter "goact/adapter/headless"
 )
 
 // ---------------------------------------------------------------------------

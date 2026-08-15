@@ -5,15 +5,15 @@ import (
 	"sync"
 	"time"
 
-	"toolkit/apps/notification/internal"
+	"goact/apps/notification/internal"
 
-	"toolkit/components"
-	"toolkit/core"
-	"toolkit/ferror"
-	"toolkit/flex"
-	toolkitimage "toolkit/image"
-	"toolkit/signal"
-	"toolkit/ui"
+	"goact/components"
+	"goact/core"
+	"goact/ferror"
+	"goact/flex"
+	toolkitimage "goact/image"
+	"goact/signal"
+	"goact/ui"
 )
 
 const (

@@ -1,6 +1,6 @@
 package theme
 
-import "toolkit/styles"
+import "goact/styles"
 
 // Resolver resolves theme-dependent values at runtime.
 type Resolver interface {

@@ -2,9 +2,9 @@
 package render
 
 import (
-	"toolkit/cursor"
-	"toolkit/styles"
-	"toolkit/theme"
+	"goact/cursor"
+	"goact/styles"
+	"goact/theme"
 )
 
 // Status is a bitmask of component interaction states.

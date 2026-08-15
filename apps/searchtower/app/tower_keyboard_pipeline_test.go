@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	searchtower "toolkit/apps/searchtower/app"
-	"toolkit/core"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/signal"
-	"toolkit/ui"
+	searchtower "goact/apps/searchtower/app"
+	"goact/core"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/signal"
+	"goact/ui"
 )
 
 const kbIntVPWidth = 640.0

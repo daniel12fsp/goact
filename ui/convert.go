@@ -7,11 +7,11 @@ import (
 	"hash/fnv"
 	"sync"
 
-	"toolkit/ferror"
-	"toolkit/flex"
-	"toolkit/layout"
-	"toolkit/render"
-	"toolkit/styles"
+	"goact/ferror"
+	"goact/flex"
+	"goact/layout"
+	"goact/render"
+	"goact/styles"
 )
 
 // ImageLoader loads pixel data from a source path.

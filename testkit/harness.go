@@ -3,8 +3,8 @@ package testkit
 import (
 	"time"
 
-	"toolkit/core"
-	"toolkit/render"
+	"goact/core"
+	"goact/render"
 )
 
 // Harness bundles deterministic testkit components for convenient setup

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	headless "toolkit/renderer/headless"
+	headless "goact/renderer/headless"
 )
 
 // TestAssertPNGGolden_MissingBaseline rejects missing baselines by default.

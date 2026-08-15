@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	headless "toolkit/adapter/headless"
-	"toolkit/core"
-	"toolkit/render"
+	headless "goact/adapter/headless"
+	"goact/core"
+	"goact/render"
 )
 
 // ──────────────────────────────────────────────
