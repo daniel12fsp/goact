@@ -66,8 +66,10 @@ func metricRow(
 ) *module.RenderTree {
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type:  module.NodeContainer,
-			Style: SegmentContainerStyle(padding, segment),
+			Type:         module.NodeContainer,
+			Style:        SegmentContainerStyle(padding, segment),
+			EventPayload: payload,
+			Interactive:  interactive,
 			Children: []*module.Node{
 				{
 					Type:     module.NodeImage,
@@ -110,7 +112,7 @@ func ErrorRow(padding [4]int, iconSrc string, icon string, text string) *module.
 					ImageAlt: icon,
 					Text:     icon,
 					Style: module.Style{
-						Color:   MustColorPtrFromHex("#ffffffff"),
+						Color:   MustColorPtrFromHex("#ff6464ff"),
 						Padding: [4]int{0, 5, 0, 0},
 					},
 				},

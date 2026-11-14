@@ -18,6 +18,10 @@ func TestMetricRow(t *testing.T) {
 	if len(tree.Root.Children) != 2 {
 		t.Fatalf("expected 2 children, got %d", len(tree.Root.Children))
 	}
+	// Container should be non-interactive for MetricRow
+	if tree.Root.Interactive || tree.Root.EventPayload != "" {
+		t.Error("expected non-interactive container for MetricRow")
+	}
 	// First child should be image
 	if tree.Root.Children[0].Type != module.NodeImage {
 		t.Errorf("expected image node, got type %d", tree.Root.Children[0].Type)
@@ -42,6 +46,13 @@ func TestInteractiveMetricRow(t *testing.T) {
 	tree := InteractiveMetricRow(padding, segment, "test.svg", "T", "42%", fg, 14, 12, "toggle")
 	if tree.Root == nil {
 		t.Fatal("expected non-nil root")
+	}
+	// Container should be interactive so clicks on the icon area dispatch
+	if !tree.Root.Interactive {
+		t.Error("expected interactive container for InteractiveMetricRow")
+	}
+	if tree.Root.EventPayload != "toggle" {
+		t.Errorf("expected container payload 'toggle', got %q", tree.Root.EventPayload)
 	}
 	textNode := tree.Root.Children[1]
 	if !textNode.Interactive {

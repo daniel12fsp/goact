@@ -398,12 +398,12 @@ func TestDropdownNilItems(t *testing.T) {
 // SearchTower
 
 func TestSearchTower(t *testing.T) {
-	el := SearchTower(map[string]any{"defaultTab": "drun"})
+	el := SearchTower(map[string]any{"defaultTab": "desktop"})
 	if el.Type != "searchtower" {
 		t.Fatalf("type = %q, want searchtower", el.Type)
 	}
-	if el.GetProp("defaultTab") != "drun" {
-		t.Fatalf("defaultTab = %v, want drun", el.GetProp("defaultTab"))
+	if el.GetProp("defaultTab") != "desktop" {
+		t.Fatalf("defaultTab = %v, want desktop", el.GetProp("defaultTab"))
 	}
 }
 
@@ -449,12 +449,12 @@ func TestScrollableNoChildren(t *testing.T) {
 // Tab
 
 func TestTab(t *testing.T) {
-	el := Tab("drun", map[string]any{"label": "Apps"})
+	el := Tab("desktop", map[string]any{"label": "Apps"})
 	if el.Type != "tab" {
 		t.Fatalf("type = %q, want tab", el.Type)
 	}
-	if el.GetProp("name") != "drun" {
-		t.Fatalf("name = %v, want drun", el.GetProp("name"))
+	if el.GetProp("name") != "desktop" {
+		t.Fatalf("name = %v, want desktop", el.GetProp("name"))
 	}
 }
 

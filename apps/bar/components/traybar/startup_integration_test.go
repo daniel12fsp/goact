@@ -460,3 +460,95 @@ func TestStartupFlow_DefaultConfig(t *testing.T) {
 		t.Error("shouldRender should return false when IsPrimary is not set")
 	}
 }
+
+// TestStartupFlow_SameInstanceRestart verifies that a Module can survive a
+// full Stop → Start → Render cycle on the same instance without the
+// initRetryBackoff gate blocking re-init.
+func TestStartupFlow_SameInstanceRestart(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
+	// --- First lifecycle: start with window, render ---
+	host1 := &mockModuleHost{window: nil, barHeight: 30}
+	if err := mod.Start(context.Background(), host1); err != nil {
+		t.Fatalf("Start (first) error: %v", err)
+	}
+
+	// Simulate window becoming available, then a successful init.
+	// Set a mock tray host directly to simulate the post-init state.
+	mockHost1 := newMockTrayHost()
+	mockHost1.owning = true
+	mod.trayHost = mockHost1
+
+	tree1, err := mod.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render (first) error: %v", err)
+	}
+	if tree1 == nil {
+		t.Fatal("expected non-nil tree after first init")
+	}
+
+	// --- Stop ---
+	if err := mod.Stop(); err != nil {
+		t.Fatalf("Stop error: %v", err)
+	}
+
+	// Verify clean state: stopped, no host, no conn, backoff cleared.
+	mod.mu.RLock()
+	isStopped := mod.stopped
+	trayNil := mod.trayHost == nil
+	connNil := mod.ownConn == nil
+	backoffZero := mod.lastInitAttempt.IsZero()
+	mod.mu.RUnlock()
+
+	if !isStopped {
+		t.Error("expected stopped=true")
+	}
+	if !trayNil {
+		t.Error("expected trayHost=nil")
+	}
+	if !connNil {
+		t.Error("expected ownConn=nil")
+	}
+	if !backoffZero {
+		t.Error("expected lastInitAttempt to be zero after Stop")
+	}
+
+	// --- Second lifecycle: restart ---
+	host2 := &mockModuleHost{window: nil, barHeight: 30}
+	if err := mod.Start(context.Background(), host2); err != nil {
+		t.Fatalf("Start (second) error: %v", err)
+	}
+
+	if mod.stopped {
+		t.Error("expected stopped=false after restart")
+	}
+
+	// Render should work (produces "No Tray" since X11 isn't available).
+	tree2, err := mod.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render (second) error: %v", err)
+	}
+	if tree2 == nil || tree2.Root == nil {
+		t.Fatal("expected non-nil tree after restart")
+	}
+	text := extractNodeText(tree2.Root)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got '%s'", text)
+	}
+
+	// Now simulate window available → set owning host → render should work.
+	mockHost2 := newMockTrayHost()
+	mockHost2.owning = true
+	mod.trayHost = mockHost2
+
+	tree3, err := mod.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render (second, with host) error: %v", err)
+	}
+	if tree3 == nil || tree3.Root == nil {
+		t.Fatal("expected non-nil tree with owning host")
+	}
+
+	_ = mod.Stop()
+}

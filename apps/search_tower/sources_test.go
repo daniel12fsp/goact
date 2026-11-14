@@ -9,24 +9,20 @@ import (
 func TestBuildSources_CreatesConfiguredTabs(t *testing.T) {
 	config := Config{
 		Tabs: []Tab{
-			{ID: "drun", Type: TabTypeDrun},
-			{ID: "window", Type: TabTypeWindow},
-			{ID: "run", Type: TabTypeRun},
+			{ID: "desktop", Type: TabTypeDesktop},
+			{ID: "path", Type: TabTypePath},
 		},
-		DefaultTab: "drun",
+		DefaultTab: "desktop",
 	}
 
 	sources := BuildSources(config, nil)
-	if len(sources) != 3 {
-		t.Fatalf("source len = %d, want 3", len(sources))
+	if len(sources) != 2 {
+		t.Fatalf("source len = %d, want 2", len(sources))
 	}
-	if sources["drun"] == nil {
-		t.Fatal("expected drun source")
+	if sources["desktop"] == nil {
+		t.Fatal("expected desktop source")
 	}
-	if sources["window"] == nil {
-		t.Fatal("expected window source")
-	}
-	if sources["run"] == nil {
+	if sources["path"] == nil {
 		t.Fatal("expected run source")
 	}
 }
@@ -39,7 +35,7 @@ func (stubTabSource) OnSelect(tabs.TabItem)        {}
 
 func TestTabSourceFactoryFunc_NilReceiver(t *testing.T) {
 	var f TabSourceFactoryFunc = nil
-	got := f.Create(Tab{ID: "x", Type: TabTypeDrun}, nil, nil)
+	got := f.Create(Tab{ID: "x", Type: TabTypeDesktop}, nil, nil)
 	if got != nil {
 		t.Fatalf("Create with nil function = %v, want nil", got)
 	}
@@ -56,27 +52,23 @@ func TestDefaultTabSourceFactory_UnknownTabType(t *testing.T) {
 func TestBuildSourcesWithFactory_NilFactoryUsesDefault(t *testing.T) {
 	config := Config{
 		Tabs: []Tab{
-			{ID: "drun", Type: TabTypeDrun},
-			{ID: "window", Type: TabTypeWindow},
+			{ID: "desktop", Type: TabTypeDesktop},
 		},
-		DefaultTab: "drun",
+		DefaultTab: "desktop",
 	}
 
 	sources := BuildSourcesWithFactory(config, nil, nil)
-	if len(sources) != 2 {
-		t.Fatalf("source len = %d, want 2", len(sources))
+	if len(sources) != 1 {
+		t.Fatalf("source len = %d, want 1", len(sources))
 	}
-	if sources["drun"] == nil {
-		t.Fatal("expected drun source from default factory")
-	}
-	if sources["window"] == nil {
-		t.Fatal("expected window source from default factory")
+	if sources["desktop"] == nil {
+		t.Fatal("expected desktop source from default factory")
 	}
 }
 
 func TestBuildSourcesWithFactory_UsesCustomFactory(t *testing.T) {
 	config := Config{
-		Tabs: []Tab{{ID: "x", Type: TabTypeRun}},
+		Tabs: []Tab{{ID: "x", Type: TabTypePath}},
 	}
 
 	called := false

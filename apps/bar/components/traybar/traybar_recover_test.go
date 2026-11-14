@@ -3,6 +3,7 @@ package traybar
 import (
 	"context"
 	"testing"
+	"time"
 
 	module "bar/components"
 	displayer "toolkit/displayer"
@@ -189,7 +190,7 @@ func TestRender_StateTransition(t *testing.T) {
 
 // --- Render: state transition from no_tray to tray_busy ---
 
-func TestRender_NoTrayToTrayBusyTransition(t *testing.T) {
+func TestRender_NoTrayToNonOwningTeardown(t *testing.T) {
 	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
@@ -200,21 +201,28 @@ func TestRender_NoTrayToTrayBusyTransition(t *testing.T) {
 		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
 
-	// Add non-owning host → 'Tray Busy'
+	// Add non-owning host → resolveTrayHost tears it down,
+	// re-init fails (no X11 in test) → 'No Tray' again.
 	mockHost := newMockTrayHost()
 	mockHost.owning = false
 	mod.trayHost = mockHost
 
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
 	tree, _ = mod.Render(context.Background())
 	text = extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("expected 'Tray Busy', got '%s'", text)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray' after teardown + re-init fail, got '%s'", text)
+	}
+	if !closed {
+		t.Error("expected Close to be called on non-owning host")
 	}
 }
 
-// --- Render: state transition from tray_busy to no_icons ---
+// --- Render: non-owning host torn down; then owning host set externally ---
 
-func TestRender_TrayBusyToNoIconsTransition(t *testing.T) {
+func TestRender_NonOwningTornDownThenOwningSet(t *testing.T) {
 	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
@@ -222,19 +230,27 @@ func TestRender_TrayBusyToNoIconsTransition(t *testing.T) {
 	mockHost.owning = false
 	mod.trayHost = mockHost
 
-	// Tray Busy
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
+	// Non-owning → torn down → 'No Tray'
 	tree, _ := mod.Render(context.Background())
+	if !closed {
+		t.Error("expected non-owning host to be torn down")
+	}
 	text := extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("expected 'Tray Busy', got '%s'", text)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
 
-	// Now own but no icons → zero-width
-	mockHost.owning = true
+	// Now set an owning host → should render normally.
+	mockHost2 := newMockTrayHost()
+	mockHost2.owning = true
+	mod.trayHost = mockHost2
 
 	tree, _ = mod.Render(context.Background())
 	if tree.Root.Style.Width != 0 {
-		t.Errorf("expected width 0, got %d", tree.Root.Style.Width)
+		t.Errorf("expected width 0 (no icons), got %d", tree.Root.Style.Width)
 	}
 }
 
@@ -243,5 +259,167 @@ func TestRender_TrayBusyToNoIconsTransition(t *testing.T) {
 func TestTraybar_DefExists(t *testing.T) {
 	if Traybar.ComponentName() != "traybar" {
 		t.Errorf("expected 'traybar', got '%s'", Traybar.ComponentName())
+	}
+}
+
+// --- Recovery: SelectionClear tears down stale host ---
+
+func TestHandleTrayEvent_SelectionClearTearsDownHost(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
+	mockHost := newMockTrayHost()
+	mockHost.owning = true
+	mod.trayHost = mockHost
+
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
+	// SelectionClear event should trigger HandleEvent on the host AND
+	// tearDownTrayHostLocked on the module.
+	result := mod.HandleTrayEvent(xproto.SelectionClearEvent{})
+	if !result {
+		t.Error("expected HandleTrayEvent to return true for SelectionClear")
+	}
+	if !closed {
+		t.Error("expected SelectionClear to trigger Close on tray host")
+	}
+
+	// After teardown, trayHost should be nil.
+	mod.mu.RLock()
+	th := mod.trayHost
+	mod.mu.RUnlock()
+	if th != nil {
+		t.Error("expected trayHost to be nil after SelectionClear teardown")
+	}
+}
+
+// --- Recovery: Stop clears lastInitAttempt ---
+
+func TestStop_ClearsLastInitAttempt(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
+	// Simulate a successful init that sets lastInitAttempt.
+	mod.lastInitAttempt = mod.lastInitAttempt.Add(1 * time.Hour) // non-zero
+
+	// Stop should clear it.
+	if err := mod.Stop(); err != nil {
+		t.Fatalf("Stop error: %v", err)
+	}
+
+	if !mod.lastInitAttempt.IsZero() {
+		t.Error("expected lastInitAttempt to be zero after Stop")
+	}
+}
+
+// --- Recovery: tearDownTrayHostLocked is idempotent ---
+
+func TestTearDownTrayHostLocked_WrongHostNoOp(t *testing.T) {
+	mod := New().(*Module)
+
+	mockHost := newMockTrayHost()
+	mod.trayHost = mockHost
+
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
+	// Call tearDown with a *different* host — should be a no-op.
+	otherHost := newMockTrayHost()
+	mod.tearDownTrayHostLocked(otherHost)
+
+	if closed {
+		t.Error("expected Close NOT to be called on the wrong host")
+	}
+
+	// Original host should still be installed.
+	mod.mu.RLock()
+	th := mod.trayHost
+	mod.mu.RUnlock()
+	if th != mockHost {
+		t.Error("expected original trayHost to still be installed")
+	}
+}
+
+// --- Recovery: tearDownTrayHostLocked closes ownConn ---
+
+func TestTearDownTrayHostLocked_ClosesOwnConn(t *testing.T) {
+	origClose := closeX11ConnFn
+	defer func() { closeX11ConnFn = origClose }()
+
+	closeCalled := false
+	closeX11ConnFn = func(conn *xgb.Conn) { closeCalled = true }
+
+	mod := New().(*Module)
+	mockHost := newMockTrayHost()
+	mod.trayHost = mockHost
+	mod.ownConn = &xgb.Conn{}
+
+	mod.tearDownTrayHostLocked(mockHost)
+
+	if !closeCalled {
+		t.Error("expected ownConn to be closed during teardown")
+	}
+}
+
+// --- Recovery: resolveTrayHost re-acquires after ownership loss ---
+
+func TestResolveTrayHost_ReacquiresAfterOwnershipLoss(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
+	mockHost := newMockTrayHost()
+	mockHost.owning = false
+	mod.trayHost = mockHost
+
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
+	// resolveTrayHost is called internally by Render. Use Render to exercise it.
+	tree, err := mod.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render error: %v", err)
+	}
+	if tree == nil {
+		t.Fatal("expected non-nil tree")
+	}
+
+	// Non-owning host should have been torn down.
+	if !closed {
+		t.Error("expected Close to be called when host is not owning")
+	}
+
+	// Re-init should have been attempted (will fail in test due to no X11).
+	// Result should be 'No Tray'.
+	text := extractNodeText(tree.Root)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray' after teardown + failed re-init, got '%s'", text)
+	}
+}
+
+// --- Recovery: Owning host is not torn down ---
+
+func TestResolveTrayHost_OwningHostPreserved(t *testing.T) {
+	mod := New().(*Module)
+	mod.config.ShowOnMonitor = "all"
+
+	mockHost := newMockTrayHost()
+	mockHost.owning = true
+	mod.trayHost = mockHost
+
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
+	// Render with owning host → should NOT tear it down.
+	tree, err := mod.Render(context.Background())
+	if err != nil {
+		t.Fatalf("Render error: %v", err)
+	}
+	if tree == nil {
+		t.Fatal("expected non-nil tree")
+	}
+
+	if closed {
+		t.Error("expected Close NOT to be called on owning host")
 	}
 }

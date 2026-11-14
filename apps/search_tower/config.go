@@ -5,12 +5,10 @@ package searchtower
 type TabType string
 
 const (
-	// TabTypeDrun is a tab for launching desktop applications.
-	TabTypeDrun TabType = "drun"
-	// TabTypeWindow is a tab for switching windows.
-	TabTypeWindow TabType = "window"
-	// TabTypeRun is a tab for running commands.
-	TabTypeRun TabType = "run"
+	// TabTypeDesktop is a tab for launching desktop applications.
+	TabTypeDesktop TabType = "desktop"
+	// TabTypePath is a tab for running commands from PATH.
+	TabTypePath TabType = "path"
 )
 
 // Tab defines a single tab in the search tower.
@@ -30,10 +28,10 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		Tabs: []Tab{{
-			ID:   "drun",
+			ID:   "desktop",
 			Name: "Applications",
-			Type: TabTypeDrun,
+			Type: TabTypeDesktop,
 		}},
-		DefaultTab: "drun",
+		DefaultTab: "desktop",
 	}
 }

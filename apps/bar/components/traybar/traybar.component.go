@@ -159,7 +159,12 @@ func (m *Module) loadRenderState() (trayHost x11tray.Host, iconSize int, padding
 
 func (m *Module) resolveTrayHost(ctx context.Context, trayHost x11tray.Host) x11tray.Host {
 	if trayHost != nil {
-		return trayHost
+		if trayHost.IsOwning() {
+			return trayHost
+		}
+		log.Info("traybar: tray host lost ownership, tearing down for re-init")
+		m.tearDownTrayHostLocked(trayHost)
+		trayHost = nil
 	}
 	if m.tryEnsureTrayHost(ctx) {
 		m.mu.RLock()
@@ -349,11 +354,12 @@ func (m *Module) tryEnsureTrayHost(_ context.Context) bool {
 		return hasTray
 	}
 
+	// Step 1: build tray host and install it (sets m.trayHost) BEFORE
+	// acquiring the selection. AcquireSelection sends MANAGER messages
+	// that trigger dock requests. m.trayHost must be non-nil and the
+	// event handler registered before that happens.
 	th, ownConn, err := m.buildTrayHost(state.host, state.iconSize, state.spacing, state.forceTake)
 	if err != nil {
-		// Don't back off for transient failures (window not yet available).
-		// The window is set after Start() by SetRuntimeWindow, which happens
-		// a few milliseconds later. Only apply backoff for real errors.
 		if errors.Is(err, errNoWindow) {
 			m.clearInitBackoff()
 		}
@@ -362,6 +368,21 @@ func (m *Module) tryEnsureTrayHost(_ context.Context) bool {
 
 	if !m.installTrayHost(th, ownConn, state.stopChan) {
 		closeTrayResources(th, ownConn)
+		return false
+	}
+
+	// Step 2: register event handler on the bar window.
+	if win := state.host.GetWindow(); win != nil {
+		if registrar, ok := win.(X11EventRegistrar); ok {
+			registrar.RegisterTrayEventHandler(m.HandleTrayEvent)
+		}
+	}
+
+	// Step 3: now acquire the selection. Clients see the MANAGER
+	// message and send dock requests — handler + trayHost are ready.
+	if err := th.AcquireSelection(); err != nil {
+		log.Error("traybar: failed to acquire selection", "error", err)
+		m.tearDownTrayHostLocked(th)
 		return false
 	}
 
@@ -414,7 +435,7 @@ func (m *Module) beginTrayInitAttempt() bool {
 
 var errNoWindow = errors.New("window is nil")
 
-func (m *Module) buildTrayHost(host module.Host, iconSize, spacing int, forceTake bool) (x11tray.Host, *xgb.Conn, error) {
+func (m *Module) buildTrayHost(host module.Host, iconSize, spacing int, forceTake bool) (trayHostAccessor, *xgb.Conn, error) {
 	if host == nil {
 		log.Info("traybar: host is nil, skipping tray host init")
 		return nil, nil, errors.New("host is nil")
@@ -430,21 +451,24 @@ func (m *Module) buildTrayHost(host module.Host, iconSize, spacing int, forceTak
 		return nil, nil, err
 	}
 
-	th, err := createAndAcquireTrayHost(createAndAcquireTrayHostParams{
-		conn: conn, barWindow: barWindow, iconSize: iconSize, spacing: spacing,
-		barHeight: host.GetBarHeight(), forceTake: forceTake, ownConn: ownConn,
+	th, err := newTrayHostFn(displayer.TrayConfig{
+		Conn:      conn,
+		Screen:    0,
+		BarWindow: barWindow,
+		IconSize:  iconSize,
+		Spacing:   spacing,
+		BarHeight: host.GetBarHeight(),
+		ForceTake: forceTake,
 	})
 	if err != nil {
-		return nil, nil, err
+		log.Error("traybar: failed to create tray host", "error", err)
+		if ownConn != nil {
+			ownConn.Close()
+		}
+		return nil, nil, fmt.Errorf("create tray host: %w", err)
 	}
 
-	if registrar, ok := win.(X11EventRegistrar); ok {
-		registrar.RegisterTrayEventHandler(m.HandleTrayEvent)
-	} else {
-		log.Warn("traybar: window handle does not support tray event registration", "type", fmt.Sprintf("%T", win))
-	}
-
-	log.Debug("traybar: selection acquired successfully")
+	log.Debug("traybar: tray host created", "barWindow", barWindow, "iconSize", iconSize, "spacing", spacing)
 	return th, ownConn, nil
 }
 
@@ -501,7 +525,37 @@ func (m *Module) HandleTrayEvent(ev xgb.Event) bool {
 		return false
 	}
 	handler.HandleEvent(ev)
+
+	// On SelectionClear, tear down the stale host immediately so the next
+	// Render will re-create it rather than waiting for Render to detect
+	// the ownership loss.
+	if _, isClear := ev.(xproto.SelectionClearEvent); isClear {
+		m.tearDownTrayHostLocked(trayHost)
+	}
+
 	return true
+}
+
+// tearDownTrayHostLocked closes the given tray host and clears the module's
+// host/connection references if they still match. Must be called without
+// holding the write lock on Module.mu.
+func (m *Module) tearDownTrayHostLocked(th x11tray.Host) {
+	m.mu.Lock()
+	if m.trayHost != th {
+		m.mu.Unlock()
+		return
+	}
+	ownConn := m.ownConn
+	m.trayHost = nil
+	m.ownConn = nil
+	m.mu.Unlock()
+
+	if err := th.Close(); err != nil {
+		log.Debug("traybar: close tray host during teardown", "error", err)
+	}
+	if ownConn != nil {
+		closeX11ConnFn(ownConn)
+	}
 }
 
 // Stop shuts down the traybar and releases tray resources.
@@ -526,6 +580,7 @@ func (m *Module) Stop() error {
 	m.trayHost = nil
 	ownConn := m.ownConn
 	m.ownConn = nil
+	m.lastInitAttempt = time.Time{}
 	m.mu.Unlock()
 
 	if stopChan != nil {
@@ -689,14 +744,6 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 // Traybar is the singleton component definition for auto-registration.
 var Traybar Def
 
-type createAndAcquireTrayHostParams struct {
-	conn                         *xgb.Conn
-	barWindow                    xproto.Window
-	iconSize, spacing, barHeight int
-	forceTake                    bool
-	ownConn                      *xgb.Conn
-}
-
 func resolveTraybarX11Conn(win interface{}) (barWindow xproto.Window, conn, ownConn *xgb.Conn, err error) {
 	log.Debug("traybar: received window", "window", win, "type", fmt.Sprintf("%T", win))
 
@@ -717,37 +764,4 @@ func resolveTraybarX11Conn(win interface{}) (barWindow xproto.Window, conn, ownC
 		ownConn = conn
 	}
 	return
-}
-
-func createAndAcquireTrayHost(p createAndAcquireTrayHostParams) (x11tray.Host, error) {
-	th, err := newTrayHostFn(displayer.TrayConfig{
-		Conn:      p.conn,
-		Screen:    0,
-		BarWindow: p.barWindow,
-		IconSize:  p.iconSize,
-		Spacing:   p.spacing,
-		BarHeight: p.barHeight,
-		ForceTake: p.forceTake,
-	})
-	if err != nil {
-		log.Error("traybar: failed to create tray host", "error", err)
-		if p.ownConn != nil {
-			p.ownConn.Close()
-		}
-		return nil, err
-	}
-	log.Debug("traybar: tray host created", "barWindow", p.barWindow, "iconSize", p.iconSize, "spacing", p.spacing)
-
-	if err := th.AcquireSelection(); err != nil {
-		log.Error("traybar: failed to acquire selection", "error", err)
-		if closeErr := th.Close(); closeErr != nil {
-			log.Debug("traybar: close tray host after acquire error", "error", closeErr)
-		}
-		if p.ownConn != nil {
-			p.ownConn.Close()
-		}
-		return nil, err
-	}
-
-	return th, nil
 }

@@ -213,6 +213,9 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	if shouldBlink && blinkState {
 		return m.renderLowBatteryBlink(padding, segment), nil
 	}
+	if shouldBlink && !blinkState {
+		return m.renderLowBatteryBlinkOff(padding, segment), nil
+	}
 
 	icon := m.getBatteryIcon(capacity, status)
 	iconSrc := m.getImageSrc(capacity, status)
@@ -272,6 +275,34 @@ func (m *Module) renderLowBatteryBlink(padding [4]int, segment shared.SegmentCon
 					Text:     m.getBatteryIcon(m.capacity, m.status),
 					Style: module.Style{
 						Color:    shared.MustColorPtrFromHex("#ffffff80"),
+						FontSize: 14,
+						Padding:  [4]int{0, 5, 0, 0},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (m *Module) renderLowBatteryBlinkOff(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
+	color := getBatteryColor(m.capacity, m.status)
+	return &module.RenderTree{
+		Root: &module.Node{
+			Type: module.NodeContainer,
+			Style: module.Style{
+				Padding:      padding,
+				Background:   colorConfigToModule(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
+			},
+			Children: []*module.Node{
+				{
+					Type:     module.NodeImage,
+					ImageSrc: "battery-low.svg",
+					ImageAlt: "battery low",
+					Text:     m.getBatteryIcon(m.capacity, m.status),
+					Style: module.Style{
+						Color:    color,
 						FontSize: 14,
 						Padding:  [4]int{0, 5, 0, 0},
 					},

@@ -38,7 +38,7 @@ func (f *fakeSearchController) UISelect(item SearchTowerItem) {
 
 func TestSearchTowerComponent_TabSwitchAndQuery(t *testing.T) {
 	controller := &fakeSearchController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "code", Label: "Code", Exec: "code"},
 			{ID: "firefox", Label: "Firefox", Exec: "firefox"},
@@ -62,7 +62,7 @@ func TestSearchTowerComponent_TabSwitchAndQuery(t *testing.T) {
 
 func TestSearchTowerComponent_EnterSelectsHighlighted(t *testing.T) {
 	controller := &fakeSearchController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "code", Label: "Code", Exec: "code"},
 			{ID: "firefox", Label: "Firefox", Exec: "firefox"},
@@ -86,15 +86,15 @@ type flowController struct {
 
 func (f *flowController) ActiveTabID() string { return f.activeTab }
 func (f *flowController) SwitchNextTab() string {
-	f.activeTab = "run"
+	f.activeTab = "path"
 	return f.activeTab
 }
 func (f *flowController) SwitchPreviousTab() string {
-	f.activeTab = "drun"
+	f.activeTab = "desktop"
 	return f.activeTab
 }
 func (f *flowController) UIItems(query string) []SearchTowerItem {
-	if f.activeTab == "run" {
+	if f.activeTab == "path" {
 		base := []SearchTowerItem{{ID: "htop", Label: "htop", Exec: "htop"}, {ID: "history", Label: "history", Exec: "history"}}
 		if query == "ht" {
 			return []SearchTowerItem{{ID: "htop", Label: "htop", Exec: "htop"}}
@@ -106,7 +106,7 @@ func (f *flowController) UIItems(query string) []SearchTowerItem {
 func (f *flowController) UISelect(item SearchTowerItem) { f.selected = item }
 
 func TestSearchTowerComponent_RuntimeIntegrationFlow(t *testing.T) {
-	controller := &flowController{activeTab: "drun"}
+	controller := &flowController{activeTab: "desktop"}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 3})
 
 	if !c.Handle(context.Background(), Event{Type: EventButtonPress}) {
@@ -115,8 +115,8 @@ func TestSearchTowerComponent_RuntimeIntegrationFlow(t *testing.T) {
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymTab}) {
 		t.Fatal("expected tab switch handled")
 	}
-	if controller.activeTab != "run" {
-		t.Fatalf("active tab = %q, want run", controller.activeTab)
+	if controller.activeTab != "path" {
+		t.Fatalf("active tab = %q, want path", controller.activeTab)
 	}
 
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: 'h'})
@@ -135,7 +135,7 @@ func TestSearchTowerComponent_RuntimeIntegrationFlow(t *testing.T) {
 
 func TestSearchTowerComponent_TypingWorksWithoutClickFocus(t *testing.T) {
 	controller := &fakeSearchController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "code", Label: "Code", Exec: "code"},
 			{ID: "firefox", Label: "Firefox", Exec: "firefox"},

@@ -265,7 +265,7 @@ func TestRuntime_NewRuntimeWithDeps_NilFactoryUsesDefault(t *testing.T) {
 
 func TestRuntime_WindowGeometry(t *testing.T) {
 	rt := NewRuntime(DefaultConfig(), nil, map[string]tabs.TabSource{
-		"drun": &fakeSource{items: []tabs.TabItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}}},
+		"desktop": &fakeSource{items: []tabs.TabItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}}},
 	})
 	if err := rt.Start(context.Background()); err != nil {
 		t.Fatalf("start error: %v", err)

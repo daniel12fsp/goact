@@ -45,12 +45,19 @@ const (
 	searchDefaultRows int    = 6
 )
 
+// MatchSpan represents a contiguous matched region in a label.
+type MatchSpan struct {
+	Start int
+	End   int
+}
+
 // SearchTowerItem represents an item in a search tower results list.
 type SearchTowerItem struct {
-	ID    string
-	Label string
-	Icon  string
-	Exec  string
+	ID      string
+	Label   string
+	Icon    string
+	Exec    string
+	Matches []MatchSpan
 }
 
 // SearchTowerProps holds configuration for a search tower component.
@@ -164,7 +171,7 @@ func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
 		if i == c.highlighted {
 			prefix = "> "
 		}
-		root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: prefix + c.items[i].Label})
+		root.Children = append(root.Children, buildItemNode(prefix, c.items[i]))
 	}
 
 	return &RenderTree{Root: root}, nil
@@ -351,4 +358,98 @@ func searchTowerPropsFromMap(props map[string]any) SearchTowerProps {
 		sp.Controller = controller
 	}
 	return sp
+}
+
+// buildItemNode creates a render node for a search result item, with match highlighting.
+func buildItemNode(prefix string, item SearchTowerItem) *RenderNode {
+	labelRunes := []rune(item.Label)
+	if len(item.Matches) == 0 {
+		return &RenderNode{Type: RenderNodeText, Text: prefix + item.Label}
+	}
+
+	// Merge overlapping/adjacent spans for clean segmentation.
+	merged := mergeSpans(item.Matches)
+
+	highlightColor := &RenderColor{R: 100, G: 180, B: 255, A: 255}
+	dimColor := &RenderColor{R: 160, G: 160, B: 160, A: 255}
+
+	container := &RenderNode{Type: RenderNodeContainer}
+	if prefix != "" {
+		container.Children = append(container.Children, &RenderNode{Type: RenderNodeText, Text: prefix})
+	}
+
+	pos := 0
+	for _, span := range merged {
+		if span.Start < 0 {
+			span.Start = 0
+		}
+		if span.End > len(labelRunes) {
+			span.End = len(labelRunes)
+		}
+		if span.Start > pos && pos < len(labelRunes) {
+			end := span.Start
+			if end > len(labelRunes) {
+				end = len(labelRunes)
+			}
+			container.Children = append(container.Children, &RenderNode{
+				Type:  RenderNodeText,
+				Text:  string(labelRunes[pos:end]),
+				Style: RenderStyle{Color: dimColor},
+			})
+		}
+		if span.Start < len(labelRunes) {
+			end := span.End
+			if end > len(labelRunes) {
+				end = len(labelRunes)
+			}
+			container.Children = append(container.Children, &RenderNode{
+				Type:  RenderNodeText,
+				Text:  string(labelRunes[span.Start:end]),
+				Style: RenderStyle{Color: highlightColor},
+			})
+		}
+		pos = span.End
+	}
+	if pos < len(labelRunes) {
+		container.Children = append(container.Children, &RenderNode{
+			Type:  RenderNodeText,
+			Text:  string(labelRunes[pos:]),
+			Style: RenderStyle{Color: dimColor},
+		})
+	}
+
+	return container
+}
+
+// mergeSpans merges overlapping or adjacent match spans.
+func mergeSpans(spans []MatchSpan) []MatchSpan {
+	if len(spans) <= 1 {
+		return spans
+	}
+
+	sorted := make([]MatchSpan, len(spans))
+	copy(sorted, spans)
+	// Sort by Start ascending (spans from fuzzy matcher are already sorted).
+	for i := 0; i < len(sorted)-1; i++ {
+		for j := i + 1; j < len(sorted); j++ {
+			if sorted[j].Start < sorted[i].Start {
+				sorted[i], sorted[j] = sorted[j], sorted[i]
+			}
+		}
+	}
+
+	merged := make([]MatchSpan, 0, len(sorted))
+	merged = append(merged, sorted[0])
+	for i := 1; i < len(sorted); i++ {
+		last := &merged[len(merged)-1]
+		if sorted[i].Start <= last.End {
+			if sorted[i].End > last.End {
+				last.End = sorted[i].End
+			}
+		} else {
+			merged = append(merged, sorted[i])
+		}
+	}
+
+	return merged
 }

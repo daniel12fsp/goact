@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	module "bar/components"
+	"bar/components/shared"
 	wm "bar/components/wm"
 	components "toolkit/ui/components"
+	"toolkit/ui"
 
 	module_test "bar/components/testing"
 )
@@ -665,10 +667,14 @@ func TestWorkspaceButtonStyleUrgent(t *testing.T) {
 		UrgentBg:      "#ff0000ff",
 		UrgentBorder:  "#ff0000ff",
 	}
-	// Urgent overrides focused
+	// Focused overrides urgent (priority 1 > 2)
 	s := workspaceButtonStyle(style, wm.Workspace{ID: "2", Focused: true, Urgent: true}, "DP-1", "DP-2")
 	if s.Color == nil || s.Background == nil {
-		t.Error("expected colors for urgent")
+		t.Error("expected colors for focused")
+	}
+	// Verify focused background (blue), not urgent (red)
+	if s.Background.R != 0 || s.Background.G != 100 || s.Background.B != 200 {
+		t.Errorf("expected focused background #0064c8, got #%02x%02x%02x", s.Background.R, s.Background.G, s.Background.B)
 	}
 }
 
@@ -1014,4 +1020,142 @@ func linearizedChannel(v uint8) float64 {
 		return c / 12.92
 	}
 	return math.Pow((c+0.055)/1.055, 2.4)
+}
+
+func TestWorkspaceButtonRenderTreeHasModuleNameAfterFlatten(t *testing.T) {
+	// Simulate what the framework does: workspace Module returns a tree,
+	// moduleBase sets ModuleName="workspace", FlattenRenderTree processes it.
+	style := defaultConfig().Style
+	segment := defaultConfig().Segment
+	s := workspaceButtonStyle(style, wm.Workspace{ID: "1", Focused: true}, "", "")
+
+	button := NewWorkspaceButtonComponent("1", "1", "1", s)
+	btnTree, _ := button.Render(context.Background())
+	if btnTree.Root == nil {
+		t.Fatal("button render returned nil root")
+	}
+
+	// Build the workspace module's render tree
+	moduleTree := &components.RenderTree{
+		Root: &components.RenderNode{
+			Type:       components.RenderNodeContainer,
+			ModuleName: "workspace", // set by moduleBase
+			Style: components.RenderStyle{
+				Background:  styleColor(segment.Background),
+				BorderRadius: segment.BorderRadius,
+				SeparatorBg: styleColor(segment.SeparatorBackground),
+			},
+			Children: []*components.RenderNode{btnTree.Root},
+		},
+	}
+
+	// Wrap in the app shell (Flex container, no ModuleName)
+	appTree := &components.RenderTree{
+		Root: &components.RenderNode{
+			Type: components.RenderNodeContainer,
+			Style: components.RenderStyle{
+				Direction: "row",
+				Justify:   "space-between",
+				Gap:       0,
+			},
+			Children: []*components.RenderNode{
+				moduleTree.Root,
+				{Type: components.RenderNodeText, Text: "dummy-metrics"},
+			},
+		},
+	}
+
+	// Flatten as the framework does
+	flattened := ui.FlattenRenderTree(appTree)
+	if len(flattened) == 0 {
+		t.Fatal("FlattenRenderTree returned empty")
+	}
+
+	// Find the tree containing the workspace button
+	var found bool
+	for _, ft := range flattened {
+		if ft.Root == nil {
+			continue
+		}
+		if len(ft.Root.Children) == 0 {
+			continue
+		}
+		// Check if this child has the workspace module's markers
+		child := ft.Root.Children[0]
+		if child.ModuleName == "workspace" {
+			// Verify the button container has ModuleName propagated
+			if len(child.Children) > 0 {
+				btn := child.Children[0]
+				if btn.ModuleName != "workspace" {
+					t.Errorf("button container ModuleName = %q, want 'workspace'", btn.ModuleName)
+				}
+				if !btn.Interactive {
+					t.Error("button container should be interactive")
+				}
+				if btn.EventPayload != "1" {
+					t.Errorf("button container EventPayload = %q, want '1'", btn.EventPayload)
+				}
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Error("could not find workspace button with ModuleName='workspace' in flattened tree")
+	}
+}
+
+func TestFlattenRenderTreePropagatesModuleNameToButtonText(t *testing.T) {
+	segment := defaultConfig().Segment
+	style := defaultConfig().Style
+	s := workspaceButtonStyle(style, wm.Workspace{ID: "3", Focused: true, Urgent: false}, "", "")
+
+	button := NewWorkspaceButtonComponent("3", "3", "3", s)
+	btnTree, _ := button.Render(context.Background())
+
+	moduleTree := &components.RenderTree{
+		Root: &components.RenderNode{
+			Type:       components.RenderNodeContainer,
+			ModuleName: "workspace",
+			Style: components.RenderStyle{
+				Background:  styleColor(segment.Background),
+				SeparatorBg: styleColor(segment.SeparatorBackground),
+			},
+			Children: []*components.RenderNode{btnTree.Root},
+		},
+	}
+
+	flattened := ui.FlattenRenderTree(moduleTree)
+	if len(flattened) == 0 {
+		t.Fatal("expected non-empty flattened tree")
+	}
+
+	// The flattened root should be the button container with ModuleName="workspace"
+	for _, ft := range flattened {
+		if ft.Root != nil && ft.Root.ModuleName == "workspace" {
+			// Button container's text child should also inherit ModuleName
+			if len(ft.Root.Children) == 0 {
+				t.Error("button container has no children")
+				return
+			}
+			textNode := ft.Root.Children[0]
+			if textNode.ModuleName != "workspace" {
+				t.Errorf("text node ModuleName = %q, want 'workspace'", textNode.ModuleName)
+			}
+			if !textNode.Interactive {
+				t.Error("text node should be interactive")
+			}
+			if textNode.EventPayload != "3" {
+				t.Errorf("text node EventPayload = %q, want '3'", textNode.EventPayload)
+			}
+			return
+		}
+	}
+	t.Error("did not find button container with ModuleName='workspace' in flattened tree")
+}
+
+func styleColor(c *shared.ColorConfig) *components.RenderColor {
+	if c == nil {
+		return nil
+	}
+	return &components.RenderColor{R: c.R, G: c.G, B: c.B, A: c.A}
 }

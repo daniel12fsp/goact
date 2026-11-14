@@ -33,23 +33,29 @@ func TestStateMachine_NoTray(t *testing.T) {
 	}
 }
 
-func TestStateMachine_TrayBusy(t *testing.T) {
+func TestStateMachine_NonOwningHostTornDown(t *testing.T) {
 	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 	mockHost := newMockTrayHost()
 	mockHost.owning = false
 	mod.trayHost = mockHost
 
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
 	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if tree == nil {
-		t.Fatal("expected error tree for busy tray")
+		t.Fatal("expected error tree after teardown + failed re-init")
+	}
+	if !closed {
+		t.Error("expected Close to be called on non-owning host")
 	}
 	text := extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("expected 'Tray Busy', got '%s'", text)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
 }
 
@@ -132,33 +138,29 @@ func TestStateMachine_LogStateSupression(t *testing.T) {
 	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
-	mockHost := newMockTrayHost()
-	mockHost.owning = false
-	mod.trayHost = mockHost
-
-	// First render - should log "tray_busy"
+	// No host at all → "No Tray" state / stateNoTray.
 	tree, _ := mod.Render(context.Background())
 	if tree == nil {
 		t.Fatal("expected error tree")
 	}
 	text := extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("expected 'Tray Busy', got '%s'", text)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
 
-	// Second render - same state, should not log
+	// Second render - same state, should not log again.
 	tree, _ = mod.Render(context.Background())
 	if tree == nil {
 		t.Fatal("expected error tree")
 	}
 	text = extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("expected 'Tray Busy', got '%s'", text)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got '%s'", text)
 	}
 
-	// State should still be tray_busy
-	if mod.lastLogState != stateTrayBusy {
-		t.Errorf("expected lastLogState '%s', got '%s'", stateTrayBusy, mod.lastLogState)
+	// State should still be stateNoTray.
+	if mod.lastLogState != stateNoTray {
+		t.Errorf("expected lastLogState '%s', got '%s'", stateNoTray, mod.lastLogState)
 	}
 }
 

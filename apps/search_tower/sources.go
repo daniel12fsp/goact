@@ -16,12 +16,10 @@ func (f TabSourceFactoryFunc) Create(tab Tab, entries []tabs.DesktopEntry, launc
 func defaultTabSourceFactory() TabSourceFactory {
 	return TabSourceFactoryFunc(func(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource {
 		switch tab.Type {
-		case TabTypeDrun:
-			return tabs.NewDrunTabSource(entries, launcher)
-		case TabTypeWindow:
-			return tabs.NewWindowTabSource()
-		case TabTypeRun:
-			return tabs.NewRunTabSource()
+		case TabTypeDesktop:
+			return tabs.NewDesktopTabSource(entries, launcher)
+		case TabTypePath:
+			return tabs.NewPathTabSource(launcher)
 		default:
 			return nil
 		}

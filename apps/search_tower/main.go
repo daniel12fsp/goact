@@ -114,12 +114,16 @@ func (s *SearchTower) UIItems(query string) []uicomponent.SearchTowerItem {
 	items := s.Items(query)
 	out := make([]uicomponent.SearchTowerItem, 0, len(items))
 	for _, item := range items {
-		out = append(out, uicomponent.SearchTowerItem{
+		uiItem := uicomponent.SearchTowerItem{
 			ID:    item.ID,
 			Label: item.Label,
 			Icon:  item.Icon,
 			Exec:  item.Exec,
-		})
+		}
+		for _, m := range item.Matches {
+			uiItem.Matches = append(uiItem.Matches, uicomponent.MatchSpan{Start: m.Start, End: m.End})
+		}
+		out = append(out, uiItem)
 	}
 	return out
 }

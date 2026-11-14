@@ -108,7 +108,7 @@ func TestToStateComponent_SearchTower(t *testing.T) {
 
 func TestSearchTower_RenderOverflowAutoMaxVisibleZero(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "a", Label: "A", Exec: "a"},
 			{ID: "b", Label: "B", Exec: "b"},
@@ -126,7 +126,7 @@ func TestSearchTower_RenderOverflowAutoMaxVisibleZero(t *testing.T) {
 
 func TestSearchTower_HandleMaxVisibleScroll(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 3})

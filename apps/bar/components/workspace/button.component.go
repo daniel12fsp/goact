@@ -64,7 +64,9 @@ func (c *ButtonComponent) Render(_ context.Context) (*module.RenderTree, error) 
 
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type: module.NodeContainer,
+			Type:         module.NodeContainer,
+			EventPayload: payload,
+			Interactive:  payload != "",
 			Children: []*module.Node{{
 				Type:         module.NodeText,
 				Text:         label,

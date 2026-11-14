@@ -344,7 +344,7 @@ func (h *TrayHost) sendManagerMessage(managerAtom, trayAtom xproto.Atom) {
 	h.conn.SendEvent(
 		false,
 		h.screen.Root,
-		xproto.EventMaskStructureNotify,
+		xproto.EventMaskStructureNotify|xproto.EventMaskSubstructureNotify,
 		string(ev.Bytes()),
 	)
 }
@@ -409,17 +409,12 @@ func (h *TrayHost) handleUnmapNotify(ev xproto.UnmapNotifyEvent) {
 func (h *TrayHost) handleClientMessage(ev xproto.ClientMessageEvent) {
 	h.mu.RLock()
 	opcodeAtom := h.atoms[AtomNetSystemTrayOpcode]
-	ownerWindow := h.ownerWindow
 	h.mu.RUnlock()
 
-	log.Info("traybar: received ClientMessage", "ev_type", ev.Type, "ev_window", ev.Window, "expected_type", opcodeAtom, "expected_window", ownerWindow)
+	log.Info("traybar: received ClientMessage", "ev_type", ev.Type, "ev_window", ev.Window, "expected_type", opcodeAtom)
 
 	if ev.Type != opcodeAtom {
 		log.Info("traybar: ClientMessage ignored - wrong type", "ev_type", ev.Type, "expected", opcodeAtom)
-		return
-	}
-	if ev.Window != ownerWindow {
-		log.Info("traybar: ClientMessage ignored - wrong window", "ev_window", ev.Window, "expected", ownerWindow)
 		return
 	}
 

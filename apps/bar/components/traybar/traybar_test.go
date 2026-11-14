@@ -323,9 +323,11 @@ func extractNodeText(node *module.Node) string {
 }
 
 type mockTrayHost struct {
-	mu     sync.RWMutex
-	icons  []displayer.TrayIcon
-	owning bool
+	mu            sync.RWMutex
+	icons         []displayer.TrayIcon
+	owning        bool
+	closeHook     func()
+	acquireCalled bool
 }
 
 func newMockTrayHost() *mockTrayHost {
@@ -360,6 +362,9 @@ func (m *mockTrayHost) IsOwning() bool {
 }
 
 func (m *mockTrayHost) Close() error {
+	if m.closeHook != nil {
+		m.closeHook()
+	}
 	return nil
 }
 
@@ -378,6 +383,7 @@ func (m *mockTrayHost) GetIconCount() int {
 }
 
 func (m *mockTrayHost) AcquireSelection() error {
+	m.acquireCalled = true
 	return nil
 }
 
@@ -502,28 +508,65 @@ func TestBuildTrayHost_SuccessWithX11WindowConn(t *testing.T) {
 	}
 }
 
-func TestBuildTrayHost_AcquireSelectionFails(t *testing.T) {
+func TestTryEnsureTrayHost_AcquireSelectionFails(t *testing.T) {
 	origTrayHost := newTrayHostFn
-	origX11 := newTrayX11ConnFn
+	origClose := closeX11ConnFn
 	defer func() {
 		newTrayHostFn = origTrayHost
-		newTrayX11ConnFn = origX11
+		closeX11ConnFn = origClose
 	}()
 
-	mockTh := &mockTrayHostWithAcquireError{}
+	closeX11ConnFn = func(conn *xgb.Conn) {} // no-op
+
+	mockTh := &mockTrayHostWithAcquireError{mockTrayHost: newMockTrayHost()}
 	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
 		return mockTh, nil
 	}
-	newTrayX11ConnFn = func(displayName string) (*xgb.Conn, error) {
-		return nil, nil // will fail because conn is nil but we need it non-nil for close
+
+	m := New().(*Module)
+	// Window handle with non-nil conn to avoid ownConn creation
+	dummyConn := &xgb.Conn{}
+	m.host = &mockX11WindowHandle{win: xproto.Window(1), conn: dummyConn}
+	m.lastInitAttempt = time.Time{}
+	m.initRetryBackoff = 0
+
+	ok := m.tryEnsureTrayHost(context.Background())
+	if ok {
+		t.Error("expected tryEnsureTrayHost to fail when AcquireSelection fails")
+	}
+
+	// trayHost should NOT be installed after acquire failure
+	m.mu.RLock()
+	hostNil := m.trayHost == nil
+	m.mu.RUnlock()
+	if !hostNil {
+		t.Error("expected trayHost to be nil after acquire failure")
+	}
+}
+
+func TestBuildTrayHost_CreatesHostWithoutAcquire(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	mockTh := newMockTrayHost()
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		return mockTh, nil
 	}
 
 	m := New().(*Module)
-	host := &mockX11WindowHandle{win: xproto.Window(1), conn: nil}
+	dummyConn := &xgb.Conn{}
+	host := &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
 
-	_, _, err := m.buildTrayHost(host, 16, 4, false)
-	if err == nil {
-		t.Error("expected error when AcquireSelection fails")
+	th, _, err := m.buildTrayHost(host, 20, 6, true)
+	if err != nil {
+		t.Fatalf("buildTrayHost error: %v", err)
+	}
+	if th != mockTh {
+		t.Error("expected mockTrayHost to be returned")
+	}
+	// buildTrayHost no longer acquires — verify AcquireSelection was NOT called.
+	if mockTh.acquireCalled {
+		t.Error("expected AcquireSelection NOT to be called by buildTrayHost")
 	}
 }
 
@@ -670,7 +713,48 @@ func (m *mockX11WindowRegistrar) GetWindow() module.WindowHandle {
 	return m
 }
 
-func TestBuildTrayHost_WithX11EventRegistrar(t *testing.T) {
+func TestBuildTrayHost_WithX11WindowConn(t *testing.T) {
+	origTrayHost := newTrayHostFn
+	defer func() { newTrayHostFn = origTrayHost }()
+
+	mockTh := newMockTrayHost()
+	var gotCfg displayer.TrayConfig
+	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
+		gotCfg = cfg
+		return mockTh, nil
+	}
+
+	m := New().(*Module)
+	dummyConn := &xgb.Conn{}
+	host := &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
+
+	th, ownConn, err := m.buildTrayHost(host, 20, 6, true)
+	if err != nil {
+		t.Fatalf("buildTrayHost error: %v", err)
+	}
+	if th != mockTh {
+		t.Error("expected mockTrayHost to be returned")
+	}
+	if ownConn != nil {
+		t.Error("ownConn should be nil when window provides its own connection")
+	}
+	if gotCfg.BarWindow != xproto.Window(99) {
+		t.Errorf("expected BarWindow 99, got %d", gotCfg.BarWindow)
+	}
+	if gotCfg.IconSize != 20 {
+		t.Errorf("expected IconSize 20, got %d", gotCfg.IconSize)
+	}
+	if gotCfg.ForceTake != true {
+		t.Error("expected ForceTake=true")
+	}
+	if gotCfg.BarHeight != 30 {
+		t.Errorf("expected BarHeight 30, got %d", gotCfg.BarHeight)
+	}
+}
+
+// TestTryEnsureTrayHost_RegistersEventHandler verifies that the event handler
+// is registered during tryEnsureTrayHost (not buildTrayHost).
+func TestTryEnsureTrayHost_RegistersEventHandler(t *testing.T) {
 	origTrayHost := newTrayHostFn
 	defer func() { newTrayHostFn = origTrayHost }()
 
@@ -684,13 +768,13 @@ func TestBuildTrayHost_WithX11EventRegistrar(t *testing.T) {
 	registrar := &mockX11WindowRegistrar{
 		mockX11WindowHandle: &mockX11WindowHandle{win: xproto.Window(42), conn: dummyConn},
 	}
+	m.host = registrar
+	m.lastInitAttempt = time.Time{}
+	m.initRetryBackoff = 0
 
-	th, _, err := m.buildTrayHost(registrar, 16, 4, false)
-	if err != nil {
-		t.Fatalf("buildTrayHost error: %v", err)
-	}
-	if th != mockTh {
-		t.Error("expected mockTrayHost to be returned")
+	ok := m.tryEnsureTrayHost(context.Background())
+	if !ok {
+		t.Fatal("expected tryEnsureTrayHost to succeed")
 	}
 	if registrar.registeredFn == nil {
 		t.Error("expected RegisterTrayEventHandler to be called")

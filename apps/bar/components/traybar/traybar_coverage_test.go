@@ -195,7 +195,7 @@ func TestRender_CallsOnIconChange(t *testing.T) {
 
 // --- Render when not owning (tray busy) ---
 
-func TestRender_NotOwning_Coverage(t *testing.T) {
+func TestRender_NotOwning_TearsDownHost(t *testing.T) {
 	m := New().(*Module)
 	m.config.ShowOnMonitor = "all"
 
@@ -203,15 +203,21 @@ func TestRender_NotOwning_Coverage(t *testing.T) {
 	mockHost.owning = false
 	m.trayHost = mockHost
 
+	closed := false
+	mockHost.closeHook = func() { closed = true }
+
 	tree, err := m.Render(context.Background())
 	if err != nil {
 		t.Fatalf("Render() error: %v", err)
 	}
 	if tree == nil || tree.Root == nil {
-		t.Fatal("expected non-nil tree for busy tray")
+		t.Fatal("expected non-nil tree after teardown")
+	}
+	if !closed {
+		t.Error("expected Close to be called when host is not owning")
 	}
 	text := extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("expected 'Tray Busy', got %q", text)
+	if text != "No Tray" {
+		t.Errorf("expected 'No Tray', got %q", text)
 	}
 }

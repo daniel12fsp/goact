@@ -96,7 +96,7 @@ func TestSearchTowerComponent_Render(t *testing.T) {
 
 func TestSearchTowerComponent_RenderWithController(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 5})
@@ -126,7 +126,7 @@ func TestSearchTowerComponent_HandleNilController(t *testing.T) {
 }
 
 func TestSearchTowerComponent_HandleNonKeyNonButton(t *testing.T) {
-	controller := &fakeSearchTowerController{activeTab: "drun"}
+	controller := &fakeSearchTowerController{activeTab: "desktop"}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress}) // focus first
 	handled := c.Handle(context.Background(), Event{Type: EventMotion})
@@ -137,7 +137,7 @@ func TestSearchTowerComponent_HandleNonKeyNonButton(t *testing.T) {
 
 func TestSearchTowerComponent_HandleEscape(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -155,7 +155,7 @@ func TestSearchTowerComponent_HandleEscape(t *testing.T) {
 }
 
 func TestSearchTowerComponent_HandleArrowUpOnEmpty(t *testing.T) {
-	controller := &fakeSearchTowerController{activeTab: "drun", items: nil}
+	controller := &fakeSearchTowerController{activeTab: "desktop", items: nil}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowUp}) {
@@ -164,7 +164,7 @@ func TestSearchTowerComponent_HandleArrowUpOnEmpty(t *testing.T) {
 }
 
 func TestSearchTowerComponent_HandleArrowDownOnEmpty(t *testing.T) {
-	controller := &fakeSearchTowerController{activeTab: "drun", items: nil}
+	controller := &fakeSearchTowerController{activeTab: "desktop", items: nil}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown}) {
@@ -173,7 +173,7 @@ func TestSearchTowerComponent_HandleArrowDownOnEmpty(t *testing.T) {
 }
 
 func TestSearchTowerComponent_HandleEnterOnEmpty(t *testing.T) {
-	controller := &fakeSearchTowerController{activeTab: "drun", items: nil}
+	controller := &fakeSearchTowerController{activeTab: "desktop", items: nil}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymEnter}) {
@@ -182,7 +182,7 @@ func TestSearchTowerComponent_HandleEnterOnEmpty(t *testing.T) {
 }
 
 func TestSearchTowerComponent_HandleBackspaceOnEmpty(t *testing.T) {
-	controller := &fakeSearchTowerController{activeTab: "drun"}
+	controller := &fakeSearchTowerController{activeTab: "desktop"}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymBackSpace}) {
@@ -192,7 +192,7 @@ func TestSearchTowerComponent_HandleBackspaceOnEmpty(t *testing.T) {
 
 func TestSearchTowerComponent_HandleBackspaceDelete(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -211,7 +211,7 @@ func TestSearchTowerComponent_HandleBackspaceDelete(t *testing.T) {
 }
 
 func TestSearchTowerComponent_HandleNonPrintable(t *testing.T) {
-	controller := &fakeSearchTowerController{activeTab: "drun"}
+	controller := &fakeSearchTowerController{activeTab: "desktop"}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	// KeySym 0 is non-printable
@@ -222,7 +222,7 @@ func TestSearchTowerComponent_HandleNonPrintable(t *testing.T) {
 
 func TestSearchTowerComponent_HandleKeyPressFocusIfNotFocused(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -237,7 +237,7 @@ func TestSearchTowerComponent_HandleKeyPressFocusIfNotFocused(t *testing.T) {
 
 func TestSearchTowerComponent_HandleTabSwitch(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "firefox", Label: "Firefox", Exec: "firefox"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -273,7 +273,7 @@ func TestSearchTowerComponent_RefreshItemsNilController(t *testing.T) {
 
 func TestSearchTowerComponent_RefreshItemsClampsHighlight(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -286,7 +286,7 @@ func TestSearchTowerComponent_RefreshItemsClampsHighlight(t *testing.T) {
 
 func TestSearchTowerComponent_RefreshItemsNegativeHighlight(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -407,7 +407,7 @@ func TestSearchTowerComponent_SearchTowerPropsOverflowEmpty(t *testing.T) {
 
 func TestSearchTowerComponent_RenderOverflowAuto(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "a", Label: "A", Exec: "a"},
 			{ID: "b", Label: "B", Exec: "b"},
@@ -438,7 +438,7 @@ func TestSearchTowerComponent_RenderOverflowAuto(t *testing.T) {
 
 func TestSearchTowerComponent_RenderOverflowAutoNegativeStart(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 3, "overflow": "auto"})
@@ -454,7 +454,7 @@ func TestSearchTowerComponent_RenderOverflowAutoNegativeStart(t *testing.T) {
 
 func TestSearchTowerComponent_RenderOverflowAutoStartBeyondItems(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 3, "overflow": "auto"})
@@ -465,5 +465,122 @@ func TestSearchTowerComponent_RenderOverflowAutoStartBeyondItems(t *testing.T) {
 	}
 	if tree == nil {
 		t.Fatal("expected render tree")
+	}
+}
+
+func TestBuildItemNode_NoMatches(t *testing.T) {
+	node := buildItemNode("> ", SearchTowerItem{Label: "Firefox"})
+	if node.Type != RenderNodeText {
+		t.Fatalf("type = %v, want RenderNodeText", node.Type)
+	}
+	if node.Text != "> Firefox" {
+		t.Fatalf("text = %q, want %q", node.Text, "> Firefox")
+	}
+}
+
+func TestBuildItemNode_WithMatches(t *testing.T) {
+	item := SearchTowerItem{
+		Label: "Firefox",
+		Matches: []MatchSpan{
+			{Start: 0, End: 4}, // "Fire"
+			{Start: 4, End: 7}, // "fox"
+		},
+	}
+	node := buildItemNode("> ", item)
+	if node.Type != RenderNodeContainer {
+		t.Fatalf("type = %v, want RenderNodeContainer", node.Type)
+	}
+	if len(node.Children) < 2 {
+		t.Fatalf("children = %d, want >= 2", len(node.Children))
+	}
+	// First child is the prefix
+	if node.Children[0].Text != "> " {
+		t.Fatalf("prefix = %q, want %q", node.Children[0].Text, "> ")
+	}
+}
+
+func TestBuildItemNode_SingleMatchMiddle(t *testing.T) {
+	item := SearchTowerItem{
+		Label: "myterminal",
+		Matches: []MatchSpan{
+			{Start: 2, End: 6}, // "term"
+		},
+	}
+	node := buildItemNode("  ", item)
+	if node.Type != RenderNodeContainer {
+		t.Fatalf("type = %v, want RenderNodeContainer", node.Type)
+	}
+	// Children: prefix, "my"(dim), "term"(highlight), "inal"(dim)
+	// So 1 prefix + 3 text children = 4
+	if len(node.Children) != 4 {
+		t.Fatalf("children = %d, want 4", len(node.Children))
+	}
+}
+
+func TestMergeSpans_Single(t *testing.T) {
+	spans := []MatchSpan{{Start: 0, End: 3}}
+	merged := mergeSpans(spans)
+	if len(merged) != 1 || merged[0].Start != 0 || merged[0].End != 3 {
+		t.Fatalf("merged = %+v, want [{0,3}]", merged)
+	}
+}
+
+func TestMergeSpans_Empty(t *testing.T) {
+	merged := mergeSpans(nil)
+	if merged != nil {
+		t.Fatalf("merged = %v, want nil", merged)
+	}
+}
+
+func TestMergeSpans_Overlapping(t *testing.T) {
+	spans := []MatchSpan{
+		{Start: 0, End: 3},
+		{Start: 2, End: 5},
+	}
+	merged := mergeSpans(spans)
+	if len(merged) != 1 || merged[0].Start != 0 || merged[0].End != 5 {
+		t.Fatalf("merged = %+v, want [{0,5}]", merged)
+	}
+}
+
+func TestMergeSpans_Adjacent(t *testing.T) {
+	spans := []MatchSpan{
+		{Start: 0, End: 2},
+		{Start: 2, End: 4},
+	}
+	merged := mergeSpans(spans)
+	if len(merged) != 1 || merged[0].Start != 0 || merged[0].End != 4 {
+		t.Fatalf("merged = %+v, want [{0,4}]", merged)
+	}
+}
+
+func TestMergeSpans_Disjoint(t *testing.T) {
+	spans := []MatchSpan{
+		{Start: 0, End: 2},
+		{Start: 5, End: 7},
+	}
+	merged := mergeSpans(spans)
+	if len(merged) != 2 {
+		t.Fatalf("merged len = %d, want 2", len(merged))
+	}
+	if merged[0].Start != 0 || merged[0].End != 2 {
+		t.Fatalf("merged[0] = %+v, want {0,2}", merged[0])
+	}
+	if merged[1].Start != 5 || merged[1].End != 7 {
+		t.Fatalf("merged[1] = %+v, want {5,7}", merged[1])
+	}
+}
+
+func TestBuildItemNode_MatchAtStart(t *testing.T) {
+	item := SearchTowerItem{
+		Label: "firefox",
+		Matches: []MatchSpan{
+			{Start: 0, End: 4}, // "fire"
+		},
+	}
+	node := buildItemNode("", item)
+	// Children: "fire"(highlight), "fox"(dim) = 2 text children
+	if len(node.Children) != 2 {
+		t.Fatalf("children = %d, want 2", len(node.Children))
 	}
 }

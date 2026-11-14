@@ -29,29 +29,29 @@ func (s *fakeSource) OnSelect(item tabs.TabItem) {
 func TestSearchTower_TabSwitching(t *testing.T) {
 	st, err := New(Config{
 		Tabs: []Tab{
-			{ID: "drun", Name: "Apps", Type: TabTypeDrun},
-			{ID: "run", Name: "Run", Type: TabTypeRun},
+			{ID: "desktop", Name: "Apps", Type: TabTypeDesktop},
+			{ID: "path", Name: "Path", Type: TabTypePath},
 		},
-		DefaultTab: "drun",
+		DefaultTab: "desktop",
 	}, nil, map[string]tabs.TabSource{})
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
 	}
 
-	if got := st.ActiveTabID(); got != "drun" {
-		t.Fatalf("active tab = %q, want drun", got)
+	if got := st.ActiveTabID(); got != "desktop" {
+		t.Fatalf("active tab = %q, want desktop", got)
 	}
-	if got := st.SwitchNextTab(); got != "run" {
-		t.Fatalf("next tab = %q, want run", got)
+	if got := st.SwitchNextTab(); got != "path" {
+		t.Fatalf("next tab = %q, want path", got)
 	}
-	if got := st.SwitchPreviousTab(); got != "drun" {
-		t.Fatalf("previous tab = %q, want drun", got)
+	if got := st.SwitchPreviousTab(); got != "desktop" {
+		t.Fatalf("previous tab = %q, want desktop", got)
 	}
 }
 
 func TestSearchTower_SelectUpdatesHistory(t *testing.T) {
 	source := &fakeSource{items: []tabs.TabItem{{ID: searchTowerFirefoxExec, Exec: searchTowerFirefoxExec, Label: "Firefox"}}}
-	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"drun": source})
+	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"desktop": source})
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestSearchTower_ItemsHistoryBoost(t *testing.T) {
 		{ID: "code", Exec: "code", Label: "Code"},
 		{ID: searchTowerFirefoxExec, Exec: searchTowerFirefoxExec, Label: "Firefox"},
 	}}
-	st, err := New(DefaultConfig(), []HistoryEntry{{Exec: searchTowerFirefoxExec, Count: 5}}, map[string]tabs.TabSource{"drun": source})
+	st, err := New(DefaultConfig(), []HistoryEntry{{Exec: searchTowerFirefoxExec, Count: 5}}, map[string]tabs.TabSource{"desktop": source})
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestSearchTower_NewEmptyTabsReturnsError(t *testing.T) {
 
 func TestSearchTower_NewDefaultTabNotInListReturnsError(t *testing.T) {
 	_, err := New(Config{
-		Tabs:       []Tab{{ID: "a", Type: TabTypeDrun}},
+		Tabs:       []Tab{{ID: "a", Type: TabTypeDesktop}},
 		DefaultTab: "nonexistent",
 	}, nil, nil)
 	if err == nil {
@@ -110,7 +110,7 @@ func TestSearchTower_NewDefaultTabNotInListReturnsError(t *testing.T) {
 
 func TestSearchTower_NewEmptyDefaultTabUsesFirstTab(t *testing.T) {
 	st, err := New(Config{
-		Tabs:       []Tab{{ID: "first", Type: TabTypeDrun}, {ID: "second", Type: TabTypeRun}},
+		Tabs:       []Tab{{ID: "first", Type: TabTypeDesktop}, {ID: "second", Type: TabTypePath}},
 		DefaultTab: "",
 	}, nil, nil)
 	if err != nil {
@@ -160,7 +160,7 @@ func TestSearchTower_SelectWithNilSource(t *testing.T) {
 
 func TestSearchTower_SelectWithEmptyExecUsesID(t *testing.T) {
 	source := &fakeSource{items: []tabs.TabItem{{ID: "app-id", Label: "App", Exec: ""}}}
-	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"drun": source})
+	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"desktop": source})
 	if err != nil {
 		t.Fatalf("New error: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestSearchTower_SelectWithEmptyExecUsesID(t *testing.T) {
 
 func TestSearchTower_ApplyHistoryBoostSingleItem(t *testing.T) {
 	source := &fakeSource{items: []tabs.TabItem{{ID: "code", Exec: "code", Label: "Code"}}}
-	st, err := New(DefaultConfig(), []HistoryEntry{{Exec: "code", Count: 100}}, map[string]tabs.TabSource{"drun": source})
+	st, err := New(DefaultConfig(), []HistoryEntry{{Exec: "code", Count: 100}}, map[string]tabs.TabSource{"desktop": source})
 	if err != nil {
 		t.Fatalf("New error: %v", err)
 	}
@@ -194,7 +194,7 @@ func TestSearchTower_ApplyHistoryBoostEmptyExecUsesID(t *testing.T) {
 	st, err := New(DefaultConfig(), []HistoryEntry{
 		{Exec: "a", Count: 10},
 		{Exec: "b", Count: 1},
-	}, map[string]tabs.TabSource{"drun": source})
+	}, map[string]tabs.TabSource{"desktop": source})
 	if err != nil {
 		t.Fatalf("New error: %v", err)
 	}
@@ -210,7 +210,7 @@ func TestSearchTower_ApplyHistoryBoostEmptyExecUsesID(t *testing.T) {
 
 func TestSearchTower_UIAdapterMethods(t *testing.T) {
 	source := &fakeSource{items: []tabs.TabItem{{ID: "code", Exec: "code", Label: "Code"}}}
-	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"drun": source})
+	st, err := New(DefaultConfig(), nil, map[string]tabs.TabSource{"desktop": source})
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
 	}

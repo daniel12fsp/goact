@@ -62,37 +62,34 @@ func TestTryEnsureTrayHost_InstallFailsThenCleansUp(t *testing.T) {
 		closeX11ConnFn = origClose
 	}()
 
-	closeX11ConnFn = func(conn *xgb.Conn) {} // no-op to prevent hang
+	closeX11ConnFn = func(conn *xgb.Conn) {} // no-op
 
 	m := New().(*Module)
-	// Window handle with non-nil conn to avoid triggering ownConn creation
 	dummyConn := &xgb.Conn{}
 	m.host = &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
 	m.lastInitAttempt = time.Time{}
 	m.initRetryBackoff = 0
 
+	// Mock: AcquireSelection returns error after successful install.
+	// tryEnsureTrayHost should call tearDownTrayHostLocked and return false.
 	mockBase := newMockTrayHost()
-	mockTh := &setStoppedAfterBuild{mockTrayHost: mockBase, module: m}
+	mockTh := &mockTrayHostWithAcquireError{mockTrayHost: mockBase}
 	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
 		return mockTh, nil
 	}
 
 	ok := m.tryEnsureTrayHost(context.Background())
 	if ok {
-		t.Error("expected tryEnsureTrayHost to fail when installTrayHost fails")
+		t.Error("expected tryEnsureTrayHost to fail when AcquireSelection fails")
 	}
 
-	// trayHost should NOT be installed
+	// trayHost should be nil after teardown.
 	m.mu.RLock()
 	if m.trayHost != nil {
-		t.Error("expected trayHost to be nil after install failure")
+		t.Error("expected trayHost to be nil after acquire failure + teardown")
 	}
 	m.mu.RUnlock()
 
-	// Reset stopped flag so Stop() works properly
-	m.mu.Lock()
-	m.stopped = false
-	m.mu.Unlock()
 	_ = m.Stop()
 }
 

@@ -1,5 +1,7 @@
 package tabs
 
+import "search_tower/fuzzy"
+
 // TabItem represents a single item in a tab source.
 type TabItem struct {
 	ID       string
@@ -7,4 +9,5 @@ type TabItem struct {
 	Icon     string
 	MatchStr string
 	Exec     string
+	Matches  []fuzzy.MatchSpan
 }

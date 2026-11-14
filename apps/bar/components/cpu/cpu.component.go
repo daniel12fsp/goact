@@ -18,6 +18,7 @@ type Module struct {
 	updateInterval time.Duration
 	usage          float64
 	hasUsage       bool
+	seeded         bool
 	icon           string
 	iconSrc        string
 	padding        [4]int
@@ -99,12 +100,17 @@ func (m *Module) refreshUsage() {
 		log.Debug("cpu: failed to get usage", "error", err)
 		m.mu.Lock()
 		m.hasUsage = false
+		m.seeded = false
 		m.mu.Unlock()
 		return
 	}
 	m.mu.Lock()
 	m.usage = usage
-	m.hasUsage = true
+	if m.seeded {
+		m.hasUsage = true
+	} else {
+		m.seeded = true
+	}
 	m.mu.Unlock()
 }
 

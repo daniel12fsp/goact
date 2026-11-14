@@ -13,7 +13,7 @@ const (
 	firefoxExec  = "firefox"
 )
 
-func TestDrun_ParseDesktopFile_NameExecIcon(t *testing.T) {
+func TestDesktop_ParseDesktopFile_NameExecIcon(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "firefox.desktop")
 	content := "[Desktop Entry]\nName=Firefox\nGenericName=Web Browser\nExec=firefox %u\nIcon=firefox\nKeywords=browser;web;\n"
@@ -36,8 +36,8 @@ func TestDrun_ParseDesktopFile_NameExecIcon(t *testing.T) {
 	}
 }
 
-func TestDrun_FilterAcrossNameGenericKeywordsCategories(t *testing.T) {
-	s := NewDrunTabSource([]DesktopEntry{
+func TestDesktop_FilterAcrossNameGenericKeywordsCategories(t *testing.T) {
+	s := NewDesktopTabSource([]DesktopEntry{
 		{
 			Name:        firefoxLabel,
 			GenericName: "Web Browser",
@@ -75,9 +75,9 @@ func TestDrun_FilterAcrossNameGenericKeywordsCategories(t *testing.T) {
 	}
 }
 
-func TestDrun_OnSelectInvokesLauncher(t *testing.T) {
+func TestDesktop_OnSelectInvokesLauncher(t *testing.T) {
 	launched := ""
-	s := NewDrunTabSource([]DesktopEntry{{Name: firefoxLabel, Exec: firefoxExec}}, func(exec string) error {
+	s := NewDesktopTabSource([]DesktopEntry{{Name: firefoxLabel, Exec: firefoxExec}}, func(exec string) error {
 		launched = exec
 		return nil
 	})
@@ -92,7 +92,7 @@ func TestDrun_OnSelectInvokesLauncher(t *testing.T) {
 	}
 }
 
-func TestDrun_DefaultDesktopPathsHonorsXDGEnv(t *testing.T) {
+func TestDesktop_DefaultDesktopPathsHonorsXDGEnv(t *testing.T) {
 	home := t.TempDir()
 	d1 := t.TempDir()
 	d2 := t.TempDir()
@@ -115,14 +115,14 @@ func TestDrun_DefaultDesktopPathsHonorsXDGEnv(t *testing.T) {
 	}
 }
 
-func TestDrun_ParseDesktopFile_InvalidFileReturnsFalse(t *testing.T) {
+func TestDesktop_ParseDesktopFile_InvalidFileReturnsFalse(t *testing.T) {
 	_, ok := ParseDesktopFile(filepath.Join(t.TempDir(), "nonexistent.desktop"))
 	if ok {
 		t.Fatal("expected false for nonexistent file")
 	}
 }
 
-func TestDrun_ParseDesktopFile_EmptyNameAndGenericReturnsFalse(t *testing.T) {
+func TestDesktop_ParseDesktopFile_EmptyNameAndGenericReturnsFalse(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "empty.desktop")
 	content := "[Desktop Entry]\nExec=something\n"
@@ -135,7 +135,7 @@ func TestDrun_ParseDesktopFile_EmptyNameAndGenericReturnsFalse(t *testing.T) {
 	}
 }
 
-func TestDrun_ParseDesktopFile_ScannerError(t *testing.T) {
+func TestDesktop_ParseDesktopFile_ScannerError(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "longline.desktop")
 	// Create a file with a line longer than the scanner's default buffer (64KB)
@@ -171,8 +171,8 @@ func TestDrun_ParseDesktopFile_ScannerError(t *testing.T) {
 	_ = ok
 }
 
-func TestDrun_OnSelectWithNilLauncher(t *testing.T) {
-	s := NewDrunTabSource([]DesktopEntry{{Name: firefoxLabel, Exec: firefoxExec}}, nil)
+func TestDesktop_OnSelectWithNilLauncher(t *testing.T) {
+	s := NewDesktopTabSource([]DesktopEntry{{Name: firefoxLabel, Exec: firefoxExec}}, nil)
 	items := s.GetItems()
 	if len(items) != 1 {
 		t.Fatalf("items len = %d, want 1", len(items))
@@ -181,9 +181,9 @@ func TestDrun_OnSelectWithNilLauncher(t *testing.T) {
 	s.OnSelect(items[0])
 }
 
-func TestDrun_OnSelectEmptyExecUsesID(t *testing.T) {
+func TestDesktop_OnSelectEmptyExecUsesID(t *testing.T) {
 	launched := ""
-	s := NewDrunTabSource([]DesktopEntry{{Name: "Helper", Exec: ""}}, func(exec string) error {
+	s := NewDesktopTabSource([]DesktopEntry{{Name: "Helper", Exec: ""}}, func(exec string) error {
 		launched = exec
 		return nil
 	})
@@ -198,7 +198,7 @@ func TestDrun_OnSelectEmptyExecUsesID(t *testing.T) {
 	}
 }
 
-func TestDrun_SanitizeExecRemovesPercentFields(t *testing.T) {
+func TestDesktop_SanitizeExecRemovesPercentFields(t *testing.T) {
 	tests := []struct {
 		input    string
 		expected string
@@ -216,7 +216,7 @@ func TestDrun_SanitizeExecRemovesPercentFields(t *testing.T) {
 	}
 }
 
-func TestDrun_ParseDesktopKV(t *testing.T) {
+func TestDesktop_ParseDesktopKV(t *testing.T) {
 	tests := []struct {
 		line  string
 		key   string
@@ -237,7 +237,7 @@ func TestDrun_ParseDesktopKV(t *testing.T) {
 	}
 }
 
-func TestDrun_NewDrunTabSourceWithCustomMatcher(t *testing.T) {
+func TestDesktop_NewDesktopTabSourceWithCustomMatcher(t *testing.T) {
 	// Use a custom matcher that only returns item at index 0 for any query
 	called := false
 	customMatcher := &stubMatcher{searchFn: func(query string, items []string) []fuzzy.Result {
@@ -245,7 +245,7 @@ func TestDrun_NewDrunTabSourceWithCustomMatcher(t *testing.T) {
 		return []fuzzy.Result{{Index: 0, Score: 1.0}}
 	}}
 
-	s := NewDrunTabSourceWithMatcher([]DesktopEntry{
+	s := NewDesktopTabSourceWithMatcher([]DesktopEntry{
 		{Name: firefoxLabel, Exec: firefoxExec},
 		{Name: "Code", Exec: "code"},
 	}, nil, customMatcher)
@@ -259,8 +259,8 @@ func TestDrun_NewDrunTabSourceWithCustomMatcher(t *testing.T) {
 	}
 }
 
-func TestDrun_EntryEmptyNameUsesGenericName(t *testing.T) {
-	s := NewDrunTabSource([]DesktopEntry{
+func TestDesktop_EntryEmptyNameUsesGenericName(t *testing.T) {
+	s := NewDesktopTabSource([]DesktopEntry{
 		{Name: "", GenericName: "Generic App", Exec: "generic"},
 	}, nil)
 	items := s.GetItems()
@@ -272,8 +272,8 @@ func TestDrun_EntryEmptyNameUsesGenericName(t *testing.T) {
 	}
 }
 
-func TestDrun_EntryEmptyNameAndGenericNameSkips(t *testing.T) {
-	s := NewDrunTabSource([]DesktopEntry{
+func TestDesktop_EntryEmptyNameAndGenericNameSkips(t *testing.T) {
+	s := NewDesktopTabSource([]DesktopEntry{
 		{Name: "", GenericName: "", Exec: "noshow"},
 		{Name: "Visible", Exec: "visible"},
 	}, nil)
@@ -286,7 +286,7 @@ func TestDrun_EntryEmptyNameAndGenericNameSkips(t *testing.T) {
 	}
 }
 
-func TestDrun_ApplyDesktopField(t *testing.T) {
+func TestDesktop_ApplyDesktopField(t *testing.T) {
 	entry := &DesktopEntry{}
 	applyDesktopField(entry, "Name", "App")
 	if entry.Name != "App" {
@@ -296,7 +296,7 @@ func TestDrun_ApplyDesktopField(t *testing.T) {
 	// Unknown keys should be no-ops
 }
 
-func TestDrun_LoadDesktopEntriesWithProvidedPaths(t *testing.T) {
+func TestDesktop_LoadDesktopEntriesWithProvidedPaths(t *testing.T) {
 	dir := t.TempDir()
 	appPath := filepath.Join(dir, "a.desktop")
 	if err := os.WriteFile(appPath, []byte("[Desktop Entry]\nName=Prov\nExec=prov\n"), 0o600); err != nil {
@@ -315,7 +315,7 @@ func TestDrun_LoadDesktopEntriesWithProvidedPaths(t *testing.T) {
 	}
 }
 
-func TestDrun_LoadDesktopEntries_InvalidBasePath(t *testing.T) {
+func TestDesktop_LoadDesktopEntries_InvalidBasePath(t *testing.T) {
 	entries, err := LoadDesktopEntries([]string{filepath.Join(t.TempDir(), "nonexistent")})
 	if err != nil {
 		t.Fatalf("LoadDesktopEntries error: %v", err)
@@ -325,7 +325,7 @@ func TestDrun_LoadDesktopEntries_InvalidBasePath(t *testing.T) {
 	}
 }
 
-func TestDrun_LoadDesktopEntries_WalkErrPath(t *testing.T) {
+func TestDesktop_LoadDesktopEntries_WalkErrPath(t *testing.T) {
 	// Test desktopWalkFn with walkErr set (covers the defensive error path)
 	var entries []DesktopEntry
 	err := desktopWalkFn(&entries, "/fake/path", nil, os.ErrNotExist)
@@ -337,8 +337,8 @@ func TestDrun_LoadDesktopEntries_WalkErrPath(t *testing.T) {
 	}
 }
 
-func TestDrun_FilterEmptyQuery(t *testing.T) {
-	s := NewDrunTabSource([]DesktopEntry{
+func TestDesktop_FilterEmptyQuery(t *testing.T) {
+	s := NewDesktopTabSource([]DesktopEntry{
 		{Name: firefoxLabel, Exec: firefoxExec},
 	}, nil)
 
@@ -353,8 +353,8 @@ func TestDrun_FilterEmptyQuery(t *testing.T) {
 	}
 }
 
-func TestDrun_FilterWithNoMatch(t *testing.T) {
-	s := NewDrunTabSource([]DesktopEntry{
+func TestDesktop_FilterWithNoMatch(t *testing.T) {
+	s := NewDesktopTabSource([]DesktopEntry{
 		{Name: firefoxLabel, Exec: firefoxExec},
 	}, nil)
 
@@ -364,7 +364,7 @@ func TestDrun_FilterWithNoMatch(t *testing.T) {
 	}
 }
 
-func TestDrun_ParseDesktopFile_MultipleSections(t *testing.T) {
+func TestDesktop_ParseDesktopFile_MultipleSections(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "multi.desktop")
 	content := "[Desktop Entry]\nName=MultiApp\nExec=multi\n\n[Desktop Action New]\nName=New Window\nExec=multi --new\n"
@@ -383,7 +383,7 @@ func TestDrun_ParseDesktopFile_MultipleSections(t *testing.T) {
 	// The [Desktop Action New] section's Name should NOT overwrite
 }
 
-func TestDrun_DefaultDesktopPaths_DefaultDataDirs(t *testing.T) {
+func TestDesktop_DefaultDesktopPaths_DefaultDataDirs(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", home)
 	t.Setenv("XDG_DATA_DIRS", "") // empty -> uses /usr/local/share:/usr/share
@@ -397,7 +397,7 @@ func TestDrun_DefaultDesktopPaths_DefaultDataDirs(t *testing.T) {
 	}
 }
 
-func TestDrun_DefaultDesktopPaths_HomeDirFallback(t *testing.T) {
+func TestDesktop_DefaultDesktopPaths_HomeDirFallback(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", "")
 	t.Setenv("XDG_DATA_DIRS", "/usr/share")
 
@@ -419,7 +419,7 @@ func TestDrun_DefaultDesktopPaths_HomeDirFallback(t *testing.T) {
 	}
 }
 
-func TestDrun_DefaultDesktopPaths_Dedup(t *testing.T) {
+func TestDesktop_DefaultDesktopPaths_Dedup(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", dir)
 	t.Setenv("XDG_DATA_DIRS", dir) // same directory creates duplicate
@@ -437,7 +437,7 @@ func TestDrun_DefaultDesktopPaths_Dedup(t *testing.T) {
 	}
 }
 
-func TestDrun_ApplyDesktopField_Comment(t *testing.T) {
+func TestDesktop_ApplyDesktopField_Comment(t *testing.T) {
 	entry := &DesktopEntry{}
 	applyDesktopField(entry, "Comment", "A useful app")
 	if entry.Comment != "A useful app" {
@@ -445,7 +445,7 @@ func TestDrun_ApplyDesktopField_Comment(t *testing.T) {
 	}
 }
 
-func TestDrun_ApplyDesktopField_Keywords(t *testing.T) {
+func TestDesktop_ApplyDesktopField_Keywords(t *testing.T) {
 	entry := &DesktopEntry{}
 	applyDesktopField(entry, "Keywords", "shell;terminal;")
 	if len(entry.Keywords) != 2 || entry.Keywords[0] != "shell" || entry.Keywords[1] != "terminal" {
@@ -453,7 +453,7 @@ func TestDrun_ApplyDesktopField_Keywords(t *testing.T) {
 	}
 }
 
-func TestDrun_ApplyDesktopField_Categories(t *testing.T) {
+func TestDesktop_ApplyDesktopField_Categories(t *testing.T) {
 	entry := &DesktopEntry{}
 	applyDesktopField(entry, "Categories", "Network;WebBrowser;")
 	if len(entry.Categories) != 2 || entry.Categories[0] != "Network" || entry.Categories[1] != "WebBrowser" {
@@ -461,7 +461,7 @@ func TestDrun_ApplyDesktopField_Categories(t *testing.T) {
 	}
 }
 
-func TestDrun_ParseDesktopFile_WithComment(t *testing.T) {
+func TestDesktop_ParseDesktopFile_WithComment(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "withcomment.desktop")
 	content := "[Desktop Entry]\nName=Commented\nComment=A helpful description\nCategories=Utility;\n"
@@ -493,7 +493,7 @@ func (m *stubMatcher) Search(query string, items []string) []fuzzy.Result {
 	return nil
 }
 
-func TestDrun_LoadDesktopEntries_UsesXDGResolvedPaths(t *testing.T) {
+func TestDesktop_LoadDesktopEntries_UsesXDGResolvedPaths(t *testing.T) {
 	home := t.TempDir()
 	dir := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", home)

@@ -42,7 +42,7 @@ func TestDropdown_RenderOpenStartClampedAndMaxVisible(t *testing.T) {
 
 func TestSearchTower_RenderScrollPastItems(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 3, "overflow": "auto"})
@@ -56,7 +56,7 @@ func TestSearchTower_RenderScrollPastItems(t *testing.T) {
 
 func TestSearchTower_HandleEnterWithController(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -68,7 +68,7 @@ func TestSearchTower_HandleEnterWithController(t *testing.T) {
 
 func TestSearchTower_HandleArrowDownBeyondEnd(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
@@ -84,7 +84,7 @@ func TestSearchTower_HandleArrowDownBeyondEnd(t *testing.T) {
 
 func TestSearchTower_HandleArrowDownToEnd(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "a", Label: "A", Exec: "a"},
 			{ID: "b", Label: "B", Exec: "b"},
@@ -102,7 +102,7 @@ func TestSearchTower_HandleArrowDownToEnd(t *testing.T) {
 
 func TestSearchTower_HandleArrowUpAtTop(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items: []SearchTowerItem{
 			{ID: "a", Label: "A", Exec: "a"},
 			{ID: "b", Label: "B", Exec: "b"},

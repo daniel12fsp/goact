@@ -83,7 +83,7 @@ func TestSearchTower_EnsureHighlightVisibleScrollNegative(t *testing.T) {
 
 func TestSearchTower_RenderExact(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller, "maxVisible": 5})

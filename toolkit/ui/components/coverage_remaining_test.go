@@ -164,7 +164,7 @@ func TestSearchTower_EnsureHighlightVisibleScrollOffsetBeyondItems(t *testing.T)
 
 func TestSearchTower_HandleAutoFocusWithoutClick(t *testing.T) {
 	controller := &fakeSearchTowerController{
-		activeTab: "drun",
+		activeTab: "desktop",
 		items:     []SearchTowerItem{{ID: "a", Label: "A", Exec: "a"}},
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})

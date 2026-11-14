@@ -1,4 +1,4 @@
-// Package tabs provides tab sources for the search tower (drun, run, window).
+// Package tabs provides tab sources for the search tower (desktop, path).
 package tabs
 
 import (
@@ -23,21 +23,21 @@ type DesktopEntry struct {
 	Keywords    []string
 }
 
-// DrunTabSource is a tab source for launching desktop applications.
-type DrunTabSource struct {
+// DesktopTabSource is a tab source for launching desktop applications.
+type DesktopTabSource struct {
 	entries  []DesktopEntry
 	items    []TabItem
 	matcher  matcher
 	launcher func(string) error
 }
 
-// NewDrunTabSource creates a new drun tab source with the default matcher.
-func NewDrunTabSource(entries []DesktopEntry, launcher func(string) error) *DrunTabSource {
-	return NewDrunTabSourceWithMatcher(entries, launcher, nil)
+// NewDesktopTabSource creates a new desktop tab source with the default matcher.
+func NewDesktopTabSource(entries []DesktopEntry, launcher func(string) error) *DesktopTabSource {
+	return NewDesktopTabSourceWithMatcher(entries, launcher, nil)
 }
 
-// NewDrunTabSourceWithMatcher creates a new drun tab source with a custom matcher.
-func NewDrunTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) error, m matcher) *DrunTabSource {
+// NewDesktopTabSourceWithMatcher creates a new desktop tab source with a custom matcher.
+func NewDesktopTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) error, m matcher) *DesktopTabSource {
 	items := make([]TabItem, 0, len(entries))
 	for _, entry := range entries {
 		label := strings.TrimSpace(entry.Name)
@@ -65,7 +65,7 @@ func NewDrunTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) e
 		m = fuzzy.New(0)
 	}
 
-	return &DrunTabSource{
+	return &DesktopTabSource{
 		entries:  append([]DesktopEntry(nil), entries...),
 		items:    items,
 		matcher:  m,
@@ -73,13 +73,13 @@ func NewDrunTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) e
 	}
 }
 
-// GetItems returns all drun tab items.
-func (s *DrunTabSource) GetItems() []TabItem {
+// GetItems returns all desktop tab items.
+func (s *DesktopTabSource) GetItems() []TabItem {
 	return append([]TabItem(nil), s.items...)
 }
 
-// Filter filters drun tab items by query.
-func (s *DrunTabSource) Filter(query string) []TabItem {
+// Filter filters desktop tab items by query.
+func (s *DesktopTabSource) Filter(query string) []TabItem {
 	if strings.TrimSpace(query) == "" {
 		return s.GetItems()
 	}
@@ -97,8 +97,8 @@ func (s *DrunTabSource) Filter(query string) []TabItem {
 	return filtered
 }
 
-// OnSelect handles selection of a drun tab item.
-func (s *DrunTabSource) OnSelect(item TabItem) {
+// OnSelect handles selection of a desktop tab item.
+func (s *DesktopTabSource) OnSelect(item TabItem) {
 	if s.launcher == nil {
 		return
 	}
@@ -122,7 +122,7 @@ func LoadDesktopEntries(paths []string) ([]DesktopEntry, error) {
 		if err := filepath.WalkDir(base, func(path string, d os.DirEntry, walkErr error) error {
 			return desktopWalkFn(&entries, path, d, walkErr)
 		}); err != nil {
-			return nil, fmt.Errorf("tabs/drun: walk %s: %w", base, err)
+			return nil, fmt.Errorf("tabs/desktop: walk %s: %w", base, err)
 		}
 	}
 

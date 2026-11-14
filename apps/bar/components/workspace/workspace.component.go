@@ -149,8 +149,9 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type:     module.NodeContainer,
-			Children: children,
+			Type:       module.NodeContainer,
+			ModuleName: "workspace",
+			Children:   children,
 			Style: module.Style{
 				Background:   colorConfigToModule(segment.Background),
 				BorderRadius: segment.BorderRadius,
@@ -245,14 +246,14 @@ func workspaceButtonStyle(style StyleConfig, ws wm.Workspace, monitorID string, 
 	var bgColor *module.Color
 	var borderColor *module.Color
 
-	if ws.Urgent {
-		color = colorHexToModule(style.UrgentFg)
-		bgColor = colorHexToModule(style.UrgentBg)
-		borderColor = colorHexToModule(style.UrgentBorder)
-	} else if ws.Focused {
+	if ws.Focused {
 		color = colorHexToModule(style.FocusedFg)
 		bgColor = colorHexToModule(style.FocusedBg)
 		borderColor = colorHexToModule(style.FocusedBorder)
+	} else if ws.Urgent {
+		color = colorHexToModule(style.UrgentFg)
+		bgColor = colorHexToModule(style.UrgentBg)
+		borderColor = colorHexToModule(style.UrgentBorder)
 	} else if workspaceOnActiveMonitor(ws, monitorID, activeOutput) {
 		color = colorHexToModule(style.ActiveFg)
 		bgColor = colorHexToModule(style.ActiveBg)
@@ -527,7 +528,9 @@ func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
 	if payload == "" {
 		return false
 	}
+	log.Debug("workspace: HandleEvent", "payload", payload)
 	if err := m.SwitchWorkspace(payload); err != nil {
+		log.Debug("workspace: SwitchWorkspace failed", "payload", payload, "error", err)
 		return false
 	}
 	return true

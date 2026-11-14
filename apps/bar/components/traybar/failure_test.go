@@ -33,27 +33,37 @@ func TestX11ConnectionFailure(t *testing.T) {
 	}
 }
 
-func TestSelectionAlreadyOwned(t *testing.T) {
+func TestSelectionNotOwned_TearsDownAndRetries(t *testing.T) {
 	mod := New().(*Module)
 	mod.config.ShowOnMonitor = "all"
 
+	// Set a non-owning mock host. resolveTrayHost should now tear it down
+	// and try to re-create. Since no real X11 is available, the re-init
+	// will fail and we get "No Tray" instead of "Tray Busy".
 	mockHost := newMockTrayHost()
 	mockHost.owning = false
 	mod.trayHost = mockHost
+
+	closed := false
+	mockHost.closeHook = func() { closed = true }
 
 	tree, err := mod.Render(context.Background())
 	if err != nil {
 		t.Logf("Output returned error: %v", err)
 	}
 
+	if !closed {
+		t.Error("expected non-owning host to be torn down (Close called)")
+	}
+
 	if tree == nil || tree.Root == nil {
-		t.Error("Output should return valid tree even when selection not owned")
+		t.Error("Output should return valid tree after teardown")
 		return
 	}
 
 	text := extractNodeText(tree.Root)
-	if text != "Tray Busy" {
-		t.Errorf("Expected 'Tray Busy' text, got '%s'", text)
+	if text != "No Tray" {
+		t.Errorf("Expected 'No Tray' after teardown + failed re-init, got '%s'", text)
 	}
 }
 
