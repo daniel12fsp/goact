@@ -1,0 +1,3 @@
+# Never send generated X11 credentials to the image builder.
+*
+!Dockerfile

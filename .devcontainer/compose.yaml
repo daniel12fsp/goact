@@ -1,0 +1,12 @@
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    command: sleep infinity
+    volumes:
+      - ..:/workspaces/goact
+    environment:
+      CGO_ENABLED: "1"
+      XDG_RUNTIME_DIR: /home/vscode/.runtime

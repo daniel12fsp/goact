@@ -1,0 +1,15 @@
+{
+  "name": "goact (X11 + Wayland)",
+  "dockerComposeFile": ["compose.yaml", ".local/display.json"],
+  "service": "dev",
+  "workspaceFolder": "/workspaces/goact",
+  "initializeCommand": ["python3", ".devcontainer/initialize.py"],
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "shutdownAction": "stopCompose",
+  "customizations": {
+    "vscode": {
+      "extensions": ["golang.go"]
+    }
+  }
+}
