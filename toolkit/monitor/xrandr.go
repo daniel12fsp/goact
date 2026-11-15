@@ -1,3 +1,5 @@
+//go:build !wayland || x11
+
 // Package monitor provides utilities for detecting and managing display monitors.
 package monitor
 

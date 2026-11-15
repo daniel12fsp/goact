@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"search_tower/fuzzy"
+	"toolkit/log"
 )
 
 // PathTabSource is a tab source for executing commands from PATH.
@@ -73,7 +74,9 @@ func (s *PathTabSource) OnSelect(item TabItem) {
 	if exec == "" {
 		exec = item.ID
 	}
-	_ = s.launcher(exec)
+	if err := s.launcher(exec); err != nil {
+		log.Error("search_tower/tabs: launch PATH command", "command", exec, "error", err)
+	}
 }
 
 // runSearchPaths returns the list of directories in PATH.

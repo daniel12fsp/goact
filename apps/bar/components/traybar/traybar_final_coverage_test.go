@@ -37,23 +37,6 @@ func TestCloseTrayResources_WithConn(t *testing.T) {
 // tryEnsureTrayHost → installTrayHost fails → closeTrayResources
 // ============================================================
 
-// setStoppedAfterBuild is a mock trayHostAccessor that, when AcquireSelection is called,
-// sets the module's stopped flag to cause installTrayHost to fail.
-type setStoppedAfterBuild struct {
-	*mockTrayHost
-	module *Module
-}
-
-func (s *setStoppedAfterBuild) AcquireSelection() error {
-	// After buildTrayHost returns and before installTrayHost runs,
-	// AcquireSelection is called in buildTrayHost.
-	// We set stopped here so that installTrayHost will fail.
-	s.module.mu.Lock()
-	s.module.stopped = true
-	s.module.mu.Unlock()
-	return nil
-}
-
 func TestTryEnsureTrayHost_InstallFailsThenCleansUp(t *testing.T) {
 	origTrayHost := newTrayHostFn
 	origClose := closeX11ConnFn

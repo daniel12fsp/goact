@@ -15,6 +15,7 @@ import (
 // Module renders disk usage (used/total GB and percentage) for a mount point
 // in the bar.
 type Module struct {
+	source         UsageSource
 	mu             sync.RWMutex
 	mountPoint     string
 	updateInterval time.Duration
@@ -30,6 +31,12 @@ type Module struct {
 
 // Option is a functional option for configuring a Module.
 type Option func(*Module)
+
+// WithSource supplies the live data source for this component.
+// A nil source preserves the default system implementation.
+func WithSource(source UsageSource) Option {
+	return func(m *Module) { m.source = source }
+}
 
 // WithConfig returns an Option that applies the given component configuration
 // to a Module.
@@ -102,7 +109,7 @@ func (m *Module) refreshDiskUsage() {
 	mount := m.mountPoint
 	m.mu.RUnlock()
 
-	used, total, err := readDiskUsage(mount)
+	used, total, err := m.readUsage(mount)
 	if err != nil {
 		log.Debug("disk: failed to get usage", "error", err)
 		m.mu.Lock()
@@ -174,3 +181,10 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
 // Disk is the singleton component definition for auto-registration.
 var Disk Def
+
+func (m *Module) readUsage(mount string) (uint64, uint64, error) {
+	if m.source != nil {
+		return m.source.ReadDiskUsage(mount)
+	}
+	return readDiskUsage(mount)
+}

@@ -56,10 +56,23 @@ func New(cfg *Config, a bool, b bool) *Bar {
 
 // NewWithDeps creates a new Bar with the given dependencies.
 func NewWithDeps(cfg *Config, _ bool, _ bool, factory appFactory) *Bar {
+	return newWithComponents(cfg, factory, nil)
+}
+
+// NewWithComponents constructs the normal Bar layout using caller-owned components.
+// Missing entries use the default component definitions.
+func NewWithComponents(cfg *Config, instances map[string]module.Component) *Bar {
+	return newWithComponents(cfg, defaultAppFactory, instances)
+}
+
+func newWithComponents(cfg *Config, factory appFactory, instances map[string]module.Component) *Bar {
 	if cfg == nil {
 		cfg = &Config{}
 	}
-	root, moduleOrder := render(nil)
+	root, moduleOrder := renderWithComponents(nil, instances)
+	if style, ok := root.Props["style"].(map[string]any); ok && cfg.Font != "" {
+		style["font"] = cfg.Font
+	}
 	components := collectComponents(root)
 	configureComponentsForMonitor(components, nil)
 	if factory == nil {

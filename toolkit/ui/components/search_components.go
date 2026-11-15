@@ -380,17 +380,10 @@ func buildItemNode(prefix string, item SearchTowerItem) *RenderNode {
 
 	pos := 0
 	for _, span := range merged {
-		if span.Start < 0 {
-			span.Start = 0
-		}
-		if span.End > len(labelRunes) {
-			span.End = len(labelRunes)
-		}
+		span.Start = max(span.Start, 0)
+		span.End = min(span.End, len(labelRunes))
 		if span.Start > pos && pos < len(labelRunes) {
-			end := span.Start
-			if end > len(labelRunes) {
-				end = len(labelRunes)
-			}
+			end := min(span.Start, len(labelRunes))
 			container.Children = append(container.Children, &RenderNode{
 				Type:  RenderNodeText,
 				Text:  string(labelRunes[pos:end]),
@@ -399,9 +392,6 @@ func buildItemNode(prefix string, item SearchTowerItem) *RenderNode {
 		}
 		if span.Start < len(labelRunes) {
 			end := span.End
-			if end > len(labelRunes) {
-				end = len(labelRunes)
-			}
 			container.Children = append(container.Children, &RenderNode{
 				Type:  RenderNodeText,
 				Text:  string(labelRunes[span.Start:end]),

@@ -1,0 +1,25 @@
+// Native bridge; all calls are serialized by the Go backend connection lock.
+#ifndef GOACT_WAYLAND_BRIDGE_H
+#define GOACT_WAYLAND_BRIDGE_H
+#include <stdint.h>
+#include <stddef.h>
+typedef struct native_client native_client;
+typedef struct native_surface native_surface;
+typedef struct { int kind, id, x, y, button; uint32_t key; } native_event;
+native_client *native_open(void);
+const char *native_error(native_client *c);
+int native_ready(native_client *c);
+int native_step(native_client *c, int timeout);
+int native_event_next(native_client *c, native_event *event);
+void native_close(native_client *c);
+native_surface *native_create(native_client *c, int id, int width, int height, int bar, int bottom);
+int native_configured(native_surface *s);
+int native_width(native_surface *s);
+int native_height(native_surface *s);
+int native_closed(native_surface *s);
+void native_size(native_surface *s, int width, int height);
+void native_hide(native_surface *s);
+void native_remap(native_surface *s);
+void native_destroy(native_surface *s);
+int native_present(native_surface *s, const unsigned char *pixels, size_t length, int width, int height);
+#endif

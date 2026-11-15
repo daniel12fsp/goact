@@ -12,6 +12,7 @@ import (
 
 // Module renders the current date/time in the bar.
 type Module struct {
+	source         Clock
 	format         string
 	mu             sync.RWMutex
 	updateInterval time.Duration
@@ -22,6 +23,12 @@ type Module struct {
 
 // Option is a functional option for configuring a Module.
 type Option func(*Module)
+
+// WithSource supplies the live data source for this component.
+// A nil source preserves the default system implementation.
+func WithSource(source Clock) Option {
+	return func(m *Module) { m.source = source }
+}
 
 // WithConfig returns an Option that applies the given component configuration
 // to a Module.
@@ -76,7 +83,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	segment := m.segment
 	m.mu.RUnlock()
 
-	now := time.Now()
+	now := m.now()
 
 	fg := shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 
@@ -140,3 +147,10 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
 // Datetime is the singleton component definition for auto-registration.
 var Datetime Def
+
+func (m *Module) now() time.Time {
+	if m.source != nil {
+		return m.source.Now()
+	}
+	return time.Now()
+}

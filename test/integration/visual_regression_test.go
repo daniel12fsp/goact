@@ -5,6 +5,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -39,11 +40,8 @@ func visualTestDataPath(appName string) string {
 }
 
 func TestVisualRegression_Bar(t *testing.T) {
-	// Bar output contains a lot of dynamically-rendered text and glyphs (workspace names,
-	// time/date, tray icons, etc.) and is sensitive to font availability/hinting.
-	// Keep tolerance slightly higher than the app-specific snapshots to avoid flakes
-	// across environments.
-	runVisualRegressionTest(t, "bar", 0.13)
+	// Real components receive fixed live-source inputs; every pixel is reproducible.
+	runVisualRegressionTest(t, "bar", 0)
 }
 
 func TestVisualRegression_Demo(t *testing.T) {
@@ -61,7 +59,15 @@ func runVisualRegressionTest(t *testing.T, appName string, tolerance float64) {
 	if err != nil {
 		t.Fatalf("create temp dir: %v", err)
 	}
-	defer os.RemoveAll(tmpDir)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("visual regression artifacts retained in %s", tmpDir)
+			return
+		}
+		if err := os.RemoveAll(tmpDir); err != nil {
+			t.Errorf("remove visual regression artifacts: %v", err)
+		}
+	})
 
 	outputPath := filepath.Join(tmpDir, "output.png")
 	os.Setenv("UI_TOOLKIT_PNG_OUTPUT", outputPath)
@@ -148,7 +154,14 @@ func createPngAppRuntime(appName string) (interface {
 	RuntimeRoot() dsl.Element
 }, *ui.FrameworkRuntime, func() error, error) {
 
-	fonts, err := renderpkg.NewFontManager("FiraCode Nerd Font")
+	fontName := "FiraCode Nerd Font"
+	if appName == "bar" {
+		fontName = visualBarFont
+		if _, err := os.Stat(visualBarFontPath); err != nil {
+			return nil, nil, nil, fmt.Errorf("integration/bar: required snapshot font (install fonts-dejavu-core): %w", err)
+		}
+	}
+	fonts, err := renderpkg.NewFontManager(fontName)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -186,7 +199,8 @@ func createPngAppRuntime(appName string) (interface {
 			Height:   30,
 			Font:     "FiraCode Nerd Font",
 		}
-		runtime = bar.New(cfg, false, false)
+		cfg.Font = visualBarFont
+		runtime = bar.NewWithComponents(cfg, visualBarComponents())
 
 	case "demo":
 		runtime = demo.NewRuntime(func() {})
@@ -220,7 +234,7 @@ func compareImages(img1, img2 image.Image, diffPath string) (int, error) {
 	b2 := img2.Bounds()
 
 	if b1 != b2 {
-		return -1, nil
+		return 0, fmt.Errorf("integration/visual: image bounds differ: golden %v, current %v", b1, b2)
 	}
 
 	diffImg := image.NewRGBA(b1)

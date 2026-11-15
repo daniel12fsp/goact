@@ -1,0 +1,28 @@
+//go:build wayland && !x11
+
+package wayland
+
+// These interfaces isolate cgo ownership from the backend and permit socket-free tests.
+type connection interface {
+	ready() bool
+	step() error
+	events() []inputEvent
+	create(id, width, height int, bar, bottom bool) nativeSurface
+	close()
+}
+
+type nativeSurface interface {
+	configured() bool
+	size() (int, int)
+	closed() bool
+	resize(int, int)
+	hide()
+	remap()
+	present([]byte, int, int) (bool, error)
+	destroy()
+}
+
+type inputEvent struct {
+	kind, id, x, y, button int
+	key                    uint32
+}

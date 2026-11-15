@@ -2,8 +2,7 @@ package wm
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
+	"toolkit/log"
 )
 
 // Type identifies a window manager implementation.
@@ -23,20 +22,12 @@ var newI3AdapterFn = NewI3Adapter
 
 // DetectWindowManager auto-detects the running window manager.
 func DetectWindowManager() WindowManager {
-	if socket := os.Getenv("I3SOCK"); socket != "" {
+	if _, err := findI3Socket(); err == nil {
 		adapter, err := newI3AdapterFn()
 		if err == nil {
 			return adapter
 		}
-	}
-
-	uid := os.Getuid()
-	socketPath := fmt.Sprintf("/run/user/%d/i3/ipc-socket*", uid)
-	if matches, err := filepath.Glob(socketPath); err == nil && len(matches) > 0 {
-		adapter, err := newI3AdapterFn()
-		if err == nil {
-			return adapter
-		}
+		log.Warn("wm: IPC adapter unavailable", "error", err)
 	}
 
 	return NewGenericAdapter()

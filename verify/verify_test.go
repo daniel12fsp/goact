@@ -991,7 +991,7 @@ func TestPhaseIntegration_Disabled(t *testing.T) {
 }
 
 func TestBuildPhases(t *testing.T) {
-	cfg := config{rootDir: "/proj", coverageThreshold: 0, coverageProfile: "/tmp/cov.out", unitTimeout: 1 * time.Minute, integrationTimeout: 2 * time.Minute}
+	cfg := config{rootDir: t.TempDir(), coverageThreshold: 0, coverageProfile: "/tmp/cov.out", unitTimeout: 1 * time.Minute, integrationTimeout: 2 * time.Minute}
 	phases, err := buildPhases(cfg, nil)
 	if err != nil {
 		t.Fatal(err)

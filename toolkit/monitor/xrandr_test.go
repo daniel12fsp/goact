@@ -1,3 +1,5 @@
+//go:build !wayland || x11
+
 package monitor
 
 import (

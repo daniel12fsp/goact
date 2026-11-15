@@ -668,6 +668,7 @@ func TestPNGBackend_SurfaceUpdate_NilImage(t *testing.T) {
 }
 
 func TestPNGBackend_SurfaceUpdate_DefaultOutput(t *testing.T) {
+	t.Chdir(t.TempDir())
 	os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")
 	os.Unsetenv("MY_BAR_PNG_OUTPUT")
 	defer os.Unsetenv("UI_TOOLKIT_PNG_OUTPUT")

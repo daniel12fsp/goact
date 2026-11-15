@@ -18,7 +18,7 @@ restarting your display server: socket bind mounts and credentials need refreshi
 - **Wayland:** forwards only the current compositor socket, not the entire host
   runtime directory. Both relative and absolute `WAYLAND_DISPLAY` paths work.
 - **Headless:** with both display variables unset, no display sockets are mounted.
-  Xvfb is installed for integration tests.
+  Xvfb and an isolated headless Sway harness are available for integration tests.
 
 The container runs as a non-root user; Dev Containers synchronizes its UID with
 the Linux host so Wayland's per-user socket permissions work. Rootless/user-remapped
@@ -39,10 +39,27 @@ X11/Wayland development libraries and diagnostic tools, and Xvfb. The verifier
 also requires a `golangci-lint` installation compatible with the repository's
 v1 configuration and Go version; this image does not select or migrate that linter.
 
-**The toolkit currently has X11 and PNG displayers, not a native Wayland backend.**
-On a Wayland desktop, run toolkit apps through XWayland (`DISPLAY` must be set).
-Forwarding the Wayland socket enables native Wayland tools and future backend work;
-it does not add native Wayland rendering to the toolkit.
+The native Wayland displayer is opt-in (`wayland && !x11`, with cgo).
+`wayland.NewBackend()` exposes the display interface; application composition and
+registration remain the caller’s responsibility. Existing X11 application paths
+still require XWayland and `DISPLAY`. Forwarding a socket does not select a backend.
+
+### Headless native Wayland tests
+
+```sh
+python3 test/wayland/run.py
+```
+
+This uses the image’s Sway, D-Bus daemon/session runner, `wtype`, `grim`, Python 3,
+and software-rendering dependencies. It starts its own bounded headless/pixman
+Sway and D-Bus session, disables Xwayland, unsets `DISPLAY`, and uses private
+runtime/temp directories. No host sockets or `.local/` files are changed.
+Tests cover panel/normal-role lifecycle, actual rendered pixels, and native
+keyboard delivery. Pointer subtests explicitly skip when the headless seat has
+no pointer capability. See [`test/wayland/README.md`](../test/wayland/README.md)
+for bounds, the Debian Sway 1.7 behavior validated, and exact test flags.
+This harness is separate from the existing Xvfb integration tests; verifier
+integration is left to the parent change.
 
 Host setup regression tests can be run without building the image:
 

@@ -1,6 +1,7 @@
 package bar
 
 import (
+	module "bar/components"
 	"bar/components/battery"
 	"bar/components/cpu"
 	"bar/components/datetime"
@@ -11,6 +12,7 @@ import (
 	"bar/components/volume"
 	"bar/components/workspace"
 	dsl "toolkit/dsl"
+	"toolkit/ui/components"
 )
 
 var traybarForceTake bool = true
@@ -62,6 +64,16 @@ func RenderRootForMonitor(monitorID string) dsl.Element {
 }
 
 func render(monitor *MonitorInfo) (dsl.Element, []string) {
+	return renderWithComponents(monitor, nil)
+}
+
+func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Component) (dsl.Element, []string) {
+	component := func(def components.ComponentDef, props map[string]any) dsl.Element {
+		if instance := instances[def.ComponentName()]; instance != nil {
+			return dsl.Module(def.ComponentName(), props, instance)
+		}
+		return dsl.Component(def, props)
+	}
 	isPrimary := false
 	monitorID := ""
 	monitorX := 0
@@ -100,13 +112,13 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 	}
 
 	centerComponents := []dsl.Element{
-		dsl.Component(cpu.CPU, map[string]any{"interval": "60s"}),
-		dsl.Component(ram.RAM, map[string]any{"interval": "2s"}),
-		dsl.Component(disk.Disk, map[string]any{"interval": "30s"}),
-		dsl.Component(battery.Battery, map[string]any{"interval": "30s"}),
-		dsl.Component(volume.Volume, map[string]any{"interval": "2s"}),
-		dsl.Component(microphone.Microphone, map[string]any{"interval": "2s"}),
-		dsl.Component(datetime.Datetime, map[string]any{
+		component(cpu.CPU, map[string]any{"interval": "60s"}),
+		component(ram.RAM, map[string]any{"interval": "2s"}),
+		component(disk.Disk, map[string]any{"interval": "30s"}),
+		component(battery.Battery, map[string]any{"interval": "30s"}),
+		component(volume.Volume, map[string]any{"interval": "2s"}),
+		component(microphone.Microphone, map[string]any{"interval": "2s"}),
+		component(datetime.Datetime, map[string]any{
 			"interval": "1s",
 			"style": map[string]any{
 				"padding": [4]int{0, 5, 0, 5},
@@ -115,7 +127,7 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 	}
 
 	if isPrimary {
-		centerComponents = append(centerComponents, dsl.Component(traybar.Traybar, map[string]any{"interval": "1s"}))
+		centerComponents = append(centerComponents, component(traybar.Traybar, map[string]any{"interval": "1s"}))
 	}
 
 	root := dsl.Window(map[string]any{
@@ -133,7 +145,7 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 		},
 	},
 		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
-			dsl.Component(workspace.Workspace, map[string]any{"interval": "1s"}),
+			component(workspace.Workspace, map[string]any{"interval": "1s"}),
 			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 0}, centerComponents...),
 		),
 	)

@@ -15,6 +15,7 @@ import (
 // Module renders RAM usage (used/total GB and percentage) in the bar,
 // with high-usage blink warnings.
 type Module struct {
+	source         MemorySource
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	total          uint64
@@ -31,6 +32,12 @@ type Module struct {
 
 // Option is a functional option for configuring a Module.
 type Option func(*Module)
+
+// WithSource supplies the live data source for this component.
+// A nil source preserves the default system implementation.
+func WithSource(source MemorySource) Option {
+	return func(m *Module) { m.source = source }
+}
 
 // WithConfig returns an Option that applies the given component configuration
 // to a Module.
@@ -99,7 +106,7 @@ func (m *Module) Stop() error {
 }
 
 func (m *Module) refreshMemInfo() {
-	total, _, available, err := readMemInfo()
+	total, _, available, err := m.readMemory()
 	if err != nil {
 		log.Debug("ram: failed to get meminfo", "error", err)
 		m.mu.Lock()
@@ -203,3 +210,10 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
 // RAM is the singleton component definition for auto-registration.
 var RAM Def
+
+func (m *Module) readMemory() (uint64, uint64, uint64, error) {
+	if m.source != nil {
+		return m.source.ReadMemory()
+	}
+	return readMemInfo()
+}

@@ -285,15 +285,23 @@ func TestPathTabSource_SortsCaseInsensitive(t *testing.T) {
 func createExecutable(t *testing.T, dir, name string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte("#!/bin/sh\necho ok\n"), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho ok\n"), 0o600); err != nil {
 		t.Fatalf("write executable %s: %v", name, err)
+	}
+	file, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		t.Fatalf("open executable %s: %v", name, err)
+	}
+	defer file.Close()
+	if err := file.Chmod(0o700); err != nil {
+		t.Fatalf("make executable %s: %v", name, err)
 	}
 }
 
 func createNonExecutable(t *testing.T, dir, name string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte("content"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("content"), 0o600); err != nil {
 		t.Fatalf("write non-executable %s: %v", name, err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 
 // Module renders CPU usage as a percentage in the bar.
 type Module struct {
+	source         UsageSource
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	usage          float64
@@ -29,6 +30,12 @@ type Module struct {
 
 // Option is a functional option for configuring a Module.
 type Option func(*Module)
+
+// WithSource supplies the live data source for this component.
+// A nil source preserves the default system implementation.
+func WithSource(source UsageSource) Option {
+	return func(m *Module) { m.source = source }
+}
 
 // WithConfig returns an Option that applies the given component configuration
 // to a Module.
@@ -95,7 +102,7 @@ func (m *Module) Stop() error {
 }
 
 func (m *Module) refreshUsage() {
-	usage, err := m.tracker.readCPUUsage()
+	usage, err := m.readUsage()
 	if err != nil {
 		log.Debug("cpu: failed to get usage", "error", err)
 		m.mu.Lock()
@@ -106,7 +113,7 @@ func (m *Module) refreshUsage() {
 	}
 	m.mu.Lock()
 	m.usage = usage
-	if m.seeded {
+	if m.seeded || m.source != nil {
 		m.hasUsage = true
 	} else {
 		m.seeded = true
@@ -155,3 +162,10 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
 // CPU is the singleton component definition for auto-registration.
 var CPU Def
+
+func (m *Module) readUsage() (float64, error) {
+	if m.source != nil {
+		return m.source.ReadCPUUsage()
+	}
+	return m.tracker.readCPUUsage()
+}

@@ -1,0 +1,75 @@
+//go:build wayland && !x11 && cgo
+
+package wayland
+
+/*
+#cgo pkg-config: wayland-client xkbcommon
+#include "bridge.h"
+*/
+import "C"
+
+import (
+	"fmt"
+	"unsafe"
+)
+
+type nativeConnection struct{ ptr *C.native_client }
+type nativeWindow struct {
+	ptr  *C.native_surface
+	conn *nativeConnection
+}
+
+func openConnection() (connection, error) {
+	c := &nativeConnection{ptr: C.native_open()}
+	if message := C.GoString(C.native_error(c.ptr)); message != "" {
+		c.close()
+		return nil, fmt.Errorf("toolkit/displayer/wayland: %s", message)
+	}
+	return c, nil
+}
+func (c *nativeConnection) ready() bool { return C.native_ready(c.ptr) != 0 }
+func (c *nativeConnection) step() error {
+	if C.native_step(c.ptr, 10) < 0 {
+		return fmt.Errorf("toolkit/displayer/wayland: %s", C.GoString(C.native_error(c.ptr)))
+	}
+	return nil
+}
+func (c *nativeConnection) events() []inputEvent {
+	var result []inputEvent
+	var e C.native_event
+	for C.native_event_next(c.ptr, &e) != 0 {
+		result = append(result, inputEvent{int(e.kind), int(e.id), int(e.x), int(e.y), int(e.button), uint32(e.key)})
+	}
+	return result
+}
+func (c *nativeConnection) create(id, width, height int, bar, bottom bool) nativeSurface {
+	var b, edge C.int
+	if bar {
+		b = 1
+	}
+	if bottom {
+		edge = 1
+	}
+	p := C.native_create(c.ptr, C.int(id), C.int(width), C.int(height), b, edge)
+	if p == nil {
+		return nil
+	}
+	return &nativeWindow{ptr: p, conn: c}
+}
+func (c *nativeConnection) close()       { C.native_close(c.ptr); c.ptr = nil }
+func (s *nativeWindow) configured() bool { return C.native_configured(s.ptr) != 0 }
+func (s *nativeWindow) closed() bool     { return C.native_closed(s.ptr) != 0 }
+func (s *nativeWindow) size() (int, int) {
+	return int(C.native_width(s.ptr)), int(C.native_height(s.ptr))
+}
+func (s *nativeWindow) resize(w, h int) { C.native_size(s.ptr, C.int(w), C.int(h)) }
+func (s *nativeWindow) hide()           { C.native_hide(s.ptr) }
+func (s *nativeWindow) remap()          { C.native_remap(s.ptr) }
+func (s *nativeWindow) destroy()        { C.native_destroy(s.ptr) }
+func (s *nativeWindow) present(pixels []byte, w, h int) (bool, error) {
+	n := C.native_present(s.ptr, (*C.uchar)(unsafe.Pointer(&pixels[0])), C.size_t(len(pixels)), C.int(w), C.int(h))
+	if n < 0 {
+		return false, fmt.Errorf("toolkit/displayer/wayland: %s", C.GoString(C.native_error(s.conn.ptr)))
+	}
+	return n != 0, nil
+}

@@ -1,0 +1,34 @@
+# Visual baseline contracts
+
+## Bar
+
+`bar.png` renders the normal Bar layout and real workspace, CPU, RAM, disk,
+battery, volume, microphone, and datetime components. `visualBarComponents` injects
+fresh component instances with constructor-supplied live-source interfaces; it
+never substitutes a render tree. Its immutable inputs are:
+
+- CPU: 25%; RAM: 8/32 GiB; disk: 48/128 GiB.
+- Battery: 75%, discharging; speaker: 42%, unmuted; microphone: 23%, unmuted.
+- Clock: 2026-05-05 10:06:54 UTC.
+- Workspaces: 1 focused/visible, 2 inactive, 3 urgent, on output `visual`.
+- Font: `DejaVuSansMono-Bold.ttf` from Debian `fonts-dejavu-core`, explicitly
+  selected rather than relying on the missing FiraCode Nerd Font fallback.
+- Geometry: 1920 by 30; no tray (the default non-primary Bar layout).
+
+Values avoid time-dependent warning blink phases. The comparison permits **zero
+changed pixels**. Source-level tests separately exercise injected-source failures.
+Missing font files and image geometry mismatches fail rather than silently
+falling back or skipping comparison. Failure images are retained at the path
+printed by the test.
+
+The deterministic baseline replaces the old host-dependent snapshot (live
+/proc, filesystem, audio, window manager, and local wall-clock inputs). This is a
+baseline-contract migration, not acceptance of an unexplained visual difference.
+When intentional rendering changes require migration, inspect both images before
+updating only Bar:
+
+```sh
+UPDATE_GOLDEN=1 xvfb-run -a go test -race -count=1 -timeout 1m -tags integration -run '^TestVisualRegression_Bar$' ./test/integration/...
+```
+
+Demo and SearchTower retain their existing inputs, fonts, tolerances, and goldens.

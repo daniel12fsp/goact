@@ -33,7 +33,24 @@ func buildPhases(cfg config, onlySteps []string) ([]phase, error) {
 		return nil, err
 	}
 
-	return filterPhases(cfg, phases, onlySteps)
+	phases, err := filterPhases(cfg, phases, onlySteps)
+	if err != nil {
+		return nil, err
+	}
+	for pi := range phases {
+		for ti := range phases[pi].Tasks {
+			t := &phases[pi].Tasks[ti]
+			if t.Step != "gofmt" || !t.Enabled {
+				continue
+			}
+			files, err := discoverFormatFiles(os.DirFS(t.Dir))
+			if err != nil {
+				return nil, fmt.Errorf("verify/phases: gofmt source discovery in %q: %w", t.Dir, err)
+			}
+			t.Command = append(t.Command, files...)
+		}
+	}
+	return phases, nil
 }
 
 // validateTestFlags ensures every go test task has -race and -timeout flags.
@@ -153,7 +170,7 @@ func phaseFormatAndBoundary(cfg config) phase {
 			Step:           "gofmt",
 			Name:           "gofmt -s -l",
 			Dir:            cfg.rootDir,
-			Command:        []string{"gofmt", "-s", "-l", "."},
+			Command:        []string{"gofmt", "-s", "-l"},
 			Parser:         parsers.Gofmt{},
 			FailOnFindings: cfg.enforceGofmt,
 			Enabled:        true,

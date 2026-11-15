@@ -22,6 +22,7 @@ const (
 // Module renders battery capacity, charging status, and low-battery
 // blinking alerts in the bar.
 type Module struct {
+	source         InfoSource
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	capacity       int
@@ -38,6 +39,12 @@ type Module struct {
 
 // Option is a functional option for configuring a Module.
 type Option func(*Module)
+
+// WithSource supplies the live data source for this component.
+// A nil source preserves the default system implementation.
+func WithSource(source InfoSource) Option {
+	return func(m *Module) { m.source = source }
+}
 
 // WithConfig returns an Option that applies the given component configuration
 // to a Module.
@@ -106,7 +113,7 @@ func (m *Module) Stop() error {
 }
 
 func (m *Module) refreshBatteryInfo() {
-	capacity, status, err := readBatteryInfo()
+	capacity, status, err := m.readInfo()
 	if err != nil {
 		log.Debug("battery: failed to get info", "error", err)
 		m.mu.Lock()
@@ -199,16 +206,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 
 	shouldBlink := capacity < 15 && status != BatteryStatusCharging
 
-	m.mu.Lock()
-	now := time.Now()
-	if shouldBlink && now.Sub(m.lastBlink) >= batteryBlinkInterval {
-		m.blinkState = !m.blinkState
-		m.lastBlink = now
-	} else if !shouldBlink {
-		m.blinkState = false
-	}
-	blinkState := m.blinkState
-	m.mu.Unlock()
+	blinkState := m.updateBlinkState(shouldBlink)
 
 	if shouldBlink && blinkState {
 		return m.renderLowBatteryBlink(padding, segment), nil
@@ -222,6 +220,19 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	color := getBatteryColor(capacity, status)
 
 	return m.renderNormal(iconSrc, icon, color, padding, segment), nil
+}
+
+func (m *Module) updateBlinkState(shouldBlink bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	if shouldBlink && now.Sub(m.lastBlink) >= batteryBlinkInterval {
+		m.blinkState = !m.blinkState
+		m.lastBlink = now
+	} else if !shouldBlink {
+		m.blinkState = false
+	}
+	return m.blinkState
 }
 
 func (m *Module) renderNA(fg *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
@@ -370,3 +381,10 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
 // Battery is the singleton component definition for auto-registration.
 var Battery Def
+
+func (m *Module) readInfo() (int, string, error) {
+	if m.source != nil {
+		return m.source.ReadBatteryInfo()
+	}
+	return readBatteryInfo()
+}

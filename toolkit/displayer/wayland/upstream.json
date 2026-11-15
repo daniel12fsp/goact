@@ -1,0 +1,20 @@
+{
+  "generator": "wayland-scanner 1.21.0",
+  "protocols": [
+    {
+      "xml": "layer-shell.xml",
+      "source": "https://raw.githubusercontent.com/swaywm/wlr-protocols/b010a03648b88d143236de193bddbfea0c08bc84/unstable/wlr-layer-shell-unstable-v1.xml",
+      "revision": "b010a03648b88d143236de193bddbfea0c08bc84",
+      "sha256": "996b8c66e1c2276c443336d4cb174634e8e5948823779042f244930525b79cc2",
+      "generated": ["layer-shell.h", "layer-shell.c", "tests/layer-shell-server.h"]
+    },
+    {
+      "xml": "xdg-shell.xml",
+      "source": "https://raw.githubusercontent.com/wayland-mirror/wayland-protocols/1.31/stable/xdg-shell/xdg-shell.xml",
+      "revision": "1.31",
+      "sha256": "5b63a655af7147381705c32744fde4ac3f54ee6147396f709f394b0d1f711e71",
+      "generated": ["xdg-shell.c"]
+    }
+  ],
+  "license": "Upstream copyright and permission notices are retained in XML and generated C/header files."
+}

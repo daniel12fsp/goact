@@ -1,0 +1,242 @@
+//go:build integration && wayland && !x11 && cgo
+
+package wayland_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	display "toolkit/displayer"
+	"toolkit/displayer/wayland"
+)
+
+func TestSwayLifecycle(t *testing.T) {
+	if os.Getenv("GOACT_HEADLESS_SWAY") != "1" {
+		t.Skip("run with python3 test/wayland/run.py (never target a host compositor)")
+	}
+	if os.Getenv("DISPLAY") != "" {
+		t.Fatal("DISPLAY must be unset")
+	}
+	runtime := os.Getenv("XDG_RUNTIME_DIR")
+	info, err := os.Stat(runtime)
+	if err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("runtime must be private (0700): %v, %v", info, err)
+	}
+	if filepath.Dir(os.Getenv("SWAYSOCK")) != runtime {
+		t.Fatal("Sway IPC must be inside private runtime")
+	}
+	for _, test := range []struct {
+		name     string
+		role     display.WindowRole
+		position display.Position
+		width    int
+	}{
+		{"panel-top", display.WindowRoleBar, display.PositionTop, 0},
+		{"panel-bottom", display.WindowRoleBar, display.PositionBottom, 0},
+		{"normal-overlay", display.WindowRoleNormal, display.PositionTop, 240},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			backend := wayland.NewBackend()
+			if backend.Name() != "wayland" {
+				t.Fatalf("unexpected backend: %s", backend.Name())
+			}
+			check(t, backend.Init(&display.Config{}))
+			t.Cleanup(func() { check(t, backend.Close()) })
+			surface, err := backend.CreateBar(display.BarOptions{
+				WindowRole: test.role, Position: test.position, Width: test.width, Height: 32,
+			})
+			check(t, err)
+			t.Cleanup(func() { check(t, surface.Close()) })
+			width := test.width
+			if width == 0 {
+				width = 800
+			}
+			if surface.GetWidth() != width || surface.GetHeight() != 32 {
+				t.Fatalf("configure: got %dx%d, want %dx32", surface.GetWidth(), surface.GetHeight(), width)
+			}
+			frame := image.NewRGBA(image.Rect(0, 0, width, 32))
+			draw.Draw(frame, frame.Bounds(), image.NewUniform(color.RGBA{R: 120, G: 60, B: 30, A: 255}), image.Point{}, draw.Src)
+			check(t, surface.Update(frame, nil, nil, nil))
+			check(t, surface.Show())
+			pump(t, backend, 150*time.Millisecond)
+			reserved := test.role == display.WindowRoleBar
+			assertWorkspace(t, reserved, test.position)
+			point := image.Pt(400, 300)
+			if reserved {
+				point.Y = 16
+				if test.position == display.PositionBottom {
+					point.Y = 584
+				}
+			}
+			assertPixel(t, point, true)
+
+			if !reserved {
+				assertKeyboard(t, backend)
+			}
+			check(t, surface.SetSize(width, 48))
+			check(t, surface.Invalidate())
+			pump(t, backend, 100*time.Millisecond)
+			if surface.GetWidth() != width || surface.GetHeight() != 48 {
+				t.Fatalf("resize: got %dx%d, want %dx48", surface.GetWidth(), surface.GetHeight(), width)
+			}
+			check(t, surface.SetSize(width, 32))
+			pump(t, backend, 100*time.Millisecond)
+			check(t, surface.Hide())
+			pump(t, backend, 100*time.Millisecond)
+			// Sway 1.7 retains the exclusive zone on unmap. Visibility is
+			// verified through screencopy, not inferred from workspace geometry.
+			assertPixel(t, point, false)
+			check(t, surface.Show())
+			pump(t, backend, 150*time.Millisecond)
+			assertWorkspace(t, reserved, test.position)
+			assertPixel(t, point, true)
+			t.Run("pointer", func(t *testing.T) { assertPointer(t, backend, point) })
+			if !reserved {
+				assertKeyboard(t, backend)
+			}
+			check(t, surface.Close())
+			check(t, surface.Close())
+			pump(t, backend, 100*time.Millisecond)
+			assertWorkspace(t, false, test.position)
+			assertPixel(t, point, false)
+			check(t, backend.Close())
+			check(t, backend.Close())
+			check(t, backend.Init(&display.Config{}))
+			check(t, backend.Close())
+		})
+	}
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func pump(t *testing.T, backend display.Backend, duration time.Duration) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), duration)
+	defer cancel()
+	if err := backend.ProcessEvents(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("event loop: expected bounded deadline, got %v", err)
+	}
+}
+
+func swayJSON(t *testing.T, message string, result any) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, "swaymsg", "-r", "-t", message).CombinedOutput()
+	if err != nil {
+		t.Fatalf("swaymsg %s: %v: %s", message, err, data)
+	}
+	check(t, json.Unmarshal(data, result))
+}
+
+func assertWorkspace(t *testing.T, reserved bool, position display.Position) {
+	t.Helper()
+	var workspaces []struct {
+		Rect struct{ X, Y, Width, Height int }
+	}
+	swayJSON(t, "get_workspaces", &workspaces)
+	if len(workspaces) != 1 {
+		t.Fatalf("expected one workspace, got %d", len(workspaces))
+	}
+	y, height := 0, 600
+	if reserved {
+		height -= 32
+		if position == display.PositionTop {
+			y = 32
+		}
+	}
+	r := workspaces[0].Rect
+	if r.X != 0 || r.Y != y || r.Width != 800 || r.Height != height {
+		t.Fatalf("workspace rect: %+v, want x=0 y=%d width=800 height=%d", r, y, height)
+	}
+}
+
+func assertKeyboard(t *testing.T, backend display.Backend) {
+	t.Helper()
+	var keys []uint32
+	backend.SetKeyHandler(func(key uint32) error { keys = append(keys, key); return nil })
+	defer backend.SetKeyHandler(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// Delay lets the new virtual keyboard's capabilities/keymap reach the client.
+	cmd := exec.CommandContext(ctx, "wtype", "-s", "200", "-k", "a")
+	check(t, cmd.Start())
+	pump(t, backend, 500*time.Millisecond)
+	check(t, cmd.Wait())
+	for _, key := range keys {
+		if key == 'a' {
+			t.Log("received native virtual-keyboard keysym 'a'")
+			return
+		}
+	}
+	t.Fatalf("no 'a' keysym after wtype: %v", keys)
+}
+
+func assertPixel(t *testing.T, point image.Point, visible bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, "grim", "-o", "HEADLESS-1", "-t", "png", "-").Output()
+	check(t, err)
+	frame, err := png.Decode(bytes.NewReader(data))
+	check(t, err)
+	got := color.RGBAModel.Convert(frame.At(point.X, point.Y)).(color.RGBA)
+	want := color.RGBA{A: 255}
+	if visible {
+		want = color.RGBA{R: 120, G: 60, B: 30, A: 255}
+	}
+	if got != want {
+		t.Fatalf("screencopy pixel %v: got %v, want %v (visible=%t)", point, got, want, visible)
+	}
+}
+
+func assertPointer(t *testing.T, backend display.Backend, point image.Point) {
+	t.Helper()
+	var seats []struct {
+		Name         string
+		Capabilities int
+	}
+	swayJSON(t, "get_seats", &seats)
+	if len(seats) != 1 || seats[0].Name != "seat0" {
+		t.Fatalf("unexpected seats: %+v", seats)
+	}
+	if seats[0].Capabilities&1 == 0 {
+		t.Skip("headless seat has no pointer capability; Sway IPC cursor commands cannot provide a wl_pointer device")
+	}
+	var clicks []display.ClickPoint
+	backend.SetClickHandler(func(value interface{}) error {
+		if click, ok := value.(display.ClickPoint); ok {
+			clicks = append(clicks, click)
+		}
+		return nil
+	})
+	defer backend.SetClickHandler(nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	command := fmt.Sprintf("seat seat0 cursor set %d %d; seat seat0 cursor press button1; seat seat0 cursor release button1", point.X, point.Y)
+	data, err := exec.CommandContext(ctx, "swaymsg", "-r", command).CombinedOutput()
+	if err != nil {
+		t.Fatalf("pointer command: %v: %s", err, data)
+	}
+	pump(t, backend, 150*time.Millisecond)
+	if len(clicks) != 1 || clicks[0].Button != 1 {
+		t.Fatalf("expected one left click: %v", clicks)
+	}
+}

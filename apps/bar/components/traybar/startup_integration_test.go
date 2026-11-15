@@ -493,6 +493,12 @@ func TestStartupFlow_SameInstanceRestart(t *testing.T) {
 		t.Fatalf("Stop error: %v", err)
 	}
 
+	assertStoppedTrayState(t, mod)
+	assertTrayRestart(t, mod)
+}
+
+func assertStoppedTrayState(t *testing.T, mod *Module) {
+	t.Helper()
 	// Verify clean state: stopped, no host, no conn, backoff cleared.
 	mod.mu.RLock()
 	isStopped := mod.stopped
@@ -513,7 +519,10 @@ func TestStartupFlow_SameInstanceRestart(t *testing.T) {
 	if !backoffZero {
 		t.Error("expected lastInitAttempt to be zero after Stop")
 	}
+}
 
+func assertTrayRestart(t *testing.T, mod *Module) {
+	t.Helper()
 	// --- Second lifecycle: restart ---
 	host2 := &mockModuleHost{window: nil, barHeight: 30}
 	if err := mod.Start(context.Background(), host2); err != nil {

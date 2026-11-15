@@ -17,7 +17,9 @@ import (
 
 func status(msg string, args ...interface{}) {
 	fmt.Printf(msg+"\n", args...)
-	os.Stdout.Sync()
+	if err := os.Stdout.Sync(); err != nil {
+		fmt.Fprintf(os.Stderr, "sync status output: %v\n", err)
+	}
 }
 
 const (
@@ -73,11 +75,14 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-sigCh
-	status("status=EXIT")
+		status("status=EXIT")
 		conn.Close()
 	}()
 
-	// Event loop.
+	runEventLoop(conn, screen, &currentWin, &mu)
+}
+
+func runEventLoop(conn *xgb.Conn, screen *xproto.ScreenInfo, currentWin *xproto.Window, mu *sync.Mutex) {
 	for {
 		ev, err := conn.WaitForEvent()
 		if err != nil {
@@ -99,7 +104,7 @@ func main() {
 				os.Exit(1)
 			}
 			xproto.MapWindow(conn, win)
-			currentWin = win
+			*currentWin = win
 			mu.Unlock()
 			status("icon_window=%d", win)
 		case xproto.ConfigureRequestEvent:

@@ -469,6 +469,11 @@ func TestBuildTrayHost_SuccessWithInjectedDeps(t *testing.T) {
 }
 
 func TestBuildTrayHost_SuccessWithX11WindowConn(t *testing.T) {
+	assertBuildTrayHostWithWindowConn(t)
+}
+
+func assertBuildTrayHostWithWindowConn(t *testing.T) {
+	t.Helper()
 	origTrayHost := newTrayHostFn
 	defer func() { newTrayHostFn = origTrayHost }()
 
@@ -714,42 +719,7 @@ func (m *mockX11WindowRegistrar) GetWindow() module.WindowHandle {
 }
 
 func TestBuildTrayHost_WithX11WindowConn(t *testing.T) {
-	origTrayHost := newTrayHostFn
-	defer func() { newTrayHostFn = origTrayHost }()
-
-	mockTh := newMockTrayHost()
-	var gotCfg displayer.TrayConfig
-	newTrayHostFn = func(cfg displayer.TrayConfig) (trayHostAccessor, error) {
-		gotCfg = cfg
-		return mockTh, nil
-	}
-
-	m := New().(*Module)
-	dummyConn := &xgb.Conn{}
-	host := &mockX11WindowHandle{win: xproto.Window(99), conn: dummyConn}
-
-	th, ownConn, err := m.buildTrayHost(host, 20, 6, true)
-	if err != nil {
-		t.Fatalf("buildTrayHost error: %v", err)
-	}
-	if th != mockTh {
-		t.Error("expected mockTrayHost to be returned")
-	}
-	if ownConn != nil {
-		t.Error("ownConn should be nil when window provides its own connection")
-	}
-	if gotCfg.BarWindow != xproto.Window(99) {
-		t.Errorf("expected BarWindow 99, got %d", gotCfg.BarWindow)
-	}
-	if gotCfg.IconSize != 20 {
-		t.Errorf("expected IconSize 20, got %d", gotCfg.IconSize)
-	}
-	if gotCfg.ForceTake != true {
-		t.Error("expected ForceTake=true")
-	}
-	if gotCfg.BarHeight != 30 {
-		t.Errorf("expected BarHeight 30, got %d", gotCfg.BarHeight)
-	}
+	assertBuildTrayHostWithWindowConn(t)
 }
 
 // TestTryEnsureTrayHost_RegistersEventHandler verifies that the event handler

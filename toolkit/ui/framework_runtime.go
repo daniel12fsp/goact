@@ -42,6 +42,7 @@ type RuntimeStyle struct {
 }
 
 const (
+	runtimeBackendWayland   = "wayland"
 	positionBottom          = "bottom"
 	positionLeft            = "left"
 	positionRight           = "right"
@@ -307,6 +308,15 @@ func resolveBackendType(target string) (string, error) {
 	return target, nil
 }
 
+func applyWaylandRootWidth(style *RuntimeStyle, root dsl.Element, backendType string) {
+	if backendType != runtimeBackendWayland || style.WindowRole != display.WindowRoleNormal || style.MonitorWidth != 0 {
+		return
+	}
+	if width, ok := toInt(root.GetProp("width")); ok && width > 0 {
+		style.MonitorWidth = width
+	}
+}
+
 // FrameworkRuntime orchestrates rendering, event handling, and lifecycle for a UI bar.
 // It bridges the DSL element tree, the display backend, the flux state store, and
 // the canvas renderer.
@@ -366,17 +376,25 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 
 	fonts := deps.FontManager
 	canvasRenderer := deps.CanvasRender
-	backendType, err := resolveBackendType(style.BackendTarget)
+	// The injected native backend is authoritative; keep legacy target resolution
+	// for mocks and other backends that historically used the root's default.
+	target := style.BackendTarget
+	if deps.Backend.Name() == runtimeBackendWayland {
+		target = deps.Backend.Name()
+	}
+	backendType, err := resolveBackendType(target)
 	if err != nil {
 		closeLogError(fonts)
-		return nil, fmt.Errorf("resolve backend type: %w", err)
+		return nil, runtimeDisplayError("resolve backend type", err)
 	}
+
+	applyWaylandRootWidth(&style, root, backendType)
 
 	backend := deps.Backend
 	position := toDisplayPosition(style.Position)
 	if err := backend.Init(&display.Config{Type: backendType, Position: position, Height: style.Height}); err != nil {
 		closeLogError(backend, fonts)
-		return nil, fmt.Errorf("initialize display backend: %w", err)
+		return nil, runtimeDisplayError("initialize display backend", err)
 	}
 
 	log.Info("ui: creating bar surface",
@@ -400,7 +418,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	})
 	if err != nil {
 		closeLogError(backend, fonts)
-		return nil, fmt.Errorf("create bar surface: %w", err)
+		return nil, runtimeDisplayError("create bar surface", err)
 	}
 
 	rt := &FrameworkRuntime{
@@ -420,13 +438,20 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 	rt.setupFluxStore(provider)
 
 	if windowSetter, ok := provider.(runtimeWindowSetter); ok {
-		windowSetter.SetRuntimeWindow(surface.GetWindow(), style.Height)
+		_, height := rt.frameSize()
+		windowSetter.SetRuntimeWindow(surface.GetWindow(), height)
 	}
 
 	backend.SetClickHandler(rt.handleClickAction)
 	backend.SetKeyHandler(rt.handleKeyAction)
 	rt.setupStateChangeDispatcher()
 	return rt, nil
+}
+
+func runtimeDisplayError(operation string, err error) error {
+	wrapped := fmt.Errorf("toolkit/ui: %s: %w", operation, err)
+	log.Error("toolkit/ui: display runtime failed", "operation", operation, "err", wrapped)
+	return wrapped
 }
 
 func closeLogError(closers ...closeable) {
@@ -923,6 +948,10 @@ func (rt *FrameworkRuntime) renderToImage(ctx context.Context) (*image.RGBA, err
 		}
 	}
 
+	if rt.backendType == runtimeBackendWayland {
+		width, height = rt.frameSize()
+	}
+
 	img, _, err := rt.renderTreeToImage(trees, width, height)
 	return img, err
 }
@@ -949,7 +978,10 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		return err
 	}
 
-	return rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {})
+	if err := rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {}); err != nil {
+		return runtimeDisplayError("update surface", err)
+	}
+	return nil
 }
 
 func (rt *FrameworkRuntime) frameSize() (int, int) {
@@ -958,13 +990,19 @@ func (rt *FrameworkRuntime) frameSize() (int, int) {
 		width = 1920
 	}
 	height := rt.style.Height
-	if height <= 0 {
+	if height <= 0 || rt.backendType == runtimeBackendWayland {
 		height = rt.surface.GetHeight()
 	}
 	return width, height
 }
 
 func (rt *FrameworkRuntime) applyWindowGeometry(tree *components.RenderTree, width, height *int) error {
+	// Wayland sizes are negotiated at creation and on configure events. Reapplying
+	// app geometry each frame would override compositor resizes; positioning is
+	// compositor-controlled even when the app requests a centered window.
+	if rt.backendType == runtimeBackendWayland {
+		return nil
+	}
 	geom, ok := rt.provider.(runtimeWindowGeometryProvider)
 	if !ok {
 		return nil
@@ -1076,7 +1114,7 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 	}
 	rt.registerRuntimeComponents()
 	if err := rt.surface.Show(); err != nil {
-		return err
+		return runtimeDisplayError("show surface", err)
 	}
 
 	rt.startAutomationFromEnv(ctx)
@@ -1084,6 +1122,9 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 }
 
 func (rt *FrameworkRuntime) runEventLoop(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	tick := time.Second / time.Duration(rt.style.MaxUpdateHz)
 	ticker := time.NewTicker(tick)
 	defer ticker.Stop()
@@ -1101,7 +1142,7 @@ func (rt *FrameworkRuntime) runEventLoop(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case err := <-errCh:
-			return err
+			return runtimeDisplayError("process display events", err)
 		case <-rt.renderReqCh:
 			if err := rt.RenderFrame(ctx); err != nil {
 				return err

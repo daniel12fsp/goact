@@ -20,28 +20,43 @@ import (
 // Module renders workspace buttons and handles workspace switching
 // via the active window manager.
 type Module struct {
-	wmType      wm.Type
-	wm          wm.WindowManager
-	host        module.Host
-	mu          sync.RWMutex
-	stopChan    chan struct{}
-	style       StyleConfig
-	segment     shared.SegmentConfig
-	buttons     map[string]*ButtonComponent
-	monitorID   string
-	monitorName string
+	newWindowManager func(wm.Type) (wm.WindowManager, error)
+	wmType           wm.Type
+	wm               wm.WindowManager
+	host             module.Host
+	mu               sync.RWMutex
+	stopChan         chan struct{}
+	style            StyleConfig
+	segment          shared.SegmentConfig
+	buttons          map[string]*ButtonComponent
+	monitorID        string
+	monitorName      string
+}
+
+// Option configures workspace dependencies at construction.
+type Option func(*Module)
+
+// WithWindowManagerFactory supplies the window manager connection factory.
+func WithWindowManagerFactory(factory func(wm.Type) (wm.WindowManager, error)) Option {
+	return func(m *Module) { m.newWindowManager = factory }
 }
 
 // New creates a new Module with default configuration.
-func New() module.Component {
+func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
-	return &Module{
+	m := &Module{
 		wmType:   wm.WMTypeAuto,
 		stopChan: make(chan struct{}),
 		style:    defaults.Style,
 		segment:  defaults.Segment,
 		buttons:  make(map[string]*ButtonComponent),
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(m)
+		}
+	}
+	return m
 }
 
 // Configure applies workspace configuration, including window manager
@@ -429,7 +444,11 @@ func (m *Module) Start(ctx context.Context, host module.Host) error {
 		err           error
 	)
 
-	windowManager, err = wm.NewWindowManager(wmType)
+	factory := m.newWindowManager
+	if factory == nil {
+		factory = wm.NewWindowManager
+	}
+	windowManager, err = factory(wmType)
 	if err != nil {
 		return fmt.Errorf("failed to create window manager: %w", err)
 	}

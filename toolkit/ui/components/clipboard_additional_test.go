@@ -3,6 +3,9 @@ package components
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 )
 
@@ -15,6 +18,17 @@ func TestExecClipboardCommandRunner_CombinedOutput(t *testing.T) {
 }
 
 func TestNewCommandClipboardProviderWithRunner_NilRunner(t *testing.T) {
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	binDir := t.TempDir()
+	for _, name := range []string{"wl-copy", "wl-paste"} {
+		if err := os.Symlink(shell, filepath.Join(binDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", binDir)
 	provider := newCommandClipboardProviderWithRunner(nil)
 	if provider == nil {
 		t.Fatal("expected non-nil provider from nil runner (falls back to exec)")

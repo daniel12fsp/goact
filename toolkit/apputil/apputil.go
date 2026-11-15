@@ -11,8 +11,6 @@ import (
 	"syscall"
 
 	display "toolkit/displayer"
-	_ "toolkit/displayer/png" // register PNG display backend
-	_ "toolkit/displayer/x11" // register X11 display backend
 	"toolkit/log"
 	"toolkit/render"
 	"toolkit/ui"
@@ -34,10 +32,6 @@ func (defaultDepsBuilder) BuildFontManager(font string) (render.FontManager, err
 
 func (defaultDepsBuilder) BuildCanvasRenderer(fonts render.FontManager, images render.ImageProvider) (render.CanvasRenderer, error) {
 	return render.NewCanvasRendererWithImages(fonts, images)
-}
-
-func (defaultDepsBuilder) BuildBackend(target string) (display.Backend, error) {
-	return display.NewBackend(target)
 }
 
 // EnsureBackendsRegistered forces linking the apputil package so its

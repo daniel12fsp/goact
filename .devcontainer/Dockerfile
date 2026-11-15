@@ -1,16 +1,25 @@
 FROM golang:1.26.2-bookworm
 
+# Build with the image's Go version; upstream v1 binaries use an older toolchain.
+RUN GOBIN=/go/bin GOTOOLCHAIN=local go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
+    dbus-daemon \
     dbus-x11 \
     fonts-dejavu-core \
     git \
+    grim \
+    libgl1-mesa-dri \
     libwayland-dev \
     libxkbcommon-dev \
     mesa-utils \
     pkg-config \
+    python3 \
     sudo \
+    sway \
     wayland-utils \
+    wtype \
     x11-apps \
     x11-utils \
     x11-xserver-utils \

@@ -9,8 +9,8 @@ import (
 	module "bar/components"
 	"bar/components/shared"
 	wm "bar/components/wm"
-	components "toolkit/ui/components"
 	"toolkit/ui"
+	components "toolkit/ui/components"
 
 	module_test "bar/components/testing"
 )
@@ -1041,9 +1041,9 @@ func TestWorkspaceButtonRenderTreeHasModuleNameAfterFlatten(t *testing.T) {
 			Type:       components.RenderNodeContainer,
 			ModuleName: "workspace", // set by moduleBase
 			Style: components.RenderStyle{
-				Background:  styleColor(segment.Background),
+				Background:   styleColor(segment.Background),
 				BorderRadius: segment.BorderRadius,
-				SeparatorBg: styleColor(segment.SeparatorBackground),
+				SeparatorBg:  styleColor(segment.SeparatorBackground),
 			},
 			Children: []*components.RenderNode{btnTree.Root},
 		},
@@ -1071,6 +1071,11 @@ func TestWorkspaceButtonRenderTreeHasModuleNameAfterFlatten(t *testing.T) {
 		t.Fatal("FlattenRenderTree returned empty")
 	}
 
+	assertFlattenedWorkspaceButton(t, flattened)
+}
+
+func assertFlattenedWorkspaceButton(t *testing.T, flattened []*components.RenderTree) {
+	t.Helper()
 	// Find the tree containing the workspace button
 	var found bool
 	for _, ft := range flattened {
@@ -1085,22 +1090,26 @@ func TestWorkspaceButtonRenderTreeHasModuleNameAfterFlatten(t *testing.T) {
 		if child.ModuleName == "workspace" {
 			// Verify the button container has ModuleName propagated
 			if len(child.Children) > 0 {
-				btn := child.Children[0]
-				if btn.ModuleName != "workspace" {
-					t.Errorf("button container ModuleName = %q, want 'workspace'", btn.ModuleName)
-				}
-				if !btn.Interactive {
-					t.Error("button container should be interactive")
-				}
-				if btn.EventPayload != "1" {
-					t.Errorf("button container EventPayload = %q, want '1'", btn.EventPayload)
-				}
+				assertWorkspaceButtonMarkers(t, child.Children[0])
 				found = true
 			}
 		}
 	}
 	if !found {
 		t.Error("could not find workspace button with ModuleName='workspace' in flattened tree")
+	}
+}
+
+func assertWorkspaceButtonMarkers(t *testing.T, btn *components.RenderNode) {
+	t.Helper()
+	if btn.ModuleName != "workspace" {
+		t.Errorf("button container ModuleName = %q, want 'workspace'", btn.ModuleName)
+	}
+	if !btn.Interactive {
+		t.Error("button container should be interactive")
+	}
+	if btn.EventPayload != "1" {
+		t.Errorf("button container EventPayload = %q, want '1'", btn.EventPayload)
 	}
 }
 

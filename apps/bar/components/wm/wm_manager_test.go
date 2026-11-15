@@ -201,7 +201,7 @@ func (c *mockI3Conn) addEvent(change string, wsName string) {
 	if err != nil {
 		panic(err)
 	}
-	c.addReply(1<<31|i3MessageTypeSubscribe, payload)
+	c.addReply(1<<31, payload)
 }
 
 // addPartialHeader writes just the i3 magic + size + type to the read buffer,
@@ -1002,13 +1002,14 @@ func TestI3Adapter_HandleEventUnknownChange(t *testing.T) {
 	msg := &i3Reply{Type: 1 << 31, Payload: payload}
 	adapter.handleEvent(msg) // should not panic; no event sent except zero Event
 
-	// Unbuffered channel so we can check if zero-value was sent
-	adapter.events = make(chan Event)
-	// Drain the channel in a goroutine (the zero-value event gets sent)
-	go func() {
-		<-adapter.events
-	}()
-	adapter.handleEvent(msg)
+	select {
+	case event := <-adapter.events:
+		if event.Type != EventWorkspaceChange {
+			t.Fatalf("workspace event type = %q", event.Type)
+		}
+	default:
+		t.Fatal("expected workspace invalidation for all workspace changes")
+	}
 }
 
 // --- handleReply tests ---
@@ -1337,7 +1338,7 @@ func TestWorkspaceSwitchCommand(t *testing.T) {
 		{"empty", "", "", false},
 		{"number", "1", "workspace number 1", true},
 		{"name", "main", "workspace \"main\"", true},
-		{"name_with_quotes", "test\"quote", "workspace \"test\\\\\"quote\"", true},
+		{"name_with_quotes", "test\"quote", `workspace "test\"quote"`, true},
 		{"name_with_backslash", "test\\path", "workspace \"test\\\\path\"", true},
 	}
 	for _, tt := range tests {
@@ -1512,20 +1513,17 @@ func TestNewWindowManagerAuto(t *testing.T) {
 }
 
 func TestNewWindowManagerI3(t *testing.T) {
-	// Swap to avoid real i3 connection
-	origFn := newI3AdapterFn
-	defer func() { newI3AdapterFn = origFn }()
-	conn := newMockI3Conn()
-	newI3AdapterFn = func() (*I3Adapter, error) {
-		return newMockAdapter(conn), nil
-	}
-
-	wm, err := NewWindowManager(WMTypeI3)
+	socket := swayWMServer(t, func(conn net.Conn) {
+		buffer := make([]byte, 1)
+		_, _ = conn.Read(buffer)
+	})
+	t.Setenv("SWAYSOCK", socket)
+	manager, err := NewWindowManager(WMTypeI3)
 	if err != nil {
-		t.Fatalf("NewWindowManager(i3) error: %v", err)
+		t.Fatal(err)
 	}
-	if wm != nil {
-		_ = wm.Close()
+	if err := manager.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -1604,8 +1602,8 @@ func TestI3Adapter_ReconnectSubscribeWriteError(t *testing.T) {
 	adapter.dialer = func(network, addr string) (net.Conn, error) { return conn2, nil }
 
 	err := adapter.reconnect()
-	if err != nil {
-		t.Fatalf("reconnect should succeed even if subscribe write fails: %v", err)
+	if err == nil {
+		t.Fatal("reconnect must fail when resubscription cannot be written")
 	}
 }
 

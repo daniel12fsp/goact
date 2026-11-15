@@ -14,6 +14,7 @@ import (
 
 // Module renders microphone level and mute state in the bar.
 type Module struct {
+	source         LevelSource
 	mu             sync.RWMutex
 	updateInterval time.Duration
 	volume         int
@@ -28,6 +29,12 @@ type Module struct {
 
 // Option is a functional option for configuring a Module.
 type Option func(*Module)
+
+// WithSource supplies the live data source for this component.
+// A nil source preserves the default system implementation.
+func WithSource(source LevelSource) Option {
+	return func(m *Module) { m.source = source }
+}
 
 // WithConfig returns an Option that applies the given component configuration
 // to a Module.
@@ -94,7 +101,7 @@ func (m *Module) Stop() error {
 }
 
 func (m *Module) refreshMic() {
-	vol, muted, err := shared.GetMicLevel()
+	vol, muted, err := m.readLevel()
 	if err != nil {
 		log.Debug("microphone: failed to get level", "error", err)
 		m.mu.Lock()
@@ -216,3 +223,10 @@ func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
 
 // Microphone is the singleton component definition for auto-registration.
 var Microphone Def
+
+func (m *Module) readLevel() (int, bool, error) {
+	if m.source != nil {
+		return m.source.ReadLevel()
+	}
+	return shared.GetMicLevel()
+}
