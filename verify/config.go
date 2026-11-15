@@ -24,6 +24,7 @@ type config struct {
 
 	enforceGofmt   bool
 	runIntegration bool
+	runWayland     bool
 
 	verbose   bool
 	tailLines int
@@ -51,6 +52,7 @@ func loadConfig(rootDir string) (config, error) {
 
 	c.enforceGofmt = envBool("ENFORCE_GOFMT", true)
 	c.runIntegration = envBool("RUN_INTEGRATION", true)
+	c.runWayland = envBool("RUN_WAYLAND", true)
 
 	c.verbose = envBool("VERIFY_VERBOSE", false)
 	c.strictParser = envBool("VERIFY_STRICT_PARSER", false)

@@ -60,6 +60,11 @@ func newAllowedCmd(argv []string) (*exec.Cmd, error) {
 	case "gofmt":
 		// #nosec G204 -- binary whitelisted, args are from static task definitions
 		return exec.Command("gofmt", args...), nil
+	case "python3":
+		if len(args) != 2 || args[0] != "test/wayland/run.py" || args[1] != "--json" {
+			return nil, fmt.Errorf("verify/exec: python3 is restricted to the Wayland harness")
+		}
+		return exec.Command("python3", "test/wayland/run.py", "--json"), nil
 	case "golangci-lint":
 		// #nosec G204 -- binary whitelisted, args are from static task definitions
 		return exec.Command("golangci-lint", args...), nil

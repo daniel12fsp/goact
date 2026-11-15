@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run native Wayland tests without connecting to any inherited display/session."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -34,6 +35,11 @@ def interrupted(signum, _frame):
 
 
 def run():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true",
+                        help="emit go test JSON on stdout and harness status on stderr")
+    args = parser.parse_args()
+    status = sys.stderr if args.json else sys.stdout
     for tool in ("sway", "swaymsg", "dbus-run-session", "wtype", "grim", "go"):
         if shutil.which(tool) is None:
             raise RuntimeError(f"missing dependency: {tool}")
@@ -61,11 +67,12 @@ def run():
         config = private / "sway.conf"
         config.write_text("xwayland disable\n"
                           "output HEADLESS-1 mode 800x600\n"
-                                                    "output * bg #000000 solid_color\n"
+                          "output * bg #000000 solid_color\n"
                           "seat seat0 fallback true\n"
                           "seat seat0 hide_cursor 0\n")
         with (private / "sway.log").open("w+") as log:
-            print(subprocess.check_output(["sway", "--version"], text=True).strip(), flush=True)
+            print(subprocess.check_output(["sway", "--version"], text=True, timeout=5).strip(),
+                  file=status, flush=True)
             sway = subprocess.Popen(
                 ["dbus-run-session", "--", "sway", "--unsupported-gpu", "-d", "-c", str(config)],
                 env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -84,14 +91,16 @@ def run():
                         if ready.returncode == 0:
                             outputs = json.loads(ready.stdout)
                             if any(o["name"] == "HEADLESS-1" and o["active"] for o in outputs):
-                                print("Ready: private HEADLESS-1, pixman, Xwayland disabled, DISPLAY unset", flush=True)
+                                print("Ready: private HEADLESS-1, pixman, Xwayland disabled, DISPLAY unset",
+                                      file=status, flush=True)
                                 break
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Sway readiness timed out after 15 seconds")
                     time.sleep(0.05)
                 command = ["go", "test", "-race", "-count=1", "-timeout", "1m",
-                           "-tags", "integration,wayland", "-v", "./test/wayland/..."]
-                print("Running: " + " ".join(command), flush=True)
+                           "-tags", "integration,wayland", "-json" if args.json else "-v",
+                           "./test/wayland/..."]
+                print("Running: " + " ".join(command), file=status, flush=True)
                 tests = subprocess.Popen(command, cwd=root, env=env, start_new_session=True)
                 try:
                     result = tests.wait(timeout=150)

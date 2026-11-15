@@ -27,6 +27,7 @@ func buildPhases(cfg config, onlySteps []string) ([]phase, error) {
 		phaseUnitTestsRoot(cfg, pkgs),
 		phaseUnitTestsOther(cfg, mods, pkgs),
 		phaseIntegration(cfg),
+		phaseWayland(cfg),
 	}
 
 	if err := validateTestFlags(phases); err != nil {
@@ -325,6 +326,24 @@ func phaseIntegration(cfg config) phase {
 		Enabled:         cfg.runIntegration,
 	})
 	return ph
+}
+
+func phaseWayland(cfg config) phase {
+	return phase{
+		Name:      "integration-wayland",
+		DependsOn: []string{"build", "clean-testcache"},
+		Tasks: []task{{
+			Step:    "integration_wayland",
+			Name:    "isolated native Wayland integration tests",
+			Dir:     cfg.rootDir,
+			Command: []string{"python3", "test/wayland/run.py", "--json"},
+			Parser:  parsers.GoTestJSON{Kind: "integration"},
+			// The harness bounds startup and compilation/testing, and owns separate
+			// process groups. Let it finish cleanup rather than preempting it.
+			SkipTaskTimeout: true,
+			Enabled:         cfg.runIntegration && cfg.runWayland,
+		}},
+	}
 }
 
 func filterPhases(cfg config, phases []phase, onlySteps []string) ([]phase, error) {

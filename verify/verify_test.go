@@ -996,10 +996,10 @@ func TestBuildPhases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(phases) != 8 {
-		t.Fatalf("expected 8 phases, got %d", len(phases))
+	if len(phases) != 9 {
+		t.Fatalf("expected 9 phases, got %d", len(phases))
 	}
-	expectedNames := []string{"format+boundary", "discovery-audit", "lint", "build", "clean-testcache", "unit-tests-root", "unit-tests-other", "integration"}
+	expectedNames := []string{"format+boundary", "discovery-audit", "lint", "build", "clean-testcache", "unit-tests-root", "unit-tests-other", "integration", "integration-wayland"}
 	for i, name := range expectedNames {
 		if phases[i].Name != name {
 			t.Errorf("phase %d: got %q, want %q", i, phases[i].Name, name)

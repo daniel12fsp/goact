@@ -16,8 +16,34 @@ sudo apt-get install -y --no-install-recommends sway wtype grim dbus-daemon libg
 
 Go, Python 3, a C compiler, pkg-config, libwayland-dev, and libxkbcommon-dev are
 also required and are already in the devcontainer image. No additional Go module
-or dependency is introduced. This suite is separate from `test/integration` and
-is not yet wired into `scripts/verify.sh`.
+or dependency is introduced. This suite is separate from `test/integration`.
+
+## Verifier integration and JSON output
+
+Run the Wayland verifier step independently with:
+
+```sh
+./scripts/verify.sh integration_wayland
+```
+
+In the full verifier, `RUN_INTEGRATION` defaults to `true` and enables integration
+checks, including Wayland. `RUN_WAYLAND` also defaults to `true`;
+`RUN_WAYLAND=false` disables only the Wayland step, leaving other integration
+checks enabled. `RUN_INTEGRATION=false` disables integration checks altogether.
+The Wayland-only step does not use or require Xvfb: it starts its own headless
+Sway compositor.
+
+The full verifier invokes the harness with `--json`. This mode is also available
+standalone:
+
+```sh
+python3 test/wayland/run.py --json
+```
+
+It replaces Go's `-v` flag with `-json`, keeping stdout exclusively for Go test
+JSON. Harness status messages, errors, and failure compositor logs go to stderr.
+Without `--json`, the harness retains verbose Go test output and status messages
+on stdout. Use `python3 test/wayland/run.py --help` for CLI usage.
 
 ## Isolation and bounds
 
@@ -35,8 +61,9 @@ session service is required. `--unsupported-gpu` bypasses Sway 1.7's startup
 rejection of NVIDIA kernel modules, even when only headless/pixman is requested;
 it does not enable GPU rendering.
 
-Readiness requires both new private sockets and an active `HEADLESS-1` reported
-by private Sway IPC within 15 seconds. IPC/input/screencopy commands have
+The `sway --version` probe has a five-second timeout. Readiness requires both
+new private sockets and an active `HEADLESS-1` reported by private Sway IPC within
+15 seconds. IPC/input/screencopy commands have
 three-second deadlines. The test invocation is:
 
 ```sh

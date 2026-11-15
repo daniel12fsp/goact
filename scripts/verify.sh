@@ -144,8 +144,8 @@ cleanup() {
       kill -9 "$XVFB_PID" 2>/dev/null || true
     fi
   fi
-  # Clean up lock/socket for the display we used.
-  if [[ -n "${DISPLAY:-}" ]]; then
+  # Never remove sockets belonging to an inherited host display.
+  if [[ -n "${XVFB_PID:-}" && -n "${DISPLAY:-}" ]]; then
     local dn="${DISPLAY#:}"
     rm -f "/tmp/.X${dn}-lock" "/tmp/.X11-unix/X${dn}" 2>/dev/null || true
   fi
