@@ -100,12 +100,7 @@ func TestToElementSpecNested(t *testing.T) {
 func TestRenderForMonitor_PrimaryIncludesTraybar(t *testing.T) {
 	_, order := render(&MonitorInfo{ID: "eDP-1", Primary: true, Width: 1920, Height: 1080})
 
-	if len(order) != 9 {
-		t.Errorf("primary monitor: expected 9 modules, got %d", len(order))
-	}
-	if !contains(order, "traybar") {
-		t.Error("primary monitor: expected traybar to be present")
-	}
+	assertPrimaryModuleOrder(t, order)
 	if !contains(order, "workspace") {
 		t.Error("primary monitor: expected workspace to be present")
 	}
@@ -247,10 +242,19 @@ func TestRender_NilMonitorWithPrimaryAndNonPrimary(t *testing.T) {
 	if root.Props["monitorID"] != "eDP-1" {
 		t.Errorf("expected monitorID eDP-1, got %v", root.Props["monitorID"])
 	}
-	if len(order) != 9 {
-		t.Errorf("expected 9 modules, got %d", len(order))
+	assertPrimaryModuleOrder(t, order)
+}
+
+func assertPrimaryModuleOrder(t *testing.T, order []string) {
+	t.Helper()
+	want := 8
+	if supportsXEmbedTray() {
+		want++
 	}
-	if !contains(order, "traybar") {
-		t.Error("expected traybar with primary monitor")
+	if len(order) != want {
+		t.Errorf("primary monitor: got %d modules, want %d", len(order), want)
+	}
+	if contains(order, "traybar") != supportsXEmbedTray() {
+		t.Error("traybar presence does not match backend XEmbed capability")
 	}
 }

@@ -331,7 +331,19 @@ func (i *I3Adapter) readerLoop() {
 	}
 }
 
+func (i *I3Adapter) readerStopped() bool {
+	select {
+	case <-i.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (i *I3Adapter) handleReaderError(err error, backoff time.Duration, retries int) (time.Duration, int, bool) {
+	if i.readerStopped() {
+		return 0, 0, false
+	}
 	log.Warn("i3: readerLoop error", "error", err)
 	i.failPendingReplies(err)
 
@@ -349,11 +361,8 @@ func (i *I3Adapter) handleReaderError(err error, backoff time.Duration, retries 
 	case <-timer.C:
 	}
 
-	select {
-	case <-i.done:
-		log.Debug("i3: readerLoop done during backoff")
+	if i.readerStopped() {
 		return 0, 0, false
-	default:
 	}
 
 	if err := i.reconnect(); err != nil {
@@ -365,11 +374,8 @@ func (i *I3Adapter) handleReaderError(err error, backoff time.Duration, retries 
 		return backoff, retries + 1, true
 	}
 
-	select {
-	case <-i.done:
-		log.Debug("i3: readerLoop done after reconnect")
+	if i.readerStopped() {
 		return 0, 0, false
-	default:
 	}
 
 	return initialBackoff, 0, true

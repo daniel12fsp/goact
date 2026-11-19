@@ -112,7 +112,10 @@ func (b *backend) CreateBar(opts display.BarOptions) (display.BarSurface, error)
 	}
 	bar := opts.WindowRole == display.WindowRoleBar
 	b.nextID++
-	n := b.conn.create(b.nextID, opts.Width, opts.Height, bar, opts.Position == display.PositionBottom)
+	n, err := b.conn.create(b.nextID, opts.Width, opts.Height, bar, opts.Position == display.PositionBottom, opts.MonitorID)
+	if err != nil {
+		return nil, report(err)
+	}
 	if n == nil {
 		return nil, failure("create native layer surface failed")
 	}
@@ -131,6 +134,7 @@ func (b *backend) CreateBar(opts display.BarOptions) (display.BarSurface, error)
 	}
 	s := &surface{backend: b, native: n, id: b.nextID, width: w, height: h}
 	b.surfaces[s.id] = s
+	log.Info("wayland: created surface", "monitor_id", opts.MonitorID, "width", w, "height", h)
 	return s, nil
 }
 func (b *backend) CreateTrayWindow(_ display.BarOptions) (display.BarSurface, error) {
@@ -158,7 +162,7 @@ func (b *backend) ProcessEvents(ctx context.Context) error {
 	defer func() { b.mu.Lock(); b.running = false; b.mu.Unlock() }()
 	for {
 		if err := ctx.Err(); err != nil {
-			return report(fmt.Errorf("toolkit/displayer/wayland: dispatch: %w", err))
+			return err
 		}
 		callbacks, err := b.tick()
 		if err != nil {

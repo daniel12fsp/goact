@@ -28,15 +28,15 @@ type fakeConnection struct {
 func (c *fakeConnection) ready() bool          { return c.readyValue }
 func (c *fakeConnection) step() error          { return c.err }
 func (c *fakeConnection) events() []inputEvent { e := c.queue; c.queue = nil; return e }
-func (c *fakeConnection) create(_, w, h int, bar, bottom bool) nativeSurface {
+func (c *fakeConnection) create(_, w, h int, bar, bottom bool, _ string) (nativeSurface, error) {
 	c.bar = bar
 	c.bottom = bottom
 	if c.window == nil {
-		return nil
+		return nil, c.err
 	}
 	c.window.w = w
 	c.window.h = h
-	return c.window
+	return c.window, nil
 }
 func (c *fakeConnection) close() { c.destroyed = true }
 

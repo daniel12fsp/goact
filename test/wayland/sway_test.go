@@ -117,6 +117,46 @@ func TestSwayLifecycle(t *testing.T) {
 			check(t, backend.Close())
 		})
 	}
+	t.Run("output-binding", assertOutputBinding)
+}
+
+func assertOutputBinding(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	command := "create_output; output HEADLESS-2 mode 640x480 position 800 0"
+	if out, err := exec.CommandContext(ctx, "swaymsg", "-r", command).CombinedOutput(); err != nil {
+		t.Fatalf("configure second output: %v: %s", err, out)
+	}
+	backend := wayland.NewBackend()
+	check(t, backend.Init(nil))
+	defer func() { check(t, backend.Close()) }()
+	for _, tc := range []struct {
+		name  string
+		width int
+	}{{"HEADLESS-1", 800}, {"HEADLESS-2", 640}} {
+		surface, err := backend.CreateBar(display.BarOptions{
+			MonitorID: tc.name, WindowRole: display.WindowRoleBar,
+			Position: display.PositionTop, Height: 32,
+		})
+		check(t, err)
+		if surface.GetWidth() != tc.width {
+			t.Fatalf("output %s: width %d, want %d", tc.name, surface.GetWidth(), tc.width)
+		}
+		frame := image.NewRGBA(image.Rect(0, 0, tc.width, 32))
+		check(t, surface.Update(frame, nil, nil, nil))
+		check(t, surface.Show())
+	}
+	pump(t, backend, 150*time.Millisecond)
+	var workspaces []struct {
+		Output string
+		Rect   struct{ Y int }
+	}
+	swayJSON(t, "get_workspaces", &workspaces)
+	for _, ws := range workspaces {
+		if ws.Rect.Y != 32 {
+			t.Fatalf("output %s: workspace y=%d, want one 32px panel", ws.Output, ws.Rect.Y)
+		}
+	}
 }
 
 func check(t *testing.T, err error) {

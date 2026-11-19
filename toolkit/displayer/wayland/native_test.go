@@ -98,6 +98,26 @@ func TestNativeTransport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Explicit output selection must survive the Go/cgo boundary. With width
+	// negotiated by the server, each output has a distinct configured width.
+	for _, tc := range []struct {
+		name  string
+		width int
+	}{{"DP-1", 2560}, {"HDMI-A-1", 1920}} {
+		s, err := b.CreateBar(display.BarOptions{MonitorID: tc.name, Height: 2, WindowRole: display.WindowRoleBar, Position: display.PositionTop})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.GetWidth() != tc.width {
+			t.Fatalf("output %s: width %d, want %d", tc.name, s.GetWidth(), tc.width)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := b.CreateBar(display.BarOptions{MonitorID: "missing", Height: 2}); err == nil {
+		t.Fatal("unknown output silently accepted")
+	}
 	// Exercise native validation errors without requiring allocation failures.
 	result, err := b.CreateBar(display.BarOptions{Width: 1, Height: 1})
 	if err != nil {

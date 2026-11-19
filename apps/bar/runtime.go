@@ -328,12 +328,12 @@ func configureComponentsForMonitor(components map[string]module.Component, monit
 
 	if ws, ok := components["workspace"]; ok {
 		if configurable, ok := ws.(module.ConfigurableComponent); ok {
-			type wsCfg struct {
+			wsCfg := struct {
 				MonitorID   string
 				MonitorName string
-			}
-			if err := configurable.Configure(wsCfg{MonitorID: monitor.ID, MonitorName: monitor.Name}); err != nil {
-				log.Debug("bar: workspace config failed", "error", err)
+			}{MonitorID: monitor.ID, MonitorName: monitor.Name}
+			if err := configurable.Configure(wsCfg); err != nil {
+				log.Error("bar: workspace config failed", "error", err)
 			}
 		}
 	}

@@ -177,7 +177,7 @@ func (m *Module) resolveTrayHost(ctx context.Context, trayHost x11tray.Host) x11
 
 func (m *Module) renderNoTray() (*module.RenderTree, error) {
 	m.updateLogStateIfChanged(stateNoTray)
-	log.Info("traybar: no tray host available - showing error indicator")
+	log.Debug("traybar: no tray host available - showing error indicator")
 	return m.errorOutput("No Tray")
 }
 
@@ -189,7 +189,7 @@ func (m *Module) renderTrayBusy() (*module.RenderTree, error) {
 
 func (m *Module) renderNoIcons() (*module.RenderTree, error) {
 	m.updateLogStateIfChanged(stateNoIcons)
-	log.Info("traybar: tray host active but no icons docked yet")
+	log.Debug("traybar: tray host active but no icons docked yet")
 	return &module.RenderTree{
 		Root: &module.Node{Type: module.NodeContainer, Style: module.Style{Width: 0}},
 	}, nil

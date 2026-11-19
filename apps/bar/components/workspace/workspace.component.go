@@ -185,7 +185,7 @@ func (m *Module) renderWorkspaceItems(ctx context.Context, workspaces []wm.Works
 	monitorID := m.monitorID
 	monitorName := m.monitorName
 	activeOutput := activeOutputID(workspaces)
-	log.Info(
+	log.Debug(
 		"workspace: monitor filter context",
 		"monitor_id", monitorID, "monitor_name", monitorName,
 		"active_output", activeOutput, "workspace_count", len(workspaces),

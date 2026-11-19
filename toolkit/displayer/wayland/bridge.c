@@ -17,7 +17,8 @@
 
 struct buffer { struct buffer *next; native_client *client; native_surface *surface; struct wl_buffer *proxy; void *data; size_t size; };
 struct queued_event { native_event value; struct queued_event *next; };
-struct native_surface { native_client *client; struct wl_surface *wl; struct zwlr_layer_surface_v1 *layer; int id, width, height, requested_width, requested_height, configured, closed, bar, bottom, buffers; };
+struct native_output { struct native_output *next; struct wl_output *proxy; uint32_t global; char *name; };
+struct native_surface { native_client *client; native_output *output; struct wl_surface *wl; struct zwlr_layer_surface_v1 *layer; int id, width, height, requested_width, requested_height, configured, closed, bar, bottom, buffers; };
 struct native_client {
  struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor;
  struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct wl_seat *seat;
@@ -25,7 +26,8 @@ struct native_client {
  struct xkb_context *xkb; struct xkb_keymap *keymap; struct xkb_state *state;
  native_surface *pointer_surface, *key_surface;
  struct buffer *buffers; struct queued_event *head, *tail;
- int ready, x, y, rate, delay; uint32_t repeat_key; int64_t repeat_at; double axis[2];
+ native_output *outputs;
+ int ready, sync_phase, x, y, rate, delay; uint32_t repeat_key; int64_t repeat_at; double axis[2];
  char error[256];
 };
 static int64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000; }
@@ -89,16 +91,26 @@ static void capabilities(void *data,struct wl_seat *seat,uint32_t caps) {
 }
 static void seat_name(void *d,struct wl_seat*s,const char*n){(void)d;(void)s;(void)n;}
 static const struct wl_seat_listener seat_listener={capabilities,seat_name};
+static void output_geometry(void*d,struct wl_output*o,int32_t x,int32_t y,int32_t w,int32_t h,int32_t sub,const char*make,const char*model,int32_t transform){(void)d;(void)o;(void)x;(void)y;(void)w;(void)h;(void)sub;(void)make;(void)model;(void)transform;}
+static void output_mode(void*d,struct wl_output*o,uint32_t flags,int32_t w,int32_t h,int32_t refresh){(void)d;(void)o;(void)flags;(void)w;(void)h;(void)refresh;}
+static void output_done(void*d,struct wl_output*o){(void)d;(void)o;}
+static void output_scale(void*d,struct wl_output*o,int32_t scale){(void)d;(void)o;(void)scale;}
+static void output_name(void*d,struct wl_output*o,const char*name){(void)o;native_output*out=d;free(out->name);out->name=strdup(name);}
+static void output_description(void*d,struct wl_output*o,const char*description){(void)d;(void)o;(void)description;}
+static const struct wl_output_listener output_listener={output_geometry,output_mode,output_done,output_scale,output_name,output_description};
+native_output *native_find_output(native_client*c,const char*name){if(!name||!name[0])return NULL;for(native_output*out=c->outputs;out;out=out->next)if(out->proxy&&out->name&&!strcmp(out->name,name))return out;return NULL;}
 static void global(void *data,struct wl_registry*r,uint32_t name,const char *interface,uint32_t version){
  native_client*c=data;
  if(!strcmp(interface,"wl_compositor")&&!c->compositor)c->compositor=wl_registry_bind(r,name,&wl_compositor_interface,version<4?version:4);
  else if(!strcmp(interface,"wl_shm")&&!c->shm)c->shm=wl_registry_bind(r,name,&wl_shm_interface,1);
  else if(!strcmp(interface,"zwlr_layer_shell_v1")&&!c->shell)c->shell=wl_registry_bind(r,name,&zwlr_layer_shell_v1_interface,version<4?version:4);
+ else if(!strcmp(interface,"wl_output")&&version>=4){native_output*out=calloc(1,sizeof(*out));if(!out){fail(c,"allocate output");return;}out->global=name;out->proxy=wl_registry_bind(r,name,&wl_output_interface,4);out->next=c->outputs;c->outputs=out;wl_output_add_listener(out->proxy,&output_listener,out);}
  else if(!strcmp(interface,"wl_seat")&&!c->seat&&version>=4){c->seat=wl_registry_bind(r,name,&wl_seat_interface,4);wl_seat_add_listener(c->seat,&seat_listener,c);}
 }
-static void removed(void*d,struct wl_registry*r,uint32_t n){(void)d;(void)r;(void)n;}
+static void removed(void*d,struct wl_registry*r,uint32_t n){(void)r;native_client*c=d;for(native_output*out=c->outputs;out;out=out->next)if(out->global==n&&out->proxy){wl_output_release(out->proxy);out->proxy=NULL;}}
 static const struct wl_registry_listener registry_listener={global,removed};
-static void synced(void *data,struct wl_callback*cb,uint32_t serial){(void)serial;native_client*c=data;wl_callback_destroy(cb);c->sync=NULL;c->ready=1;}
+static const struct wl_callback_listener sync_listener;
+static void synced(void *data,struct wl_callback*cb,uint32_t serial){(void)serial;native_client*c=data;wl_callback_destroy(cb);c->sync=NULL;if(c->sync_phase++==0){/* Wait for output names from registry binds before exposing readiness. */c->sync=wl_display_sync(c->display);wl_callback_add_listener(c->sync,&sync_listener,c);}else c->ready=1;}
 static const struct wl_callback_listener sync_listener={synced};
 native_client *native_open(void){
  native_client*c=calloc(1,sizeof(*c));if(!c)return NULL;
@@ -128,8 +140,9 @@ static void configure(void*data,struct zwlr_layer_surface_v1*l,uint32_t serial,u
 static void closed(void*data,struct zwlr_layer_surface_v1*l){(void)l;native_surface*s=data;s->closed=1;}
 static const struct zwlr_layer_surface_v1_listener layer_listener={configure,closed};
 static void role(native_surface*s){
+ if(s->output&&!s->output->proxy){s->closed=1;return;}
  if (!s->layer) {
-  s->layer=zwlr_layer_shell_v1_get_layer_surface(s->client->shell,s->wl,NULL,s->bar?ZWLR_LAYER_SHELL_V1_LAYER_TOP:ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,"goact");
+  s->layer=zwlr_layer_shell_v1_get_layer_surface(s->client->shell,s->wl,s->output?s->output->proxy:NULL,s->bar?ZWLR_LAYER_SHELL_V1_LAYER_TOP:ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,"goact");
   zwlr_layer_surface_v1_add_listener(s->layer,&layer_listener,s);
  }
  zwlr_layer_surface_v1_set_size(s->layer,s->requested_width,s->requested_height);
@@ -137,11 +150,11 @@ static void role(native_surface*s){
  else {zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);zwlr_layer_surface_v1_set_exclusive_zone(s->layer,-1);}
  wl_surface_commit(s->wl);
 }
-native_surface*native_create(native_client*c,int id,int w,int h,int bar,int bottom){native_surface*s=calloc(1,sizeof(*s));if(!s){fail(c,"allocate surface");return NULL;}s->client=c;s->id=id;s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;s->bar=bar;s->bottom=bottom;s->wl=wl_compositor_create_surface(c->compositor);wl_surface_set_user_data(s->wl,s);role(s);return s;}
+native_surface*native_create(native_client*c,int id,int w,int h,int bar,int bottom,native_output*output){native_surface*s=calloc(1,sizeof(*s));if(!s){fail(c,"allocate surface");return NULL;}s->client=c;s->output=output;s->id=id;s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;s->bar=bar;s->bottom=bottom;s->wl=wl_compositor_create_surface(c->compositor);wl_surface_set_user_data(s->wl,s);role(s);return s;}
 int native_configured(native_surface*s){return s->configured;}
 int native_width(native_surface*s){return s->width;}
 int native_height(native_surface*s){return s->height;}
-int native_closed(native_surface*s){return s->closed;}
+int native_closed(native_surface*s){return s->closed||(s->output&&!s->output->proxy);}
 void native_size(native_surface*s,int w,int h){s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;zwlr_layer_surface_v1_set_size(s->layer,w,h);if(s->bar)zwlr_layer_surface_v1_set_exclusive_zone(s->layer,h);wl_surface_commit(s->wl);}
 void native_hide(native_surface*s){wl_surface_attach(s->wl,NULL,0,0);wl_surface_commit(s->wl);s->configured=0;}
 void native_remap(native_surface*s){/* Unmap resets double-buffered role state; reuse the role object. */role(s);}
@@ -161,4 +174,4 @@ int native_present(native_surface*s,const unsigned char*pixels,size_t length,int
  wl_buffer_add_listener(b->proxy,&buffer_listener,b);wl_surface_attach(s->wl,b->proxy,0,0);wl_surface_damage(s->wl,0,0,w,h);wl_surface_commit(s->wl);return 1;
 }
 void native_destroy(native_surface*s){native_client*c=s->client;if(c->pointer_surface==s)c->pointer_surface=NULL;if(c->key_surface==s){c->key_surface=NULL;c->repeat_at=0;}struct buffer*b=c->buffers;while(b){struct buffer*next=b->next;/* Busy mappings outlive the surface until compositor release or disconnect. */if(b->surface==s)b->surface=NULL;b=next;}zwlr_layer_surface_v1_destroy(s->layer);wl_surface_destroy(s->wl);free(s);}
-void native_close(native_client*c){if(!c)return;while(c->buffers)free_buffer(c->buffers);while(c->head){struct queued_event*e=c->head;c->head=e->next;free(e);}if(c->keyboard)wl_keyboard_release(c->keyboard);if(c->pointer)wl_pointer_release(c->pointer);if(c->seat)wl_seat_destroy(c->seat);if(c->sync)wl_callback_destroy(c->sync);if(c->shell){if(zwlr_layer_shell_v1_get_version(c->shell)>=3)zwlr_layer_shell_v1_destroy(c->shell);else wl_proxy_destroy((struct wl_proxy*)c->shell);}if(c->shm)wl_shm_destroy(c->shm);if(c->compositor)wl_compositor_destroy(c->compositor);if(c->registry)wl_registry_destroy(c->registry);if(c->state)xkb_state_unref(c->state);if(c->keymap)xkb_keymap_unref(c->keymap);if(c->xkb)xkb_context_unref(c->xkb);if(c->display)wl_display_disconnect(c->display);free(c);}
+void native_close(native_client*c){if(!c)return;while(c->outputs){native_output*out=c->outputs;c->outputs=out->next;if(out->proxy)wl_output_release(out->proxy);free(out->name);free(out);}while(c->buffers)free_buffer(c->buffers);while(c->head){struct queued_event*e=c->head;c->head=e->next;free(e);}if(c->keyboard)wl_keyboard_release(c->keyboard);if(c->pointer)wl_pointer_release(c->pointer);if(c->seat)wl_seat_destroy(c->seat);if(c->sync)wl_callback_destroy(c->sync);if(c->shell){if(zwlr_layer_shell_v1_get_version(c->shell)>=3)zwlr_layer_shell_v1_destroy(c->shell);else wl_proxy_destroy((struct wl_proxy*)c->shell);}if(c->shm)wl_shm_destroy(c->shm);if(c->compositor)wl_compositor_destroy(c->compositor);if(c->registry)wl_registry_destroy(c->registry);if(c->state)xkb_state_unref(c->state);if(c->keymap)xkb_keymap_unref(c->keymap);if(c->xkb)xkb_context_unref(c->xkb);if(c->display)wl_display_disconnect(c->display);free(c);}

@@ -7,7 +7,7 @@ type connection interface {
 	ready() bool
 	step() error
 	events() []inputEvent
-	create(id, width, height int, bar, bottom bool) nativeSurface
+	create(id, width, height int, bar, bottom bool, monitor string) (nativeSurface, error)
 	close()
 }
 

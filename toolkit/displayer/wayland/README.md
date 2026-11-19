@@ -17,10 +17,13 @@ registration belong to the caller.
   exclusive zone and no keyboard focus. Width zero stretches across the output.
   Other roles create an unanchored, centered overlay with exclusive keyboard
   interactivity and no reserved space.
-- The compositor selects the output (`get_layer_surface` receives a null output).
-  `MonitorID`, monitor coordinates and X11 window-class properties are currently
-  not interpreted. Explicit output selection requires additional integration;
-  this package does not import a WM/output provider.
+- `MonitorID` selects a `wl_output` by its v4 connector name (for example,
+  `DP-1`). Initialization waits for output names before accepting surfaces.
+  An unknown explicit name fails rather than silently selecting another monitor;
+  an empty name lets the compositor choose. Removed outputs close their local
+  surfaces logically; automatic recreation on hotplug is not implemented.
+  Monitor coordinates and X11 window-class properties are not interpreted.
+  This package does not import a WM/output provider.
 - `Update` copies and premultiplies image pixels to native-endian ARGB8888,
   preserving nonzero image origins. Updates coalesce until dispatch. `Show`
   queues presentation; it does not require the event loop to be running yet.

@@ -106,8 +106,9 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 		}
 	}
 
+	trayEnabled := isPrimary && supportsXEmbedTray()
 	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime"}
-	if isPrimary {
+	if trayEnabled {
 		order = append(order, "traybar")
 	}
 
@@ -126,7 +127,7 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 		}),
 	}
 
-	if isPrimary {
+	if trayEnabled {
 		centerComponents = append(centerComponents, component(traybar.Traybar, map[string]any{"interval": "1s"}))
 	}
 

@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 #include <unistd.h>
 #include <wayland-server.h>
 #include "layer-shell-server.h"
@@ -9,6 +10,7 @@
 struct test_surface {
  struct wl_resource *resource, *layer, *buffer;
  uint32_t width,height,anchor,keyboard,level;
+ const char *output;
  int zone, configured, acked, attached;
 };
 static void destroy_request(struct wl_client *client,struct wl_resource *resource) {
@@ -32,7 +34,7 @@ static void commit(struct wl_client *client,struct wl_resource *resource) {
   assert(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP || s->level==ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY);
   if(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP){assert(s->anchor);assert(s->zone==(int)s->height);assert(!s->keyboard);}
   else {assert(!s->anchor);assert(s->zone==-1);assert(s->keyboard==ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);}
-  zwlr_layer_surface_v1_send_configure(s->layer,1,s->width?s->width:640,s->height);
+  zwlr_layer_surface_v1_send_configure(s->layer,1,s->width?s->width:(s->output && !strcmp(s->output,"HDMI-A-1")?1920:2560),s->height);
   s->configured=1;
  }
  if(s->buffer){
@@ -64,8 +66,9 @@ static void ack_request(struct wl_client *c,struct wl_resource *r,uint32_t seria
 static const struct zwlr_layer_surface_v1_interface layer_impl={.set_size=size_request,.set_anchor=anchor_request,.set_exclusive_zone=zone_request,.set_keyboard_interactivity=keyboard_request,.ack_configure=ack_request,.destroy=destroy_request};
 static void layer_free(struct wl_resource *r){struct test_surface*s=wl_resource_get_user_data(r);s->layer=NULL;}
 static void get_layer(struct wl_client *client,struct wl_resource *resource,uint32_t id,struct wl_resource *surface,struct wl_resource *output,uint32_t level,const char *name) {
- (void)output;(void)name;
+ (void)name;
  struct test_surface *s=wl_resource_get_user_data(surface);assert(!s->layer);s->level=level;
+ s->output=output?wl_resource_get_user_data(output):NULL;
  s->layer=wl_resource_create(client,&zwlr_layer_surface_v1_interface,wl_resource_get_version(resource),id);assert(s->layer);
  wl_resource_set_implementation(s->layer,&layer_impl,s,layer_free);
 }
@@ -75,12 +78,24 @@ static void bind_shell(struct wl_client *client,void *data,uint32_t version,uint
  wl_resource_set_implementation(resource,&shell_impl,NULL,NULL);
 }
 
+static const struct wl_output_interface output_impl={.release=destroy_request};
+static void bind_output(struct wl_client *client,void *data,uint32_t version,uint32_t id) {
+ struct wl_resource *r=wl_resource_create(client,&wl_output_interface,version,id);assert(r);
+ wl_resource_set_implementation(r,&output_impl,data,NULL);
+ wl_output_send_geometry(r,0,0,600,340,WL_OUTPUT_SUBPIXEL_UNKNOWN,"test","test",WL_OUTPUT_TRANSFORM_NORMAL);
+ wl_output_send_mode(r,WL_OUTPUT_MODE_CURRENT,2560,1080,60000);
+ wl_output_send_name(r,data);
+ wl_output_send_done(r);
+}
+
 /* The client fd is inherited as descriptor 3. Exit when the client disconnects. */
 struct server {struct wl_listener listener;struct wl_display *display;};
 static void stop(struct wl_listener *listener,void *data){(void)data;struct server*s=wl_container_of(listener,s,listener);wl_display_terminate(s->display);}
 int main(void) {
  struct wl_display *display=wl_display_create();assert(display);
  assert(wl_display_init_shm(display)==0);
+ assert(wl_global_create(display,&wl_output_interface,4,"DP-1",bind_output));
+ assert(wl_global_create(display,&wl_output_interface,4,"HDMI-A-1",bind_output));
  assert(wl_global_create(display,&wl_compositor_interface,4,NULL,bind_compositor));
  assert(wl_global_create(display,&zwlr_layer_shell_v1_interface,4,NULL,bind_shell));
  struct wl_client *client=wl_client_create(display,3);assert(client);

@@ -5,6 +5,7 @@ package wayland
 /*
 #cgo pkg-config: wayland-client xkbcommon
 #include "bridge.h"
+#include <stdlib.h>
 */
 import "C"
 
@@ -42,7 +43,13 @@ func (c *nativeConnection) events() []inputEvent {
 	}
 	return result
 }
-func (c *nativeConnection) create(id, width, height int, bar, bottom bool) nativeSurface {
+func (c *nativeConnection) create(id, width, height int, bar, bottom bool, monitor string) (nativeSurface, error) {
+	name := C.CString(monitor)
+	defer C.free(unsafe.Pointer(name))
+	output := C.native_find_output(c.ptr, name)
+	if monitor != "" && output == nil {
+		return nil, fmt.Errorf("toolkit/displayer/wayland: requested output %q unavailable (requires wl_output v4 connector names)", monitor)
+	}
 	var b, edge C.int
 	if bar {
 		b = 1
@@ -50,11 +57,11 @@ func (c *nativeConnection) create(id, width, height int, bar, bottom bool) nativ
 	if bottom {
 		edge = 1
 	}
-	p := C.native_create(c.ptr, C.int(id), C.int(width), C.int(height), b, edge)
+	p := C.native_create(c.ptr, C.int(id), C.int(width), C.int(height), b, edge, output)
 	if p == nil {
-		return nil
+		return nil, fmt.Errorf("toolkit/displayer/wayland: create surface: %s", C.GoString(C.native_error(c.ptr)))
 	}
-	return &nativeWindow{ptr: p, conn: c}
+	return &nativeWindow{ptr: p, conn: c}, nil
 }
 func (c *nativeConnection) close()       { C.native_close(c.ptr); c.ptr = nil }
 func (s *nativeWindow) configured() bool { return C.native_configured(s.ptr) != 0 }
