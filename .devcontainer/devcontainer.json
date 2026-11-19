@@ -5,7 +5,7 @@
   "workspaceFolder": "/workspaces/goact",
   "initializeCommand": ["python3", ".devcontainer/initialize.py"],
   "remoteUser": "vscode",
-  "updateRemoteUserUID": true,
+  "updateRemoteUserUID": false,
   "shutdownAction": "stopCompose",
   "customizations": {
     "vscode": {

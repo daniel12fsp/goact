@@ -44,6 +44,28 @@ The native Wayland displayer is opt-in (`wayland && !x11`, with cgo).
 registration remain the caller’s responsibility. Existing X11 application paths
 still require XWayland and `DISPLAY`. Forwarding a socket does not select a backend.
 
+### Pi coding agent
+
+The image includes Node.js 24 and the `pi` CLI from
+`@earendil-works/pi-coding-agent` (pinned to version 1.5.2). Rebuild the devcontainer
+after pulling this change, then launch it from the workspace:
+
+```sh
+pi --version
+pi
+```
+
+Use `/login` inside Pi to authenticate with a supported provider, or set your
+provider's API key in the container environment at runtime. Provider requests may
+send repository content to that provider and incur usage charges. No credentials
+are baked into the image or mounted from the host. Pi stores user configuration,
+sessions, and login credentials under `/home/vscode/.pi`; this directory is not
+persisted across container replacement. The repository's `.pi/settings.json`
+remains available through the workspace mount.
+
+The Docker build argument `PI_VERSION` controls the installed release. The image
+build runs `pi --version` as the non-root `vscode` user to check the installation.
+
 ### Headless native Wayland tests
 
 ```sh

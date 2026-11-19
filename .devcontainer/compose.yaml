@@ -3,10 +3,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # Map the host user to the image user without chowning bind mounts.
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    user: vscode
     init: true
     command: sleep infinity
     volumes:
       - ..:/workspaces/goact
+      - /home/pereira/.local/share/pi-agent/home/.pi/agent:/home/vscode/.pi/agent:Z
     environment:
       CGO_ENABLED: "1"
       XDG_RUNTIME_DIR: /home/vscode/.runtime
