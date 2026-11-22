@@ -32,7 +32,7 @@ User flow: open → desktop → select item → Tab → path mode → filter →
 
 ## Key Behaviors
 
-- **Fuzzy search** runs against `MatchStr` per item. Match spans are stored on `TabItem.Matches`.
+- **Fuzzy search** matches desktop names and individual metadata fields independently (never pool characters across fields); PATH mode searches `MatchStr`. Launcher matchers preserve literal punctuation/symbols. Only label-relative spans are stored on `TabItem.Matches`.
 - **History boosts sort order** — more frequently selected items rise to top.
 - **History entries from desktop** (e.g. `firefox`) and **path mode** (e.g. `/usr/bin/firefox`) use different exec keys.
 - **Highlighting** — `buildItemNode` splits label into styled text segments. Matched parts get highlight color, unmatched get dim.

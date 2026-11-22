@@ -29,7 +29,7 @@ func NewPathTabSourceWithMatcher(launcher func(string) error, m matcher) *PathTa
 	items := scanPathExecutables(paths)
 
 	if m == nil {
-		m = fuzzy.New(0)
+		m = fuzzy.NewWithLiteralSymbols(0)
 	}
 
 	return &PathTabSource{

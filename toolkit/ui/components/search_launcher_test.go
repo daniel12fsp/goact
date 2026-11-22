@@ -63,6 +63,16 @@ func TestLauncherScrollKeepsFooterFixed(t *testing.T) {
 	}
 }
 
+func TestLauncherHeaderKeepsContentInsideStroke(t *testing.T) {
+	header := NewSearchTowerComponent(nil).launcherHeader("desktop")
+	if header.Style.BorderWidth != 1 || header.Style.Height != 30 {
+		t.Fatalf("header must keep its pixel-aligned 1px stroke: %+v", header.Style)
+	}
+	if header.Style.Padding[1] != 10 || header.Style.Padding[3] != 10 {
+		t.Fatalf("header content must clear the rounded stroke: %+v", header.Style.Padding)
+	}
+}
+
 func TestLauncherQueryAndEmptyState(t *testing.T) {
 	c := NewSearchTowerComponent(nil)
 	root := c.renderLauncher()

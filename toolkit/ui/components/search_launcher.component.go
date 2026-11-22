@@ -11,7 +11,7 @@ func (c *SearchTowerComponent) renderLauncher() *RenderNode {
 	root.Style.Gap = 8
 	root.Style.BorderRadius = 12
 	root.Style.BorderWidth = 1
-	root.Style.BorderColor = launcherColor(72, 77, 86)
+	root.Style.BorderColor = launcherColor(96, 106, 121)
 	root.Style.Background = launcherColor(31, 35, 43)
 	root.Style.Padding = [4]int{8, 8, 5, 8}
 	tab := "desktop"
@@ -57,8 +57,8 @@ func (c *SearchTowerComponent) launcherHeader(tab string) *RenderNode {
 	query.Interactive = true
 	return &RenderNode{Type: RenderNodeContainer, Style: RenderStyle{
 		Direction: "row", Align: "center", Gap: 7, Height: 30,
-		Padding: [4]int{0, 6, 0, 6}, BorderWidth: 1,
-		BorderColor: launcherColor(108, 115, 127), BorderRadius: 16,
+		Padding: [4]int{0, 10, 0, 10}, BorderWidth: 1,
+		BorderColor: launcherColor(128, 139, 155), BorderRadius: 16,
 		Background: launcherColor(38, 43, 52),
 	}, Children: []*RenderNode{badge, query}}
 }

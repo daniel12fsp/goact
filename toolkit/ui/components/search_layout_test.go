@@ -5,12 +5,19 @@ import (
 	"testing"
 )
 
+func TestSearchTowerExplicitContentHeight(t *testing.T) {
+	component := NewSearchTowerComponent(map[string]any{"style": map[string]any{"height": 407}})
+	if height := component.renderLauncher().Style.Height; height != 407 {
+		t.Fatalf("explicit content height lost: %d", height)
+	}
+}
+
 func TestSearchTowerVerticalLayoutAndStyle(t *testing.T) {
 	for _, styled := range []bool{false, true} {
 		props := map[string]any{"controller": &fakeSearchController{items: []SearchTowerItem{{Label: "Firefox"}}}}
 		if styled {
 			props["gap"] = 6
-			props["style"] = map[string]any{"width": 608, "padding": 12, "color": "#cdd6f4", "background": "#1e1e2e"}
+			props["style"] = map[string]any{"width": 608, "height": 407, "padding": 12, "color": "#cdd6f4", "background": "#1e1e2e"}
 		}
 		c := NewSearchTowerComponent(props)
 		tree, err := c.Render(context.Background())

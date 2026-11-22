@@ -11,7 +11,8 @@ import (
 
 // Matcher performs fuzzy string matching with a score threshold.
 type Matcher struct {
-	threshold float32
+	threshold      float32
+	literalSymbols bool
 }
 
 // MatchSpan represents a contiguous matched region in a string.
@@ -38,13 +39,21 @@ func New(threshold float32) *Matcher {
 	return &Matcher{threshold: threshold}
 }
 
+// NewWithLiteralSymbols preserves punctuation and symbols as required query
+// characters. Launchers use this so a query such as "%" cannot match every app.
+func NewWithLiteralSymbols(threshold float32) *Matcher {
+	m := New(threshold)
+	m.literalSymbols = true
+	return m
+}
+
 // Search performs fuzzy matching against a list of items.
 func (m *Matcher) Search(query string, items []string) []Result {
 	if len(items) == 0 {
 		return nil
 	}
 
-	normalizedQuery := normalizeQuery(query)
+	normalizedQuery := m.normalizeQuery(query)
 
 	if len(normalizedQuery) == 0 {
 		results := make([]Result, 0, len(items))
@@ -78,7 +87,7 @@ func (m *Matcher) Search(query string, items []string) []Result {
 
 // Score computes a fuzzy match score and match spans for a single target.
 func (m *Matcher) Score(query, target string) (float32, []MatchSpan) {
-	return m.score(normalizeQuery(query), target)
+	return m.score(m.normalizeQuery(query), target)
 }
 
 // score is the internal implementation that accepts a pre-normalized query.
@@ -88,7 +97,7 @@ func (m *Matcher) score(queryRunes []rune, target string) (float32, []MatchSpan)
 	// Build normalized target for comparison (same length, indices 1:1).
 	normalizedTarget := make([]rune, len(targetRunes))
 	for i, r := range targetRunes {
-		normalizedTarget[i] = normalizeRune(r)
+		normalizedTarget[i] = m.normalizeRune(r)
 	}
 
 	if len(queryRunes) == 0 {
@@ -331,11 +340,29 @@ func stripDiacritic(r rune) rune {
 
 // normalizeQuery normalizes a query string: trims space, normalizes each rune,
 // and strips sentinel runes (symbols/punctuation).
+func (m *Matcher) normalizeQuery(query string) []rune {
+	if !m.literalSymbols {
+		return normalizeQuery(query)
+	}
+	return normalizeQueryRunes(query, m.normalizeRune)
+}
+
+func (m *Matcher) normalizeRune(r rune) rune {
+	if m.literalSymbols && (unicode.IsPunct(r) || unicode.IsSymbol(r)) {
+		return r
+	}
+	return normalizeRune(r)
+}
+
 func normalizeQuery(query string) []rune {
+	return normalizeQueryRunes(query, normalizeRune)
+}
+
+func normalizeQueryRunes(query string, normalize func(rune) rune) []rune {
 	trimmed := strings.TrimSpace(query)
 	result := make([]rune, 0, len(trimmed))
 	for _, r := range trimmed {
-		nr := normalizeRune(r)
+		nr := normalize(r)
 		if nr == -1 {
 			continue
 		}

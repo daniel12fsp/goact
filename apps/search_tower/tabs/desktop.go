@@ -25,10 +25,11 @@ type DesktopEntry struct {
 
 // DesktopTabSource is a tab source for launching desktop applications.
 type DesktopTabSource struct {
-	entries  []DesktopEntry
-	items    []TabItem
-	matcher  matcher
-	launcher func(string) error
+	entries      []DesktopEntry
+	items        []TabItem
+	searchFields []desktopSearchField
+	matcher      matcher
+	launcher     func(string) error
 }
 
 // NewDesktopTabSource creates a new desktop tab source with the default matcher.
@@ -39,6 +40,7 @@ func NewDesktopTabSource(entries []DesktopEntry, launcher func(string) error) *D
 // NewDesktopTabSourceWithMatcher creates a new desktop tab source with a custom matcher.
 func NewDesktopTabSourceWithMatcher(entries []DesktopEntry, launcher func(string) error, m matcher) *DesktopTabSource {
 	items := make([]TabItem, 0, len(entries))
+	var fields []desktopSearchField
 	for _, entry := range entries {
 		label := strings.TrimSpace(entry.Name)
 		if label == "" {
@@ -60,17 +62,19 @@ func NewDesktopTabSourceWithMatcher(entries []DesktopEntry, launcher func(string
 			MatchStr:    match,
 			Exec:        entry.Exec,
 		})
+		fields = appendDesktopFields(fields, entry, label, len(items)-1)
 	}
 
 	if m == nil {
-		m = fuzzy.New(0)
+		m = fuzzy.NewWithLiteralSymbols(0)
 	}
 
 	return &DesktopTabSource{
-		entries:  append([]DesktopEntry(nil), entries...),
-		items:    items,
-		matcher:  m,
-		launcher: launcher,
+		entries:      append([]DesktopEntry(nil), entries...),
+		items:        items,
+		searchFields: fields,
+		matcher:      m,
+		launcher:     launcher,
 	}
 }
 
@@ -85,17 +89,13 @@ func (s *DesktopTabSource) Filter(query string) []TabItem {
 		return s.GetItems()
 	}
 
-	searchSpace := make([]string, len(s.items))
-	for i := range s.items {
-		searchSpace[i] = s.items[i].MatchStr
+	searchSpace := make([]string, len(s.searchFields))
+	for i, field := range s.searchFields {
+		searchSpace[i] = field.text
 	}
 
 	results := s.matcher.Search(query, searchSpace)
-	filtered := make([]TabItem, 0, len(results))
-	for _, result := range results {
-		filtered = append(filtered, s.items[result.Index])
-	}
-	return filtered
+	return desktopSearchResults(s.items, s.searchFields, results)
 }
 
 // OnSelect handles selection of a desktop tab item.

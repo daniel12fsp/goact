@@ -265,58 +265,11 @@ func (c *Canvas) drawSpan(minX, maxX, y int, col color.Color) {
 
 // DrawRoundedRect draws a filled rectangle with radius-r rounded corners.
 func (c *Canvas) DrawRoundedRect(x, y, w, h, r int, col color.Color) {
-	if r > h/2 {
-		r = h / 2
-	}
-	if r > w/2 {
-		r = w / 2
-	}
-	if r < 0 {
-		r = 0
-	}
-
-	c.DrawRect(x+r, y, w-2*r, h, col)
-	c.DrawRect(x, y+r, w, h-2*r, col)
-
-	c.fillCornerPixels(x, y, w, h, r, col)
-}
-
-// fillCornerPixels draws the four rounded-corner regions as filled quarter-circles.
-func (c *Canvas) fillCornerPixels(x, y, w, h, r int, col color.Color) {
-	for dy := -r; dy <= r; dy++ {
-		for dx := -r; dx <= r; dx++ {
-			if dx*dx+dy*dy > r*r {
-				continue
-			}
-			corners := [][2]int{
-				{x + r + dx, y + r + dy},
-				{x + w - r + dx, y + r + dy},
-				{x + r + dx, y + h - r + dy},
-				{x + w - r + dx, y + h - r + dy},
-			}
-			for _, corner := range corners {
-				px, py := corner[0], corner[1]
-				if c.contains(px, py) {
-					c.img.Set(px, py, col)
-				}
-			}
-		}
-	}
-}
-
-// contains reports whether (px, py) lies within the canvas bounds.
-func (c *Canvas) contains(px, py int) bool {
-	return px >= 0 && px < c.width && py >= 0 && py < c.height
+	c.drawRoundedFrame(x, y, w, h, r, col, col, 0)
 }
 
 // DrawBorderedRoundedRect draws a filled rounded rectangle with a border of the
 // specified width.
 func (c *Canvas) DrawBorderedRoundedRect(x, y, w, h, r int, fill, border color.Color, borderWidth int) {
-	if borderWidth <= 0 {
-		c.DrawRoundedRect(x, y, w, h, r, fill)
-		return
-	}
-	c.DrawRoundedRect(x, y, w, h, r, border)
-	inset := min(borderWidth, min(w, h)/2)
-	c.DrawRoundedRect(x+inset, y+inset, w-2*inset, h-2*inset, max(0, r-inset), fill)
+	c.drawRoundedFrame(x, y, w, h, r, fill, border, borderWidth)
 }

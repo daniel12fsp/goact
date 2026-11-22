@@ -15,7 +15,12 @@ are **Apps** (desktop entries) and **Run** (PATH executables); no placeholder Ca
 mode is shown.
 
 Typing filters results, Up/Down navigates and scrolls, Enter launches, Tab and
-Shift+Tab cycle modes, and Escape closes the launcher. Long queries tail-clip
+Shift+Tab cycle modes, and Escape closes the launcher. Desktop fuzzy search checks
+names, generic names, comments, individual categories and keywords independently;
+characters cannot be pooled across unrelated fields. Punctuation and symbols in
+launcher queries are literal requirements (`%` does not match every application).
+Case-insensitive and diacritic-insensitive matching are retained, with matched
+name characters highlighted. Long queries tail-clip
 with the caret kept visible. Desktop PNG icons resolve from XDG icon roots,
 `~/.icons`, and pixmaps directories; missing or SVG-only icons use a consistent
 fallback. Icon resolution is injected and cached, independent of the backend.

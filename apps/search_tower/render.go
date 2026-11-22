@@ -13,7 +13,12 @@ func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 		"overflow":   "auto",
 		"gap":        8,
 		"style": map[string]any{
-			"width":      435,
+			// Content width plus 8px padding and 1px border on each side
+			// must exactly fill the 455px window.
+			"width": 437,
+			// Content height plus 8px top/5px bottom padding and two
+			// border pixels must exactly fill the 422px window.
+			"height":     407,
 			"color":      "#d5d9e2",
 			"background": "#1f232b",
 		},

@@ -41,7 +41,16 @@ indicator, scrollbar and fixed Apps/Run footer. The fixture contains fourteen
 fixed desktop entries, beginning with `1Password — Password Manager`, and uses
 the backend-independent fallback icons. It never reads installed applications,
 icon themes, history, or PATH. Typography uses DejaVu Sans (the unsuffixed regular
-face); the comparison retains its existing 1% tolerance.
+face); the comparison retains its existing 1% tolerance. The frame content box
+is 437×407; padding and a 1px border bring its outer bounds to exactly 455×422.
+Border rasterization uses an inside 1px stroke with pixel-aligned straight
+edges and symmetric 32×32 coverage sampling on rounded corners. Fully covered
+or empty pixels bypass sampling; boundary samples use a monotonic scanline
+search to keep the finer coverage inexpensive. Fill and stroke
+are composited together so antialiasing cannot blur flat edges or create corner
+seams. Higher-contrast frame/query outlines and 10px horizontal query padding
+keep controls defined and content clear of the stroke. Integration checks assert all four frame
+edges meet the window bounds; renderer tests check symmetry and connectivity.
 
 This intentionally replaces the old 640×480 debug-label UI baseline. Inspect the
 new image before updating only SearchTower:

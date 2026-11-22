@@ -22,9 +22,6 @@ func applyModuleRootStyleOverrides(root *RenderNode, props map[string]any) {
 
 	applySpacingOverrides(styleMap, &root.Style)
 	applyNumberOverrides(styleMap, &root.Style)
-	if height, ok := intValue(styleMap["height"]); ok {
-		root.Style.Height = height
-	}
 	applyColorOverrides(styleMap, &root.Style)
 }
 
@@ -68,9 +65,7 @@ func applyNumberOverrides(styleMap map[string]any, style *RenderStyle) {
 	if n, ok := intValue(styleMap["border-width"]); ok {
 		style.BorderWidth = n
 	}
-	if n, ok := intValue(styleMap["width"]); ok {
-		style.Width = n
-	}
+	applyDimensionOverrides(styleMap, style)
 	if n, ok := intValue(styleMap["fontSize"]); ok {
 		style.FontSize = n
 	}
@@ -82,6 +77,15 @@ func applyNumberOverrides(styleMap map[string]any, style *RenderStyle) {
 	}
 	if n, ok := intValue(styleMap["font-weight"]); ok {
 		style.FontWeight = n
+	}
+}
+
+func applyDimensionOverrides(styleMap map[string]any, style *RenderStyle) {
+	if width, ok := intValue(styleMap["width"]); ok {
+		style.Width = width
+	}
+	if height, ok := intValue(styleMap["height"]); ok {
+		style.Height = height
 	}
 }
 

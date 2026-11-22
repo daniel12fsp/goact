@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +89,17 @@ func TestSearchTowerNativeFeatureParity(t *testing.T) {
 	for i := 1; i < 14; i++ {
 		steps = append(steps, launcherStep{name: fmt.Sprintf("scroll-%d", i), key: "Down", keysym: components.KeySymArrowDown, tab: "desktop", count: 14, highlighted: i})
 	}
+	for i := 1; i <= 11; i++ {
+		count := 0
+		if i <= 4 {
+			count = 1 // Screensaver settings contains at most four s characters.
+		}
+		if i == 1 {
+			count = 2 // Firefox's Web Browser generic name also contains s.
+		}
+		steps = append(steps, launcherStep{name: fmt.Sprintf("repeated-query-%d", i), key: "s", keysym: 's', query: strings.Repeat("s", i), tab: "desktop", count: count})
+	}
+	steps = append(steps, launcherStep{name: "literal-percent", key: "percent", keysym: '%', query: strings.Repeat("s", 11) + "%", tab: "desktop"})
 	bin := t.TempDir()
 	check(t, os.WriteFile(filepath.Join(bin, "goact-test-command"), []byte("#!/bin/sh\n"), 0o700))
 	t.Setenv("UI_TOOLKIT_PNG_OUTPUT", filepath.Join(t.TempDir(), "reference.png"))
@@ -119,6 +131,7 @@ func runLauncherScenario(t *testing.T, backend display.Backend, bin string, step
 	for i := 0; i < 12; i++ {
 		entries = append(entries, tabs.DesktopEntry{Name: fmt.Sprintf("Utility %02d", i), Exec: fmt.Sprintf("utility-%d", i)})
 	}
+	entries[2] = tabs.DesktopEntry{Name: "Screensaver", Exec: "screensaver", GenericName: "Screensaver", Comment: "Screensaver settings", Categories: []string{"Settings", "DesktopSettings"}, Keywords: []string{"screensaver"}}
 	rt := searchtower.NewRuntime(config, nil, map[string]tabs.TabSource{
 		"desktop": tabs.NewDesktopTabSource(entries, launch),
 		"path":    pathSource,
