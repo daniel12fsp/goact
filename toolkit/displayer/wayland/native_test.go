@@ -54,7 +54,7 @@ func TestNativeTransport(t *testing.T) {
 	if err := b.Init(nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, opts := range []display.BarOptions{{Width: 2, Height: 2}, {Width: 0, Height: 2, WindowRole: display.WindowRoleBar, Position: display.PositionBottom}, {Width: 2, Height: 2, WindowRole: display.WindowRoleBar, Position: display.PositionTop}} {
+	for _, opts := range []display.BarOptions{{Width: 2, Height: 2, Transparent: true}, {Width: 0, Height: 2, WindowRole: display.WindowRoleBar, Position: display.PositionBottom}, {Width: 2, Height: 2, WindowRole: display.WindowRoleBar, Position: display.PositionTop}} {
 		result, err := b.CreateBar(opts)
 		if err != nil {
 			t.Fatal(err)
@@ -65,6 +65,9 @@ func TestNativeTransport(t *testing.T) {
 		}
 		if s.GetWidth() == 0 || s.GetHeight() != 2 {
 			t.Fatal("configured size")
+		}
+		if err := s.native.inputRegion([]image.Rectangle{image.Rect(0, 0, 1, 1)}); err != nil {
+			t.Fatal(err)
 		}
 		if err := s.Update(image.NewRGBA(image.Rect(0, 0, s.GetWidth(), 2)), nil, nil, nil); err != nil {
 			t.Fatal(err)

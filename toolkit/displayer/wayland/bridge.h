@@ -23,5 +23,6 @@ void native_size(native_surface *s, int width, int height);
 void native_hide(native_surface *s);
 void native_remap(native_surface *s);
 void native_destroy(native_surface *s);
+int native_input_region(native_surface *s, const int32_t *rects, size_t count);
 int native_present(native_surface *s, const unsigned char *pixels, size_t length, int width, int height);
 #endif

@@ -11,6 +11,7 @@ import "C"
 
 import (
 	"fmt"
+	"image"
 	"unsafe"
 )
 
@@ -73,6 +74,21 @@ func (s *nativeWindow) resize(w, h int) { C.native_size(s.ptr, C.int(w), C.int(h
 func (s *nativeWindow) hide()           { C.native_hide(s.ptr) }
 func (s *nativeWindow) remap()          { C.native_remap(s.ptr) }
 func (s *nativeWindow) destroy()        { C.native_destroy(s.ptr) }
+func (s *nativeWindow) inputRegion(regions []image.Rectangle) error {
+	values := make([]C.int32_t, 0, len(regions)*4)
+	for _, rect := range regions {
+		values = append(values, C.int32_t(rect.Min.X), C.int32_t(rect.Min.Y), C.int32_t(rect.Dx()), C.int32_t(rect.Dy()))
+	}
+	var data *C.int32_t
+	if len(values) > 0 {
+		data = &values[0]
+	}
+	if C.native_input_region(s.ptr, data, C.size_t(len(regions))) < 0 {
+		return fmt.Errorf("toolkit/displayer/wayland: input region: %s", C.GoString(C.native_error(s.conn.ptr)))
+	}
+	return nil
+}
+
 func (s *nativeWindow) present(pixels []byte, w, h int) (bool, error) {
 	n := C.native_present(s.ptr, (*C.uchar)(unsafe.Pointer(&pixels[0])), C.size_t(len(pixels)), C.int(w), C.int(h))
 	if n < 0 {

@@ -158,6 +158,12 @@ int native_closed(native_surface*s){return s->closed||(s->output&&!s->output->pr
 void native_size(native_surface*s,int w,int h){s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;zwlr_layer_surface_v1_set_size(s->layer,w,h);if(s->bar)zwlr_layer_surface_v1_set_exclusive_zone(s->layer,h);wl_surface_commit(s->wl);}
 void native_hide(native_surface*s){wl_surface_attach(s->wl,NULL,0,0);wl_surface_commit(s->wl);s->configured=0;}
 void native_remap(native_surface*s){/* Unmap resets double-buffered role state; reuse the role object. */role(s);}
+int native_input_region(native_surface*s,const int32_t*rects,size_t count){
+ struct wl_region*region=wl_compositor_create_region(s->client->compositor);
+ if(!region){fail(s->client,"allocate input region");return -1;}
+ for(size_t i=0;i<count;i++)wl_region_add(region,rects[i*4],rects[i*4+1],rects[i*4+2],rects[i*4+3]);
+ wl_surface_set_input_region(s->wl,region);wl_region_destroy(region);return 0;
+}
 static void free_buffer(struct buffer*b){native_client*c=b->client;struct buffer**p=&c->buffers;while(*p&&*p!=b)p=&(*p)->next;if(*p)*p=b->next;if(b->surface)b->surface->buffers--;wl_buffer_destroy(b->proxy);munmap(b->data,b->size);free(b);}
 static void released(void*data,struct wl_buffer*proxy){(void)proxy;free_buffer(data);}
 static const struct wl_buffer_listener buffer_listener={released};

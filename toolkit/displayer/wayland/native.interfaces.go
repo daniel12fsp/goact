@@ -2,6 +2,8 @@
 
 package wayland
 
+import "image"
+
 // These interfaces isolate cgo ownership from the backend and permit socket-free tests.
 type connection interface {
 	ready() bool
@@ -19,6 +21,7 @@ type nativeSurface interface {
 	hide()
 	remap()
 	present([]byte, int, int) (bool, error)
+	inputRegion([]image.Rectangle) error
 	destroy()
 }
 

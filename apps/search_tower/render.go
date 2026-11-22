@@ -28,10 +28,11 @@ func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 	}
 
 	return dsl.Window(map[string]any{
-		"title":      "search_tower",
-		"windowRole": "normal",
-		"width":      455,
-		"height":     422,
+		"title":        "search_tower",
+		"windowRole":   "normal",
+		"windowRadius": 12,
+		"width":        455,
+		"height":       422,
 		"style": map[string]any{
 			"position":    "top",
 			"font":        "DejaVu Sans",

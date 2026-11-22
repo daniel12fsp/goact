@@ -20,6 +20,9 @@ func TestLauncherWindowContract(t *testing.T) {
 	if got := root.GetProp("backendTarget"); got != nil {
 		t.Fatalf("application must not select a platform backend: %v", got)
 	}
+	if radius := root.GetProp("windowRadius"); radius != 12 {
+		t.Fatalf("launcher window radius = %v, want transparent 12px corners", radius)
+	}
 	width, height, center := rt.RuntimeWindowGeometry(nil)
 	if width != root.GetProp("width") || height != root.GetProp("height") || !center {
 		t.Fatalf("launcher geometry = %dx%d center=%v", width, height, center)

@@ -39,6 +39,7 @@ type RuntimeStyle struct {
 	MonitorX      int
 	MonitorY      int
 	MonitorWidth  int
+	WindowRadius  int
 }
 
 const (
@@ -82,6 +83,9 @@ func applyRootRuntimeStyle(rs *RuntimeStyle, root dsl.Element) {
 	applyRootLayoutStyle(rs, root)
 	applyRootWindowIdentityStyle(rs, root)
 	applyRootMonitorStyle(rs, root)
+	if radius, ok := toInt(root.GetProp("windowRadius")); ok && radius > 0 {
+		rs.WindowRadius = radius
+	}
 }
 
 func applyRootLayoutStyle(rs *RuntimeStyle, root dsl.Element) {
@@ -412,6 +416,7 @@ func NewFrameworkRuntime(provider RuntimeProvider, deps FrameworkDeps) (*Framewo
 		WindowName:   style.WindowName,
 		WindowClass:  style.WindowClass,
 		InstanceName: style.InstanceName,
+		Transparent:  style.WindowRadius > 0,
 		MonitorID:    style.MonitorID,
 		MonitorX:     style.MonitorX,
 		MonitorY:     style.MonitorY,
@@ -814,6 +819,9 @@ func findNodeByComponentID(root *components.Node, id string) *components.Node {
 func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, width, height int) (*image.RGBA, []renderpkg.ClickRegion, error) {
 	bgColor := mustParseHexRenderColor("#1e1e1eff")
 	fgColor := mustParseHexRenderColor("#c8c8c8ff")
+	if rt.style.WindowRadius > 0 {
+		bgColor = components.RenderColor{}
+	}
 	bg := &bgColor
 	fg := &fgColor
 	renderTheme := rt.canvasRenderer.Theme()
@@ -832,6 +840,9 @@ func (rt *FrameworkRuntime) renderTreeToImage(trees []*components.RenderTree, wi
 		return nil, nil, err
 	}
 
+	if rt.style.WindowRadius > 0 {
+		renderpkg.ClipRoundedImage(img, rt.style.WindowRadius)
+	}
 	if offsetSetter, ok := rt.provider.(runtimeModuleOffsetSetter); ok {
 		if trayX, ok := moduleLeftBound(newRegions, "traybar"); ok {
 			offsetSetter.SetModuleOffset("traybar", trayX)

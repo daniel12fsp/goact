@@ -45,6 +45,12 @@ func TestSearchTowerX11DesignParity(t *testing.T) {
 func assertLauncherFrameEdges(t *testing.T, frame image.Image) {
 	t.Helper()
 	bounds := frame.Bounds()
+	for _, point := range []image.Point{{}, {X: bounds.Dx() - 1}, {Y: bounds.Dy() - 1}, {X: bounds.Dx() - 1, Y: bounds.Dy() - 1}} {
+		_, _, _, alpha := frame.At(point.X, point.Y).RGBA()
+		if alpha != 0 {
+			t.Fatalf("launcher has an opaque rectangle outside its radius at %v", point)
+		}
+	}
 	border := color.RGBA{R: 96, G: 106, B: 121, A: 255}
 	points := []image.Point{
 		{X: 0, Y: bounds.Dy() / 2}, {X: bounds.Dx() - 1, Y: bounds.Dy() / 2},

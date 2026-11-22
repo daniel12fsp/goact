@@ -47,13 +47,20 @@ static void commit(struct wl_client *client,struct wl_resource *resource) {
  }
  s->attached=0;
 }
-static const struct wl_surface_interface surface_impl={.destroy=destroy_request,.attach=attach,.damage=damage,.commit=commit};
+static void input_region(struct wl_client *client,struct wl_resource *resource,struct wl_resource *region){(void)client;(void)resource;(void)region;}
+static const struct wl_surface_interface surface_impl={.destroy=destroy_request,.attach=attach,.damage=damage,.commit=commit,.set_input_region=input_region};
 static void create_surface(struct wl_client *client,struct wl_resource *resource,uint32_t id) {
  struct test_surface *s=calloc(1,sizeof(*s));assert(s);
  s->resource=wl_resource_create(client,&wl_surface_interface,wl_resource_get_version(resource),id);assert(s->resource);
  wl_resource_set_implementation(s->resource,&surface_impl,s,surface_free);
 }
-static const struct wl_compositor_interface compositor_impl={.create_surface=create_surface};
+static void region_add(struct wl_client *client,struct wl_resource *resource,int32_t x,int32_t y,int32_t w,int32_t h){(void)client;(void)resource;assert(x>=0 && y>=0 && w>0 && h>0);}
+static const struct wl_region_interface region_impl={.destroy=destroy_request,.add=region_add};
+static void create_region(struct wl_client *client,struct wl_resource *resource,uint32_t id){
+ (void)resource;struct wl_resource *region=wl_resource_create(client,&wl_region_interface,1,id);assert(region);
+ wl_resource_set_implementation(region,&region_impl,NULL,NULL);
+}
+static const struct wl_compositor_interface compositor_impl={.create_surface=create_surface,.create_region=create_region};
 static void bind_compositor(struct wl_client *client,void *data,uint32_t version,uint32_t id) {
  (void)data;struct wl_resource *resource=wl_resource_create(client,&wl_compositor_interface,version,id);assert(resource);
  wl_resource_set_implementation(resource,&compositor_impl,NULL,NULL);

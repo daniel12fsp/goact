@@ -51,13 +51,15 @@ const (
 
 // BarOptions contains configuration for creating a bar surface.
 type BarOptions struct {
-	Position     Position
-	Height       int
-	Width        int
-	MonitorID    string
-	MonitorX     int
-	MonitorY     int
-	Background   uint32
+	Position   Position
+	Height     int
+	Width      int
+	MonitorID  string
+	MonitorX   int
+	MonitorY   int
+	Background uint32
+	// Transparent requests alpha presentation and alpha-derived visible/input shapes.
+	Transparent  bool
 	TrayWidth    int
 	TrayPosition string
 

@@ -34,6 +34,7 @@ type surface struct {
 	native                      nativeSurface
 	id, width, height           int
 	visible, unmapped, dirty    bool
+	transparent                 bool
 	pixels                      []byte
 	imageWidth, imageHeight     int
 	presentWidth, presentHeight int
@@ -132,7 +133,7 @@ func (b *backend) CreateBar(opts display.BarOptions) (display.BarSurface, error)
 		n.destroy()
 		return nil, failure("compositor configured invalid surface size")
 	}
-	s := &surface{backend: b, native: n, id: b.nextID, width: w, height: h}
+	s := &surface{backend: b, native: n, id: b.nextID, width: w, height: h, transparent: opts.Transparent}
 	b.surfaces[s.id] = s
 	log.Info("wayland: created surface", "monitor_id", opts.MonitorID, "width", w, "height", h)
 	return s, nil
@@ -351,6 +352,11 @@ func (s *surface) Update(img image.Image, regions []render.ClickRegion, click fu
 	defer s.backend.mu.Unlock()
 	if err := s.alive(); err != nil {
 		return err
+	}
+	if s.transparent {
+		if err := s.native.inputRegion(render.AlphaRegions(img, 128)); err != nil {
+			return report(err)
+		}
 	}
 	s.pixels = pixels
 	s.imageWidth = w

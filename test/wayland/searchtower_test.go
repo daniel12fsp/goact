@@ -103,6 +103,8 @@ func TestSearchTowerNativeFeatureParity(t *testing.T) {
 	bin := t.TempDir()
 	check(t, os.WriteFile(filepath.Join(bin, "goact-test-command"), []byte("#!/bin/sh\n"), 0o700))
 	t.Setenv("UI_TOOLKIT_PNG_OUTPUT", filepath.Join(t.TempDir(), "reference.png"))
+	setLauncherBackdrop(t, "#263f58")
+	t.Cleanup(func() { setLauncherBackdrop(t, "#000000") })
 	native := runLauncherScenario(t, wayland.NewBackend(), bin, steps, true)
 	reference := runLauncherScenario(t, pngdisplay.NewPNGBackend(), bin, steps, false)
 	for i, step := range steps {
@@ -191,6 +193,16 @@ func runLauncherScenario(t *testing.T, backend display.Backend, bin string, step
 	return frames
 }
 
+func setLauncherBackdrop(t *testing.T, hex string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "swaymsg", "-r", "output HEADLESS-1 bg \""+hex+"\" solid_color").CombinedOutput()
+	if err != nil {
+		t.Fatalf("set launcher backdrop: %v: %s", err, output)
+	}
+}
+
 func assertLauncherPresentation(t *testing.T, frame image.Image) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -200,18 +212,37 @@ func assertLauncherPresentation(t *testing.T, frame image.Image) {
 	screen, err := png.Decode(bytes.NewReader(data))
 	check(t, err)
 	size := frame.Bounds().Size()
+	// The frame now contains transparent corners. Compare the actual output
+	// with source-over compositing on the known desktop, not raw frame RGB.
+	expected := image.NewRGBA(frame.Bounds())
+	draw.Draw(expected, expected.Bounds(), image.NewUniform(color.RGBA{R: 38, G: 63, B: 88, A: 255}), image.Point{}, draw.Src)
+	draw.Draw(expected, expected.Bounds(), frame, frame.Bounds().Min, draw.Over)
 	// Layer-shell centers around the output midpoint. Dividing the difference
 	// rounds the opposite way for odd window sizes (e.g. the 455px launcher).
 	x, y := screen.Bounds().Dx()/2-size.X/2, screen.Bounds().Dy()/2-size.Y/2
 	for row := 0; row < size.Y; row++ {
 		for col := 0; col < size.X; col++ {
-			r, g, b, _ := frame.At(col, row).RGBA()
-			sr, sg, sb, _ := screen.At(x+col, y+row).RGBA()
-			if r != sr || g != sg || b != sb {
-				t.Fatalf("native screencopy differs from launcher at %d,%d", col, row)
+			_, _, _, alpha := frame.At(col, row).RGBA()
+			tolerance := uint32(0)
+			if alpha > 0 && alpha < 65535 {
+				tolerance = 257 // Allow one 8-bit rounding step only on blended edges.
+			}
+			if !presentedColorsEqual(expected.At(col, row), screen.At(x+col, y+row), tolerance) {
+				t.Fatalf("native screencopy differs from composed launcher at %d,%d", col, row)
 			}
 		}
 	}
+}
+
+func presentedColorsEqual(want, got color.Color, tolerance uint32) bool {
+	wr, wg, wb, _ := want.RGBA()
+	gr, gg, gb, _ := got.RGBA()
+	for _, pair := range [][2]uint32{{wr, gr}, {wg, gg}, {wb, gb}} {
+		if max(pair[0], pair[1])-min(pair[0], pair[1]) > tolerance {
+			return false
+		}
+	}
+	return true
 }
 
 func typeLauncherKey(t *testing.T, backend display.Backend, key string) {

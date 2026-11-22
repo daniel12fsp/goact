@@ -57,12 +57,13 @@ func x11BackendConstructor() display.Backend {
 
 // barSurface implements BarSurface for X11 displays.
 type barSurface struct {
-	conn    x11conn
-	window  xproto.Window
-	screen  *xproto.ScreenInfo
-	width   int
-	height  int
-	backend *backend
+	conn       x11conn
+	window     xproto.Window
+	screen     *xproto.ScreenInfo
+	width      int
+	height     int
+	backend    *backend
+	appearance *transparentSurface
 }
 
 const (
@@ -152,6 +153,7 @@ func (s *barSurface) Invalidate() error {
 
 // Close destroys the bar window.
 func (s *barSurface) Close() error {
+	s.releaseAppearance()
 	if s.conn != nil && s.window != 0 {
 		s.conn.DestroyWindow(s.window)
 	}
@@ -176,11 +178,10 @@ func (s *barSurface) Update(img image.Image, regions []render.ClickRegion, click
 		return nil
 	}
 
-	rgba, ok := img.(*image.RGBA)
-	if !ok {
-		rgba = convertToRGBA(img)
+	rgba, shapeErr := s.prepareImage(img)
+	if shapeErr != nil {
+		return shapeErr
 	}
-
 	log.Debug("x11: Update rendering", "width", width, "height", height)
 
 	gc, err := s.createGC()
@@ -189,7 +190,7 @@ func (s *barSurface) Update(img image.Image, regions []render.ClickRegion, click
 	}
 	defer s.conn.FreeGC(gc)
 
-	depth := s.screen.RootDepth
+	depth := s.imageDepth()
 	bitsPerPixel, scanlinePad := x11PixmapFormatForDepth(s.conn, depth)
 	pixData := imageToZPixmapWithFormat(rgba, depth, bitsPerPixel, scanlinePad)
 
@@ -506,11 +507,7 @@ func (b *backend) CreateBar(opts display.BarOptions) (display.BarSurface, error)
 		overrideRedirect = 1
 	}
 
-	err = b.conn.CreateWindowChecked(b.screen.RootDepth, windowID, b.screen.Root,
-		safeIntToInt16(x), safeIntToInt16(y), safeIntToUint16(width), safeIntToUint16(height), 0,
-		xproto.WindowClassInputOutput, b.screen.RootVisual,
-		xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask,
-		[]uint32{bgColor, overrideRedirect, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress})
+	appearance, err := b.createSurfaceWindow(windowID, opts, x, y, width, height, bgColor, overrideRedirect)
 	if err != nil {
 		return nil, err
 	}
@@ -532,6 +529,7 @@ func (b *backend) CreateBar(opts display.BarOptions) (display.BarSurface, error)
 
 	b.barWindow = windowID
 	surface := newBarSurface(b.conn, windowID, b.screen, width, height, b)
+	surface.appearance = appearance
 	b.surface = surface
 	return surface, nil
 }
@@ -1297,6 +1295,9 @@ func (b *backend) Close() error {
 	b.closed = true
 
 	b.releaseKeyboardFocus()
+	if b.surface != nil {
+		b.surface.releaseAppearance()
+	}
 
 	if b.barWindow != 0 && b.conn != nil {
 		b.conn.DestroyWindow(b.barWindow)

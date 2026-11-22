@@ -27,6 +27,10 @@ registration belong to the caller.
 - `Update` copies and premultiplies image pixels to native-endian ARGB8888,
   preserving nonzero image origins. Updates coalesce until dispatch. `Show`
   queues presentation; it does not require the event loop to be running yet.
+  `BarOptions.Transparent` also derives a `wl_surface` input region from pixels
+  with alpha ≥128, so cut-out corners do not intercept desktop pointer input.
+  This is committed with the next frame; ordinary opaque surfaces keep their
+  default rectangular input region.
 - All native calls are serialized by a per-backend mutex. Polling is bounded to
   10ms so context cancellation, rendering, and shutdown do not wait on an
   indefinitely blocking Wayland dispatch. Application input callbacks execute

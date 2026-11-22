@@ -51,6 +51,12 @@ are composited together so antialiasing cannot blur flat edges or create corner
 seams. Higher-contrast frame/query outlines and 10px horizontal query padding
 keep controls defined and content clear of the stroke. Integration checks assert all four frame
 edges meet the window bounds; renderer tests check symmetry and connectivity.
+The PNG retains transparent outer corners, including antialiased alpha edges,
+while the interior is opaque. X11 integration checks actual SHAPE bounding/input
+regions, desktop pixels through corners, resize/remap, and ARGB32 upload. The
+ARGB transport test uses an isolated selection owner, not a real X11 compositor.
+Native Wayland compares compositor screencopy against source-over composition
+on a contrasting colored desktop (not raw RGB from the transparent frame).
 
 This intentionally replaces the old 640×480 debug-label UI baseline. Inspect the
 new image before updating only SearchTower:

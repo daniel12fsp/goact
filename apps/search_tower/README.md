@@ -26,7 +26,13 @@ with the caret kept visible. Desktop PNG icons resolve from XDG icon roots,
 fallback. Icon resolution is injected and cached, independent of the backend.
 
 The frame and rounded controls are drawn by the shared renderer, not window
-manager decorations. Compositor shadows are not required for the design.
+manager decorations. The outer 12px window radius is a real transparent cut-out,
+not a rounded drawing over an opaque rectangle. Corner pixels and input regions
+exclude the desktop outside that outline; the launcher interior remains opaque.
+Wayland presents premultiplied ARGB buffers. X11 selects an ARGB32 visual when a
+compositor is present, otherwise it uses the SHAPE bounding/input fallback
+(requires SHAPE 1.1; smooth alpha edges require a compositor). Compositor shadows
+are not required for the design.
 
 Validation: `./scripts/verify.sh` includes X11/shared-renderer design comparisons
 and native Wayland keyboard, scrolling, and screencopy parity tests in an isolated

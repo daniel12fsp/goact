@@ -45,6 +45,8 @@ type fakeSurface struct {
 	configuredValue, closedValue, destroyed, busy bool
 	remaps, hides, presents                       int
 	pixels                                        []byte
+	input                                         []image.Rectangle
+	inputErr                                      error
 	err                                           error
 }
 
@@ -55,6 +57,10 @@ func (s *fakeSurface) resize(w, h int)  { s.w = w; s.h = h }
 func (s *fakeSurface) hide()            { s.hides++; s.configuredValue = false }
 func (s *fakeSurface) remap()           { s.remaps++; s.configuredValue = true }
 func (s *fakeSurface) destroy()         { s.destroyed = true }
+func (s *fakeSurface) inputRegion(regions []image.Rectangle) error {
+	s.input = append([]image.Rectangle(nil), regions...)
+	return s.inputErr
+}
 func (s *fakeSurface) present(p []byte, _, _ int) (bool, error) {
 	if s.busy || s.err != nil {
 		return false, s.err
@@ -63,6 +69,23 @@ func (s *fakeSurface) present(p []byte, _, _ int) (bool, error) {
 	s.pixels = append([]byte(nil), p...)
 	return true, nil
 }
+func TestTransparentSurfaceInputRegion(t *testing.T) {
+	_, connection, surface := testBackend(t)
+	surface.transparent = true
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.SetRGBA(1, 1, color.RGBA{R: 90, A: 255})
+	if err := surface.Update(img, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(connection.window.input) != 1 || connection.window.input[0] != image.Rect(1, 1, 2, 2) {
+		t.Fatalf("input region = %v", connection.window.input)
+	}
+	connection.window.inputErr = fmt.Errorf("injected input error")
+	if err := surface.Update(img, nil, nil, nil); err == nil {
+		t.Fatal("native input region error ignored")
+	}
+}
+
 func testBackend(t *testing.T) (*backend, *fakeConnection, *surface) {
 	t.Helper()
 	c := &fakeConnection{readyValue: true, window: &fakeSurface{configuredValue: true}}
