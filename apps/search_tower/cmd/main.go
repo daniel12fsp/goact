@@ -14,8 +14,9 @@ import (
 )
 
 func main() {
-	var logLevel string
+	var logLevel, backend string
 	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
+	flag.StringVar(&backend, "backend", "auto", "Display backend: auto, x11, wayland, png (availability depends on build tags)")
 	flag.Parse()
 
 	ctx, cancel := apputil.ContextWithSignals()
@@ -31,6 +32,7 @@ func main() {
 		AppName:  "search_tower",
 		LogLevel: logLevel,
 		Images:   baricons.NewImageProvider(),
+		Runtime:  apputil.RuntimeConfig{BackendTarget: backend},
 	}); err != nil {
 		log.Error("search_tower: launch failed", "error", err)
 		os.Exit(1)

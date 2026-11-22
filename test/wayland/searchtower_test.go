@@ -1,0 +1,191 @@
+//go:build integration && wayland && !x11 && cgo
+
+package wayland_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"image"
+	"image/png"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	searchtower "search_tower"
+	"search_tower/tabs"
+	display "toolkit/displayer"
+	pngdisplay "toolkit/displayer/png"
+	"toolkit/displayer/wayland"
+	"toolkit/render"
+	"toolkit/ui"
+	"toolkit/ui/components"
+)
+
+// Observe the surface through the public backend interface, without changing
+// application code or replacing native input/rendering with automation calls.
+type launcherBackend struct {
+	display.Backend
+	surface display.BarSurface
+}
+
+func (b *launcherBackend) CreateBar(opts display.BarOptions) (display.BarSurface, error) {
+	if b.Name() == "wayland" {
+		opts.MonitorID = "HEADLESS-1"
+	}
+	surface, err := b.Backend.CreateBar(opts)
+	b.surface = surface
+	return surface, err
+}
+
+type launcherRegistrar struct {
+	components.ComponentRegistrar
+	query components.StateComponent
+}
+
+func (r *launcherRegistrar) Register(id string, component components.StateComponent) {
+	r.ComponentRegistrar.Register(id, component)
+	if id == "search-query" {
+		r.query = component
+	}
+}
+
+type launcherStep struct {
+	name, key, query, tab string
+	keysym                uint32
+	count, highlighted    int
+}
+
+func TestSearchTowerNativeFeatureParity(t *testing.T) {
+	if os.Getenv("GOACT_HEADLESS_SWAY") != "1" {
+		t.Skip("run with python3 test/wayland/run.py")
+	}
+	steps := []launcherStep{
+		{name: "initial", tab: "desktop", count: 2},
+		{name: "filter", key: "f", keysym: 'f', query: "f", tab: "desktop", count: 1},
+		{name: "backspace", key: "BackSpace", keysym: components.KeySymBackSpace, tab: "desktop", count: 2},
+		{name: "navigate", key: "Down", keysym: components.KeySymArrowDown, tab: "desktop", count: 2, highlighted: 1},
+		{name: "select", key: "Return", keysym: components.KeySymEnter, tab: "desktop", count: 2, highlighted: 1},
+		{name: "next-tab", key: "Tab", keysym: components.KeySymTab, tab: "path", count: 1},
+		{name: "path-filter", key: "g", keysym: 'g', query: "g", tab: "path", count: 1},
+		{name: "escape-clears-query", key: "Escape", keysym: components.KeySymEscape, tab: "path", count: 1},
+		{name: "previous-tab", key: "ISO_Left_Tab", keysym: components.KeySymISOLeftTab, tab: "desktop", count: 2},
+	}
+	bin := t.TempDir()
+	check(t, os.WriteFile(filepath.Join(bin, "goact-test-command"), []byte("#!/bin/sh\n"), 0o700))
+	t.Setenv("UI_TOOLKIT_PNG_OUTPUT", filepath.Join(t.TempDir(), "reference.png"))
+	native := runLauncherScenario(t, wayland.NewBackend(), bin, steps, true)
+	reference := runLauncherScenario(t, pngdisplay.NewPNGBackend(), bin, steps, false)
+	for i, step := range steps {
+		if native[i] != reference[i] {
+			t.Errorf("%s: native Wayland frame differs from shared renderer", step.name)
+		}
+	}
+}
+
+func runLauncherScenario(t *testing.T, backend display.Backend, bin string, steps []launcherStep, native bool) [][32]byte {
+	t.Helper()
+	var launched []string
+	launch := func(command string) error { launched = append(launched, command); return nil }
+	// Isolate PATH scanning, but restore the tool search path before invoking wtype.
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", bin)
+	pathSource := tabs.NewPathTabSource(launch)
+	t.Setenv("PATH", path)
+	config := searchtower.Config{DefaultTab: "desktop", Tabs: []searchtower.Tab{
+		{ID: "desktop", Type: searchtower.TabTypeDesktop},
+		{ID: "path", Type: searchtower.TabTypePath},
+	}}
+	rt := searchtower.NewRuntime(config, nil, map[string]tabs.TabSource{
+		"desktop": tabs.NewDesktopTabSource([]tabs.DesktopEntry{
+			{Name: "Firefox", Exec: "firefox"}, {Name: "Terminal", Exec: "terminal"},
+		}, launch),
+		"path": pathSource,
+	})
+	ctx := context.Background()
+	check(t, rt.Start(ctx))
+	defer func() { check(t, rt.Stop()) }()
+	fonts, err := render.NewFontManager("DejaVu Sans Mono")
+	check(t, err)
+	canvas, err := render.NewCanvasRenderer(fonts)
+	check(t, err)
+	observed := &launcherBackend{Backend: backend}
+	framework, err := ui.NewFrameworkRuntime(rt, ui.FrameworkDeps{Backend: observed, FontManager: fonts, CanvasRender: canvas})
+	check(t, err)
+	defer func() { check(t, framework.Close()) }()
+	check(t, framework.RenderFrame(ctx))
+	registrar := &launcherRegistrar{ComponentRegistrar: framework}
+	rt.RegisterComponents(registrar)
+	if registrar.query == nil {
+		t.Fatal("SearchTower state component must be registered")
+	}
+	check(t, observed.surface.Show())
+	if native {
+		pump(t, backend, 150*time.Millisecond)
+	}
+	frames := make([][32]byte, 0, len(steps))
+	for _, step := range steps {
+		if step.key != "" {
+			if native {
+				typeLauncherKey(t, backend, step.key)
+			} else {
+				check(t, framework.HandleKey(step.keysym))
+			}
+		}
+		check(t, framework.RenderFrame(ctx))
+		state := registrar.query.GetState()
+		if state.Value != step.query || state.Extra["itemCount"] != step.count || state.Extra["highlighted"] != step.highlighted || rt.Controller().ActiveTabID() != step.tab {
+			t.Fatalf("%s/%s: state=%+v tab=%s; want query=%q count=%d highlight=%d tab=%s", backend.Name(), step.name, state, rt.Controller().ActiveTabID(), step.query, step.count, step.highlighted, step.tab)
+		}
+		frame, err := framework.CaptureScreenshot(ctx)
+		check(t, err)
+		var data bytes.Buffer
+		check(t, png.Encode(&data, frame))
+		frames = append(frames, sha256.Sum256(data.Bytes()))
+		if native {
+			pump(t, backend, 100*time.Millisecond)
+			assertLauncherPresentation(t, frame)
+		}
+	}
+	if len(launched) != 1 || launched[0] != "terminal" {
+		t.Fatalf("%s: selected commands = %v, want terminal", backend.Name(), launched)
+	}
+	history := rt.Controller().History()
+	if len(history) != 1 || history[0].Exec != "terminal" || history[0].Count != 1 {
+		t.Fatalf("%s: selection history = %+v", backend.Name(), history)
+	}
+	return frames
+}
+
+func assertLauncherPresentation(t *testing.T, frame image.Image) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	data, err := exec.CommandContext(ctx, "grim", "-o", "HEADLESS-1", "-t", "png", "-").Output()
+	check(t, err)
+	screen, err := png.Decode(bytes.NewReader(data))
+	check(t, err)
+	size := frame.Bounds().Size()
+	x, y := (screen.Bounds().Dx()-size.X)/2, (screen.Bounds().Dy()-size.Y)/2
+	for row := 0; row < size.Y; row++ {
+		for col := 0; col < size.X; col++ {
+			r, g, b, _ := frame.At(col, row).RGBA()
+			sr, sg, sb, _ := screen.At(x+col, y+row).RGBA()
+			if r != sr || g != sg || b != sb {
+				t.Fatalf("native screencopy differs from launcher at %d,%d", col, row)
+			}
+		}
+	}
+}
+
+func typeLauncherKey(t *testing.T, backend display.Backend, key string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, "wtype", "-s", "100", "-k", key)
+	check(t, command.Start())
+	pump(t, backend, 300*time.Millisecond)
+	check(t, command.Wait())
+}

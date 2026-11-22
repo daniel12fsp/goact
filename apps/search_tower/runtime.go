@@ -42,6 +42,14 @@ func NewRuntimeWithDeps(config Config, history []HistoryEntry, sources map[strin
 	return &Runtime{Core: core, controller: controller}
 }
 
+// RegisterComponents registers the launcher and gives its query field initial focus.
+func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
+	r.Core.RegisterComponents(registrar)
+	if registrar != nil {
+		r.FluxStore().Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: "search-query"})
+	}
+}
+
 // Controller returns the SearchTower controller.
 func (r *Runtime) Controller() *SearchTower {
 	return r.controller

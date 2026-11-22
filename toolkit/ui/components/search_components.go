@@ -199,6 +199,11 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 	return false
 }
 
+// HandleFocusedKey adapts native backend input to the shared launcher key logic.
+func (c *SearchTowerComponent) HandleFocusedKey(keySym uint32) bool {
+	return c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: keySym})
+}
+
 // Start is a no-op for old-style components; satisfies RuntimeComponent.
 func (c *SearchTowerComponent) Start(_ context.Context, _ ModuleHost) error { return nil }
 

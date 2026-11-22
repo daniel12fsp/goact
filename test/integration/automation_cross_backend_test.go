@@ -63,18 +63,13 @@ func testAutomationScenario_PNG(t *testing.T) {
 		t.Fatalf("initial render: %v", err)
 	}
 
-	allState := framework.GetAllState()
-	if len(allState) == 0 {
-		t.Log("No registered state components - testing dispatcher routing only")
-	}
-
+	runtime.(ui.ComponentRegistrarProvider).RegisterComponents(framework)
 	wantText := "hello world"
 	if err := framework.Type("search-query", wantText); err != nil {
-		if err.Error() == "component search-query not found" {
-			t.Log("Component search-query not registered - testing basic dispatcher works")
-		} else {
-			t.Logf("Type error (expected for unregistered): %v", err)
-		}
+		t.Fatalf("type into registered launcher: %v", err)
+	}
+	if state, ok := framework.GetState("search-query"); !ok || state.Value != wantText {
+		t.Fatalf("query state = %+v, found=%v, want %q", state, ok, wantText)
 	}
 
 	if err := framework.RenderFrame(ctx); err != nil {
@@ -106,18 +101,13 @@ func testAutomationScenario_X11(t *testing.T) {
 		t.Fatalf("initial render: %v", err)
 	}
 
-	allState := framework.GetAllState()
-	if len(allState) == 0 {
-		t.Log("No registered state components - testing dispatcher routing only")
-	}
-
+	runtime.(ui.ComponentRegistrarProvider).RegisterComponents(framework)
 	wantText := "hello x11"
 	if err := framework.Type("search-query", wantText); err != nil {
-		if err.Error() == "component search-query not found" {
-			t.Log("Component search-query not registered - testing basic dispatcher works")
-		} else {
-			t.Logf("Type error (expected for unregistered): %v", err)
-		}
+		t.Fatalf("type into registered launcher: %v", err)
+	}
+	if state, ok := framework.GetState("search-query"); !ok || state.Value != wantText {
+		t.Fatalf("query state = %+v, found=%v, want %q", state, ok, wantText)
 	}
 
 	t.Logf("Automation test completed - X11 backend routes actions")

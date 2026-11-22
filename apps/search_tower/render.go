@@ -7,6 +7,7 @@ import (
 // RenderRoot builds the DSL element tree for the search tower window.
 func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 	props := map[string]any{
+		"name":       "search-query",
 		"defaultTab": config.DefaultTab,
 		"maxVisible": 40,
 		"overflow":   "auto",
@@ -16,9 +17,10 @@ func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 	}
 
 	return dsl.Window(map[string]any{
-		"title":  "search_tower",
-		"width":  100,
-		"height": 800,
+		"title":      "search_tower",
+		"windowRole": "normal",
+		"width":      640,
+		"height":     480,
 		"style": map[string]any{
 			"position":    "top",
 			"font":        "FiraCode Nerd Font",
