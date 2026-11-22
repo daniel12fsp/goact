@@ -10,6 +10,24 @@ import (
 	uicomponent "toolkit/ui/components"
 )
 
+func TestRuntimeEscapeRequestsShutdown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rt := NewRuntimeWithCloseHandler(DefaultConfig(), nil, nil, cancel)
+	handler, ok := rt.RuntimeRoot().GetProp("onKeyPress").(func(*dsl.KeyEvent))
+	if !ok {
+		t.Fatal("missing launcher key handler")
+	}
+	handler(&dsl.KeyEvent{KeySym: 'a'})
+	if ctx.Err() != nil {
+		t.Fatal("ordinary typing must not close the launcher")
+	}
+	handler(&dsl.KeyEvent{KeySym: uicomponent.KeySymEscape})
+	if ctx.Err() != context.Canceled {
+		t.Fatal("Escape must cancel the launcher context")
+	}
+}
+
 // mockApp implements runtimeApp for testing.
 type mockApp struct {
 	startCalled             bool

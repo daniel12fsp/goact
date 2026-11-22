@@ -25,7 +25,7 @@ func main() {
 	config := searchtower.DefaultConfig()
 	historyPath, history := loadHistory()
 	sources := searchtower.BuildSources(config, launchCommand)
-	rt := searchtower.NewRuntime(config, history, sources)
+	rt := searchtower.NewRuntimeWithCloseHandler(config, history, sources, cancel)
 	defer saveHistory(historyPath, rt)
 
 	if err := apputil.Launch(ctx, rt, apputil.LaunchConfig{

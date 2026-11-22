@@ -23,11 +23,27 @@ func NewRuntime(config Config, history []HistoryEntry, sources map[string]tabs.T
 	return NewRuntimeWithDeps(config, history, sources, nil)
 }
 
+// NewRuntimeWithCloseHandler creates a launcher that requests shutdown on Escape.
+func NewRuntimeWithCloseHandler(config Config, history []HistoryEntry, sources map[string]tabs.TabSource, closeHandler func()) *Runtime {
+	return newRuntime(config, history, sources, nil, closeHandler)
+}
+
 // NewRuntimeWithDeps creates a search tower runtime with a custom factory.
 func NewRuntimeWithDeps(config Config, history []HistoryEntry, sources map[string]tabs.TabSource, factory appFactory) *Runtime {
+	return newRuntime(config, history, sources, factory, nil)
+}
+
+func newRuntime(config Config, history []HistoryEntry, sources map[string]tabs.TabSource, factory appFactory, closeHandler func()) *Runtime {
 	controller, ctrlErr := New(config, history, sources)
 	_ = ctrlErr
 	root := RenderRoot(config, controller)
+	if closeHandler != nil {
+		root.Props["onKeyPress"] = func(event *dsl.KeyEvent) {
+			if event.KeySym == uicomponent.KeySymEscape {
+				closeHandler()
+			}
+		}
+	}
 	if factory == nil {
 		factory = defaultAppFactory
 	}

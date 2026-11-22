@@ -9,8 +9,15 @@ func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 	props := map[string]any{
 		"name":       "search-query",
 		"defaultTab": config.DefaultTab,
-		"maxVisible": 40,
+		"maxVisible": 12,
 		"overflow":   "auto",
+		"gap":        6,
+		"style": map[string]any{
+			"width":      608,
+			"color":      "#cdd6f4",
+			"background": "#1e1e2e",
+			"padding":    12,
+		},
 	}
 	if controller != nil {
 		props["controller"] = controller
@@ -25,9 +32,11 @@ func RenderRoot(config Config, controller *SearchTower) dsl.Element {
 			"position":    "top",
 			"font":        "FiraCode Nerd Font",
 			"maxUpdateHz": 30,
+			"color":       "#cdd6f4",
+			"background":  "#1e1e2e",
 		},
 	},
-		dsl.Flex(map[string]any{"direction": "row", "justify": "center"},
+		dsl.Flex(map[string]any{"direction": "column", "align": "stretch", "justify": "start"},
 			dsl.SearchTower(props),
 		),
 	)

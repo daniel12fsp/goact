@@ -25,7 +25,7 @@ go build -tags wayland -o build/search_tower-wayland ./apps/search_tower/cmd
 ```
 
 The Wayland backend centers the launcher as an overlay, requests keyboard focus
-and reserves no panel space. Escape clears the search query. This is native
+and reserves no panel space. Escape closes the launcher. This is native
 Wayland, not XWayland. Compositors without layer-shell are unsupported.
 
 `-backend auto` (the default) uses the backend available in the build. The

@@ -65,6 +65,7 @@ type SearchTowerProps struct {
 	Controller SearchTowerController
 	MaxVisible int
 	Overflow   string
+	Style      RenderStyle
 }
 
 // SearchTowerComponent is a search/filter UI component.
@@ -139,7 +140,8 @@ func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStat
 
 // Render produces a render tree for the search tower.
 func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
-	root := &RenderNode{Type: RenderNodeContainer}
+	root := &RenderNode{Type: RenderNodeContainer, Style: c.props.Style}
+	root.Style.Direction = "column"
 	tab := ""
 	if c.props.Controller != nil {
 		tab = c.props.Controller.ActiveTabID()
@@ -353,6 +355,9 @@ func searchTowerPropsFromMap(props map[string]any) SearchTowerProps {
 	}
 
 	sp := SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: "auto"}
+	styled := &RenderNode{}
+	applyContainerStyle(styled, "flex", props)
+	sp.Style = styled.Style
 	if v, ok := props["maxVisible"].(int); ok && v > 0 {
 		sp.MaxVisible = v
 	}
