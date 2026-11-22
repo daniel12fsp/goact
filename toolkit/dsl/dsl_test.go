@@ -51,6 +51,28 @@ func TestComponent(t *testing.T) {
 	}
 }
 
+func TestComponentInstancesAreNotSharedAcrossTrees(t *testing.T) {
+	constructors := []struct {
+		name       string
+		newElement func(components.ComponentDef) Element
+	}{
+		{"component", func(def components.ComponentDef) Element { return Component(def, nil) }},
+		{"workspace", func(def components.ComponentDef) Element { return Workspace(nil, def) }},
+		{"datetime", func(def components.ComponentDef) Element { return Datetime(nil, def) }},
+	}
+	for _, constructor := range constructors {
+		t.Run(constructor.name, func(t *testing.T) {
+			first := &mockRuntimeComp{id: "DP-1"}
+			second := &mockRuntimeComp{id: "HDMI-A-1"}
+			a := constructor.newElement(&mockComponentDef{name: constructor.name, comp: first})
+			b := constructor.newElement(&mockComponentDef{name: constructor.name, comp: second})
+			if a.GetProp(PropModuleInstance) != first || b.GetProp(PropModuleInstance) != second {
+				t.Fatal("separate element trees must retain their own runtime components")
+			}
+		})
+	}
+}
+
 func TestComponentNilProps(t *testing.T) {
 	def := &mockComponentDef{name: "mem", comp: &mockRuntimeComp{id: "mem-1"}}
 	el := Component(def, nil)

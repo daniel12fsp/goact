@@ -97,15 +97,27 @@ def run():
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Sway readiness timed out after 15 seconds")
                     time.sleep(0.05)
-                command = ["go", "test", "-race", "-count=1", "-timeout", "1m",
-                           "-tags", "integration,wayland", "-json" if args.json else "-v",
-                           "./test/wayland/..."]
-                print("Running: " + " ".join(command), file=status, flush=True)
-                tests = subprocess.Popen(command, cwd=root, env=env, start_new_session=True)
-                try:
-                    result = tests.wait(timeout=150)
-                finally:
-                    stop(tests)
+                base = ["go", "test", "-race", "-count=1", "-timeout", "1m",
+                        "-tags", "integration,wayland"]
+                package = "./test/wayland/..."
+                listing = subprocess.check_output(base + ["-list", "^Test", package],
+                                                  cwd=root, env=env, text=True, timeout=60)
+                names = [line for line in listing.splitlines() if line.startswith("Test")]
+                if not names:
+                    raise RuntimeError("no native Wayland tests discovered")
+                # Keep the one-minute limit per top-level test rather than sharing
+                # it between the exhaustive launcher scenario and lifecycle tests.
+                for name in names:
+                    command = base + ["-json" if args.json else "-v",
+                                      "-run", "^" + name + "$", package]
+                    print("Running: " + " ".join(command), file=status, flush=True)
+                    tests = subprocess.Popen(command, cwd=root, env=env, start_new_session=True)
+                    try:
+                        result = tests.wait(timeout=150)
+                    finally:
+                        stop(tests)
+                    if result != 0:
+                        return result
                 if sway.poll() is not None:
                     raise RuntimeError("Sway exited before tests completed")
                 return result

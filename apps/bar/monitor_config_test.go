@@ -45,6 +45,21 @@ func TestConfigureTrayMonitorVisibility(t *testing.T) {
 	}
 }
 
+func TestMonitorBarsOwnIndependentComponents(t *testing.T) {
+	firstRoot, _ := render(&MonitorInfo{ID: "DP-1", Name: "DP-1", Width: 2560, Primary: true})
+	secondRoot, _ := render(&MonitorInfo{ID: "HDMI-A-1", Name: "HDMI-A-1", Width: 1920})
+	first := collectComponents(firstRoot)
+	second := collectComponents(secondRoot)
+	for name, component := range first {
+		if other, exists := second[name]; exists && component == other {
+			t.Errorf("monitors share %s component; configuring or stopping one bar affects the other", name)
+		}
+	}
+	if first["workspace"] == nil || second["workspace"] == nil {
+		t.Fatal("both monitor bars must contain a workspace component")
+	}
+}
+
 func TestConfigureWorkspaceMonitorIdentity(t *testing.T) {
 	for _, name := range []string{"DP-1", "HDMI-A-1"} {
 		m := &monitorConfigModule{}

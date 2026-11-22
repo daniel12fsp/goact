@@ -4,7 +4,9 @@
 package monitor
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -33,8 +35,13 @@ func SetXRandrRunner(r XRandrRunner) {
 	xrandrRunner = r
 }
 
-// GetMonitors returns the list of detected monitors.
+// GetMonitors returns compositor outputs in Sway, or XRandR monitors otherwise.
 func GetMonitors() ([]display.MonitorInfo, error) {
+	// XWayland connector names do not match Sway workspace output names.
+	// Use the compositor's names and geometry so per-monitor filtering works.
+	if socket := os.Getenv("SWAYSOCK"); socket != "" {
+		return NewDetector(NewSwayQuery(socket)).GetMonitors(context.Background())
+	}
 	return getMonitorsFromXRandr()
 }
 

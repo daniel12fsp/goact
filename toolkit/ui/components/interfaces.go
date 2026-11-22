@@ -45,7 +45,7 @@ type ConfigurableRuntimeComponent interface {
 // ComponentDef describes how to create a component instance.
 // Component packages export a value implementing this interface
 // (e.g. var CPU Def where Def implements ComponentDef).
-// Use with dsl.Component(def, props) — the DSL handles singleton caching.
+// Use with dsl.Component(def, props) — each element receives its own runtime instance.
 type ComponentDef interface {
 	// ComponentName returns the unique name of this component type (e.g. "cpu").
 	ComponentName() string

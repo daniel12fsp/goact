@@ -4,10 +4,47 @@ package monitor
 
 import (
 	"errors"
+	"path/filepath"
+	"reflect"
 	"testing"
 
 	display "toolkit/displayer"
 )
+
+func TestGetMonitorsPrefersSwayOutputNames(t *testing.T) {
+	// A working XWayland query must not replace the compositor connector name:
+	// workspace IPC reports DP-1, not XWAYLAND0.
+	original := xrandrRunner
+	t.Cleanup(func() { SetXRandrRunner(original) })
+	SetXRandrRunner(&mockXRandr{output: []byte("XWAYLAND0 connected primary 1920x1080+0+0")})
+	t.Setenv("SWAYSOCK", outputServer(t, `[
+		{"name":"DP-1","active":true,"scale":1.25,"rect":{"x":0,"y":0,"width":1536,"height":864}}
+	]`, "i3-ipc", 3))
+
+	monitors, err := GetMonitors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []display.MonitorInfo{{ID: "DP-1", Name: "DP-1", Width: 1536, Height: 864, Scale: 1.25, Primary: true}}
+	if !reflect.DeepEqual(monitors, want) {
+		t.Fatalf("monitors = %+v, want %+v", monitors, want)
+	}
+
+	// Outside Sway, retain XRandR discovery.
+	t.Setenv("SWAYSOCK", "")
+	monitors, err = GetMonitors()
+	if err != nil || len(monitors) != 1 || monitors[0].ID != "XWAYLAND0" {
+		t.Fatalf("XRandR monitors = %+v, error = %v", monitors, err)
+	}
+}
+
+func TestGetMonitorsSwayFailureDoesNotUseXRandr(t *testing.T) {
+	t.Setenv("SWAYSOCK", filepath.Join(t.TempDir(), "missing.sock"))
+	monitors, err := GetMonitors()
+	if err == nil || monitors != nil {
+		t.Fatalf("expected Sway discovery failure, got monitors = %+v, error = %v", monitors, err)
+	}
+}
 
 type mockXRandr struct {
 	output []byte

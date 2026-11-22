@@ -18,8 +18,13 @@ import (
 	"testing"
 	"time"
 
+	bar "bar"
+	module "bar/components"
+	baricons "bar/icons"
+	"toolkit/apputil"
 	display "toolkit/displayer"
 	"toolkit/displayer/wayland"
+	"toolkit/monitor"
 )
 
 func TestSwayLifecycle(t *testing.T) {
@@ -118,6 +123,71 @@ func TestSwayLifecycle(t *testing.T) {
 		})
 	}
 	t.Run("output-binding", assertOutputBinding)
+	t.Run("bar-workspace-isolation", assertMonitorWorkspaceNumbers)
+}
+
+func assertMonitorWorkspaceNumbers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	command := "focus output HEADLESS-1; workspace 3; focus output HEADLESS-2; workspace 2"
+	if out, err := exec.CommandContext(ctx, "swaymsg", "-r", command).CombinedOutput(); err != nil {
+		t.Fatalf("configure monitor workspaces: %v: %s", err, out)
+	}
+	outputs, err := monitor.GetMonitors()
+	check(t, err)
+	infos := make([]bar.MonitorInfo, 0, len(outputs))
+	for _, output := range outputs {
+		infos = append(infos, bar.MonitorInfo{
+			ID: output.ID, Name: output.Name, Width: output.Width, Height: output.Height,
+			X: output.X, Y: output.Y, Primary: output.Primary, Scale: output.Scale,
+		})
+	}
+	bar.SetMonitorInfos(infos)
+	t.Cleanup(func() { bar.SetMonitorInfos(nil) })
+	first := bar.NewForMonitor("HEADLESS-1", nil, false, false)
+	check(t, first.Start(ctx))
+	t.Cleanup(func() { check(t, first.Stop()) })
+	firstRuntime, err := apputil.NewFrameworkRuntime(first, baricons.NewImageProvider(), apputil.RuntimeConfig{})
+	check(t, err)
+	t.Cleanup(func() { check(t, firstRuntime.Close()) })
+	assertBarWorkspaceNumber(t, first, "3")
+
+	second := bar.NewForMonitor("HEADLESS-2", nil, false, false)
+	check(t, second.Start(ctx))
+	t.Cleanup(func() { check(t, second.Stop()) })
+	secondRuntime, err := apputil.NewFrameworkRuntime(second, baricons.NewImageProvider(), apputil.RuntimeConfig{})
+	check(t, err)
+	t.Cleanup(func() { check(t, secondRuntime.Close()) })
+	// Exercise the real app lifecycle and repeated rendering after both bars
+	// exist: configuring the second must never overwrite the first's output.
+	for range 3 {
+		assertBarWorkspaceNumber(t, first, "3")
+		assertBarWorkspaceNumber(t, second, "2")
+	}
+}
+
+func assertBarWorkspaceNumber(t *testing.T, instance *bar.Bar, want string) {
+	t.Helper()
+	tree, err := instance.Render(context.Background())
+	check(t, err)
+	var labels []string
+	var visit func(*module.Node, bool)
+	visit = func(node *module.Node, inWorkspace bool) {
+		if node == nil {
+			return
+		}
+		inWorkspace = inWorkspace || node.ModuleName == "workspace"
+		if inWorkspace && node.Type == module.NodeText {
+			labels = append(labels, node.Text)
+		}
+		for _, child := range node.Children {
+			visit(child, inWorkspace)
+		}
+	}
+	visit(tree.Root, false)
+	if len(labels) != 1 || labels[0] != want {
+		t.Fatalf("rendered workspace labels = %v, want [%s]", labels, want)
+	}
 }
 
 func assertOutputBinding(t *testing.T) {
