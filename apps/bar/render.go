@@ -36,6 +36,10 @@ func SetMonitorInfos(monitors []MonitorInfo) {
 	monitorInfos = monitors
 }
 
+func showTrayOnMonitor(monitorID string, primary bool) bool {
+	return monitorID != "" && supportsTray() && (primary || trayMonitorVisibility() == "all")
+}
+
 // SetTraybarForceTake sets whether the traybar should forcibly take ownership.
 func SetTraybarForceTake(force bool) {
 	traybarForceTake = force
@@ -106,7 +110,7 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 		}
 	}
 
-	trayEnabled := isPrimary && supportsXEmbedTray()
+	trayEnabled := showTrayOnMonitor(monitorID, isPrimary)
 	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime"}
 	if trayEnabled {
 		order = append(order, "traybar")

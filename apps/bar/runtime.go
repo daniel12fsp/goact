@@ -341,9 +341,10 @@ func configureComponentsForMonitor(components map[string]module.Component, monit
 	if tb, ok := components["traybar"]; ok {
 		if configurable, ok := tb.(interface{ Configure(interface{}) error }); ok {
 			tbCfg := traybar.MonitorConfig{
-				ForceTake: traybarForceTake,
-				MonitorID: monitor.ID,
-				IsPrimary: monitor.Primary,
+				ForceTake:     traybarForceTake,
+				MonitorID:     monitor.ID,
+				IsPrimary:     monitor.Primary,
+				ShowOnMonitor: trayMonitorVisibility(),
 			}
 			if err := configurable.Configure(tbCfg); err != nil {
 				log.Debug("bar: traybar config failed", "error", err)

@@ -1,6 +1,35 @@
 # Traybar Testing
 
-## Single-Instance Rule
+## Wayland: StatusNotifierItem
+
+The declarative `Traybar` component uses StatusNotifierItem on builds with
+`-tags wayland` (without `x11`), and XEmbed otherwise. Wayland requires a session
+D-Bus; it does not require Xwayland or `DISPLAY`. The Wayland tray is shown on
+all monitor bars; the X11 tray remains primary-only because XEmbed icons have a
+single native parent.
+
+The SNI host registers with an existing `org.kde.StatusNotifierWatcher`, or owns
+that name without stealing it when no watcher exists. It discovers existing
+items, tracks registrations, status/icon changes and disappearing clients, and
+can take over a disappeared watcher. Passive items are hidden. ARGB pixmaps and
+PNG icon names/paths are supported; SVG-only themes need a custom `IconResolver`.
+Clicks call `Activate`, or `ContextMenu` for menu-only items. Rendering a
+`com.canonical.dbusmenu` menu inside the bar is not implemented.
+
+`toolkit/tray.Host` is the transport-independent lifecycle/snapshot/activation
+interface. Inject an SNI host or `toolkit/tray/xembed.New(nativeHost)` using
+`traybar.NewWithBackend(host)`. A wrapped XEmbed host needs its native X11 event
+routing installed before `Start`; `PositionedHost` forwards spacing and offsets.
+The existing `traybar.New()` / `NewWithBackend(nil)` constructors retain the
+legacy XEmbed path for callers managing their own X11 window.
+
+Protocol tests run against a private `dbus-daemon`, never the desktop's watcher:
+
+```bash
+go -C toolkit test -race -count=1 -timeout 1m ./tray/...
+```
+
+## X11: Single-Instance Rule
 
 Multiple bar instances cause `failed to acquire selection: system tray selection already owned` — each instance competes for `_NET_SYSTEM_TRAY_S0`. `go run` spawns two processes (wrapper + compiled binary), so leftover `go-build` processes are common.
 

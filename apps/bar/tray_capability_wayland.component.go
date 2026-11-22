@@ -2,5 +2,8 @@
 
 package bar
 
-// Native Wayland surfaces cannot host XEmbed tray windows.
-func supportsXEmbedTray() bool { return false }
+// Native Wayland uses StatusNotifierItem instead of embedding X11 windows.
+func supportsTray() bool { return true }
+
+// SNI snapshots can be rendered by every bar without competing for XEmbed ownership.
+func trayMonitorVisibility() string { return "all" }

@@ -13,6 +13,8 @@ import (
 	displayer "toolkit/displayer"
 	x11tray "toolkit/displayer/x11/tray"
 	"toolkit/log"
+	"toolkit/tray"
+	"toolkit/tray/xembed"
 	uicomponent "toolkit/ui/components"
 
 	"github.com/jezek/xgb"
@@ -23,6 +25,7 @@ const showOnPrimary = "primary"
 
 // Module renders the system tray area in the bar.
 type Module struct {
+	backend          tray.Host
 	host             module.Host
 	trayHost         x11tray.Host
 	iconSize         int
@@ -64,10 +67,17 @@ var (
 	newTrayHostFn    = func(cfg displayer.TrayConfig) (trayHostAccessor, error) { return x11tray.NewTrayHost(cfg) }
 )
 
-// New creates a new Module with default configuration.
+// New retains the legacy XEmbed constructor for callers that manage X11 windows.
+// The declarative Traybar component selects its transport for the build backend.
 func New() module.Component {
+	return NewWithBackend(nil)
+}
+
+// NewWithBackend injects a portable tray host. A nil host selects native XEmbed.
+func NewWithBackend(backend tray.Host) module.Component {
 	defaults := defaultConfig()
 	return &Module{
+		backend:          backend,
 		iconSize:         defaults.IconSize,
 		spacing:          defaults.Spacing,
 		padding:          defaults.Padding,
@@ -130,6 +140,10 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	if !m.shouldRender(config) {
 		log.Info("traybar: skipped render - not visible on this monitor", "monitor_id", config.MonitorID, "is_primary", config.IsPrimary, "show_on", config.ShowOnMonitor)
 		return nil, nil
+	}
+
+	if m.backend != nil {
+		return m.renderBackend(), nil
 	}
 
 	trayHost, iconSize, padding, segment, spacing := m.loadRenderState()
@@ -335,13 +349,20 @@ func (m *Module) Start(ctx context.Context, host module.Host) error {
 	m.stopped = false
 	m.mu.Unlock()
 
-	m.tryEnsureTrayHost(ctx)
+	if m.backend != nil {
+		if err := m.backend.Start(ctx); err != nil {
+			log.Error("traybar: start backend", "error", err)
+			return fmt.Errorf("bar/traybar: start backend: %w", err)
+		}
+	} else {
+		m.tryEnsureTrayHost(ctx)
+	}
 
 	log.Info("traybar: started successfully")
 	return nil
 }
 
-func (m *Module) tryEnsureTrayHost(_ context.Context) bool {
+func (m *Module) tryEnsureTrayHost(ctx context.Context) bool {
 	state := m.getTrayInitState()
 	if !state.canAttempt {
 		return state.hasTray
@@ -380,7 +401,7 @@ func (m *Module) tryEnsureTrayHost(_ context.Context) bool {
 
 	// Step 3: now acquire the selection. Clients see the MANAGER
 	// message and send dock requests — handler + trayHost are ready.
-	if err := th.AcquireSelection(); err != nil {
+	if err := xembed.New(th).Start(ctx); err != nil {
 		log.Error("traybar: failed to acquire selection", "error", err)
 		m.tearDownTrayHostLocked(th)
 		return false
@@ -599,6 +620,12 @@ func (m *Module) Stop() error {
 		closeX11ConnFn(ownConn)
 	}
 
+	if m.backend != nil {
+		if err := m.backend.Close(); err != nil {
+			log.Error("traybar: close backend", "error", err)
+			return fmt.Errorf("bar/traybar: close backend: %w", err)
+		}
+	}
 	log.Info("traybar: module stopped")
 	return nil
 }
@@ -632,6 +659,9 @@ func (m *Module) SetSpacing(spacing int) {
 	}()
 
 	log.Debug("traybar: setting spacing", "spacing", spacing)
+	if positioned, ok := m.backend.(tray.PositionedHost); ok && spacing > 0 {
+		positioned.SetSpacing(spacing)
+	}
 	if h != nil && spacing > 0 {
 		h.SetSpacing(spacing)
 	}
@@ -643,6 +673,9 @@ func (m *Module) SetXOffset(offset int) {
 	h := m.trayHost
 	m.mu.RUnlock()
 
+	if positioned, ok := m.backend.(tray.PositionedHost); ok {
+		positioned.SetXOffset(offset)
+	}
 	if h != nil {
 		h.SetXOffset(offset)
 	}
@@ -650,13 +683,23 @@ func (m *Module) SetXOffset(offset int) {
 
 // HandleEvent processes UI events for the Module.
 func (m *Module) HandleEvent(ctx context.Context, ev module.UIEvent) bool {
-	_ = ctx
-	_ = ev
-	return false
+	if m.backend == nil || ev.Type != module.UIEventButtonPress || ev.Payload == "" {
+		return false
+	}
+	if err := m.backend.Activate(ctx, ev.Payload, ev.X, ev.Y); err != nil {
+		log.Error("traybar: activate item", "error", err)
+	}
+	return true
 }
 
 // CalculateWidth computes the total width needed for tray icons.
 func (m *Module) CalculateWidth() int {
+	if m.backend != nil {
+		m.mu.RLock()
+		size, spacing := m.iconSize, m.spacing
+		m.mu.RUnlock()
+		return calculateWidthForCount(len(m.backend.Items()), size, spacing)
+	}
 	m.mu.RLock()
 	trayHost := m.trayHost
 	iconSize := m.iconSize
@@ -739,7 +782,7 @@ type Def struct{}
 func (Def) ComponentName() string { return "traybar" }
 
 // NewComponent creates a new Module instance.
-func (Def) NewComponent() uicomponent.RuntimeComponent { return New() }
+func (Def) NewComponent() uicomponent.RuntimeComponent { return NewWithBackend(defaultBackend()) }
 
 // Traybar is the singleton component definition for auto-registration.
 var Traybar Def

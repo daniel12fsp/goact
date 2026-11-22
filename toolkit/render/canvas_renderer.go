@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"strings"
 
+	"golang.org/x/image/draw"
+
 	flex "toolkit/flex"
 	"toolkit/log"
 	"toolkit/ui/components"
@@ -570,7 +572,13 @@ func dimsForNodeType(node *components.RenderNode, fontSize, padW, padH, marginW,
 		if node.Style.Width > 0 {
 			w = node.Style.Width
 		}
-		return w + padW + marginW + borderW, fontSize + padH + marginH + borderW
+		imageHeight := fontSize
+		if node.Image != nil {
+			// Inline images are drawn as squares at the configured width, not at
+			// the text font size. Flex needs the same height to center without clipping.
+			imageHeight = w
+		}
+		return w + padW + marginW + borderW, imageHeight + padH + marginH + borderW
 	case components.RenderNodeProgress:
 		return 100 + padW + marginW + borderW, fontSize + padH + marginH + borderW
 	case components.RenderNodeContainer:
@@ -895,6 +903,10 @@ func marginAdjustedRect(style components.RenderStyle, x, y, width, height int) (
 }
 
 func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c *Canvas, x, y, width, height int) {
+	if node.Image != nil {
+		r.composeImage(c, scaledInlineImage(node.Image, node.Style.Width), x, y, width, height)
+		return
+	}
 	fontSize := effectiveFontSize(node.Style.FontSize, r.theme.IconFontSize, 14)
 
 	imgSize := fontSize
@@ -918,6 +930,15 @@ func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 		alt = "No image"
 	}
 	r.drawImagePlaceholder(c, x, y, width, height, alt)
+}
+
+func scaledInlineImage(img image.Image, size int) image.Image {
+	if size <= 0 || (img.Bounds().Dx() == size && img.Bounds().Dy() == size) {
+		return img
+	}
+	scaled := image.NewNRGBA(image.Rect(0, 0, size, size))
+	draw.ApproxBiLinear.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+	return scaled
 }
 
 func (r *canvasRenderer) canRenderImage(node *components.RenderNode, imgSize int) bool {

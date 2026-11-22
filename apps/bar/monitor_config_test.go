@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	module "bar/components"
+	"bar/components/traybar"
 )
 
 type monitorConfigModule struct {
@@ -20,6 +21,28 @@ func (m *monitorConfigModule) Configure(value interface{}) error {
 		m.monitorID, m.monitorName = cfg.MonitorID, cfg.MonitorName
 	}
 	return nil
+}
+
+type trayMonitorConfigModule struct {
+	mockRuntimeModule
+	config traybar.MonitorConfig
+}
+
+func (m *trayMonitorConfigModule) Configure(value interface{}) error {
+	if cfg, ok := value.(traybar.MonitorConfig); ok {
+		m.config = cfg
+	}
+	return nil
+}
+
+func TestConfigureTrayMonitorVisibility(t *testing.T) {
+	for _, primary := range []bool{true, false} {
+		m := &trayMonitorConfigModule{}
+		configureComponentsForMonitor(map[string]module.Component{"traybar": m}, &MonitorInfo{ID: "DP-1", Primary: primary})
+		if m.config.ShowOnMonitor != trayMonitorVisibility() || m.config.IsPrimary != primary || m.config.MonitorID != "DP-1" {
+			t.Fatalf("incorrect tray visibility: %+v", m.config)
+		}
+	}
 }
 
 func TestConfigureWorkspaceMonitorIdentity(t *testing.T) {

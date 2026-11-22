@@ -2,6 +2,7 @@ package components
 
 import (
 	"context"
+	"image"
 )
 
 // HostEventType classifies host-level events delivered to components.
@@ -89,9 +90,11 @@ const (
 // RenderNode is a single node in a render tree, capable of representing
 // containers, text, images, or progress bars.
 type RenderNode struct {
-	Type         RenderNodeType
-	Children     []*RenderNode
-	Text         string
+	Type     RenderNodeType
+	Children []*RenderNode
+	Text     string
+	// Image is an immutable in-memory icon, preferred over ImageSrc.
+	Image        image.Image
 	ImageSrc     string
 	ImageFit     string
 	ImageAlt     string
