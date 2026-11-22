@@ -25,6 +25,7 @@ import (
 
 	"demo"
 	searchtower "search_tower"
+	"search_tower/tabs"
 )
 
 func init() {
@@ -147,6 +148,20 @@ func runVisualRegressionTest(t *testing.T, appName string, tolerance float64) {
 	}
 }
 
+// visualSearchTowerRuntime uses fixed desktop entries and fallback icons, never
+// the host's installed applications, icon themes, history or PATH.
+func visualSearchTowerRuntime() *searchtower.Runtime {
+	names := []string{"1Password", "Accessibility", "Account details", "Actions", "Advanced Network Configuration", "Applets", "Autorun Prompt", "Backgrounds", "Bluetooth Adapters", "Bluetooth Manager", "Brave Web Browser", "Calculator", "Calendar", "Camera"}
+	entries := make([]tabs.DesktopEntry, len(names))
+	for i, name := range names {
+		entries[i] = tabs.DesktopEntry{Name: name, Exec: name}
+	}
+	entries[0].GenericName = "Password Manager"
+	return searchtower.NewRuntime(searchtower.DefaultConfig(), nil, map[string]tabs.TabSource{
+		"desktop": tabs.NewDesktopTabSource(entries, nil),
+	})
+}
+
 func createPngAppRuntime(appName string) (interface {
 	Start(context.Context) error
 	Stop() error
@@ -161,12 +176,19 @@ func createPngAppRuntime(appName string) (interface {
 			return nil, nil, nil, fmt.Errorf("integration/bar: required snapshot font (install fonts-dejavu-core): %w", err)
 		}
 	}
+	if appName == "search_tower" {
+		fontName = "DejaVu Sans"
+	}
 	fonts, err := renderpkg.NewFontManager(fontName)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
-	canvasRenderer, err := renderpkg.NewCanvasRendererWithImages(fonts, baricons.NewImageProvider())
+	var images renderpkg.ImageProvider = baricons.NewImageProvider()
+	if appName == "search_tower" {
+		images = searchtower.NewIconProvider(nil)
+	}
+	canvasRenderer, err := renderpkg.NewCanvasRendererWithImages(fonts, images)
 	if err != nil {
 		fonts.Close()
 		return nil, nil, nil, err
@@ -206,8 +228,7 @@ func createPngAppRuntime(appName string) (interface {
 		runtime = demo.NewRuntime(func() {})
 
 	case "search_tower":
-		config := searchtower.DefaultConfig()
-		runtime = searchtower.NewRuntime(config, nil, nil)
+		runtime = visualSearchTowerRuntime()
 
 	default:
 		fonts.Close()

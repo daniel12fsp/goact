@@ -360,6 +360,8 @@ func convertRenderJustify(raw string) flex.JustifyContent {
 
 func convertRenderAlign(raw string) flex.AlignItems {
 	switch raw {
+	case "stretch":
+		return flex.AlignStretch
 	case "flex-start", "start":
 		return flex.AlignFlexStart
 	case justifyCenter:
@@ -516,10 +518,7 @@ func containerMeasuredWidth(node *components.RenderNode, padW, marginW, borderW 
 }
 
 func containerSizedWidth(node *components.RenderNode, padW, marginW, borderW int, r *canvasRenderer, measure func(*components.RenderNode) int) int {
-	iconSpacing := r.theme.IconSpacing
-	if iconSpacing < 0 {
-		iconSpacing = 0
-	}
+	iconSpacing := r.resolveContainerGap(node)
 	var total int
 	var maxW int
 	for i, child := range node.Children {
@@ -555,6 +554,9 @@ func (r *canvasRenderer) measureNodeDimensions(node *components.RenderNode) (wid
 	borderW := node.Style.BorderWidth * 2
 
 	w, h := dimsForNodeType(node, fontSize, paddingW, paddingH, marginW, marginH, borderW, r)
+	if node.Style.Height > 0 {
+		h = node.Style.Height + paddingH + marginH + borderW
+	}
 	return w, h
 }
 
@@ -588,11 +590,8 @@ func dimsForNodeType(node *components.RenderNode, fontSize, padW, padH, marginW,
 }
 
 func containerDims(node *components.RenderNode, padW, padH, marginW, marginH, borderW int, r *canvasRenderer) (int, int) {
-	iconSpacing := r.theme.IconSpacing
-	if iconSpacing < 0 {
-		iconSpacing = 0
-	}
-	var totalW int
+	iconSpacing := r.resolveContainerGap(node)
+	var totalW, totalH int
 	var maxW int
 	var maxH int
 	for i, child := range node.Children {
@@ -604,8 +603,10 @@ func containerDims(node *components.RenderNode, padW, padH, marginW, marginH, bo
 			maxH = ch
 		}
 		totalW += cw
+		totalH += ch
 		if i < len(node.Children)-1 {
 			totalW += iconSpacing
+			totalH += iconSpacing
 		}
 	}
 	var w int
@@ -615,6 +616,9 @@ func containerDims(node *components.RenderNode, padW, padH, marginW, marginH, bo
 		w = maxW + padW + marginW + borderW
 	} else {
 		w = totalW + padW + marginW + borderW
+	}
+	if node.Style.Direction == dirColumn {
+		maxH = totalH
 	}
 	return w, maxH + padH + marginH + borderW
 }
@@ -782,11 +786,7 @@ func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 		return
 	}
 
-	text := node.Text
-	if node.CaretIndex == nil {
-		tailClip := strings.HasPrefix(node.EventPayload, "input:")
-		text = r.clipTextToWidth(text, availableWidth, fontSize, tailClip)
-	}
+	text, node := r.visibleTextNode(node, availableWidth, fontSize)
 	if text == "" && node.CaretIndex == nil {
 		return
 	}
@@ -809,6 +809,23 @@ func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 	}
 
 	r.drawTextCaret(node, c, textX, textY, text, fontSize, textHeight, textColor)
+}
+
+// visibleTextNode keeps the caret aligned with tail-clipped input without
+// mutating the render tree (which may be reused by another backend/frame).
+func (r *canvasRenderer) visibleTextNode(node *components.RenderNode, width, fontSize int) (string, *components.RenderNode) {
+	text := node.Text
+	tailClip := strings.HasPrefix(node.EventPayload, "input:")
+	if node.CaretIndex == nil || tailClip {
+		text = r.clipTextToWidth(text, width, fontSize, tailClip)
+	}
+	if tailClip && node.CaretIndex != nil {
+		visible := *node
+		caret := *node.CaretIndex - (len([]rune(node.Text)) - len([]rune(text)))
+		visible.CaretIndex = &caret
+		return text, &visible
+	}
+	return text, node
 }
 
 func resolveTextColor(node *components.RenderNode, defaultFg *color.RGBA) color.RGBA {
@@ -904,7 +921,7 @@ func marginAdjustedRect(style components.RenderStyle, x, y, width, height int) (
 
 func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c *Canvas, x, y, width, height int) {
 	if node.Image != nil {
-		r.composeImage(c, scaledInlineImage(node.Image, node.Style.Width), x, y, width, height)
+		r.composeContainedImage(c, node.Image, node.Style.Width, node.Style.Height, x, y, width, height)
 		return
 	}
 	fontSize := effectiveFontSize(node.Style.FontSize, r.theme.IconFontSize, 14)
@@ -920,7 +937,7 @@ func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 			log.Error("canvas: GetImage failed", "src", node.ImageSrc, "err", err)
 		}
 		if drawable != nil && drawable.Image() != nil {
-			r.composeImage(c, drawable.Image(), x, y, width, height)
+			r.composeResolvedImage(node, c, drawable.Image(), imgSize, x, y, width, height)
 			return
 		}
 	}
@@ -932,12 +949,45 @@ func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 	r.drawImagePlaceholder(c, x, y, width, height, alt)
 }
 
-func scaledInlineImage(img image.Image, size int) image.Image {
-	if size <= 0 || (img.Bounds().Dx() == size && img.Bounds().Dy() == size) {
+func (r *canvasRenderer) composeResolvedImage(node *components.RenderNode, c *Canvas, img image.Image, size, x, y, width, height int) {
+	if node.ImageFit == "contain" {
+		r.composeContainedImage(c, img, size, node.Style.Height, x, y, width, height)
+		return
+	}
+	// Preserve the existing provider-sized behavior unless contain is requested.
+	r.composeImage(c, img, x, y, width, height)
+}
+
+func (r *canvasRenderer) composeContainedImage(c *Canvas, img image.Image, preferredWidth, preferredHeight, x, y, width, height int) {
+	fitted := fittedImage(img, imageDimensionLimit(preferredWidth, width), imageDimensionLimit(preferredHeight, height))
+	x += max(0, (width-fitted.Bounds().Dx())/2)
+	r.composeImage(c, fitted, x, y, width, height)
+}
+
+func imageDimensionLimit(configured, available int) int {
+	if configured > 0 {
+		return min(configured, available)
+	}
+	return available
+}
+
+// fittedImage contains the source in the destination without stretching or
+// cropping. Both inline and provider-backed icons follow the same sizing rule.
+func fittedImage(img image.Image, width, height int) image.Image {
+	bounds := img.Bounds()
+	sw, sh := bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 || sw <= 0 || sh <= 0 {
 		return img
 	}
-	scaled := image.NewNRGBA(image.Rect(0, 0, size, size))
-	draw.ApproxBiLinear.Scale(scaled, scaled.Bounds(), img, img.Bounds(), draw.Src, nil)
+	w, h := width, max(1, sh*width/sw)
+	if h > height {
+		w, h = max(1, sw*height/sh), height
+	}
+	if sw == w && sh == h {
+		return img
+	}
+	scaled := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.ApproxBiLinear.Scale(scaled, scaled.Bounds(), img, bounds, draw.Src, nil)
 	return scaled
 }
 

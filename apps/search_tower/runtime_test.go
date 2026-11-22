@@ -302,13 +302,13 @@ func TestRuntime_WindowGeometry(t *testing.T) {
 		t.Fatalf("render error: %v", err)
 	}
 	w, h, center := rt.RuntimeWindowGeometry(tree)
-	if w != 640 || h != 480 || !center {
-		t.Fatalf("geometry = (%d,%d,%v), want (640,480,true)", w, h, center)
+	if w != 455 || h != 422 || !center {
+		t.Fatalf("geometry = (%d,%d,%v), want (455,422,true)", w, h, center)
 	}
 
 	emptyTree := &uicomponent.RenderTree{Root: &uicomponent.RenderNode{Type: uicomponent.RenderNodeContainer, Children: []*uicomponent.RenderNode{{Type: uicomponent.RenderNodeText}, {Type: uicomponent.RenderNodeText}}}}
 	w, h, center = rt.RuntimeWindowGeometry(emptyTree)
-	if w != 640 || h != 480 || !center {
-		t.Fatalf("empty geometry = (%d,%d,%v), want (640,480,true)", w, h, center)
+	if w != 455 || h != 422 || !center {
+		t.Fatalf("empty geometry = (%d,%d,%v), want (455,422,true)", w, h, center)
 	}
 }

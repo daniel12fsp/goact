@@ -5,6 +5,28 @@ interfaces. Searching, history, selection and launching stay in the application;
 window creation, keyboard focus, input translation and placement belong to the
 backend. The application requests a normal launcher window, not a panel.
 
+## Launcher design
+
+The launcher uses a shared 455×422 canvas on X11 and native Wayland: rounded
+search field with a mode badge, eleven 30px result rows, blue selection marker,
+scrollbar, and a fixed footer with available modes and selection count. Desktop
+entries expose their generic name as an inline description. The default modes
+are **Apps** (desktop entries) and **Run** (PATH executables); no placeholder Calc
+mode is shown.
+
+Typing filters results, Up/Down navigates and scrolls, Enter launches, Tab and
+Shift+Tab cycle modes, and Escape closes the launcher. Long queries tail-clip
+with the caret kept visible. Desktop PNG icons resolve from XDG icon roots,
+`~/.icons`, and pixmaps directories; missing or SVG-only icons use a consistent
+fallback. Icon resolution is injected and cached, independent of the backend.
+
+The frame and rounded controls are drawn by the shared renderer, not window
+manager decorations. Compositor shadows are not required for the design.
+
+Validation: `./scripts/verify.sh` includes X11/shared-renderer design comparisons
+and native Wayland keyboard, scrolling, and screencopy parity tests in an isolated
+headless Sway compositor (see `test/wayland/README.md` from the repository root).
+
 ## X11
 
 From the repository root:

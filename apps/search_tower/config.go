@@ -27,11 +27,10 @@ type Config struct {
 // DefaultConfig returns a default search tower configuration.
 func DefaultConfig() Config {
 	return Config{
-		Tabs: []Tab{{
-			ID:   "desktop",
-			Name: "Applications",
-			Type: TabTypeDesktop,
-		}},
+		Tabs: []Tab{
+			{ID: "desktop", Name: "Apps", Type: TabTypeDesktop},
+			{ID: "path", Name: "Run", Type: TabTypePath},
+		},
 		DefaultTab: "desktop",
 	}
 }

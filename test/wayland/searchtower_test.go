@@ -6,7 +6,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	"image/png"
 	"os"
 	"os/exec"
@@ -52,6 +55,15 @@ func (r *launcherRegistrar) Register(id string, component components.StateCompon
 	}
 }
 
+// Deliberately non-square, so native presentation also exercises contain-fit.
+type launcherIconResolver struct{}
+
+func (launcherIconResolver) Resolve(_, _ string, _ int) image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{R: 69, G: 151, B: 218, A: 255}), image.Point{}, draw.Src)
+	return img
+}
+
 type launcherStep struct {
 	name, key, query, tab string
 	keysym                uint32
@@ -63,15 +75,18 @@ func TestSearchTowerNativeFeatureParity(t *testing.T) {
 		t.Skip("run with python3 test/wayland/run.py")
 	}
 	steps := []launcherStep{
-		{name: "initial", tab: "desktop", count: 2},
+		{name: "initial", tab: "desktop", count: 14},
 		{name: "filter", key: "f", keysym: 'f', query: "f", tab: "desktop", count: 1},
-		{name: "backspace", key: "BackSpace", keysym: components.KeySymBackSpace, tab: "desktop", count: 2},
-		{name: "navigate", key: "Down", keysym: components.KeySymArrowDown, tab: "desktop", count: 2, highlighted: 1},
-		{name: "select", key: "Return", keysym: components.KeySymEnter, tab: "desktop", count: 2, highlighted: 1},
+		{name: "backspace", key: "BackSpace", keysym: components.KeySymBackSpace, tab: "desktop", count: 14},
+		{name: "navigate", key: "Down", keysym: components.KeySymArrowDown, tab: "desktop", count: 14, highlighted: 1},
+		{name: "select", key: "Return", keysym: components.KeySymEnter, tab: "desktop", count: 14, highlighted: 1},
 		{name: "next-tab", key: "Tab", keysym: components.KeySymTab, tab: "path", count: 1},
 		{name: "path-filter", key: "g", keysym: 'g', query: "g", tab: "path", count: 1},
 		{name: "escape-clears-query", key: "Escape", keysym: components.KeySymEscape, tab: "path", count: 1},
-		{name: "previous-tab", key: "ISO_Left_Tab", keysym: components.KeySymISOLeftTab, tab: "desktop", count: 2},
+		{name: "previous-tab", key: "ISO_Left_Tab", keysym: components.KeySymISOLeftTab, tab: "desktop", count: 14},
+	}
+	for i := 1; i < 14; i++ {
+		steps = append(steps, launcherStep{name: fmt.Sprintf("scroll-%d", i), key: "Down", keysym: components.KeySymArrowDown, tab: "desktop", count: 14, highlighted: i})
 	}
 	bin := t.TempDir()
 	check(t, os.WriteFile(filepath.Join(bin, "goact-test-command"), []byte("#!/bin/sh\n"), 0o700))
@@ -98,18 +113,22 @@ func runLauncherScenario(t *testing.T, backend display.Backend, bin string, step
 		{ID: "desktop", Type: searchtower.TabTypeDesktop},
 		{ID: "path", Type: searchtower.TabTypePath},
 	}}
+	entries := []tabs.DesktopEntry{
+		{Name: "Firefox", GenericName: "Web Browser", Exec: "firefox"}, {Name: "Terminal", Exec: "terminal"},
+	}
+	for i := 0; i < 12; i++ {
+		entries = append(entries, tabs.DesktopEntry{Name: fmt.Sprintf("Utility %02d", i), Exec: fmt.Sprintf("utility-%d", i)})
+	}
 	rt := searchtower.NewRuntime(config, nil, map[string]tabs.TabSource{
-		"desktop": tabs.NewDesktopTabSource([]tabs.DesktopEntry{
-			{Name: "Firefox", Exec: "firefox"}, {Name: "Terminal", Exec: "terminal"},
-		}, launch),
-		"path": pathSource,
+		"desktop": tabs.NewDesktopTabSource(entries, launch),
+		"path":    pathSource,
 	})
 	ctx := context.Background()
 	check(t, rt.Start(ctx))
 	defer func() { check(t, rt.Stop()) }()
 	fonts, err := render.NewFontManager("DejaVu Sans Mono")
 	check(t, err)
-	canvas, err := render.NewCanvasRenderer(fonts)
+	canvas, err := render.NewCanvasRendererWithImages(fonts, searchtower.NewIconProvider(launcherIconResolver{}))
 	check(t, err)
 	observed := &launcherBackend{Backend: backend}
 	framework, err := ui.NewFrameworkRuntime(rt, ui.FrameworkDeps{Backend: observed, FontManager: fonts, CanvasRender: canvas})
@@ -168,7 +187,9 @@ func assertLauncherPresentation(t *testing.T, frame image.Image) {
 	screen, err := png.Decode(bytes.NewReader(data))
 	check(t, err)
 	size := frame.Bounds().Size()
-	x, y := (screen.Bounds().Dx()-size.X)/2, (screen.Bounds().Dy()-size.Y)/2
+	// Layer-shell centers around the output midpoint. Dividing the difference
+	// rounds the opposite way for odd window sizes (e.g. the 455px launcher).
+	x, y := screen.Bounds().Dx()/2-size.X/2, screen.Bounds().Dy()/2-size.Y/2
 	for row := 0; row < size.Y; row++ {
 		for col := 0; col < size.X; col++ {
 			r, g, b, _ := frame.At(col, row).RGBA()

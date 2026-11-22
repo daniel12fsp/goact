@@ -48,7 +48,7 @@ func TestInlineImage(t *testing.T) {
 	if got := canvas.Image().RGBAAt(3, 3); got != (color.RGBA{R: 255, A: 255}) {
 		t.Fatal(got)
 	}
-	if scaledInlineImage(source, 1) != source || scaledInlineImage(source, 0) != source {
+	if fittedImage(source, 1, 1) != source || fittedImage(source, 0, 0) != source {
 		t.Fatal("unnecessary copy of inline image")
 	}
 }

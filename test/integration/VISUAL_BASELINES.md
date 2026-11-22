@@ -31,4 +31,21 @@ updating only Bar:
 UPDATE_GOLDEN=1 xvfb-run -a go test -race -count=1 -timeout 1m -tags integration -run '^TestVisualRegression_Bar$' ./test/integration/...
 ```
 
-Demo and SearchTower retain their existing inputs, fonts, tolerances, and goldens.
+Demo retains its existing inputs, fonts, tolerance, and golden.
+
+## SearchTower
+
+`search_tower.png` follows `screenshot-20261122-060136.png`: a 455×422 dark
+launcher, rounded mode/query header, eleven visible result rows, blue selection
+indicator, scrollbar and fixed Apps/Run footer. The fixture contains fourteen
+fixed desktop entries, beginning with `1Password — Password Manager`, and uses
+the backend-independent fallback icons. It never reads installed applications,
+icon themes, history, or PATH. Typography uses DejaVu Sans (the unsuffixed regular
+face); the comparison retains its existing 1% tolerance.
+
+This intentionally replaces the old 640×480 debug-label UI baseline. Inspect the
+new image before updating only SearchTower:
+
+```sh
+UPDATE_GOLDEN=1 xvfb-run -a go test -race -count=1 -timeout 1m -tags integration -run '^TestVisualRegression_SearchTower$' ./test/integration/...
+```

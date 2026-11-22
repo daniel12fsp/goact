@@ -107,7 +107,7 @@ func TestSearchTowerComponent_RenderWithController(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected render tree")
 	}
-	// Should have 3 children: input line, dropdown separator, and one item
+	// The header, result viewport and footer remain independent of result count.
 	if len(tree.Root.Children) < 3 {
 		t.Fatalf("children = %d, want >= 3", len(tree.Root.Children))
 	}
@@ -429,10 +429,10 @@ func TestSearchTowerComponent_RenderOverflowAuto(t *testing.T) {
 	if tree == nil || tree.Root == nil {
 		t.Fatal("expected render tree")
 	}
-	// 2 header + max 3 visible items = 5 children
-	// Actually start=4, end=7 (4+3), so 3 items rendered
-	if len(tree.Root.Children) != 5 {
-		t.Fatalf("children = %d, want 5", len(tree.Root.Children))
+	// Only the viewport scrolls; header and footer remain fixed.
+	list := tree.Root.Children[1].Children[0]
+	if len(list.Children) != 3 {
+		t.Fatalf("visible rows = %d, want 3", len(list.Children))
 	}
 }
 

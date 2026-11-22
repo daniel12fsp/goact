@@ -41,8 +41,9 @@ const (
 	// KeySymTab represents the Tab key.
 	KeySymTab uint32 = 65289
 	// KeySymISOLeftTab represents the ISO left tab key.
-	KeySymISOLeftTab  uint32 = 65056
-	searchDefaultRows int    = 6
+	KeySymISOLeftTab   uint32 = 65056
+	searchDefaultRows  int    = 6
+	searchOverflowAuto        = "auto"
 )
 
 // MatchSpan represents a contiguous matched region in a label.
@@ -53,11 +54,12 @@ type MatchSpan struct {
 
 // SearchTowerItem represents an item in a search tower results list.
 type SearchTowerItem struct {
-	ID      string
-	Label   string
-	Icon    string
-	Exec    string
-	Matches []MatchSpan
+	ID          string
+	Label       string
+	Description string
+	Icon        string
+	Exec        string
+	Matches     []MatchSpan
 }
 
 // SearchTowerProps holds configuration for a search tower component.
@@ -140,43 +142,7 @@ func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStat
 
 // Render produces a render tree for the search tower.
 func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
-	root := &RenderNode{Type: RenderNodeContainer, Style: c.props.Style}
-	root.Style.Direction = "column"
-	tab := ""
-	if c.props.Controller != nil {
-		tab = c.props.Controller.ActiveTabID()
-	}
-	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "input[" + tab + "]: " + c.query})
-	root.Children = append(root.Children, &RenderNode{Type: RenderNodeText, Text: "dropdown:"})
-
-	start := 0
-	end := len(c.items)
-	if c.props.Overflow == "auto" {
-		maxVisible := c.props.MaxVisible
-		if maxVisible <= 0 {
-			maxVisible = searchDefaultRows
-		}
-		start = c.scrollOffset
-		if start < 0 {
-			start = 0
-		}
-		if start > len(c.items) {
-			start = len(c.items)
-		}
-		if start+maxVisible < end {
-			end = start + maxVisible
-		}
-	}
-
-	for i := start; i < end; i++ {
-		prefix := "  "
-		if i == c.highlighted {
-			prefix = "> "
-		}
-		root.Children = append(root.Children, buildItemNode(prefix, c.items[i]))
-	}
-
-	return &RenderTree{Root: root}, nil
+	return &RenderTree{Root: c.renderLauncher()}, nil
 }
 
 // GetLayout returns a zero flex.Item.
@@ -323,7 +289,7 @@ func (c *SearchTowerComponent) refreshItems() {
 }
 
 func (c *SearchTowerComponent) ensureHighlightVisible() {
-	if c.props.Overflow != "auto" {
+	if c.props.Overflow != searchOverflowAuto {
 		c.scrollOffset = 0
 		return
 	}
@@ -351,10 +317,10 @@ func (c *SearchTowerComponent) ensureHighlightVisible() {
 
 func searchTowerPropsFromMap(props map[string]any) SearchTowerProps {
 	if props == nil {
-		return SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: "auto"}
+		return SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: searchOverflowAuto}
 	}
 
-	sp := SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: "auto"}
+	sp := SearchTowerProps{MaxVisible: searchDefaultRows, Overflow: searchOverflowAuto}
 	styled := &RenderNode{}
 	applyContainerStyle(styled, "flex", props)
 	sp.Style = styled.Style

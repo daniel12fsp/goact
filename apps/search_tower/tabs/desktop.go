@@ -53,11 +53,12 @@ func NewDesktopTabSourceWithMatcher(entries []DesktopEntry, launcher func(string
 			id = entry.Exec
 		}
 		items = append(items, TabItem{
-			ID:       id,
-			Label:    label,
-			Icon:     entry.Icon,
-			MatchStr: match,
-			Exec:     entry.Exec,
+			ID:          id,
+			Label:       label,
+			Description: strings.TrimSpace(entry.GenericName),
+			Icon:        entry.Icon,
+			MatchStr:    match,
+			Exec:        entry.Exec,
 		})
 	}
 

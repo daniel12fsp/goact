@@ -19,14 +19,14 @@ func TestSearchTowerVerticalLayoutAndStyle(t *testing.T) {
 		}
 		root := tree.Root
 		if root.Style.Direction != "column" || len(root.Children) != 3 {
-			t.Fatalf("expected vertical input, dropdown and result: %+v", root)
+			t.Fatalf("expected vertical header, results and footer: %+v", root)
 		}
 		if styled {
-			if root.Style.Width != 608 || root.Style.Gap != 6 || root.Style.Padding != [4]int{12, 12, 12, 12} {
+			if root.Style.Width != 608 || root.Style.Gap != 8 || root.Style.Padding != [4]int{8, 8, 5, 8} {
 				t.Fatalf("layout styles lost: %+v", root.Style)
 			}
 			assertColorPtr(t, "foreground", root.Style.Color, 0xcd, 0xd6, 0xf4, 0xff)
-			assertColorPtr(t, "background", root.Style.Background, 0x1e, 0x1e, 0x2e, 0xff)
+			assertColorPtr(t, "background", root.Style.Background, 0x1f, 0x23, 0x2b, 0xff)
 		}
 	}
 }

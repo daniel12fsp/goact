@@ -312,10 +312,11 @@ func (c *Canvas) contains(px, py int) bool {
 // DrawBorderedRoundedRect draws a filled rounded rectangle with a border of the
 // specified width.
 func (c *Canvas) DrawBorderedRoundedRect(x, y, w, h, r int, fill, border color.Color, borderWidth int) {
-	c.DrawRoundedRect(x, y, w, h, r, fill)
-	if borderWidth > 0 {
-		for i := 0; i < borderWidth; i++ {
-			c.DrawRoundedRect(x+i, y+i, w-2*i, h-2*i, r-i, border)
-		}
+	if borderWidth <= 0 {
+		c.DrawRoundedRect(x, y, w, h, r, fill)
+		return
 	}
+	c.DrawRoundedRect(x, y, w, h, r, border)
+	inset := min(borderWidth, min(w, h)/2)
+	c.DrawRoundedRect(x+inset, y+inset, w-2*inset, h-2*inset, max(0, r-inset), fill)
 }

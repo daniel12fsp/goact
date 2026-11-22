@@ -123,6 +123,7 @@ type RenderStyle struct {
 	BorderWidth  int
 	BorderColor  *RenderColor
 	Width        int
+	Height       int
 	Flex         int
 	FlexShrink   int
 	FlexBasis    int

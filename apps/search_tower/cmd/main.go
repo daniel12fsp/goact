@@ -5,12 +5,13 @@ import (
 	"flag"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
-	baricons "bar/icons"
 	searchtower "search_tower"
 	"toolkit/apputil"
 	"toolkit/log"
+	"toolkit/tray/sni"
 )
 
 func main() {
@@ -31,12 +32,28 @@ func main() {
 	if err := apputil.Launch(ctx, rt, apputil.LaunchConfig{
 		AppName:  "search_tower",
 		LogLevel: logLevel,
-		Images:   baricons.NewImageProvider(),
+		Images:   searchtower.NewIconProvider(sni.PNGResolver{Roots: desktopIconRoots()}),
 		Runtime:  apputil.RuntimeConfig{BackendTarget: backend},
 	}); err != nil {
 		log.Error("search_tower: launch failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+func desktopIconRoots() []string {
+	dataHome := os.Getenv("XDG_DATA_HOME")
+	if dataHome == "" {
+		dataHome = filepath.Join(os.Getenv("HOME"), ".local", "share")
+	}
+	roots := []string{filepath.Join(dataHome, "icons"), filepath.Join(os.Getenv("HOME"), ".icons")}
+	dirs := os.Getenv("XDG_DATA_DIRS")
+	if dirs == "" {
+		dirs = "/usr/local/share:/usr/share"
+	}
+	for _, dir := range filepath.SplitList(dirs) {
+		roots = append(roots, filepath.Join(dir, "icons"), filepath.Join(dir, "pixmaps"))
+	}
+	return roots
 }
 
 func launchCommand(commandLine string) error {
@@ -49,8 +66,8 @@ func launchCommand(commandLine string) error {
 	if err != nil {
 		return err
 	}
-	//nolint:gosec // command resolved via LookPath; launcher by design
-	cmd := exec.Command(resolved, parts[1:]...)
+	// Launch the explicitly resolved executable directly, never through a shell.
+	cmd := &exec.Cmd{Path: resolved, Args: append([]string{resolved}, parts[1:]...)}
 	return cmd.Start()
 }
 

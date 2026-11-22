@@ -108,6 +108,17 @@ type SearchTowerController interface {
 	UISelect(item SearchTowerItem)
 }
 
+// SearchTowerMode describes an available launcher mode without app dependencies.
+type SearchTowerMode struct {
+	ID    string
+	Label string
+}
+
+// SearchTowerModeProvider optionally supplies the configured footer modes.
+type SearchTowerModeProvider interface {
+	UIModes() []SearchTowerMode
+}
+
 // ── Internal interfaces ──
 
 // inputClipboardProvider abstracts system clipboard access.

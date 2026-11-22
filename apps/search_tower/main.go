@@ -115,10 +115,11 @@ func (s *SearchTower) UIItems(query string) []uicomponent.SearchTowerItem {
 	out := make([]uicomponent.SearchTowerItem, 0, len(items))
 	for _, item := range items {
 		uiItem := uicomponent.SearchTowerItem{
-			ID:    item.ID,
-			Label: item.Label,
-			Icon:  item.Icon,
-			Exec:  item.Exec,
+			ID:          item.ID,
+			Label:       item.Label,
+			Description: item.Description,
+			Icon:        item.Icon,
+			Exec:        item.Exec,
 		}
 		for _, m := range item.Matches {
 			uiItem.Matches = append(uiItem.Matches, uicomponent.MatchSpan{Start: m.Start, End: m.End})
@@ -126,6 +127,19 @@ func (s *SearchTower) UIItems(query string) []uicomponent.SearchTowerItem {
 		out = append(out, uiItem)
 	}
 	return out
+}
+
+// UIModes exposes only configured modes to the shared launcher footer.
+func (s *SearchTower) UIModes() []uicomponent.SearchTowerMode {
+	modes := make([]uicomponent.SearchTowerMode, 0, len(s.config.Tabs))
+	for _, tab := range s.config.Tabs {
+		label := tab.Name
+		if label == "" {
+			label = tab.ID
+		}
+		modes = append(modes, uicomponent.SearchTowerMode{ID: tab.ID, Label: label})
+	}
+	return modes
 }
 
 // UISelect handles selection of a UI component item.

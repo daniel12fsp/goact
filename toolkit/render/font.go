@@ -216,6 +216,13 @@ func chooseBestFontPath(paths []string) (string, bool) {
 			return p, true
 		}
 	}
+	// DejaVu and other families name their regular face without a suffix.
+	// Prefer that face to the lexicographically earlier "-Bold" variant.
+	for _, p := range paths {
+		if !strings.Contains(filepath.Base(p), "-") {
+			return p, true
+		}
+	}
 	return paths[0], true
 }
 

@@ -22,6 +22,9 @@ func applyModuleRootStyleOverrides(root *RenderNode, props map[string]any) {
 
 	applySpacingOverrides(styleMap, &root.Style)
 	applyNumberOverrides(styleMap, &root.Style)
+	if height, ok := intValue(styleMap["height"]); ok {
+		root.Style.Height = height
+	}
 	applyColorOverrides(styleMap, &root.Style)
 }
 

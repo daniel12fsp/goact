@@ -155,7 +155,7 @@ func hasVisualMarker(style components.RenderStyle) bool {
 		style.Margin != [4]int{} ||
 		style.BorderWidth != 0 ||
 		style.BorderRadius != 0 ||
-		style.Width != 0
+		style.Width != 0 || style.Height != 0
 }
 
 func hasLayoutMarker(style components.RenderStyle) bool {
