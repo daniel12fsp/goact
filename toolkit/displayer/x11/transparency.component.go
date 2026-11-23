@@ -45,7 +45,7 @@ func (b *backend) createSurfaceWindow(window xproto.Window, opts display.BarOpti
 	}
 	depth, visual := b.screen.RootDepth, b.screen.RootVisual
 	mask := uint32(xproto.CwBackPixel | xproto.CwOverrideRedirect | xproto.CwEventMask)
-	values := []uint32{background, override, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress}
+	values := []uint32{background, override, xproto.EventMaskButtonPress | xproto.EventMaskButtonRelease | xproto.EventMaskPointerMotion | xproto.EventMaskKeyPress | xproto.EventMaskLeaveWindow}
 	if appearance != nil {
 		depth, visual = appearance.visual.depth, appearance.visual.visual
 		if appearance.visual.alpha {

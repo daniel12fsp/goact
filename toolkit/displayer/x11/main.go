@@ -64,6 +64,8 @@ type barSurface struct {
 	height     int
 	backend    *backend
 	appearance *transparentSurface
+	x, y       int
+	tooltip    *barSurface
 }
 
 const (
@@ -121,6 +123,7 @@ func (s *barSurface) SetSize(width, height int) error {
 
 // SetPosition updates the bar surface position.
 func (s *barSurface) SetPosition(x, y int) error {
+	s.x, s.y = x, y
 	if s.conn != nil && s.window != 0 {
 		s.conn.ConfigureWindow(s.window,
 			xproto.ConfigWindowX|xproto.ConfigWindowY,
@@ -140,6 +143,11 @@ func (s *barSurface) Show() error {
 
 // Hide makes the bar surface invisible.
 func (s *barSurface) Hide() error {
+	if s.tooltip != nil {
+		if err := s.tooltip.Hide(); err != nil {
+			return tooltipError("hide", err)
+		}
+	}
 	if s.conn != nil && s.window != 0 {
 		s.conn.UnmapWindow(s.window)
 	}
@@ -153,6 +161,12 @@ func (s *barSurface) Invalidate() error {
 
 // Close destroys the bar window.
 func (s *barSurface) Close() error {
+	if s.tooltip != nil {
+		if err := s.tooltip.Close(); err != nil {
+			log.Error("toolkit/displayer/x11: close tooltip", "error", err)
+		}
+		s.tooltip = nil
+	}
 	s.releaseAppearance()
 	if s.conn != nil && s.window != 0 {
 		s.conn.DestroyWindow(s.window)
@@ -202,6 +216,9 @@ func (s *barSurface) Update(img image.Image, regions []render.ClickRegion, click
 
 	if s.backend != nil {
 		s.backend.setRegions(regions)
+		s.backend.mu.Lock()
+		s.backend.hoverHandler = hoverHandler
+		s.backend.mu.Unlock()
 	}
 
 	log.Debug("x11: Update complete with image")
@@ -430,6 +447,7 @@ type backend struct {
 	surface       *barSurface
 	regions       []render.ClickRegion
 	clickHandler  func(interface{}) error
+	hoverHandler  func(int, int, string)
 	keyHandler    func(uint32) error
 	defaultCursor xproto.Cursor
 	pointerCursor xproto.Cursor
@@ -530,6 +548,7 @@ func (b *backend) CreateBar(opts display.BarOptions) (display.BarSurface, error)
 	b.barWindow = windowID
 	surface := newBarSurface(b.conn, windowID, b.screen, width, height, b)
 	surface.appearance = appearance
+	surface.x, surface.y = x, y
 	b.surface = surface
 	return surface, nil
 }
@@ -1017,7 +1036,13 @@ func (b *backend) dispatchEvent(ev xgb.Event) bool {
 	case xproto.ButtonPressEvent:
 		b.handleButtonPress(int(e.EventX), int(e.EventY), int(e.Detail))
 	case xproto.MotionNotifyEvent:
-		b.handleMotionNotify(int(e.EventX), int(e.EventY))
+		if e.Event == b.barWindow {
+			b.handleMotionNotify(int(e.EventX), int(e.EventY))
+		}
+	case xproto.LeaveNotifyEvent:
+		if e.Event == b.barWindow {
+			b.notifyHover(-1, -1)
+		}
 	case xproto.KeyPressEvent:
 		keySym := b.keySymForKeycode(e.Detail, e.State)
 		if keySym != 0 {
@@ -1158,6 +1183,7 @@ func (b *backend) clickableRegionAt(x, y int, regions []render.ClickRegion) *ren
 }
 
 func (b *backend) handleMotionNotify(x, y int) {
+	b.notifyHover(x, y)
 	b.mu.RLock()
 	regions := make([]render.ClickRegion, len(b.regions))
 	copy(regions, b.regions)

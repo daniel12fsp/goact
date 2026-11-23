@@ -6,12 +6,15 @@ import (
 	"embed"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
+
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"toolkit/ui/components"
 
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
@@ -99,6 +102,26 @@ func (p *ImageProvider) GetImage(src string, size int) (render.DrawableImage, er
 	p.mu.Unlock()
 
 	return drawable, nil
+}
+
+// GetColoredImage tints embedded module symbols without recoloring external app icons.
+func (p *ImageProvider) GetColoredImage(src string, size int, foreground components.RenderColor) (render.DrawableImage, error) {
+	drawable, err := p.GetImage(src, size)
+	if err != nil {
+		return nil, fmt.Errorf("bar/icons: colored image: %w", err)
+	}
+	if _, err := fs.Stat(iconFS, src); err != nil {
+		return drawable, nil
+	}
+	source := drawable.Image()
+	tinted := image.NewNRGBA(source.Bounds())
+	for y := source.Bounds().Min.Y; y < source.Bounds().Max.Y; y++ {
+		for x := source.Bounds().Min.X; x < source.Bounds().Max.X; x++ {
+			_, _, _, alpha := source.At(x, y).RGBA()
+			tinted.SetNRGBA(x, y, color.NRGBA{R: foreground.R, G: foreground.G, B: foreground.B, A: uint8(alpha * uint32(foreground.A) / 65535)})
+		}
+	}
+	return render.NewStaticImage(tinted), nil
 }
 
 func (p *ImageProvider) readAsset(src string) ([]byte, error) {

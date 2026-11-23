@@ -430,7 +430,7 @@ func TestGetBatteryIconExhaustive(t *testing.T) {
 		{"over-capacity", 101, "Discharging", "Full"},
 		{"low", 10, "Discharging", "Low"},
 		{"low_boundary", 14, "Discharging", "Low"},
-		{"medium", 15, "Discharging", "Discharging"},
+		{"low boundary", 15, "Discharging", "Low"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -468,7 +468,7 @@ func TestGetImageSrcExhaustive(t *testing.T) {
 		{"full_capacity", 100, "Discharging", "FullImageSrc"},
 		{"low", 10, "Discharging", "LowImageSrc"},
 		{"low_boundary", 14, "Discharging", "LowImageSrc"},
-		{"medium", 15, "Discharging", "DischargingImageSrc"},
+		{"low boundary", 15, "Discharging", "LowImageSrc"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -532,7 +532,7 @@ func TestGetBatteryColorLowBoundary(t *testing.T) {
 }
 
 func TestGetBatteryColorWarningBoundary(t *testing.T) {
-	color := getBatteryColor(15, "Discharging")
+	color := getBatteryColor(16, "Discharging")
 	if color.R != 255 || color.G != 209 || color.B != 102 {
 		t.Errorf("expected amber, got R:%d G:%d B:%d", color.R, color.G, color.B)
 	}

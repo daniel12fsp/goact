@@ -137,7 +137,6 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	segment := m.segment
 	m.mu.RUnlock()
 
-	_ = mount
 	if !hasMetrics || total == 0 || used > total {
 		return shared.ErrorRow(padding, iconSrc, icon, "Unavailable"), nil
 	}
@@ -146,12 +145,13 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	usedGB := float64(used) / (1024 * 1024 * 1024)
 	totalGB := float64(total) / (1024 * 1024 * 1024)
 
-	text := fmt.Sprintf("%.1f / %.1f GiB · %d%%", usedGB, totalGB, percentage)
+	text := fmt.Sprintf("%d%%", percentage)
+	tooltip := fmt.Sprintf("Disk %s: %.1f / %.1f GiB", mount, usedGB, totalGB)
 
 	iconFontSize := 14
 	textFontSize := 14
 	fg := shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
-	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
+	return uicomponent.WithTooltip(shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), tooltip), nil
 }
 
 // HandleEvent processes UI events for the Module. Currently a no-op.

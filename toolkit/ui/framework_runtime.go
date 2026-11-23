@@ -989,7 +989,7 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		return err
 	}
 
-	if err := rt.surface.Update(img, newRegions, rt.click, func(int, int, string) {}); err != nil {
+	if err := rt.surface.Update(img, newRegions, rt.click, rt.hover); err != nil {
 		return runtimeDisplayError("update surface", err)
 	}
 	return nil

@@ -141,7 +141,7 @@ func (m *Module) getBatteryIcon(capacity int, status string) string {
 		return icons.Full
 	}
 
-	if capacity < 15 {
+	if capacity <= 15 {
 		return icons.Low
 	}
 
@@ -159,7 +159,7 @@ func (m *Module) getImageSrc(capacity int, status string) string {
 	if status == BatteryStatusFull || capacity >= 100 {
 		return iconSrcs.FullImageSrc
 	}
-	if capacity < 15 {
+	if capacity <= 15 {
 		return iconSrcs.LowImageSrc
 	}
 	return iconSrcs.DischargingImageSrc
@@ -174,7 +174,7 @@ func getBatteryColor(capacity int, status string) *module.Color {
 		return shared.MustColorPtrFromHex("#f1f5f9ff")
 	}
 
-	if capacity < 15 {
+	if capacity <= 15 {
 		return shared.MustColorPtrFromHex("#ff8a8aff")
 	}
 
@@ -204,7 +204,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 		return m.renderNA(naFg, padding, segment), nil
 	}
 
-	shouldBlink := capacity < 15 && status != BatteryStatusCharging
+	shouldBlink := capacity <= 15 && status != BatteryStatusCharging && status != BatteryStatusFull
 
 	blinkState := m.updateBlinkState(shouldBlink)
 
@@ -271,7 +271,7 @@ func (m *Module) renderNA(fg *module.Color, padding [4]int, segment shared.Segme
 
 func (m *Module) renderLowBatteryBlink(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
 	return m.renderNormal("battery-low.svg", m.getBatteryIcon(m.capacity, m.status),
-		shared.MustColorPtrFromHex("#ffd166ff"), padding, segment)
+		shared.MustColorPtrFromHex("#ff5555ff"), padding, segment)
 }
 
 func (m *Module) renderLowBatteryBlinkOff(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {

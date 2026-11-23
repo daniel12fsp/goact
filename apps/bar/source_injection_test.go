@@ -58,7 +58,7 @@ func injectedNodeText(node *module.Node) string {
 
 func TestComponentInjectedSources(t *testing.T) {
 	expected := map[string]string{
-		"cpu": "25%", "ram": "8.0 / 32.0 GiB · 25%", "disk": "48.0 / 128.0 GiB · 37%",
+		"cpu": "25%", "ram": "25%", "disk": "37%",
 		"battery": "75%", "volume": "42%", "microphone": "42%", "datetime": "Tue, May 05  10:06",
 	}
 	for name, component := range injectedComponents(injectedMetrics{}) {
@@ -76,11 +76,23 @@ func TestComponentInjectedSources(t *testing.T) {
 				if err != nil || tree == nil {
 					t.Fatalf("render: tree=%v, err=%v", tree, err)
 				}
+				assertUsageTooltip(t, name, tree.Root)
 				if text := injectedNodeText(tree.Root); !strings.Contains(text, expected[name]) {
 					t.Fatalf("text=%q, want %q", text, expected[name])
 				}
 			}
 		})
+	}
+}
+
+func assertUsageTooltip(t *testing.T, name string, root *module.Node) {
+	t.Helper()
+	want := map[string]string{"ram": "8.0 / 32.0 GiB", "disk": "48.0 / 128.0 GiB"}[name]
+	if want == "" {
+		return
+	}
+	if !strings.Contains(root.Tooltip, want) || strings.Contains(injectedNodeText(root), "GiB") {
+		t.Fatalf("usage details must be in tooltip: %+v", root)
 	}
 }
 

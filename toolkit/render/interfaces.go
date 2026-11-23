@@ -32,6 +32,12 @@ type DrawableImage interface {
 	Image() image.Image
 }
 
+// ColoredImageProvider optionally resolves symbolic icons in the text foreground.
+// Providers can preserve original colors for non-symbolic images.
+type ColoredImageProvider interface {
+	GetColoredImage(src string, size int, foreground components.RenderColor) (DrawableImage, error)
+}
+
 // ImageProvider resolves image sources to drawable images.
 type ImageProvider interface {
 	GetImage(src string, size int) (DrawableImage, error)

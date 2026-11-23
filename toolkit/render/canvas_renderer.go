@@ -672,6 +672,7 @@ func (r *canvasRenderer) renderNodeToImageWithFg(node *components.RenderNode, c 
 func (r *canvasRenderer) setClickRegion(node *components.RenderNode, c *Canvas, nodeX, nodeY, nodeW, nodeH int) {
 	bounds := image.Rect(nodeX, nodeY, nodeX+nodeW, nodeY+nodeH)
 	c.SetClickRegion(bounds, node.ModuleName, node.EventPayload, node.Interactive)
+	c.clickRegions[len(c.clickRegions)-1].Tooltip = node.Tooltip
 	if r.debugRender && node.Interactive {
 		c.DrawBorderedRect(nodeX, nodeY, nodeW, nodeH, mustRGBAFromHex("#00000000"), mustRGBAFromHex("#ff0000ff"), 1)
 	}
@@ -932,7 +933,7 @@ func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 	}
 
 	if r.canRenderImage(node, imgSize) {
-		drawable, err := r.images.GetImage(node.ImageSrc, imgSize)
+		drawable, err := r.resolveImage(node, imgSize)
 		if err != nil {
 			log.Error("canvas: GetImage failed", "src", node.ImageSrc, "err", err)
 		}
@@ -947,6 +948,13 @@ func (r *canvasRenderer) renderImageWithFallback(node *components.RenderNode, c 
 		alt = "No image"
 	}
 	r.drawImagePlaceholder(c, x, y, width, height, alt)
+}
+
+func (r *canvasRenderer) resolveImage(node *components.RenderNode, size int) (DrawableImage, error) {
+	if provider, ok := r.images.(ColoredImageProvider); ok && node.Style.Color != nil {
+		return provider.GetColoredImage(node.ImageSrc, size, *node.Style.Color)
+	}
+	return r.images.GetImage(node.ImageSrc, size)
 }
 
 func (r *canvasRenderer) composeResolvedImage(node *components.RenderNode, c *Canvas, img image.Image, size, x, y, width, height int) {

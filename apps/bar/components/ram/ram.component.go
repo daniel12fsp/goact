@@ -143,7 +143,8 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	usedGB := float64(used) / (1024 * 1024 * 1024)
 	totalGB := float64(total) / (1024 * 1024 * 1024)
 
-	text := fmt.Sprintf("%.1f / %.1f GiB · %d%%", usedGB, totalGB, percentage)
+	text := fmt.Sprintf("%d%%", percentage)
+	tooltip := fmt.Sprintf("RAM: %.1f / %.1f GiB", usedGB, totalGB)
 
 	shouldBlink := percentage >= 80
 
@@ -159,7 +160,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.Unlock()
 
 	if shouldBlink && blinkState {
-		return shared.MetricRow(
+		return uicomponent.WithTooltip(shared.MetricRow(
 			padding,
 			shared.SegmentConfig{},
 			iconSrc,
@@ -168,7 +169,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 			shared.MustColorPtrFromHex("#ffd166ff"),
 			14,
 			14,
-		), nil
+		), tooltip), nil
 	}
 
 	iconFontSize := 14
@@ -180,7 +181,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	} else {
 		fg = shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 	}
-	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
+	return uicomponent.WithTooltip(shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), tooltip), nil
 }
 
 // HandleEvent processes UI events for the Module. Currently a no-op.

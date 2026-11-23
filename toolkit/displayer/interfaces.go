@@ -36,6 +36,12 @@ type BarSurface interface {
 	GetWindow() any
 }
 
+// TooltipSurface presents a transient image outside the content surface.
+// Coordinates are surface-local; a nil image dismisses the popup.
+type TooltipSurface interface {
+	ShowTooltip(img image.Image, x, y int) error
+}
+
 // TrayBackend manages the system tray.
 type TrayBackend interface {
 	Connect(cfg TrayConfig) error
