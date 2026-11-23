@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"toolkit/log"
 )
 
-// PNGResolver looks up PNG icons in explicitly supplied XDG icon roots.
-// Pixmaps are preferred; SVG-only themes require an injected SVG-aware resolver.
+// PNGResolver looks up PNG and SVG icons in explicitly supplied XDG icon roots.
+// The name is retained for compatibility; PNG candidates are preferred.
 type PNGResolver struct{ Roots []string }
 
 // Resolve handles absolute icon paths, item theme paths and standard icon roots.
@@ -21,14 +21,14 @@ func (r PNGResolver) Resolve(name, themePath string, size int) image.Image {
 		return nil
 	}
 	if filepath.IsAbs(name) {
-		return readPNG(name)
+		return readDesktopIcon(name, size)
 	}
 	// Icon names must not escape the search directories.
 	if filepath.Base(name) != name || name == "." || name == ".." {
 		return nil
 	}
 	file := name
-	if !strings.HasSuffix(file, ".png") {
+	if filepath.Ext(file) == "" {
 		file += ".png"
 	}
 	roots := append([]string{themePath}, r.Roots...)
@@ -36,11 +36,18 @@ func (r PNGResolver) Resolve(name, themePath string, size int) image.Image {
 		if root == "" {
 			continue
 		}
-		if img := lookupPNG(root, file, size); img != nil {
+		if img := lookupIconRoot(root, file, name, size); img != nil {
 			return img
 		}
 	}
 	return nil
+}
+
+func lookupIconRoot(root, file, name string, size int) image.Image {
+	if img := lookupPNG(root, file, size); img != nil {
+		return img
+	}
+	return lookupDesktopIcon(root, name, size)
 }
 
 func lookupPNG(root, file string, size int) image.Image {
@@ -58,6 +65,38 @@ func lookupPNG(root, file string, size int) image.Image {
 		}
 	}
 	return nil
+}
+
+// lookupDesktopIcon handles scalable artwork, nonstandard themes and sizes
+// (including 256/512px icons shipped by applications such as Zed).
+func lookupDesktopIcon(root, name string, size int) image.Image {
+	names := map[string]bool{name: true}
+	if filepath.Ext(name) == "" {
+		names[name+".png"] = true
+		names[name+".svg"] = true
+	}
+	var img image.Image
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() || !names[entry.Name()] {
+			return nil
+		}
+		img = readDesktopIcon(path, size)
+		if img != nil {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if err != nil {
+		log.Error("sni: search icon", "root", root, "error", err)
+	}
+	return img
+}
+
+func readDesktopIcon(path string, size int) image.Image {
+	if filepath.Ext(path) == ".svg" {
+		return readSVG(path, size)
+	}
+	return readPNG(path)
 }
 
 func readPNG(path string) image.Image {

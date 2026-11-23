@@ -227,10 +227,10 @@ func (c *SearchTowerComponent) handleArrowKey(keySym uint32) {
 	if len(c.items) == 0 {
 		return
 	}
-	if keySym == KeySymArrowDown && c.highlighted < len(c.items)-1 {
-		c.highlighted++
-	} else if keySym == KeySymArrowUp && c.highlighted > 0 {
-		c.highlighted--
+	if keySym == KeySymArrowDown {
+		c.highlighted = (c.highlighted + 1) % len(c.items)
+	} else if keySym == KeySymArrowUp {
+		c.highlighted = (c.highlighted - 1 + len(c.items)) % len(c.items)
 	}
 	c.ensureHighlightVisible()
 }

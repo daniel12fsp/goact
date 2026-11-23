@@ -73,7 +73,7 @@ func TestSearchTower_HandleArrowDownBeyondEnd(t *testing.T) {
 	}
 	c := NewSearchTowerComponent(map[string]any{"controller": controller})
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
-	// Arrow down at last item should stay
+	// A single-item list cycles back to the same item.
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown}) {
 		t.Fatal("expected arrow down handled")
 	}
@@ -82,7 +82,7 @@ func TestSearchTower_HandleArrowDownBeyondEnd(t *testing.T) {
 	}
 }
 
-func TestSearchTower_HandleArrowDownToEnd(t *testing.T) {
+func TestSearchTower_HandleArrowDownWrapsToStart(t *testing.T) {
 	controller := &fakeSearchTowerController{
 		activeTab: "desktop",
 		items: []SearchTowerItem{
@@ -94,13 +94,13 @@ func TestSearchTower_HandleArrowDownToEnd(t *testing.T) {
 	c.Handle(context.Background(), Event{Type: EventButtonPress})
 	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown}) // 0→1
 	// highlighted at 1 (last item)
-	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown}) // stays at 1
-	if c.highlighted != 1 {
-		t.Fatalf("highlighted = %d, want 1", c.highlighted)
+	c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowDown}) // 1→0
+	if c.highlighted != 0 {
+		t.Fatalf("highlighted = %d, want 0 after wrapping", c.highlighted)
 	}
 }
 
-func TestSearchTower_HandleArrowUpAtTop(t *testing.T) {
+func TestSearchTower_HandleArrowUpWrapsToEnd(t *testing.T) {
 	controller := &fakeSearchTowerController{
 		activeTab: "desktop",
 		items: []SearchTowerItem{
@@ -113,8 +113,8 @@ func TestSearchTower_HandleArrowUpAtTop(t *testing.T) {
 	if !c.Handle(context.Background(), Event{Type: EventKeyPress, KeySym: KeySymArrowUp}) {
 		t.Fatal("expected arrow up handled at top")
 	}
-	if c.highlighted != 0 {
-		t.Fatalf("highlighted = %d, want 0", c.highlighted)
+	if c.highlighted != 1 {
+		t.Fatalf("highlighted = %d, want 1 after wrapping", c.highlighted)
 	}
 }
 

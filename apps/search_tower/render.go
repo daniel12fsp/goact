@@ -2,10 +2,11 @@ package searchtower
 
 import (
 	dsl "toolkit/dsl"
+	uicomponent "toolkit/ui/components"
 )
 
 // RenderRoot builds the DSL element tree for the search tower window.
-func RenderRoot(config Config, controller *SearchTower) dsl.Element {
+func RenderRoot(config Config, controller uicomponent.SearchTowerController) dsl.Element {
 	props := map[string]any{
 		"name":       "search-query",
 		"defaultTab": config.DefaultTab,

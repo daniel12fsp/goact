@@ -23,7 +23,7 @@ func NewRuntime(config Config, history []HistoryEntry, sources map[string]tabs.T
 	return NewRuntimeWithDeps(config, history, sources, nil)
 }
 
-// NewRuntimeWithCloseHandler creates a launcher that requests shutdown on Escape.
+// NewRuntimeWithCloseHandler requests shutdown after selection or on Escape.
 func NewRuntimeWithCloseHandler(config Config, history []HistoryEntry, sources map[string]tabs.TabSource, closeHandler func()) *Runtime {
 	return newRuntime(config, history, sources, nil, closeHandler)
 }
@@ -36,7 +36,7 @@ func NewRuntimeWithDeps(config Config, history []HistoryEntry, sources map[strin
 func newRuntime(config Config, history []HistoryEntry, sources map[string]tabs.TabSource, factory appFactory, closeHandler func()) *Runtime {
 	controller, ctrlErr := New(config, history, sources)
 	_ = ctrlErr
-	root := RenderRoot(config, controller)
+	root := RenderRoot(config, &closingController{SearchTower: controller, closeHandler: closeHandler})
 	if closeHandler != nil {
 		root.Props["onKeyPress"] = func(event *dsl.KeyEvent) {
 			if event.KeySym == uicomponent.KeySymEscape {
@@ -56,6 +56,19 @@ func newRuntime(config Config, history []HistoryEntry, sources map[string]tabs.T
 		},
 	})
 	return &Runtime{Core: core, controller: controller}
+}
+
+// closingController keeps lifecycle policy outside the shared UI component.
+type closingController struct {
+	*SearchTower
+	closeHandler func()
+}
+
+func (c *closingController) UISelect(item uicomponent.SearchTowerItem) {
+	c.SearchTower.UISelect(item)
+	if c.closeHandler != nil {
+		c.closeHandler()
+	}
 }
 
 // RegisterComponents registers the launcher and gives its query field initial focus.
