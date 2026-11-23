@@ -41,6 +41,7 @@ type surface struct {
 	regions                     []render.ClickRegion
 	click                       func(int, int) error
 	hover                       func(int, int, string)
+	tooltip                     *surface
 }
 
 // NewBackend returns an uninitialized backend without connecting to a display.
@@ -208,6 +209,7 @@ func (b *backend) Close() error {
 	for _, s := range b.surfaces {
 		s.native.destroy()
 		s.native = nil
+		s.tooltip = nil
 	}
 	b.surfaces = nil
 	if b.conn != nil {
@@ -221,13 +223,7 @@ func (s *surface) callbacks(e inputEvent) []func() error {
 	switch e.kind {
 	case 1:
 		if h := s.hover; h != nil {
-			tooltip := ""
-			for _, r := range s.regions {
-				if image.Pt(e.x, e.y).In(r.Bounds) {
-					tooltip = r.Tooltip
-					break
-				}
-			}
+			tooltip := s.tooltipAt(e.x, e.y)
 			result = append(result, func() error { h(e.x, e.y, tooltip); return nil })
 		}
 	case 2:
@@ -292,6 +288,7 @@ func (s *surface) Hide() error {
 		s.unmapped = true
 	}
 	s.visible = false
+	s.hideTooltip()
 	return nil
 }
 func (s *surface) Invalidate() error {
@@ -306,6 +303,11 @@ func (s *surface) Invalidate() error {
 func (s *surface) Close() error {
 	s.backend.mu.Lock()
 	defer s.backend.mu.Unlock()
+	if s.tooltip != nil {
+		s.tooltip.native.destroy()
+		delete(s.backend.surfaces, s.tooltip.id)
+		s.tooltip = nil
+	}
 	if s.native != nil {
 		s.native.destroy()
 		s.native = nil
@@ -341,6 +343,15 @@ func (s *surface) Update(img image.Image, regions []render.ClickRegion, click fu
 	if !validSize(w, h) {
 		return failure("invalid image dimensions")
 	}
+	pixels := imagePixels(img)
+	s.backend.mu.Lock()
+	defer s.backend.mu.Unlock()
+	return s.updateImage(img, pixels, regions, click, hover)
+}
+
+func imagePixels(img image.Image) []byte {
+	bounds := img.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
 	pixels := make([]byte, w*h*4)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
@@ -348,11 +359,15 @@ func (s *surface) Update(img image.Image, regions []render.ClickRegion, click fu
 			binary.NativeEndian.PutUint32(pixels[(y*w+x)*4:], (a>>8)<<24|(r>>8)<<16|(g>>8)<<8|b>>8)
 		}
 	}
-	s.backend.mu.Lock()
-	defer s.backend.mu.Unlock()
+	return pixels
+}
+
+// updateImage requires the connection lock.
+func (s *surface) updateImage(img image.Image, pixels []byte, regions []render.ClickRegion, click func(int, int) error, hover func(int, int, string)) error {
 	if err := s.alive(); err != nil {
 		return err
 	}
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
 	if s.transparent {
 		if err := s.native.inputRegion(render.AlphaRegions(img, 128)); err != nil {
 			return report(err)

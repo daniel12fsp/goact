@@ -33,6 +33,7 @@ static void commit(struct wl_client *client,struct wl_resource *resource) {
  if(s->layer && !s->configured){
   assert(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP || s->level==ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY);
   if(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP){assert(s->anchor);assert(s->zone==(int)s->height);assert(!s->keyboard);}
+  else if(s->anchor){assert(s->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);assert(s->zone==-1);assert(s->keyboard==ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);}
   else {assert(!s->anchor);assert(s->zone==-1);assert(s->keyboard==ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);}
   zwlr_layer_surface_v1_send_configure(s->layer,1,s->width?s->width:(s->output && !strcmp(s->output,"HDMI-A-1")?1920:2560),s->height);
   s->configured=1;
@@ -69,8 +70,9 @@ static void size_request(struct wl_client *c,struct wl_resource *r,uint32_t w,ui
 static void anchor_request(struct wl_client *c,struct wl_resource *r,uint32_t anchor){(void)c;struct test_surface*s=wl_resource_get_user_data(r);s->anchor=anchor;}
 static void zone_request(struct wl_client *c,struct wl_resource *r,int32_t zone){(void)c;struct test_surface*s=wl_resource_get_user_data(r);s->zone=zone;}
 static void keyboard_request(struct wl_client *c,struct wl_resource *r,uint32_t keyboard){(void)c;struct test_surface*s=wl_resource_get_user_data(r);s->keyboard=keyboard;}
+static void margin_request(struct wl_client *c,struct wl_resource *r,int32_t top,int32_t right,int32_t bottom,int32_t left){(void)c;(void)r;assert(top>=0 && right==0 && bottom>=0 && left>=0);}
 static void ack_request(struct wl_client *c,struct wl_resource *r,uint32_t serial){(void)c;assert(serial==1);struct test_surface*s=wl_resource_get_user_data(r);s->acked=1;}
-static const struct zwlr_layer_surface_v1_interface layer_impl={.set_size=size_request,.set_anchor=anchor_request,.set_exclusive_zone=zone_request,.set_keyboard_interactivity=keyboard_request,.ack_configure=ack_request,.destroy=destroy_request};
+static const struct zwlr_layer_surface_v1_interface layer_impl={.set_size=size_request,.set_anchor=anchor_request,.set_margin=margin_request,.set_exclusive_zone=zone_request,.set_keyboard_interactivity=keyboard_request,.ack_configure=ack_request,.destroy=destroy_request};
 static void layer_free(struct wl_resource *r){struct test_surface*s=wl_resource_get_user_data(r);s->layer=NULL;}
 static void get_layer(struct wl_client *client,struct wl_resource *resource,uint32_t id,struct wl_resource *surface,struct wl_resource *output,uint32_t level,const char *name) {
  (void)name;

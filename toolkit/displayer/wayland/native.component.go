@@ -64,6 +64,15 @@ func (c *nativeConnection) create(id, width, height int, bar, bottom bool, monit
 	}
 	return &nativeWindow{ptr: p, conn: c}, nil
 }
+func (s *nativeWindow) createTooltip(id, width, height, x int) (nativeSurface, error) {
+	p := C.native_tooltip(s.ptr, C.int(id), C.int(width), C.int(height), C.int(x))
+	if p == nil {
+		return nil, fmt.Errorf("toolkit/displayer/wayland: create tooltip: %s", C.GoString(C.native_error(s.conn.ptr)))
+	}
+	return &nativeWindow{ptr: p, conn: s.conn}, nil
+}
+func (s *nativeWindow) positionTooltip(x int) { C.native_tooltip_position(s.ptr, C.int(x)) }
+
 func (c *nativeConnection) close()       { C.native_close(c.ptr); c.ptr = nil }
 func (s *nativeWindow) configured() bool { return C.native_configured(s.ptr) != 0 }
 func (s *nativeWindow) closed() bool     { return C.native_closed(s.ptr) != 0 }

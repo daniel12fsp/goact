@@ -18,7 +18,7 @@
 struct buffer { struct buffer *next; native_client *client; native_surface *surface; struct wl_buffer *proxy; void *data; size_t size; };
 struct queued_event { native_event value; struct queued_event *next; };
 struct native_output { struct native_output *next; struct wl_output *proxy; uint32_t global; char *name; };
-struct native_surface { native_client *client; native_output *output; struct wl_surface *wl; struct zwlr_layer_surface_v1 *layer; int id, width, height, requested_width, requested_height, configured, closed, bar, bottom, buffers; };
+struct native_surface { native_client *client; native_output *output; struct wl_surface *wl; struct zwlr_layer_surface_v1 *layer; int id, width, height, requested_width, requested_height, configured, closed, bar, bottom, buffers, tooltip, offset_x, offset_y; };
 struct native_client {
  struct wl_display *display; struct wl_registry *registry; struct wl_compositor *compositor;
  struct wl_shm *shm; struct zwlr_layer_shell_v1 *shell; struct wl_seat *seat;
@@ -146,11 +146,25 @@ static void role(native_surface*s){
   zwlr_layer_surface_v1_add_listener(s->layer,&layer_listener,s);
  }
  zwlr_layer_surface_v1_set_size(s->layer,s->requested_width,s->requested_height);
- if(s->bar){zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT|(s->bottom?ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM:ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP));zwlr_layer_surface_v1_set_exclusive_zone(s->layer,s->height);}
+ if(s->tooltip){
+  zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|(s->bottom?ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM:ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP));
+  zwlr_layer_surface_v1_set_margin(s->layer,s->bottom?0:s->offset_y,0,s->bottom?s->offset_y:0,s->offset_x);
+  zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+  zwlr_layer_surface_v1_set_exclusive_zone(s->layer,-1);
+ }
+ else if(s->bar){zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT|(s->bottom?ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM:ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP));zwlr_layer_surface_v1_set_exclusive_zone(s->layer,s->height);}
  else {zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);zwlr_layer_surface_v1_set_exclusive_zone(s->layer,-1);}
  wl_surface_commit(s->wl);
 }
 native_surface*native_create(native_client*c,int id,int w,int h,int bar,int bottom,native_output*output){native_surface*s=calloc(1,sizeof(*s));if(!s){fail(c,"allocate surface");return NULL;}s->client=c;s->output=output;s->id=id;s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;s->bar=bar;s->bottom=bottom;s->wl=wl_compositor_create_surface(c->compositor);wl_surface_set_user_data(s->wl,s);role(s);return s;}
+native_surface*native_tooltip(native_surface*parent,int id,int w,int h,int x){
+ native_client*c=parent->client;
+ native_surface*s=calloc(1,sizeof(*s));if(!s){fail(c,"allocate tooltip");return NULL;}
+ s->client=c;s->output=parent->output;s->id=id;s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;
+ s->tooltip=1;s->bottom=parent->bottom;s->offset_x=x;s->offset_y=parent->height+6;
+ s->wl=wl_compositor_create_surface(c->compositor);wl_surface_set_user_data(s->wl,s);role(s);return s;
+}
+void native_tooltip_position(native_surface*s,int x){s->offset_x=x;zwlr_layer_surface_v1_set_margin(s->layer,s->bottom?0:s->offset_y,0,s->bottom?s->offset_y:0,x);wl_surface_commit(s->wl);}
 int native_configured(native_surface*s){return s->configured;}
 int native_width(native_surface*s){return s->width;}
 int native_height(native_surface*s){return s->height;}

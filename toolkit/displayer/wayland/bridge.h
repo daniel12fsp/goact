@@ -15,6 +15,8 @@ int native_event_next(native_client *c, native_event *event);
 void native_close(native_client *c);
 native_output *native_find_output(native_client *c, const char *name);
 native_surface *native_create(native_client *c, int id, int width, int height, int bar, int bottom, native_output *output);
+native_surface *native_tooltip(native_surface *parent, int id, int width, int height, int x);
+void native_tooltip_position(native_surface *s, int x);
 int native_configured(native_surface *s);
 int native_width(native_surface *s);
 int native_height(native_surface *s);

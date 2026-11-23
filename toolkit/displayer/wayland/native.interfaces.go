@@ -25,6 +25,15 @@ type nativeSurface interface {
 	destroy()
 }
 
+// tooltipHost creates a visual-only overlay tied to its parent output.
+type tooltipHost interface {
+	createTooltip(id, width, height, x int) (nativeSurface, error)
+}
+
+type tooltipPositioner interface {
+	positionTooltip(x int)
+}
+
 type inputEvent struct {
 	kind, id, x, y, button int
 	key                    uint32

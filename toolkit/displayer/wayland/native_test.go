@@ -80,6 +80,7 @@ func TestNativeTransport(t *testing.T) {
 		if s.dirty {
 			t.Fatal("not presented")
 		}
+		checkNativeTooltip(t, b, s)
 		if err := s.Hide(); err != nil {
 			t.Fatal(err)
 		}
