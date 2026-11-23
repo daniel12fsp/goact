@@ -73,6 +73,15 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 
 func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Component) (dsl.Element, []string) {
 	component := func(def components.ComponentDef, props map[string]any) dsl.Element {
+		if def.ComponentName() != "workspace" {
+			props["style"] = map[string]any{
+				"background":   "#262736ff",
+				"borderColor":  "#3b3e53ff",
+				"borderWidth":  1,
+				"borderRadius": 7,
+				"padding":      [4]int{2, 8, 2, 8},
+			}
+		}
 		if instance := instances[def.ComponentName()]; instance != nil {
 			return dsl.Module(def.ComponentName(), props, instance)
 		}
@@ -123,12 +132,7 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 		component(battery.Battery, map[string]any{"interval": "30s"}),
 		component(volume.Volume, map[string]any{"interval": "2s"}),
 		component(microphone.Microphone, map[string]any{"interval": "2s"}),
-		component(datetime.Datetime, map[string]any{
-			"interval": "1s",
-			"style": map[string]any{
-				"padding": [4]int{0, 5, 0, 5},
-			},
-		}),
+		component(datetime.Datetime, map[string]any{"interval": "1s"}),
 	}
 
 	if trayEnabled {
@@ -138,7 +142,7 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 	root := dsl.Window(map[string]any{
 		"title":        "ui_toolkit",
 		"width":        monitorWidth,
-		"height":       30,
+		"height":       32,
 		"monitorID":    monitorID,
 		"monitorX":     monitorX,
 		"monitorY":     monitorY,
@@ -147,11 +151,19 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 			"position":    "bottom",
 			"font":        "FiraCode Nerd Font",
 			"maxUpdateHz": 30,
+			"background":  "#00000000",
 		},
 	},
-		dsl.Flex(map[string]any{"direction": "row", "justify": "space-between", "gap": 0},
+		dsl.Flex(map[string]any{
+			"direction": "row", "justify": "space-between", "align": "center",
+			"style": map[string]any{
+				"background": "#00000000",
+				"width":      monitorWidth - 40,
+				"margin":     [4]int{2, 12, 2, 12}, "padding": [4]int{0, 8, 0, 8},
+			},
+		},
 			component(workspace.Workspace, map[string]any{"interval": "1s"}),
-			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "gap": 0}, centerComponents...),
+			dsl.Flex(map[string]any{"direction": "row", "justify": "flex-start", "align": "center", "gap": 8}, centerComponents...),
 		),
 	)
 

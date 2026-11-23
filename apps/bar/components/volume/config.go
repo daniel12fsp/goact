@@ -47,6 +47,6 @@ func defaultConfig() componentConfig {
 			High:   "volume-high.svg",
 		},
 		Padding: [4]int{0, 5, 0, 5},
-		Segment: shared.DefaultSegmentConfigHex("#6495edff", "#ffffffff"),
+		Segment: shared.DefaultSegmentConfigHex("#262736ff", "#8aaff0ff"),
 	}
 }

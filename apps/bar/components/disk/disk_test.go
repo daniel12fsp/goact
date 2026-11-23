@@ -239,13 +239,13 @@ func TestDiskModuleRenderNoMetrics(t *testing.T) {
 	tree, _ := m.Render(context.Background())
 	hasErr := false
 	for _, child := range tree.Root.Children {
-		if child.Text == "ERR" {
+		if child.Text == "Unavailable" {
 			hasErr = true
 			break
 		}
 	}
 	if !hasErr {
-		t.Error("expected ERR text")
+		t.Error("expected Unavailable text")
 	}
 }
 
@@ -256,8 +256,23 @@ func TestDiskModuleRenderTotalZero(t *testing.T) {
 	m.used = 0
 	m.mu.Unlock()
 	tree, _ := m.Render(context.Background())
-	if tree.Root.Text != "0%" {
-		t.Errorf("expected '0%%', got %q", tree.Root.Text)
+	if tree.Root.Children[1].Text != "Unavailable" {
+		t.Errorf("expected Unavailable, got %q", tree.Root.Children[1].Text)
+	}
+}
+
+func TestDiskModuleRenderInvalidUsage(t *testing.T) {
+	m := setupDiskModule()
+	m.total = 1
+	m.used = 2
+	tree, err := m.Render(context.Background())
+	if err != nil || tree.Root.Children[1].Text != "Unavailable" {
+		t.Fatalf("invalid disk usage must not exceed 100%%: tree=%v err=%v", tree, err)
+	}
+	m.used = 0
+	tree, err = m.Render(context.Background())
+	if err != nil || tree.Root.Children[1].Text == "Unavailable" {
+		t.Fatalf("valid readings must recover: tree=%v err=%v", tree, err)
 	}
 }
 

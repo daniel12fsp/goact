@@ -193,13 +193,13 @@ func TestRenderNoUsage(t *testing.T) {
 	tree, _ := m.Render(context.Background())
 	hasErr := false
 	for _, child := range tree.Root.Children {
-		if child.Text == "ERR" {
+		if child.Text == "Unavailable" {
 			hasErr = true
 			break
 		}
 	}
 	if !hasErr {
-		t.Error("expected ERR text when hasUsage=false")
+		t.Error("expected Unavailable text when hasUsage=false")
 	}
 }
 

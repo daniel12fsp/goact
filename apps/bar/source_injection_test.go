@@ -58,8 +58,8 @@ func injectedNodeText(node *module.Node) string {
 
 func TestComponentInjectedSources(t *testing.T) {
 	expected := map[string]string{
-		"cpu": "25%", "ram": "8.0G/32.0G 25%", "disk": "48.0G/128.0G 37%",
-		"battery": "75%", "volume": "42%", "microphone": "42%", "datetime": "2026-05-05 10:06:54",
+		"cpu": "25%", "ram": "8.0 / 32.0 GiB · 25%", "disk": "48.0 / 128.0 GiB · 37%",
+		"battery": "75%", "volume": "42%", "microphone": "42%", "datetime": "Tue, May 05  10:06",
 	}
 	for name, component := range injectedComponents(injectedMetrics{}) {
 		t.Run(name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func TestComponentInjectedSourceErrors(t *testing.T) {
 			if err != nil || tree == nil {
 				t.Fatalf("render: tree=%v, err=%v", tree, err)
 			}
-			expected := "ERR"
+			expected := "Unavailable"
 			if name == "battery" {
 				expected = "N/A"
 			}

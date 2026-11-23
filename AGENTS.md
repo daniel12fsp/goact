@@ -187,6 +187,8 @@ COVERAGE_THRESHOLD=0 UNIT_TIMEOUT=2m INTEGRATION_TIMEOUT=2m ./scripts/verify.sh 
 ./scripts/verify.sh test_root
 ```
 
+Full verification builds every module for X11 (default) and Wayland (`-tags wayland`). Apps with a `cmd` entry point also refresh `build/<app>` and `build/<app>-wayland`. Rerun module checks with `build_<module>` / `build_<module>_wayland`, or artifact builds with `binary_apps_<app>_x11` / `binary_apps_<app>_wayland`.
+
 ### Phases (execution order)
 
 | Phase                | Step names                                                                                | Parallel        | Fail condition                       |

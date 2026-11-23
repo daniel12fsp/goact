@@ -500,11 +500,11 @@ func TestGetBatteryColor(t *testing.T) {
 		wantG    uint8
 		wantB    uint8
 	}{
-		{"full dark", 100, "Full", 30, 30, 30},
-		{"charging dark", 50, "Charging", 30, 30, 30},
-		{"low dark red", 10, "Discharging", 122, 17, 17},
-		{"warning dark amber", 20, "Discharging", 95, 58, 0},
-		{"normal dark", 60, "Discharging", 30, 30, 30},
+		{"full", 100, "Full", 241, 245, 249},
+		{"charging", 50, "Charging", 241, 245, 249},
+		{"low red", 10, "Discharging", 255, 138, 138},
+		{"warning amber", 20, "Discharging", 255, 209, 102},
+		{"normal", 60, "Discharging", 241, 245, 249},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -519,25 +519,25 @@ func TestGetBatteryColor(t *testing.T) {
 
 func TestGetBatteryColorFullChargeHigh(t *testing.T) {
 	color := getBatteryColor(100, "Charging")
-	if color.R != 30 || color.G != 30 || color.B != 30 {
-		t.Errorf("expected dark, got R:%d G:%d B:%d", color.R, color.G, color.B)
+	if color.R != 241 || color.G != 245 || color.B != 249 {
+		t.Errorf("expected light foreground, got R:%d G:%d B:%d", color.R, color.G, color.B)
 	}
 }
 
 func TestGetBatteryColorLowBoundary(t *testing.T) {
 	color := getBatteryColor(14, "Discharging")
-	if color.R != 122 || color.G != 17 || color.B != 17 {
+	if color.R != 255 || color.G != 138 || color.B != 138 {
 		t.Errorf("expected red, got R:%d G:%d B:%d", color.R, color.G, color.B)
 	}
 }
 
 func TestGetBatteryColorWarningBoundary(t *testing.T) {
 	color := getBatteryColor(15, "Discharging")
-	if color.R != 95 || color.G != 58 || color.B != 0 {
+	if color.R != 255 || color.G != 209 || color.B != 102 {
 		t.Errorf("expected amber, got R:%d G:%d B:%d", color.R, color.G, color.B)
 	}
 	color = getBatteryColor(29, "Discharging")
-	if color.R != 95 || color.G != 58 || color.B != 0 {
+	if color.R != 255 || color.G != 209 || color.B != 102 {
 		t.Errorf("expected amber, got R:%d G:%d B:%d", color.R, color.G, color.B)
 	}
 }
@@ -763,9 +763,16 @@ func TestBatteryModuleRenderLowBatteryBlink(t *testing.T) {
 	m.mu.Lock()
 	m.capacity = 8
 	m.mu.Unlock()
-	tree := m.renderLowBatteryBlink([4]int{0, 5, 0, 5}, defaultConfig().Segment)
-	if len(tree.Root.Children) != 1 {
-		t.Errorf("expected 1 child in blink mode, got %d", len(tree.Root.Children))
+	for _, tree := range []*module.RenderTree{
+		m.renderLowBatteryBlink([4]int{0, 5, 0, 5}, defaultConfig().Segment),
+		m.renderLowBatteryBlinkOff([4]int{0, 5, 0, 5}, defaultConfig().Segment),
+	} {
+		if len(tree.Root.Children) != 2 || tree.Root.Children[1].Text != "8%" {
+			t.Fatalf("low-battery percentage must remain visible in both phases: %+v", tree.Root)
+		}
+		if color := tree.Root.Children[1].Style.Color; color == nil || color.A != 255 {
+			t.Error("low-battery warning must remain opaque")
+		}
 	}
 }
 

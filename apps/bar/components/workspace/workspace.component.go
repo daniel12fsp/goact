@@ -280,13 +280,14 @@ func workspaceButtonStyle(style StyleConfig, ws wm.Workspace, monitorID string, 
 	}
 
 	return module.Style{
-		Color:       color,
-		Background:  bgColor,
-		FontSize:    12,
-		Padding:     style.Padding,
-		Margin:      style.Margin,
-		BorderWidth: style.BorderWidth,
-		BorderColor: borderColor,
+		Color:        color,
+		Background:   bgColor,
+		FontSize:     14,
+		Padding:      style.Padding,
+		Margin:       style.Margin,
+		BorderWidth:  style.BorderWidth,
+		BorderColor:  borderColor,
+		BorderRadius: 6,
 	}
 }
 

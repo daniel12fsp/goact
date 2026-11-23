@@ -275,13 +275,13 @@ func TestVolumeModuleRenderNoInfo(t *testing.T) {
 	tree, _ := m.Render(context.Background())
 	hasErr := false
 	for _, child := range tree.Root.Children {
-		if child.Text == "ERR" {
+		if child.Text == "Unavailable" {
 			hasErr = true
 			break
 		}
 	}
 	if !hasErr {
-		t.Error("expected ERR text when hasInfo=false")
+		t.Error("expected Unavailable text when hasInfo=false")
 	}
 }
 
@@ -292,8 +292,8 @@ func TestVolumeModuleRenderMuted(t *testing.T) {
 	m.muted = true
 	m.mu.Unlock()
 	tree, _ := m.Render(context.Background())
-	if tree.Root.Children[1].Text != "50%" {
-		t.Errorf("expected '50%%', got %q", tree.Root.Children[1].Text)
+	if tree.Root.Children[1].Text != "Muted" {
+		t.Errorf("expected Muted, got %q", tree.Root.Children[1].Text)
 	}
 }
 

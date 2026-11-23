@@ -31,7 +31,7 @@ func defaultConfig() componentConfig {
 		IconSize:         24,
 		Spacing:          4,
 		Padding:          [4]int{0, 10, 0, 10},
-		Segment:          shared.DefaultSegmentConfigHex("#3c3c3cff", "#dcdcdcff"),
+		Segment:          shared.DefaultSegmentConfigHex("#262736ff", "#8aaff0ff"),
 		InitRetryBackoff: 2 * time.Second,
 		ForceTake:        false,
 		ShowOnMonitor:    "primary",

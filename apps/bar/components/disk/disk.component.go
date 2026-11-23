@@ -138,27 +138,18 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RUnlock()
 
 	_ = mount
-	if !hasMetrics {
-		return shared.ErrorRow(padding, iconSrc, icon, "ERR"), nil
-	}
-
-	if total == 0 {
-		return &module.RenderTree{
-			Root: &module.Node{
-				Type: module.NodeText,
-				Text: "0%",
-			},
-		}, nil
+	if !hasMetrics || total == 0 || used > total {
+		return shared.ErrorRow(padding, iconSrc, icon, "Unavailable"), nil
 	}
 
 	percentage := int(float64(used) / float64(total) * 100)
 	usedGB := float64(used) / (1024 * 1024 * 1024)
 	totalGB := float64(total) / (1024 * 1024 * 1024)
 
-	text := fmt.Sprintf("%.1fG/%.1fG %d%%", usedGB, totalGB, percentage)
+	text := fmt.Sprintf("%.1f / %.1f GiB · %d%%", usedGB, totalGB, percentage)
 
 	iconFontSize := 14
-	textFontSize := 12
+	textFontSize := 14
 	fg := shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }

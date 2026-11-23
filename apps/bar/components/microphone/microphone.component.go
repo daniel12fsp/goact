@@ -149,12 +149,12 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RUnlock()
 
 	if !hasInfo {
-		return shared.ErrorRow(padding, "microphone-muted.svg", m.icons.Muted, "ERR"), nil
+		return shared.ErrorRow(padding, "microphone-muted.svg", m.icons.Muted, "Unavailable"), nil
 	}
 
 	var color *module.Color
 	if muted || vol == 0 {
-		color = shared.MustColorPtrFromHex("#ff6464ff")
+		color = shared.MustColorPtrFromHex("#b8c4d4ff")
 	} else {
 		color = colorConfigToModule(segment.Foreground)
 		if color == nil {
@@ -165,8 +165,11 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	icon := m.getMicIcon(vol, muted)
 	iconSrc := m.getMicImageSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
+	if muted {
+		text = "Muted"
+	}
 
-	return shared.InteractiveMetricRow(padding, segment, iconSrc, icon, text, color, 14, 12, "toggle"), nil
+	return shared.InteractiveMetricRow(padding, segment, iconSrc, icon, text, color, 14, 14, "toggle"), nil
 }
 
 // HandleEvent processes UI events (mute toggle, volume scroll) for the microphone.

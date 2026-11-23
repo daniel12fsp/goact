@@ -17,8 +17,8 @@ type componentConfig struct {
 func defaultConfig() componentConfig {
 	return componentConfig{
 		UpdateInterval: time.Second,
-		Format:         "2006-01-02 15:04:05",
+		Format:         "Mon, Jan 02  15:04",
 		Padding:        [4]int{0, 5, 0, 5},
-		Segment:        shared.DefaultSegmentConfigHex("#3c3c3cff", "#dcdcdcff"),
+		Segment:        shared.DefaultSegmentConfigHex("#262736ff", "#d5cee5ff"),
 	}
 }

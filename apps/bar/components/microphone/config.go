@@ -38,6 +38,6 @@ func defaultConfig() componentConfig {
 			ActiveImageSrc: "microphone-active.svg",
 		},
 		Padding: [4]int{0, 5, 0, 5},
-		Segment: shared.DefaultSegmentConfigHex("#b48cdcff", "#ffffffff"),
+		Segment: shared.DefaultSegmentConfigHex("#262736ff", "#c5a3e5ff"),
 	}
 }

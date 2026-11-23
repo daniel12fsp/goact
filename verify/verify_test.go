@@ -868,8 +868,11 @@ func TestPhaseBuild(t *testing.T) {
 	if !ph.Parallel {
 		t.Error("build should be parallel")
 	}
-	if len(ph.Tasks) != 1 {
-		t.Fatalf("expected 1 task, got %d", len(ph.Tasks))
+	if len(ph.Tasks) != 2 {
+		t.Fatalf("expected X11 and Wayland tasks, got %d", len(ph.Tasks))
+	}
+	if ph.Tasks[1].Step != "build_toolkit_wayland" || strings.Join(ph.Tasks[1].Command, " ") != "go build -tags wayland ./..." {
+		t.Errorf("unexpected Wayland task: %+v", ph.Tasks[1])
 	}
 	if ph.Tasks[0].Step != "build_toolkit" {
 		t.Errorf("step: got %q", ph.Tasks[0].Step)
@@ -879,6 +882,50 @@ func TestPhaseBuild(t *testing.T) {
 	}
 	if ph.Tasks[0].Command[0] != "go" || ph.Tasks[0].Command[1] != "build" {
 		t.Errorf("command: got %v", ph.Tasks[0].Command)
+	}
+}
+
+func TestAppBinaryTasks(t *testing.T) {
+	root := t.TempDir()
+	appDir := filepath.Join(root, "apps", "sample")
+	cmdDir := filepath.Join(appDir, "cmd")
+	if err := os.MkdirAll(cmdDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cmdDir, "main.go"), []byte("package main\nfunc main() {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := module{Rel: "apps/sample", Abs: appDir}
+	ph := phaseBuild([]module{m}, []string{"./..."})
+	if len(ph.Tasks) != 4 {
+		t.Fatalf("expected two module builds and two binaries, got %d", len(ph.Tasks))
+	}
+	for i, backend := range []string{"x11", "wayland"} {
+		task := ph.Tasks[i+2]
+		binary := "sample"
+		flags := ""
+		if backend == "wayland" {
+			binary += "-wayland"
+			flags = "-tags wayland "
+		}
+		want := "go build " + flags + "-o " + filepath.Join(root, "build", binary) + " ./cmd"
+		if got := strings.Join(task.Command, " "); got != want {
+			t.Errorf("%s command: got %q, want %q", backend, got, want)
+		}
+		if task.Step != "binary_apps_sample_"+backend || task.Dir != appDir || !task.Enabled {
+			t.Errorf("unexpected binary task: %+v", task)
+		}
+	}
+}
+
+func TestAppBinaryTasksSkipLibraries(t *testing.T) {
+	for _, m := range []module{
+		{Rel: "toolkit", Abs: t.TempDir()},
+		{Rel: "apps/library", Abs: t.TempDir()},
+	} {
+		if tasks := appBinaryTasks(m); len(tasks) != 0 {
+			t.Errorf("library %s should not emit binaries: %+v", m.Rel, tasks)
+		}
 	}
 }
 

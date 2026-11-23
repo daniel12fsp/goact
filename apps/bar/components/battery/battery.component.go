@@ -167,22 +167,22 @@ func (m *Module) getImageSrc(capacity int, status string) string {
 
 func getBatteryColor(capacity int, status string) *module.Color {
 	if capacity >= 100 || status == BatteryStatusFull {
-		return shared.MustColorPtrFromHex("#1e1e1eff")
+		return shared.MustColorPtrFromHex("#f1f5f9ff")
 	}
 
 	if status == BatteryStatusCharging {
-		return shared.MustColorPtrFromHex("#1e1e1eff")
+		return shared.MustColorPtrFromHex("#f1f5f9ff")
 	}
 
 	if capacity < 15 {
-		return shared.MustColorPtrFromHex("#7a1111ff")
+		return shared.MustColorPtrFromHex("#ff8a8aff")
 	}
 
 	if capacity < 30 {
-		return shared.MustColorPtrFromHex("#5f3a00ff")
+		return shared.MustColorPtrFromHex("#ffd166ff")
 	}
 
-	return shared.MustColorPtrFromHex("#1e1e1eff")
+	return shared.MustColorPtrFromHex("#f1f5f9ff")
 }
 
 // Render produces the battery render tree (icon + percentage, or N/A).
@@ -260,7 +260,8 @@ func (m *Module) renderNA(fg *module.Color, padding [4]int, segment shared.Segme
 					Type: module.NodeText,
 					Text: "N/A",
 					Style: module.Style{
-						Color: fg,
+						Color:    fg,
+						FontSize: 14,
 					},
 				},
 			},
@@ -269,58 +270,13 @@ func (m *Module) renderNA(fg *module.Color, padding [4]int, segment shared.Segme
 }
 
 func (m *Module) renderLowBatteryBlink(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
-	return &module.RenderTree{
-		Root: &module.Node{
-			Type: module.NodeContainer,
-			Style: module.Style{
-				Padding:      padding,
-				Background:   colorConfigToModule(segment.Background),
-				BorderRadius: segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-			},
-			Children: []*module.Node{
-				{
-					Type:     module.NodeImage,
-					ImageSrc: "battery-low.svg",
-					ImageAlt: "battery low",
-					Text:     m.getBatteryIcon(m.capacity, m.status),
-					Style: module.Style{
-						Color:    shared.MustColorPtrFromHex("#ffffff80"),
-						FontSize: 14,
-						Padding:  [4]int{0, 5, 0, 0},
-					},
-				},
-			},
-		},
-	}
+	return m.renderNormal("battery-low.svg", m.getBatteryIcon(m.capacity, m.status),
+		shared.MustColorPtrFromHex("#ffd166ff"), padding, segment)
 }
 
 func (m *Module) renderLowBatteryBlinkOff(padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
-	color := getBatteryColor(m.capacity, m.status)
-	return &module.RenderTree{
-		Root: &module.Node{
-			Type: module.NodeContainer,
-			Style: module.Style{
-				Padding:      padding,
-				Background:   colorConfigToModule(segment.Background),
-				BorderRadius: segment.BorderRadius,
-				SeparatorBg:  colorConfigToModule(segment.SeparatorBackground),
-			},
-			Children: []*module.Node{
-				{
-					Type:     module.NodeImage,
-					ImageSrc: "battery-low.svg",
-					ImageAlt: "battery low",
-					Text:     m.getBatteryIcon(m.capacity, m.status),
-					Style: module.Style{
-						Color:    color,
-						FontSize: 14,
-						Padding:  [4]int{0, 5, 0, 0},
-					},
-				},
-			},
-		},
-	}
+	return m.renderNormal("battery-low.svg", m.getBatteryIcon(m.capacity, m.status),
+		getBatteryColor(m.capacity, m.status), padding, segment)
 }
 
 func (m *Module) renderNormal(iconSrc, icon string, color *module.Color, padding [4]int, segment shared.SegmentConfig) *module.RenderTree {
@@ -350,7 +306,7 @@ func (m *Module) renderNormal(iconSrc, icon string, color *module.Color, padding
 					Text: fmt.Sprintf("%d%%", m.capacity),
 					Style: module.Style{
 						Color:    color,
-						FontSize: 12,
+						FontSize: 14,
 					},
 				},
 			},

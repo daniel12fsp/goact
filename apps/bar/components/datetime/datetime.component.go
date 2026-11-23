@@ -96,7 +96,8 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 					Type: module.NodeText,
 					Text: now.Format(format),
 					Style: module.Style{
-						Color: fg,
+						Color:    fg,
+						FontSize: 14,
 					},
 				},
 			},

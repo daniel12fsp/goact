@@ -21,6 +21,6 @@ func defaultConfig() componentConfig {
 		Icon:           "\uf439",
 		ImageSrc:       "ram.svg",
 		Padding:        [4]int{0, 5, 0, 5},
-		Segment:        shared.DefaultSegmentConfigHex("#dcc864ff", "#1e1e1eff"),
+		Segment:        shared.DefaultSegmentConfigHex("#262736ff", "#dfc38aff"),
 	}
 }

@@ -49,6 +49,6 @@ func defaultConfig() componentConfig {
 			LowImageSrc:         "battery-low.svg",
 		},
 		Padding: [4]int{0, 5, 0, 5},
-		Segment: shared.DefaultSegmentConfigHex("#64c864ff", "#1e1e1eff"),
+		Segment: shared.DefaultSegmentConfigHex("#262736ff", "#a1cba5ff"),
 	}
 }

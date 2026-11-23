@@ -34,23 +34,23 @@ type ComponentConfig struct {
 func defaultConfig() ComponentConfig {
 	return ComponentConfig{
 		Style: StyleConfig{
-			Padding:        [4]int{4, 7, 4, 7},
+			Padding:        [4]int{2, 8, 2, 8},
 			Margin:         [4]int{0, 2, 0, 2},
 			BorderWidth:    1,
-			FocusedBg:      "#007BFFFF",
-			FocusedFg:      "#FFFFFFFF",
-			FocusedBorder:  "#3395FFFF",
-			ActiveBg:       "#343A40FF",
-			ActiveFg:       "#ADB5BDFF",
-			ActiveBorder:   "#495057FF",
-			InactiveBg:     "#212529FF",
-			InactiveFg:     "#495057FF",
-			InactiveBorder: "#343A40FF",
-			UrgentBg:       "#FF4757FF",
-			UrgentFg:       "#FFFFFFFF",
+			FocusedBg:      "#303e62ff",
+			FocusedFg:      "#e1e9ffff",
+			FocusedBorder:  "#648bd5ff",
+			ActiveBg:       "#22222fff",
+			ActiveFg:       "#9b9bb2ff",
+			ActiveBorder:   "#22222fff",
+			InactiveBg:     "#22222fff",
+			InactiveFg:     "#b8c4d4ff",
+			InactiveBorder: "#22222fff",
+			UrgentBg:       "#ff8a8aff",
+			UrgentFg:       "#141820ff",
 			UrgentBorder:   "#FF6B78FF",
 		},
-		Segment: shared.DefaultSegmentConfigHex("#212529FF", "#FFFFFFFF"),
+		Segment: shared.DefaultSegmentConfigHex("#22222fff", "#d5cee5ff"),
 	}
 }
 

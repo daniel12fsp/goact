@@ -133,13 +133,13 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RUnlock()
 
 	if !hasUsage {
-		return shared.ErrorRow(padding, iconSrc, icon, "ERR"), nil
+		return shared.ErrorRow(padding, iconSrc, icon, "Unavailable"), nil
 	}
 
 	text := fmt.Sprintf("%.0f%%", usage)
 
 	iconFontSize := 14
-	textFontSize := 12
+	textFontSize := 14
 	fg := shared.DefaultForeground(segment, shared.MustColorFromHex("#ffffffff"))
 	return shared.MetricRow(padding, segment, iconSrc, icon, text, fg, iconFontSize, textFontSize), nil
 }

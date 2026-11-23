@@ -233,16 +233,47 @@ func phaseLint(mods []module, pkgs []string) phase {
 func phaseBuild(mods []module, pkgs []string) phase {
 	ph := phase{Name: "build", Parallel: true, DependsOn: nil}
 	for _, m := range mods {
-		ph.Tasks = append(ph.Tasks, task{
-			Step:    "build_" + slug(m.Rel),
-			Name:    "go build (" + m.Rel + ")",
-			Dir:     m.Abs,
-			Command: append([]string{"go", "build"}, pkgs...),
-			Parser:  parsers.GoBuild{},
-			Enabled: true,
-		})
+		for _, backend := range []string{"x11", "wayland"} {
+			step := "build_" + slug(m.Rel)
+			command := []string{"go", "build"}
+			if backend == "wayland" {
+				step += "_wayland"
+				command = append(command, "-tags", "wayland")
+			}
+			ph.Tasks = append(ph.Tasks, task{
+				Step: step, Name: "go build " + backend + " (" + m.Rel + ")",
+				Dir: m.Abs, Command: append(command, pkgs...),
+				Parser: parsers.GoBuild{}, Enabled: true,
+			})
+		}
+		ph.Tasks = append(ph.Tasks, appBinaryTasks(m)...)
 	}
 	return ph
+}
+
+// appBinaryTasks refreshes runnable artifacts for apps with a cmd entry point.
+func appBinaryTasks(m module) []task {
+	if !strings.HasPrefix(filepath.ToSlash(m.Rel), "apps/") || !hasGoFiles(filepath.Join(m.Abs, "cmd")) {
+		return nil
+	}
+	name := filepath.Base(m.Rel)
+	outputDir := filepath.Join(filepath.Dir(filepath.Dir(m.Abs)), "build")
+	tasks := make([]task, 0, 2)
+	for _, backend := range []string{"x11", "wayland"} {
+		binary := name
+		command := []string{"go", "build"}
+		if backend == "wayland" {
+			binary += "-wayland"
+			command = append(command, "-tags", "wayland")
+		}
+		tasks = append(tasks, task{
+			Step: "binary_" + slug(m.Rel) + "_" + backend,
+			Name: "build binary " + binary, Dir: m.Abs,
+			Command: append(command, "-o", filepath.Join(outputDir, binary), "./cmd"),
+			Parser:  parsers.GoBuild{}, Enabled: true,
+		})
+	}
+	return tasks
 }
 
 func phaseCleanTestCache(mods []module) phase {

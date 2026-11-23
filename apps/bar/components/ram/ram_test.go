@@ -361,13 +361,13 @@ func TestRamModuleRenderNoMetrics(t *testing.T) {
 	}
 	hasErr := false
 	for _, child := range tree.Root.Children {
-		if child.Text == "ERR" {
+		if child.Text == "Unavailable" {
 			hasErr = true
 			break
 		}
 	}
 	if !hasErr {
-		t.Error("expected ERR text in error row")
+		t.Error("expected Unavailable text in error row")
 	}
 }
 
@@ -381,8 +381,23 @@ func TestRamModuleRenderTotalZero(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render() error: %v", err)
 	}
-	if tree.Root.Text != "0%" {
-		t.Errorf("expected '0%%', got %q", tree.Root.Text)
+	if tree.Root.Children[1].Text != "Unavailable" {
+		t.Errorf("expected Unavailable, got %q", tree.Root.Children[1].Text)
+	}
+}
+
+func TestRamModuleRenderInvalidAvailable(t *testing.T) {
+	m := setupRAMModule(t)
+	m.total = 1
+	m.available = 2
+	tree, err := m.Render(context.Background())
+	if err != nil || tree.Root.Children[1].Text != "Unavailable" {
+		t.Fatalf("invalid available memory must not underflow: tree=%v err=%v", tree, err)
+	}
+	m.available = 0
+	tree, err = m.Render(context.Background())
+	if err != nil || tree.Root.Children[1].Text == "Unavailable" {
+		t.Fatalf("valid readings must recover: tree=%v err=%v", tree, err)
 	}
 }
 
