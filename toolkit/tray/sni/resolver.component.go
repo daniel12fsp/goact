@@ -75,12 +75,27 @@ func lookupDesktopIcon(root, name string, size int) image.Image {
 		names[name+".png"] = true
 		names[name+".svg"] = true
 	}
+	return searchDesktopIcons(root, names, size, make(map[string]bool))
+}
+
+// Follow directory symlinks used by NixOS profiles, without revisiting cycles.
+func searchDesktopIcons(root string, names map[string]bool, size int, visited map[string]bool) image.Image {
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil || visited[resolved] {
+		return nil
+	}
+	visited[resolved] = true
 	var img image.Image
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() || !names[entry.Name()] {
+	err = filepath.WalkDir(resolved, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
 			return nil
 		}
-		img = readDesktopIcon(path, size)
+		if !entry.IsDir() && names[entry.Name()] {
+			img = readDesktopIcon(path, size)
+		}
+		if img == nil && entry.Type()&os.ModeSymlink != 0 {
+			img = searchDesktopIcons(path, names, size, visited)
+		}
 		if img != nil {
 			return fs.SkipAll
 		}
