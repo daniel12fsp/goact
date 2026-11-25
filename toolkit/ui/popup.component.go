@@ -95,6 +95,11 @@ func (rt *FrameworkRuntime) navigatePopup(state popupState, surface display.Popu
 			state.Offset--
 		case "next":
 			state.Offset++
+		case "today":
+			state.Offset = 0
+		case "clear":
+			rt.showPopup(popupState{}, surface)
+			return
 		default:
 			continue
 		}
@@ -111,7 +116,9 @@ func (rt *FrameworkRuntime) showPopup(state popupState, surface display.PopupSur
 	}
 	node := state.Content(state.Offset)
 	width, height := rt.canvasRenderer.MeasureNodeDimensions(node)
-	bg := &components.RenderColor{R: 24, G: 30, B: 46, A: 255}
+	// Content owns its panel fill; keep the canvas transparent for rounded
+	// corners and compositor-backed translucency.
+	bg := &components.RenderColor{}
 	fg := &components.RenderColor{R: 241, G: 245, B: 249, A: 255}
 	img, regions, err := rt.canvasRenderer.Image([]*components.RenderTree{{Root: node}}, max(1, width), max(1, height), bg, fg, nil)
 	if err != nil {

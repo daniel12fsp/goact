@@ -43,15 +43,22 @@ func TestPopupNavigationAndOutsideClick(t *testing.T) {
 			{Type: components.RenderNodeText, Text: "‹", Interactive: true, EventPayload: "previous", Style: components.RenderStyle{Width: 36, Height: 32}},
 			{Type: components.RenderNodeText, Text: month, Style: components.RenderStyle{Width: 200, Height: 32}},
 			{Type: components.RenderNodeText, Text: "›", Interactive: true, EventPayload: "next", Style: components.RenderStyle{Width: 36, Height: 32}},
+			{Type: components.RenderNodeText, Text: "Today", Interactive: true, EventPayload: "today", Style: components.RenderStyle{Width: 60, Height: 32}},
+			{Type: components.RenderNodeText, Text: "Clear", Interactive: true, EventPayload: "clear", Style: components.RenderStyle{Width: 60, Height: 32}},
 		}}
 	}
 	clickPopupTest(t, rt, 120, 1)
-	for _, step := range []struct{ event, month string }{{"next", "February 2026"}, {"previous", "January 2026"}, {"previous", "December 2025"}} {
+	for _, step := range []struct{ event, month string }{{"next", "February 2026"}, {"previous", "January 2026"}, {"previous", "December 2025"}, {"today", "January 2026"}} {
 		clickPopupAction(t, rt, surface, step.event)
 		if month != step.month {
 			t.Fatalf("%s: month = %s", step.event, month)
 		}
 	}
+	clickPopupAction(t, rt, surface, "clear")
+	if surface.image != nil || rt.currentPopup().Key != "" {
+		t.Fatal("clear did not dismiss popup")
+	}
+	clickPopupTest(t, rt, 120, 1)
 	surface.handler(-1, -1, 1)
 	if surface.image != nil || rt.currentPopup().Key != "" {
 		t.Fatal("outside click did not dismiss popup")
