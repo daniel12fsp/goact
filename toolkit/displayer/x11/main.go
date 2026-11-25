@@ -448,6 +448,8 @@ type backend struct {
 	regions       []render.ClickRegion
 	clickHandler  func(interface{}) error
 	hoverHandler  func(int, int, string)
+	popupHandler  func(int, int, int)
+	popupBounds   image.Rectangle
 	keyHandler    func(uint32) error
 	defaultCursor xproto.Cursor
 	pointerCursor xproto.Cursor
@@ -1034,7 +1036,7 @@ func (b *backend) dispatchEvent(ev xgb.Event) bool {
 	}
 	switch e := ev.(type) {
 	case xproto.ButtonPressEvent:
-		b.handleButtonPress(int(e.EventX), int(e.EventY), int(e.Detail))
+		b.dispatchButton(e)
 	case xproto.MotionNotifyEvent:
 		if e.Event == b.barWindow {
 			b.handleMotionNotify(int(e.EventX), int(e.EventY))

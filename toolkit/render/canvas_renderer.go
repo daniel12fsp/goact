@@ -673,6 +673,8 @@ func (r *canvasRenderer) setClickRegion(node *components.RenderNode, c *Canvas, 
 	bounds := image.Rect(nodeX, nodeY, nodeX+nodeW, nodeY+nodeH)
 	c.SetClickRegion(bounds, node.ModuleName, node.EventPayload, node.Interactive)
 	c.clickRegions[len(c.clickRegions)-1].Tooltip = node.Tooltip
+	c.clickRegions[len(c.clickRegions)-1].Popup = node.Popup
+	c.clickRegions[len(c.clickRegions)-1].PopupContent = node.PopupContent
 	if r.debugRender && node.Interactive {
 		c.DrawBorderedRect(nodeX, nodeY, nodeW, nodeH, mustRGBAFromHex("#00000000"), mustRGBAFromHex("#ff0000ff"), 1)
 	}

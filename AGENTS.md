@@ -12,6 +12,7 @@
 - **Interface-First:** Always consume interfaces. Flag concrete cross-boundary imports as violations.
 - **State Integrity:** Mutations ONLY via `flux.Store`. No direct member variable mutation for UI state.
 - **Zero Global Runtime State:** Components MUST receive dependencies via constructors (DI). If a package-level variable influences runtime behavior, refactor to struct-held state injected at `New...(...)`.
+- **Popup Input:** Regression tests must exercise backend pointer delivery, month navigation, and outside-click dismissal; visual popup rendering alone does not prove interactivity.
 - **Multi-Monitor Isolation:** Regression tests must render both bars after both runtimes are initialized and assert distinct per-output workspace labels, not just distinct component pointers.
 - **Errors (Contextual Wrapping):** When returning an error, wrap it with package/component context: `fmt.Errorf("toolkit/<pkg>: %w", err)`. Avoid `errors.New` for non-sentinel failures.
 - **Resource Management:**

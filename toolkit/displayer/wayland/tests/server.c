@@ -35,7 +35,7 @@ static void commit(struct wl_client *client,struct wl_resource *resource) {
   if(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP){assert(s->anchor);assert(s->zone==(int)s->height);assert(!s->keyboard);}
   else if(s->anchor){assert(s->anchor & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);assert(s->zone==-1);assert(s->keyboard==ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);}
   else {assert(!s->anchor);assert(s->zone==-1);assert(s->keyboard==ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE);}
-  zwlr_layer_surface_v1_send_configure(s->layer,1,s->width?s->width:(s->output && !strcmp(s->output,"HDMI-A-1")?1920:2560),s->height);
+  zwlr_layer_surface_v1_send_configure(s->layer,1,s->width?s->width:(s->output && !strcmp(s->output,"HDMI-A-1")?1920:2560),s->height?s->height:1440);
   s->configured=1;
  }
  if(s->buffer){

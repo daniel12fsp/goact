@@ -102,6 +102,8 @@ type RenderNode struct {
 	EventPayload string
 	Interactive  bool
 	Tooltip      string
+	Popup        string
+	PopupContent func(monthOffset int) *RenderNode
 	ModuleName   string
 
 	// CaretIndex, when set on a RenderNodeText, requests the renderer to draw a caret

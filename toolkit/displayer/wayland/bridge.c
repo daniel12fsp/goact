@@ -146,7 +146,13 @@ static void role(native_surface*s){
   zwlr_layer_surface_v1_add_listener(s->layer,&layer_listener,s);
  }
  zwlr_layer_surface_v1_set_size(s->layer,s->requested_width,s->requested_height);
- if(s->tooltip){
+ if(s->tooltip==2){
+  /* A transparent output-sized overlay receives outside clicks without focus. */
+  zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT|ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP|ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
+  zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
+  zwlr_layer_surface_v1_set_exclusive_zone(s->layer,-1);
+ }
+ else if(s->tooltip){
   zwlr_layer_surface_v1_set_anchor(s->layer,ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT|(s->bottom?ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM:ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP));
   zwlr_layer_surface_v1_set_margin(s->layer,s->bottom?0:s->offset_y,0,s->bottom?s->offset_y:0,s->offset_x);
   zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer,ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
@@ -162,6 +168,12 @@ native_surface*native_tooltip(native_surface*parent,int id,int w,int h,int x){
  native_surface*s=calloc(1,sizeof(*s));if(!s){fail(c,"allocate tooltip");return NULL;}
  s->client=c;s->output=parent->output;s->id=id;s->width=w;s->height=h;s->requested_width=w;s->requested_height=h;
  s->tooltip=1;s->bottom=parent->bottom;s->offset_x=x;s->offset_y=parent->height+6;
+ s->wl=wl_compositor_create_surface(c->compositor);wl_surface_set_user_data(s->wl,s);role(s);return s;
+}
+native_surface*native_popup(native_surface*parent,int id){
+ native_client*c=parent->client;
+ native_surface*s=calloc(1,sizeof(*s));if(!s){fail(c,"allocate popup");return NULL;}
+ s->client=c;s->output=parent->output;s->id=id;s->tooltip=2;
  s->wl=wl_compositor_create_surface(c->compositor);wl_surface_set_user_data(s->wl,s);role(s);return s;
 }
 void native_tooltip_position(native_surface*s,int x){s->offset_x=x;zwlr_layer_surface_v1_set_margin(s->layer,s->bottom?0:s->offset_y,0,s->bottom?s->offset_y:0,x);wl_surface_commit(s->wl);}

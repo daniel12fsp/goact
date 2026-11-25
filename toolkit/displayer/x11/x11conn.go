@@ -2,6 +2,8 @@
 package x11
 
 import (
+	"fmt"
+
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
@@ -64,6 +66,24 @@ type Conn interface {
 	GetWindowAttributesReply(window xproto.Window) (*xproto.GetWindowAttributesReply, error)
 	ReparentWindowChecked(window, parent xproto.Window, x, y int16) error
 	ChangeSaveSetChecked(mode byte, window xproto.Window) error
+}
+
+func (r *realX11Conn) grabPopup(window xproto.Window) error {
+	reply, err := xproto.GrabPointer(r.conn, false, window, xproto.EventMaskButtonPress, xproto.GrabModeAsync, xproto.GrabModeAsync, 0, 0, xproto.TimeCurrentTime).Reply()
+	if err != nil {
+		return fmt.Errorf("toolkit/displayer/x11: grab pointer: %w", err)
+	}
+	if reply.Status != xproto.GrabStatusSuccess {
+		return fmt.Errorf("toolkit/displayer/x11: grab pointer status %d", reply.Status)
+	}
+	return nil
+}
+
+func (r *realX11Conn) releasePopup() error {
+	if err := xproto.UngrabPointerChecked(r.conn, xproto.TimeCurrentTime).Check(); err != nil {
+		return fmt.Errorf("toolkit/displayer/x11: release pointer: %w", err)
+	}
+	return nil
 }
 
 // x11conn is an unexported alias for internal use in this package.

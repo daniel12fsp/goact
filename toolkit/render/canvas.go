@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 
+	"toolkit/ui/components"
+
 	"golang.org/x/image/font"
 	"golang.org/x/image/math/fixed"
 )
@@ -20,6 +22,8 @@ type ClickRegion struct {
 	Height       int
 	ModuleName   string
 	Tooltip      string
+	Popup        string
+	PopupContent func(int) *components.RenderNode
 }
 
 // Canvas is a pixel buffer with drawing primitives. It accumulates click

@@ -89,8 +89,12 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 
 	return &module.RenderTree{
 		Root: &module.Node{
-			Type:  module.NodeContainer,
-			Style: shared.SegmentContainerStyle(padding, segment),
+			Popup:        calendarPopup(now),
+			PopupContent: func(offset int) *module.Node { return calendarView(now, offset) },
+			Interactive:  true,
+			EventPayload: "datetime:calendar",
+			Type:         module.NodeContainer,
+			Style:        shared.SegmentContainerStyle(padding, segment),
 			Children: []*module.Node{
 				{
 					Type: module.NodeText,

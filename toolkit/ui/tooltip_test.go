@@ -28,6 +28,33 @@ func (r *tooltipTestRenderer) Image(trees []*components.RenderTree, w, h int, _,
 	return image.NewRGBA(image.Rect(0, 0, w, h)), nil, nil
 }
 
+func TestMultilineTooltip(t *testing.T) {
+	foreground := &components.RenderColor{R: 255, A: 255}
+	node := multilineTooltip("February 2024\nMo\tTu\n26\t[27]", foreground)
+	if node.Style.Direction != "column" || len(node.Children) != 3 {
+		t.Fatalf("unexpected layout: %+v", node)
+	}
+	if node.Children[0].Children[0].Text != "February 2024" {
+		t.Fatal("missing heading")
+	}
+	for _, row := range node.Children[1:] {
+		if len(row.Children) != 2 {
+			t.Fatal("missing cells")
+		}
+		for _, cell := range row.Children {
+			if cell.Style.Width != 36 || cell.Style.Color != foreground {
+				t.Fatal("missing cell formatting")
+			}
+		}
+	}
+	surface := &tooltipTestSurface{}
+	rt := &FrameworkRuntime{surface: surface, canvasRenderer: &tooltipTestRenderer{}}
+	rt.hover(10, 20, "month\nMo\tTu")
+	if surface.image == nil {
+		t.Fatal("missing multiline popup")
+	}
+}
+
 func TestRuntimeHoverPresentsAndDismissesTooltip(t *testing.T) {
 	surface := &tooltipTestSurface{}
 	renderer := &tooltipTestRenderer{}

@@ -350,6 +350,7 @@ type FrameworkRuntime struct {
 	componentRegistry map[string]components.StateComponent
 	dispatcher        *automation.Dispatcher
 	store             *flux.Store
+	popupStore        *flux.Store // guarded by renderMu; popup state changes only via dispatch
 	unsubStores       []func()
 }
 
@@ -686,6 +687,10 @@ func (rt *FrameworkRuntime) clickWithButton(x, y, button int) error {
 	regions := make([]renderpkg.ClickRegion, len(rt.regions))
 	copy(regions, rt.regions)
 	rt.mu.RUnlock()
+
+	if rt.clickPopup(x, y, button, regions) {
+		return nil
+	}
 
 	point := image.Pt(x, y)
 	for i := len(regions) - 1; i >= 0; i-- {

@@ -29,6 +29,68 @@ func (b *backend) notifyHover(x, y int) {
 	}
 }
 
+// ShowPopup shares the transient window with hover details. Popup lifetime is
+// controlled by clicks in the runtime rather than pointer motion.
+func (s *barSurface) ShowPopup(img image.Image, x, y int) error {
+	if img == nil {
+		if grab, ok := s.conn.(interface{ releasePopup() error }); ok {
+			if err := grab.releasePopup(); err != nil {
+				return tooltipError("release popup", err)
+			}
+		}
+		if s.backend != nil {
+			s.backend.mu.Lock()
+			s.backend.popupBounds = image.Rectangle{}
+			s.backend.mu.Unlock()
+		}
+		return s.ShowTooltip(nil, x, y)
+	}
+	if err := s.ShowTooltip(img, x, y); err != nil {
+		return err
+	}
+	px, py := tooltipPosition(s.x, s.y, s.height, x, img.Bounds().Dx(), img.Bounds().Dy(), int(s.screen.WidthInPixels), int(s.screen.HeightInPixels))
+	s.backend.mu.Lock()
+	s.backend.popupBounds = image.Rect(px, py, px+img.Bounds().Dx(), py+img.Bounds().Dy())
+	s.backend.mu.Unlock()
+	if grab, ok := s.conn.(interface{ grabPopup(xproto.Window) error }); ok {
+		if err := grab.grabPopup(s.tooltip.window); err != nil {
+			return tooltipError("grab popup", err)
+		}
+	}
+	return nil
+}
+
+// SetPopupHandler connects popup input without coupling the backend to content.
+func (s *barSurface) SetPopupHandler(handler func(int, int, int)) {
+	if s.backend != nil {
+		s.backend.mu.Lock()
+		s.backend.popupHandler = handler
+		s.backend.mu.Unlock()
+	}
+}
+
+func (b *backend) dispatchButton(e xproto.ButtonPressEvent) {
+	if !b.routePopupClick(e) {
+		b.handleButtonPress(int(e.EventX), int(e.EventY), int(e.Detail))
+	}
+}
+
+func (b *backend) routePopupClick(event xproto.ButtonPressEvent) bool {
+	b.mu.RLock()
+	handler, bounds := b.popupHandler, b.popupBounds
+	b.mu.RUnlock()
+	if handler == nil || bounds.Empty() {
+		return false
+	}
+	point := image.Pt(int(event.RootX), int(event.RootY))
+	if !point.In(bounds) {
+		handler(-1, -1, int(event.Detail))
+	} else {
+		handler(point.X-bounds.Min.X, point.Y-bounds.Min.Y, int(event.Detail))
+	}
+	return true
+}
+
 // ShowTooltip presents an unfocusable override-redirect popup without changing
 // the bar's geometry, struts, hit regions, or keyboard focus.
 func (s *barSurface) ShowTooltip(img image.Image, x, _ int) error {

@@ -13,6 +13,11 @@ type connection interface {
 	close()
 }
 
+// popupHost creates an output-local input overlay for click-controlled content.
+type popupHost interface {
+	createPopup(id int) (nativeSurface, bool, error)
+}
+
 type nativeSurface interface {
 	configured() bool
 	size() (int, int)

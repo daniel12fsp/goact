@@ -42,6 +42,16 @@ type TooltipSurface interface {
 	ShowTooltip(img image.Image, x, y int) error
 }
 
+// InteractivePopupSurface reports popup-local clicks, including outside clicks.
+type InteractivePopupSurface interface {
+	SetPopupHandler(func(x, y, button int))
+}
+
+// PopupSurface presents a click-controlled popup; a nil image dismisses it.
+type PopupSurface interface {
+	ShowPopup(img image.Image, x, y int) error
+}
+
 // TrayBackend manages the system tray.
 type TrayBackend interface {
 	Connect(cfg TrayConfig) error

@@ -17,8 +17,9 @@ import (
 
 type nativeConnection struct{ ptr *C.native_client }
 type nativeWindow struct {
-	ptr  *C.native_surface
-	conn *nativeConnection
+	ptr    *C.native_surface
+	conn   *nativeConnection
+	bottom bool
 }
 
 func openConnection() (connection, error) {
@@ -62,7 +63,7 @@ func (c *nativeConnection) create(id, width, height int, bar, bottom bool, monit
 	if p == nil {
 		return nil, fmt.Errorf("toolkit/displayer/wayland: create surface: %s", C.GoString(C.native_error(c.ptr)))
 	}
-	return &nativeWindow{ptr: p, conn: c}, nil
+	return &nativeWindow{ptr: p, conn: c, bottom: bottom}, nil
 }
 func (s *nativeWindow) createTooltip(id, width, height, x int) (nativeSurface, error) {
 	p := C.native_tooltip(s.ptr, C.int(id), C.int(width), C.int(height), C.int(x))
@@ -71,6 +72,14 @@ func (s *nativeWindow) createTooltip(id, width, height, x int) (nativeSurface, e
 	}
 	return &nativeWindow{ptr: p, conn: s.conn}, nil
 }
+func (s *nativeWindow) createPopup(id int) (nativeSurface, bool, error) {
+	p := C.native_popup(s.ptr, C.int(id))
+	if p == nil {
+		return nil, false, fmt.Errorf("toolkit/displayer/wayland: create popup: %s", C.GoString(C.native_error(s.conn.ptr)))
+	}
+	return &nativeWindow{ptr: p, conn: s.conn}, s.bottom, nil
+}
+
 func (s *nativeWindow) positionTooltip(x int) { C.native_tooltip_position(s.ptr, C.int(x)) }
 
 func (c *nativeConnection) close()       { C.native_close(c.ptr); c.ptr = nil }

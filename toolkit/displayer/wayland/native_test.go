@@ -81,6 +81,7 @@ func TestNativeTransport(t *testing.T) {
 			t.Fatal("not presented")
 		}
 		checkNativeTooltip(t, b, s)
+		checkNativePopup(t, b, s)
 		if err := s.Hide(); err != nil {
 			t.Fatal(err)
 		}

@@ -42,6 +42,11 @@ type surface struct {
 	click                       func(int, int) error
 	hover                       func(int, int, string)
 	tooltip                     *surface
+	popup                       *surface
+	popupHandler                func(int, int, int)
+	popupBounds                 image.Rectangle
+	popupBottom                 bool
+	popupOverlay                bool
 }
 
 // NewBackend returns an uninitialized backend without connecting to a display.
@@ -210,6 +215,7 @@ func (b *backend) Close() error {
 		s.native.destroy()
 		s.native = nil
 		s.tooltip = nil
+		s.popup = nil
 	}
 	b.surfaces = nil
 	if b.conn != nil {
@@ -219,6 +225,9 @@ func (b *backend) Close() error {
 	return nil
 }
 func (s *surface) callbacks(e inputEvent) []func() error {
+	if callback := s.popupCallback(e); callback != nil {
+		return []func() error{callback}
+	}
 	var result []func() error
 	switch e.kind {
 	case 1:
@@ -289,6 +298,7 @@ func (s *surface) Hide() error {
 	}
 	s.visible = false
 	s.hideTooltip()
+	s.closePopup()
 	return nil
 }
 func (s *surface) Invalidate() error {
@@ -303,6 +313,7 @@ func (s *surface) Invalidate() error {
 func (s *surface) Close() error {
 	s.backend.mu.Lock()
 	defer s.backend.mu.Unlock()
+	s.closePopup()
 	if s.tooltip != nil {
 		s.tooltip.native.destroy()
 		delete(s.backend.surfaces, s.tooltip.id)
