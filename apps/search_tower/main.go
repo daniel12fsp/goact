@@ -2,6 +2,7 @@ package searchtower
 
 import (
 	"errors"
+	"sort"
 
 	"search_tower/tabs"
 	uicomponent "toolkit/ui/components"
@@ -163,21 +164,17 @@ func (s *SearchTower) applyHistoryBoost(items []tabs.TabItem) []tabs.TabItem {
 		return out
 	}
 
-	for i := 0; i < len(out)-1; i++ {
-		for j := i + 1; j < len(out); j++ {
-			execI := out[i].Exec
-			if execI == "" {
-				execI = out[i].ID
-			}
-			execJ := out[j].Exec
-			if execJ == "" {
-				execJ = out[j].ID
-			}
-			if s.historyMap[execJ] > s.historyMap[execI] {
-				out[i], out[j] = out[j], out[i]
-			}
+	sort.SliceStable(out, func(i, j int) bool {
+		execI := out[i].Exec
+		if execI == "" {
+			execI = out[i].ID
 		}
-	}
+		execJ := out[j].Exec
+		if execJ == "" {
+			execJ = out[j].ID
+		}
+		return s.historyMap[execI] > s.historyMap[execJ]
+	})
 
 	return out
 }

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -32,7 +33,8 @@ import (
 // application code or replacing native input/rendering with automation calls.
 type launcherBackend struct {
 	display.Backend
-	surface display.BarSurface
+	surface       display.BarSurface
+	deliveredKeys int
 }
 
 func (b *launcherBackend) CreateBar(opts display.BarOptions) (display.BarSurface, error) {
@@ -42,6 +44,16 @@ func (b *launcherBackend) CreateBar(opts display.BarOptions) (display.BarSurface
 	surface, err := b.Backend.CreateBar(opts)
 	b.surface = surface
 	return surface, err
+}
+
+func (b *launcherBackend) SetKeyHandler(handler func(uint32) error) {
+	b.Backend.SetKeyHandler(func(key uint32) error {
+		if err := handler(key); err != nil {
+			return err
+		}
+		b.deliveredKeys++
+		return nil
+	})
 }
 
 type launcherRegistrar struct {
@@ -163,7 +175,7 @@ func runLauncherScenario(t *testing.T, backend display.Backend, bin string, step
 	for _, step := range steps {
 		if step.key != "" {
 			if native {
-				typeLauncherKey(t, backend, step.key)
+				typeLauncherKey(t, observed, step.key)
 			} else {
 				check(t, framework.HandleKey(step.keysym))
 			}
@@ -245,12 +257,23 @@ func presentedColorsEqual(want, got color.Color, tolerance uint32) bool {
 	return true
 }
 
-func typeLauncherKey(t *testing.T, backend display.Backend, key string) {
+func typeLauncherKey(t *testing.T, backend *launcherBackend, key string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, "wtype", "-s", "100", "-k", key)
+	before := backend.deliveredKeys
 	check(t, command.Start())
-	pump(t, backend, 300*time.Millisecond)
+	for backend.deliveredKeys == before && ctx.Err() == nil {
+		poll, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+		err := backend.ProcessEvents(poll)
+		stop()
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			check(t, err)
+		}
+	}
 	check(t, command.Wait())
+	if backend.deliveredKeys == before {
+		t.Fatalf("native key %s was not delivered", key)
+	}
 }
