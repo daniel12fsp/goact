@@ -110,7 +110,7 @@ func TestRenderForMonitor_SecondaryTrayMatchesBackend(t *testing.T) {
 	_, order := render(&MonitorInfo{ID: "HDMI-1", Primary: false, Width: 1920, Height: 1080, X: 1920})
 
 	wantTray := trayMonitorVisibility() == "all"
-	wantCount := 8
+	wantCount := 9
 	if wantTray {
 		wantCount++
 	}
@@ -132,7 +132,7 @@ func TestRenderForMonitor_AllMonitorsHaveCenterModules(t *testing.T) {
 	_, orderPrimary := render(primary)
 	_, orderSecondary := render(secondary)
 
-	centerModules := []string{"cpu", "ram", "disk", "battery", "volume", "microphone", "datetime"}
+	centerModules := []string{"cpu", "ram", "disk", "battery", "pebble", "volume", "microphone", "datetime"}
 	for _, mod := range centerModules {
 		if !contains(orderPrimary, mod) {
 			t.Errorf("primary: expected %s to be present", mod)
@@ -211,8 +211,8 @@ func TestRender_NilMonitorWithNoMonitorInfos(t *testing.T) {
 	if root.Type != elementTypeWindow {
 		t.Errorf("expected window type, got %s", root.Type)
 	}
-	if len(order) != 8 {
-		t.Errorf("expected 8 modules (no traybar without primary), got %d", len(order))
+	if len(order) != 9 {
+		t.Errorf("expected 9 modules (no traybar without primary), got %d", len(order))
 	}
 	if contains(order, "traybar") {
 		t.Error("expected no traybar when no monitor set")
@@ -230,7 +230,7 @@ func TestRender_NilMonitorWithNonPrimaryInfos(t *testing.T) {
 	if root.Props["monitorID"] != "HDMI-1" {
 		t.Errorf("expected monitorID HDMI-1, got %v", root.Props["monitorID"])
 	}
-	want := 8
+	want := 9
 	if trayMonitorVisibility() == "all" {
 		want++
 	}
@@ -256,7 +256,7 @@ func TestRender_NilMonitorWithPrimaryAndNonPrimary(t *testing.T) {
 
 func assertPrimaryModuleOrder(t *testing.T, order []string) {
 	t.Helper()
-	want := 8
+	want := 9
 	if supportsTray() {
 		want++
 	}

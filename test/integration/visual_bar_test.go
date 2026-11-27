@@ -9,10 +9,12 @@ import (
 	"bar/components/datetime"
 	"bar/components/disk"
 	"bar/components/microphone"
+	"bar/components/pebble"
 	"bar/components/ram"
 	"bar/components/volume"
 	"bar/components/wm"
 	"bar/components/workspace"
+	"context"
 	"time"
 )
 
@@ -56,6 +58,13 @@ func (visualWindowManager) SwitchWorkspace(string) error { return nil }
 func (visualWindowManager) Subscribe() <-chan wm.Event   { return nil }
 func (visualWindowManager) Close() error                 { return nil }
 
+type visualBluetooth struct{}
+
+func (visualBluetooth) Watch(ctx context.Context, publish func([]pebble.Device, error)) {
+	publish([]pebble.Device{{Name: "M350", Battery: -1}, {Name: "K380", Battery: -1}}, nil)
+	<-ctx.Done()
+}
+
 func visualBarComponents() map[string]module.Component {
 	metrics := visualBarMetrics{}
 	return map[string]module.Component{
@@ -63,6 +72,7 @@ func visualBarComponents() map[string]module.Component {
 		"ram":        ram.New(ram.WithSource(metrics)),
 		"disk":       disk.New(disk.WithSource(metrics)),
 		"battery":    battery.New(battery.WithSource(metrics)),
+		"pebble":     pebble.New(visualBluetooth{}, pebble.Config{}),
 		"volume":     volume.New(volume.WithSource(visualAudioLevel(42))),
 		"microphone": microphone.New(microphone.WithSource(visualAudioLevel(23))),
 		"datetime":   datetime.New(datetime.WithSource(metrics)),

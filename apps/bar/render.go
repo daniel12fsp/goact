@@ -7,6 +7,7 @@ import (
 	"bar/components/datetime"
 	"bar/components/disk"
 	"bar/components/microphone"
+	"bar/components/pebble"
 	"bar/components/ram"
 	"bar/components/traybar"
 	"bar/components/volume"
@@ -120,7 +121,7 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 	}
 
 	trayEnabled := showTrayOnMonitor(monitorID, isPrimary)
-	order := []string{"workspace", "cpu", "ram", "disk", "battery", "volume", "microphone", "datetime"}
+	order := []string{"workspace", "cpu", "ram", "disk", "battery", "pebble", "volume", "microphone", "datetime"}
 	if trayEnabled {
 		order = append(order, "traybar")
 	}
@@ -130,6 +131,7 @@ func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Comp
 		component(ram.RAM, map[string]any{"interval": "2s"}),
 		component(disk.Disk, map[string]any{"interval": "30s"}),
 		component(battery.Battery, map[string]any{"interval": "30s"}),
+		component(pebble.Def{}, map[string]any{}),
 		component(volume.Volume, map[string]any{"interval": "2s"}),
 		component(microphone.Microphone, map[string]any{"interval": "2s"}),
 		component(datetime.Datetime, map[string]any{"interval": "1s"}),

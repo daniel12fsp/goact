@@ -3,12 +3,13 @@
 ## Bar
 
 `bar.png` renders the normal Bar layout and real workspace, CPU, RAM, disk,
-battery, volume, microphone, and datetime components. `visualBarComponents` injects
+battery, Pebble Bluetooth, volume, microphone, and datetime components. `visualBarComponents` injects
 fresh component instances with constructor-supplied live-source interfaces; it
 never substitutes a render tree. Its immutable inputs are:
 
 - CPU: 25%; RAM: 8/32 GiB; disk: 48/128 GiB.
 - Battery: 75%, discharging; speaker: 42%, unmuted; microphone: 23%, unmuted.
+- Pebble: M350 mouse and K380 keyboard both disconnected (red icons), no system bus access.
 - Clock: 2026-05-05 10:06:54 UTC.
 - Workspaces: 1 focused/visible, 2 inactive, 3 urgent, on output `visual`.
 - Font: `DejaVuSansMono-Bold.ttf` from Debian `fonts-dejavu-core`, explicitly
