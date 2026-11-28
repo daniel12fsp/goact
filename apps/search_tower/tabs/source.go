@@ -10,5 +10,5 @@ type TabItem struct {
 	Icon        string
 	MatchStr    string
 	Exec        string
-	Matches     []fuzzy.MatchSpan
+	Matches     []fuzzy.MatchSpan `json:"-"` // Query-specific highlights never belong in the entry cache.
 }

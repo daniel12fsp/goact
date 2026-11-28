@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"search_tower/fuzzy"
+	"toolkit/log"
 )
 
 // DesktopEntry represents a parsed .desktop file entry.
@@ -109,7 +110,9 @@ func (s *DesktopTabSource) OnSelect(item TabItem) {
 	} else {
 		launchErr = s.launcher(item.Exec)
 	}
-	_ = launchErr
+	if launchErr != nil {
+		log.Error("search_tower/tabs: launch desktop entry", "command", item.Exec, "error", launchErr)
+	}
 }
 
 // LoadDesktopEntries loads .desktop entries from the given paths.
@@ -150,6 +153,14 @@ func desktopWalkFn(entries *[]DesktopEntry, path string, d os.DirEntry, walkErr 
 }
 
 func scanDesktopEntry(file *os.File) DesktopEntry {
+	entry, err := scanDesktopEntryWithError(file)
+	if err != nil {
+		log.Warn("search_tower/tabs: parse desktop entry", "path", file.Name(), "error", err)
+	}
+	return entry
+}
+
+func scanDesktopEntryWithError(file *os.File) (DesktopEntry, error) {
 	var entry DesktopEntry
 	inDesktop := false
 	scanner := bufio.NewScanner(file)
@@ -169,10 +180,10 @@ func scanDesktopEntry(file *os.File) DesktopEntry {
 			applyDesktopField(&entry, key, value)
 		}
 	}
-	if scanner.Err() != nil {
-		return DesktopEntry{}
+	if err := scanner.Err(); err != nil {
+		return DesktopEntry{}, fmt.Errorf("search_tower/tabs: scan desktop file: %w", err)
 	}
-	return entry
+	return entry, nil
 }
 
 func isIgnoredLine(line string) bool {

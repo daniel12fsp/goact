@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/jezek/xgb/xproto"
-	searchtower "search_tower"
 	"search_tower/tabs"
 	display "toolkit/displayer"
 	"toolkit/render"
@@ -38,6 +37,7 @@ type Driver struct {
 type snapshot struct {
 	Sequence          int
 	Query, Tab, First string
+	Status            string
 	Count             int
 	Window            uint32
 	Closed            bool
@@ -65,9 +65,9 @@ func Run(t *testing.T, driver Driver, scenario string) {
 	for _, size := range []int{20} {
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
 			started := time.Now()
-			s := start(t, driver, size)
+			s := start(t, driver, size, scenario)
 			switch scenario {
-			case "filter":
+			case "filter", "cached", "refreshed":
 				s.filter()
 			case "escape":
 				s.exit("Escape", false)
@@ -80,7 +80,8 @@ func Run(t *testing.T, driver Driver, scenario string) {
 			default:
 				t.Fatalf("unknown scenario %q", scenario)
 			}
-			if scenario == "filter" || scenario == "tab" {
+			switch scenario {
+			case "filter", "tab", "cached", "refreshed":
 				s.exit("Escape", false)
 			}
 			s.metrics(started)
@@ -88,7 +89,7 @@ func Run(t *testing.T, driver Driver, scenario string) {
 	}
 }
 
-func start(t *testing.T, driver Driver, size int) *session {
+func start(t *testing.T, driver Driver, size int, scenario string) *session {
 	t.Helper()
 	dir := t.TempDir()
 	executable, err := os.Executable()
@@ -97,7 +98,7 @@ func start(t *testing.T, driver Driver, size int) *session {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	s.cmd = exec.CommandContext(ctx, executable, "-test.run=^"+strings.Split(t.Name(), "/")[0]+"$", "-test.timeout=50s")
 	// Worker matches the top-level name, not the parent's dataset subtest.
-	s.cmd.Env = append(os.Environ(), "GOACT_FLOW_WORKER="+strings.Split(t.Name(), "/")[0], "GOACT_FLOW_DIR="+dir, "GOACT_FLOW_SIZE="+strconv.Itoa(size))
+	s.cmd.Env = append(os.Environ(), "GOACT_FLOW_WORKER="+strings.Split(t.Name(), "/")[0], "GOACT_FLOW_DIR="+dir, "GOACT_FLOW_SIZE="+strconv.Itoa(size), "GOACT_FLOW_SCENARIO="+scenario)
 	s.cmd.Stdout, s.cmd.Stderr = &s.output, &s.output
 	started := time.Now()
 	must(t, s.cmd.Start())
@@ -115,6 +116,7 @@ func start(t *testing.T, driver Driver, size int) *session {
 	})
 	s.wait(func(state snapshot) bool { return state.Sequence > 0 })
 	s.expect("", "desktop", size, "")
+	s.expectBackgroundStatus(scenario)
 	fixture := time.Duration(s.state.FixtureNanos)
 	t.Logf("backend=%s entries_per_mode=%d fixture_generation=%s startup_excluding_fixture=%s", driver.Backend, size, fixture, time.Since(started)-fixture)
 	return s
@@ -271,7 +273,7 @@ func worker(t *testing.T, driver Driver) {
 	fixtureDuration := time.Since(fixtureStart)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	rt := searchtower.NewRuntimeWithCloseHandler(searchtower.DefaultConfig(), nil, sources, cancel)
+	rt := workerRuntime(t, ctx, dir, sources, cancel)
 	must(t, rt.Start(ctx))
 	var backend display.Backend
 	if driver.NewBackend != nil {
@@ -283,7 +285,9 @@ func worker(t *testing.T, driver Driver) {
 	observed := &observedBackend{Backend: backend}
 	fonts, err := render.NewFontManager("DejaVu Sans Mono")
 	must(t, err)
-	canvas, err := render.NewCanvasRendererWithImages(fonts, searchtower.NewIconProvider(nil))
+	images := workerImages(ctx, rt)
+	defer images.Stop()
+	canvas, err := render.NewCanvasRendererWithImages(fonts, images)
 	must(t, err)
 	framework, err := ui.NewFrameworkRuntime(rt, ui.FrameworkDeps{Backend: observed, FontManager: fonts, CanvasRender: canvas})
 	must(t, err)
@@ -291,6 +295,7 @@ func worker(t *testing.T, driver Driver) {
 	must(t, framework.RenderFrame(ctx))
 	registrar := &queryRegistrar{ComponentRegistrar: framework}
 	rt.RegisterComponents(registrar)
+	awaitWorkerRefresh(t, ctx, rt, framework)
 	if registrar.query == nil {
 		t.Fatal("query component not registered")
 	}
@@ -305,6 +310,7 @@ func worker(t *testing.T, driver Driver) {
 		state.Query, _ = component.Value.(string)
 		state.Count = component.Extra["itemCount"].(int)
 		state.Tab = rt.Controller().ActiveTabID()
+		state.Status = rt.Controller().UISearchStatus().Label
 		state.First = ""
 		if state.Count == 1 {
 			state.First = rt.Controller().Items(state.Query)[0].Label

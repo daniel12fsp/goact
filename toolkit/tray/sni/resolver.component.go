@@ -1,6 +1,7 @@
 package sni
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/png"
@@ -17,7 +18,12 @@ type PNGResolver struct{ Roots []string }
 
 // Resolve handles absolute icon paths, item theme paths and standard icon roots.
 func (r PNGResolver) Resolve(name, themePath string, size int) image.Image {
-	if name == "" {
+	return r.ResolveContext(context.Background(), name, themePath, size)
+}
+
+// ResolveContext permits cancellation of recursive theme traversal on shutdown.
+func (r PNGResolver) ResolveContext(ctx context.Context, name, themePath string, size int) image.Image {
+	if name == "" || ctx.Err() != nil {
 		return nil
 	}
 	if filepath.IsAbs(name) {
@@ -31,23 +37,29 @@ func (r PNGResolver) Resolve(name, themePath string, size int) image.Image {
 	if filepath.Ext(file) == "" {
 		file += ".png"
 	}
-	roots := append([]string{themePath}, r.Roots...)
+	return resolveIconRoots(ctx, append([]string{themePath}, r.Roots...), file, name, size)
+}
+
+func resolveIconRoots(ctx context.Context, roots []string, file, name string, size int) image.Image {
 	for _, root := range roots {
 		if root == "" {
 			continue
 		}
-		if img := lookupIconRoot(root, file, name, size); img != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if img := lookupIconRootContext(ctx, root, file, name, size); img != nil {
 			return img
 		}
 	}
 	return nil
 }
 
-func lookupIconRoot(root, file, name string, size int) image.Image {
+func lookupIconRootContext(ctx context.Context, root, file, name string, size int) image.Image {
 	if img := lookupPNG(root, file, size); img != nil {
 		return img
 	}
-	return lookupDesktopIcon(root, name, size)
+	return lookupDesktopIconContext(ctx, root, name, size)
 }
 
 func lookupPNG(root, file string, size int) image.Image {
@@ -67,19 +79,18 @@ func lookupPNG(root, file string, size int) image.Image {
 	return nil
 }
 
-// lookupDesktopIcon handles scalable artwork, nonstandard themes and sizes
-// (including 256/512px icons shipped by applications such as Zed).
-func lookupDesktopIcon(root, name string, size int) image.Image {
+// lookupDesktopIconContext handles scalable artwork and nonstandard themes/sizes.
+func lookupDesktopIconContext(ctx context.Context, root, name string, size int) image.Image {
 	names := map[string]bool{name: true}
 	if filepath.Ext(name) == "" {
 		names[name+".png"] = true
 		names[name+".svg"] = true
 	}
-	return searchDesktopIcons(root, names, size, make(map[string]bool))
+	return searchDesktopIcons(ctx, root, names, size, make(map[string]bool))
 }
 
 // Follow directory symlinks used by NixOS profiles, without revisiting cycles.
-func searchDesktopIcons(root string, names map[string]bool, size int, visited map[string]bool) image.Image {
+func searchDesktopIcons(ctx context.Context, root string, names map[string]bool, size int, visited map[string]bool) image.Image {
 	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil || visited[resolved] {
 		return nil
@@ -87,14 +98,15 @@ func searchDesktopIcons(root string, names map[string]bool, size int, visited ma
 	visited[resolved] = true
 	var img image.Image
 	err = filepath.WalkDir(resolved, func(path string, entry fs.DirEntry, walkErr error) error {
+		if ctx.Err() != nil {
+			return fs.SkipAll
+		}
 		if walkErr != nil {
 			return nil
 		}
-		if !entry.IsDir() && names[entry.Name()] {
-			img = readDesktopIcon(path, size)
-		}
+		img = readMatchedIcon(path, entry, names, size)
 		if img == nil && entry.Type()&os.ModeSymlink != 0 {
-			img = searchDesktopIcons(path, names, size, visited)
+			img = searchDesktopIcons(ctx, path, names, size, visited)
 		}
 		if img != nil {
 			return fs.SkipAll
@@ -105,6 +117,13 @@ func searchDesktopIcons(root string, names map[string]bool, size int, visited ma
 		log.Error("sni: search icon", "root", root, "error", err)
 	}
 	return img
+}
+
+func readMatchedIcon(path string, entry fs.DirEntry, names map[string]bool, size int) image.Image {
+	if entry.IsDir() || !names[entry.Name()] {
+		return nil
+	}
+	return readDesktopIcon(path, size)
 }
 
 func readDesktopIcon(path string, size int) image.Image {

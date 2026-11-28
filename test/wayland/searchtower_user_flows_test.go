@@ -15,6 +15,10 @@ import (
 	"ui_toolkit_root/test/launcherflows"
 )
 
+func TestSearchTowerWaylandCachedStartup(t *testing.T) { runNativeFlow(t, "cached") }
+
+func TestSearchTowerWaylandTypingAfterRefresh(t *testing.T) { runNativeFlow(t, "refreshed") }
+
 func TestSearchTowerWaylandFilter(t *testing.T) { runNativeFlow(t, "filter") }
 func TestSearchTowerWaylandEscape(t *testing.T) { runNativeFlow(t, "escape") }
 func TestSearchTowerWaylandTab(t *testing.T)    { runNativeFlow(t, "tab") }

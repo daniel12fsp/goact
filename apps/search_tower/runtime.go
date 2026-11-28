@@ -16,6 +16,7 @@ func defaultAppFactory(root dsl.Element) runtimeApp {
 type Runtime struct {
 	*tkruntime.Core
 	controller *SearchTower
+	index      *IndexLoader
 }
 
 // NewRuntime creates a new search tower runtime with the default factory.
@@ -48,7 +49,7 @@ func newRuntime(config Config, history []HistoryEntry, sources map[string]tabs.T
 		factory = defaultAppFactory
 	}
 
-	store := flux.NewStore(flux.State{}, flux.WithVersioning(flux.Chain(flux.ComponentStateReducer, flux.FocusReducer)))
+	store := controller.store
 	core := tkruntime.NewCore(root, tkruntime.Options{
 		Store: store,
 		Factory: func(root dsl.Element) tkruntime.App {
@@ -76,6 +77,9 @@ func (r *Runtime) RegisterComponents(registrar uicomponent.ComponentRegistrar) {
 	r.Core.RegisterComponents(registrar)
 	if registrar != nil {
 		r.FluxStore().Dispatch(flux.Action{Type: flux.ActionFocusSet, Payload: "search-query"})
+		if r.index != nil {
+			r.index.Start()
+		}
 	}
 }
 

@@ -39,6 +39,11 @@ func NewPathTabSourceWithMatcher(launcher func(string) error, m matcher) *PathTa
 	}
 }
 
+// NewPathTabSourceFromItems constructs a source without touching the filesystem.
+func NewPathTabSourceFromItems(items []TabItem, launcher func(string) error) *PathTabSource {
+	return &PathTabSource{items: append([]TabItem(nil), items...), launcher: launcher, matcher: fuzzy.NewWithLiteralSymbols(0)}
+}
+
 // GetItems returns all path tab items.
 func (s *PathTabSource) GetItems() []TabItem {
 	return append([]TabItem(nil), s.items...)

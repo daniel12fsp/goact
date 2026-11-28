@@ -7,6 +7,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"toolkit/flux"
 
 	searchtower "search_tower"
 	"toolkit/apputil"
@@ -15,24 +18,50 @@ import (
 )
 
 func main() {
+	started := time.Now()
 	var logLevel, backend string
+	var fallbackIcons bool
+	flag.BoolVar(&fallbackIcons, "fallback-icons", false, "Skip icon discovery to diagnose startup latency")
 	flag.StringVar(&logLevel, "log-level", "info", "Log level: debug, info, warn, error")
 	flag.StringVar(&backend, "backend", "auto", "Display backend: auto, x11, wayland, png (availability depends on build tags)")
 	flag.Parse()
+	level, err := apputil.ParseLogLevel(logLevel)
+	if err != nil {
+		log.Error("search_tower: invalid log level", "error", err)
+		os.Exit(1)
+	}
+	log.Init(os.Stderr, level)
 
 	ctx, cancel := apputil.ContextWithSignals()
 	defer cancel()
 
 	config := searchtower.DefaultConfig()
+	historyStarted := time.Now()
 	historyPath, history := loadHistory()
-	sources := searchtower.BuildSources(config, launchCommand)
-	rt := searchtower.NewRuntimeWithCloseHandler(config, history, sources, cancel)
+	log.Info("search_tower: history loaded", "elapsed", time.Since(historyStarted))
+	var repository searchtower.EntryRepository
+	if path, err := searchtower.DefaultIndexPath(); err != nil {
+		log.Warn("search_tower: index path unavailable", "error", err)
+	} else {
+		repository = searchtower.SQLiteRepository{Path: path}
+		log.Debug("search_tower: index path", "path", path)
+	}
+	rt := searchtower.NewCachedRuntime(ctx, config, history, searchtower.IndexDependencies{
+		Repository: repository, Scanner: searchtower.FilesystemScanner{}, Launcher: launchCommand,
+	}, cancel)
 	defer saveHistory(historyPath, rt)
+	var resolver searchtower.ContextIconResolver = sni.PNGResolver{Roots: desktopIconRoots()}
+	if fallbackIcons {
+		resolver = nil
+	}
+	images := searchtower.NewAsyncIconProvider(ctx, resolver, func() { rt.FluxStore().Dispatch(flux.Action{Type: flux.ActionInvalidate}) })
+	defer images.Stop()
+	log.Info("search_tower: startup prepared", "elapsed", time.Since(started), "fallback_icons", fallbackIcons)
 
 	if err := apputil.Launch(ctx, rt, apputil.LaunchConfig{
 		AppName:  "search_tower",
 		LogLevel: logLevel,
-		Images:   searchtower.NewIconProvider(sni.PNGResolver{Roots: desktopIconRoots()}),
+		Images:   images,
 		Runtime:  apputil.RuntimeConfig{BackendTarget: backend},
 	}); err != nil {
 		log.Error("search_tower: launch failed", "error", err)

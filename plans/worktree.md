@@ -1,0 +1,2 @@
+- i wanna convert feature rust application that uses a cli with tui
+- the idea is the application

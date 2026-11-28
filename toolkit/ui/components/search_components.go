@@ -80,6 +80,7 @@ type SearchTowerComponent struct {
 	items        []SearchTowerItem
 	focused      bool
 	suppressEmit bool
+	itemsVersion uint64
 }
 
 // NewSearchTowerComponent creates a search tower from the given property map.
@@ -142,6 +143,7 @@ func (c *SearchTowerComponent) SetState(ctx context.Context, patch ComponentStat
 
 // Render produces a render tree for the search tower.
 func (c *SearchTowerComponent) Render(_ context.Context) (*RenderTree, error) {
+	c.refreshUpdatedItems()
 	return &RenderTree{Root: c.renderLauncher()}, nil
 }
 
@@ -154,6 +156,7 @@ func (c *SearchTowerComponent) Handle(_ context.Context, ev Event) bool {
 		return false
 	}
 
+	c.refreshUpdatedItems()
 	switch ev.Type {
 	case EventButtonPress:
 		c.focused = true

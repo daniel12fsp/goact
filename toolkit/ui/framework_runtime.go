@@ -336,7 +336,8 @@ type FrameworkRuntime struct {
 
 	// renderMu serializes all rendering work. opentype.Face (and sfnt.Buffer inside)
 	// is not concurrency-safe, so overlapping RenderFrame/CaptureScreenshot calls can panic.
-	renderMu sync.Mutex
+	renderMu           sync.Mutex
+	firstFrameRendered bool // guarded by renderMu; startup diagnostics only
 
 	// renderReqCh coalesces render requests coming from store callbacks / input handlers.
 	// Buffer=1 so bursts (e.g. typing) collapse into at most one pending render.
@@ -493,10 +494,15 @@ func (rt *FrameworkRuntime) setupFluxStore(provider RuntimeProvider) {
 			if !isFluxRenderRelevant(nextAction) {
 				return true
 			}
+			if nextAction.Type == flux.ActionInvalidate {
+				return false
+			}
 			return reflect.DeepEqual(prev, next)
 		},
-		func(_ any, _ flux.StateSnapshot) {
-			rt.applyFluxAction()
+		func(selected any, _ flux.StateSnapshot) {
+			if action, ok := selected.(flux.Action); !ok || action.Type != flux.ActionInvalidate {
+				rt.applyFluxAction()
+			}
 			rt.requestRender()
 		},
 	)
@@ -538,7 +544,7 @@ func (rt *FrameworkRuntime) Register(id string, comp components.StateComponent) 
 
 func isFluxRenderRelevant(action flux.Action) bool {
 	switch action.Type {
-	case flux.ActionComponentSetState, flux.ActionInputSetState, flux.ActionDropdownSetState, flux.ActionSearchTowerSetState,
+	case flux.ActionInvalidate, flux.ActionComponentSetState, flux.ActionInputSetState, flux.ActionDropdownSetState, flux.ActionSearchTowerSetState,
 		flux.ActionFocusSet, flux.ActionFocusClear,
 		string(automation.ActionSetState), string(automation.ActionFocus), string(automation.ActionBlur):
 		return true
@@ -978,10 +984,12 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 	rt.renderMu.Lock()
 	defer rt.renderMu.Unlock()
 
+	started := time.Now()
 	tree, err := rt.provider.Render(ctx)
 	if err != nil {
 		return err
 	}
+	providerElapsed := time.Since(started)
 	trees := FlattenRenderTree(tree)
 
 	width, height := rt.frameSize()
@@ -989,13 +997,20 @@ func (rt *FrameworkRuntime) RenderFrame(ctx context.Context) error {
 		return err
 	}
 
+	drawStarted := time.Now()
 	img, newRegions, err := rt.renderTreeToImage(trees, width, height)
 	if err != nil {
 		return err
 	}
 
+	drawElapsed := time.Since(drawStarted)
+	updateStarted := time.Now()
 	if err := rt.surface.Update(img, newRegions, rt.click, rt.hover); err != nil {
 		return runtimeDisplayError("update surface", err)
+	}
+	if !rt.firstFrameRendered {
+		log.Info("ui: initial frame submitted", "provider_elapsed", providerElapsed, "draw_elapsed", drawElapsed, "surface_update_elapsed", time.Since(updateStarted), "elapsed", time.Since(started))
+		rt.firstFrameRendered = true
 	}
 	return nil
 }
@@ -1129,9 +1144,11 @@ func (rt *FrameworkRuntime) Run(ctx context.Context) error {
 		return err
 	}
 	rt.registerRuntimeComponents()
+	showStarted := time.Now()
 	if err := rt.surface.Show(); err != nil {
 		return runtimeDisplayError("show surface", err)
 	}
+	log.Info("ui: surface shown", "elapsed", time.Since(showStarted))
 
 	rt.startAutomationFromEnv(ctx)
 	return rt.runEventLoop(ctx)
@@ -1147,6 +1164,7 @@ func (rt *FrameworkRuntime) runEventLoop(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
+		log.Info("ui: backend event processing starting", "backend", rt.backendType)
 		err := rt.backend.ProcessEvents(ctx)
 		if err != nil && !shouldIgnoreProcessEventsErr(err) {
 			errCh <- err

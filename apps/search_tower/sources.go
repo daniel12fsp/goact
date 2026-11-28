@@ -1,6 +1,9 @@
 package searchtower
 
-import "search_tower/tabs"
+import (
+	"search_tower/tabs"
+	"toolkit/log"
+)
 
 // TabSourceFactoryFunc is a function type that implements TabSourceFactory.
 type TabSourceFactoryFunc func(tab Tab, entries []tabs.DesktopEntry, launcher func(string) error) tabs.TabSource
@@ -35,8 +38,17 @@ func BuildSources(config Config, launcher func(string) error) map[string]tabs.Ta
 func BuildSourcesWithFactory(config Config, launcher func(string) error, factory TabSourceFactory) map[string]tabs.TabSource {
 	sources := make(map[string]tabs.TabSource, len(config.Tabs))
 
-	entries, loadErr := tabs.LoadDesktopEntries(nil)
-	_ = loadErr
+	var entries []tabs.DesktopEntry
+	for _, tab := range config.Tabs {
+		if tab.Type == TabTypeDesktop {
+			var err error
+			entries, err = tabs.LoadDesktopEntries(nil)
+			if err != nil {
+				log.Warn("search_tower: load desktop sources", "error", err)
+			}
+			break
+		}
+	}
 	actualFactory := factory
 	if actualFactory == nil {
 		actualFactory = defaultTabSourceFactory()

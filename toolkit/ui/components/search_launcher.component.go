@@ -86,7 +86,7 @@ func (c *SearchTowerComponent) launcherResults() *RenderNode {
 	for i := start; i < end; i++ {
 		list.Children = append(list.Children, launcherRow(c.items[i], i == c.highlighted))
 	}
-	if len(c.items) == 0 {
+	if len(c.items) == 0 && !c.backgroundStatus().Busy {
 		empty := launcherText("No results", 16, launcherColor(143, 150, 163))
 		empty.Style.Padding = [4]int{6, 10, 6, 10}
 		list.Children = append(list.Children, empty)
@@ -172,9 +172,12 @@ func (c *SearchTowerComponent) launcherFooter(tab string) *RenderNode {
 		footer.Children = append(footer.Children, launcherText(mode.Label, 12, color))
 	}
 	footer.Children = append(footer.Children, &RenderNode{Type: RenderNodeContainer, Style: RenderStyle{Flex: 1}})
-	for _, text := range []string{"Tab", "switch mode", "Esc"} {
-		node := launcherText(text, 11, launcherColor(153, 161, 176))
-		if text != "switch mode" {
+	for i, node := range []*RenderNode{
+		launcherText("Tab", 11, launcherColor(153, 161, 176)),
+		c.launcherStatusIndicator(),
+		launcherText("Esc", 11, launcherColor(153, 161, 176)),
+	} {
+		if i != 1 {
 			node.Style.Background = launcherColor(58, 64, 75)
 			node.Style.BorderRadius = 3
 			node.Style.Padding = [4]int{1, 3, 1, 3}

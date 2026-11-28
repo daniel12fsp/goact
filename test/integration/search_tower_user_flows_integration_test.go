@@ -11,6 +11,12 @@ import (
 	"ui_toolkit_root/test/launcherflows"
 )
 
+func TestSearchTowerX11CachedStartup(t *testing.T) { launcherflows.Run(t, x11FlowDriver(), "cached") }
+
+func TestSearchTowerX11TypingAfterRefresh(t *testing.T) {
+	launcherflows.Run(t, x11FlowDriver(), "refreshed")
+}
+
 func TestSearchTowerX11Filter(t *testing.T) { launcherflows.Run(t, x11FlowDriver(), "filter") }
 func TestSearchTowerX11Escape(t *testing.T) { launcherflows.Run(t, x11FlowDriver(), "escape") }
 func TestSearchTowerX11Tab(t *testing.T)    { launcherflows.Run(t, x11FlowDriver(), "tab") }
