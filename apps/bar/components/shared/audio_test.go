@@ -122,6 +122,9 @@ func TestGetAudioVolume_UsesInjectedOutput(t *testing.T) {
 			if cmd == "pactl" && len(args) == 2 && args[0] == "get-sink-volume" {
 				return []byte("Volume: front-left: 65536 / 42% / 0.00 dB\n"), nil
 			}
+			if cmd == "pactl" && len(args) == 2 && args[0] == "get-sink-mute" {
+				return []byte("Mute: no\n"), nil
+			}
 			return nil, errors.New("unexpected command")
 		},
 	})
@@ -373,6 +376,9 @@ func TestGetPulseAudioVolume_Mic(t *testing.T) {
 		CommandOutFn: func(cmd string, args ...string) ([]byte, error) {
 			if args[0] == "get-source-volume" {
 				return []byte("Volume: front-left: 32768 / 50% / -20.00 dB\n"), nil
+			}
+			if args[0] == "get-source-mute" {
+				return []byte("Mute: no\n"), nil
 			}
 			return nil, errors.New("unexpected")
 		},

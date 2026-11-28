@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"golang.org/x/image/draw"
+	"golang.org/x/image/font"
 
 	flex "toolkit/flex"
 	"toolkit/log"
@@ -806,6 +807,12 @@ func (r *canvasRenderer) renderTextWithFg(node *components.RenderNode, c *Canvas
 		verticalOffset = 0
 	}
 	textY += verticalOffset
+	if node.Style.Align == justifyCenter && text != "" {
+		bounds, _ := font.BoundString(face, text)
+		inkTop := bounds.Min.Y.Floor()
+		inkHeight := bounds.Max.Y.Ceil() - inkTop
+		textY = y + paddingTop + borderOffset + (contentHeight-inkHeight)/2 - inkTop - face.Metrics().Ascent.Ceil()
+	}
 
 	if err := c.DrawText(textX, textY, text, face, textColor); err != nil {
 		log.Error("canvas: DrawText failed", "err", err)

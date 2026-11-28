@@ -65,9 +65,27 @@ func (m *moduleBase) Render(ctx context.Context) (*RenderTree, error) {
 	}
 	if tree.Root != nil {
 		tree.Root.ModuleName = m.name
+		if tooltip, ok := m.props["fallbackTooltip"].(string); ok && tree.Root.Tooltip == "" {
+			tree.Root.Tooltip = tooltip
+		}
+		if m.props["centerTextInk"] == true {
+			centerModuleText(tree.Root)
+		}
 		applyModuleRootStyleOverrides(tree.Root, m.props)
 	}
 	return tree, nil
+}
+
+func centerModuleText(node *RenderNode) {
+	if node == nil {
+		return
+	}
+	if node.Type == RenderNodeText {
+		node.Style.Align = "center"
+	}
+	for _, child := range node.Children {
+		centerModuleText(child)
+	}
 }
 
 func (m *moduleBase) resolveTree(ctx context.Context) *RenderTree {

@@ -246,9 +246,17 @@ func commandOutput(cmd string, args ...string) ([]byte, error) {
 }
 
 func getPulseAudioVolume(cfg AudioConfig) (volume int, muted bool, err error) {
-	output, err := cfg.CommandOutFn(cmdPactl, "get-sink-volume", "@DEFAULT_SINK@")
+	return readPulseLevel(cfg, "sink", "@DEFAULT_SINK@")
+}
+
+func getPulseAudioMicLevel(cfg AudioConfig) (volume int, muted bool, err error) {
+	return readPulseLevel(cfg, "source", "@DEFAULT_SOURCE@")
+}
+
+func readPulseLevel(cfg AudioConfig, target, device string) (volume int, muted bool, err error) {
+	output, err := cfg.CommandOutFn(cmdPactl, "get-"+target+"-volume", device)
 	if err != nil {
-		return 0, false, fmt.Errorf("failed to get volume: %w", err)
+		return 0, false, fmt.Errorf("bar/shared: failed to get volume or mic level: %w", err)
 	}
 
 	lines := strings.Split(string(output), "\n")
@@ -262,13 +270,14 @@ func getPulseAudioVolume(cfg AudioConfig) (volume int, muted bool, err error) {
 					if err != nil {
 						continue
 					}
-					return vol, false, nil
+					muted, err := pulseMuted(cfg, target, device)
+					return vol, muted, err
 				}
 			}
 		}
 	}
 
-	output, err = cfg.CommandOutFn(cmdPactl, "get-sink-mute", "@DEFAULT_SINK@")
+	output, err = cfg.CommandOutFn(cmdPactl, "get-"+target+"-mute", device)
 	if err == nil {
 		muted = strings.Contains(string(output), "yes")
 	}
@@ -276,35 +285,12 @@ func getPulseAudioVolume(cfg AudioConfig) (volume int, muted bool, err error) {
 	return 0, muted, nil
 }
 
-func getPulseAudioMicLevel(cfg AudioConfig) (volume int, muted bool, err error) {
-	output, err := cfg.CommandOutFn(cmdPactl, "get-source-volume", "@DEFAULT_SOURCE@")
+func pulseMuted(cfg AudioConfig, target, device string) (bool, error) {
+	output, err := cfg.CommandOutFn(cmdPactl, "get-"+target+"-mute", device)
 	if err != nil {
-		return 0, false, fmt.Errorf("failed to get mic level: %w", err)
+		return false, fmt.Errorf("bar/shared: read %s mute: %w", target, err)
 	}
-
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
-		if strings.Contains(line, "Volume:") {
-			fields := strings.Fields(line)
-			for i, field := range fields {
-				if strings.HasSuffix(field, "%") && i > 0 {
-					pct := strings.TrimSuffix(field, "%")
-					vol, err := strconv.Atoi(pct)
-					if err != nil {
-						continue
-					}
-					return vol, false, nil
-				}
-			}
-		}
-	}
-
-	output, err = cfg.CommandOutFn(cmdPactl, "get-source-mute", "@DEFAULT_SOURCE@")
-	if err == nil {
-		muted = strings.Contains(string(output), "yes")
-	}
-
-	return 0, muted, nil
+	return strings.Contains(string(output), "yes"), nil
 }
 
 func getALSAPulseVolume(cfg AudioConfig) (volume int, muted bool, err error) {

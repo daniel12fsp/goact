@@ -8,12 +8,16 @@ import (
 
 	module "bar/components"
 	"bar/components/shared"
+	"toolkit/flux"
 	"toolkit/log"
 	uicomponent "toolkit/ui/components"
 )
 
 // Module renders microphone level and mute state in the bar.
 type Module struct {
+	activitySource ActivitySource
+	activityStore  *flux.Store
+	pollContext    context.Context
 	source         LevelSource
 	mu             sync.RWMutex
 	updateInterval time.Duration
@@ -48,6 +52,9 @@ func WithConfig(cfg componentConfig) Option {
 func New(opts ...Option) module.Component {
 	defaults := defaultConfig()
 	m := &Module{
+		activityStore: flux.NewStore(flux.State{Data: map[string]any{"recording": false}}, func(prev flux.State, action flux.Action) flux.State {
+			return flux.State{Data: map[string]any{"recording": action.Payload}}
+		}),
 		updateInterval: defaults.UpdateInterval,
 		icons:          defaults.Icons,
 		iconSrcs:       defaults.ImageSrcs,
@@ -58,6 +65,9 @@ func New(opts ...Option) module.Component {
 		if opt != nil {
 			opt(m)
 		}
+	}
+	if m.activitySource == nil && m.source == nil {
+		m.activitySource = newSystemActivitySource()
 	}
 	return m
 }
@@ -85,9 +95,10 @@ func (m *Module) applyConfig(micCfg componentConfig) {
 
 // Start begins periodic microphone level polling.
 func (m *Module) Start(ctx context.Context, host module.Host) error {
-	m.mu.RLock()
+	m.mu.Lock()
+	m.pollContext = ctx
 	interval := m.updateInterval
-	m.mu.RUnlock()
+	m.mu.Unlock()
 	m.poller.Start(ctx)
 	m.poller.Trigger(ctx, interval, time.Second, m.refreshMic, nil)
 	_ = host
@@ -101,6 +112,7 @@ func (m *Module) Stop() error {
 }
 
 func (m *Module) refreshMic() {
+	m.refreshActivity()
 	vol, muted, err := m.readLevel()
 	if err != nil {
 		log.Debug("microphone: failed to get level", "error", err)
@@ -114,6 +126,24 @@ func (m *Module) refreshMic() {
 	m.muted = muted
 	m.hasInfo = true
 	m.mu.Unlock()
+}
+
+func (m *Module) refreshActivity() {
+	if m.activitySource == nil || m.activityStore == nil {
+		return
+	}
+	m.mu.RLock()
+	ctx := m.pollContext
+	m.mu.RUnlock()
+	// Manually refreshed/test modules need no system activity probe.
+	if ctx == nil {
+		return
+	}
+	recording, err := m.activitySource.Recording(ctx)
+	if err != nil {
+		log.Debug("bar/microphone: activity unavailable", "error", err)
+	}
+	m.activityStore.Dispatch(flux.Action{Type: "microphone/activity", Payload: recording && err == nil})
 }
 
 func (m *Module) getMicIcon(volume int, muted bool) string {
@@ -165,11 +195,17 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	icon := m.getMicIcon(vol, muted)
 	iconSrc := m.getMicImageSrc(vol, muted)
 	text := fmt.Sprintf("%d%%", vol)
+	tooltip := "Microphone"
+	recording := m.activityStore.GetState().Data["recording"] == true
 	if muted {
 		text = "Muted"
+	} else if recording {
+		iconSrc = "microphone-recording.svg"
+		tooltip = "Microphone: recording"
+		color = shared.MustColorPtrFromHex("#50fa7bff")
 	}
 
-	return shared.InteractiveMetricRow(padding, segment, iconSrc, icon, text, color, 14, 14, "toggle"), nil
+	return uicomponent.WithTooltip(shared.InteractiveMetricRow(padding, segment, iconSrc, icon, text, color, 14, 14, "toggle"), tooltip), nil
 }
 
 // HandleEvent processes UI events (mute toggle, volume scroll) for the microphone.

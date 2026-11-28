@@ -127,7 +127,6 @@ func (m *Module) refreshDiskUsage() {
 // Render produces the disk render tree (icon + usage text, or ERR).
 func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	m.mu.RLock()
-	mount := m.mountPoint
 	used := m.used
 	total := m.total
 	hasMetrics := m.hasMetrics
@@ -146,7 +145,7 @@ func (m *Module) Render(ctx context.Context) (*module.RenderTree, error) {
 	totalGB := float64(total) / (1024 * 1024 * 1024)
 
 	text := fmt.Sprintf("%d%%", percentage)
-	tooltip := fmt.Sprintf("Disk %s: %.1f / %.1f GiB", mount, usedGB, totalGB)
+	tooltip := fmt.Sprintf("Disk: %.1f / %.1f GiB", usedGB, totalGB)
 
 	iconFontSize := 14
 	textFontSize := 14

@@ -74,6 +74,8 @@ func render(monitor *MonitorInfo) (dsl.Element, []string) {
 
 func renderWithComponents(monitor *MonitorInfo, instances map[string]module.Component) (dsl.Element, []string) {
 	component := func(def components.ComponentDef, props map[string]any) dsl.Element {
+		props["fallbackTooltip"] = def.ComponentName()
+		props["centerTextInk"] = true
 		if def.ComponentName() != "workspace" {
 			props["style"] = map[string]any{
 				"background":   "#262736ff",
