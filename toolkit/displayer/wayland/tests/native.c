@@ -105,8 +105,12 @@ int main(void) {
  released(c->buffers,c->buffers->proxy);
  assert(s->buffers==2);
  assert(native_present(s,pixels,sizeof(pixels),2,2)==1);
- native_hide(s);assert(!native_configured(s));
- native_remap(s);assert(!native_configured(s));
+ native_hide(s);assert(!native_configured(s) && !s->layer);
+ /* Hidden geometry changes are staged without committing the retired role. */
+ native_size(s,3,3);native_tooltip_position(s,5);
+ assert(!s->layer && s->requested_width==3 && s->offset_x==5);
+ native_hide(s); /* Hiding twice must not dereference the retired proxy. */
+ native_remap(s);assert(!native_configured(s) && s->layer);
  configure(s,s->layer,2,0,0);assert(native_configured(s));
  native_size(s,4,3);assert(native_width(s)==4 && native_height(s)==3);
  closed(s,s->layer);assert(native_closed(s));

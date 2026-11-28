@@ -24,6 +24,7 @@ type nativeWindow struct {
 
 func openConnection() (connection, error) {
 	c := &nativeConnection{ptr: C.native_open()}
+	c.installLogger()
 	if message := C.GoString(C.native_error(c.ptr)); message != "" {
 		c.close()
 		return nil, fmt.Errorf("toolkit/displayer/wayland: %s", message)

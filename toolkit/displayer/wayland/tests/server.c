@@ -29,7 +29,12 @@ static void damage(struct wl_client *client,struct wl_resource *resource,int32_t
 }
 static void commit(struct wl_client *client,struct wl_resource *resource) {
  (void)client;struct test_surface *s=wl_resource_get_user_data(resource);
- if(s->attached && !s->buffer){s->configured=0;s->acked=0;s->attached=0;return;}
+ if(s->attached && !s->buffer){
+  /* Model an in-flight configure crossing the client's unmap request. Its
+   * serial is invalid once unmapping is processed, so it must not be acked. */
+  if(s->layer)zwlr_layer_surface_v1_send_configure(s->layer,2,s->width,s->height);
+  s->configured=0;s->acked=0;s->attached=0;return;
+ }
  if(s->layer && !s->configured){
   assert(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP || s->level==ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY);
   if(s->level==ZWLR_LAYER_SHELL_V1_LAYER_TOP){assert(s->anchor);assert(s->zone==(int)s->height);assert(!s->keyboard);}
@@ -73,7 +78,7 @@ static void keyboard_request(struct wl_client *c,struct wl_resource *r,uint32_t 
 static void margin_request(struct wl_client *c,struct wl_resource *r,int32_t top,int32_t right,int32_t bottom,int32_t left){(void)c;(void)r;assert(top>=0 && right==0 && bottom>=0 && left>=0);}
 static void ack_request(struct wl_client *c,struct wl_resource *r,uint32_t serial){(void)c;assert(serial==1);struct test_surface*s=wl_resource_get_user_data(r);s->acked=1;}
 static const struct zwlr_layer_surface_v1_interface layer_impl={.set_size=size_request,.set_anchor=anchor_request,.set_margin=margin_request,.set_exclusive_zone=zone_request,.set_keyboard_interactivity=keyboard_request,.ack_configure=ack_request,.destroy=destroy_request};
-static void layer_free(struct wl_resource *r){struct test_surface*s=wl_resource_get_user_data(r);s->layer=NULL;}
+static void layer_free(struct wl_resource *r){struct test_surface*s=wl_resource_get_user_data(r);s->layer=NULL;s->configured=0;s->acked=0;}
 static void get_layer(struct wl_client *client,struct wl_resource *resource,uint32_t id,struct wl_resource *surface,struct wl_resource *output,uint32_t level,const char *name) {
  (void)name;
  struct test_surface *s=wl_resource_get_user_data(surface);assert(!s->layer);s->level=level;

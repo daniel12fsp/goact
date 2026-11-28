@@ -7,6 +7,8 @@ typedef struct native_client native_client;
 typedef struct native_surface native_surface;
 typedef struct native_output native_output;
 typedef struct { int kind, id, x, y, button; uint32_t key; } native_event;
+typedef void (*native_logger)(int error, char *message);
+void native_set_logger(native_client *c, native_logger logger);
 native_client *native_open(void);
 const char *native_error(native_client *c);
 int native_ready(native_client *c);
